@@ -54,6 +54,10 @@ const navSections: NavSection[] = [
     icon: Brain,
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
+      { label: "Análise de Contratos", path: "/ia/agentes/analise-contratos" },
+      { label: "Pesquisa Jurisprudencial", path: "/ia/agentes/pesquisa-jurisprudencial" },
+      { label: "Elaboração de Pareceres", path: "/ia/agentes/elaboracao-pareceres" },
+      { label: "Revisão de Peças", path: "/ia/agentes/revisao-pecas" },
       { label: "Gerar Peças", path: "/ia/pecas" },
       { label: "Chatbot", path: "/ia/chatbot" },
       { label: "Sumarização", path: "/ia/sumarizacao" },
