@@ -3,15 +3,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { motion } from "framer-motion";
-import { Search, CheckCircle, XCircle, UserCog, Shield, Eye } from "lucide-react";
-import { maskCPF, maskPhone, maskCEP } from "@/lib/masks";
+import {
+  Search, CheckCircle, XCircle, Shield, Eye, Pencil, Trash2,
+  Clock, UserCheck, UserX, ShieldCheck, History,
+} from "lucide-react";
+import { maskCPF, maskPhone } from "@/lib/masks";
 import UserProfileDialog from "@/components/admin/UserProfileDialog";
+import DeleteUserDialog from "@/components/admin/DeleteUserDialog";
 
 interface UserProfile {
   id: string;
@@ -38,6 +43,15 @@ interface UserRole {
   role: string;
 }
 
+interface ActivityLog {
+  id: string;
+  admin_user_id: string;
+  target_user_id: string;
+  action: string;
+  details: string | null;
+  created_at: string;
+}
+
 const ROLE_LABELS: Record<string, string> = {
   admin: "Administrador",
   advogado: "Advogado",
@@ -47,23 +61,38 @@ const ROLE_LABELS: Record<string, string> = {
   cliente: "Cliente",
 };
 
+const ACTION_ICONS: Record<string, { icon: typeof CheckCircle; color: string }> = {
+  approved: { icon: UserCheck, color: "text-success" },
+  revoked: { icon: UserX, color: "text-destructive" },
+  role_changed: { icon: ShieldCheck, color: "text-accent" },
+  profile_edited: { icon: Pencil, color: "text-primary" },
+  user_deleted: { icon: Trash2, color: "text-destructive" },
+};
+
 export default function AdminUsers() {
+  const { user } = useAuth();
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [roles, setRoles] = useState<UserRole[]>([]);
+  const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "approved">("all");
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [deletingUser, setDeletingUser] = useState<UserProfile | null>(null);
   const { toast } = useToast();
 
   const fetchData = async () => {
     setLoading(true);
-    // Use security definer function to get all profiles
-    const { data: profilesData } = await supabase.rpc("get_all_profiles");
-    const { data: rolesData } = await supabase.from("user_roles").select("user_id, role");
+    const [profilesRes, rolesRes, logsRes] = await Promise.all([
+      supabase.rpc("get_all_profiles"),
+      supabase.from("user_roles").select("user_id, role"),
+      supabase.from("activity_logs").select("*").order("created_at", { ascending: false }).limit(50),
+    ]);
 
-    if (profilesData) setProfiles(profilesData as unknown as UserProfile[]);
-    if (rolesData) setRoles(rolesData as unknown as UserRole[]);
+    if (profilesRes.data) setProfiles(profilesRes.data as unknown as UserProfile[]);
+    if (rolesRes.data) setRoles(rolesRes.data as unknown as UserRole[]);
+    if (logsRes.data) setLogs(logsRes.data as unknown as ActivityLog[]);
     setLoading(false);
   };
 
@@ -71,44 +100,79 @@ export default function AdminUsers() {
     fetchData();
   }, []);
 
-  const handleApprove = async (userId: string) => {
+  const logAction = async (targetUserId: string, action: string, details?: string) => {
+    if (!user) return;
+    await supabase.from("activity_logs").insert({
+      admin_user_id: user.id,
+      target_user_id: targetUserId,
+      action,
+      details: details || null,
+    } as any);
+  };
+
+  const getProfileName = (userId: string) => {
+    return profiles.find((p) => p.user_id === userId)?.full_name || "Usuário desconhecido";
+  };
+
+  const handleApprove = async (profile: UserProfile) => {
     const { error } = await supabase
       .from("profiles")
       .update({ approved: true } as any)
-      .eq("user_id", userId);
+      .eq("user_id", profile.user_id);
 
     if (error) {
       toast({ variant: "destructive", title: "Erro", description: "Não foi possível aprovar o usuário." });
     } else {
+      await logAction(profile.user_id, "approved", `Aprovado: ${profile.full_name}`);
       toast({ title: "Usuário aprovado!", description: "O colaborador agora pode acessar o sistema." });
       fetchData();
     }
   };
 
-  const handleRevoke = async (userId: string) => {
+  const handleRevoke = async (profile: UserProfile) => {
     const { error } = await supabase
       .from("profiles")
       .update({ approved: false } as any)
-      .eq("user_id", userId);
+      .eq("user_id", profile.user_id);
 
     if (error) {
       toast({ variant: "destructive", title: "Erro", description: "Não foi possível revogar o acesso." });
     } else {
+      await logAction(profile.user_id, "revoked", `Acesso revogado: ${profile.full_name}`);
       toast({ title: "Acesso revogado", description: "O colaborador não poderá mais acessar o sistema." });
       fetchData();
     }
   };
 
-  const handleRoleChange = async (userId: string, newRole: string) => {
-    // Remove existing roles for this user
-    await supabase.from("user_roles").delete().eq("user_id", userId);
-    // Insert new role
-    const { error } = await supabase.from("user_roles").insert({ user_id: userId, role: newRole } as any);
+  const handleRoleChange = async (profile: UserProfile, newRole: string) => {
+    const oldRole = getUserRole(profile.user_id);
+    await supabase.from("user_roles").delete().eq("user_id", profile.user_id);
+    const { error } = await supabase.from("user_roles").insert({ user_id: profile.user_id, role: newRole } as any);
 
     if (error) {
       toast({ variant: "destructive", title: "Erro", description: "Não foi possível alterar o perfil." });
     } else {
+      await logAction(
+        profile.user_id,
+        "role_changed",
+        `${profile.full_name}: ${ROLE_LABELS[oldRole] || "Sem perfil"} → ${ROLE_LABELS[newRole]}`
+      );
       toast({ title: "Perfil atualizado!", description: `Perfil alterado para ${ROLE_LABELS[newRole]}.` });
+      fetchData();
+    }
+  };
+
+  const handleDeleteUser = async (profile: UserProfile) => {
+    // Delete user roles, activity logs referencing user, then profile
+    await supabase.from("user_roles").delete().eq("user_id", profile.user_id);
+    const { error } = await supabase.from("profiles").delete().eq("user_id", profile.user_id);
+
+    if (error) {
+      toast({ variant: "destructive", title: "Erro", description: "Não foi possível excluir o colaborador." });
+    } else {
+      await logAction(profile.user_id, "user_deleted", `Excluído: ${profile.full_name}`);
+      toast({ title: "Colaborador excluído", description: `${profile.full_name || "Usuário"} foi removido do sistema.` });
+      setDeletingUser(null);
       fetchData();
     }
   };
@@ -168,148 +232,209 @@ export default function AdminUsers() {
         </Card>
       </div>
 
-      {/* Filters */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nome, CPF ou telefone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant={filter === "all" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilter("all")}
-              >
-                Todos
-              </Button>
-              <Button
-                variant={filter === "pending" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilter("pending")}
-              >
-                Pendentes {pendingCount > 0 && `(${pendingCount})`}
-              </Button>
-              <Button
-                variant={filter === "approved" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setFilter("approved")}
-              >
-                Aprovados
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Tabs: Users & Activity Log */}
+      <Tabs defaultValue="users">
+        <TabsList>
+          <TabsTrigger value="users">Colaboradores</TabsTrigger>
+          <TabsTrigger value="logs" className="gap-1.5">
+            <History size={14} />
+            Log de Atividades
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Users Table */}
-      <Card>
-        <CardContent className="pt-6">
-          {loading ? (
-            <div className="flex justify-center py-12">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-            </div>
-          ) : filteredProfiles.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              Nenhum usuário encontrado.
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Colaborador</TableHead>
-                  <TableHead>CPF</TableHead>
-                  <TableHead>Telefone</TableHead>
-                  <TableHead>Perfil</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredProfiles.map((profile) => {
-                  const role = getUserRole(profile.user_id);
-                  return (
-                    <TableRow key={profile.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          {profile.avatar_url ? (
-                            <img src={profile.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-bold">
-                              {profile.full_name?.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase() || "?"}
-                            </div>
-                          )}
-                          <div>
-                            <p className="font-medium text-sm">{profile.full_name || "Sem nome"}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {profile.join_date ? `Ingresso: ${new Date(profile.join_date).toLocaleDateString("pt-BR")}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
-                      <TableCell className="text-sm">{profile.phone ? maskPhone(profile.phone) : "—"}</TableCell>
-                      <TableCell>
-                        <Select
-                          value={role}
-                          onValueChange={(val) => handleRoleChange(profile.user_id, val)}
-                        >
-                          <SelectTrigger className="w-[160px] h-8 text-xs">
-                            <SelectValue placeholder="Selecionar perfil" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                              <SelectItem key={value} value={value}>{label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        {profile.approved ? (
-                          <Badge className="bg-success/15 text-success border-success/30 hover:bg-success/20">Aprovado</Badge>
-                        ) : (
-                          <Badge variant="outline" className="border-warning/50 text-warning">Pendente</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedUser(profile)} title="Ver perfil">
-                            <Eye size={16} />
-                          </Button>
-                          {!profile.approved ? (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-success hover:text-success" onClick={() => handleApprove(profile.user_id)} title="Aprovar">
-                              <CheckCircle size={16} />
-                            </Button>
-                          ) : (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => handleRevoke(profile.user_id)} title="Revogar acesso">
-                              <XCircle size={16} />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
+        {/* Users Tab */}
+        <TabsContent value="users" className="space-y-4 mt-4">
+          {/* Filters */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por nome, CPF ou telefone..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button variant={filter === "all" ? "default" : "outline"} size="sm" onClick={() => setFilter("all")}>
+                    Todos
+                  </Button>
+                  <Button variant={filter === "pending" ? "default" : "outline"} size="sm" onClick={() => setFilter("pending")}>
+                    Pendentes {pendingCount > 0 && `(${pendingCount})`}
+                  </Button>
+                  <Button variant={filter === "approved" ? "default" : "outline"} size="sm" onClick={() => setFilter("approved")}>
+                    Aprovados
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Users Table */}
+          <Card>
+            <CardContent className="pt-6">
+              {loading ? (
+                <div className="flex justify-center py-12">
+                  <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+                </div>
+              ) : filteredProfiles.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">Nenhum usuário encontrado.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Colaborador</TableHead>
+                      <TableHead>CPF</TableHead>
+                      <TableHead>Telefone</TableHead>
+                      <TableHead>Perfil</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredProfiles.map((profile) => {
+                      const role = getUserRole(profile.user_id);
+                      return (
+                        <TableRow key={profile.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              {profile.avatar_url ? (
+                                <img src={profile.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
+                              ) : (
+                                <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xs font-bold">
+                                  {profile.full_name?.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase() || "?"}
+                                </div>
+                              )}
+                              <div>
+                                <p className="font-medium text-sm">{profile.full_name || "Sem nome"}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {profile.join_date ? `Ingresso: ${new Date(profile.join_date).toLocaleDateString("pt-BR")}` : ""}
+                                </p>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
+                          <TableCell className="text-sm">{profile.phone ? maskPhone(profile.phone) : "—"}</TableCell>
+                          <TableCell>
+                            <Select value={role} onValueChange={(val) => handleRoleChange(profile, val)}>
+                              <SelectTrigger className="w-[160px] h-8 text-xs">
+                                <SelectValue placeholder="Selecionar perfil" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            {profile.approved ? (
+                              <Badge className="bg-success/15 text-success border-success/30 hover:bg-success/20">Aprovado</Badge>
+                            ) : (
+                              <Badge variant="outline" className="border-warning/50 text-warning">Pendente</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedUser(profile)} title="Ver perfil">
+                                <Eye size={16} />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" onClick={() => setEditingUser(profile)} title="Editar perfil">
+                                <Pencil size={16} />
+                              </Button>
+                              {!profile.approved ? (
+                                <Button variant="ghost" size="icon" className="h-8 w-8 text-success hover:text-success" onClick={() => handleApprove(profile)} title="Aprovar">
+                                  <CheckCircle size={16} />
+                                </Button>
+                              ) : (
+                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => handleRevoke(profile)} title="Revogar acesso">
+                                  <XCircle size={16} />
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeletingUser(profile)} title="Excluir colaborador">
+                                <Trash2 size={16} />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {/* User Profile Dialog */}
+        {/* Activity Log Tab */}
+        <TabsContent value="logs" className="mt-4">
+          <Card>
+            <CardContent className="pt-6">
+              {logs.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <History size={32} className="mx-auto mb-3 opacity-40" />
+                  <p>Nenhuma atividade registrada ainda.</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {logs.map((log) => {
+                    const actionConfig = ACTION_ICONS[log.action] || { icon: Clock, color: "text-muted-foreground" };
+                    const Icon = actionConfig.icon;
+                    return (
+                      <div key={log.id} className="py-3.5 flex items-start gap-3">
+                        <Icon size={16} className={`${actionConfig.color} mt-0.5 shrink-0`} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-foreground">{log.details || log.action}</p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Por: {getProfileName(log.admin_user_id)} • {new Date(log.created_at).toLocaleString("pt-BR")}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* View Profile Dialog (read-only) */}
       {selectedUser && (
         <UserProfileDialog
           profile={selectedUser}
           open={!!selectedUser}
           onOpenChange={(open) => !open && setSelectedUser(null)}
           onSave={fetchData}
+          isAdmin={false}
+        />
+      )}
+
+      {/* Edit Profile Dialog */}
+      {editingUser && (
+        <UserProfileDialog
+          profile={editingUser}
+          open={!!editingUser}
+          onOpenChange={(open) => !open && setEditingUser(null)}
+          onSave={async () => {
+            if (user) {
+              await logAction(editingUser.user_id, "profile_edited", `Perfil editado: ${editingUser.full_name}`);
+            }
+            fetchData();
+          }}
           isAdmin
+        />
+      )}
+
+      {/* Delete User Dialog */}
+      {deletingUser && (
+        <DeleteUserDialog
+          profile={deletingUser}
+          open={!!deletingUser}
+          onOpenChange={(open) => !open && setDeletingUser(null)}
+          onConfirm={() => handleDeleteUser(deletingUser)}
         />
       )}
     </div>

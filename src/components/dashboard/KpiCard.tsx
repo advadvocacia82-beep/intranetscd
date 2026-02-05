@@ -1,17 +1,16 @@
 import { motion } from "framer-motion";
-import { LucideIcon, TrendingUp, TrendingDown } from "lucide-react";
+import { LucideIcon } from "lucide-react";
 
 interface KpiCardProps {
   title: string;
   value: string;
   subtitle?: string;
   icon: LucideIcon;
-  trend?: { value: string; positive: boolean };
   delay?: number;
   variant?: "default" | "gold" | "navy";
 }
 
-export default function KpiCard({ title, value, subtitle, icon: Icon, trend, delay = 0, variant = "default" }: KpiCardProps) {
+export default function KpiCard({ title, value, subtitle, icon: Icon, delay = 0, variant = "default" }: KpiCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -30,12 +29,6 @@ export default function KpiCard({ title, value, subtitle, icon: Icon, trend, del
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
           <p className="text-2xl font-bold font-display text-foreground">{value}</p>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
-          {trend && (
-            <div className={`flex items-center gap-1 text-xs font-medium ${trend.positive ? "text-success" : "text-destructive"}`}>
-              {trend.positive ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-              <span>{trend.value}</span>
-            </div>
-          )}
         </div>
         <div className={`p-2.5 rounded-lg ${
           variant === "gold" ? "bg-accent/15 text-accent" : variant === "navy" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
