@@ -3,7 +3,11 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "@/hooks/useAuth";
+import { ThemeProvider } from "@/hooks/useTheme";
+import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
+import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
 
@@ -53,64 +57,78 @@ const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="/" element={<Dashboard />} />
+    <ThemeProvider>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              {/* Public */}
+              <Route path="/auth" element={<AuthPage />} />
 
-            {/* Jurídico */}
-            <Route path="/juridico/processos" element={<Processos />} />
-            <Route path="/juridico/prazos" element={<Prazos />} />
-            <Route path="/juridico/tarefas" element={<Tarefas />} />
-            <Route path="/juridico/calculadora" element={<Calculadora />} />
-            <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
+              {/* Protected */}
+              <Route
+                element={
+                  <ProtectedRoute>
+                    <AppLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="/" element={<Dashboard />} />
 
-            {/* IA */}
-            <Route path="/ia/agentes" element={<Agentes />} />
-            <Route path="/ia/pecas" element={<Pecas />} />
-            <Route path="/ia/chatbot" element={<Chatbot />} />
-            <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
-            <Route path="/ia/transcricao" element={<Transcricao />} />
+                {/* Jurídico */}
+                <Route path="/juridico/processos" element={<Processos />} />
+                <Route path="/juridico/prazos" element={<Prazos />} />
+                <Route path="/juridico/tarefas" element={<Tarefas />} />
+                <Route path="/juridico/calculadora" element={<Calculadora />} />
+                <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
 
-            {/* Financeiro */}
-            <Route path="/financeiro" element={<Financeiro />} />
-            <Route path="/financeiro/pagar" element={<Financeiro />} />
-            <Route path="/financeiro/receber" element={<Financeiro />} />
-            <Route path="/financeiro/cobrancas" element={<Financeiro />} />
+                {/* IA */}
+                <Route path="/ia/agentes" element={<Agentes />} />
+                <Route path="/ia/pecas" element={<Pecas />} />
+                <Route path="/ia/chatbot" element={<Chatbot />} />
+                <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
+                <Route path="/ia/transcricao" element={<Transcricao />} />
 
-            {/* CRM */}
-            <Route path="/crm/clientes" element={<Clientes />} />
-            <Route path="/crm/leads" element={<Leads />} />
-            <Route path="/crm/pipeline" element={<Pipeline />} />
+                {/* Financeiro */}
+                <Route path="/financeiro" element={<Financeiro />} />
+                <Route path="/financeiro/pagar" element={<Financeiro />} />
+                <Route path="/financeiro/receber" element={<Financeiro />} />
+                <Route path="/financeiro/cobrancas" element={<Financeiro />} />
 
-            {/* RH */}
-            <Route path="/rh/equipe" element={<Equipe />} />
-            <Route path="/rh/recrutamento" element={<Recrutamento />} />
-            <Route path="/rh/treinamentos" element={<Treinamentos />} />
+                {/* CRM */}
+                <Route path="/crm/clientes" element={<Clientes />} />
+                <Route path="/crm/leads" element={<Leads />} />
+                <Route path="/crm/pipeline" element={<Pipeline />} />
 
-            {/* Comunicação */}
-            <Route path="/comunicacao/mensagens" element={<Mensagens />} />
-            <Route path="/comunicacao/mural" element={<Mural />} />
-            <Route path="/comunicacao/portal" element={<Portal />} />
+                {/* RH */}
+                <Route path="/rh/equipe" element={<Equipe />} />
+                <Route path="/rh/recrutamento" element={<Recrutamento />} />
+                <Route path="/rh/treinamentos" element={<Treinamentos />} />
 
-            {/* Documentos */}
-            <Route path="/documentos/templates" element={<Templates />} />
-            <Route path="/documentos/biblioteca" element={<Biblioteca />} />
+                {/* Comunicação */}
+                <Route path="/comunicacao/mensagens" element={<Mensagens />} />
+                <Route path="/comunicacao/mural" element={<Mural />} />
+                <Route path="/comunicacao/portal" element={<Portal />} />
 
-            {/* Others */}
-            <Route path="/utilidades" element={<Utilidades />} />
-            <Route path="/integracoes" element={<Integracoes />} />
-            <Route path="/seguranca" element={<Seguranca />} />
-            <Route path="/configuracoes" element={<Configuracoes />} />
-          </Route>
+                {/* Documentos */}
+                <Route path="/documentos/templates" element={<Templates />} />
+                <Route path="/documentos/biblioteca" element={<Biblioteca />} />
 
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
+                {/* Others */}
+                <Route path="/utilidades" element={<Utilidades />} />
+                <Route path="/integracoes" element={<Integracoes />} />
+                <Route path="/seguranca" element={<Seguranca />} />
+                <Route path="/configuracoes" element={<Configuracoes />} />
+              </Route>
+
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 

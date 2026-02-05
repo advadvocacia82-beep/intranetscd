@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Scale,
   DollarSign,
@@ -15,6 +16,11 @@ import FinancialChart from "@/components/dashboard/FinancialChart";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const firstName = user?.user_metadata?.full_name?.split(" ")[0] || "Usuário";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+
   return (
     <div className="space-y-6 max-w-[1400px]">
       {/* Header */}
@@ -24,7 +30,7 @@ export default function Dashboard() {
         transition={{ duration: 0.3 }}
       >
         <h1 className="text-2xl font-display font-bold text-foreground">
-          Bom dia, Sueli
+          {greeting}, {firstName}
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
           Aqui está o resumo do seu escritório hoje
