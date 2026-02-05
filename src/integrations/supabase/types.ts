@@ -104,6 +104,42 @@ export type Database = {
         }
         Relationships: []
       }
+      totp_secrets: {
+        Row: {
+          added_by: string
+          algorithm: string
+          created_at: string
+          digits: number
+          id: string
+          issuer: string | null
+          name: string
+          period: number
+          secret: string
+        }
+        Insert: {
+          added_by: string
+          algorithm?: string
+          created_at?: string
+          digits?: number
+          id?: string
+          issuer?: string | null
+          name: string
+          period?: number
+          secret: string
+        }
+        Update: {
+          added_by?: string
+          algorithm?: string
+          created_at?: string
+          digits?: number
+          id?: string
+          issuer?: string | null
+          name?: string
+          period?: number
+          secret?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

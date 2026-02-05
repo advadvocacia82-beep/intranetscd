@@ -56,6 +56,7 @@ import Utilidades from "@/pages/Utilidades";
 import Integracoes from "@/pages/Integracoes";
 import Seguranca from "@/pages/Seguranca";
 import Configuracoes from "@/pages/Configuracoes";
+import Autenticador from "@/pages/Autenticador";
 
 const queryClient = new QueryClient();
 
@@ -125,6 +126,7 @@ const App = () => (
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
 
                 {/* Others */}
+                <Route path="/autenticador" element={<Autenticador />} />
                 <Route path="/utilidades" element={<Utilidades />} />
                 <Route path="/integracoes" element={<Integracoes />} />
                 <Route path="/seguranca" element={<Seguranca />} />
