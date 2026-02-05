@@ -1,1 +1,4 @@
 project_id = "txopfbocqaznnirfvbvh"
+
+[functions.ai-legal]
+verify_jwt = false

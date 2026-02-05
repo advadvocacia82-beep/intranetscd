@@ -21,6 +21,10 @@ import JuridicoAnalytics from "@/pages/juridico/Analytics";
 
 // IA
 import Agentes from "@/pages/ia/Agentes";
+import AnaliseContratos from "@/pages/ia/AnaliseContratos";
+import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
+import ElaboracaoPareceres from "@/pages/ia/ElaboracaoPareceres";
+import RevisaoPecas from "@/pages/ia/RevisaoPecas";
 import Pecas from "@/pages/ia/Pecas";
 import Chatbot from "@/pages/ia/Chatbot";
 import Sumarizacao from "@/pages/ia/Sumarizacao";
@@ -92,6 +96,10 @@ const App = () => (
 
                 {/* IA */}
                 <Route path="/ia/agentes" element={<Agentes />} />
+                <Route path="/ia/agentes/analise-contratos" element={<AnaliseContratos />} />
+                <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
+                <Route path="/ia/agentes/elaboracao-pareceres" element={<ElaboracaoPareceres />} />
+                <Route path="/ia/agentes/revisao-pecas" element={<RevisaoPecas />} />
                 <Route path="/ia/pecas" element={<Pecas />} />
                 <Route path="/ia/chatbot" element={<Chatbot />} />
                 <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
