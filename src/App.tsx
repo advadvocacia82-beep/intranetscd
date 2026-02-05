@@ -3,8 +3,51 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
+import AppLayout from "@/components/layout/AppLayout";
+import Dashboard from "@/pages/Dashboard";
+import NotFound from "@/pages/NotFound";
+
+// Jurídico
+import Processos from "@/pages/juridico/Processos";
+import Prazos from "@/pages/juridico/Prazos";
+import Tarefas from "@/pages/juridico/Tarefas";
+import Calculadora from "@/pages/juridico/Calculadora";
+import JuridicoAnalytics from "@/pages/juridico/Analytics";
+
+// IA
+import Agentes from "@/pages/ia/Agentes";
+import Pecas from "@/pages/ia/Pecas";
+import Chatbot from "@/pages/ia/Chatbot";
+import Sumarizacao from "@/pages/ia/Sumarizacao";
+import Transcricao from "@/pages/ia/Transcricao";
+
+// Financeiro
+import Financeiro from "@/pages/financeiro/Financeiro";
+
+// CRM
+import Clientes from "@/pages/crm/Clientes";
+import Leads from "@/pages/crm/Leads";
+import Pipeline from "@/pages/crm/Pipeline";
+
+// RH
+import Equipe from "@/pages/rh/Equipe";
+import Recrutamento from "@/pages/rh/Recrutamento";
+import Treinamentos from "@/pages/rh/Treinamentos";
+
+// Comunicação
+import Mensagens from "@/pages/comunicacao/Mensagens";
+import Mural from "@/pages/comunicacao/Mural";
+import Portal from "@/pages/comunicacao/Portal";
+
+// Documentos
+import Templates from "@/pages/documentos/Templates";
+import Biblioteca from "@/pages/documentos/Biblioteca";
+
+// Others
+import Utilidades from "@/pages/Utilidades";
+import Integracoes from "@/pages/Integracoes";
+import Seguranca from "@/pages/Seguranca";
+import Configuracoes from "@/pages/Configuracoes";
 
 const queryClient = new QueryClient();
 
@@ -15,8 +58,55 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<Dashboard />} />
+
+            {/* Jurídico */}
+            <Route path="/juridico/processos" element={<Processos />} />
+            <Route path="/juridico/prazos" element={<Prazos />} />
+            <Route path="/juridico/tarefas" element={<Tarefas />} />
+            <Route path="/juridico/calculadora" element={<Calculadora />} />
+            <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
+
+            {/* IA */}
+            <Route path="/ia/agentes" element={<Agentes />} />
+            <Route path="/ia/pecas" element={<Pecas />} />
+            <Route path="/ia/chatbot" element={<Chatbot />} />
+            <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
+            <Route path="/ia/transcricao" element={<Transcricao />} />
+
+            {/* Financeiro */}
+            <Route path="/financeiro" element={<Financeiro />} />
+            <Route path="/financeiro/pagar" element={<Financeiro />} />
+            <Route path="/financeiro/receber" element={<Financeiro />} />
+            <Route path="/financeiro/cobrancas" element={<Financeiro />} />
+
+            {/* CRM */}
+            <Route path="/crm/clientes" element={<Clientes />} />
+            <Route path="/crm/leads" element={<Leads />} />
+            <Route path="/crm/pipeline" element={<Pipeline />} />
+
+            {/* RH */}
+            <Route path="/rh/equipe" element={<Equipe />} />
+            <Route path="/rh/recrutamento" element={<Recrutamento />} />
+            <Route path="/rh/treinamentos" element={<Treinamentos />} />
+
+            {/* Comunicação */}
+            <Route path="/comunicacao/mensagens" element={<Mensagens />} />
+            <Route path="/comunicacao/mural" element={<Mural />} />
+            <Route path="/comunicacao/portal" element={<Portal />} />
+
+            {/* Documentos */}
+            <Route path="/documentos/templates" element={<Templates />} />
+            <Route path="/documentos/biblioteca" element={<Biblioteca />} />
+
+            {/* Others */}
+            <Route path="/utilidades" element={<Utilidades />} />
+            <Route path="/integracoes" element={<Integracoes />} />
+            <Route path="/seguranca" element={<Seguranca />} />
+            <Route path="/configuracoes" element={<Configuracoes />} />
+          </Route>
+
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
