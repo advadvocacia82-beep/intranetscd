@@ -18,8 +18,13 @@ import {
   Search,
   PanelLeftClose,
   PanelLeft,
+  UserCog,
+  User,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useProfile } from "@/hooks/useProfile";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
 interface NavSection {
@@ -27,6 +32,7 @@ interface NavSection {
   icon: React.ElementType;
   path?: string;
   children?: { label: string; path: string }[];
+  adminOnly?: boolean;
 }
 
 const navSections: NavSection[] = [
@@ -102,17 +108,28 @@ const navSections: NavSection[] = [
   { label: "Integrações", icon: Plug, path: "/integracoes" },
   { label: "Segurança", icon: Shield, path: "/seguranca" },
   { label: "Configurações", icon: Settings, path: "/configuracoes" },
+  {
+    label: "Administração",
+    icon: UserCog,
+    adminOnly: true,
+    children: [
+      { label: "Gerenciar Usuários", path: "/admin/usuarios" },
+    ],
+  },
 ];
 
 export default function AppSidebar() {
   const location = useLocation();
   const { signOut, user } = useAuth();
+  const { isAdmin } = useUserRole();
+  const { profile } = useProfile();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
-  // Auto-expand active section
+  const visibleSections = navSections.filter((s) => !s.adminOnly || isAdmin);
+
   const getActiveSection = () => {
-    for (const section of navSections) {
+    for (const section of visibleSections) {
       if (section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"))) {
         return section.label;
       }
@@ -137,7 +154,7 @@ export default function AppSidebar() {
   const isSectionExpanded = (label: string) =>
     expandedSections.includes(label) || activeSection === label;
 
-  const userName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
+  const userName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
   const initials = userName
     .split(" ")
     .map((n: string) => n[0])
@@ -185,7 +202,7 @@ export default function AppSidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-0.5">
-        {navSections.map((section) => {
+        {visibleSections.map((section) => {
           const Icon = section.icon;
           const active = isSectionActive(section);
           const expanded = isSectionExpanded(section.label);
@@ -252,14 +269,19 @@ export default function AppSidebar() {
       {/* User + Logout */}
       <div className="border-t border-sidebar-border p-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-sidebar-primary flex items-center justify-center text-sidebar-primary-foreground text-xs font-bold shrink-0">
-            {initials}
-          </div>
+          <Link to="/perfil" className="shrink-0">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={profile?.avatar_url || undefined} />
+              <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground text-xs font-bold">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+          </Link>
           {!collapsed && (
-            <div className="flex-1 min-w-0">
+            <Link to="/perfil" className="flex-1 min-w-0">
               <p className="text-xs font-medium text-sidebar-accent-foreground truncate">{userName}</p>
               <p className="text-[10px] text-sidebar-foreground/50 truncate">{user?.email}</p>
-            </div>
+            </Link>
           )}
           <button
             onClick={signOut}

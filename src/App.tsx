@@ -10,6 +10,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
+import Perfil from "@/pages/Perfil";
 
 // Jurídico
 import Processos from "@/pages/juridico/Processos";
@@ -47,6 +48,9 @@ import Portal from "@/pages/comunicacao/Portal";
 import Templates from "@/pages/documentos/Templates";
 import Biblioteca from "@/pages/documentos/Biblioteca";
 
+// Admin
+import AdminUsers from "@/pages/admin/AdminUsers";
+
 // Others
 import Utilidades from "@/pages/Utilidades";
 import Integracoes from "@/pages/Integracoes";
@@ -76,6 +80,7 @@ const App = () => (
                 }
               >
                 <Route path="/" element={<Dashboard />} />
+                <Route path="/perfil" element={<Perfil />} />
 
                 {/* Jurídico */}
                 <Route path="/juridico/processos" element={<Processos />} />
@@ -115,6 +120,9 @@ const App = () => (
                 {/* Documentos */}
                 <Route path="/documentos/templates" element={<Templates />} />
                 <Route path="/documentos/biblioteca" element={<Biblioteca />} />
+
+                {/* Admin */}
+                <Route path="/admin/usuarios" element={<AdminUsers />} />
 
                 {/* Others */}
                 <Route path="/utilidades" element={<Utilidades />} />
