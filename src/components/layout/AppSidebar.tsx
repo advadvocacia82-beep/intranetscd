@@ -15,9 +15,11 @@ import {
   ChevronDown,
   ChevronRight,
   LogOut,
-  Bell,
   Search,
+  PanelLeftClose,
+  PanelLeft,
 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import logo from "@/assets/logo-scd.jpeg";
 
 interface NavSection {
@@ -28,11 +30,7 @@ interface NavSection {
 }
 
 const navSections: NavSection[] = [
-  {
-    label: "Dashboard",
-    icon: LayoutDashboard,
-    path: "/",
-  },
+  { label: "Dashboard", icon: LayoutDashboard, path: "/" },
   {
     label: "Jurídico",
     icon: Scale,
@@ -100,32 +98,29 @@ const navSections: NavSection[] = [
       { label: "Biblioteca", path: "/documentos/biblioteca" },
     ],
   },
-  {
-    label: "Utilidades",
-    icon: Wrench,
-    path: "/utilidades",
-  },
-  {
-    label: "Integrações",
-    icon: Plug,
-    path: "/integracoes",
-  },
-  {
-    label: "Segurança",
-    icon: Shield,
-    path: "/seguranca",
-  },
-  {
-    label: "Configurações",
-    icon: Settings,
-    path: "/configuracoes",
-  },
+  { label: "Utilidades", icon: Wrench, path: "/utilidades" },
+  { label: "Integrações", icon: Plug, path: "/integracoes" },
+  { label: "Segurança", icon: Shield, path: "/seguranca" },
+  { label: "Configurações", icon: Settings, path: "/configuracoes" },
 ];
 
 export default function AppSidebar() {
   const location = useLocation();
-  const [expandedSections, setExpandedSections] = useState<string[]>(["Jurídico", "Inteligência Artificial"]);
+  const { signOut, user } = useAuth();
+  const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
+
+  // Auto-expand active section
+  const getActiveSection = () => {
+    for (const section of navSections) {
+      if (section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"))) {
+        return section.label;
+      }
+    }
+    return null;
+  };
+
+  const activeSection = getActiveSection();
 
   const toggleSection = (label: string) => {
     setExpandedSections((prev) =>
@@ -136,20 +131,45 @@ export default function AppSidebar() {
   const isActive = (path?: string) => path === location.pathname;
   const isSectionActive = (section: NavSection) => {
     if (section.path) return isActive(section.path);
-    return section.children?.some((c) => location.pathname.startsWith(c.path));
+    return section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"));
   };
 
+  const isSectionExpanded = (label: string) =>
+    expandedSections.includes(label) || activeSection === label;
+
+  const userName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
+  const initials = userName
+    .split(" ")
+    .map((n: string) => n[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
-    <aside className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${collapsed ? "w-[72px]" : "w-[260px]"} shrink-0`}>
-      {/* Logo */}
+    <aside
+      className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${
+        collapsed ? "w-[72px]" : "w-[260px]"
+      } shrink-0`}
+    >
+      {/* Logo + Collapse */}
       <div className="flex items-center gap-3 px-4 py-5 border-b border-sidebar-border">
-        <img src={logo} alt="ScD Advocacia" className="w-10 h-10 rounded-lg object-cover" />
+        <img src={logo} alt="ScD Advocacia" className="w-10 h-10 rounded-lg object-cover shrink-0" />
         {!collapsed && (
-          <div className="overflow-hidden">
-            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-wide font-display">ScD Advocacia</h1>
-            <p className="text-[10px] text-sidebar-foreground/60 uppercase tracking-widest">Intranet</p>
+          <div className="flex-1 overflow-hidden">
+            <h1 className="text-sm font-bold text-sidebar-accent-foreground tracking-wide font-display">
+              ScD Advocacia
+            </h1>
+            <p className="text-[10px] text-sidebar-foreground/60 uppercase tracking-widest">
+              Intranet
+            </p>
           </div>
         )}
+        <button
+          onClick={() => setCollapsed(!collapsed)}
+          className="text-sidebar-foreground/40 hover:text-sidebar-foreground transition-colors shrink-0"
+        >
+          {collapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
+        </button>
       </div>
 
       {/* Search */}
@@ -164,17 +184,18 @@ export default function AppSidebar() {
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-0.5 scrollbar-thin">
+      <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-0.5">
         {navSections.map((section) => {
           const Icon = section.icon;
           const active = isSectionActive(section);
-          const expanded = expandedSections.includes(section.label);
+          const expanded = isSectionExpanded(section.label);
 
           if (section.path) {
             return (
               <Link
                 key={section.label}
                 to={section.path}
+                title={collapsed ? section.label : undefined}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
                   active
                     ? "bg-sidebar-primary/15 text-sidebar-primary"
@@ -191,6 +212,7 @@ export default function AppSidebar() {
             <div key={section.label}>
               <button
                 onClick={() => toggleSection(section.label)}
+                title={collapsed ? section.label : undefined}
                 className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
                   active
                     ? "bg-sidebar-accent/50 text-sidebar-accent-foreground"
@@ -227,23 +249,25 @@ export default function AppSidebar() {
         })}
       </nav>
 
-      {/* User */}
+      {/* User + Logout */}
       <div className="border-t border-sidebar-border p-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-sidebar-primary flex items-center justify-center text-sidebar-primary-foreground text-xs font-bold">
-            SP
+          <div className="w-8 h-8 rounded-full bg-sidebar-primary flex items-center justify-center text-sidebar-primary-foreground text-xs font-bold shrink-0">
+            {initials}
           </div>
           {!collapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-sidebar-accent-foreground truncate">Sueli Pereira</p>
-              <p className="text-[10px] text-sidebar-foreground/50">Administradora</p>
+              <p className="text-xs font-medium text-sidebar-accent-foreground truncate">{userName}</p>
+              <p className="text-[10px] text-sidebar-foreground/50 truncate">{user?.email}</p>
             </div>
           )}
-          {!collapsed && (
-            <button className="text-sidebar-foreground/40 hover:text-sidebar-foreground transition-colors">
-              <LogOut size={16} />
-            </button>
-          )}
+          <button
+            onClick={signOut}
+            title="Sair"
+            className="text-sidebar-foreground/40 hover:text-destructive transition-colors shrink-0"
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </aside>
