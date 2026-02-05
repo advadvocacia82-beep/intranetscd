@@ -6,7 +6,7 @@
 
 @layer base {
   :root {
-    --background: 220 20% 97%;
+    --background: 42 45% 93%;
     --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
@@ -63,7 +63,7 @@
   }
 
   .dark {
-    --background: 222 50% 6%;
+    --background: 38 30% 8%;
     --foreground: 220 20% 92%;
 
     --card: 222 45% 10%;
