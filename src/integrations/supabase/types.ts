@@ -41,6 +41,137 @@ export type Database = {
         }
         Relationships: []
       }
+      prazos_processuais: {
+        Row: {
+          created_at: string
+          data_prazo: string
+          descricao: string | null
+          id: string
+          notificado_3dias: boolean | null
+          notificado_7dias: boolean | null
+          notificado_vencido: boolean | null
+          processo_id: string | null
+          responsavel_id: string
+          status: string
+          tipo_prazo: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          data_prazo: string
+          descricao?: string | null
+          id?: string
+          notificado_3dias?: boolean | null
+          notificado_7dias?: boolean | null
+          notificado_vencido?: boolean | null
+          processo_id?: string | null
+          responsavel_id: string
+          status?: string
+          tipo_prazo?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data_prazo?: string
+          descricao?: string | null
+          id?: string
+          notificado_3dias?: boolean | null
+          notificado_7dias?: boolean | null
+          notificado_vencido?: boolean | null
+          processo_id?: string | null
+          responsavel_id?: string
+          status?: string
+          tipo_prazo?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prazos_processuais_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      processos: {
+        Row: {
+          advogado_responsavel_id: string
+          cliente_nome: string | null
+          comarca: string | null
+          created_at: string
+          data_distribuicao: string | null
+          data_encerramento: string | null
+          descricao: string | null
+          fase: Database["public"]["Enums"]["fase_processual"]
+          id: string
+          numero_processo: string
+          observacoes: string | null
+          resultado: Database["public"]["Enums"]["resultado_processo"] | null
+          sgp_id: string | null
+          sgp_sincronizado: boolean | null
+          sgp_ultima_sincronizacao: string | null
+          status: Database["public"]["Enums"]["status_processo"]
+          tipo: Database["public"]["Enums"]["tipo_processo"]
+          titulo: string
+          tribunal: string | null
+          updated_at: string
+          valor_causa: number | null
+          vara: string | null
+        }
+        Insert: {
+          advogado_responsavel_id: string
+          cliente_nome?: string | null
+          comarca?: string | null
+          created_at?: string
+          data_distribuicao?: string | null
+          data_encerramento?: string | null
+          descricao?: string | null
+          fase?: Database["public"]["Enums"]["fase_processual"]
+          id?: string
+          numero_processo: string
+          observacoes?: string | null
+          resultado?: Database["public"]["Enums"]["resultado_processo"] | null
+          sgp_id?: string | null
+          sgp_sincronizado?: boolean | null
+          sgp_ultima_sincronizacao?: string | null
+          status?: Database["public"]["Enums"]["status_processo"]
+          tipo?: Database["public"]["Enums"]["tipo_processo"]
+          titulo: string
+          tribunal?: string | null
+          updated_at?: string
+          valor_causa?: number | null
+          vara?: string | null
+        }
+        Update: {
+          advogado_responsavel_id?: string
+          cliente_nome?: string | null
+          comarca?: string | null
+          created_at?: string
+          data_distribuicao?: string | null
+          data_encerramento?: string | null
+          descricao?: string | null
+          fase?: Database["public"]["Enums"]["fase_processual"]
+          id?: string
+          numero_processo?: string
+          observacoes?: string | null
+          resultado?: Database["public"]["Enums"]["resultado_processo"] | null
+          sgp_id?: string | null
+          sgp_sincronizado?: boolean | null
+          sgp_ultima_sincronizacao?: string | null
+          status?: Database["public"]["Enums"]["status_processo"]
+          tipo?: Database["public"]["Enums"]["tipo_processo"]
+          titulo?: string
+          tribunal?: string | null
+          updated_at?: string
+          valor_causa?: number | null
+          vara?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           address: string | null
@@ -101,6 +232,137 @@ export type Database = {
           state?: string | null
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      sgp_config: {
+        Row: {
+          api_token: string | null
+          api_url: string | null
+          ativo: boolean | null
+          created_at: string
+          created_by: string
+          erro_mensagem: string | null
+          id: string
+          intervalo_sincronizacao: number | null
+          sgp_nome: string
+          status_sincronizacao: string | null
+          ultima_sincronizacao: string | null
+          updated_at: string
+        }
+        Insert: {
+          api_token?: string | null
+          api_url?: string | null
+          ativo?: boolean | null
+          created_at?: string
+          created_by: string
+          erro_mensagem?: string | null
+          id?: string
+          intervalo_sincronizacao?: number | null
+          sgp_nome?: string
+          status_sincronizacao?: string | null
+          ultima_sincronizacao?: string | null
+          updated_at?: string
+        }
+        Update: {
+          api_token?: string | null
+          api_url?: string | null
+          ativo?: boolean | null
+          created_at?: string
+          created_by?: string
+          erro_mensagem?: string | null
+          id?: string
+          intervalo_sincronizacao?: number | null
+          sgp_nome?: string
+          status_sincronizacao?: string | null
+          ultima_sincronizacao?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tarefas_processuais: {
+        Row: {
+          created_at: string
+          data_conclusao: string | null
+          descricao: string | null
+          id: string
+          prazo: string | null
+          prioridade: Database["public"]["Enums"]["prioridade_tarefa"]
+          processo_id: string | null
+          responsavel_id: string
+          status: Database["public"]["Enums"]["status_tarefa"]
+          tipo_tarefa: string | null
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          data_conclusao?: string | null
+          descricao?: string | null
+          id?: string
+          prazo?: string | null
+          prioridade?: Database["public"]["Enums"]["prioridade_tarefa"]
+          processo_id?: string | null
+          responsavel_id: string
+          status?: Database["public"]["Enums"]["status_tarefa"]
+          tipo_tarefa?: string | null
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data_conclusao?: string | null
+          descricao?: string | null
+          id?: string
+          prazo?: string | null
+          prioridade?: Database["public"]["Enums"]["prioridade_tarefa"]
+          processo_id?: string | null
+          responsavel_id?: string
+          status?: Database["public"]["Enums"]["status_tarefa"]
+          tipo_tarefa?: string | null
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefas_processuais_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_templates: {
+        Row: {
+          created_at: string
+          descricao_tarefa: string | null
+          id: string
+          ordem: number | null
+          prazo_dias: number | null
+          tipo_processo: Database["public"]["Enums"]["tipo_processo"]
+          tipo_tarefa: string | null
+          titulo_tarefa: string
+        }
+        Insert: {
+          created_at?: string
+          descricao_tarefa?: string | null
+          id?: string
+          ordem?: number | null
+          prazo_dias?: number | null
+          tipo_processo: Database["public"]["Enums"]["tipo_processo"]
+          tipo_tarefa?: string | null
+          titulo_tarefa: string
+        }
+        Update: {
+          created_at?: string
+          descricao_tarefa?: string | null
+          id?: string
+          ordem?: number | null
+          prazo_dias?: number | null
+          tipo_processo?: Database["public"]["Enums"]["tipo_processo"]
+          tipo_tarefa?: string | null
+          titulo_tarefa?: string
         }
         Relationships: []
       }
@@ -211,6 +473,32 @@ export type Database = {
         | "administrativo"
         | "estagiario"
         | "cliente"
+      fase_processual:
+        | "inicial"
+        | "citacao"
+        | "instrucao"
+        | "julgamento"
+        | "recurso"
+        | "execucao"
+        | "encerrado"
+      prioridade_tarefa: "baixa" | "normal" | "alta" | "urgente"
+      resultado_processo:
+        | "favoravel"
+        | "desfavoravel"
+        | "acordo"
+        | "parcialmente_favoravel"
+      status_processo: "em_andamento" | "suspenso" | "encerrado" | "arquivado"
+      status_tarefa: "pendente" | "em_andamento" | "concluida" | "cancelada"
+      tipo_processo:
+        | "civel"
+        | "trabalhista"
+        | "previdenciario"
+        | "criminal"
+        | "administrativo"
+        | "tributario"
+        | "familia"
+        | "consumidor"
+        | "outro"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -345,6 +633,35 @@ export const Constants = {
         "administrativo",
         "estagiario",
         "cliente",
+      ],
+      fase_processual: [
+        "inicial",
+        "citacao",
+        "instrucao",
+        "julgamento",
+        "recurso",
+        "execucao",
+        "encerrado",
+      ],
+      prioridade_tarefa: ["baixa", "normal", "alta", "urgente"],
+      resultado_processo: [
+        "favoravel",
+        "desfavoravel",
+        "acordo",
+        "parcialmente_favoravel",
+      ],
+      status_processo: ["em_andamento", "suspenso", "encerrado", "arquivado"],
+      status_tarefa: ["pendente", "em_andamento", "concluida", "cancelada"],
+      tipo_processo: [
+        "civel",
+        "trabalhista",
+        "previdenciario",
+        "criminal",
+        "administrativo",
+        "tributario",
+        "familia",
+        "consumidor",
+        "outro",
       ],
     },
   },

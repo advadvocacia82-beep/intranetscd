@@ -45,8 +45,8 @@ const navSections: NavSection[] = [
       { label: "Processos", path: "/juridico/processos" },
       { label: "Prazos", path: "/juridico/prazos" },
       { label: "Tarefas", path: "/juridico/tarefas" },
-      { label: "Calculadora", path: "/juridico/calculadora" },
       { label: "Analytics", path: "/juridico/analytics" },
+      { label: "Calculadora", path: "/juridico/calculadora" },
     ],
   },
   {
@@ -120,6 +120,8 @@ const navSections: NavSection[] = [
     adminOnly: true,
     children: [
       { label: "Gerenciar Usuários", path: "/admin/usuarios" },
+      { label: "Integração SGP", path: "/admin/integracao-sgp" },
+      { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
     ],
   },
 ];
