@@ -360,11 +360,11 @@ export default function AuthPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-sm font-medium">Endereço</Label>
-                    <Input placeholder="Rua, Avenida..." value={address} onChange={(e) => setAddress(e.target.value)} readOnly={!!address} className={address ? "bg-muted" : ""} />
+                    <Input placeholder="Rua, Avenida..." value={address} onChange={(e) => setAddress(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-sm font-medium">Bairro</Label>
-                    <Input placeholder="Bairro" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} readOnly={!!neighborhood} className={neighborhood ? "bg-muted" : ""} />
+                    <Input placeholder="Bairro" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
@@ -379,11 +379,11 @@ export default function AuthPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label className="text-sm font-medium">Cidade</Label>
-                      <Input value={city} onChange={(e) => setCity(e.target.value)} readOnly={!!city} className={city ? "bg-muted" : ""} />
+                      <Input placeholder="Cidade" value={city} onChange={(e) => setCity(e.target.value)} />
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-sm font-medium">Estado</Label>
-                      <Input value={state} onChange={(e) => setState(e.target.value)} readOnly={!!state} className={state ? "bg-muted" : ""} maxLength={2} />
+                      <Input placeholder="UF" value={state} onChange={(e) => setState(e.target.value)} maxLength={2} />
                     </div>
                   </div>
                 </motion.div>
