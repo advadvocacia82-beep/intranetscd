@@ -54,6 +54,8 @@ import Biblioteca from "@/pages/documentos/Biblioteca";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
+import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
+import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 
 // Others
 import Utilidades from "@/pages/Utilidades";
@@ -132,6 +134,8 @@ const App = () => (
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
+                <Route path="/admin/integracao-sgp" element={<IntegracaoSGP />} />
+                <Route path="/admin/config-tarefas" element={<ConfigTarefas />} />
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
