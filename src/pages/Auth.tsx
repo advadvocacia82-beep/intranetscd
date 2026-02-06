@@ -360,11 +360,11 @@ export default function AuthPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-sm font-medium">Endereço</Label>
-                    <Input placeholder="Rua, Avenida..." value={address} onChange={(e) => setAddress(e.target.value)} readOnly={!!address} className={address ? "bg-muted" : ""} />
+                    <Input placeholder="Rua, Avenida..." value={address} onChange={(e) => setAddress(e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-sm font-medium">Bairro</Label>
-                    <Input placeholder="Bairro" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} readOnly={!!neighborhood} className={neighborhood ? "bg-muted" : ""} />
+                    <Input placeholder="Bairro" value={neighborhood} onChange={(e) => setNeighborhood(e.target.value)} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
