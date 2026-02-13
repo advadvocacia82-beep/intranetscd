@@ -149,7 +149,16 @@ const navSections: NavSection[] = [
       { label: "Sobre o Escritório", path: "/utilidades/sobre" },
     ],
   },
-  { label: "Integrações", icon: Plug, path: "/integracoes" },
+  {
+    label: "Integrações",
+    icon: Plug,
+    children: [
+      { label: "Central", path: "/integracoes" },
+      { label: "Redes Sociais", path: "/integracoes/social" },
+      { label: "E-mail Marketing", path: "/integracoes/email" },
+      { label: "Assinatura Eletrônica", path: "/integracoes/assinaturas" },
+    ],
+  },
   { label: "Segurança", icon: Shield, path: "/seguranca" },
   { label: "Configurações", icon: Settings, path: "/configuracoes" },
   {

@@ -86,7 +86,10 @@ import QRCodeGenerator from "@/pages/utilidades/QRCodeGenerator";
 import GaleriaEventos from "@/pages/utilidades/GaleriaEventos";
 import SobreEscritorio from "@/pages/utilidades/SobreEscritorio";
 import AgendaCalendario from "@/pages/utilidades/AgendaCalendario";
-import Integracoes from "@/pages/Integracoes";
+import CentralIntegracoes from "@/pages/integracoes/CentralIntegracoes";
+import RedesSociais from "@/pages/integracoes/RedesSociais";
+import EmailMarketing from "@/pages/integracoes/EmailMarketing";
+import AssinaturaEletronica from "@/pages/integracoes/AssinaturaEletronica";
 import Seguranca from "@/pages/Seguranca";
 import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
@@ -203,7 +206,10 @@ const App = () => (
                 <Route path="/utilidades/galeria" element={<GaleriaEventos />} />
                 <Route path="/utilidades/agenda" element={<AgendaCalendario />} />
                 <Route path="/utilidades/sobre" element={<SobreEscritorio />} />
-                <Route path="/integracoes" element={<Integracoes />} />
+                <Route path="/integracoes" element={<CentralIntegracoes />} />
+                <Route path="/integracoes/social" element={<RedesSociais />} />
+                <Route path="/integracoes/email" element={<EmailMarketing />} />
+                <Route path="/integracoes/assinaturas" element={<AssinaturaEletronica />} />
                 <Route path="/seguranca" element={<Seguranca />} />
                 <Route path="/configuracoes" element={<Configuracoes />} />
               </Route>
