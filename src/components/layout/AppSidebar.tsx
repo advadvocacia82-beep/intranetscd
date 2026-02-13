@@ -130,6 +130,9 @@ const navSections: NavSection[] = [
       { label: "Contratos de Honorários", path: "/documentos/contratos" },
       { label: "Procurações", path: "/documentos/procuracoes" },
       { label: "Justiça Gratuita", path: "/documentos/justica-gratuita" },
+      { label: "Substabelecimentos", path: "/documentos/substabelecimentos" },
+      { label: "Templates de Contratos", path: "/documentos/templates-contratos" },
+      { label: "Recibos e Notas", path: "/documentos/recibos-notas" },
     ],
   },
   {

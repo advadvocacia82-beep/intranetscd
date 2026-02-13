@@ -72,6 +72,9 @@ import Biblioteca from "@/pages/documentos/Biblioteca";
 import ContratosHonorarios from "@/pages/documentos/ContratosHonorarios";
 import Procuracoes from "@/pages/documentos/Procuracoes";
 import JusticaGratuita from "@/pages/documentos/JusticaGratuita";
+import Substabelecimentos from "@/pages/documentos/Substabelecimentos";
+import TemplatesContratos from "@/pages/documentos/TemplatesContratos";
+import RecibosNotas from "@/pages/documentos/RecibosNotas";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
@@ -197,6 +200,9 @@ const App = () => (
                 <Route path="/documentos/contratos" element={<ContratosHonorarios />} />
                 <Route path="/documentos/procuracoes" element={<Procuracoes />} />
                 <Route path="/documentos/justica-gratuita" element={<JusticaGratuita />} />
+                <Route path="/documentos/substabelecimentos" element={<Substabelecimentos />} />
+                <Route path="/documentos/templates-contratos" element={<TemplatesContratos />} />
+                <Route path="/documentos/recibos-notas" element={<RecibosNotas />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
