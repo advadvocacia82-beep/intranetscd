@@ -122,6 +122,42 @@ export type Database = {
         }
         Relationships: []
       }
+      api_tokens: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          expires_at: string | null
+          id: string
+          nome: string
+          permissoes: string[]
+          token: string
+          ultimo_uso: string | null
+          user_id: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          nome: string
+          permissoes?: string[]
+          token?: string
+          ultimo_uso?: string | null
+          user_id: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          nome?: string
+          permissoes?: string[]
+          token?: string
+          ultimo_uso?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       assinatura_solicitacoes: {
         Row: {
           created_at: string
@@ -711,6 +747,42 @@ export type Database = {
           id?: string
           titulo?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      exportacoes_contabeis: {
+        Row: {
+          arquivo_url: string | null
+          created_at: string
+          created_by: string
+          formato: string
+          id: string
+          periodo_fim: string
+          periodo_inicio: string
+          status: string
+          tipos_dados: string[]
+        }
+        Insert: {
+          arquivo_url?: string | null
+          created_at?: string
+          created_by: string
+          formato?: string
+          id?: string
+          periodo_fim: string
+          periodo_inicio: string
+          status?: string
+          tipos_dados?: string[]
+        }
+        Update: {
+          arquivo_url?: string | null
+          created_at?: string
+          created_by?: string
+          formato?: string
+          id?: string
+          periodo_fim?: string
+          periodo_inicio?: string
+          status?: string
+          tipos_dados?: string[]
         }
         Relationships: []
       }
@@ -2359,6 +2431,48 @@ export type Database = {
           name?: string
           period?: number
           secret?: string
+        }
+        Relationships: []
+      }
+      tribunal_processos: {
+        Row: {
+          comarca: string | null
+          created_at: string
+          created_by: string
+          data_ultimo_andamento: string | null
+          id: string
+          numero_processo: string
+          status: string
+          tribunal: string
+          ultimo_andamento: string | null
+          updated_at: string
+          vara: string | null
+        }
+        Insert: {
+          comarca?: string | null
+          created_at?: string
+          created_by: string
+          data_ultimo_andamento?: string | null
+          id?: string
+          numero_processo: string
+          status?: string
+          tribunal?: string
+          ultimo_andamento?: string | null
+          updated_at?: string
+          vara?: string | null
+        }
+        Update: {
+          comarca?: string | null
+          created_at?: string
+          created_by?: string
+          data_ultimo_andamento?: string | null
+          id?: string
+          numero_processo?: string
+          status?: string
+          tribunal?: string
+          ultimo_andamento?: string | null
+          updated_at?: string
+          vara?: string | null
         }
         Relationships: []
       }

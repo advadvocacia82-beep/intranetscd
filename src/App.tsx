@@ -90,6 +90,10 @@ import CentralIntegracoes from "@/pages/integracoes/CentralIntegracoes";
 import RedesSociais from "@/pages/integracoes/RedesSociais";
 import EmailMarketing from "@/pages/integracoes/EmailMarketing";
 import AssinaturaEletronica from "@/pages/integracoes/AssinaturaEletronica";
+import Tribunais from "@/pages/integracoes/Tribunais";
+import GoogleWorkspace from "@/pages/integracoes/GoogleWorkspace";
+import Contabilidade from "@/pages/integracoes/Contabilidade";
+import ApiConfig from "@/pages/integracoes/ApiConfig";
 import Seguranca from "@/pages/Seguranca";
 import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
@@ -210,6 +214,10 @@ const App = () => (
                 <Route path="/integracoes/social" element={<RedesSociais />} />
                 <Route path="/integracoes/email" element={<EmailMarketing />} />
                 <Route path="/integracoes/assinaturas" element={<AssinaturaEletronica />} />
+                <Route path="/integracoes/tribunais" element={<Tribunais />} />
+                <Route path="/integracoes/google" element={<GoogleWorkspace />} />
+                <Route path="/integracoes/contabilidade" element={<Contabilidade />} />
+                <Route path="/configuracoes/api" element={<ApiConfig />} />
                 <Route path="/seguranca" element={<Seguranca />} />
                 <Route path="/configuracoes" element={<Configuracoes />} />
               </Route>

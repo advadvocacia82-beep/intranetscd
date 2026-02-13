@@ -154,13 +154,23 @@ const navSections: NavSection[] = [
     icon: Plug,
     children: [
       { label: "Central", path: "/integracoes" },
+      { label: "Tribunais (PJe/e-SAJ)", path: "/integracoes/tribunais" },
+      { label: "Google Workspace", path: "/integracoes/google" },
+      { label: "Contabilidade", path: "/integracoes/contabilidade" },
       { label: "Redes Sociais", path: "/integracoes/social" },
       { label: "E-mail Marketing", path: "/integracoes/email" },
       { label: "Assinatura Eletrônica", path: "/integracoes/assinaturas" },
     ],
   },
   { label: "Segurança", icon: Shield, path: "/seguranca" },
-  { label: "Configurações", icon: Settings, path: "/configuracoes" },
+  {
+    label: "Configurações",
+    icon: Settings,
+    children: [
+      { label: "Geral", path: "/configuracoes" },
+      { label: "API", path: "/configuracoes/api" },
+    ],
+  },
   {
     label: "Administração",
     icon: UserCog,
