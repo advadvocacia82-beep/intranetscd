@@ -123,6 +123,142 @@ export type Database = {
           },
         ]
       }
+      crm_clientes: {
+        Row: {
+          cargo_contato: string | null
+          contato_principal: string | null
+          cpf_cnpj: string | null
+          created_at: string
+          created_by: string
+          email: string | null
+          endereco: string | null
+          id: string
+          nome: string
+          observacoes: string | null
+          status: string
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          cargo_contato?: string | null
+          contato_principal?: string | null
+          cpf_cnpj?: string | null
+          created_at?: string
+          created_by: string
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          nome: string
+          observacoes?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cargo_contato?: string | null
+          contato_principal?: string | null
+          cpf_cnpj?: string | null
+          created_at?: string
+          created_by?: string
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          nome?: string
+          observacoes?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      crm_interacoes: {
+        Row: {
+          assunto: string
+          cliente_id: string
+          created_at: string
+          data: string
+          id: string
+          observacoes: string | null
+          responsavel_id: string
+          tipo: string
+        }
+        Insert: {
+          assunto: string
+          cliente_id: string
+          created_at?: string
+          data?: string
+          id?: string
+          observacoes?: string | null
+          responsavel_id: string
+          tipo?: string
+        }
+        Update: {
+          assunto?: string
+          cliente_id?: string
+          created_at?: string
+          data?: string
+          id?: string
+          observacoes?: string | null
+          responsavel_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_interacoes_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_oportunidades: {
+        Row: {
+          cliente_id: string
+          created_at: string
+          data_fechamento_esperada: string | null
+          descricao: string | null
+          id: string
+          nome: string
+          responsavel_id: string
+          status: string
+          updated_at: string
+          valor_estimado: number | null
+        }
+        Insert: {
+          cliente_id: string
+          created_at?: string
+          data_fechamento_esperada?: string | null
+          descricao?: string | null
+          id?: string
+          nome: string
+          responsavel_id: string
+          status?: string
+          updated_at?: string
+          valor_estimado?: number | null
+        }
+        Update: {
+          cliente_id?: string
+          created_at?: string
+          data_fechamento_esperada?: string | null
+          descricao?: string | null
+          id?: string
+          nome?: string
+          responsavel_id?: string
+          status?: string
+          updated_at?: string
+          valor_estimado?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_oportunidades_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prazos_processuais: {
         Row: {
           created_at: string

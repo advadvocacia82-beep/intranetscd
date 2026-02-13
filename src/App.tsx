@@ -35,8 +35,14 @@ import Financeiro from "@/pages/financeiro/Financeiro";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
+import ClienteDetalhes from "@/pages/crm/ClienteDetalhes";
+import Oportunidades from "@/pages/crm/Oportunidades";
 import Leads from "@/pages/crm/Leads";
 import Pipeline from "@/pages/crm/Pipeline";
+
+// Dashboards
+import DashboardComercial from "@/pages/dashboard/DashboardComercial";
+import DashboardExecutivo from "@/pages/dashboard/DashboardExecutivo";
 
 // RH
 import Equipe from "@/pages/rh/Equipe";
@@ -125,8 +131,14 @@ const App = () => (
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
+                <Route path="/crm/clientes/:id" element={<ClienteDetalhes />} />
+                <Route path="/crm/oportunidades" element={<Oportunidades />} />
                 <Route path="/crm/leads" element={<Leads />} />
                 <Route path="/crm/pipeline" element={<Pipeline />} />
+
+                {/* Dashboards */}
+                <Route path="/dashboard/comercial" element={<DashboardComercial />} />
+                <Route path="/dashboard/executivo" element={<DashboardExecutivo />} />
 
                 {/* RH */}
                 <Route path="/rh/equipe" element={<Equipe />} />

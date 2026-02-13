@@ -37,7 +37,15 @@ interface NavSection {
 }
 
 const navSections: NavSection[] = [
-  { label: "Dashboard", icon: LayoutDashboard, path: "/" },
+  {
+    label: "Dashboards",
+    icon: LayoutDashboard,
+    children: [
+      { label: "Principal", path: "/" },
+      { label: "Comercial", path: "/dashboard/comercial" },
+      { label: "Executivo", path: "/dashboard/executivo" },
+    ],
+  },
   {
     label: "Jurídico",
     icon: Scale,
@@ -79,6 +87,7 @@ const navSections: NavSection[] = [
     icon: Users,
     children: [
       { label: "Clientes", path: "/crm/clientes" },
+      { label: "Oportunidades", path: "/crm/oportunidades" },
       { label: "Leads", path: "/crm/leads" },
       { label: "Pipeline", path: "/crm/pipeline" },
     ],
