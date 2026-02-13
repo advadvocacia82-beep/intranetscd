@@ -53,6 +53,12 @@ import DashboardExecutivo from "@/pages/dashboard/DashboardExecutivo";
 import Equipe from "@/pages/rh/Equipe";
 import Recrutamento from "@/pages/rh/Recrutamento";
 import Treinamentos from "@/pages/rh/Treinamentos";
+import Colaboradores from "@/pages/rh/Colaboradores";
+import Vagas from "@/pages/rh/Vagas";
+import BancoTalentos from "@/pages/rh/BancoTalentos";
+import Onboarding from "@/pages/rh/Onboarding";
+import Organograma from "@/pages/rh/Organograma";
+import Diretorio from "@/pages/rh/Diretorio";
 
 // Comunicação
 import Mensagens from "@/pages/comunicacao/Mensagens";
@@ -157,6 +163,12 @@ const App = () => (
                 <Route path="/rh/equipe" element={<Equipe />} />
                 <Route path="/rh/recrutamento" element={<Recrutamento />} />
                 <Route path="/rh/treinamentos" element={<Treinamentos />} />
+                <Route path="/rh/colaboradores" element={<Colaboradores />} />
+                <Route path="/rh/vagas" element={<Vagas />} />
+                <Route path="/rh/banco-talentos" element={<BancoTalentos />} />
+                <Route path="/rh/onboarding" element={<Onboarding />} />
+                <Route path="/rh/organograma" element={<Organograma />} />
+                <Route path="/rh/diretorio" element={<Diretorio />} />
 
                 {/* Comunicação */}
                 <Route path="/comunicacao/mensagens" element={<Mensagens />} />
