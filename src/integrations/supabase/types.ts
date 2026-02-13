@@ -856,6 +856,30 @@ export type Database = {
         }
         Relationships: []
       }
+      rh_aniversario_mensagens: {
+        Row: {
+          created_at: string
+          destinatario_id: string
+          id: string
+          mensagem: string
+          remetente_id: string
+        }
+        Insert: {
+          created_at?: string
+          destinatario_id: string
+          id?: string
+          mensagem: string
+          remetente_id: string
+        }
+        Update: {
+          created_at?: string
+          destinatario_id?: string
+          id?: string
+          mensagem?: string
+          remetente_id?: string
+        }
+        Relationships: []
+      }
       rh_aplicacoes: {
         Row: {
           avaliacao: number | null
@@ -952,6 +976,50 @@ export type Database = {
         }
         Relationships: []
       }
+      rh_certificacoes: {
+        Row: {
+          created_at: string
+          curso_id: string | null
+          data_emissao: string
+          data_validade: string | null
+          id: string
+          nome: string
+          tipo: string
+          url_certificado: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          curso_id?: string | null
+          data_emissao?: string
+          data_validade?: string | null
+          id?: string
+          nome: string
+          tipo?: string
+          url_certificado?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          curso_id?: string | null
+          data_emissao?: string
+          data_validade?: string | null
+          id?: string
+          nome?: string
+          tipo?: string
+          url_certificado?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_certificacoes_curso_id_fkey"
+            columns: ["curso_id"]
+            isOneToOne: false
+            referencedRelation: "rh_cursos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rh_colaboradores: {
         Row: {
           cargo: string
@@ -1039,6 +1107,86 @@ export type Database = {
           },
         ]
       }
+      rh_curso_modulos: {
+        Row: {
+          created_at: string
+          curso_id: string
+          descricao: string | null
+          duracao_minutos: number | null
+          id: string
+          ordem: number | null
+          titulo: string
+        }
+        Insert: {
+          created_at?: string
+          curso_id: string
+          descricao?: string | null
+          duracao_minutos?: number | null
+          id?: string
+          ordem?: number | null
+          titulo: string
+        }
+        Update: {
+          created_at?: string
+          curso_id?: string
+          descricao?: string | null
+          duracao_minutos?: number | null
+          id?: string
+          ordem?: number | null
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_curso_modulos_curso_id_fkey"
+            columns: ["curso_id"]
+            isOneToOne: false
+            referencedRelation: "rh_cursos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_cursos: {
+        Row: {
+          area: string | null
+          created_at: string
+          created_by: string
+          descricao: string | null
+          duracao_horas: number | null
+          id: string
+          instrutor: string | null
+          material_url: string | null
+          status: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          area?: string | null
+          created_at?: string
+          created_by: string
+          descricao?: string | null
+          duracao_horas?: number | null
+          id?: string
+          instrutor?: string | null
+          material_url?: string | null
+          status?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          area?: string | null
+          created_at?: string
+          created_by?: string
+          descricao?: string | null
+          duracao_horas?: number | null
+          id?: string
+          instrutor?: string | null
+          material_url?: string | null
+          status?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       rh_departamentos: {
         Row: {
           created_at: string
@@ -1059,6 +1207,76 @@ export type Database = {
           nome?: string
         }
         Relationships: []
+      }
+      rh_inscricoes: {
+        Row: {
+          created_at: string
+          curso_id: string
+          data_conclusao: string | null
+          id: string
+          progresso: number
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          curso_id: string
+          data_conclusao?: string | null
+          id?: string
+          progresso?: number
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          curso_id?: string
+          data_conclusao?: string | null
+          id?: string
+          progresso?: number
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_inscricoes_curso_id_fkey"
+            columns: ["curso_id"]
+            isOneToOne: false
+            referencedRelation: "rh_cursos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_modulos_concluidos: {
+        Row: {
+          concluido_em: string
+          id: string
+          modulo_id: string
+          user_id: string
+        }
+        Insert: {
+          concluido_em?: string
+          id?: string
+          modulo_id: string
+          user_id: string
+        }
+        Update: {
+          concluido_em?: string
+          id?: string
+          modulo_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_modulos_concluidos_modulo_id_fkey"
+            columns: ["modulo_id"]
+            isOneToOne: false
+            referencedRelation: "rh_curso_modulos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       rh_onboarding_tarefas: {
         Row: {
@@ -1230,6 +1448,86 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "rh_onboarding_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_trilha_cursos: {
+        Row: {
+          created_at: string
+          curso_id: string
+          id: string
+          ordem: number | null
+          trilha_id: string
+        }
+        Insert: {
+          created_at?: string
+          curso_id: string
+          id?: string
+          ordem?: number | null
+          trilha_id: string
+        }
+        Update: {
+          created_at?: string
+          curso_id?: string
+          id?: string
+          ordem?: number | null
+          trilha_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_trilha_cursos_curso_id_fkey"
+            columns: ["curso_id"]
+            isOneToOne: false
+            referencedRelation: "rh_cursos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_trilha_cursos_trilha_id_fkey"
+            columns: ["trilha_id"]
+            isOneToOne: false
+            referencedRelation: "rh_trilhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_trilhas: {
+        Row: {
+          created_at: string
+          created_by: string
+          departamento_id: string | null
+          descricao: string | null
+          id: string
+          nome: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          departamento_id?: string | null
+          descricao?: string | null
+          id?: string
+          nome: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          departamento_id?: string | null
+          descricao?: string | null
+          id?: string
+          nome?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_trilhas_departamento_id_fkey"
+            columns: ["departamento_id"]
+            isOneToOne: false
+            referencedRelation: "rh_departamentos"
             referencedColumns: ["id"]
           },
         ]

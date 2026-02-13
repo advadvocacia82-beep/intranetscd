@@ -53,6 +53,7 @@ import DashboardExecutivo from "@/pages/dashboard/DashboardExecutivo";
 import Equipe from "@/pages/rh/Equipe";
 import Recrutamento from "@/pages/rh/Recrutamento";
 import Treinamentos from "@/pages/rh/Treinamentos";
+import Aniversarios from "@/pages/rh/Aniversarios";
 import Colaboradores from "@/pages/rh/Colaboradores";
 import Vagas from "@/pages/rh/Vagas";
 import BancoTalentos from "@/pages/rh/BancoTalentos";
@@ -163,6 +164,7 @@ const App = () => (
                 <Route path="/rh/equipe" element={<Equipe />} />
                 <Route path="/rh/recrutamento" element={<Recrutamento />} />
                 <Route path="/rh/treinamentos" element={<Treinamentos />} />
+                <Route path="/rh/aniversarios" element={<Aniversarios />} />
                 <Route path="/rh/colaboradores" element={<Colaboradores />} />
                 <Route path="/rh/vagas" element={<Vagas />} />
                 <Route path="/rh/banco-talentos" element={<BancoTalentos />} />
