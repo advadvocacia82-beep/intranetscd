@@ -41,6 +41,88 @@ export type Database = {
         }
         Relationships: []
       }
+      client_documents: {
+        Row: {
+          created_at: string
+          description: string | null
+          file_name: string
+          file_size: number | null
+          file_type: string | null
+          file_url: string
+          id: string
+          processo_id: string
+          uploaded_by: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          file_name: string
+          file_size?: number | null
+          file_type?: string | null
+          file_url: string
+          id?: string
+          processo_id: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          file_name?: string
+          file_size?: number | null
+          file_type?: string | null
+          file_url?: string
+          id?: string
+          processo_id?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_documents_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          processo_id: string | null
+          read_at: string | null
+          sender_id: string
+          sender_type: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          processo_id?: string | null
+          read_at?: string | null
+          sender_id: string
+          sender_type?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          processo_id?: string | null
+          read_at?: string | null
+          sender_id?: string
+          sender_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_messages_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prazos_processuais: {
         Row: {
           created_at: string
@@ -101,6 +183,7 @@ export type Database = {
         Row: {
           advogado_responsavel_id: string
           cliente_nome: string | null
+          cliente_user_id: string | null
           comarca: string | null
           created_at: string
           data_distribuicao: string | null
@@ -125,6 +208,7 @@ export type Database = {
         Insert: {
           advogado_responsavel_id: string
           cliente_nome?: string | null
+          cliente_user_id?: string | null
           comarca?: string | null
           created_at?: string
           data_distribuicao?: string | null
@@ -149,6 +233,7 @@ export type Database = {
         Update: {
           advogado_responsavel_id?: string
           cliente_nome?: string | null
+          cliente_user_id?: string | null
           comarca?: string | null
           created_at?: string
           data_distribuicao?: string | null

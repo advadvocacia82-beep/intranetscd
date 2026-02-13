@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.check-deadlines]
 verify_jwt = false
+
+[functions.assign-client-role]
+verify_jwt = false
