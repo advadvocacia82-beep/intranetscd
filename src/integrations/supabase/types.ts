@@ -41,6 +41,36 @@ export type Database = {
         }
         Relationships: []
       }
+      centros_custo: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          created_by: string
+          descricao: string | null
+          id: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          created_by: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          created_by?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       client_documents: {
         Row: {
           created_at: string
@@ -119,6 +149,157 @@ export type Database = {
             columns: ["processo_id"]
             isOneToOne: false
             referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cobranca_contatos: {
+        Row: {
+          cobranca_id: string
+          created_at: string
+          data_contato: string
+          id: string
+          responsavel_id: string
+          resumo: string
+          tipo: string
+        }
+        Insert: {
+          cobranca_id: string
+          created_at?: string
+          data_contato?: string
+          id?: string
+          responsavel_id: string
+          resumo: string
+          tipo?: string
+        }
+        Update: {
+          cobranca_id?: string
+          created_at?: string
+          data_contato?: string
+          id?: string
+          responsavel_id?: string
+          resumo?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cobranca_contatos_cobranca_id_fkey"
+            columns: ["cobranca_id"]
+            isOneToOne: false
+            referencedRelation: "cobrancas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cobrancas: {
+        Row: {
+          conta_id: string
+          created_at: string
+          created_by: string
+          etapa_atual: string
+          id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          conta_id: string
+          created_at?: string
+          created_by: string
+          etapa_atual?: string
+          id?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          conta_id?: string
+          created_at?: string
+          created_by?: string
+          etapa_atual?: string
+          id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cobrancas_conta_id_fkey"
+            columns: ["conta_id"]
+            isOneToOne: false
+            referencedRelation: "contas_financeiras"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contas_financeiras: {
+        Row: {
+          asaas_cobranca_id: string | null
+          asaas_link_boleto: string | null
+          asaas_link_pix: string | null
+          centro_custo_id: string | null
+          cliente_fornecedor: string | null
+          cliente_id: string | null
+          created_at: string
+          created_by: string
+          data_pagamento: string | null
+          data_vencimento: string
+          descricao: string
+          id: string
+          observacoes: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          asaas_cobranca_id?: string | null
+          asaas_link_boleto?: string | null
+          asaas_link_pix?: string | null
+          centro_custo_id?: string | null
+          cliente_fornecedor?: string | null
+          cliente_id?: string | null
+          created_at?: string
+          created_by: string
+          data_pagamento?: string | null
+          data_vencimento: string
+          descricao: string
+          id?: string
+          observacoes?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          asaas_cobranca_id?: string | null
+          asaas_link_boleto?: string | null
+          asaas_link_pix?: string | null
+          centro_custo_id?: string | null
+          cliente_fornecedor?: string | null
+          cliente_id?: string | null
+          created_at?: string
+          created_by?: string
+          data_pagamento?: string | null
+          data_vencimento?: string
+          descricao?: string
+          id?: string
+          observacoes?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contas_financeiras_centro_custo_id_fkey"
+            columns: ["centro_custo_id"]
+            isOneToOne: false
+            referencedRelation: "centros_custo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contas_financeiras_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
             referencedColumns: ["id"]
           },
         ]
@@ -255,6 +436,53 @@ export type Database = {
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      negociacoes: {
+        Row: {
+          conta_id: string
+          created_at: string
+          created_by: string
+          desconto_percentual: number | null
+          id: string
+          observacoes: string | null
+          parcelas: number
+          status: string
+          updated_at: string
+          valor_proposta: number
+        }
+        Insert: {
+          conta_id: string
+          created_at?: string
+          created_by: string
+          desconto_percentual?: number | null
+          id?: string
+          observacoes?: string | null
+          parcelas?: number
+          status?: string
+          updated_at?: string
+          valor_proposta: number
+        }
+        Update: {
+          conta_id?: string
+          created_at?: string
+          created_by?: string
+          desconto_percentual?: number | null
+          id?: string
+          observacoes?: string | null
+          parcelas?: number
+          status?: string
+          updated_at?: string
+          valor_proposta?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "negociacoes_conta_id_fkey"
+            columns: ["conta_id"]
+            isOneToOne: false
+            referencedRelation: "contas_financeiras"
             referencedColumns: ["id"]
           },
         ]
