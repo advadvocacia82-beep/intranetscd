@@ -41,6 +41,51 @@ export type Database = {
         }
         Relationships: []
       }
+      agenda_eventos: {
+        Row: {
+          cor: string | null
+          created_at: string
+          created_by: string
+          data_fim: string | null
+          data_inicio: string
+          descricao: string | null
+          id: string
+          lembrete: string | null
+          local: string | null
+          participantes: string[] | null
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          cor?: string | null
+          created_at?: string
+          created_by: string
+          data_fim?: string | null
+          data_inicio: string
+          descricao?: string | null
+          id?: string
+          lembrete?: string | null
+          local?: string | null
+          participantes?: string[] | null
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          cor?: string | null
+          created_at?: string
+          created_by?: string
+          data_fim?: string | null
+          data_inicio?: string
+          descricao?: string | null
+          id?: string
+          lembrete?: string | null
+          local?: string | null
+          participantes?: string[] | null
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       centros_custo: {
         Row: {
           ativo: boolean
@@ -439,6 +484,80 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      evento_midias: {
+        Row: {
+          created_at: string
+          evento_id: string
+          file_name: string
+          file_size: number | null
+          file_type: string | null
+          file_url: string
+          id: string
+          uploaded_by: string
+        }
+        Insert: {
+          created_at?: string
+          evento_id: string
+          file_name: string
+          file_size?: number | null
+          file_type?: string | null
+          file_url: string
+          id?: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          evento_id?: string
+          file_name?: string
+          file_size?: number | null
+          file_type?: string | null
+          file_url?: string
+          id?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evento_midias_evento_id_fkey"
+            columns: ["evento_id"]
+            isOneToOne: false
+            referencedRelation: "eventos_galeria"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      eventos_galeria: {
+        Row: {
+          capa_url: string | null
+          created_at: string
+          created_by: string
+          data_evento: string
+          descricao: string | null
+          id: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          capa_url?: string | null
+          created_at?: string
+          created_by: string
+          data_evento?: string
+          descricao?: string | null
+          id?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          capa_url?: string | null
+          created_at?: string
+          created_by?: string
+          data_evento?: string
+          descricao?: string | null
+          id?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       negociacoes: {
         Row: {

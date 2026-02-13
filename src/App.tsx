@@ -81,8 +81,11 @@ import ProjetoDetalhes from "@/pages/projetos/ProjetoDetalhes";
 import MinhasTarefas from "@/pages/projetos/MinhasTarefas";
 import OKRsDashboard from "@/pages/projetos/OKRsDashboard";
 
-// Others
-import Utilidades from "@/pages/Utilidades";
+// Utilidades
+import QRCodeGenerator from "@/pages/utilidades/QRCodeGenerator";
+import GaleriaEventos from "@/pages/utilidades/GaleriaEventos";
+import SobreEscritorio from "@/pages/utilidades/SobreEscritorio";
+import AgendaCalendario from "@/pages/utilidades/AgendaCalendario";
 import Integracoes from "@/pages/Integracoes";
 import Seguranca from "@/pages/Seguranca";
 import Configuracoes from "@/pages/Configuracoes";
@@ -194,7 +197,10 @@ const App = () => (
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
-                <Route path="/utilidades" element={<Utilidades />} />
+                <Route path="/utilidades/qrcode" element={<QRCodeGenerator />} />
+                <Route path="/utilidades/galeria" element={<GaleriaEventos />} />
+                <Route path="/utilidades/agenda" element={<AgendaCalendario />} />
+                <Route path="/utilidades/sobre" element={<SobreEscritorio />} />
                 <Route path="/integracoes" element={<Integracoes />} />
                 <Route path="/seguranca" element={<Seguranca />} />
                 <Route path="/configuracoes" element={<Configuracoes />} />

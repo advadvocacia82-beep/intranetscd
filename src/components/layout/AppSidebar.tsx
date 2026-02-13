@@ -139,7 +139,16 @@ const navSections: NavSection[] = [
   },
   { label: "OKRs e Metas", icon: Target, path: "/okrs" },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
-  { label: "Utilidades", icon: Wrench, path: "/utilidades" },
+  {
+    label: "Utilidades",
+    icon: Wrench,
+    children: [
+      { label: "QR Code", path: "/utilidades/qrcode" },
+      { label: "Galeria de Eventos", path: "/utilidades/galeria" },
+      { label: "Agenda", path: "/utilidades/agenda" },
+      { label: "Sobre o Escritório", path: "/utilidades/sobre" },
+    ],
+  },
   { label: "Integrações", icon: Plug, path: "/integracoes" },
   { label: "Segurança", icon: Shield, path: "/seguranca" },
   { label: "Configurações", icon: Settings, path: "/configuracoes" },
