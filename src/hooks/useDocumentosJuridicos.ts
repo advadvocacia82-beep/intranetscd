@@ -158,3 +158,152 @@ export function useDeclaracoesJusticaGratuita() {
 
   return { declaracoes, isLoading, createDeclaracao, deleteDeclaracao };
 }
+
+// Substabelecimentos
+export function useSubstabelecimentos() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const { data: substabelecimentos = [], isLoading } = useQuery({
+    queryKey: ["substabelecimentos"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("substabelecimentos")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user,
+  });
+
+  const createSubstabelecimento = useMutation({
+    mutationFn: async (input: any) => {
+      const { error } = await supabase.from("substabelecimentos").insert({ ...input, created_by: user!.id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["substabelecimentos"] });
+      toast.success("Substabelecimento gerado com sucesso");
+    },
+    onError: () => toast.error("Erro ao gerar substabelecimento"),
+  });
+
+  const deleteSubstabelecimento = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("substabelecimentos").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["substabelecimentos"] });
+      toast.success("Substabelecimento removido");
+    },
+    onError: () => toast.error("Erro ao remover substabelecimento"),
+  });
+
+  return { substabelecimentos, isLoading, createSubstabelecimento, deleteSubstabelecimento };
+}
+
+// Recibos e Notas
+export function useRecibosNotas() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const { data: recibos = [], isLoading } = useQuery({
+    queryKey: ["recibos-notas"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("recibos_notas")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user,
+  });
+
+  const createRecibo = useMutation({
+    mutationFn: async (input: any) => {
+      const { error } = await supabase.from("recibos_notas").insert({ ...input, created_by: user!.id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["recibos-notas"] });
+      toast.success("Documento gerado com sucesso");
+    },
+    onError: () => toast.error("Erro ao gerar documento"),
+  });
+
+  const deleteRecibo = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("recibos_notas").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["recibos-notas"] });
+      toast.success("Documento removido");
+    },
+    onError: () => toast.error("Erro ao remover documento"),
+  });
+
+  return { recibos, isLoading, createRecibo, deleteRecibo };
+}
+
+// Templates de Contratos
+export function useTemplatesContratos() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const { data: templates = [], isLoading } = useQuery({
+    queryKey: ["templates-contratos"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("templates_contratos")
+        .select("*")
+        .eq("ativo", true)
+        .order("nome");
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user,
+  });
+
+  const { data: contratosGerados = [], isLoading: isLoadingGerados } = useQuery({
+    queryKey: ["contratos-gerados"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("contratos_gerados")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user,
+  });
+
+  const createContratoGerado = useMutation({
+    mutationFn: async (input: any) => {
+      const { error } = await supabase.from("contratos_gerados").insert({ ...input, created_by: user!.id });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["contratos-gerados"] });
+      toast.success("Contrato gerado com sucesso");
+    },
+    onError: () => toast.error("Erro ao gerar contrato"),
+  });
+
+  const deleteContratoGerado = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("contratos_gerados").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["contratos-gerados"] });
+      toast.success("Contrato removido");
+    },
+    onError: () => toast.error("Erro ao remover contrato"),
+  });
+
+  return { templates, isLoading, contratosGerados, isLoadingGerados, createContratoGerado, deleteContratoGerado };
+}

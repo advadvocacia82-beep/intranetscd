@@ -460,6 +460,50 @@ export type Database = {
           },
         ]
       }
+      contratos_gerados: {
+        Row: {
+          conteudo_final: string | null
+          created_at: string
+          created_by: string
+          dados: Json
+          id: string
+          status: string
+          template_id: string | null
+          template_nome: string
+          updated_at: string
+        }
+        Insert: {
+          conteudo_final?: string | null
+          created_at?: string
+          created_by: string
+          dados?: Json
+          id?: string
+          status?: string
+          template_id?: string | null
+          template_nome: string
+          updated_at?: string
+        }
+        Update: {
+          conteudo_final?: string | null
+          created_at?: string
+          created_by?: string
+          dados?: Json
+          id?: string
+          status?: string
+          template_id?: string | null
+          template_nome?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contratos_gerados_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "templates_contratos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contratos_honorarios: {
         Row: {
           clausulas: Json
@@ -1510,6 +1554,51 @@ export type Database = {
         }
         Relationships: []
       }
+      recibos_notas: {
+        Row: {
+          cpf_cnpj_pagador: string | null
+          created_at: string
+          created_by: string
+          data_emissao: string
+          id: string
+          nome_pagador: string
+          numero_oab: string | null
+          referente: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          cpf_cnpj_pagador?: string | null
+          created_at?: string
+          created_by: string
+          data_emissao?: string
+          id?: string
+          nome_pagador: string
+          numero_oab?: string | null
+          referente?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          cpf_cnpj_pagador?: string | null
+          created_at?: string
+          created_by?: string
+          data_emissao?: string
+          id?: string
+          nome_pagador?: string
+          numero_oab?: string | null
+          referente?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       rh_aniversario_mensagens: {
         Row: {
           created_at: string
@@ -2403,6 +2492,74 @@ export type Database = {
           },
         ]
       }
+      substabelecimentos: {
+        Row: {
+          cliente_id: string | null
+          cliente_nome: string | null
+          comarca: string | null
+          created_at: string
+          created_by: string
+          data_revogacao: string | null
+          id: string
+          numero_processo: string | null
+          poderes_especificos: string | null
+          status: string
+          substabelecente_nome: string
+          substabelecente_oab: string
+          substabelecido_nome: string
+          substabelecido_oab: string
+          tipo: string
+          updated_at: string
+          vara: string | null
+        }
+        Insert: {
+          cliente_id?: string | null
+          cliente_nome?: string | null
+          comarca?: string | null
+          created_at?: string
+          created_by: string
+          data_revogacao?: string | null
+          id?: string
+          numero_processo?: string | null
+          poderes_especificos?: string | null
+          status?: string
+          substabelecente_nome: string
+          substabelecente_oab: string
+          substabelecido_nome: string
+          substabelecido_oab: string
+          tipo?: string
+          updated_at?: string
+          vara?: string | null
+        }
+        Update: {
+          cliente_id?: string | null
+          cliente_nome?: string | null
+          comarca?: string | null
+          created_at?: string
+          created_by?: string
+          data_revogacao?: string | null
+          id?: string
+          numero_processo?: string | null
+          poderes_especificos?: string | null
+          status?: string
+          substabelecente_nome?: string
+          substabelecente_oab?: string
+          substabelecido_nome?: string
+          substabelecido_oab?: string
+          tipo?: string
+          updated_at?: string
+          vara?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "substabelecimentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tarefa_checklist: {
         Row: {
           concluido: boolean
@@ -2557,6 +2714,42 @@ export type Database = {
           tipo_processo?: Database["public"]["Enums"]["tipo_processo"]
           tipo_tarefa?: string | null
           titulo_tarefa?: string
+        }
+        Relationships: []
+      }
+      templates_contratos: {
+        Row: {
+          ativo: boolean
+          campos: Json
+          conteudo_template: string
+          created_at: string
+          created_by: string
+          descricao: string | null
+          id: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          campos?: Json
+          conteudo_template?: string
+          created_at?: string
+          created_by: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          campos?: Json
+          conteudo_template?: string
+          created_at?: string
+          created_by?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          updated_at?: string
         }
         Relationships: []
       }
