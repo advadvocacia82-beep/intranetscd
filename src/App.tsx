@@ -63,6 +63,12 @@ import AdminUsers from "@/pages/admin/AdminUsers";
 import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
 import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 
+// Projetos & OKRs
+import ProjetosDashboard from "@/pages/projetos/ProjetosDashboard";
+import ProjetoDetalhes from "@/pages/projetos/ProjetoDetalhes";
+import MinhasTarefas from "@/pages/projetos/MinhasTarefas";
+import OKRsDashboard from "@/pages/projetos/OKRsDashboard";
+
 // Others
 import Utilidades from "@/pages/Utilidades";
 import Integracoes from "@/pages/Integracoes";
@@ -158,6 +164,12 @@ const App = () => (
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
                 <Route path="/admin/integracao-sgp" element={<IntegracaoSGP />} />
                 <Route path="/admin/config-tarefas" element={<ConfigTarefas />} />
+
+                {/* Projetos & OKRs */}
+                <Route path="/projetos" element={<ProjetosDashboard />} />
+                <Route path="/projetos/:id" element={<ProjetoDetalhes />} />
+                <Route path="/projetos/minhas-tarefas" element={<MinhasTarefas />} />
+                <Route path="/okrs" element={<OKRsDashboard />} />
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
