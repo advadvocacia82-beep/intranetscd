@@ -18,6 +18,9 @@ import Prazos from "@/pages/juridico/Prazos";
 import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
 import JuridicoAnalytics from "@/pages/juridico/Analytics";
+import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
+import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
+import DecisaoForm from "@/pages/juridico/DecisaoForm";
 
 // IA
 import Agentes from "@/pages/ia/Agentes";
@@ -149,6 +152,10 @@ const App = () => (
                 <Route path="/juridico/tarefas" element={<Tarefas />} />
                 <Route path="/juridico/calculadora" element={<Calculadora />} />
                 <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
+                <Route path="/juridico/decisoes-favoraveis" element={<DecisoesFavoraveis />} />
+                <Route path="/juridico/decisoes-favoraveis/nova" element={<DecisaoForm />} />
+                <Route path="/juridico/decisoes-favoraveis/:id" element={<DecisaoDetalhes />} />
+                <Route path="/juridico/decisoes-favoraveis/:id/editar" element={<DecisaoForm />} />
 
                 {/* IA */}
                 <Route path="/ia/agentes" element={<Agentes />} />

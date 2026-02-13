@@ -699,6 +699,124 @@ export type Database = {
           },
         ]
       }
+      decisao_anexos: {
+        Row: {
+          created_at: string
+          decisao_id: string
+          file_name: string
+          file_size: number | null
+          file_url: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          decisao_id: string
+          file_name: string
+          file_size?: number | null
+          file_url: string
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          decisao_id?: string
+          file_name?: string
+          file_size?: number | null
+          file_url?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decisao_anexos_decisao_id_fkey"
+            columns: ["decisao_id"]
+            isOneToOne: false
+            referencedRelation: "decisoes_favoraveis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      decisao_compartilhamentos: {
+        Row: {
+          created_at: string
+          decisao_id: string
+          destinatario_id: string
+          id: string
+          mensagem: string | null
+          remetente_id: string
+        }
+        Insert: {
+          created_at?: string
+          decisao_id: string
+          destinatario_id: string
+          id?: string
+          mensagem?: string | null
+          remetente_id: string
+        }
+        Update: {
+          created_at?: string
+          decisao_id?: string
+          destinatario_id?: string
+          id?: string
+          mensagem?: string | null
+          remetente_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "decisao_compartilhamentos_decisao_id_fkey"
+            columns: ["decisao_id"]
+            isOneToOne: false
+            referencedRelation: "decisoes_favoraveis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      decisoes_favoraveis: {
+        Row: {
+          area_direito: string
+          created_at: string
+          created_by: string
+          data_decisao: string
+          ementa: string
+          estrategias: string
+          id: string
+          instancia: string | null
+          numero_processo: string
+          tipo_acao: string
+          titulo: string
+          tribunal: string
+          updated_at: string
+        }
+        Insert: {
+          area_direito: string
+          created_at?: string
+          created_by: string
+          data_decisao: string
+          ementa: string
+          estrategias: string
+          id?: string
+          instancia?: string | null
+          numero_processo: string
+          tipo_acao: string
+          titulo: string
+          tribunal: string
+          updated_at?: string
+        }
+        Update: {
+          area_direito?: string
+          created_at?: string
+          created_by?: string
+          data_decisao?: string
+          ementa?: string
+          estrategias?: string
+          id?: string
+          instancia?: string | null
+          numero_processo?: string
+          tipo_acao?: string
+          titulo?: string
+          tribunal?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       declaracoes_justica_gratuita: {
         Row: {
           cliente_cpf: string | null

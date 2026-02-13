@@ -55,6 +55,7 @@ const navSections: NavSection[] = [
       { label: "Processos", path: "/juridico/processos" },
       { label: "Prazos", path: "/juridico/prazos" },
       { label: "Tarefas", path: "/juridico/tarefas" },
+      { label: "Decisões Favoráveis", path: "/juridico/decisoes-favoraveis" },
       { label: "Analytics", path: "/juridico/analytics" },
       { label: "Calculadora", path: "/juridico/calculadora" },
     ],
