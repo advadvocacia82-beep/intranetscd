@@ -29,6 +29,9 @@ import Pecas from "@/pages/ia/Pecas";
 import Chatbot from "@/pages/ia/Chatbot";
 import Sumarizacao from "@/pages/ia/Sumarizacao";
 import Transcricao from "@/pages/ia/Transcricao";
+import ProcessamentoDocumentos from "@/pages/ia/ProcessamentoDocumentos";
+import AnalisePreditiva from "@/pages/ia/AnalisePreditiva";
+import AssistenteIA from "@/pages/ia/AssistenteIA";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -157,6 +160,9 @@ const App = () => (
                 <Route path="/ia/chatbot" element={<Chatbot />} />
                 <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
                 <Route path="/ia/transcricao" element={<Transcricao />} />
+                <Route path="/ia/processamento-documentos" element={<ProcessamentoDocumentos />} />
+                <Route path="/ia/analise-preditiva" element={<AnalisePreditiva />} />
+                <Route path="/ia/assistente" element={<AssistenteIA />} />
 
                 {/* Financeiro */}
                 <Route path="/financeiro" element={<Financeiro />} />
