@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_logs: {
+        Row: {
+          created_at: string
+          details: string | null
+          event_type: string
+          id: string
+          ip_address: string | null
+          status: string
+          user_agent: string | null
+          user_email: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: string | null
+          event_type?: string
+          id?: string
+          ip_address?: string | null
+          status?: string
+          user_agent?: string | null
+          user_email?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          details?: string | null
+          event_type?: string
+          id?: string
+          ip_address?: string | null
+          status?: string
+          user_agent?: string | null
+          user_email?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       activity_logs: {
         Row: {
           action: string
@@ -556,6 +592,75 @@ export type Database = {
           id?: string
           titulo?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      lgpd_anonimizacoes: {
+        Row: {
+          admin_user_id: string
+          created_at: string
+          dados_anonimizados: string[]
+          id: string
+          justificativa: string | null
+          target_user_id: string
+        }
+        Insert: {
+          admin_user_id: string
+          created_at?: string
+          dados_anonimizados?: string[]
+          id?: string
+          justificativa?: string | null
+          target_user_id: string
+        }
+        Update: {
+          admin_user_id?: string
+          created_at?: string
+          dados_anonimizados?: string[]
+          id?: string
+          justificativa?: string | null
+          target_user_id?: string
+        }
+        Relationships: []
+      }
+      lgpd_consentimentos: {
+        Row: {
+          concedido_em: string
+          created_at: string
+          id: string
+          justificativa_revogacao: string | null
+          revogado_em: string | null
+          revogado_por: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          user_id: string
+          versao: string
+        }
+        Insert: {
+          concedido_em?: string
+          created_at?: string
+          id?: string
+          justificativa_revogacao?: string | null
+          revogado_em?: string | null
+          revogado_por?: string | null
+          status?: string
+          tipo: string
+          updated_at?: string
+          user_id: string
+          versao?: string
+        }
+        Update: {
+          concedido_em?: string
+          created_at?: string
+          id?: string
+          justificativa_revogacao?: string | null
+          revogado_em?: string | null
+          revogado_por?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+          versao?: string
         }
         Relationships: []
       }
