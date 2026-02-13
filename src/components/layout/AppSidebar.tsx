@@ -127,6 +127,9 @@ const navSections: NavSection[] = [
     children: [
       { label: "Templates", path: "/documentos/templates" },
       { label: "Biblioteca", path: "/documentos/biblioteca" },
+      { label: "Contratos de Honorários", path: "/documentos/contratos" },
+      { label: "Procurações", path: "/documentos/procuracoes" },
+      { label: "Justiça Gratuita", path: "/documentos/justica-gratuita" },
     ],
   },
   {

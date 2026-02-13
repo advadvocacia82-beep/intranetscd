@@ -460,6 +460,65 @@ export type Database = {
           },
         ]
       }
+      contratos_honorarios: {
+        Row: {
+          clausulas: Json
+          cliente_cpf_cnpj: string | null
+          cliente_endereco: string | null
+          cliente_id: string | null
+          cliente_nome: string
+          created_at: string
+          created_by: string
+          forma_pagamento: string | null
+          id: string
+          modelo: string
+          observacoes: string | null
+          status: string
+          updated_at: string
+          valor_honorarios: number
+        }
+        Insert: {
+          clausulas?: Json
+          cliente_cpf_cnpj?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome: string
+          created_at?: string
+          created_by: string
+          forma_pagamento?: string | null
+          id?: string
+          modelo?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_honorarios?: number
+        }
+        Update: {
+          clausulas?: Json
+          cliente_cpf_cnpj?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string
+          forma_pagamento?: string | null
+          id?: string
+          modelo?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_honorarios?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contratos_honorarios_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_clientes: {
         Row: {
           cargo_contato: string | null
@@ -589,6 +648,53 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "crm_oportunidades_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      declaracoes_justica_gratuita: {
+        Row: {
+          cliente_cpf: string | null
+          cliente_endereco: string | null
+          cliente_id: string | null
+          cliente_nome: string
+          created_at: string
+          created_by: string
+          id: string
+          informacoes_adicionais: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          cliente_cpf?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome: string
+          created_at?: string
+          created_by: string
+          id?: string
+          informacoes_adicionais?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cliente_cpf?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          informacoes_adicionais?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "declaracoes_justica_gratuita_cliente_id_fkey"
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "crm_clientes"
@@ -1189,6 +1295,62 @@ export type Database = {
           vara?: string | null
         }
         Relationships: []
+      }
+      procuracoes: {
+        Row: {
+          cliente_cpf: string | null
+          cliente_endereco: string | null
+          cliente_id: string | null
+          cliente_nome: string
+          created_at: string
+          created_by: string
+          foro: string | null
+          id: string
+          observacoes: string | null
+          poderes: string | null
+          status: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          cliente_cpf?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome: string
+          created_at?: string
+          created_by: string
+          foro?: string | null
+          id?: string
+          observacoes?: string | null
+          poderes?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          cliente_cpf?: string | null
+          cliente_endereco?: string | null
+          cliente_id?: string | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string
+          foro?: string | null
+          id?: string
+          observacoes?: string | null
+          poderes?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "procuracoes_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {

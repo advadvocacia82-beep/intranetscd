@@ -69,6 +69,9 @@ import Portal from "@/pages/comunicacao/Portal";
 // Documentos
 import Templates from "@/pages/documentos/Templates";
 import Biblioteca from "@/pages/documentos/Biblioteca";
+import ContratosHonorarios from "@/pages/documentos/ContratosHonorarios";
+import Procuracoes from "@/pages/documentos/Procuracoes";
+import JusticaGratuita from "@/pages/documentos/JusticaGratuita";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
@@ -191,6 +194,9 @@ const App = () => (
                 {/* Documentos */}
                 <Route path="/documentos/templates" element={<Templates />} />
                 <Route path="/documentos/biblioteca" element={<Biblioteca />} />
+                <Route path="/documentos/contratos" element={<ContratosHonorarios />} />
+                <Route path="/documentos/procuracoes" element={<Procuracoes />} />
+                <Route path="/documentos/justica-gratuita" element={<JusticaGratuita />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
