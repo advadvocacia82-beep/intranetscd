@@ -779,6 +779,69 @@ export type Database = {
           },
         ]
       }
+      custas_despesas: {
+        Row: {
+          cliente_id: string | null
+          comprovante_nome: string | null
+          comprovante_url: string | null
+          created_at: string
+          created_by: string
+          data: string
+          descricao: string
+          id: string
+          processo_id: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          cliente_id?: string | null
+          comprovante_nome?: string | null
+          comprovante_url?: string | null
+          created_at?: string
+          created_by: string
+          data?: string
+          descricao: string
+          id?: string
+          processo_id?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          cliente_id?: string | null
+          comprovante_nome?: string | null
+          comprovante_url?: string | null
+          created_at?: string
+          created_by?: string
+          data?: string
+          descricao?: string
+          id?: string
+          processo_id?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "custas_despesas_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "custas_despesas_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       decisao_anexos: {
         Row: {
           created_at: string
@@ -1133,6 +1196,100 @@ export type Database = {
           tipos_dados?: string[]
         }
         Relationships: []
+      }
+      fatura_itens: {
+        Row: {
+          created_at: string
+          descricao: string
+          fatura_id: string
+          id: string
+          quantidade: number
+          valor_total: number | null
+          valor_unitario: number
+        }
+        Insert: {
+          created_at?: string
+          descricao: string
+          fatura_id: string
+          id?: string
+          quantidade?: number
+          valor_total?: number | null
+          valor_unitario?: number
+        }
+        Update: {
+          created_at?: string
+          descricao?: string
+          fatura_id?: string
+          id?: string
+          quantidade?: number
+          valor_total?: number | null
+          valor_unitario?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fatura_itens_fatura_id_fkey"
+            columns: ["fatura_id"]
+            isOneToOne: false
+            referencedRelation: "faturas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      faturas: {
+        Row: {
+          cliente_id: string | null
+          cliente_nome: string
+          created_at: string
+          created_by: string
+          data_emissao: string
+          data_vencimento: string
+          id: string
+          numero: string
+          observacoes: string | null
+          status: string
+          tipo_faturamento: string
+          updated_at: string
+          valor_total: number
+        }
+        Insert: {
+          cliente_id?: string | null
+          cliente_nome: string
+          created_at?: string
+          created_by: string
+          data_emissao?: string
+          data_vencimento: string
+          id?: string
+          numero?: string
+          observacoes?: string | null
+          status?: string
+          tipo_faturamento?: string
+          updated_at?: string
+          valor_total?: number
+        }
+        Update: {
+          cliente_id?: string | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string
+          data_emissao?: string
+          data_vencimento?: string
+          id?: string
+          numero?: string
+          observacoes?: string | null
+          status?: string
+          tipo_faturamento?: string
+          updated_at?: string
+          valor_total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faturas_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       integracao_logs: {
         Row: {
@@ -3018,6 +3175,66 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      timesheet_registros: {
+        Row: {
+          cliente_id: string | null
+          created_at: string
+          data: string
+          descricao: string
+          hora_fim: string
+          hora_inicio: string
+          horas_calculadas: number | null
+          id: string
+          processo_id: string | null
+          updated_at: string
+          user_id: string
+          valor_hora: number | null
+        }
+        Insert: {
+          cliente_id?: string | null
+          created_at?: string
+          data?: string
+          descricao: string
+          hora_fim: string
+          hora_inicio: string
+          horas_calculadas?: number | null
+          id?: string
+          processo_id?: string | null
+          updated_at?: string
+          user_id: string
+          valor_hora?: number | null
+        }
+        Update: {
+          cliente_id?: string | null
+          created_at?: string
+          data?: string
+          descricao?: string
+          hora_fim?: string
+          hora_inicio?: string
+          horas_calculadas?: number | null
+          id?: string
+          processo_id?: string | null
+          updated_at?: string
+          user_id?: string
+          valor_hora?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheet_registros_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timesheet_registros_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       totp_secrets: {
         Row: {

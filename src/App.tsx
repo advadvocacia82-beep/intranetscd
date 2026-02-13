@@ -43,6 +43,12 @@ import ContasReceber from "@/pages/financeiro/ContasReceber";
 import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
 import CentrosCusto from "@/pages/financeiro/CentrosCusto";
 import GestaoCobrancas from "@/pages/financeiro/GestaoCobrancas";
+import RelatoriosFinanceiros from "@/pages/financeiro/RelatoriosFinanceiros";
+import TimeSheet from "@/pages/financeiro/TimeSheet";
+import CustasDespesas from "@/pages/financeiro/CustasDespesas";
+import Faturamento from "@/pages/financeiro/Faturamento";
+import FaturaGerar from "@/pages/financeiro/FaturaGerar";
+import FaturaDetalhe from "@/pages/financeiro/FaturaDetalhe";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -181,6 +187,12 @@ const App = () => (
                 <Route path="/financeiro/fluxo-caixa" element={<FluxoCaixa />} />
                 <Route path="/financeiro/centros-custo" element={<CentrosCusto />} />
                 <Route path="/financeiro/cobrancas" element={<GestaoCobrancas />} />
+                <Route path="/financeiro/relatorios" element={<RelatoriosFinanceiros />} />
+                <Route path="/financeiro/time-sheet" element={<TimeSheet />} />
+                <Route path="/financeiro/custas-despesas" element={<CustasDespesas />} />
+                <Route path="/financeiro/faturamento" element={<Faturamento />} />
+                <Route path="/financeiro/faturamento/gerar" element={<FaturaGerar />} />
+                <Route path="/financeiro/faturamento/:id" element={<FaturaDetalhe />} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
