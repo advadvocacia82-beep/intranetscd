@@ -119,6 +119,7 @@ const navSections: NavSection[] = [
       { label: "Recrutamento", path: "/rh/recrutamento" },
       { label: "Treinamentos", path: "/rh/treinamentos" },
       { label: "Aniversários", path: "/rh/aniversarios" },
+      { label: "Avaliação de Desempenho", path: "/rh/avaliacao-desempenho" },
     ],
   },
   {
