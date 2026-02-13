@@ -259,6 +259,83 @@ export type Database = {
           },
         ]
       }
+      okr_key_results: {
+        Row: {
+          created_at: string
+          descricao: string
+          id: string
+          meta: number
+          okr_id: string
+          progresso_atual: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          descricao: string
+          id?: string
+          meta?: number
+          okr_id: string
+          progresso_atual?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string
+          id?: string
+          meta?: number
+          okr_id?: string
+          progresso_atual?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "okr_key_results_okr_id_fkey"
+            columns: ["okr_id"]
+            isOneToOne: false
+            referencedRelation: "okrs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      okrs: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_fim: string | null
+          data_inicio: string | null
+          id: string
+          objetivo: string
+          periodo: string
+          responsavel_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_fim?: string | null
+          data_inicio?: string | null
+          id?: string
+          objetivo: string
+          periodo?: string
+          responsavel_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_fim?: string | null
+          data_inicio?: string | null
+          id?: string
+          objetivo?: string
+          periodo?: string
+          responsavel_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       prazos_processuais: {
         Row: {
           created_at: string
@@ -456,6 +533,101 @@ export type Database = {
         }
         Relationships: []
       }
+      projeto_tarefas: {
+        Row: {
+          created_at: string
+          data_fim: string | null
+          data_inicio: string | null
+          descricao: string | null
+          id: string
+          ordem: number | null
+          prazo: string | null
+          prioridade: string
+          projeto_id: string
+          responsavel_id: string
+          status: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          data_fim?: string | null
+          data_inicio?: string | null
+          descricao?: string | null
+          id?: string
+          ordem?: number | null
+          prazo?: string | null
+          prioridade?: string
+          projeto_id: string
+          responsavel_id: string
+          status?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data_fim?: string | null
+          data_inicio?: string | null
+          descricao?: string | null
+          id?: string
+          ordem?: number | null
+          prazo?: string | null
+          prioridade?: string
+          projeto_id?: string
+          responsavel_id?: string
+          status?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "projeto_tarefas_projeto_id_fkey"
+            columns: ["projeto_id"]
+            isOneToOne: false
+            referencedRelation: "projetos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projetos: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_fim_estimada: string | null
+          data_inicio: string | null
+          descricao: string | null
+          id: string
+          nome: string
+          responsavel_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_fim_estimada?: string | null
+          data_inicio?: string | null
+          descricao?: string | null
+          id?: string
+          nome: string
+          responsavel_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_fim_estimada?: string | null
+          data_inicio?: string | null
+          descricao?: string | null
+          id?: string
+          nome?: string
+          responsavel_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sgp_config: {
         Row: {
           api_token: string | null
@@ -500,6 +672,77 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      tarefa_checklist: {
+        Row: {
+          concluido: boolean
+          created_at: string
+          id: string
+          ordem: number | null
+          tarefa_id: string
+          texto: string
+        }
+        Insert: {
+          concluido?: boolean
+          created_at?: string
+          id?: string
+          ordem?: number | null
+          tarefa_id: string
+          texto: string
+        }
+        Update: {
+          concluido?: boolean
+          created_at?: string
+          id?: string
+          ordem?: number | null
+          tarefa_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefa_checklist_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "projeto_tarefas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tarefa_dependencias: {
+        Row: {
+          created_at: string
+          depende_de_id: string
+          id: string
+          tarefa_id: string
+        }
+        Insert: {
+          created_at?: string
+          depende_de_id: string
+          id?: string
+          tarefa_id: string
+        }
+        Update: {
+          created_at?: string
+          depende_de_id?: string
+          id?: string
+          tarefa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefa_dependencias_depende_de_id_fkey"
+            columns: ["depende_de_id"]
+            isOneToOne: false
+            referencedRelation: "projeto_tarefas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tarefa_dependencias_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "projeto_tarefas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tarefas_processuais: {
         Row: {

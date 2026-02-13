@@ -21,6 +21,8 @@ import {
   PanelLeft,
   UserCog,
   User,
+  FolderKanban,
+  Target,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -118,6 +120,15 @@ const navSections: NavSection[] = [
       { label: "Biblioteca", path: "/documentos/biblioteca" },
     ],
   },
+  {
+    label: "Projetos e Tarefas",
+    icon: FolderKanban,
+    children: [
+      { label: "Todos os Projetos", path: "/projetos" },
+      { label: "Minhas Tarefas", path: "/projetos/minhas-tarefas" },
+    ],
+  },
+  { label: "OKRs e Metas", icon: Target, path: "/okrs" },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
   { label: "Utilidades", icon: Wrench, path: "/utilidades" },
   { label: "Integrações", icon: Plug, path: "/integracoes" },
