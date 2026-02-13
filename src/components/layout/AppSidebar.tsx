@@ -23,6 +23,7 @@ import {
   User,
   FolderKanban,
   Target,
+  BarChart3,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -148,6 +149,13 @@ const navSections: NavSection[] = [
     ],
   },
   { label: "OKRs e Metas", icon: Target, path: "/okrs" },
+  {
+    label: "Gestão",
+    icon: BarChart3,
+    children: [
+      { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
+    ],
+  },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
   {
     label: "Utilidades",
