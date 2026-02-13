@@ -122,6 +122,45 @@ export type Database = {
         }
         Relationships: []
       }
+      assinatura_solicitacoes: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_expiracao: string | null
+          documento_assinado_url: string | null
+          documento_nome: string
+          documento_url: string
+          id: string
+          signatarios: Json
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_expiracao?: string | null
+          documento_assinado_url?: string | null
+          documento_nome: string
+          documento_url: string
+          id?: string
+          signatarios?: Json
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_expiracao?: string | null
+          documento_assinado_url?: string | null
+          documento_nome?: string
+          documento_url?: string
+          id?: string
+          signatarios?: Json
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       centros_custo: {
         Row: {
           ativo: boolean
@@ -521,6 +560,86 @@ export type Database = {
           },
         ]
       }
+      email_campanhas: {
+        Row: {
+          assunto: string
+          conteudo_html: string | null
+          created_at: string
+          created_by: string
+          data_agendamento: string | null
+          id: string
+          metricas: Json | null
+          nome: string
+          segmento_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          assunto: string
+          conteudo_html?: string | null
+          created_at?: string
+          created_by: string
+          data_agendamento?: string | null
+          id?: string
+          metricas?: Json | null
+          nome: string
+          segmento_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assunto?: string
+          conteudo_html?: string | null
+          created_at?: string
+          created_by?: string
+          data_agendamento?: string | null
+          id?: string
+          metricas?: Json | null
+          nome?: string
+          segmento_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_campanhas_segmento_id_fkey"
+            columns: ["segmento_id"]
+            isOneToOne: false
+            referencedRelation: "email_segmentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_segmentos: {
+        Row: {
+          created_at: string
+          created_by: string
+          criterios: Json | null
+          id: string
+          nome: string
+          total_contatos: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          criterios?: Json | null
+          id?: string
+          nome: string
+          total_contatos?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          criterios?: Json | null
+          id?: string
+          nome?: string
+          total_contatos?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evento_midias: {
         Row: {
           created_at: string
@@ -591,6 +710,83 @@ export type Database = {
           descricao?: string | null
           id?: string
           titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      integracao_logs: {
+        Row: {
+          created_at: string
+          detalhes: Json | null
+          id: string
+          integracao_id: string
+          mensagem: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          integracao_id: string
+          mensagem: string
+          tipo?: string
+        }
+        Update: {
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          integracao_id?: string
+          mensagem?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "integracao_logs_integracao_id_fkey"
+            columns: ["integracao_id"]
+            isOneToOne: false
+            referencedRelation: "integracoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      integracoes: {
+        Row: {
+          config: Json | null
+          created_at: string
+          created_by: string
+          descricao: string | null
+          erro_mensagem: string | null
+          id: string
+          nome: string
+          status: string
+          tipo: string
+          ultima_sincronizacao: string | null
+          updated_at: string
+        }
+        Insert: {
+          config?: Json | null
+          created_at?: string
+          created_by: string
+          descricao?: string | null
+          erro_mensagem?: string | null
+          id?: string
+          nome: string
+          status?: string
+          tipo?: string
+          ultima_sincronizacao?: string | null
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          created_at?: string
+          created_by?: string
+          descricao?: string | null
+          erro_mensagem?: string | null
+          id?: string
+          nome?: string
+          status?: string
+          tipo?: string
+          ultima_sincronizacao?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -1859,6 +2055,119 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      social_contas: {
+        Row: {
+          config: Json | null
+          created_at: string
+          created_by: string
+          id: string
+          nome_conta: string
+          plataforma: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          config?: Json | null
+          created_at?: string
+          created_by: string
+          id?: string
+          nome_conta: string
+          plataforma: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          config?: Json | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          nome_conta?: string
+          plataforma?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      social_mencoes: {
+        Row: {
+          autor: string
+          conteudo: string
+          created_at: string
+          data_mencao: string
+          id: string
+          lead_convertido: boolean | null
+          plataforma: string
+          status: string
+          url: string | null
+        }
+        Insert: {
+          autor: string
+          conteudo: string
+          created_at?: string
+          data_mencao?: string
+          id?: string
+          lead_convertido?: boolean | null
+          plataforma: string
+          status?: string
+          url?: string | null
+        }
+        Update: {
+          autor?: string
+          conteudo?: string
+          created_at?: string
+          data_mencao?: string
+          id?: string
+          lead_convertido?: boolean | null
+          plataforma?: string
+          status?: string
+          url?: string | null
+        }
+        Relationships: []
+      }
+      social_posts: {
+        Row: {
+          conta_id: string | null
+          conteudo: string
+          created_at: string
+          created_by: string
+          data_agendamento: string | null
+          id: string
+          midia_url: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          conta_id?: string | null
+          conteudo: string
+          created_at?: string
+          created_by: string
+          data_agendamento?: string | null
+          id?: string
+          midia_url?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          conta_id?: string | null
+          conteudo?: string
+          created_at?: string
+          created_by?: string
+          data_agendamento?: string | null
+          id?: string
+          midia_url?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_posts_conta_id_fkey"
+            columns: ["conta_id"]
+            isOneToOne: false
+            referencedRelation: "social_contas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tarefa_checklist: {
         Row: {
