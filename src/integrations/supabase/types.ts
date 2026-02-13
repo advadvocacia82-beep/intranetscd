@@ -856,6 +856,443 @@ export type Database = {
         }
         Relationships: []
       }
+      rh_aplicacoes: {
+        Row: {
+          avaliacao: number | null
+          candidato_id: string
+          created_at: string
+          etapa: string
+          feedback: string | null
+          id: string
+          respostas_customizadas: Json | null
+          updated_at: string
+          vaga_id: string
+        }
+        Insert: {
+          avaliacao?: number | null
+          candidato_id: string
+          created_at?: string
+          etapa?: string
+          feedback?: string | null
+          id?: string
+          respostas_customizadas?: Json | null
+          updated_at?: string
+          vaga_id: string
+        }
+        Update: {
+          avaliacao?: number | null
+          candidato_id?: string
+          created_at?: string
+          etapa?: string
+          feedback?: string | null
+          id?: string
+          respostas_customizadas?: Json | null
+          updated_at?: string
+          vaga_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_aplicacoes_candidato_id_fkey"
+            columns: ["candidato_id"]
+            isOneToOne: false
+            referencedRelation: "rh_candidatos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_aplicacoes_vaga_id_fkey"
+            columns: ["vaga_id"]
+            isOneToOne: false
+            referencedRelation: "rh_vagas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_candidatos: {
+        Row: {
+          banco_talentos: boolean | null
+          created_at: string
+          curriculo_url: string | null
+          email: string | null
+          foto_url: string | null
+          habilidades: string[] | null
+          id: string
+          linkedin: string | null
+          nome: string
+          observacoes: string | null
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          banco_talentos?: boolean | null
+          created_at?: string
+          curriculo_url?: string | null
+          email?: string | null
+          foto_url?: string | null
+          habilidades?: string[] | null
+          id?: string
+          linkedin?: string | null
+          nome: string
+          observacoes?: string | null
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          banco_talentos?: boolean | null
+          created_at?: string
+          curriculo_url?: string | null
+          email?: string | null
+          foto_url?: string | null
+          habilidades?: string[] | null
+          id?: string
+          linkedin?: string | null
+          nome?: string
+          observacoes?: string | null
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      rh_colaboradores: {
+        Row: {
+          cargo: string
+          cpf: string | null
+          created_at: string
+          created_by: string
+          dados_bancarios: string | null
+          data_admissao: string | null
+          data_nascimento: string | null
+          departamento_id: string | null
+          email_corporativo: string | null
+          email_pessoal: string | null
+          endereco: string | null
+          gerente_id: string | null
+          id: string
+          nome: string
+          rg: string | null
+          salario: number | null
+          status: string
+          telefone: string | null
+          tipo_contrato: string | null
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          cargo: string
+          cpf?: string | null
+          created_at?: string
+          created_by: string
+          dados_bancarios?: string | null
+          data_admissao?: string | null
+          data_nascimento?: string | null
+          departamento_id?: string | null
+          email_corporativo?: string | null
+          email_pessoal?: string | null
+          endereco?: string | null
+          gerente_id?: string | null
+          id?: string
+          nome: string
+          rg?: string | null
+          salario?: number | null
+          status?: string
+          telefone?: string | null
+          tipo_contrato?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          cargo?: string
+          cpf?: string | null
+          created_at?: string
+          created_by?: string
+          dados_bancarios?: string | null
+          data_admissao?: string | null
+          data_nascimento?: string | null
+          departamento_id?: string | null
+          email_corporativo?: string | null
+          email_pessoal?: string | null
+          endereco?: string | null
+          gerente_id?: string | null
+          id?: string
+          nome?: string
+          rg?: string | null
+          salario?: number | null
+          status?: string
+          telefone?: string | null
+          tipo_contrato?: string | null
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_colaboradores_departamento_id_fkey"
+            columns: ["departamento_id"]
+            isOneToOne: false
+            referencedRelation: "rh_departamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_colaboradores_gerente_id_fkey"
+            columns: ["gerente_id"]
+            isOneToOne: false
+            referencedRelation: "rh_colaboradores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_departamentos: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          id: string
+          nome: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+        }
+        Relationships: []
+      }
+      rh_onboarding_tarefas: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          id: string
+          onboarding_id: string
+          ordem: number | null
+          prazo: string | null
+          responsavel_id: string | null
+          status: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          onboarding_id: string
+          ordem?: number | null
+          prazo?: string | null
+          responsavel_id?: string | null
+          status?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          onboarding_id?: string
+          ordem?: number | null
+          prazo?: string | null
+          responsavel_id?: string | null
+          status?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_onboarding_tarefas_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "rh_onboardings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_onboarding_template_itens: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          id: string
+          ordem: number | null
+          prazo_dias: number | null
+          responsavel_padrao: string | null
+          template_id: string
+          titulo: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          ordem?: number | null
+          prazo_dias?: number | null
+          responsavel_padrao?: string | null
+          template_id: string
+          titulo: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          ordem?: number | null
+          prazo_dias?: number | null
+          responsavel_padrao?: string | null
+          template_id?: string
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_onboarding_template_itens_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "rh_onboarding_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_onboarding_templates: {
+        Row: {
+          cargo: string | null
+          created_at: string
+          created_by: string
+          departamento_id: string | null
+          id: string
+          nome: string
+        }
+        Insert: {
+          cargo?: string | null
+          created_at?: string
+          created_by: string
+          departamento_id?: string | null
+          id?: string
+          nome: string
+        }
+        Update: {
+          cargo?: string | null
+          created_at?: string
+          created_by?: string
+          departamento_id?: string | null
+          id?: string
+          nome?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_onboarding_templates_departamento_id_fkey"
+            columns: ["departamento_id"]
+            isOneToOne: false
+            referencedRelation: "rh_departamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_onboardings: {
+        Row: {
+          colaborador_id: string
+          created_at: string
+          created_by: string
+          data_inicio: string
+          gerente_id: string | null
+          id: string
+          status: string
+          template_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          colaborador_id: string
+          created_at?: string
+          created_by: string
+          data_inicio?: string
+          gerente_id?: string | null
+          id?: string
+          status?: string
+          template_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          colaborador_id?: string
+          created_at?: string
+          created_by?: string
+          data_inicio?: string
+          gerente_id?: string | null
+          id?: string
+          status?: string
+          template_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_onboardings_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "rh_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_onboardings_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "rh_onboarding_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_vagas: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_limite: string | null
+          departamento_id: string | null
+          descricao: string | null
+          faixa_salarial: string | null
+          id: string
+          perguntas_customizadas: Json | null
+          requisitos: string | null
+          responsabilidades: string | null
+          status: string
+          tipo_contrato: string | null
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_limite?: string | null
+          departamento_id?: string | null
+          descricao?: string | null
+          faixa_salarial?: string | null
+          id?: string
+          perguntas_customizadas?: Json | null
+          requisitos?: string | null
+          responsabilidades?: string | null
+          status?: string
+          tipo_contrato?: string | null
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_limite?: string | null
+          departamento_id?: string | null
+          descricao?: string | null
+          faixa_salarial?: string | null
+          id?: string
+          perguntas_customizadas?: Json | null
+          requisitos?: string | null
+          responsabilidades?: string | null
+          status?: string
+          tipo_contrato?: string | null
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_vagas_departamento_id_fkey"
+            columns: ["departamento_id"]
+            isOneToOne: false
+            referencedRelation: "rh_departamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sgp_config: {
         Row: {
           api_token: string | null

@@ -100,6 +100,12 @@ const navSections: NavSection[] = [
     label: "RH",
     icon: Users,
     children: [
+      { label: "Colaboradores", path: "/rh/colaboradores" },
+      { label: "Vagas", path: "/rh/vagas" },
+      { label: "Banco de Talentos", path: "/rh/banco-talentos" },
+      { label: "Onboarding", path: "/rh/onboarding" },
+      { label: "Organograma", path: "/rh/organograma" },
+      { label: "Diretório", path: "/rh/diretorio" },
       { label: "Equipe", path: "/rh/equipe" },
       { label: "Recrutamento", path: "/rh/recrutamento" },
       { label: "Treinamentos", path: "/rh/treinamentos" },
