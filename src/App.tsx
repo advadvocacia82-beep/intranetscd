@@ -64,6 +64,16 @@ import Seguranca from "@/pages/Seguranca";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 
+// Portal do Cliente
+import PortalLogin from "@/pages/portal/PortalLogin";
+import PortalCadastro from "@/pages/portal/PortalCadastro";
+import PortalLayout from "@/pages/portal/PortalLayout";
+import PortalProcessos from "@/pages/portal/PortalProcessos";
+import PortalDocumentos from "@/pages/portal/PortalDocumentos";
+import PortalMensagens from "@/pages/portal/PortalMensagens";
+import PortalPerfil from "@/pages/portal/PortalPerfil";
+import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
+
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -143,6 +153,22 @@ const App = () => (
                 <Route path="/integracoes" element={<Integracoes />} />
                 <Route path="/seguranca" element={<Seguranca />} />
                 <Route path="/configuracoes" element={<Configuracoes />} />
+              </Route>
+
+              {/* Portal do Cliente */}
+              <Route path="/portal/login" element={<PortalLogin />} />
+              <Route path="/portal/cadastro" element={<PortalCadastro />} />
+              <Route
+                element={
+                  <ClientProtectedRoute>
+                    <PortalLayout />
+                  </ClientProtectedRoute>
+                }
+              >
+                <Route path="/portal" element={<PortalProcessos />} />
+                <Route path="/portal/documentos" element={<PortalDocumentos />} />
+                <Route path="/portal/mensagens" element={<PortalMensagens />} />
+                <Route path="/portal/perfil" element={<PortalPerfil />} />
               </Route>
 
               <Route path="*" element={<NotFound />} />
