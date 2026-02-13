@@ -197,6 +197,183 @@ export type Database = {
         }
         Relationships: []
       }
+      avaliacao_ciclos: {
+        Row: {
+          created_at: string
+          created_by: string
+          descricao: string | null
+          id: string
+          instrucoes: string | null
+          modelo: string
+          nome: string
+          periodo_fim: string
+          periodo_inicio: string
+          prazo_autoavaliacao: string | null
+          prazo_feedback360: string | null
+          prazo_gestor: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          descricao?: string | null
+          id?: string
+          instrucoes?: string | null
+          modelo?: string
+          nome: string
+          periodo_fim: string
+          periodo_inicio: string
+          prazo_autoavaliacao?: string | null
+          prazo_feedback360?: string | null
+          prazo_gestor?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          descricao?: string | null
+          id?: string
+          instrucoes?: string | null
+          modelo?: string
+          nome?: string
+          periodo_fim?: string
+          periodo_inicio?: string
+          prazo_autoavaliacao?: string | null
+          prazo_feedback360?: string | null
+          prazo_gestor?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      avaliacao_participantes: {
+        Row: {
+          ciclo_id: string
+          created_at: string
+          id: string
+          papel: string
+          user_id: string
+        }
+        Insert: {
+          ciclo_id: string
+          created_at?: string
+          id?: string
+          papel?: string
+          user_id: string
+        }
+        Update: {
+          ciclo_id?: string
+          created_at?: string
+          id?: string
+          papel?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacao_participantes_ciclo_id_fkey"
+            columns: ["ciclo_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacao_ciclos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avaliacao_pdis: {
+        Row: {
+          acao_sugerida: string
+          area_melhoria: string
+          avaliacao_id: string
+          created_at: string
+          id: string
+          prazo: string | null
+          recursos: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          acao_sugerida: string
+          area_melhoria: string
+          avaliacao_id: string
+          created_at?: string
+          id?: string
+          prazo?: string | null
+          recursos?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          acao_sugerida?: string
+          area_melhoria?: string
+          avaliacao_id?: string
+          created_at?: string
+          id?: string
+          prazo?: string | null
+          recursos?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacao_pdis_avaliacao_id_fkey"
+            columns: ["avaliacao_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avaliacoes: {
+        Row: {
+          avaliado_id: string
+          avaliador_id: string
+          ciclo_id: string
+          comentario_geral: string | null
+          created_at: string
+          id: string
+          pontuacao_geral: number | null
+          respostas: Json | null
+          status: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          avaliado_id: string
+          avaliador_id: string
+          ciclo_id: string
+          comentario_geral?: string | null
+          created_at?: string
+          id?: string
+          pontuacao_geral?: number | null
+          respostas?: Json | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          avaliado_id?: string
+          avaliador_id?: string
+          ciclo_id?: string
+          comentario_geral?: string | null
+          created_at?: string
+          id?: string
+          pontuacao_geral?: number | null
+          respostas?: Json | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacoes_ciclo_id_fkey"
+            columns: ["ciclo_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacao_ciclos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       centros_custo: {
         Row: {
           ativo: boolean

@@ -75,6 +75,10 @@ import BancoTalentos from "@/pages/rh/BancoTalentos";
 import Onboarding from "@/pages/rh/Onboarding";
 import Organograma from "@/pages/rh/Organograma";
 import Diretorio from "@/pages/rh/Diretorio";
+import AvaliacaoDesempenho from "@/pages/rh/AvaliacaoDesempenho";
+import CicloDetalhes from "@/pages/rh/CicloDetalhes";
+import ResponderAvaliacao from "@/pages/rh/ResponderAvaliacao";
+import CriarCiclo from "@/pages/rh/CriarCiclo";
 
 // Comunicação
 import Mensagens from "@/pages/comunicacao/Mensagens";
@@ -219,6 +223,10 @@ const App = () => (
                 <Route path="/rh/onboarding" element={<Onboarding />} />
                 <Route path="/rh/organograma" element={<Organograma />} />
                 <Route path="/rh/diretorio" element={<Diretorio />} />
+                <Route path="/rh/avaliacao-desempenho" element={<AvaliacaoDesempenho />} />
+                <Route path="/rh/avaliacao-desempenho/criar-ciclo" element={<CriarCiclo />} />
+                <Route path="/rh/avaliacao-desempenho/ciclo/:id" element={<CicloDetalhes />} />
+                <Route path="/rh/avaliacao-desempenho/responder/:avaliacaoId" element={<ResponderAvaliacao />} />
 
                 {/* Comunicação */}
                 <Route path="/comunicacao/mensagens" element={<Mensagens />} />
