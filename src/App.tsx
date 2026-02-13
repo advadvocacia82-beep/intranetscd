@@ -32,6 +32,11 @@ import Transcricao from "@/pages/ia/Transcricao";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
+import ContasPagar from "@/pages/financeiro/ContasPagar";
+import ContasReceber from "@/pages/financeiro/ContasReceber";
+import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
+import CentrosCusto from "@/pages/financeiro/CentrosCusto";
+import GestaoCobrancas from "@/pages/financeiro/GestaoCobrancas";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -131,9 +136,11 @@ const App = () => (
 
                 {/* Financeiro */}
                 <Route path="/financeiro" element={<Financeiro />} />
-                <Route path="/financeiro/pagar" element={<Financeiro />} />
-                <Route path="/financeiro/receber" element={<Financeiro />} />
-                <Route path="/financeiro/cobrancas" element={<Financeiro />} />
+                <Route path="/financeiro/pagar" element={<ContasPagar />} />
+                <Route path="/financeiro/receber" element={<ContasReceber />} />
+                <Route path="/financeiro/fluxo-caixa" element={<FluxoCaixa />} />
+                <Route path="/financeiro/centros-custo" element={<CentrosCusto />} />
+                <Route path="/financeiro/cobrancas" element={<GestaoCobrancas />} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />

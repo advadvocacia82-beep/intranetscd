@@ -81,6 +81,8 @@ const navSections: NavSection[] = [
       { label: "Visão Geral", path: "/financeiro" },
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
       { label: "Contas a Receber", path: "/financeiro/receber" },
+      { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
+      { label: "Centros de Custo", path: "/financeiro/centros-custo" },
       { label: "Cobranças", path: "/financeiro/cobrancas" },
     ],
   },
