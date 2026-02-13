@@ -88,6 +88,7 @@ import SobreEscritorio from "@/pages/utilidades/SobreEscritorio";
 import AgendaCalendario from "@/pages/utilidades/AgendaCalendario";
 import Integracoes from "@/pages/Integracoes";
 import Seguranca from "@/pages/Seguranca";
+import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 
@@ -188,6 +189,7 @@ const App = () => (
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
                 <Route path="/admin/integracao-sgp" element={<IntegracaoSGP />} />
                 <Route path="/admin/config-tarefas" element={<ConfigTarefas />} />
+                <Route path="/admin/lgpd" element={<LgpdAdmin />} />
 
                 {/* Projetos & OKRs */}
                 <Route path="/projetos" element={<ProjetosDashboard />} />
