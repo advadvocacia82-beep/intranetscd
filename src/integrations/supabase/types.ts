@@ -652,6 +652,86 @@ export type Database = {
           },
         ]
       }
+      crm_lead_interacoes: {
+        Row: {
+          created_at: string
+          descricao: string
+          id: string
+          lead_id: string
+          responsavel_id: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          descricao: string
+          id?: string
+          lead_id: string
+          responsavel_id: string
+          tipo?: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string
+          id?: string
+          lead_id?: string
+          responsavel_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_lead_interacoes_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "crm_leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_leads: {
+        Row: {
+          created_at: string
+          created_by: string
+          email: string | null
+          id: string
+          nome: string
+          observacoes: string | null
+          origem: string
+          pontuacao: number
+          responsavel_id: string | null
+          status: string
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          email?: string | null
+          id?: string
+          nome: string
+          observacoes?: string | null
+          origem?: string
+          pontuacao?: number
+          responsavel_id?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          email?: string | null
+          id?: string
+          nome?: string
+          observacoes?: string | null
+          origem?: string
+          pontuacao?: number
+          responsavel_id?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       crm_oportunidades: {
         Row: {
           cliente_id: string
@@ -1513,6 +1593,74 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      produtividade_logs: {
+        Row: {
+          created_at: string
+          data: string
+          descricao: string | null
+          horas: number
+          id: string
+          projeto_id: string | null
+          tipo_atividade: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          data?: string
+          descricao?: string | null
+          horas?: number
+          id?: string
+          projeto_id?: string | null
+          tipo_atividade?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          descricao?: string | null
+          horas?: number
+          id?: string
+          projeto_id?: string | null
+          tipo_atividade?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produtividade_logs_projeto_id_fkey"
+            columns: ["projeto_id"]
+            isOneToOne: false
+            referencedRelation: "projetos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      produtividade_metas: {
+        Row: {
+          created_at: string
+          id: string
+          meta_valor: number
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          meta_valor?: number
+          tipo?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          meta_valor?: number
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
