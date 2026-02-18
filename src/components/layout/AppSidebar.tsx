@@ -171,6 +171,8 @@ const navSections: NavSection[] = [
       { label: "Agenda", path: "/utilidades/agenda" },
       { label: "Sobre o Escritório", path: "/utilidades/sobre" },
       { label: "Solicitações Adm.", path: "/solicitacoes" },
+      { label: "Copa/Cozinha", path: "/utilidades/copa-cozinha" },
+      { label: "Parceiros/Fornecedores", path: "/utilidades/parceiros-fornecedores" },
     ],
   },
   {
