@@ -122,6 +122,45 @@ export type Database = {
         }
         Relationships: []
       }
+      analises_contratos: {
+        Row: {
+          clausulas_risco: number | null
+          created_at: string
+          file_name: string
+          file_size: number | null
+          id: string
+          nivel_risco: string | null
+          resultado: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          clausulas_risco?: number | null
+          created_at?: string
+          file_name: string
+          file_size?: number | null
+          id?: string
+          nivel_risco?: string | null
+          resultado?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clausulas_risco?: number | null
+          created_at?: string
+          file_name?: string
+          file_size?: number | null
+          id?: string
+          nivel_risco?: string | null
+          resultado?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       api_tokens: {
         Row: {
           ativo: boolean
