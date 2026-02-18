@@ -202,7 +202,10 @@ const navSections: NavSection[] = [
     icon: UserCog,
     adminOnly: true,
     children: [
+      { label: "Painel Administrativo", path: "/admin/painel" },
       { label: "Gerenciar Usuários", path: "/admin/usuarios" },
+      { label: "Perfis e Permissões", path: "/admin/seguranca/perfis" },
+      { label: "Logs de Auditoria", path: "/admin/logs" },
       { label: "Integração SGP", path: "/admin/integracao-sgp" },
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
       { label: "LGPD", path: "/admin/lgpd" },
