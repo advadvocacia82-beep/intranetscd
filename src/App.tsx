@@ -102,6 +102,9 @@ import RecibosNotas from "@/pages/documentos/RecibosNotas";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
+import AdminPainel from "@/pages/admin/AdminPainel";
+import AdminLogs from "@/pages/admin/AdminLogs";
+import AdminPerfis from "@/pages/admin/AdminPerfis";
 import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
 import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 
@@ -250,6 +253,9 @@ const App = () => (
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
+                <Route path="/admin/painel" element={<AdminPainel />} />
+                <Route path="/admin/logs" element={<AdminLogs />} />
+                <Route path="/admin/seguranca/perfis" element={<AdminPerfis />} />
                 <Route path="/admin/integracao-sgp" element={<IntegracaoSGP />} />
                 <Route path="/admin/config-tarefas" element={<ConfigTarefas />} />
                 <Route path="/admin/lgpd" element={<LgpdAdmin />} />
