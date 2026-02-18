@@ -374,6 +374,54 @@ export type Database = {
           },
         ]
       }
+      cartas_notificacoes: {
+        Row: {
+          conteudo: string | null
+          created_at: string
+          created_by: string
+          destinatario_cpf_cnpj: string | null
+          destinatario_endereco: string | null
+          destinatario_nome: string
+          id: string
+          processo_referencia: string | null
+          remetente_nome: string | null
+          status: string
+          template_tipo: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          conteudo?: string | null
+          created_at?: string
+          created_by: string
+          destinatario_cpf_cnpj?: string | null
+          destinatario_endereco?: string | null
+          destinatario_nome: string
+          id?: string
+          processo_referencia?: string | null
+          remetente_nome?: string | null
+          status?: string
+          template_tipo?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          conteudo?: string | null
+          created_at?: string
+          created_by?: string
+          destinatario_cpf_cnpj?: string | null
+          destinatario_endereco?: string | null
+          destinatario_nome?: string
+          id?: string
+          processo_referencia?: string | null
+          remetente_nome?: string | null
+          status?: string
+          template_tipo?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       centros_custo: {
         Row: {
           ativo: boolean
@@ -3820,6 +3868,78 @@ export type Database = {
           id?: string
           nome?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      termos_acordo: {
+        Row: {
+          clausulas_adicionais: string | null
+          condicao_pagamento: string | null
+          created_at: string
+          created_by: string
+          credor_cpf_cnpj: string | null
+          credor_nome: string
+          data_calculo: string | null
+          data_primeiro_vencimento: string | null
+          devedor_cpf_cnpj: string | null
+          devedor_nome: string
+          id: string
+          juros_percentual: number | null
+          juros_tipo: string | null
+          multa_valor: number | null
+          num_parcelas: number | null
+          status: string
+          tipo_termo: string
+          updated_at: string
+          valor_parcela: number | null
+          valor_principal: number
+          valor_total: number | null
+        }
+        Insert: {
+          clausulas_adicionais?: string | null
+          condicao_pagamento?: string | null
+          created_at?: string
+          created_by: string
+          credor_cpf_cnpj?: string | null
+          credor_nome: string
+          data_calculo?: string | null
+          data_primeiro_vencimento?: string | null
+          devedor_cpf_cnpj?: string | null
+          devedor_nome: string
+          id?: string
+          juros_percentual?: number | null
+          juros_tipo?: string | null
+          multa_valor?: number | null
+          num_parcelas?: number | null
+          status?: string
+          tipo_termo?: string
+          updated_at?: string
+          valor_parcela?: number | null
+          valor_principal?: number
+          valor_total?: number | null
+        }
+        Update: {
+          clausulas_adicionais?: string | null
+          condicao_pagamento?: string | null
+          created_at?: string
+          created_by?: string
+          credor_cpf_cnpj?: string | null
+          credor_nome?: string
+          data_calculo?: string | null
+          data_primeiro_vencimento?: string | null
+          devedor_cpf_cnpj?: string | null
+          devedor_nome?: string
+          id?: string
+          juros_percentual?: number | null
+          juros_tipo?: string | null
+          multa_valor?: number | null
+          num_parcelas?: number | null
+          status?: string
+          tipo_termo?: string
+          updated_at?: string
+          valor_parcela?: number | null
+          valor_principal?: number
+          valor_total?: number | null
         }
         Relationships: []
       }
