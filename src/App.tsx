@@ -85,6 +85,9 @@ import Mensagens from "@/pages/comunicacao/Mensagens";
 import Mural from "@/pages/comunicacao/Mural";
 import Portal from "@/pages/comunicacao/Portal";
 
+// Solicitações Administrativas
+import SolicitacoesAdmin from "@/pages/utilidades/SolicitacoesAdmin";
+
 // Documentos
 import Templates from "@/pages/documentos/Templates";
 import Biblioteca from "@/pages/documentos/Biblioteca";
@@ -254,6 +257,9 @@ const App = () => (
                 <Route path="/projetos/:id" element={<ProjetoDetalhes />} />
                 <Route path="/projetos/minhas-tarefas" element={<MinhasTarefas />} />
                 <Route path="/okrs" element={<OKRsDashboard />} />
+
+                {/* Solicitações */}
+                <Route path="/solicitacoes" element={<SolicitacoesAdmin />} />
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />

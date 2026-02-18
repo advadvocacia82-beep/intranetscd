@@ -1184,6 +1184,141 @@ export type Database = {
           },
         ]
       }
+      doc_arquivos: {
+        Row: {
+          conteudo: string | null
+          created_at: string
+          created_by: string
+          file_name: string | null
+          file_size: number | null
+          file_type: string | null
+          file_url: string | null
+          id: string
+          nome: string
+          pasta_id: string | null
+          tags: string[] | null
+          tipo: string
+          updated_at: string
+          versao: number
+        }
+        Insert: {
+          conteudo?: string | null
+          created_at?: string
+          created_by: string
+          file_name?: string | null
+          file_size?: number | null
+          file_type?: string | null
+          file_url?: string | null
+          id?: string
+          nome: string
+          pasta_id?: string | null
+          tags?: string[] | null
+          tipo?: string
+          updated_at?: string
+          versao?: number
+        }
+        Update: {
+          conteudo?: string | null
+          created_at?: string
+          created_by?: string
+          file_name?: string | null
+          file_size?: number | null
+          file_type?: string | null
+          file_url?: string | null
+          id?: string
+          nome?: string
+          pasta_id?: string | null
+          tags?: string[] | null
+          tipo?: string
+          updated_at?: string
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_arquivos_pasta_id_fkey"
+            columns: ["pasta_id"]
+            isOneToOne: false
+            referencedRelation: "doc_pastas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_pastas: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          nome: string
+          parent_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          nome: string
+          parent_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          nome?: string
+          parent_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_pastas_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "doc_pastas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_versoes: {
+        Row: {
+          arquivo_id: string
+          conteudo: string | null
+          created_at: string
+          created_by: string
+          file_url: string | null
+          id: string
+          observacoes: string | null
+          versao: number
+        }
+        Insert: {
+          arquivo_id: string
+          conteudo?: string | null
+          created_at?: string
+          created_by: string
+          file_url?: string | null
+          id?: string
+          observacoes?: string | null
+          versao: number
+        }
+        Update: {
+          arquivo_id?: string
+          conteudo?: string | null
+          created_at?: string
+          created_by?: string
+          file_url?: string | null
+          id?: string
+          observacoes?: string | null
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_versoes_arquivo_id_fkey"
+            columns: ["arquivo_id"]
+            isOneToOne: false
+            referencedRelation: "doc_arquivos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_campanhas: {
         Row: {
           assunto: string
@@ -3088,6 +3223,74 @@ export type Database = {
             columns: ["conta_id"]
             isOneToOne: false
             referencedRelation: "social_contas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      solicitacoes_admin: {
+        Row: {
+          assunto: string
+          created_at: string
+          descricao: string | null
+          id: string
+          responsavel_id: string | null
+          solicitante_id: string
+          status: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          assunto: string
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          responsavel_id?: string | null
+          solicitante_id: string
+          status?: string
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          assunto?: string
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          responsavel_id?: string | null
+          solicitante_id?: string
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      solicitacoes_comentarios: {
+        Row: {
+          autor_id: string
+          conteudo: string
+          created_at: string
+          id: string
+          solicitacao_id: string
+        }
+        Insert: {
+          autor_id: string
+          conteudo: string
+          created_at?: string
+          id?: string
+          solicitacao_id: string
+        }
+        Update: {
+          autor_id?: string
+          conteudo?: string
+          created_at?: string
+          id?: string
+          solicitacao_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "solicitacoes_comentarios_solicitacao_id_fkey"
+            columns: ["solicitacao_id"]
+            isOneToOne: false
+            referencedRelation: "solicitacoes_admin"
             referencedColumns: ["id"]
           },
         ]
