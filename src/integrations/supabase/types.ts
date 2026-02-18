@@ -740,6 +740,128 @@ export type Database = {
           },
         ]
       }
+      copa_escala_limpeza: {
+        Row: {
+          concluida: boolean
+          created_at: string
+          created_by: string
+          data: string
+          data_conclusao: string | null
+          id: string
+          observacoes: string | null
+          responsavel_id: string
+          turno: string
+          updated_at: string
+        }
+        Insert: {
+          concluida?: boolean
+          created_at?: string
+          created_by: string
+          data: string
+          data_conclusao?: string | null
+          id?: string
+          observacoes?: string | null
+          responsavel_id: string
+          turno?: string
+          updated_at?: string
+        }
+        Update: {
+          concluida?: boolean
+          created_at?: string
+          created_by?: string
+          data?: string
+          data_conclusao?: string | null
+          id?: string
+          observacoes?: string | null
+          responsavel_id?: string
+          turno?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      copa_insumos: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          created_by: string
+          id: string
+          localizacao: string | null
+          nome: string
+          quantidade_estoque: number
+          quantidade_minima: number
+          unidade_medida: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          created_by: string
+          id?: string
+          localizacao?: string | null
+          nome: string
+          quantidade_estoque?: number
+          quantidade_minima?: number
+          unidade_medida?: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          created_by?: string
+          id?: string
+          localizacao?: string | null
+          nome?: string
+          quantidade_estoque?: number
+          quantidade_minima?: number
+          unidade_medida?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      copa_solicitacoes_reposicao: {
+        Row: {
+          created_at: string
+          data_aprovacao: string | null
+          id: string
+          insumo_id: string
+          observacoes: string | null
+          quantidade_solicitada: number
+          status: string
+          updated_at: string
+          usuario_solicitante_id: string
+        }
+        Insert: {
+          created_at?: string
+          data_aprovacao?: string | null
+          id?: string
+          insumo_id: string
+          observacoes?: string | null
+          quantidade_solicitada: number
+          status?: string
+          updated_at?: string
+          usuario_solicitante_id: string
+        }
+        Update: {
+          created_at?: string
+          data_aprovacao?: string | null
+          id?: string
+          insumo_id?: string
+          observacoes?: string | null
+          quantidade_solicitada?: number
+          status?: string
+          updated_at?: string
+          usuario_solicitante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "copa_solicitacoes_reposicao_insumo_id_fkey"
+            columns: ["insumo_id"]
+            isOneToOne: false
+            referencedRelation: "copa_insumos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_clientes: {
         Row: {
           cargo_contato: string | null
@@ -1872,6 +1994,151 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      parceiros_avaliacoes: {
+        Row: {
+          aspectos_a_melhorar: string | null
+          aspectos_positivos: string | null
+          avaliador_id: string
+          created_at: string
+          data_avaliacao: string
+          id: string
+          observacoes: string | null
+          parceiro_id: string
+          pontuacao_geral: number
+          updated_at: string
+        }
+        Insert: {
+          aspectos_a_melhorar?: string | null
+          aspectos_positivos?: string | null
+          avaliador_id: string
+          created_at?: string
+          data_avaliacao?: string
+          id?: string
+          observacoes?: string | null
+          parceiro_id: string
+          pontuacao_geral: number
+          updated_at?: string
+        }
+        Update: {
+          aspectos_a_melhorar?: string | null
+          aspectos_positivos?: string | null
+          avaliador_id?: string
+          created_at?: string
+          data_avaliacao?: string
+          id?: string
+          observacoes?: string | null
+          parceiro_id?: string
+          pontuacao_geral?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parceiros_avaliacoes_parceiro_id_fkey"
+            columns: ["parceiro_id"]
+            isOneToOne: false
+            referencedRelation: "parceiros_fornecedores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parceiros_fornecedores: {
+        Row: {
+          ativo: boolean
+          cnpj: string | null
+          contato_principal: string | null
+          created_at: string
+          created_by: string
+          email_contato: string | null
+          endereco: string | null
+          id: string
+          nome_empresa: string
+          servicos_produtos: string | null
+          telefone_contato: string | null
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          cnpj?: string | null
+          contato_principal?: string | null
+          created_at?: string
+          created_by: string
+          email_contato?: string | null
+          endereco?: string | null
+          id?: string
+          nome_empresa: string
+          servicos_produtos?: string | null
+          telefone_contato?: string | null
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cnpj?: string | null
+          contato_principal?: string | null
+          created_at?: string
+          created_by?: string
+          email_contato?: string | null
+          endereco?: string | null
+          id?: string
+          nome_empresa?: string
+          servicos_produtos?: string | null
+          telefone_contato?: string | null
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      parceiros_pagamentos: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_pagamento: string | null
+          data_vencimento: string
+          descricao: string
+          id: string
+          observacoes: string | null
+          parceiro_id: string
+          status: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_pagamento?: string | null
+          data_vencimento: string
+          descricao: string
+          id?: string
+          observacoes?: string | null
+          parceiro_id: string
+          status?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_pagamento?: string | null
+          data_vencimento?: string
+          descricao?: string
+          id?: string
+          observacoes?: string | null
+          parceiro_id?: string
+          status?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parceiros_pagamentos_parceiro_id_fkey"
+            columns: ["parceiro_id"]
+            isOneToOne: false
+            referencedRelation: "parceiros_fornecedores"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       prazos_processuais: {
         Row: {

@@ -87,6 +87,8 @@ import Portal from "@/pages/comunicacao/Portal";
 
 // Solicitações Administrativas
 import SolicitacoesAdmin from "@/pages/utilidades/SolicitacoesAdmin";
+import CopaCozinha from "@/pages/utilidades/CopaCozinha";
+import ParceirosFornecedores from "@/pages/utilidades/ParceirosFornecedores";
 
 // Documentos
 import Templates from "@/pages/documentos/Templates";
@@ -260,6 +262,12 @@ const App = () => (
 
                 {/* Solicitações */}
                 <Route path="/solicitacoes" element={<SolicitacoesAdmin />} />
+
+                {/* Copa/Cozinha */}
+                <Route path="/utilidades/copa-cozinha" element={<CopaCozinha />} />
+
+                {/* Parceiros e Fornecedores */}
+                <Route path="/utilidades/parceiros-fornecedores" element={<ParceirosFornecedores />} />
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
