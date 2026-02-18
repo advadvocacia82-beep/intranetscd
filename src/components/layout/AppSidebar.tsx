@@ -206,6 +206,8 @@ const navSections: NavSection[] = [
       { label: "Gerenciar Usuários", path: "/admin/usuarios" },
       { label: "Perfis e Permissões", path: "/admin/seguranca/perfis" },
       { label: "Logs de Auditoria", path: "/admin/logs" },
+      { label: "Histórico de Uso", path: "/admin/historico-uso" },
+      { label: "Backup e Recuperação", path: "/admin/backup" },
       { label: "Integração SGP", path: "/admin/integracao-sgp" },
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
       { label: "LGPD", path: "/admin/lgpd" },
