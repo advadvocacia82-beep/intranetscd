@@ -170,6 +170,7 @@ const navSections: NavSection[] = [
       { label: "Galeria de Eventos", path: "/utilidades/galeria" },
       { label: "Agenda", path: "/utilidades/agenda" },
       { label: "Sobre o Escritório", path: "/utilidades/sobre" },
+      { label: "Solicitações Adm.", path: "/solicitacoes" },
     ],
   },
   {
@@ -203,6 +204,7 @@ const navSections: NavSection[] = [
       { label: "Integração SGP", path: "/admin/integracao-sgp" },
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
       { label: "LGPD", path: "/admin/lgpd" },
+      { label: "Gerenciar Solicitações", path: "/solicitacoes" },
     ],
   },
 ];
