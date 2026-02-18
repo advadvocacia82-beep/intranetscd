@@ -143,6 +143,8 @@ const navSections: NavSection[] = [
       { label: "Substabelecimentos", path: "/documentos/substabelecimentos" },
       { label: "Templates de Contratos", path: "/documentos/templates-contratos" },
       { label: "Recibos e Notas", path: "/documentos/recibos-notas" },
+      { label: "Cartas e Notificações", path: "/documentos/cartas-notificacoes" },
+      { label: "Termos de Acordo", path: "/documentos/termos-acordo" },
     ],
   },
   {

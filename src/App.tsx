@@ -99,6 +99,8 @@ import JusticaGratuita from "@/pages/documentos/JusticaGratuita";
 import Substabelecimentos from "@/pages/documentos/Substabelecimentos";
 import TemplatesContratos from "@/pages/documentos/TemplatesContratos";
 import RecibosNotas from "@/pages/documentos/RecibosNotas";
+import CartasNotificacoes from "@/pages/documentos/CartasNotificacoes";
+import TermosAcordo from "@/pages/documentos/TermosAcordo";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
@@ -252,6 +254,8 @@ const App = () => (
                 <Route path="/documentos/substabelecimentos" element={<Substabelecimentos />} />
                 <Route path="/documentos/templates-contratos" element={<TemplatesContratos />} />
                 <Route path="/documentos/recibos-notas" element={<RecibosNotas />} />
+                <Route path="/documentos/cartas-notificacoes" element={<CartasNotificacoes />} />
+                <Route path="/documentos/termos-acordo" element={<TermosAcordo />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
