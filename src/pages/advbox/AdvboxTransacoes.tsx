@@ -5,8 +5,19 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAdvboxTransactions } from "@/hooks/useAdvbox";
+import ExportButtons from "@/components/advbox/ExportButtons";
+import type { ExportColumn } from "@/lib/export-utils";
+
+const exportColumns: ExportColumn[] = [
+  { key: "type", label: "Tipo", format: (v) => v === "income" ? "Receita" : "Despesa" },
+  { key: "description", label: "Descrição" },
+  { key: "category", label: "Categoria" },
+  { key: "responsible", label: "Responsável" },
+  { key: "date_due", label: "Vencimento" },
+  { key: "date_payment", label: "Pagamento" },
+  { key: "amount", label: "Valor", format: (v) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` },
+];
 
 export default function AdvboxTransacoes() {
   const [offset, setOffset] = useState(0);
@@ -20,10 +31,7 @@ export default function AdvboxTransacoes() {
   if (category.trim()) params.category = category.trim();
   if (responsible.trim()) params.responsible = responsible.trim();
   if (description.trim()) params.description = description.trim();
-  if (dateStart && dateEnd) {
-    params.date_due_start = dateStart;
-    params.date_due_end = dateEnd;
-  }
+  if (dateStart && dateEnd) { params.date_due_start = dateStart; params.date_due_end = dateEnd; }
 
   const { data, isLoading, error } = useAdvboxTransactions(params);
   const transactions = data?.data || [];
@@ -31,12 +39,15 @@ export default function AdvboxTransacoes() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
-          <DollarSign className="w-7 h-7 text-primary" />
-          Transações Financeiras ADVBOX
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">Consulte receitas e despesas registradas no ADVBOX</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
+            <DollarSign className="w-7 h-7 text-primary" />
+            Transações Financeiras ADVBOX
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">Consulte receitas e despesas registradas no ADVBOX</p>
+        </div>
+        <ExportButtons data={transactions} columns={exportColumns} filename="transacoes-advbox" title="Transações Financeiras ADVBOX" />
       </div>
 
       <Card>
@@ -77,11 +88,7 @@ export default function AdvboxTransacoes() {
                     <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nenhuma transação encontrada</TableCell></TableRow>
                   ) : transactions.map((t: any) => (
                     <TableRow key={t.id}>
-                      <TableCell>
-                        <Badge variant={t.type === "income" ? "default" : "destructive"} className="text-[10px]">
-                          {t.type === "income" ? "Receita" : "Despesa"}
-                        </Badge>
-                      </TableCell>
+                      <TableCell><Badge variant={t.type === "income" ? "default" : "destructive"} className="text-[10px]">{t.type === "income" ? "Receita" : "Despesa"}</Badge></TableCell>
                       <TableCell className="text-sm">{t.description || "—"}</TableCell>
                       <TableCell className="text-xs">{t.category || "—"}</TableCell>
                       <TableCell className="text-xs">{t.responsible || "—"}</TableCell>
