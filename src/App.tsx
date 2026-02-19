@@ -92,6 +92,9 @@ import Portal from "@/pages/comunicacao/Portal";
 import SolicitacoesAdmin from "@/pages/utilidades/SolicitacoesAdmin";
 import CopaCozinha from "@/pages/utilidades/CopaCozinha";
 import ParceirosFornecedores from "@/pages/utilidades/ParceirosFornecedores";
+import ReservasSalas from "@/pages/utilidades/ReservasSalas";
+import Patrimonio from "@/pages/utilidades/Patrimonio";
+import BaseConhecimento from "@/pages/utilidades/BaseConhecimento";
 
 // Documentos
 import Templates from "@/pages/documentos/Templates";
@@ -288,6 +291,15 @@ const App = () => (
 
                 {/* Parceiros e Fornecedores */}
                 <Route path="/utilidades/parceiros-fornecedores" element={<ParceirosFornecedores />} />
+
+                {/* Reservas de Salas */}
+                <Route path="/utilidades/reservas-salas" element={<ReservasSalas />} />
+
+                {/* Patrimônio */}
+                <Route path="/utilidades/patrimonio" element={<Patrimonio />} />
+
+                {/* Base de Conhecimento */}
+                <Route path="/utilidades/base-conhecimento" element={<BaseConhecimento />} />
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
