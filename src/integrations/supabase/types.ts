@@ -3040,6 +3040,84 @@ export type Database = {
         }
         Relationships: []
       }
+      rh_ferias_ausencias: {
+        Row: {
+          aprovado_por: string | null
+          created_at: string
+          data_fim: string
+          data_inicio: string
+          id: string
+          justificativa_rejeicao: string | null
+          motivo: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aprovado_por?: string | null
+          created_at?: string
+          data_fim: string
+          data_inicio: string
+          id?: string
+          justificativa_rejeicao?: string | null
+          motivo?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aprovado_por?: string | null
+          created_at?: string
+          data_fim?: string
+          data_inicio?: string
+          id?: string
+          justificativa_rejeicao?: string | null
+          motivo?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      rh_home_office: {
+        Row: {
+          aprovado_por: string | null
+          created_at: string
+          data: string
+          id: string
+          justificativa_rejeicao: string | null
+          motivo: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aprovado_por?: string | null
+          created_at?: string
+          data: string
+          id?: string
+          justificativa_rejeicao?: string | null
+          motivo?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aprovado_por?: string | null
+          created_at?: string
+          data?: string
+          id?: string
+          justificativa_rejeicao?: string | null
+          motivo?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       rh_inscricoes: {
         Row: {
           created_at: string
@@ -3283,6 +3361,60 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      rh_ponto_remoto: {
+        Row: {
+          created_at: string
+          data: string
+          entrada: string | null
+          id: string
+          saida: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          data: string
+          entrada?: string | null
+          id?: string
+          saida?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          entrada?: string | null
+          id?: string
+          saida?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      rh_produtividade: {
+        Row: {
+          atividades: string
+          created_at: string
+          data: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          atividades: string
+          created_at?: string
+          data: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          atividades?: string
+          created_at?: string
+          data?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       rh_trilha_cursos: {
         Row: {
