@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar } from "lucide-react";
+import { Cake, Loader2, Phone, Mail, Calendar, User } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,6 +14,7 @@ const meses = [
 
 const exportColumns: ExportColumn[] = [
   { key: "name", label: "Nome" },
+  { key: "identification", label: "CPF/CNPJ" },
   { key: "birthdate", label: "Data Nascimento" },
   { key: "email", label: "E-mail" },
   { key: "cellphone", label: "Telefone", format: (v, r) => v || r.phone || "—" },
@@ -110,6 +111,7 @@ export default function AdvboxAniversariantes() {
               </CardHeader>
               <CardContent className="space-y-1 text-xs text-muted-foreground">
                 <div className="flex items-center gap-2"><Calendar className="w-3 h-3" />{c.birthdate}</div>
+                {c.identification && <div className="flex items-center gap-2"><User className="w-3 h-3" />{c.identification}</div>}
                 {(c.cellphone || c.phone) && <div className="flex items-center gap-2"><Phone className="w-3 h-3" />{c.cellphone || c.phone}</div>}
                 {c.email && <div className="flex items-center gap-2"><Mail className="w-3 h-3" />{c.email}</div>}
               </CardContent>
