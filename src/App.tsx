@@ -80,6 +80,8 @@ import AvaliacaoDesempenho from "@/pages/rh/AvaliacaoDesempenho";
 import CicloDetalhes from "@/pages/rh/CicloDetalhes";
 import ResponderAvaliacao from "@/pages/rh/ResponderAvaliacao";
 import CriarCiclo from "@/pages/rh/CriarCiclo";
+import FeriasAusencias from "@/pages/rh/FeriasAusencias";
+import HomeOffice from "@/pages/rh/HomeOffice";
 
 // Comunicação
 import Mensagens from "@/pages/comunicacao/Mensagens";
@@ -241,6 +243,8 @@ const App = () => (
                 <Route path="/rh/avaliacao-desempenho/criar-ciclo" element={<CriarCiclo />} />
                 <Route path="/rh/avaliacao-desempenho/ciclo/:id" element={<CicloDetalhes />} />
                 <Route path="/rh/avaliacao-desempenho/responder/:avaliacaoId" element={<ResponderAvaliacao />} />
+                <Route path="/rh/ferias-ausencias" element={<FeriasAusencias />} />
+                <Route path="/rh/home-office" element={<HomeOffice />} />
 
                 {/* Comunicação */}
                 <Route path="/comunicacao/mensagens" element={<Mensagens />} />
