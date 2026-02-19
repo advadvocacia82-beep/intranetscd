@@ -4,10 +4,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
+import ExportButtons from "@/components/advbox/ExportButtons";
+import type { ExportColumn } from "@/lib/export-utils";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+];
+
+const exportColumns: ExportColumn[] = [
+  { key: "name", label: "Nome" },
+  { key: "birthdate", label: "Data Nascimento" },
+  { key: "email", label: "E-mail" },
+  { key: "cellphone", label: "Telefone", format: (v, r) => v || r.phone || "—" },
 ];
 
 export default function AdvboxAniversariantes() {
@@ -25,7 +34,6 @@ export default function AdvboxAniversariantes() {
 
     return allBirthdays.filter((c: any) => {
       if (!c.birthdate) return false;
-      // birthdate format: "DD/MM/YYYY" or "YYYY-MM-DD"
       let day: number, month: number;
       if (c.birthdate.includes("/")) {
         const parts = c.birthdate.split("/");
@@ -43,26 +51,26 @@ export default function AdvboxAniversariantes() {
         startOfWeek.setDate(now.getDate() - now.getDay());
         const endOfWeek = new Date(startOfWeek);
         endOfWeek.setDate(startOfWeek.getDate() + 6);
-        // Compare just day/month
         const thisYear = now.getFullYear();
         const bday = new Date(thisYear, month, day);
         return bday >= startOfWeek && bday <= endOfWeek;
       }
-      if (filterType === "day") {
-        return month === now.getMonth() && day === now.getDate();
-      }
+      if (filterType === "day") return month === now.getMonth() && day === now.getDate();
       return true;
     });
   }, [allBirthdays, filterType, selectedMonth]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
-          <Cake className="w-7 h-7 text-primary" />
-          Aniversariantes ADVBOX
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">Clientes que fazem aniversário</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
+            <Cake className="w-7 h-7 text-primary" />
+            Aniversariantes ADVBOX
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">Clientes que fazem aniversário</p>
+        </div>
+        <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
       </div>
 
       <Card>
@@ -79,9 +87,7 @@ export default function AdvboxAniversariantes() {
             <Select value={selectedMonth} onValueChange={setSelectedMonth}>
               <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {meses.map((m, i) => (
-                  <SelectItem key={i} value={String(i)}>{m}</SelectItem>
-                ))}
+                {meses.map((m, i) => (<SelectItem key={i} value={String(i)}>{m}</SelectItem>))}
               </SelectContent>
             </Select>
           )}
@@ -100,10 +106,7 @@ export default function AdvboxAniversariantes() {
           ) : filtered.map((c: any) => (
             <Card key={c.id} className="hover:shadow-md transition-shadow">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Cake className="w-4 h-4 text-pink-500" />
-                  {c.name}
-                </CardTitle>
+                <CardTitle className="text-sm flex items-center gap-2"><Cake className="w-4 h-4 text-pink-500" />{c.name}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-1 text-xs text-muted-foreground">
                 <div className="flex items-center gap-2"><Calendar className="w-3 h-3" />{c.birthdate}</div>

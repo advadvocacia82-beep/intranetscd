@@ -1,26 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-async function advboxFetch(endpoint: string, params?: Record<string, string>) {
-  const queryParams = new URLSearchParams({ endpoint, ...params });
-  const { data, error } = await supabase.functions.invoke("advbox-proxy", {
-    body: null,
-    method: "GET",
-    headers: {},
-  });
-
-  // Use fetch directly to pass query params properly
+async function advboxFetch(endpoint: string, params?: Record<string, string>, method: string = "GET", body?: any) {
   const session = await supabase.auth.getSession();
   const token = session.data.session?.access_token;
   const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
-  
+
+  const queryParams = new URLSearchParams({ endpoint, ...params });
   const url = `https://${projectId}.supabase.co/functions/v1/advbox-proxy?${queryParams.toString()}`;
+
   const response = await fetch(url, {
+    method,
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     },
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
 
   if (!response.ok) {
@@ -121,5 +117,31 @@ export function useAdvboxSettings() {
     queryKey: ["advbox", "settings"],
     queryFn: () => advboxFetch("settings"),
     staleTime: 1000 * 60 * 30,
+  });
+}
+
+// Posts / Tasks
+export function useAdvboxPosts(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "posts", params],
+    queryFn: () => advboxFetch("posts", { limit: "50", ...params }),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxCreatePost() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: any) => advboxFetch("posts", undefined, "POST", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["advbox", "posts"] }),
+  });
+}
+
+export function useAdvboxCreateMovement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ lawsuitId, body }: { lawsuitId: string | number; body: any }) =>
+      advboxFetch(`movements/${lawsuitId}`, undefined, "POST", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["advbox"] }),
   });
 }

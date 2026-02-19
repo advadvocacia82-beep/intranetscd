@@ -149,6 +149,7 @@ import AdvboxProcessoDetalhes from "@/pages/advbox/AdvboxProcessoDetalhes";
 import AdvboxAniversariantes from "@/pages/advbox/AdvboxAniversariantes";
 import AdvboxMovimentacoes from "@/pages/advbox/AdvboxMovimentacoes";
 import AdvboxTransacoes from "@/pages/advbox/AdvboxTransacoes";
+import AdvboxTarefas from "@/pages/advbox/AdvboxTarefas";
 
 // Portal do Cliente
 import PortalLogin from "@/pages/portal/PortalLogin";
@@ -333,6 +334,7 @@ const App = () => (
                 <Route path="/advbox/aniversariantes" element={<AdvboxAniversariantes />} />
                 <Route path="/advbox/movimentacoes" element={<AdvboxMovimentacoes />} />
                 <Route path="/advbox/transacoes" element={<AdvboxTransacoes />} />
+                <Route path="/advbox/tarefas" element={<AdvboxTarefas />} />
               </Route>
 
               {/* Portal do Cliente */}

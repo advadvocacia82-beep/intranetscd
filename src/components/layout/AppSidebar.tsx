@@ -174,6 +174,7 @@ const navSections: NavSection[] = [
       { label: "Aniversariantes", path: "/advbox/aniversariantes" },
       { label: "Movimentações", path: "/advbox/movimentacoes" },
       { label: "Transações", path: "/advbox/transacoes" },
+      { label: "Tarefas", path: "/advbox/tarefas" },
     ],
   },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
