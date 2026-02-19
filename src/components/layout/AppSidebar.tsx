@@ -165,6 +165,17 @@ const navSections: NavSection[] = [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
     ],
   },
+  {
+    label: "ADVBOX",
+    icon: Scale,
+    children: [
+      { label: "Clientes", path: "/advbox/clientes" },
+      { label: "Processos", path: "/advbox/processos" },
+      { label: "Aniversariantes", path: "/advbox/aniversariantes" },
+      { label: "Movimentações", path: "/advbox/movimentacoes" },
+      { label: "Transações", path: "/advbox/transacoes" },
+    ],
+  },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
   {
     label: "Utilidades",

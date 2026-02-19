@@ -1,0 +1,125 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+
+async function advboxFetch(endpoint: string, params?: Record<string, string>) {
+  const queryParams = new URLSearchParams({ endpoint, ...params });
+  const { data, error } = await supabase.functions.invoke("advbox-proxy", {
+    body: null,
+    method: "GET",
+    headers: {},
+  });
+
+  // Use fetch directly to pass query params properly
+  const session = await supabase.auth.getSession();
+  const token = session.data.session?.access_token;
+  const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+  
+  const url = `https://${projectId}.supabase.co/functions/v1/advbox-proxy?${queryParams.toString()}`;
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    },
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: "Request failed" }));
+    throw new Error(err.error || err.message || "Erro ao consultar ADVBOX");
+  }
+
+  return response.json();
+}
+
+export function useAdvboxCustomers(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "customers", params],
+    queryFn: () => advboxFetch("customers", { limit: "50", ...params }),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxCustomerById(id?: string | number) {
+  return useQuery({
+    queryKey: ["advbox", "customers", id],
+    queryFn: () => advboxFetch(`customers/${id}`),
+    enabled: !!id,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxBirthdays(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "birthdays", params],
+    queryFn: () => advboxFetch("customers/birthdays", params),
+    staleTime: 1000 * 60 * 10,
+  });
+}
+
+export function useAdvboxLawsuits(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "lawsuits", params],
+    queryFn: () => advboxFetch("lawsuits", { limit: "50", ...params }),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxLawsuitById(id?: string | number) {
+  return useQuery({
+    queryKey: ["advbox", "lawsuits", id],
+    queryFn: () => advboxFetch(`lawsuits/${id}`),
+    enabled: !!id,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxHistory(lawsuitId?: string | number) {
+  return useQuery({
+    queryKey: ["advbox", "history", lawsuitId],
+    queryFn: () => advboxFetch(`history/${lawsuitId}`),
+    enabled: !!lawsuitId,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxMovements(lawsuitId?: string | number) {
+  return useQuery({
+    queryKey: ["advbox", "movements", lawsuitId],
+    queryFn: () => advboxFetch(`movements/${lawsuitId}`),
+    enabled: !!lawsuitId,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxLastMovements(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "last_movements", params],
+    queryFn: () => advboxFetch("last_movements", params),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxPublications(lawsuitId?: string | number) {
+  return useQuery({
+    queryKey: ["advbox", "publications", lawsuitId],
+    queryFn: () => advboxFetch(`publications/${lawsuitId}`),
+    enabled: !!lawsuitId,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxTransactions(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["advbox", "transactions", params],
+    queryFn: () => advboxFetch("transactions", { limit: "50", ...params }),
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxSettings() {
+  return useQuery({
+    queryKey: ["advbox", "settings"],
+    queryFn: () => advboxFetch("settings"),
+    staleTime: 1000 * 60 * 30,
+  });
+}
