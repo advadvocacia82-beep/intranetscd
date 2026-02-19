@@ -2227,6 +2227,95 @@ export type Database = {
           },
         ]
       }
+      patrimonio_itens: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_aquisicao: string | null
+          id: string
+          localizacao: string | null
+          nome: string
+          numero_serie: string | null
+          observacoes: string | null
+          responsavel_id: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          valor: number | null
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_aquisicao?: string | null
+          id?: string
+          localizacao?: string | null
+          nome: string
+          numero_serie?: string | null
+          observacoes?: string | null
+          responsavel_id?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_aquisicao?: string | null
+          id?: string
+          localizacao?: string | null
+          nome?: string
+          numero_serie?: string | null
+          observacoes?: string | null
+          responsavel_id?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number | null
+        }
+        Relationships: []
+      }
+      patrimonio_manutencoes: {
+        Row: {
+          created_at: string
+          created_by: string
+          custo: number | null
+          data_manutencao: string
+          descricao: string | null
+          id: string
+          item_id: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          custo?: number | null
+          data_manutencao: string
+          descricao?: string | null
+          id?: string
+          item_id: string
+          tipo?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          custo?: number | null
+          data_manutencao?: string
+          descricao?: string | null
+          id?: string
+          item_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patrimonio_manutencoes_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "patrimonio_itens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prazos_processuais: {
         Row: {
           created_at: string
@@ -2687,6 +2776,56 @@ export type Database = {
           valor?: number
         }
         Relationships: []
+      }
+      reservas_salas: {
+        Row: {
+          assunto: string
+          created_at: string
+          data_reserva: string
+          hora_fim: string
+          hora_inicio: string
+          id: string
+          participantes: string[] | null
+          sala_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          assunto: string
+          created_at?: string
+          data_reserva: string
+          hora_fim: string
+          hora_inicio: string
+          id?: string
+          participantes?: string[] | null
+          sala_id: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          assunto?: string
+          created_at?: string
+          data_reserva?: string
+          hora_fim?: string
+          hora_inicio?: string
+          id?: string
+          participantes?: string[] | null
+          sala_id?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reservas_salas_sala_id_fkey"
+            columns: ["sala_id"]
+            isOneToOne: false
+            referencedRelation: "salas_reuniao"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       rh_aniversario_mensagens: {
         Row: {
@@ -3555,6 +3694,36 @@ export type Database = {
           },
         ]
       }
+      salas_reuniao: {
+        Row: {
+          ativo: boolean
+          capacidade: number
+          created_at: string
+          id: string
+          localizacao: string | null
+          nome: string
+          recursos: string[] | null
+        }
+        Insert: {
+          ativo?: boolean
+          capacidade?: number
+          created_at?: string
+          id?: string
+          localizacao?: string | null
+          nome: string
+          recursos?: string[] | null
+        }
+        Update: {
+          ativo?: boolean
+          capacidade?: number
+          created_at?: string
+          id?: string
+          localizacao?: string | null
+          nome?: string
+          recursos?: string[] | null
+        }
+        Relationships: []
+      }
       sgp_config: {
         Row: {
           api_token: string | null
@@ -4272,6 +4441,88 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      wiki_artigos: {
+        Row: {
+          autor_id: string
+          categoria_id: string | null
+          conteudo: string
+          created_at: string
+          id: string
+          status: string
+          tags: string[] | null
+          titulo: string
+          updated_at: string
+          visualizacoes: number
+        }
+        Insert: {
+          autor_id: string
+          categoria_id?: string | null
+          conteudo?: string
+          created_at?: string
+          id?: string
+          status?: string
+          tags?: string[] | null
+          titulo: string
+          updated_at?: string
+          visualizacoes?: number
+        }
+        Update: {
+          autor_id?: string
+          categoria_id?: string | null
+          conteudo?: string
+          created_at?: string
+          id?: string
+          status?: string
+          tags?: string[] | null
+          titulo?: string
+          updated_at?: string
+          visualizacoes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wiki_artigos_categoria_id_fkey"
+            columns: ["categoria_id"]
+            isOneToOne: false
+            referencedRelation: "wiki_categorias"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wiki_categorias: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          id: string
+          nome: string
+          ordem: number
+          parent_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          ordem?: number
+          parent_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          ordem?: number
+          parent_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wiki_categorias_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "wiki_categorias"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
