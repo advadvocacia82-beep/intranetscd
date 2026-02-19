@@ -142,6 +142,14 @@ import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 
+// ADVBOX
+import AdvboxClientes from "@/pages/advbox/AdvboxClientes";
+import AdvboxProcessos from "@/pages/advbox/AdvboxProcessos";
+import AdvboxProcessoDetalhes from "@/pages/advbox/AdvboxProcessoDetalhes";
+import AdvboxAniversariantes from "@/pages/advbox/AdvboxAniversariantes";
+import AdvboxMovimentacoes from "@/pages/advbox/AdvboxMovimentacoes";
+import AdvboxTransacoes from "@/pages/advbox/AdvboxTransacoes";
+
 // Portal do Cliente
 import PortalLogin from "@/pages/portal/PortalLogin";
 import PortalCadastro from "@/pages/portal/PortalCadastro";
@@ -317,6 +325,14 @@ const App = () => (
                 <Route path="/configuracoes/api" element={<ApiConfig />} />
                 <Route path="/seguranca" element={<Seguranca />} />
                 <Route path="/configuracoes" element={<Configuracoes />} />
+
+                {/* ADVBOX */}
+                <Route path="/advbox/clientes" element={<AdvboxClientes />} />
+                <Route path="/advbox/processos" element={<AdvboxProcessos />} />
+                <Route path="/advbox/processos/:id" element={<AdvboxProcessoDetalhes />} />
+                <Route path="/advbox/aniversariantes" element={<AdvboxAniversariantes />} />
+                <Route path="/advbox/movimentacoes" element={<AdvboxMovimentacoes />} />
+                <Route path="/advbox/transacoes" element={<AdvboxTransacoes />} />
               </Route>
 
               {/* Portal do Cliente */}
