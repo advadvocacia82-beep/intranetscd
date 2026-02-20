@@ -361,7 +361,8 @@ function MessageComposer({
       phone: conv.contact_phone,
       lid: conv.contact_lid,
       content: text,
-    });
+      userId: user?.id,
+    } as any);
     setText("");
     onSent?.();
   };
@@ -604,11 +605,13 @@ export default function ConversasTab() {
   const [channel, setChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [filterFav, setFilterFav] = useState(false);
-  const [selectedConv, setSelectedConv] = useState<WConversation | null>(null);
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
+  // Derive the active conversation from the live list so it's always up-to-date
+  const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
   useEffect(() => {
@@ -701,8 +704,8 @@ export default function ConversasTab() {
               <ConvItem
                 key={conv.id}
                 conv={conv}
-                selected={selectedConv?.id === conv.id}
-                onClick={() => setSelectedConv(conv)}
+                selected={selectedConvId === conv.id}
+                onClick={() => setSelectedConvId(conv.id)}
                 onFav={(e) => { e.stopPropagation(); toggleFav.mutate({ id: conv.id, is_favorite: !conv.is_favorite }); }}
               />
             ))}
@@ -712,7 +715,7 @@ export default function ConversasTab() {
 
       {showPanel && (
         selectedConv ? (
-          <ChatPanel conv={selectedConv} onBack={() => setSelectedConv(null)} isMobile={isMobile} />
+          <ChatPanel conv={selectedConv} onBack={() => setSelectedConvId(null)} isMobile={isMobile} />
         ) : (
           <div className="flex-1 flex items-center justify-center bg-muted/10">
             <div className="text-center">
@@ -723,8 +726,8 @@ export default function ConversasTab() {
         )
       )}
 
-      <NewConvDialog open={newConvOpen} onClose={(conv) => { setNewConvOpen(false); if (conv) setSelectedConv(conv); }} />
-      <GlobalSearchDialog open={globalSearchOpen} onClose={() => setGlobalSearchOpen(false)} onSelectConv={setSelectedConv} />
+      <NewConvDialog open={newConvOpen} onClose={(conv) => { setNewConvOpen(false); if (conv) setSelectedConvId(conv.id); }} />
+      <GlobalSearchDialog open={globalSearchOpen} onClose={() => setGlobalSearchOpen(false)} onSelectConv={(conv) => setSelectedConvId(conv.id)} />
     </div>
   );
 }
