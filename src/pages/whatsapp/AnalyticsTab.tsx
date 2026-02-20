@@ -1,0 +1,101 @@
+import React, { useMemo } from "react";
+import { MessageCircle, Bot, TrendingUp, Users } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { useConversations, useMessages } from "@/hooks/useWhatsapp";
+import { subDays, format, isAfter } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+function KpiCard({ title, value, icon: Icon, description }: { title: string; value: string | number; icon: any; description?: string }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+          <Icon size={18} className="text-muted-foreground" />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <p className="text-2xl font-bold">{value}</p>
+        {description && <p className="text-xs text-muted-foreground mt-1">{description}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function AnalyticsTab() {
+  const { data: allConvs = [] } = useConversations();
+  const { data: waConvs = [] } = useConversations("whatsapp");
+  const { data: igConvs = [] } = useConversations("instagram");
+
+  const last30 = subDays(new Date(), 30);
+
+  const recentConvs = allConvs.filter((c) => c.last_message_at && isAfter(new Date(c.last_message_at), last30));
+
+  // Build daily data
+  const dailyData = useMemo(() => {
+    const days: { date: string; mensagens: number }[] = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = subDays(new Date(), i);
+      const dayStr = format(d, "dd/MM", { locale: ptBR });
+      const count = allConvs.filter((c) => {
+        if (!c.last_message_at) return false;
+        const cd = new Date(c.last_message_at);
+        return format(cd, "dd/MM") === dayStr;
+      }).length;
+      days.push({ date: dayStr, mensagens: count });
+    }
+    return days;
+  }, [allConvs]);
+
+  const channelData = [
+    { name: "WhatsApp", value: waConvs.length, color: "#22c55e" },
+    { name: "Instagram", value: igConvs.length, color: "#ec4899" },
+  ].filter((d) => d.value > 0);
+
+  return (
+    <div className="p-4 space-y-6">
+      <h2 className="font-semibold text-lg">Analytics</h2>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <KpiCard title="Total de Conversas" value={allConvs.length} icon={MessageCircle} />
+        <KpiCard title="Ativas (30 dias)" value={recentConvs.length} icon={TrendingUp} description="Com mensagem recente" />
+        <KpiCard title="WhatsApp" value={waConvs.length} icon={MessageCircle} />
+        <KpiCard title="Instagram" value={igConvs.length} icon={Users} />
+      </div>
+      <Card>
+        <CardHeader><CardTitle className="text-sm">Conversas por Dia (30 dias)</CardTitle></CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={dailyData}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+              <XAxis dataKey="date" tick={{ fontSize: 10 }} interval={6} />
+              <YAxis tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Bar dataKey="mensagens" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+      {channelData.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Divisão por Canal</CardTitle></CardHeader>
+          <CardContent className="flex items-center gap-6">
+            <PieChart width={140} height={140}>
+              <Pie data={channelData} cx={65} cy={65} innerRadius={40} outerRadius={65} dataKey="value">
+                {channelData.map((entry, index) => <Cell key={index} fill={entry.color} />)}
+              </Pie>
+            </PieChart>
+            <div className="space-y-2">
+              {channelData.map((d) => (
+                <div key={d.name} className="flex items-center gap-2">
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: d.color }} />
+                  <span className="text-sm">{d.name}: <strong>{d.value}</strong></span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

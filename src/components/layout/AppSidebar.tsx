@@ -24,6 +24,7 @@ import {
   FolderKanban,
   Target,
   BarChart3,
+  MessageCircle,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -177,6 +178,7 @@ const navSections: NavSection[] = [
       { label: "Tarefas", path: "/advbox/tarefas" },
     ],
   },
+  { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp" },
   { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
   {
     label: "Utilidades",

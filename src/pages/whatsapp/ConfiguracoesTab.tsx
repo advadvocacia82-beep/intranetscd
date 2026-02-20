@@ -1,0 +1,294 @@
+import React, { useState } from "react";
+import { Link2, RefreshCw, Plus, Trash2, Clock, CheckCircle, XCircle, Webhook } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { supabase } from "@/integrations/supabase/client";
+import { useQuickResponses, useTemplates, useScheduledMessages, useConversations } from "@/hooks/useWhatsapp";
+import { toast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+
+function WebhookTab() {
+  const [status, setStatus] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-webhook`;
+
+  const checkStatus = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: { action: "check-status" },
+      });
+      if (error) throw error;
+      setStatus(data);
+    } catch (e: any) {
+      toast({ title: "Erro ao verificar status", description: e.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const setupWebhook = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-setup-webhook", { body: {} });
+      if (error) throw error;
+      toast({ title: "Webhook configurado!", description: (data as any)?.webhookUrl });
+    } catch (e: any) {
+      toast({ title: "Erro ao configurar webhook", description: e.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm flex items-center gap-2"><Webhook size={16} />URL do Webhook</CardTitle>
+          <CardDescription className="text-xs">Configure esta URL no painel do Z-API</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="bg-muted rounded-md p-3 font-mono text-xs break-all">{webhookUrl}</div>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={setupWebhook} disabled={loading}>
+              <Link2 size={13} className="mr-1" />Configurar Automaticamente
+            </Button>
+            <Button size="sm" variant="outline" onClick={checkStatus} disabled={loading}>
+              <RefreshCw size={13} className={loading ? "animate-spin mr-1" : "mr-1"} />Verificar Status
+            </Button>
+          </div>
+          {status && (
+            <div className="bg-muted rounded-md p-3 text-xs">
+              <p className="font-medium mb-1">Status da Conexão:</p>
+              <p className={status.connected ? "text-green-600" : "text-red-500"}>
+                {status.connected ? "✓ Conectado" : "✗ Desconectado"}
+              </p>
+              {status.smartphoneConnected !== undefined && (
+                <p className="text-muted-foreground">Smartphone: {status.smartphoneConnected ? "✓" : "✗"}</p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function RespostasRapidasTab() {
+  const { data: qrs = [], upsertQR, deleteQR } = useQuickResponses();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ shortcut: "", content: "" });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-sm">Respostas Rápidas ({qrs.length})</h3>
+        <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Adicionar</Button>
+      </div>
+      <ScrollArea className="h-[400px]">
+        <div className="space-y-2">
+          {qrs.map((qr) => (
+            <div key={qr.id} className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card">
+              <div className="flex-1">
+                <Badge variant="secondary" className="font-mono text-xs mb-1">{qr.shortcut}</Badge>
+                <p className="text-sm text-muted-foreground">{qr.content}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => deleteQR.mutate(qr.id)}>
+                <Trash2 size={14} className="text-destructive" />
+              </Button>
+            </div>
+          ))}
+          {qrs.length === 0 && <p className="text-center text-sm text-muted-foreground py-8">Nenhuma resposta rápida</p>}
+        </div>
+      </ScrollArea>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Nova Resposta Rápida</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Atalho (ex: /oi)</Label>
+              <Input value={form.shortcut} onChange={(e) => setForm({ ...form, shortcut: e.target.value })} placeholder="/oi" />
+            </div>
+            <div>
+              <Label>Conteúdo</Label>
+              <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={async () => { await upsertQR.mutateAsync(form); setForm({ shortcut: "", content: "" }); setOpen(false); }} disabled={!form.shortcut || !form.content}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function TemplatesTab() {
+  const { data: templates = [], upsertTemplate, deleteTemplate } = useTemplates();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ name: "", content: "", category: "geral", file_type: "text" });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-sm">Templates ({templates.length})</h3>
+        <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Adicionar</Button>
+      </div>
+      <ScrollArea className="h-[400px]">
+        <div className="space-y-2">
+          {templates.map((t) => (
+            <div key={t.id} className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card">
+              <div className="flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="font-medium text-sm">{t.name}</p>
+                  <Badge variant="outline" className="text-[10px]">{t.category}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{t.content}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => deleteTemplate.mutate(t.id)}>
+                <Trash2 size={14} className="text-destructive" />
+              </Button>
+            </div>
+          ))}
+          {templates.length === 0 && <p className="text-center text-sm text-muted-foreground py-8">Nenhum template</p>}
+        </div>
+      </ScrollArea>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Novo Template</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Nome</Label>
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div>
+              <Label>Conteúdo</Label>
+              <Textarea rows={4} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+            </div>
+            <div>
+              <Label>Categoria</Label>
+              <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="geral" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={async () => { await upsertTemplate.mutateAsync(form); setForm({ name: "", content: "", category: "geral", file_type: "text" }); setOpen(false); }} disabled={!form.name}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function AgendamentosTab() {
+  const { data: scheduled = [], createScheduled, cancelScheduled } = useScheduledMessages();
+  const { data: convs = [] } = useConversations();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ conversation_id: "", content: "", scheduled_at: "" });
+
+  const statusIcon = (status: string) => {
+    if (status === "sent") return <CheckCircle size={14} className="text-green-500" />;
+    if (status === "failed") return <XCircle size={14} className="text-destructive" />;
+    if (status === "cancelled") return <XCircle size={14} className="text-muted-foreground" />;
+    return <Clock size={14} className="text-yellow-500" />;
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-sm">Agendamentos ({scheduled.length})</h3>
+        <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Agendar</Button>
+      </div>
+      <ScrollArea className="h-[400px]">
+        <div className="space-y-2">
+          {scheduled.map((s) => (
+            <div key={s.id} className="flex items-start gap-3 p-3 rounded-lg border border-border bg-card">
+              {statusIcon(s.status)}
+              <div className="flex-1">
+                <p className="text-sm line-clamp-2">{s.content}</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {new Date(s.scheduled_at).toLocaleString("pt-BR")}
+                </p>
+              </div>
+              {s.status === "pending" && (
+                <Button variant="ghost" size="sm" onClick={() => cancelScheduled.mutate(s.id)}>
+                  <XCircle size={14} className="text-muted-foreground" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {scheduled.length === 0 && <p className="text-center text-sm text-muted-foreground py-8">Nenhum agendamento</p>}
+        </div>
+      </ScrollArea>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Agendar Mensagem</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Conversa</Label>
+              <select
+                className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background"
+                value={form.conversation_id}
+                onChange={(e) => setForm({ ...form, conversation_id: e.target.value })}
+              >
+                <option value="">Selecionar...</option>
+                {convs.map((c) => (
+                  <option key={c.id} value={c.id}>{c.contact_name || c.contact_phone}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>Mensagem</Label>
+              <Textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+            </div>
+            <div>
+              <Label>Data e Hora</Label>
+              <Input type="datetime-local" value={form.scheduled_at} onChange={(e) => setForm({ ...form, scheduled_at: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={async () => {
+              await createScheduled.mutateAsync({
+                conversation_id: form.conversation_id,
+                content: form.content,
+                scheduled_at: new Date(form.scheduled_at).toISOString(),
+              });
+              setForm({ conversation_id: "", content: "", scheduled_at: "" });
+              setOpen(false);
+            }} disabled={!form.conversation_id || !form.content || !form.scheduled_at}>Agendar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default function ConfiguracoesTab() {
+  return (
+    <div className="p-4">
+      <h2 className="font-semibold text-lg mb-4">Configurações</h2>
+      <Tabs defaultValue="webhook">
+        <TabsList className="mb-4 flex-wrap h-auto">
+          <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
+          <TabsTrigger value="respostas">Respostas Rápidas</TabsTrigger>
+          <TabsTrigger value="templates">Templates</TabsTrigger>
+          <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
+        </TabsList>
+        <TabsContent value="webhook"><WebhookTab /></TabsContent>
+        <TabsContent value="respostas"><RespostasRapidasTab /></TabsContent>
+        <TabsContent value="templates"><TemplatesTab /></TabsContent>
+        <TabsContent value="agendamentos"><AgendamentosTab /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
