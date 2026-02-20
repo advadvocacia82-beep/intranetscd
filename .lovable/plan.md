@@ -1,96 +1,115 @@
 
-# Correção definitiva: Mensagens WhatsApp + Botão flutuante
+# Correção Definitiva: Mensagens WhatsApp + Multi-instância Z-API
 
-## Causa raiz encontrada
+## Diagnóstico Definitivo (baseado na análise do banco de dados)
 
-### Problema 1: Mensagens descartadas pelo webhook (principal)
+### O que foi descoberto
 
-A função `detectEventType()` em `zapi-webhook/index.ts` tem uma condição problemática:
+Após análise minuciosa:
 
-```ts
-// BUGADA — dispara antes de verificar se é mensagem real
-if (payload.type === "MessageStatusCallback" || payload.status !== undefined && payload.messageId) return "message_status";
-```
+1. **O webhook funciona perfeitamente** — Um teste direto confirmou: ao enviar um payload para o `zapi-webhook`, a mensagem foi salva corretamente no `user_id` certo (`39b3c288...`). O código está correto.
 
-O operador `&&` tem precedência maior que `||`, então isso é interpretado como:
-```ts
-if (payload.type === "MessageStatusCallback" || (payload.status !== undefined && payload.messageId))
-```
+2. **O Z-API real nunca entregou nenhum webhook** — O banco tem apenas 4 registros em `whatsapp_webhook_logs`, todos de testes manuais. Nenhuma mensagem real chegou. Isso indica que a **URL do webhook no Z-API estava incorreta ou desatualizada**.
 
-Mas o problema maior é a ordem das verificações. Quando o Z-API envia uma mensagem real, o payload tem estrutura como:
-```json
-{
-  "momType": "text",
-  "phone": "5531991891251",
-  "text": { "message": "Olá" },
-  "fromMe": false
-}
-```
+3. **A mensagem "falsa" que aparece** — Vem do `zapi-sync-history`, que usa `limit(1)` sem `ORDER BY created_at`, capturando o admin errado (`1d96955d`) e criando conversas/mensagens duplicadas no user_id errado.
 
-A função `detectEventType` percorre as condições em ordem e pode classificar erroneamente o evento. O payload real do Z-API não inclui um campo `type` na mensagem — apenas nas callbacks de status. A lógica atual verifica `payload.type === "DeliveryCallback"` etc., mas **não tem a condição correta para mensagens recebidas** sem um campo `type`.
+4. **O webhook foi reconfigurado agora** — Ao executar `zapi-setup-webhook`, o Z-API respondeu `allOk: true`, confirmando que a URL `https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/zapi-webhook` foi registrada com sucesso em todos os endpoints relevantes.
 
-**Correção**: Reescrever `detectEventType` colocando a verificação de mensagem **no início**, checando campos que indicam claramente uma mensagem recebida (`momType` ou `text.message` ou `image` ou `audio`).
+### Causa das mensagens "fantasmas"
+
+O `zapi-sync-history` tem este código problemático:
 
 ```ts
-function detectEventType(payload: any): string {
-  // 1. Mensagem de texto/mídia — verificar PRIMEIRO antes de qualquer outra coisa
-  if (payload.momType || payload.text?.message || payload.image || payload.audio || 
-      payload.video || payload.document || payload.sticker || payload.ptt) {
-    // Confirmar que não é um status de entrega disfarçado
-    if (!payload.type || payload.type === "chat") return "message";
-  }
-  
-  // 2. Status/delivery callbacks — têm campo `type` explícito
-  if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
-  if (payload.type === "MessageStatusCallback") return "message_status";
-  // ... resto das verificações
-}
+const { data: roleData } = await supabase
+  .from("user_roles")
+  .select("user_id")
+  .eq("role", "admin")
+  .limit(1)
+  .single(); // ← sem ORDER BY, pega qualquer admin
 ```
 
-### Problema 2: Botão flutuante sobrepõe UI do WhatsApp
+Isso cria conversas e mensagens atribuídas ao admin errado, que aparecem como mensagens "não enviadas" por você.
 
-O `ChatWidget` é renderizado em `AppLayout` para **todas as rotas**. Na página `/whatsapp`, ele cobre o botão de enviar mensagem (visível na screenshot).
+---
 
-**Correção**: Em `AppLayout.tsx`, verificar a rota atual e ocultar o `ChatWidget` quando estiver em `/whatsapp`.
+## O que será feito
 
-```tsx
-import { useLocation } from "react-router-dom";
+### Parte 1 — Correção dos problemas de mensagem
 
-export default function AppLayout() {
-  const location = useLocation();
-  const isWhatsappPage = location.pathname.startsWith("/whatsapp");
-  
-  return (
-    <div className="flex min-h-screen bg-background">
-      <AppSidebar />
-      <div className="flex-1 flex flex-col min-w-0">
-        <TopBar />
-        <main className="flex-1 p-6 overflow-auto">
-          <ErrorBoundary>
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-      </div>
-      {!isWhatsappPage && <ChatWidget />}
-    </div>
-  );
-}
+**1a. Corrigir `zapi-sync-history/index.ts`**
+Usar a mesma lógica do webhook: priorizar `ai_assistant_config` ativo, depois admin mais recente.
+
+**1b. Limpar dados duplicados no banco**
+Migration SQL para:
+- Excluir conversas e mensagens criadas com o `user_id` errado (`1d96955d...`) que não têm histórico real
+- Manter apenas as conversas do user_id correto (`39b3c288...`)
+
+**1c. Garantir realtime nas tabelas** 
+Verificar e ativar `supabase_realtime` para `whatsapp_conversations` e `whatsapp_messages` se ainda não estiver ativo.
+
+---
+
+### Parte 2 — Multi-instância Z-API
+
+A tabela `whatsapp_agents` já existe com as colunas certas:
+- `zapi_instance_id`, `zapi_token`, `phone_number`, `is_default`, etc.
+
+O que precisa ser construído:
+
+**2a. Migration SQL — adicionar `client_token` aos agentes**
+A Z-API exige 3 credenciais: `instance_id`, `token` e `client_token`. A tabela atual não tem `client_token`.
+
+```sql
+ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS zapi_client_token text;
+ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS webhook_configured boolean DEFAULT false;
+ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS is_active boolean DEFAULT true;
 ```
 
-## Arquivos a modificar
+**2b. Nova edge function `zapi-multi-webhook/index.ts`**
+Uma nova função de webhook que:
+- Recebe o payload
+- Identifica qual agente/instância enviou (por header ou parâmetro `instanceId` na URL)
+- Resolve o `user_id` pelo `whatsapp_agents` table
+- Roteia o evento para os handlers corretos
 
-### 1. `supabase/functions/zapi-webhook/index.ts`
-- Reescrever `detectEventType()` para detectar mensagens reais **primeiro** (antes das callbacks)
-- A nova lógica: se o payload tiver `momType`, `text.message`, `image`, `audio`, `video`, `document`, `ptt`, `sticker` → é `"message"`, ponto final
-- Só depois verificar campos de status/callback
+```
+URL do webhook por agente:
+https://.../functions/v1/zapi-multi-webhook?instanceId=XXXXX
+```
 
-### 2. `src/components/layout/AppLayout.tsx`
-- Importar `useLocation` do `react-router-dom`
-- Verificar se a rota começa com `/whatsapp`
-- Suprimir o `<ChatWidget />` nessa rota
+**2c. Nova edge function `zapi-agent-setup/index.ts`**
+Para configurar o webhook de um agente específico usando as credenciais dele.
+
+**2d. UI — Nova aba "Instâncias" em ConfiguracoesTab**
+Permite adicionar/editar agentes com seus respectivos:
+- Nome do agente
+- Instance ID da Z-API
+- Token da Z-API
+- Client Token da Z-API
+- Número de telefone
+- Botão "Configurar Webhook" para aquela instância específica
+
+**2e. Conversas vinculadas ao agente**
+Cada conversa pode ter um `agent_id` (já existe na tabela). O painel de conversas filtra ou mostra por agente quando houver múltiplos.
+
+---
+
+## Arquivos a criar/modificar
+
+### Correções imediatas (Parte 1):
+1. **`supabase/functions/zapi-sync-history/index.ts`** — Corrigir resolução do `adminUserId`
+2. **Migration SQL** — Limpar dados duplicados do `user_id` errado e ativar realtime
+
+### Multi-instância (Parte 2):
+3. **Migration SQL** — Adicionar colunas `zapi_client_token`, `is_active`, `webhook_configured` à tabela `whatsapp_agents`
+4. **`supabase/functions/zapi-multi-webhook/index.ts`** — Nova função de webhook por agente
+5. **`supabase/functions/zapi-agent-setup/index.ts`** — Configurar webhook de um agente específico
+6. **`src/pages/whatsapp/ConfiguracoesTab.tsx`** — Nova aba "Instâncias" com formulário para gerenciar agentes/instâncias Z-API
+7. **`src/hooks/useWhatsapp.ts`** — Atualizar `useAgents` para incluir as novas colunas
 
 ## Resultado esperado
 
-- Mensagens enviadas para o número da instância aparecerão em tempo real na Central de Atendimento
-- O botão flutuante de IA não aparece mais na página do WhatsApp, liberando o botão de envio
-- Todas as outras páginas continuam com o ChatWidget normalmente
+- Mensagens reais chegam imediatamente via Z-API webhook
+- Não há mais mensagens fantasma de user_id errado
+- É possível adicionar múltiplos números WhatsApp, cada um com sua instância Z-API e agente de IA dedicado
+- Cada instância tem seu próprio webhook configurável individualmente
