@@ -92,6 +92,8 @@ export default function AuthPage() {
             title: "Erro ao entrar",
             description: error.message === "Invalid login credentials"
               ? "Email ou senha incorretos."
+              : error.message === "Email not confirmed"
+              ? "Seu email ainda não foi confirmado. Verifique sua caixa de entrada ou contate o administrador."
               : error.message,
           });
         }
@@ -138,7 +140,7 @@ export default function AuthPage() {
       } else {
         toast({
           title: "Cadastro realizado!",
-          description: "Verifique seu email para confirmar sua conta. Após a verificação, um administrador precisará aprovar seu acesso.",
+          description: "Seu cadastro foi enviado com sucesso! Aguarde a aprovação do administrador para acessar o sistema.",
         });
         setIsLogin(true);
         setStep(1);
