@@ -1,11 +1,10 @@
-import React, { useState } from "react";
-import { MessageCircle, Brain, Users, BarChart2, Settings, Radio } from "lucide-react";
+import React from "react";
+import { MessageCircle, Brain, Users, BarChart2, Settings } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import ConversasTab from "./ConversasTab";
 import IATab from "./IATab";
 import ContatosTab from "./ContatosTab";
 import AnalyticsTab from "./AnalyticsTab";
-import CanaisTab from "./CanaisTab";
 import ConfiguracoesTab from "./ConfiguracoesTab";
 
 export default function CentralAtendimento() {
@@ -18,7 +17,7 @@ export default function CentralAtendimento() {
           </div>
           <div>
             <h1 className="font-bold text-lg leading-tight">Central de Atendimento</h1>
-            <p className="text-xs text-muted-foreground">WhatsApp & Canais digitais</p>
+            <p className="text-xs text-muted-foreground">WhatsApp Business</p>
           </div>
         </div>
       </div>
@@ -30,7 +29,6 @@ export default function CentralAtendimento() {
               { value: "ia", label: "Inteligência Artificial", icon: Brain },
               { value: "contatos", label: "Contatos", icon: Users },
               { value: "analytics", label: "Analytics", icon: BarChart2 },
-              { value: "canais", label: "Canais", icon: Radio },
               { value: "configuracoes", label: "Configurações", icon: Settings },
             ].map(({ value, label, icon: Icon }) => (
               <TabsTrigger
@@ -57,9 +55,6 @@ export default function CentralAtendimento() {
           </TabsContent>
           <TabsContent value="analytics" className="h-full mt-0 overflow-y-auto">
             <AnalyticsTab />
-          </TabsContent>
-          <TabsContent value="canais" className="h-full mt-0 overflow-y-auto">
-            <CanaisTab />
           </TabsContent>
           <TabsContent value="configuracoes" className="h-full mt-0 overflow-y-auto">
             <ConfiguracoesTab />
