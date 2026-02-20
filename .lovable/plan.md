@@ -1,288 +1,162 @@
 
-# Central de Atendimento WhatsApp (Z-API)
+# Plano: Melhorias na IA da Central de Atendimento
 
-## Visão Geral
+## Resumo das 3 solicitações
 
-Implementação completa de um sistema de atendimento via WhatsApp integrado à intranet, utilizando a API Z-API para envio/recebimento de mensagens, Lovable AI (google/gemini-2.5-flash) como IA de atendimento, e Lovable Cloud para persistência de dados em tempo real.
-
----
-
-## Antes de começar: Secrets necessários
-
-Antes de implementar as edge functions, será necessário configurar três secrets no ambiente:
-
-- `ZAPI_INSTANCE_ID` — ID da instância Z-API (ex: `3A...`)
-- `ZAPI_TOKEN` — Token da instância Z-API
-- `ZAPI_CLIENT_TOKEN` — Token de segurança da conta Z-API (Account Security Token)
-
-O `LOVABLE_API_KEY` já está disponível automaticamente.
+1. **Treinamentos enriquecidos** — suporte a vídeo, PDF, imagem e texto no dialog de adicionar documento
+2. **IA por número de WhatsApp** — criar uma camada de "Agentes" onde cada agente tem sua própria configuração de IA, vinculado a um número/instância Z-API
+3. **Preenchimento automático via site** — buscar o site do escritório, extrair informações e preencher perfil e base de conhecimento da IA
 
 ---
 
-## Etapa 1 — Banco de Dados (10 tabelas com RLS)
+## Parte 1 — Treinamentos: suporte a múltiplos tipos de conteúdo
 
-Criar uma migration SQL com todas as tabelas descritas:
+### O que mudar em `IATab.tsx` → `TreinamentosTab`
 
-**Tabelas a criar:**
-- `whatsapp_conversations` — conversas por contato/canal
-- `whatsapp_messages` — mensagens de cada conversa
-- `whatsapp_contacts` — cadastro de contatos
-- `ai_assistant_config` — configuração do agente de IA
-- `ai_training_documents` — base de conhecimento da IA
-- `ai_intents` — intenções/gatilhos automáticos
-- `message_templates` — templates de mensagens
-- `quick_responses` — atalhos de resposta rápida
-- `scheduled_messages` — mensagens agendadas
-- `conversation_assignees` — responsáveis por conversa
+O dialog de adicionar documento será substituído por um modal com 4 abas:
 
-**Políticas RLS (Row Level Security):**
-Todas as tabelas terão RLS habilitado. As políticas seguirão o padrão: o usuário autenticado acessa apenas seus próprios dados (`user_id = auth.uid()`). O admin (via `has_role`) terá acesso irrestrito.
+- **Texto** — campo título + textarea (comportamento atual)
+- **Arquivo (PDF/Imagem/Doc)** — input de arquivo com drag-and-drop; o conteúdo será extraído/descrito e salvo como texto no campo `content`; o arquivo será enviado para o storage do Lovable Cloud no bucket `ai-training-files`; metadados (`file_name`, `file_url`, `content_type`) serão salvos na tabela `ai_training_documents`
+- **Vídeo** — upload de vídeo ou link URL; o vídeo é salvo no storage; o campo `content` recebe a transcrição gerada pela IA (gemini-2.5-flash) ou uma descrição do arquivo
+- **URL/Site** — campo para digitar uma URL; o sistema chama a edge function `ai-legal` (já existente) ou uma nova função `scrape-url` para buscar e extrair o texto da página, salvando como documento de treinamento
 
-**Realtime:**
+### Mudanças técnicas
+
+**`src/pages/whatsapp/IATab.tsx`:**
+- Substituir o dialog simples por um `Dialog` com `Tabs` internas (Texto | Arquivo | Vídeo | URL)
+- Aba Arquivo: `<input type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp">` + drag-and-drop; ao selecionar, faz upload para Supabase Storage bucket `ai-training-files` e salva metadados
+- Aba Vídeo: `<input type="file" accept="video/*,audio/*">` + campo URL alternativo
+- Aba URL: input de URL + botão "Buscar Conteúdo" que chama edge function `scrape-training-url`
+
+**Nova edge function `supabase/functions/scrape-training-url/index.ts`:**
+- Recebe `{ url }` no body
+- Faz `fetch(url)` e extrai texto do HTML (remove tags, scripts, style)
+- Limita a 10.000 chars
+- Retorna `{ title, content }` para o frontend salvar no banco
+
+**Novo bucket de storage:**
 ```sql
-ALTER PUBLICATION supabase_realtime ADD TABLE public.whatsapp_messages;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.whatsapp_conversations;
+INSERT INTO storage.buckets (id, name, public) VALUES ('ai-training-files', 'ai-training-files', true);
+```
+Com política RLS para usuário autenticado fazer upload.
+
+**`src/hooks/useWhatsapp.ts`:**
+- Adicionar `uploadTrainingFile(file: File): Promise<{ url: string }>` usando `supabase.storage.from('ai-training-files').upload()`
+
+---
+
+## Parte 2 — IA por número de WhatsApp (Agentes separados)
+
+### Nova arquitetura: "Agentes de IA"
+
+Em vez de uma única configuração de IA por usuário, criar o conceito de **Agentes** onde cada agente tem sua própria configuração e pode ser vinculado a conversas/números específicos.
+
+**Nova migration SQL:** adicionar coluna `agent_id` (uuid, nullable) na tabela `whatsapp_conversations` e criar tabela `whatsapp_agents`:
+
+```sql
+CREATE TABLE public.whatsapp_agents (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id uuid NOT NULL,
+  name text NOT NULL DEFAULT 'Agente Padrão',
+  zapi_instance_id text,
+  zapi_token text,
+  phone_number text,
+  is_default boolean DEFAULT false,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+-- RLS: user_id = auth.uid()
+
+ALTER TABLE public.whatsapp_conversations ADD COLUMN agent_id uuid REFERENCES public.whatsapp_agents(id);
 ```
 
----
+**`ai_assistant_config`:** adicionar coluna `agent_id` (uuid, nullable, FK whatsapp_agents) para que cada agente tenha sua configuração própria. Alternativamente (mais simples e sem quebrar o que já existe): adicionar coluna `whatsapp_agent_id` na tabela `ai_assistant_config`.
 
-## Etapa 2 — Edge Functions (6 funções)
+### UI: seletor de agente na aba IA
 
-### `zapi-webhook`
-- Recebe eventos do Z-API via POST
-- Identifica contato por LID primeiro, depois por telefone
-- Cria/atualiza `whatsapp_conversations` e `whatsapp_messages`
-- Detecta áudio (campo `audio` ou `ptt`) e salva URL
-- Detecta pedido de atendimento humano e desativa bot
-- Deduplicação por `zapi_message_id`
-- Chama `zapi-ai-respond` para mensagens recebidas (quando IA ativa)
-- `verify_jwt = false` (webhook público do Z-API)
+A aba de Inteligência Artificial ganhará um **seletor de agente** no topo:
 
-### `zapi-send-message`
-- Envia texto, imagem, documento e áudio
-- Suporta envio por LID ou telefone
-- Usa `Client-Token` no header para autenticar no Z-API
-- Salva mensagem enviada no banco (`is_from_contact = false`)
-- `verify_jwt = false`
-
-### `zapi-ai-respond`
-- Cooldown de 5s para evitar duplicatas
-- Transcreve áudio via Lovable AI (gemini-2.5-flash)
-- Busca treinamentos, intenções e histórico das últimas 10 mensagens
-- Chama Lovable AI com contexto completo (max_tokens: 450)
-- Divide respostas longas (>900 chars) com delay de 1s entre blocos
-- Anti-repetição de saudações em conversas em andamento
-- Salva resposta e envia via `zapi-send-message`
-- `verify_jwt = false`
-
-### `zapi-setup-webhook`
-- Configura automaticamente os webhooks no Z-API via PUT
-- Retorna a URL configurada para exibição na UI
-- `verify_jwt = false`
-
-### `zapi-sync-history`
-- Importa histórico de conversas e mensagens do Z-API
-- Deduplicação por `zapi_message_id`
-- Retorna contagem de itens importados
-
-### `send-scheduled-messages`
-- Cron: busca mensagens com `status='pending'` e `scheduled_at <= now()`
-- Envia via `zapi-send-message` e atualiza status
-
-**Atualização no `supabase/config.toml`:**
-```toml
-[functions.zapi-webhook]
-verify_jwt = false
-
-[functions.zapi-send-message]
-verify_jwt = false
-
-[functions.zapi-ai-respond]
-verify_jwt = false
-
-[functions.zapi-setup-webhook]
-verify_jwt = false
-
-[functions.zapi-sync-history]
-verify_jwt = false
-
-[functions.send-scheduled-messages]
-verify_jwt = false
+```
+[Agente Padrão ▼]  [+ Novo Agente]
 ```
 
+Ao trocar de agente, toda a configuração (Perfil, Trabalho, Treinamentos, Intenções) é carregada para esse agente específico. Cada agente armazena:
+- Sua própria linha em `ai_assistant_config` (diferenciada pelo `agent_id`)
+- Seus próprios documentos em `ai_training_documents` (coluna `agent_id`)
+- Suas próprias intenções em `ai_intents` (coluna `agent_id`)
+
+**Sidebar de conversa (`ConversasTab.tsx`):**
+- Dropdown para selecionar qual agente está ativo nessa conversa
+- O `zapi-webhook` consulta o `agent_id` da conversa para buscar a configuração correta da IA
+
+### Mudanças técnicas
+
+**Migration:**
+- Criar tabela `whatsapp_agents`
+- Adicionar `agent_id` em `whatsapp_conversations`, `ai_assistant_config`, `ai_training_documents`, `ai_intents`
+
+**`src/hooks/useWhatsapp.ts`:**
+- Adicionar `useAgents()` com CRUD
+- Modificar `useAiConfig(agentId?)`, `useTrainingDocs(agentId?)`, `useIntents(agentId?)` para filtrar por `agent_id`
+
+**`src/pages/whatsapp/IATab.tsx`:**
+- Adicionar seletor de agente no topo
+- Passar `agentId` para todos os sub-componentes
+
+**`supabase/functions/zapi-ai-respond/index.ts`:**
+- Buscar `agent_id` da conversa antes de carregar `ai_assistant_config`
+
 ---
 
-## Etapa 3 — Hook de dados: `useWhatsapp.ts`
+## Parte 3 — Preenchimento automático via site do escritório
 
-Centralizar toda a lógica de dados em `src/hooks/useWhatsapp.ts`:
+### Fluxo
 
-- `useConversations(channel?)` — lista conversas com realtime
-- `useMessages(conversationId)` — mensagens com realtime
-- `useContacts()` — CRUD de contatos
-- `useAiConfig()` — config da IA
-- `useTrainingDocs()` — CRUD de documentos de treinamento
-- `useIntents()` — CRUD de intenções
-- `useTemplates()` — CRUD de templates
-- `useQuickResponses()` — CRUD de atalhos
-- `useScheduledMessages()` — agendamentos
-- `useSendMessage()` — mutation que chama `zapi-send-message`
-- `useAssignees(conversationId)` — responsáveis
+1. O usuário digita a URL do site na aba **Perfil** (campo já existe: `website_url`)
+2. Clica em botão **"Importar dados do site"**
+3. O sistema chama a edge function `scrape-training-url` com a URL
+4. Com o conteúdo extraído, faz uma segunda chamada para a IA (Lovable AI / gemini-2.5-flash) com prompt:
 
----
-
-## Etapa 4 — Página Principal: `/whatsapp`
-
-**Arquivo:** `src/pages/whatsapp/CentralAtendimento.tsx`
-
-### Estrutura de abas (6 abas principais):
-
-```text
-[Conversas] [Inteligência Artificial] [Contatos] [Analytics] [Canais] [Configurações]
+```
+Com base no conteúdo do site abaixo, extraia: nome da empresa, descrição resumida (max 200 chars), 
+e crie um prompt de comportamento para um assistente jurídico que atenda clientes com propósito 
+de vendas, suporte, agendamento e informações. Retorne JSON:
+{ "company_name": "", "company_description": "", "behavior_prompt": "" }
 ```
 
----
+5. Os campos são preenchidos automaticamente no formulário do Perfil
+6. Opcionalmente, o conteúdo completo do site é adicionado como documento de treinamento ("Conteúdo do Site")
 
-### Aba 1 — Conversas
-
-Layout de 3 colunas (lista | chat | detalhes):
-
-**Lista de Conversas (280px):**
-- Sub-abas WhatsApp / Instagram
-- Avatar (foto ou inicial)
-- Nome, preview última mensagem, timestamp relativo
-- Badge de não lidas, ícone do canal
-- Estrela para favoritar, tags
-- Filtro: busca, responsável, favoritos
-- Botão "Nova Conversa" (dialog com telefone + mensagem)
-- Botão "Sincronizar Leads" (importa leads do CRM)
-- Botão "Sincronizar Histórico" (chama `zapi-sync-history`)
-
-**Painel de Mensagens:**
-- Header: nome, foto, telefone, status online, tags
-- Histórico com scroll automático
-- Mensagens do contato à esquerda (bg muted), enviadas à direita (bg primary)
-- Badge "IA" em mensagens automatizadas
-- Suporte a "Ver mais / Ver menos" em mensagens longas
-- Player de áudio para mensagens de voz
-- Área de composição:
-  - Input texto (Enter = enviar)
-  - Botão microfone (gravar OGG/WebM → base64)
-  - Botão anexar (imagem/documento)
-  - Dropdown de templates
-  - Botão enviar
-
-**Sidebar de Detalhes (colapsável):**
-- Nome editável, telefone, lead vinculado
-- Toggle IA ativa/desativada para esta conversa
-- Responsáveis (assignees)
-- Tags
-- Notas
-
-**Mobile:** lista e painel nunca aparecem juntos; botão "Voltar" no painel.
-
----
-
-### Aba 2 — Inteligência Artificial (4 sub-abas)
-
-**Perfil:** nome do agente, empresa, descrição, propósito, estilo de comunicação
-
-**Trabalho:** toggle ativar/desativar globalmente, delay, digitando, assinar nome, emojis, dividir mensagens longas, timeout de inatividade
-
-**Treinamentos:** lista de documentos de conhecimento com CRUD; upload de PDF/TXT
-
-**Intenções:** criar ações automáticas por palavras-chave (enviar mensagem ou abrir link)
-
----
-
-### Aba 3 — Contatos
-
-- Lista com busca, add/edit/delete
-- Tags, toggle "Bot desativado", notas
-- Botão "Iniciar Conversa"
-
----
-
-### Aba 4 — Analytics
-
-- KPIs: total conversas, mensagens, taxa de resposta IA
-- Gráfico de mensagens por dia (últimos 30 dias) via Recharts
-- Divisão por canal (WhatsApp vs Instagram)
-
----
-
-### Aba 5 — Canais
-
-- Instagram DM e Facebook Messenger
-- Token de acesso, Page ID, toggle ativo
-
----
-
-### Aba 6 — Configurações (6 sub-abas)
-
-- **Geral:** nome da empresa, logo, fuso horário
-- **Avançado:** limites, timeouts
-- **Respostas Rápidas:** CRUD de atalhos (`/oi`, `/tchau` etc.)
-- **Templates:** CRUD de templates com tipo de arquivo
-- **Agendamentos:** lista de mensagens agendadas, criar/cancelar
-- **Webhook:** URL do webhook, botão "Configurar Automaticamente" (chama `zapi-setup-webhook`), status de conexão Z-API
-
----
-
-## Etapa 5 — Navegação e Roteamento
-
-**Sidebar (`AppSidebar.tsx`):**
-Adicionar novo item antes de "Autenticador":
-```
-{ label: "WhatsApp", icon: MessageCircle, path: "/whatsapp" }
-```
-
-**`App.tsx`:**
-```tsx
-<Route path="/whatsapp" element={<CentralAtendimento />} />
-```
+**Na aba Perfil, o campo "Propósito" será alterado para suporte múltipla seleção** (checkboxes ou multi-select) com as opções: Vendas, Suporte, Agendamento, Informações — todos marcados por padrão para o novo agente.
 
 ---
 
 ## Arquivos a criar/modificar
 
-**Criar:**
-- `supabase/migrations/[timestamp]_whatsapp_system.sql`
-- `supabase/functions/zapi-webhook/index.ts`
-- `supabase/functions/zapi-send-message/index.ts`
-- `supabase/functions/zapi-ai-respond/index.ts`
-- `supabase/functions/zapi-setup-webhook/index.ts`
-- `supabase/functions/zapi-sync-history/index.ts`
-- `supabase/functions/send-scheduled-messages/index.ts`
-- `src/hooks/useWhatsapp.ts`
-- `src/pages/whatsapp/CentralAtendimento.tsx`
+### Criar
+- `supabase/functions/scrape-training-url/index.ts` — busca e extrai texto de URL
+- `supabase/migrations/[ts]_whatsapp_agents.sql` — nova tabela + colunas agent_id
 
-**Modificar:**
-- `supabase/config.toml` (adicionar 6 novas funções)
-- `src/App.tsx` (adicionar rota `/whatsapp`)
-- `src/components/layout/AppSidebar.tsx` (adicionar item WhatsApp)
+### Modificar
+- `src/pages/whatsapp/IATab.tsx` — seletor de agente, modal rico de treinamento, importação de site
+- `src/hooks/useWhatsapp.ts` — hooks de agente, atualização dos hooks filtrados por agent_id, upload de arquivo
+- `supabase/config.toml` — registrar `scrape-training-url`
+- `supabase/functions/zapi-ai-respond/index.ts` — buscar configuração pelo agent_id da conversa
+- `supabase/functions/zapi-webhook/index.ts` — passar agent_id nas chamadas de IA
 
 ---
 
-## Detalhes Técnicos Importantes
+## Sequência de implementação
 
-**Identificação por LID:**
-O Z-API retorna `sender` no formato `5511999999999@s.whatsapp.net` ou `xxxxx@lid`. A lógica de busca de conversas verifica LID primeiro (`contact_lid = ?`), depois telefone (`contact_phone = ?`), garantindo que conversas não se dupliquem.
+1. Migration SQL (tabela `whatsapp_agents` + colunas `agent_id`)
+2. Edge function `scrape-training-url`
+3. Hook `useAgents()` + atualizar hooks existentes para aceitar `agentId`
+4. Atualizar `IATab.tsx`: seletor de agente + modal rico de treinamento + importação de site
+5. Atualizar `zapi-ai-respond` e `zapi-webhook` para respeitar `agent_id`
+6. Bucket de storage `ai-training-files` para arquivos de treinamento
 
-**Envio de Áudio:**
-O frontend grava em WebM via `MediaRecorder`, converte para base64 e envia para `zapi-send-message` que chama o endpoint `/send-audio` do Z-API.
+---
 
-**Realtime:**
-Mensagens e conversas têm subscriptions realtime que atualizam automaticamente a UI sem polling, via canal `postgres_changes` do Supabase.
+## Observação sobre o site do escritório
 
-**Anti-repetição de IA:**
-O `zapi-ai-respond` verifica se já existe uma mensagem com `is_ai_response=true` para o mesmo `zapi_message_id` antes de responder, e implementa um lock via variável em memória com TTL de 5s.
-
-**RLS para Webhook:**
-O `zapi-webhook` usa o service role key (via `SUPABASE_SERVICE_ROLE_KEY`) para operações no banco, pois não há sessão de usuário — é uma chamada externa do Z-API.
-
-**Sequência de implementação:**
-1. Migration SQL (banco + RLS + realtime)
-2. Edge functions (webhook, send, AI, setup, sync, cron)
-3. Hook `useWhatsapp.ts`
-4. Página `CentralAtendimento.tsx`
-5. Sidebar + roteamento
+O usuário mencionou que vai fornecer a URL do escritório. O preenchimento automático acontecerá pelo botão na aba Perfil após o usuário digitar a URL no campo "URL do Site" e clicar em "Importar dados do site". Não será feito neste momento pois a URL ainda não foi informada.
