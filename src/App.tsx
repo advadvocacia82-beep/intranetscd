@@ -163,7 +163,16 @@ import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      refetchOnMount: false,
+      staleTime: 1000 * 60 * 5,
+      retry: 1,
+    },
+  },
+});
 
 const App = () => (
   <ErrorBoundary>
