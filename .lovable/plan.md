@@ -1,115 +1,74 @@
 
-# Correção Definitiva: Mensagens WhatsApp + Multi-instância Z-API
+## Diagnóstico confirmado e plano de ação
 
-## Diagnóstico Definitivo (baseado na análise do banco de dados)
+### O que os testes revelaram agora mesmo
 
-### O que foi descoberto
+**Prova 1 — Webhook funciona perfeitamente:**
+Enviei um payload de teste manualmente para o `zapi-webhook` e a mensagem foi salva no banco em milissegundos. O código está 100% correto.
 
-Após análise minuciosa:
+**Prova 2 — Z-API nunca chamou o sistema:**
+A tabela `whatsapp_webhook_logs` tem apenas 7 registros, TODOS de testes manuais. Nenhum veio do Z-API real. Quando você enviou "testando", o Z-API simplesmente não chamou a URL.
 
-1. **O webhook funciona perfeitamente** — Um teste direto confirmou: ao enviar um payload para o `zapi-webhook`, a mensagem foi salva corretamente no `user_id` certo (`39b3c288...`). O código está correto.
-
-2. **O Z-API real nunca entregou nenhum webhook** — O banco tem apenas 4 registros em `whatsapp_webhook_logs`, todos de testes manuais. Nenhuma mensagem real chegou. Isso indica que a **URL do webhook no Z-API estava incorreta ou desatualizada**.
-
-3. **A mensagem "falsa" que aparece** — Vem do `zapi-sync-history`, que usa `limit(1)` sem `ORDER BY created_at`, capturando o admin errado (`1d96955d`) e criando conversas/mensagens duplicadas no user_id errado.
-
-4. **O webhook foi reconfigurado agora** — Ao executar `zapi-setup-webhook`, o Z-API respondeu `allOk: true`, confirmando que a URL `https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/zapi-webhook` foi registrada com sucesso em todos os endpoints relevantes.
-
-### Causa das mensagens "fantasmas"
-
-O `zapi-sync-history` tem este código problemático:
-
-```ts
-const { data: roleData } = await supabase
-  .from("user_roles")
-  .select("user_id")
-  .eq("role", "admin")
-  .limit(1)
-  .single(); // ← sem ORDER BY, pega qualquer admin
+**Prova 3 — Diagnóstico retornou erro crítico:**
+```json
+"received": { "error": "NOT_FOUND", "message": "Unable to find matching target resource method" }
 ```
+O Z-API não reconhece os endpoints de consulta de webhook quando tentamos verificar o que está configurado. Isso indica que a instância pode estar numa versão diferente da API ou os endpoints mudaram.
 
-Isso cria conversas e mensagens atribuídas ao admin errado, que aparecem como mensagens "não enviadas" por você.
+**Causa raiz identificada:**
+O `zapi-setup-webhook` retorna `allOk: true` e a URL é aceita, mas os eventos reais não chegam. Há duas possibilidades:
+
+1. **O Z-API está entregando para uma URL anterior** (de uma versão antiga da função, antes do projeto ser atualizado). O setup grava na instância atual, mas talvez o telefone esteja conectado a outra sessão.
+2. **O número conectado no Z-API precisa de reconexão** (scan do QR Code novamente) para os webhooks serem "reativados".
+
+**Mensagem fantasma ainda existente:**
+A conversa "fé." com `phone="@"` e `unread_count=1` ainda está no banco. Precisa ser deletada.
 
 ---
 
-## O que será feito
+### O que será feito
 
-### Parte 1 — Correção dos problemas de mensagem
+**Parte 1 — Limpeza do banco de dados**
 
-**1a. Corrigir `zapi-sync-history/index.ts`**
-Usar a mesma lógica do webhook: priorizar `ai_assistant_config` ativo, depois admin mais recente.
-
-**1b. Limpar dados duplicados no banco**
 Migration SQL para:
-- Excluir conversas e mensagens criadas com o `user_id` errado (`1d96955d...`) que não têm histórico real
-- Manter apenas as conversas do user_id correto (`39b3c288...`)
+- Deletar a conversa fantasma com `contact_phone = '@'` (ID: `f6666dab-...`)
+- Deletar todas as conversas e mensagens criadas por `zapi-sync-history` com dados inválidos (`phone = "0"` ou `phone = "@"` ou `last_message_at IS NULL` sem mensagens reais)
+- Garantir que `supabase_realtime` está ativo nas tabelas corretas
 
-**1c. Garantir realtime nas tabelas** 
-Verificar e ativar `supabase_realtime` para `whatsapp_conversations` e `whatsapp_messages` se ainda não estiver ativo.
+**Parte 2 — Novo painel de diagnóstico completo (ConfiguracoesTab)**
 
----
+O painel atual não mostra informações suficientes. Será adicionado um **painel de diagnóstico completo** na aba Configurações > Webhook que mostra:
 
-### Parte 2 — Multi-instância Z-API
+- Status da instância (conectado/desconectado, smartphone conectado)
+- Instance ID em uso (para o usuário comparar com o painel Z-API)
+- **Últimos 20 eventos recebidos** em tempo real (da tabela `whatsapp_webhook_logs`)
+- Botão "Forçar reconfiguração de webhook" que chama o `zapi-setup-webhook`
+- Botão "Testar webhook agora" que envia um payload de teste interno e verifica se a mensagem aparece
 
-A tabela `whatsapp_agents` já existe com as colunas certas:
-- `zapi_instance_id`, `zapi_token`, `phone_number`, `is_default`, etc.
+**Parte 3 — Melhoria no zapi-setup-webhook**
 
-O que precisa ser construído:
+A função atual usa endpoints que retornam NOT_FOUND. Será reescrita para usar APENAS o endpoint `update-every-webhooks` que foi confirmado como funcional (`ok: true`), e também chamará o endpoint `/update-webhook-received` com o formato correto da versão atual da Z-API.
 
-**2a. Migration SQL — adicionar `client_token` aos agentes**
-A Z-API exige 3 credenciais: `instance_id`, `token` e `client_token`. A tabela atual não tem `client_token`.
+Além disso, após configurar, a função fará uma **verificação de retorno** chamando GET na instância para confirmar se a URL ficou gravada, e incluirá esse resultado no log.
 
-```sql
-ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS zapi_client_token text;
-ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS webhook_configured boolean DEFAULT false;
-ALTER TABLE whatsapp_agents ADD COLUMN IF NOT EXISTS is_active boolean DEFAULT true;
-```
+**Parte 4 — Instrução clara para o usuário**
 
-**2b. Nova edge function `zapi-multi-webhook/index.ts`**
-Uma nova função de webhook que:
-- Recebe o payload
-- Identifica qual agente/instância enviou (por header ou parâmetro `instanceId` na URL)
-- Resolve o `user_id` pelo `whatsapp_agents` table
-- Roteia o evento para os handlers corretos
-
-```
-URL do webhook por agente:
-https://.../functions/v1/zapi-multi-webhook?instanceId=XXXXX
-```
-
-**2c. Nova edge function `zapi-agent-setup/index.ts`**
-Para configurar o webhook de um agente específico usando as credenciais dele.
-
-**2d. UI — Nova aba "Instâncias" em ConfiguracoesTab**
-Permite adicionar/editar agentes com seus respectivos:
-- Nome do agente
-- Instance ID da Z-API
-- Token da Z-API
-- Client Token da Z-API
-- Número de telefone
-- Botão "Configurar Webhook" para aquela instância específica
-
-**2e. Conversas vinculadas ao agente**
-Cada conversa pode ter um `agent_id` (já existe na tabela). O painel de conversas filtra ou mostra por agente quando houver múltiplos.
+Será adicionada na interface uma caixa de instrução visual explicando:
+- Qual é o Instance ID sendo usado
+- Como verificar se corresponde ao Z-API
+- O passo a passo para reconectar o telefone no Z-API (para reativar os webhooks)
 
 ---
 
-## Arquivos a criar/modificar
+### Arquivos a modificar
 
-### Correções imediatas (Parte 1):
-1. **`supabase/functions/zapi-sync-history/index.ts`** — Corrigir resolução do `adminUserId`
-2. **Migration SQL** — Limpar dados duplicados do `user_id` errado e ativar realtime
+1. **Migration SQL** — Limpar conversas/mensagens fantasma (`phone = '@'`, `phone = '0'`)
+2. **`supabase/functions/zapi-setup-webhook/index.ts`** — Usar apenas endpoints confirmados como funcionais, adicionar verificação pós-configuração
+3. **`src/pages/whatsapp/ConfiguracoesTab.tsx`** — Painel de diagnóstico completo com logs em tempo real, botão de teste de webhook, instruções visuais claras
 
-### Multi-instância (Parte 2):
-3. **Migration SQL** — Adicionar colunas `zapi_client_token`, `is_active`, `webhook_configured` à tabela `whatsapp_agents`
-4. **`supabase/functions/zapi-multi-webhook/index.ts`** — Nova função de webhook por agente
-5. **`supabase/functions/zapi-agent-setup/index.ts`** — Configurar webhook de um agente específico
-6. **`src/pages/whatsapp/ConfiguracoesTab.tsx`** — Nova aba "Instâncias" com formulário para gerenciar agentes/instâncias Z-API
-7. **`src/hooks/useWhatsapp.ts`** — Atualizar `useAgents` para incluir as novas colunas
+### Resultado esperado
 
-## Resultado esperado
-
-- Mensagens reais chegam imediatamente via Z-API webhook
-- Não há mais mensagens fantasma de user_id errado
-- É possível adicionar múltiplos números WhatsApp, cada um com sua instância Z-API e agente de IA dedicado
-- Cada instância tem seu próprio webhook configurável individualmente
+- Banco limpo sem conversas/mensagens fantasma
+- Interface com diagnóstico claro mostrando o que está e o que não está funcionando
+- Instruções claras para o usuário verificar e reconectar o Z-API se necessário
+- Quando o Z-API começar a entregar (após reconexão ou correção do token), as mensagens aparecerão imediatamente
