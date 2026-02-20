@@ -865,6 +865,44 @@ export default function IATab() {
         }}
       />
 
+      {/* Switch Global de IA */}
+      <Card
+        className={cn(
+          "mb-4 border-2 transition-colors",
+          config?.is_active
+            ? "border-green-500/40 bg-green-500/5"
+            : "border-border bg-muted/30"
+        )}
+      >
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                "p-2 rounded-lg transition-colors",
+                config?.is_active ? "bg-green-500/15" : "bg-muted"
+              )}>
+                <Bot size={18} className={config?.is_active ? "text-green-600" : "text-muted-foreground"} />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">
+                  {config?.is_active ? "IA Respondendo Automaticamente" : "IA Desativada"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {config?.is_active
+                    ? "A IA responde mensagens recebidas neste agente"
+                    : "Nenhuma resposta automática será enviada"}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={!!config?.is_active}
+              onCheckedChange={(v) => saveConfig.mutate({ is_active: v })}
+              className="data-[state=checked]:bg-green-500"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Sub-abas da IA */}
       <Tabs defaultValue="perfil">
         <TabsList className="mb-4 w-full">
