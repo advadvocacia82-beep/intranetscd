@@ -1,70 +1,57 @@
 
-# Plano: Controles de IA — Por Conversa e Global
+# Correção: Intranet não deve recarregar ao voltar para a aba
 
-## O que existe atualmente
+## Causa raiz
 
-- **Por conversa**: já existe um Switch "IA Ativa" no painel lateral de detalhes da conversa (botão `>` direito), mas está oculto e pouco acessível.
-- **Global**: o campo `is_active` existe na tabela `ai_assistant_config`, mas não há um botão de liga/desliga visível na interface.
+O `QueryClient` em `src/App.tsx` está sendo criado sem nenhuma configuração:
 
-## O que será implementado
-
-### 1. Botão de desativar IA por conversa — visível no chat
-
-Atualmente o toggle de IA fica escondido no painel lateral de detalhes. Será adicionado um botão **"IA: Ativa / Desativada"** diretamente na **barra superior do chat** (ao lado do nome do contato), para que seja possível ligar/desligar a IA daquela conversa com um clique, sem precisar abrir o painel lateral.
-
-**Onde:** `src/pages/whatsapp/ConversasTab.tsx` — no componente de cabeçalho do chat ativo (onde aparece o nome do contato, o botão de info, etc.)
-
-O switch existente no `DetailSidebar` permanece como está, mas o novo botão no cabeçalho torna o controle muito mais acessível.
-
-**Visual:**
-```
-[Avatar] Leonardo Ribeiro      [🤖 IA Ativa ●] [ℹ️] [>]
-```
-Quando desativada:
-```
-[Avatar] Leonardo Ribeiro      [🤖 IA Pausada ○] [ℹ️] [>]
+```ts
+const queryClient = new QueryClient();
 ```
 
-### 2. Switch global de IA na aba de Inteligência Artificial
+O comportamento **padrão** do React Query é:
+- `refetchOnWindowFocus: true` — refaz TODAS as queries quando o usuário volta para a aba/janela
+- `refetchOnMount: true` — refaz queries sempre que um componente remonta
+- `staleTime: 0` — considera todos os dados imediatamente "stale" (desatualizados)
 
-Na aba **IA** da Central de Atendimento, logo abaixo do seletor de agente, será adicionado um card de destaque com o **switch global**:
+Isso provoca o comportamento relatado: ao voltar para a aba da intranet, todos os dados são recarregados simultaneamente, causando spinners, flickering e perda de estado visual.
 
+## O que será corrigido
+
+### `src/App.tsx` — configurar o `QueryClient` com padrões adequados
+
+```ts
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,   // NÃO recarrega ao voltar para a aba
+      refetchOnMount: false,         // NÃO recarrega ao remontar componentes
+      staleTime: 1000 * 60 * 5,     // Dados ficam "frescos" por 5 minutos
+      retry: 1,                     // Tenta 1 vez em caso de falha (não 3)
+    },
+  },
+});
 ```
-┌─────────────────────────────────────────────────┐
-│  🤖  IA Respondendo Automaticamente    [ ● ON ] │
-│  A IA responde mensagens recebidas neste agente │
-└─────────────────────────────────────────────────┘
-```
 
-Quando desligado:
-```
-┌─────────────────────────────────────────────────┐
-│  🤖  IA Desativada                    [ ○ OFF ] │
-│  Nenhuma resposta automática será enviada       │
-└─────────────────────────────────────────────────┘
-```
+**`refetchOnWindowFocus: false`** — essa é a correção principal. Remove o comportamento de refetch ao focar a janela.
 
-Este switch altera o campo `is_active` na tabela `ai_assistant_config` para o agente selecionado. O `zapi-ai-respond` já verifica esse campo antes de responder (`if (!finalAiConfig?.is_active) return skipped`), então a lógica de backend já funciona corretamente.
+**`staleTime: 5 minutos`** — impede refetches desnecessários logo após o carregamento inicial. Dados carregados há menos de 5 minutos não são re-buscados.
 
-## Arquivos a modificar
+**`refetchOnMount: false`** — evita que ao navegar entre páginas e voltar, tudo seja recarregado do zero.
 
-### `src/pages/whatsapp/ConversasTab.tsx`
-- Localizar o cabeçalho do chat ativo (componente com o nome do contato e botões de ação)
-- Adicionar botão/badge clicável de toggle de IA ao lado dos controles existentes
-- Usar o hook `useToggleAiDisabled` já importado e disponível
+**`retry: 1`** — mantém alguma resiliência a falhas de rede sem travar a UI com 3 tentativas.
 
-### `src/pages/whatsapp/IATab.tsx`
-- Logo abaixo do `AgentSelector` e antes das sub-abas (Perfil, Trabalho, Treinamentos, Intenções)
-- Adicionar um `Card` com `Switch` para `is_active`
-- O switch chama `saveConfig.mutate({ is_active: !config.is_active })`
-- Exibir estado visual claro: verde quando ativa, cinza quando inativa
+### Dados em tempo real continuam funcionando
 
-## Sem mudanças de banco de dados
+Os hooks que usam **Realtime do Supabase** (como `useConversations`, `useMessages`) não são afetados por essa mudança — eles recebem atualizações via WebSocket e invalidam as queries manualmente quando chegam novos dados. Essa é a forma correta de manter dados atualizados sem depender do `refetchOnWindowFocus`.
 
-Tudo já existe:
-- `whatsapp_conversations.ai_disabled` — campo para controle por conversa
-- `ai_assistant_config.is_active` — campo para controle global por agente
-- `useToggleAiDisabled` — hook já implementado
-- `saveConfig` — mutation já implementada
+## Arquivo a modificar
 
-A implementação é puramente de UI.
+Apenas **`src/App.tsx`**: alterar a linha 166 onde o `QueryClient` é instanciado para incluir as opções padrão acima.
+
+## Resultado esperado
+
+- Ao abrir outra janela/aba e voltar para a intranet, **nada recarrega**
+- A página permanece exatamente no estado em que estava (formulários preenchidos, scroll mantido, dados visíveis)
+- Atualizações em tempo real (WhatsApp, notificações) continuam chegando via WebSocket normalmente
+- Navegação entre páginas permanece rápida (cache utilizado)
