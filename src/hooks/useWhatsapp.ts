@@ -261,7 +261,8 @@ export function useConversations(channel?: string) {
       return convs;
     },
     enabled: !!user,
-    staleTime: 30 * 1000, // 30 segundos — reflete novas mensagens chegando
+    staleTime: 10 * 1000,
+    refetchInterval: 15 * 1000, // polling fallback a cada 15s caso realtime falhe
   });
 
   // Realtime
@@ -296,8 +297,9 @@ export function useMessages(conversationId: string | null) {
       return (data || []) as WMessage[];
     },
     enabled: !!conversationId && !!user,
-    staleTime: 0,          // sempre busca dados frescos
-    refetchOnMount: true,  // busca ao abrir qualquer conversa
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchInterval: 15 * 1000, // polling fallback a cada 15s caso realtime falhe
   });
 
   // Realtime — escuta INSERT e UPDATE para refletir status em tempo real
