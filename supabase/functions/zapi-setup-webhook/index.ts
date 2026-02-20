@@ -5,6 +5,22 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// All Z-API webhook endpoints to configure
+const WEBHOOK_ENDPOINTS = [
+  { key: "received",         path: "update-webhook-received",          label: "Mensagens Recebidas" },
+  { key: "delivery",         path: "update-webhook-delivery",          label: "Confirmação de Entrega" },
+  { key: "messageStatus",    path: "update-webhook-message-status",    label: "Status da Mensagem" },
+  { key: "connected",        path: "update-webhook-connected",         label: "Conexão Estabelecida" },
+  { key: "disconnected",     path: "update-webhook-disconnected",      label: "Desconexão" },
+  { key: "onParticipants",   path: "update-webhook-on-participants",   label: "Participantes de Grupo" },
+  { key: "order",            path: "update-webhook-order",             label: "Pedidos" },
+  { key: "statusStory",      path: "update-webhook-status-story",      label: "Status/Stories" },
+  { key: "chatPresence",     path: "update-webhook-chat-presence",     label: "Presença no Chat" },
+  { key: "onRevocation",     path: "update-webhook-on-revocation",     label: "Revogação de Mensagem" },
+  { key: "onReaction",       path: "update-webhook-on-reaction",       label: "Reações" },
+  { key: "labelChange",      path: "update-webhook-label-change",      label: "Mudança de Label" },
+];
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -29,33 +45,28 @@ serve(async (req) => {
       "Content-Type": "application/json",
     };
 
-    const results: any = {};
+    const results: Record<string, any> = {};
 
-    // Set received webhook
-    const res1 = await fetch(`${BASE_URL}/update-webhook-received`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ value: webhookUrl }),
-    });
-    results.received = { status: res1.status, data: await res1.json().catch(() => null) };
+    // Configure all webhooks in parallel
+    await Promise.all(
+      WEBHOOK_ENDPOINTS.map(async ({ key, path, label }) => {
+        try {
+          const res = await fetch(`${BASE_URL}/${path}`, {
+            method: "PUT",
+            headers: ZAPI_HEADERS,
+            body: JSON.stringify({ value: webhookUrl }),
+          });
+          const data = await res.json().catch(() => null);
+          results[key] = { status: res.status, ok: res.ok, label, data };
+        } catch (e) {
+          results[key] = { status: 0, ok: false, label, error: String(e) };
+        }
+      })
+    );
 
-    // Set delivery webhook
-    const res2 = await fetch(`${BASE_URL}/update-webhook-delivery`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ value: webhookUrl }),
-    });
-    results.delivery = { status: res2.status, data: await res2.json().catch(() => null) };
+    const allOk = Object.values(results).every((r: any) => r.ok);
 
-    // Set message status webhook
-    const res3 = await fetch(`${BASE_URL}/update-webhook-message-status`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ value: webhookUrl }),
-    });
-    results.messageStatus = { status: res3.status, data: await res3.json().catch(() => null) };
-
-    return new Response(JSON.stringify({ webhookUrl, results }), {
+    return new Response(JSON.stringify({ webhookUrl, allOk, results }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

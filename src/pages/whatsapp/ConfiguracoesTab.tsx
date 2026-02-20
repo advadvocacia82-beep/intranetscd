@@ -14,8 +14,24 @@ import { useQuickResponses, useTemplates, useScheduledMessages, useConversations
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 
+const WEBHOOK_LABELS: Record<string, string> = {
+  received: "Mensagens Recebidas",
+  delivery: "Confirmação de Entrega",
+  messageStatus: "Status da Mensagem",
+  connected: "Conexão Estabelecida",
+  disconnected: "Desconexão",
+  onParticipants: "Participantes de Grupo",
+  order: "Pedidos",
+  statusStory: "Status/Stories",
+  chatPresence: "Presença no Chat (Digitando)",
+  onRevocation: "Revogação (Apagar mensagem)",
+  onReaction: "Reações",
+  labelChange: "Mudança de Label",
+};
+
 function WebhookTab() {
-  const [status, setStatus] = useState<any>(null);
+  const [connectionStatus, setConnectionStatus] = useState<any>(null);
+  const [webhookResults, setWebhookResults] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(false);
   const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-webhook`;
 
@@ -26,7 +42,7 @@ function WebhookTab() {
         body: { action: "check-status" },
       });
       if (error) throw error;
-      setStatus(data);
+      setConnectionStatus(data);
     } catch (e: any) {
       toast({ title: "Erro ao verificar status", description: e.message, variant: "destructive" });
     } finally {
@@ -36,12 +52,19 @@ function WebhookTab() {
 
   const setupWebhook = async () => {
     setLoading(true);
+    setWebhookResults(null);
     try {
       const { data, error } = await supabase.functions.invoke("zapi-setup-webhook", { body: {} });
       if (error) throw error;
-      toast({ title: "Webhook configurado!", description: (data as any)?.webhookUrl });
+      const result = data as any;
+      setWebhookResults(result?.results || null);
+      if (result?.allOk) {
+        toast({ title: "✅ Todos os webhooks configurados!", description: `${Object.keys(result.results || {}).length} webhooks ativados com sucesso.` });
+      } else {
+        toast({ title: "⚠️ Webhooks configurados parcialmente", description: "Alguns webhooks podem não ter sido ativados.", variant: "destructive" });
+      }
     } catch (e: any) {
-      toast({ title: "Erro ao configurar webhook", description: e.message, variant: "destructive" });
+      toast({ title: "Erro ao configurar webhooks", description: e.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -52,29 +75,75 @@ function WebhookTab() {
       <Card>
         <CardHeader>
           <CardTitle className="text-sm flex items-center gap-2"><Webhook size={16} />URL do Webhook</CardTitle>
-          <CardDescription className="text-xs">Configure esta URL no painel do Z-API</CardDescription>
+          <CardDescription className="text-xs">Esta URL será configurada automaticamente em todos os webhooks do Z-API</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="bg-muted rounded-md p-3 font-mono text-xs break-all">{webhookUrl}</div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <Button size="sm" onClick={setupWebhook} disabled={loading}>
-              <Link2 size={13} className="mr-1" />Configurar Automaticamente
+              <Link2 size={13} className="mr-1" />
+              {loading ? "Configurando..." : "Ativar Todos os Webhooks"}
             </Button>
             <Button size="sm" variant="outline" onClick={checkStatus} disabled={loading}>
-              <RefreshCw size={13} className={loading ? "animate-spin mr-1" : "mr-1"} />Verificar Status
+              <RefreshCw size={13} className={loading ? "animate-spin mr-1" : "mr-1"} />Verificar Conexão
             </Button>
           </div>
-          {status && (
+
+          {connectionStatus && (
             <div className="bg-muted rounded-md p-3 text-xs">
-              <p className="font-medium mb-1">Status da Conexão:</p>
-              <p className={status.connected ? "text-green-600" : "text-red-500"}>
-                {status.connected ? "✓ Conectado" : "✗ Desconectado"}
+              <p className="font-medium mb-1">Status da Conexão Z-API:</p>
+              <p className={connectionStatus.connected ? "text-green-600" : "text-red-500"}>
+                {connectionStatus.connected ? "✓ Conectado" : "✗ Desconectado"}
               </p>
-              {status.smartphoneConnected !== undefined && (
-                <p className="text-muted-foreground">Smartphone: {status.smartphoneConnected ? "✓" : "✗"}</p>
+              {connectionStatus.smartphoneConnected !== undefined && (
+                <p className="text-muted-foreground">Smartphone: {connectionStatus.smartphoneConnected ? "✓ Conectado" : "✗ Desconectado"}</p>
               )}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {webhookResults && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Status dos Webhooks Configurados</CardTitle>
+            <CardDescription className="text-xs">Resultado da última configuração automática</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {Object.entries(webhookResults).map(([key, result]: [string, any]) => (
+                <div key={key} className="flex items-center justify-between py-1.5 border-b border-border last:border-0">
+                  <div className="flex items-center gap-2">
+                    {result.ok
+                      ? <CheckCircle size={14} className="text-green-500 shrink-0" />
+                      : <XCircle size={14} className="text-destructive shrink-0" />
+                    }
+                    <span className="text-xs">{WEBHOOK_LABELS[key] || result.label || key}</span>
+                  </div>
+                  <Badge variant={result.ok ? "secondary" : "destructive"} className="text-[10px]">
+                    {result.ok ? "Ativo" : `Erro ${result.status}`}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Eventos Monitorados</CardTitle>
+          <CardDescription className="text-xs">Todos os eventos do WhatsApp que serão capturados</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-1.5">
+            {Object.entries(WEBHOOK_LABELS).map(([key, label]) => (
+              <div key={key} className="flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                {label}
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
     </div>
