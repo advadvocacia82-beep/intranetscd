@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   MessageCircle, Instagram, Search, Star, StarOff, Plus, RefreshCw, Send, Mic,
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
-  Play, Pause, X, LayoutTemplate, Check, Clock,
+  Play, Pause, X, LayoutTemplate, Check, Clock, Users, SearchX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
-  useToggleAiDisabled, useCreateConversation, useTemplates,
+  useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
   WConversation, WMessage,
 } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
@@ -216,9 +216,18 @@ function DetailSidebar({
   conv, onClose,
 }: { conv: WConversation; onClose: () => void }) {
   const toggleAi = useToggleAiDisabled();
+  const { data: assignees = [], addAssignee, removeAssignee } = useAssignees(conv.id);
+  const { user } = useAuth();
+  const [notes, setNotes] = useState(conv.contact_name || "");
+  const [editName, setEditName] = useState(conv.contact_name || "");
+  const [tagInput, setTagInput] = useState("");
+
+  const updateConv = async (updates: Record<string, any>) => {
+    await supabase.from("whatsapp_conversations").update(updates).eq("id", conv.id);
+  };
 
   return (
-    <div className="w-72 border-l border-border bg-background flex flex-col h-full">
+    <div className="w-72 border-l border-border bg-background flex flex-col h-full shrink-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <h3 className="font-semibold text-sm">Detalhes</h3>
         <Button variant="ghost" size="sm" onClick={onClose}><X size={16} /></Button>
@@ -232,30 +241,77 @@ function DetailSidebar({
                 {getInitials(conv.contact_name, conv.contact_phone)}
               </AvatarFallback>
             </Avatar>
-            <p className="font-semibold">{conv.contact_name || conv.contact_phone}</p>
+            <Input
+              className="text-center font-semibold text-sm"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              onBlur={() => updateConv({ contact_name: editName })}
+            />
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <Phone size={11} /> {conv.contact_phone}
             </p>
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-1"><Bot size={13} /> IA Ativa</Label>
-              <Switch
-                checked={!conv.ai_disabled}
-                onCheckedChange={(v) => toggleAi.mutate({ id: conv.id, ai_disabled: !v })}
-              />
-            </div>
+
+          {/* IA toggle */}
+          <div className="flex items-center justify-between py-2 border-b border-border/50">
+            <Label className="flex items-center gap-1"><Bot size={13} /> IA Ativa</Label>
+            <Switch
+              checked={!conv.ai_disabled}
+              onCheckedChange={(v) => toggleAi.mutate({ id: conv.id, ai_disabled: !v })}
+            />
           </div>
+
+          {/* Assignees */}
           <div>
-            <Label className="flex items-center gap-1 mb-2"><Tag size={12} /> Canal</Label>
-            <Badge variant="outline">{conv.channel}</Badge>
+            <Label className="text-xs text-muted-foreground mb-2 block">Responsáveis</Label>
+            <div className="space-y-1">
+              {assignees.map((a: any) => (
+                <div key={a.id} className="flex items-center justify-between text-xs bg-muted rounded px-2 py-1">
+                  <span>{a.user_name}</span>
+                  <button onClick={() => removeAssignee.mutate(a.id)} className="text-muted-foreground hover:text-destructive">
+                    <X size={10} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {user && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-1 h-7 text-xs w-full"
+                onClick={() => addAssignee.mutate({ conversationId: conv.id, userId: user.id, userName: user.email || user.id })}
+              >
+                <User size={11} className="mr-1" /> Atribuir a mim
+              </Button>
+            )}
           </div>
+
+          {/* Canal */}
+          <div>
+            <Label className="text-xs text-muted-foreground">Canal</Label>
+            <Badge variant="outline" className="mt-1">{conv.channel}</Badge>
+          </div>
+
+          {/* LID */}
           {conv.contact_lid && (
             <div>
               <Label className="text-xs text-muted-foreground">LID</Label>
-              <p className="text-xs font-mono truncate">{conv.contact_lid}</p>
+              <p className="text-xs font-mono truncate mt-1">{conv.contact_lid}</p>
             </div>
           )}
+
+          {/* Notes */}
+          <div>
+            <Label className="text-xs text-muted-foreground flex items-center gap-1 mb-1"><StickyNote size={11} />Notas</Label>
+            <Textarea
+              className="text-xs resize-none"
+              rows={3}
+              placeholder="Anotações sobre este contato..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              onBlur={() => updateConv({ contact_name: editName })}
+            />
+          </div>
         </div>
       </ScrollArea>
     </div>
@@ -485,12 +541,54 @@ export function ChatPanel({
 }
 
 // Conversations tab
+// Global message search dialog
+function GlobalSearchDialog({ open, onClose, onSelectConv }: { open: boolean; onClose: () => void; onSelectConv: (conv: WConversation) => void }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const doSearch = async () => {
+    if (!query.trim()) return;
+    setLoading(true);
+    const { data } = await supabase
+      .from("whatsapp_messages")
+      .select("*, whatsapp_conversations(*)")
+      .ilike("content", `%${query}%`)
+      .limit(20);
+    setResults(data || []);
+    setLoading(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><Search size={16} />Busca Global em Mensagens</DialogTitle></DialogHeader>
+        <div className="flex gap-2">
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar nas mensagens..." onKeyDown={(e) => e.key === "Enter" && doSearch()} />
+          <Button onClick={doSearch} disabled={loading}><Search size={14} /></Button>
+        </div>
+        <ScrollArea className="h-64 mt-2">
+          {results.length === 0 && !loading && <p className="text-center text-sm text-muted-foreground py-8">Nenhum resultado</p>}
+          {results.map((r) => (
+            <div key={r.id} className="p-2 border-b border-border hover:bg-accent/30 cursor-pointer"
+              onClick={() => { onSelectConv((r as any).whatsapp_conversations); onClose(); }}>
+              <p className="text-xs text-muted-foreground">{(r as any).whatsapp_conversations?.contact_name || (r as any).whatsapp_conversations?.contact_phone}</p>
+              <p className="text-sm line-clamp-2">{r.content}</p>
+            </div>
+          ))}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function ConversasTab() {
   const [channel, setChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [filterFav, setFilterFav] = useState(false);
   const [selectedConv, setSelectedConv] = useState<WConversation | null>(null);
   const [newConvOpen, setNewConvOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
@@ -501,7 +599,6 @@ export default function ConversasTab() {
     return () => window.removeEventListener("resize", handler);
   }, []);
 
-  const { data: _, ...syncHistory } = useConversations(); // just for refetch
   const handleSync = async () => {
     try {
       const { data, error } = await supabase.functions.invoke("zapi-sync-history", { body: {} });
@@ -509,6 +606,29 @@ export default function ConversasTab() {
       else toast({ title: "Sincronização concluída", description: `${(data as any)?.conversationsImported || 0} conversas importadas` });
     } catch (e: any) {
       toast({ title: "Erro ao sincronizar", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const handleSyncLeads = async () => {
+    try {
+      const { data: leads } = await supabase.from("crm_leads").select("nome, telefone").not("telefone", "is", null);
+      if (!leads?.length) { toast({ title: "Nenhum lead com telefone encontrado" }); return; }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const session = sessionData?.session;
+      if (!session) return;
+      let imported = 0;
+      for (const lead of leads) {
+        const phone = (lead.telefone || "").replace(/\D/g, "");
+        if (!phone) continue;
+        const { data: existing } = await supabase.from("whatsapp_conversations").select("id").eq("contact_phone", phone).maybeSingle();
+        if (!existing) {
+          await supabase.from("whatsapp_conversations").insert({ user_id: session.user.id, contact_phone: phone, contact_name: lead.nome, channel: "whatsapp" });
+          imported++;
+        }
+      }
+      toast({ title: "Leads sincronizados!", description: `${imported} novos contatos criados` });
+    } catch (e: any) {
+      toast({ title: "Erro ao sincronizar leads", description: e.message, variant: "destructive" });
     }
   };
 
@@ -523,10 +643,8 @@ export default function ConversasTab() {
 
   return (
     <div className="flex h-full min-h-0">
-      {/* Conversation list */}
       {showList && (
         <div className={cn("flex flex-col border-r border-border bg-background shrink-0", isMobile ? "w-full" : "w-72")}>
-          {/* Channel tabs */}
           <div className="flex border-b border-border">
             {["whatsapp", "instagram"].map((ch) => (
               <button
@@ -541,25 +659,31 @@ export default function ConversasTab() {
               </button>
             ))}
           </div>
-          {/* Search & filters */}
-          <div className="p-2 space-y-2 border-b border-border">
+          <div className="p-2 space-y-1.5 border-b border-border">
             <div className="relative">
               <Search size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
-              <Input placeholder="Buscar..." className="pl-8 h-8 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input placeholder="Buscar contato..." className="pl-8 h-8 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <div className="flex gap-1">
               <Button size="sm" variant={filterFav ? "default" : "outline"} className="h-7 text-xs px-2" onClick={() => setFilterFav(!filterFav)}>
                 <Star size={11} className="mr-1" /> Favoritos
               </Button>
+              <Button size="sm" variant="outline" className="h-7 w-7 p-0" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
+                <SearchX size={11} />
+              </Button>
               <Button size="sm" variant="outline" className="h-7 text-xs px-2 ml-auto" onClick={() => setNewConvOpen(true)}>
                 <Plus size={11} className="mr-1" /> Nova
               </Button>
             </div>
-            <Button size="sm" variant="outline" className="h-7 text-xs px-2 w-full" onClick={handleSync}>
-              <RefreshCw size={11} className="mr-1" /> Sincronizar Histórico
-            </Button>
+            <div className="flex gap-1">
+              <Button size="sm" variant="outline" className="h-7 text-xs px-2 flex-1" onClick={handleSync}>
+                <RefreshCw size={11} className="mr-1" /> Histórico
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs px-2 flex-1" onClick={handleSyncLeads}>
+                <Users size={11} className="mr-1" /> Leads
+              </Button>
+            </div>
           </div>
-          {/* List */}
           <ScrollArea className="flex-1">
             {isLoading && <p className="text-center text-xs text-muted-foreground py-4">Carregando...</p>}
             {!isLoading && filtered.length === 0 && (
@@ -578,14 +702,9 @@ export default function ConversasTab() {
         </div>
       )}
 
-      {/* Chat panel */}
       {showPanel && (
         selectedConv ? (
-          <ChatPanel
-            conv={selectedConv}
-            onBack={() => setSelectedConv(null)}
-            isMobile={isMobile}
-          />
+          <ChatPanel conv={selectedConv} onBack={() => setSelectedConv(null)} isMobile={isMobile} />
         ) : (
           <div className="flex-1 flex items-center justify-center bg-muted/10">
             <div className="text-center">
@@ -597,6 +716,7 @@ export default function ConversasTab() {
       )}
 
       <NewConvDialog open={newConvOpen} onClose={(conv) => { setNewConvOpen(false); if (conv) setSelectedConv(conv); }} />
+      <GlobalSearchDialog open={globalSearchOpen} onClose={() => setGlobalSearchOpen(false)} onSelectConv={setSelectedConv} />
     </div>
   );
 }
