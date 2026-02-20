@@ -645,19 +645,9 @@ export default function ConversasTab() {
     <div className="flex h-full min-h-0">
       {showList && (
         <div className={cn("flex flex-col border-r border-border bg-background shrink-0", isMobile ? "w-full" : "w-72")}>
-          <div className="flex border-b border-border">
-            {["whatsapp", "instagram"].map((ch) => (
-              <button
-                key={ch}
-                onClick={() => setChannel(ch)}
-                className={cn(
-                  "flex-1 py-2.5 text-xs font-medium capitalize transition-colors",
-                  channel === ch ? "text-primary border-b-2 border-primary" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {ch === "whatsapp" ? <><MessageCircle size={13} className="inline mr-1" />WhatsApp</> : <><Instagram size={13} className="inline mr-1" />Instagram</>}
-              </button>
-            ))}
+          <div className="flex border-b border-border px-3 py-2 items-center gap-2">
+            <MessageCircle size={14} className="text-green-500" />
+            <span className="text-xs font-medium">WhatsApp</span>
           </div>
           <div className="p-2 space-y-1.5 border-b border-border">
             <div className="relative">

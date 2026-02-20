@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { MessageCircle, Bot, TrendingUp, Users } from "lucide-react";
+import { MessageCircle, Bot, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { useConversations } from "@/hooks/useWhatsapp";
@@ -27,7 +27,6 @@ function KpiCard({ title, value, icon: Icon, description }: { title: string; val
 export default function AnalyticsTab() {
   const { data: allConvs = [] } = useConversations();
   const { data: waConvs = [] } = useConversations("whatsapp");
-  const { data: igConvs = [] } = useConversations("instagram");
   const [aiStats, setAiStats] = React.useState<{ total: number; aiResponded: number } | null>(null);
 
   const last30 = subDays(new Date(), 30);
@@ -66,7 +65,6 @@ export default function AnalyticsTab() {
 
   const channelData = [
     { name: "WhatsApp", value: waConvs.length, color: "#22c55e" },
-    { name: "Instagram", value: igConvs.length, color: "#ec4899" },
   ].filter((d) => d.value > 0);
 
   return (
