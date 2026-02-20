@@ -124,6 +124,7 @@ export type Database = {
       }
       ai_assistant_config: {
         Row: {
+          agent_id: string | null
           agent_name: string
           allow_reminders: boolean
           behavior_prompt: string | null
@@ -152,6 +153,7 @@ export type Database = {
           website_url: string | null
         }
         Insert: {
+          agent_id?: string | null
           agent_name?: string
           allow_reminders?: boolean
           behavior_prompt?: string | null
@@ -180,6 +182,7 @@ export type Database = {
           website_url?: string | null
         }
         Update: {
+          agent_id?: string | null
           agent_name?: string
           allow_reminders?: boolean
           behavior_prompt?: string | null
@@ -207,12 +210,21 @@ export type Database = {
           voice_response_enabled?: boolean
           website_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ai_assistant_config_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ai_intents: {
         Row: {
           action_type: string
           action_value: string
+          agent_id: string | null
           created_at: string
           description: string | null
           id: string
@@ -224,6 +236,7 @@ export type Database = {
         Insert: {
           action_type?: string
           action_value?: string
+          agent_id?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -235,6 +248,7 @@ export type Database = {
         Update: {
           action_type?: string
           action_value?: string
+          agent_id?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -243,10 +257,19 @@ export type Database = {
           trigger_phrases?: string[]
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ai_intents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ai_training_documents: {
         Row: {
+          agent_id: string | null
           content: string
           content_type: string
           created_at: string
@@ -258,6 +281,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          agent_id?: string | null
           content?: string
           content_type?: string
           created_at?: string
@@ -269,6 +293,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          agent_id?: string | null
           content?: string
           content_type?: string
           created_at?: string
@@ -279,7 +304,15 @@ export type Database = {
           title?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ai_training_documents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       analises_contratos: {
         Row: {
@@ -4743,6 +4776,45 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_agents: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          is_default: boolean | null
+          name: string
+          phone_number: string | null
+          updated_at: string | null
+          user_id: string
+          zapi_instance_id: string | null
+          zapi_token: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_default?: boolean | null
+          name?: string
+          phone_number?: string | null
+          updated_at?: string | null
+          user_id: string
+          zapi_instance_id?: string | null
+          zapi_token?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_default?: boolean | null
+          name?: string
+          phone_number?: string | null
+          updated_at?: string | null
+          user_id?: string
+          zapi_instance_id?: string | null
+          zapi_token?: string | null
+        }
+        Relationships: []
+      }
       whatsapp_contacts: {
         Row: {
           bot_disabled: boolean
@@ -4790,6 +4862,7 @@ export type Database = {
       }
       whatsapp_conversations: {
         Row: {
+          agent_id: string | null
           ai_disabled: boolean
           channel: string
           channel_page_id: string | null
@@ -4808,6 +4881,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          agent_id?: string | null
           ai_disabled?: boolean
           channel?: string
           channel_page_id?: string | null
@@ -4826,6 +4900,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          agent_id?: string | null
           ai_disabled?: boolean
           channel?: string
           channel_page_id?: string | null
@@ -4843,7 +4918,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_conversations_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       whatsapp_messages: {
         Row: {

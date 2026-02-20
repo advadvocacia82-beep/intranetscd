@@ -20,6 +20,7 @@ export interface WConversation {
   profile_picture_url: string | null;
   ai_disabled: boolean;
   is_favorite: boolean;
+  agent_id: string | null;
   created_at: string;
   updated_at: string;
   // virtual
@@ -56,9 +57,23 @@ export interface WContact {
   updated_at: string;
 }
 
+export interface WhatsappAgent {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  zapi_instance_id: string | null;
+  zapi_token: string | null;
+  phone_number: string | null;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AiConfig {
   id: string;
   user_id: string;
+  agent_id: string | null;
   agent_name: string;
   is_active: boolean;
   purpose: string;
@@ -86,6 +101,7 @@ export interface AiConfig {
 export interface TrainingDoc {
   id: string;
   user_id: string;
+  agent_id: string | null;
   title: string;
   content: string;
   content_type: string;
@@ -98,6 +114,7 @@ export interface TrainingDoc {
 export interface AiIntent {
   id: string;
   user_id: string;
+  agent_id: string | null;
   intent_name: string;
   description: string | null;
   trigger_phrases: string[];
@@ -139,6 +156,65 @@ export interface ScheduledMessage {
   sent_at: string | null;
   error_message: string | null;
   created_at: string;
+}
+
+// ---- Agents ----
+export function useAgents() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ["whatsapp_agents", user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("whatsapp_agents")
+        .select("*")
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data || []) as WhatsappAgent[];
+    },
+    enabled: !!user,
+  });
+
+  const createAgent = useMutation({
+    mutationFn: async (agent: Partial<WhatsappAgent> & { name: string }) => {
+      const { data, error } = await supabase
+        .from("whatsapp_agents")
+        .insert({ ...agent, user_id: user!.id })
+        .select()
+        .single();
+      if (error) throw error;
+      return data as WhatsappAgent;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_agents"] });
+      toast({ title: "Agente criado!" });
+    },
+  });
+
+  const updateAgent = useMutation({
+    mutationFn: async ({ id, ...updates }: Partial<WhatsappAgent> & { id: string }) => {
+      const { error } = await supabase.from("whatsapp_agents").update(updates).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_agents"] });
+      toast({ title: "Agente atualizado!" });
+    },
+  });
+
+  const deleteAgent = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("whatsapp_agents").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_agents"] });
+      toast({ title: "Agente excluído!" });
+    },
+  });
+
+  return { ...query, createAgent, updateAgent, deleteAgent };
 }
 
 // ---- Conversations ----
@@ -250,6 +326,16 @@ export function useToggleAiDisabled() {
   });
 }
 
+export function useSetConversationAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, agent_id }: { id: string; agent_id: string | null }) => {
+      await supabase.from("whatsapp_conversations").update({ agent_id }).eq("id", id);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+  });
+}
+
 // ---- Send Message ----
 export function useSendMessage() {
   const { user } = useAuth();
@@ -341,18 +427,25 @@ export function useContacts() {
 }
 
 // ---- AI Config ----
-export function useAiConfig() {
+export function useAiConfig(agentId?: string | null) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["ai_assistant_config", user?.id],
+    queryKey: ["ai_assistant_config", user?.id, agentId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("ai_assistant_config")
         .select("*")
-        .eq("user_id", user!.id)
-        .maybeSingle();
+        .eq("user_id", user!.id);
+
+      if (agentId) {
+        q = q.eq("agent_id", agentId);
+      } else {
+        q = q.is("agent_id", null);
+      }
+
+      const { data, error } = await q.maybeSingle();
       if (error) throw error;
       return data as AiConfig | null;
     },
@@ -361,11 +454,14 @@ export function useAiConfig() {
 
   const saveConfig = useMutation({
     mutationFn: async (config: Partial<AiConfig>) => {
+      const payload = { ...config, user_id: user!.id };
+      if (agentId) (payload as any).agent_id = agentId;
+
       if (query.data?.id) {
-        const { error } = await supabase.from("ai_assistant_config").update(config).eq("id", query.data.id);
+        const { error } = await supabase.from("ai_assistant_config").update(payload).eq("id", query.data.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("ai_assistant_config").insert({ ...config, user_id: user!.id });
+        const { error } = await supabase.from("ai_assistant_config").insert(payload);
         if (error) throw error;
       }
     },
@@ -379,17 +475,26 @@ export function useAiConfig() {
 }
 
 // ---- Training Documents ----
-export function useTrainingDocs() {
+export function useTrainingDocs(agentId?: string | null) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["ai_training_documents", user?.id],
+    queryKey: ["ai_training_documents", user?.id, agentId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("ai_training_documents")
         .select("*")
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
+
+      if (agentId) {
+        q = q.eq("agent_id", agentId);
+      } else {
+        q = q.is("agent_id", null);
+      }
+
+      const { data, error } = await q;
       if (error) throw error;
       return (data || []) as TrainingDoc[];
     },
@@ -397,8 +502,16 @@ export function useTrainingDocs() {
   });
 
   const addDoc = useMutation({
-    mutationFn: async (doc: { title: string; content: string; content_type?: string; file_name?: string; file_url?: string }) => {
-      const { error } = await supabase.from("ai_training_documents").insert({ ...doc, user_id: user!.id });
+    mutationFn: async (doc: {
+      title: string;
+      content: string;
+      content_type?: string;
+      file_name?: string;
+      file_url?: string;
+    }) => {
+      const payload: any = { ...doc, user_id: user!.id };
+      if (agentId) payload.agent_id = agentId;
+      const { error } = await supabase.from("ai_training_documents").insert(payload);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -421,18 +534,44 @@ export function useTrainingDocs() {
   return { ...query, addDoc, deleteDoc };
 }
 
+// ---- Upload Training File ----
+export function useUploadTrainingFile() {
+  return useMutation({
+    mutationFn: async (file: File): Promise<{ url: string; fileName: string }> => {
+      const ext = file.name.split(".").pop();
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("ai-training-files")
+        .upload(path, file, { contentType: file.type });
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+      return { url: data.publicUrl, fileName: file.name };
+    },
+  });
+}
+
 // ---- Intents ----
-export function useIntents() {
+export function useIntents(agentId?: string | null) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["ai_intents", user?.id],
+    queryKey: ["ai_intents", user?.id, agentId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("ai_intents")
         .select("*")
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
+
+      if (agentId) {
+        q = q.eq("agent_id", agentId);
+      } else {
+        q = q.is("agent_id", null);
+      }
+
+      const { data, error } = await q;
       if (error) throw error;
       return (data || []) as AiIntent[];
     },
@@ -441,11 +580,18 @@ export function useIntents() {
 
   const upsertIntent = useMutation({
     mutationFn: async (intent: Partial<AiIntent>) => {
+      const payload: any = { ...intent, user_id: user!.id };
+      if (agentId && !intent.agent_id) payload.agent_id = agentId;
+
       if (intent.id) {
-        const { error } = await supabase.from("ai_intents").update(intent).eq("id", intent.id);
+        const { error } = await supabase.from("ai_intents").update(payload).eq("id", intent.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("ai_intents").insert([{ intent_name: intent.intent_name!, action_value: intent.action_value!, ...intent, user_id: user!.id }] as any);
+        const { error } = await supabase.from("ai_intents").insert([{
+          intent_name: intent.intent_name!,
+          action_value: intent.action_value!,
+          ...payload,
+        }] as any);
         if (error) throw error;
       }
     },

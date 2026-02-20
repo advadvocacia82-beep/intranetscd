@@ -66,24 +66,46 @@ serve(async (req) => {
       }
     }
 
-    // Check AI config
-    const { data: aiConfig } = await supabase
+    // Get agent_id from conversation
+    const { data: convInfo } = await supabase
+      .from("whatsapp_conversations")
+      .select("agent_id, ai_disabled")
+      .eq("id", conversationId)
+      .maybeSingle();
+    const agentId = convInfo?.agent_id || null;
+
+    // Check AI config — prefer agent-specific config, fallback to default
+    let aiConfigQuery = supabase
       .from("ai_assistant_config")
       .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
+      .eq("user_id", userId);
 
-    if (!aiConfig?.is_active) {
+    if (agentId) {
+      aiConfigQuery = aiConfigQuery.eq("agent_id", agentId);
+    } else {
+      aiConfigQuery = aiConfigQuery.is("agent_id", null);
+    }
+
+    const { data: aiConfig } = await aiConfigQuery.maybeSingle();
+
+    // If no agent-specific config, fall back to any active config for this user
+    let finalAiConfig = aiConfig;
+    if (!finalAiConfig) {
+      const { data: fallbackConfig } = await supabase
+        .from("ai_assistant_config")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .maybeSingle();
+      finalAiConfig = fallbackConfig;
+    }
+
+    if (!finalAiConfig?.is_active) {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_inactive" }), { headers: corsHeaders });
     }
 
-    // Check conversation ai_disabled
-    const { data: conversation } = await supabase
-      .from("whatsapp_conversations")
-      .select("ai_disabled")
-      .eq("id", conversationId)
-      .maybeSingle();
-    if (conversation?.ai_disabled) {
+    // Check conversation ai_disabled (already fetched in convInfo)
+    if (convInfo?.ai_disabled) {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_disabled_for_conversation" }), { headers: corsHeaders });
     }
 
@@ -141,20 +163,28 @@ serve(async (req) => {
       }
     }
 
-    // Fetch training documents
-    const { data: trainingDocs } = await supabase
+    const aiConfig = finalAiConfig!;
+
+    // Fetch training documents (filtered by agentId if set)
+    let docsQuery = supabase
       .from("ai_training_documents")
       .select("title, content")
       .eq("user_id", userId)
       .eq("status", "trained")
       .limit(10);
+    if (agentId) docsQuery = docsQuery.eq("agent_id", agentId);
+    else docsQuery = docsQuery.is("agent_id", null);
+    const { data: trainingDocs } = await docsQuery;
 
-    // Fetch intents
-    const { data: intents } = await supabase
+    // Fetch intents (filtered by agentId if set)
+    let intentsQuery = supabase
       .from("ai_intents")
       .select("intent_name, trigger_phrases, action_type, action_value")
       .eq("user_id", userId)
       .eq("is_active", true);
+    if (agentId) intentsQuery = intentsQuery.eq("agent_id", agentId);
+    else intentsQuery = intentsQuery.is("agent_id", null);
+    const { data: intents } = await intentsQuery;
 
     // Fetch last 10 messages
     const { data: history } = await supabase
@@ -213,8 +243,8 @@ Seja conciso e objetivo. Responda em português.`;
     messages.push({ role: "user", content: finalMessageContent });
 
     // Delay before responding
-    if (aiConfig.response_delay_seconds > 0) {
-      await new Promise((r) => setTimeout(r, aiConfig.response_delay_seconds * 1000));
+    if ((aiConfig.response_delay_seconds || 0) > 0) {
+      await new Promise((r) => setTimeout(r, (aiConfig.response_delay_seconds || 2) * 1000));
     }
 
     // Call Lovable AI
