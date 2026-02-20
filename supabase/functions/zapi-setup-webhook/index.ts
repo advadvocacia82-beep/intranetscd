@@ -29,38 +29,59 @@ serve(async (req) => {
       "Content-Type": "application/json",
     };
 
-    // 1. Use update-every-webhooks to set all at once (most reliable)
+    // 1. Verificar status atual da instância ANTES de configurar
+    const statusRes = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+    const statusData = await statusRes.json().catch(() => null);
+    console.log("Instance status:", JSON.stringify(statusData));
+
+    // 2. Usar update-every-webhooks — endpoint confirmado como funcional
     const bulkRes = await fetch(`${BASE_URL}/update-every-webhooks`, {
       method: "PUT",
       headers: ZAPI_HEADERS,
       body: JSON.stringify({ 
         value: webhookUrl,
-        notifySentByMe: true,  // Also receive callbacks for messages sent by me
+        notifySentByMe: true,
       }),
     });
     const bulkData = await bulkRes.json().catch(() => null);
-    
     console.log("Bulk webhook update:", JSON.stringify(bulkData));
 
-    // 2. Also set received specifically to ensure it's correct
+    // 3. Também configurar received explicitamente (formato atual da Z-API)
     const receivedRes = await fetch(`${BASE_URL}/update-webhook-received`, {
       method: "PUT",
       headers: ZAPI_HEADERS,
       body: JSON.stringify({ value: webhookUrl }),
     });
     const receivedData = await receivedRes.json().catch(() => null);
+    console.log("Received webhook update:", JSON.stringify(receivedData));
 
-    // 3. Also set received-delivery (sent by me webhook)
+    // 4. Também configurar received-delivery (mensagens enviadas por mim)
     const deliveryRes = await fetch(`${BASE_URL}/update-webhook-received-delivery`, {
       method: "PUT",
       headers: ZAPI_HEADERS,
       body: JSON.stringify({ value: webhookUrl }),
     });
     const deliveryData = await deliveryRes.json().catch(() => null);
+    console.log("Delivery webhook update:", JSON.stringify(deliveryData));
 
-    // 4. Check current status
-    const statusRes = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
-    const statusData = await statusRes.json().catch(() => null);
+    // 5. Verificação pós-configuração: checar se a URL ficou gravada via GET
+    let verificationResult: Record<string, any> = {};
+    const getEndpoints = [
+      { key: "received", path: "webhook-received" },
+      { key: "delivery", path: "webhook-delivery" },
+    ];
+    
+    await Promise.all(getEndpoints.map(async ({ key, path }) => {
+      try {
+        const vRes = await fetch(`${BASE_URL}/${path}`, { headers: ZAPI_HEADERS });
+        const vData = await vRes.json().catch(() => null);
+        verificationResult[key] = { status: vRes.status, data: vData };
+      } catch (e) {
+        verificationResult[key] = { error: String(e) };
+      }
+    }));
+    
+    console.log("Post-setup verification:", JSON.stringify(verificationResult));
 
     const allOk = bulkRes.ok || receivedRes.ok;
 
@@ -73,7 +94,8 @@ serve(async (req) => {
         bulkUpdate: { status: bulkRes.status, ok: bulkRes.ok, data: bulkData },
         received: { status: receivedRes.status, ok: receivedRes.ok, data: receivedData },
         receivedDelivery: { status: deliveryRes.status, ok: deliveryRes.ok, data: deliveryData },
-      }
+      },
+      verification: verificationResult,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

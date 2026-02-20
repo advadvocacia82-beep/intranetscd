@@ -180,6 +180,8 @@ function WebhookTab() {
   const [webhookLogs, setWebhookLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-webhook`;
 
   const fetchLogs = async () => {
@@ -189,7 +191,7 @@ function WebhookTab() {
       .from("whatsapp_webhook_logs" as any)
       .select("*")
       .order("received_at", { ascending: false })
-      .limit(15);
+      .limit(20);
     setWebhookLogs(data || []);
     setLoadingLogs(false);
   };
@@ -212,6 +214,7 @@ function WebhookTab() {
   const setupWebhook = async () => {
     setLoading(true);
     setSetupResult(null);
+    setTestResult(null);
     try {
       const { data, error } = await supabase.functions.invoke("zapi-setup-webhook", { body: {} });
       if (error) throw error;
@@ -222,12 +225,47 @@ function WebhookTab() {
       } else {
         toast({ title: "⚠️ Webhooks parcialmente configurados", variant: "destructive" });
       }
-      // Refresh logs after setup
       setTimeout(fetchLogs, 2000);
     } catch (e: any) {
       toast({ title: "Erro ao configurar webhooks", description: e.message, variant: "destructive" });
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Envia payload de teste direto ao zapi-webhook e verifica se salvou
+  const testWebhookNow = async () => {
+    if (!user) return;
+    setTestingWebhook(true);
+    setTestResult(null);
+    try {
+      const testPayload = {
+        type: "ReceivedCallback",
+        phone: "5500000000000",
+        fromMe: false,
+        text: { message: `[TESTE] ${new Date().toISOString()}` },
+        momment: Math.floor(Date.now() / 1000),
+        instanceId: "TEST",
+        messageId: `test_${Date.now()}`,
+      };
+
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(testPayload),
+      });
+
+      if (res.ok) {
+        setTestResult({ ok: true, message: "✅ Webhook respondeu com sucesso! Verifique os logs abaixo." });
+        setTimeout(fetchLogs, 1500);
+      } else {
+        const txt = await res.text().catch(() => "");
+        setTestResult({ ok: false, message: `❌ Webhook retornou erro ${res.status}: ${txt.slice(0, 120)}` });
+      }
+    } catch (e: any) {
+      setTestResult({ ok: false, message: `❌ Falha na conexão: ${e.message}` });
+    } finally {
+      setTestingWebhook(false);
     }
   };
 
@@ -250,17 +288,28 @@ function WebhookTab() {
 
   return (
     <div className="space-y-4">
-      {/* Status e Instância */}
+      {/* Painel de diagnóstico principal */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2"><Server size={15} />Diagnóstico Z-API</CardTitle>
-          <CardDescription className="text-xs">Verifique se a instância está corretamente configurada</CardDescription>
+          <CardTitle className="text-sm flex items-center gap-2"><Server size={15} />Diagnóstico Completo Z-API</CardTitle>
+          <CardDescription className="text-xs">Verifique se a instância está corretamente configurada e recebendo eventos</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+
+          {/* Instance ID em uso */}
+          <div className="p-3 rounded-lg border border-border bg-muted/30 text-xs space-y-1">
+            <p className="text-muted-foreground font-medium">Instance ID configurado nos secrets</p>
+            <p className="font-mono font-semibold text-sm break-all">
+              {setupResult?.instanceId || "Clique em 'Reconfigurar' para exibir"}
+            </p>
+            <p className="text-muted-foreground text-[10px]">Compare com o ID exibido no painel app.z-api.io</p>
+          </div>
+
+          {/* Status da instância */}
           {connectionStatus && (
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-lg border border-border bg-muted/30">
-                <p className="text-muted-foreground mb-0.5">Conexão</p>
+                <p className="text-muted-foreground mb-0.5">Conexão WhatsApp</p>
                 <p className={`font-medium ${connectionStatus.connected ? "text-green-600 dark:text-green-400" : "text-destructive"}`}>
                   {connectionStatus.connected ? "✓ Conectado" : "✗ Desconectado"}
                 </p>
@@ -274,37 +323,56 @@ function WebhookTab() {
             </div>
           )}
 
-          {setupResult?.instanceId && (
-            <div className="p-2.5 rounded-lg border border-border bg-muted/30 text-xs">
-              <p className="text-muted-foreground mb-0.5">Instance ID configurada nos secrets</p>
-              <p className="font-mono font-medium break-all">{setupResult.instanceId}</p>
-            </div>
-          )}
-
+          {/* URL do Webhook */}
           <div className="p-2.5 rounded-lg border border-border bg-muted/30 text-xs">
-            <p className="text-muted-foreground mb-0.5">URL do Webhook configurada</p>
+            <p className="text-muted-foreground mb-0.5">URL do Webhook ativa</p>
             <p className="font-mono break-all text-[10px]">{webhookUrl}</p>
           </div>
 
+          {/* Botões de ação */}
           <div className="flex gap-2 flex-wrap">
-            <Button size="sm" onClick={setupWebhook} disabled={loading}>
+            <Button size="sm" onClick={setupWebhook} disabled={loading || testingWebhook}>
               <Link2 size={13} className="mr-1.5" />
               {loading ? "Configurando..." : "Reconfigurar Webhooks"}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => { checkStatus(); fetchLogs(); }} disabled={loading}>
+            <Button size="sm" variant="outline" onClick={testWebhookNow} disabled={loading || testingWebhook}>
+              <Activity size={13} className={testingWebhook ? "animate-pulse mr-1.5" : "mr-1.5"} />
+              {testingWebhook ? "Testando..." : "Testar Webhook Agora"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => { checkStatus(); fetchLogs(); }} disabled={loading}>
               <RefreshCw size={13} className={loading ? "animate-spin mr-1.5" : "mr-1.5"} />Atualizar
             </Button>
           </div>
 
+          {/* Resultado do teste */}
+          {testResult && (
+            <div className={`p-2.5 rounded-lg border text-xs ${testResult.ok ? "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400" : "border-destructive/30 bg-destructive/10 text-destructive"}`}>
+              {testResult.message}
+            </div>
+          )}
+
+          {/* Resultado da configuração */}
           {setupResult?.results && (
             <div className="space-y-1.5 pt-1">
-              <p className="text-xs font-medium">Resultado da última configuração:</p>
+              <p className="text-xs font-medium">Resultado da configuração:</p>
               {Object.entries(setupResult.results).map(([key, r]: [string, any]) => (
                 <div key={key} className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">{key}</span>
                   <Badge variant={r.ok ? "secondary" : "destructive"} className={`text-[10px] ${r.ok ? "bg-green-500/15 text-green-700 dark:text-green-400" : ""}`}>
                     {r.ok ? "✓ OK" : `Erro ${r.status}`}
                   </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Verificação pós-configuração */}
+          {setupResult?.verification && (
+            <div className="space-y-1 pt-1">
+              <p className="text-xs font-medium text-muted-foreground">Verificação pós-configuração:</p>
+              {Object.entries(setupResult.verification).map(([key, v]: [string, any]) => (
+                <div key={key} className="text-[10px] font-mono text-muted-foreground bg-muted/50 rounded p-1.5 break-all">
+                  <span className="font-semibold">{key}:</span> {JSON.stringify(v)}
                 </div>
               ))}
             </div>
@@ -317,8 +385,12 @@ function WebhookTab() {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-sm flex items-center gap-2"><Activity size={15} />Logs de Webhooks Recebidos</CardTitle>
-              <CardDescription className="text-xs">Eventos reais chegando do Z-API (atualização em tempo real)</CardDescription>
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Activity size={15} />
+                Logs de Webhooks em Tempo Real
+                <span className="ml-1 w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+              </CardTitle>
+              <CardDescription className="text-xs">Últimos 20 eventos — atualização automática via realtime</CardDescription>
             </div>
             <Button size="sm" variant="ghost" onClick={fetchLogs} disabled={loadingLogs}>
               <RefreshCw size={12} className={loadingLogs ? "animate-spin" : ""} />
@@ -327,46 +399,64 @@ function WebhookTab() {
         </CardHeader>
         <CardContent>
           {webhookLogs.length === 0 ? (
-            <div className="text-center py-6 text-xs text-muted-foreground space-y-2">
-              <p className="font-medium">⚠️ Nenhum webhook recebido ainda</p>
-              <p>Isso indica que o Z-API não está enviando eventos para esta URL.</p>
-              <p className="text-[11px]">Verifique se o Instance ID nos secrets corresponde ao número que você está usando.</p>
+            <div className="text-center py-8 space-y-3">
+              <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto">
+                <WifiOff size={20} className="text-destructive" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Nenhum webhook recebido</p>
+                <p className="text-xs text-muted-foreground">O Z-API não está enviando eventos para esta URL.</p>
+                <p className="text-xs text-muted-foreground">Use "Testar Webhook Agora" para verificar se o sistema está funcionando.</p>
+              </div>
             </div>
           ) : (
-            <div className="space-y-2">
-              {webhookLogs.map((log: any) => (
-                <div key={log.id} className="p-2.5 rounded-lg border border-border bg-muted/30 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="outline" className="text-[10px]">{log.event_type}</Badge>
-                    <span className="text-muted-foreground text-[10px]">
-                      {log.received_at ? formatDistanceToNow(new Date(log.received_at), { locale: ptBR, addSuffix: true }) : ""}
-                    </span>
+            <ScrollArea className="h-[300px]">
+              <div className="space-y-2">
+                {webhookLogs.map((log: any) => (
+                  <div key={log.id} className="p-2.5 rounded-lg border border-border bg-muted/30 text-xs space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline" className="text-[10px]">{log.event_type}</Badge>
+                      <span className="text-muted-foreground text-[10px]">
+                        {log.received_at ? formatDistanceToNow(new Date(log.received_at), { locale: ptBR, addSuffix: true }) : ""}
+                      </span>
+                    </div>
+                    {log.payload && (
+                      <p className="font-mono text-[10px] text-muted-foreground break-all line-clamp-2">
+                        {typeof log.payload === "string" ? log.payload.slice(0, 200) : JSON.stringify(log.payload).slice(0, 200)}
+                      </p>
+                    )}
                   </div>
-                  {log.payload && (
-                    <p className="font-mono text-[10px] text-muted-foreground truncate">
-                      {typeof log.payload === "string" ? log.payload.slice(0, 120) : JSON.stringify(log.payload).slice(0, 120)}...
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </ScrollArea>
           )}
         </CardContent>
       </Card>
 
-      {/* Instruções */}
-      <Card>
+      {/* Instruções visuais */}
+      <Card className="border-amber-500/30 bg-amber-500/5">
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Como verificar se está funcionando</CardTitle>
+          <CardTitle className="text-sm text-amber-700 dark:text-amber-400">📋 Guia de Verificação</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 text-xs text-muted-foreground">
-          <p>1. Clique em <strong>"Reconfigurar Webhooks"</strong> acima</p>
-          <p>2. Envie uma mensagem WhatsApp para o número da instância</p>
-          <p>3. A mensagem deve aparecer nos logs acima em segundos</p>
-          <p>4. Se não aparecer, verifique se o <strong>Instance ID</strong> nos secrets corresponde ao número correto no painel Z-API</p>
-          <div className="mt-3 p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10">
-            <p className="text-amber-700 dark:text-amber-400 font-medium">⚠️ Importante</p>
-            <p className="text-amber-700/80 dark:text-amber-400/80 mt-1">O Instance ID deve ser o mesmo que aparece no seu painel <strong>app.z-api.io</strong> na instância que tem o número do escritório vinculado.</p>
+        <CardContent className="space-y-3 text-xs text-muted-foreground">
+          <div className="space-y-2">
+            <p className="font-medium text-foreground">Se as mensagens não estão aparecendo:</p>
+            <ol className="space-y-1.5 list-decimal list-inside">
+              <li>Clique em <strong>"Testar Webhook Agora"</strong> — se aparecer nos logs, o sistema funciona</li>
+              <li>Clique em <strong>"Reconfigurar Webhooks"</strong> e confirme que retornou ✓ OK</li>
+              <li>Anote o <strong>Instance ID</strong> exibido acima e compare com o painel <strong>app.z-api.io</strong></li>
+              <li>No painel Z-API, vá até a instância correta e clique em <strong>"Desconectar"</strong></li>
+              <li>Reconecte escaneando o <strong>QR Code</strong> novamente com o celular</li>
+              <li>Após reconectar, clique em <strong>"Reconfigurar Webhooks"</strong> novamente</li>
+              <li>Envie uma mensagem no WhatsApp — ela deve aparecer nos logs em segundos</li>
+            </ol>
+          </div>
+          <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10">
+            <p className="text-amber-700 dark:text-amber-400 font-medium">⚠️ Causa mais comum de falha</p>
+            <p className="text-amber-700/80 dark:text-amber-400/80 mt-1">
+              O Instance ID nos secrets não corresponde à instância conectada no Z-API, ou o telefone foi reconectado sem reconfigurar o webhook. 
+              A reconexão via QR Code "reseta" as configurações de webhook da sessão anterior.
+            </p>
           </div>
         </CardContent>
       </Card>
