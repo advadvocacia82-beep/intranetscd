@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from "react";
 import {
   Plus, Trash2, Bot, Power, BookOpen, Zap, ChevronDown,
-  Upload, FileText, Video, Link2, Globe, Loader2, X, Check, Sparkles,
+  Upload, FileText, Video, Link2, Globe, Loader2, X, Check, Sparkles, Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,14 +39,32 @@ function AgentSelector({
   selectedId,
   onSelect,
   onCreate,
+  onRename,
 }: {
   agents: WhatsappAgent[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onCreate: () => void;
+  onRename?: (id: string, name: string) => void;
 }) {
   const selected = agents.find((a) => a.id === selectedId);
   const label = selected ? selected.name : "Agente Padrão (sem número)";
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
+
+  const startEdit = (e: React.MouseEvent, agent: WhatsappAgent) => {
+    e.stopPropagation();
+    setEditingId(agent.id);
+    setEditingName(agent.name);
+  };
+
+  const confirmEdit = (e: React.MouseEvent | React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (editingName.trim() && editingId && onRename) {
+      onRename(editingId, editingName.trim());
+    }
+    setEditingId(null);
+  };
 
   return (
     <div className="flex items-center gap-2 mb-4 pb-4 border-b border-border">
@@ -58,19 +76,53 @@ function AgentSelector({
             <ChevronDown size={14} className="ml-2 shrink-0 text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-64" align="start">
+        <DropdownMenuContent className="w-72" align="start">
           <DropdownMenuItem onClick={() => onSelect(null)} className="gap-2">
             {!selectedId && <Check size={12} />}
             <span className={!selectedId ? "font-medium" : ""}>Agente Padrão (sem número)</span>
           </DropdownMenuItem>
           {agents.length > 0 && <DropdownMenuSeparator />}
           {agents.map((a) => (
-            <DropdownMenuItem key={a.id} onClick={() => onSelect(a.id)} className="gap-2">
+            <DropdownMenuItem
+              key={a.id}
+              onClick={() => onSelect(a.id)}
+              className="gap-2 pr-2"
+              onSelect={(e) => { if (editingId === a.id) e.preventDefault(); }}
+            >
               {selectedId === a.id && <Check size={12} />}
-              <div className={cn("flex-1", selectedId === a.id && "font-medium")}>
-                <p className="text-sm">{a.name}</p>
-                {a.phone_number && <p className="text-xs text-muted-foreground">{a.phone_number}</p>}
+              <div className={cn("flex-1 min-w-0", selectedId === a.id && "font-medium")}>
+                {editingId === a.id ? (
+                  <input
+                    autoFocus
+                    value={editingName}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setEditingName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") confirmEdit(e); if (e.key === "Escape") setEditingId(null); }}
+                    className="w-full text-sm bg-background border border-border rounded px-1.5 py-0.5 outline-none focus:border-primary"
+                  />
+                ) : (
+                  <>
+                    <p className="text-sm truncate">{a.name}</p>
+                    {a.phone_number && <p className="text-xs text-muted-foreground">{a.phone_number}</p>}
+                  </>
+                )}
               </div>
+              {editingId === a.id ? (
+                <button
+                  onClick={confirmEdit}
+                  className="ml-1 p-1 text-primary hover:bg-primary/10 rounded"
+                >
+                  <Check size={13} />
+                </button>
+              ) : (
+                <button
+                  onClick={(e) => startEdit(e, a)}
+                  className="ml-1 p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded opacity-0 group-hover:opacity-100"
+                  title="Renomear agente"
+                >
+                  <Pencil size={12} />
+                </button>
+              )}
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
@@ -79,6 +131,39 @@ function AgentSelector({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {/* Inline edit button for selected agent */}
+      {selected && editingId !== selected.id && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 h-8 w-8 p-0"
+          title="Renomear agente selecionado"
+          onClick={() => { setEditingId(selected.id); setEditingName(selected.name); }}
+        >
+          <Pencil size={14} />
+        </Button>
+      )}
+      {selected && editingId === selected.id && (
+        <div className="flex items-center gap-1 flex-1">
+          <input
+            autoFocus
+            value={editingName}
+            onChange={(e) => setEditingName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { if (editingName.trim() && onRename) { onRename(selected.id, editingName.trim()); } setEditingId(null); }
+              if (e.key === "Escape") setEditingId(null);
+            }}
+            className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:border-primary"
+            placeholder="Nome do agente"
+          />
+          <Button size="sm" className="h-8 shrink-0" onClick={() => { if (editingName.trim() && onRename) { onRename(selected.id, editingName.trim()); } setEditingId(null); }}>
+            <Check size={13} />
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 shrink-0" onClick={() => setEditingId(null)}>
+            <X size={13} />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -702,9 +787,41 @@ function AddDocDialog({
 }
 
 // ─── Treinamentos Tab ─────────────────────────────────────────────────────────
-function TreinamentosTab({ agentId }: { agentId: string | null }) {
+function TreinamentosTab({ agentId, websiteUrl }: { agentId: string | null; websiteUrl?: string | null }) {
   const { data: docs = [], addDoc, deleteDoc } = useTrainingDocs(agentId);
   const [open, setOpen] = useState(false);
+  const [importingUrl, setImportingUrl] = useState(false);
+  const [siteUrl, setSiteUrl] = useState(websiteUrl || "");
+
+  const importFromWebsite = async () => {
+    const url = siteUrl.trim();
+    if (!url) {
+      toast({ title: "Informe a URL do site para importar", variant: "destructive" });
+      return;
+    }
+    setImportingUrl(true);
+    try {
+      const { data: scrapeData, error: scrapeErr } = await supabase.functions.invoke("scrape-training-url", {
+        body: { url },
+      });
+      if (scrapeErr || scrapeData?.error) throw new Error(scrapeErr?.message || scrapeData?.error);
+
+      const siteContent = scrapeData.content as string;
+      const title = scrapeData.title || url;
+
+      await addDoc.mutateAsync({
+        title: `Site: ${title}`,
+        content: siteContent,
+        content_type: "url",
+        file_url: url,
+      });
+      toast({ title: "✅ Conteúdo do site adicionado à base de conhecimento!" });
+    } catch (err: any) {
+      toast({ title: "Erro ao importar site", description: err.message, variant: "destructive" });
+    } finally {
+      setImportingUrl(false);
+    }
+  };
 
   const contentTypeIcon = (type: string) => {
     if (type === "video") return <Video size={12} />;
@@ -715,11 +832,40 @@ function TreinamentosTab({ agentId }: { agentId: string | null }) {
 
   return (
     <div className="space-y-4">
+      {/* Import from website */}
+      <div className="flex gap-2 p-3 border border-border rounded-lg bg-muted/30">
+        <Globe size={14} className="text-muted-foreground shrink-0 mt-2.5" />
+        <div className="flex-1 space-y-1.5">
+          <p className="text-xs text-muted-foreground font-medium">Importar conteúdo do site automaticamente</p>
+          <div className="flex gap-2">
+            <input
+              type="url"
+              placeholder="https://seuescritorrio.com.br"
+              value={siteUrl}
+              onChange={(e) => setSiteUrl(e.target.value)}
+              className="flex-1 text-sm bg-background border border-border rounded px-3 py-1.5 outline-none focus:border-primary"
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={importFromWebsite}
+              disabled={importingUrl || !siteUrl.trim()}
+              className="shrink-0"
+            >
+              {importingUrl
+                ? <Loader2 size={13} className="animate-spin mr-1" />
+                : <Sparkles size={13} className="mr-1" />}
+              Importar
+            </Button>
+          </div>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-sm">Base de Conhecimento ({docs.length})</h3>
         <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Adicionar</Button>
       </div>
-      <ScrollArea className="h-[380px]">
+      <ScrollArea className="h-[300px]">
         <div className="space-y-2">
           {docs.map((doc) => (
             <Card key={doc.id} className="p-3">
@@ -838,10 +984,16 @@ function IntencoesTab({ agentId }: { agentId: string | null }) {
 
 // ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
-  const { data: agents = [], createAgent } = useAgents();
+  const { data: agents = [], createAgent, updateAgent } = useAgents();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
   const { data: config, saveConfig } = useAiConfig(selectedAgentId);
+
+  const handleRename = (id: string, name: string) => {
+    updateAgent.mutate({ id, name }, {
+      onSuccess: () => toast({ title: "Agente renomeado!" }),
+    });
+  };
 
   return (
     <div className="p-4">
@@ -851,6 +1003,7 @@ export default function IATab() {
         selectedId={selectedAgentId}
         onSelect={setSelectedAgentId}
         onCreate={() => setNewAgentOpen(true)}
+        onRename={handleRename}
       />
 
       <NewAgentDialog
@@ -918,7 +1071,7 @@ export default function IATab() {
           <TrabalhoTab config={config || null} onSave={saveConfig.mutate} />
         </TabsContent>
         <TabsContent value="treinamentos">
-          <TreinamentosTab agentId={selectedAgentId} />
+          <TreinamentosTab agentId={selectedAgentId} websiteUrl={config?.website_url} />
         </TabsContent>
         <TabsContent value="intencoes">
           <IntencoesTab agentId={selectedAgentId} />
