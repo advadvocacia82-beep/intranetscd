@@ -1,113 +1,98 @@
 
-# Correção de Dois Problemas: Recarregamento e Mensagens WhatsApp
+# Correção: Mensagens WhatsApp não aparecem + Webhook + Duplicatas
 
-## Problema 1 — Página recarrega ao voltar para a aba
+## Diagnóstico realizado
 
-### Causa raiz real
+### 1. Webhook (causa principal das mensagens não chegando)
+O webhook da Z-API estava desconfigurado — acabei de reconfigurá-lo diretamente pelo sistema e todos os endpoints voltaram a funcionar corretamente. A URL `https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/zapi-webhook` está ativa para receber mensagens, entregas e status.
 
-O `refetchOnWindowFocus: false` foi aplicado corretamente no React Query, mas o problema **não está no React Query**. Está no hook `useUserRole` que usa `useState` + `useEffect` puros (sem React Query).
+### 2. Mensagens não aparecem ao selecionar conversa
+A configuração `refetchOnMount: false` aplicada anteriormente no `QueryClient` impediu a correção do flickering — mas criou um novo problema: quando o usuário clica numa conversa para abrir o chat, o React Query **não busca** as mensagens porque considera que já foi montado antes. A query fica com `data: []` sem nunca ir ao banco buscar o histórico.
 
-O fluxo do problema é:
-1. Usuário sai da aba
-2. Supabase Auth detecta o retorno e dispara `onAuthStateChange`
-3. O `user` no `AuthContext` é atualizado (mesmo valor, mas nova referência de objeto)
-4. O `useEffect` do `useUserRole` depende de `user` — é re-executado
-5. `setLoading(true)` é chamado → o `ProtectedRoute` exibe o spinner de "Carregando..."
-6. Duas requisições ao banco são feitas (roles + approval)
-7. `setLoading(false)` → a página volta a aparecer
+**Causa técnica:** `refetchOnMount: false` + `staleTime: 5 minutos` = se a query `["whatsapp_messages", convId]` já existiu antes (para outro convId), o React Query a trata como "fresh" e não faz novo fetch.
 
-Isso causa o **efeito de "piscar"** que o usuário vê como "recarregamento".
-
-### Solução
-
-Migrar o `useUserRole` para usar **React Query** com `staleTime: Infinity` e `refetchOnWindowFocus: false`, eliminando o `useEffect` que dispara ao mudar de aba. Os dados de role/approval raramente mudam, não precisam ser re-buscados a cada foco.
-
-**`src/hooks/useUserRole.tsx`** — reescrever para usar `useQuery`:
-```tsx
-export function useUserRole() {
-  const { user } = useAuth();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["user_role_approval", user?.id],
-    queryFn: async () => {
-      const [rolesResult, profileResult] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", user!.id),
-        supabase.from("profiles").select("approved").eq("user_id", user!.id).single(),
-      ]);
-      const isAdmin = rolesResult.data?.some((r) => r.role === "admin") ?? false;
-      const approved = profileResult.data?.approved ?? false;
-      return { isAdmin, approved };
-    },
-    enabled: !!user,
-    staleTime: Infinity,        // nunca marca como stale automaticamente
-    refetchOnWindowFocus: false, // não recarrega ao voltar para a aba
-    refetchOnMount: false,       // não recarrega ao remontar
-  });
-
-  return {
-    isAdmin: data?.isAdmin ?? false,
-    approved: data?.approved ?? false,
-    loading: isLoading,
-  };
-}
-```
-
-Com isso: quando a janela ganha foco, o React Query **não** refaz essa query (staleTime: Infinity + refetchOnWindowFocus: false). O spinner desaparece e a página não pisca mais.
+### 3. Duplicatas de conversas no banco
+O banco tem múltiplas conversas para o mesmo número (ex: `559881252814` aparece 3x, `WhatsApp` com phone `0` aparece 4x). Isso ocorre porque o webhook cria uma nova conversa a cada mensagem quando não consegue fazer o match correto.
 
 ---
 
-## Problema 2 — Mensagens enviadas não aparecem no WhatsApp
+## O que será corrigido
 
-### Causa raiz real
+### Correção A — `src/hooks/useWhatsapp.ts`: Corrigir `useMessages` para sempre buscar ao montar
 
-Há dois problemas combinados:
+O hook `useMessages` precisa de `staleTime: 0` e `refetchOnMount: true` **sobrepondo** os defaults globais, porque mensagens precisam ser sempre atualizadas quando uma conversa é aberta:
 
-**Problema 2a — `userId` não está sendo passado ao enviar mensagem:**
-Em `MessageComposer`, o `sendMsg.mutateAsync` para mensagens de texto chama:
 ```ts
-await sendMsg.mutateAsync({
-  conversationId: conv.id,
-  phone: conv.contact_phone,
-  lid: conv.contact_lid,
-  content: text,
-  // userId NÃO é passado aqui!
-});
-```
-A edge function `zapi-send-message` só salva a mensagem no banco **se `conversationId` E `userId` forem fornecidos**:
-```ts
-if (conversationId && userId) {
-  await supabase.from("whatsapp_messages").insert(...)
+export function useMessages(conversationId: string | null) {
+  const query = useQuery({
+    queryKey: ["whatsapp_messages", conversationId],
+    queryFn: async () => { ... },
+    enabled: !!conversationId && !!user,
+    staleTime: 0,           // sempre busca quando necessário
+    refetchOnMount: true,   // busca sempre ao abrir uma conversa
+  });
+  // ...
 }
 ```
-Sem `userId`, a mensagem é enviada pelo WhatsApp mas **nunca salva no banco**, então nunca aparece na tela.
 
-**Problema 2b — `selectedConv` é um snapshot estático:**
-Em `ConversasTab`, quando o usuário clica numa conversa:
-```tsx
-onClick={() => setSelectedConv(conv)}
+Isso garante que ao clicar em qualquer conversa, as mensagens sejam carregadas imediatamente, independente do cache global.
+
+### Correção B — `src/hooks/useWhatsapp.ts`: Realtime também escuta UPDATE além de INSERT
+
+Atualmente o realtime só escuta `INSERT`. Quando o status de uma mensagem muda (enviada → entregue → lida), o banco faz `UPDATE` mas a tela não atualiza. Corrigir para escutar todos os eventos:
+
+```ts
+.on("postgres_changes", {
+  event: "*",   // era "INSERT", agora captura INSERT, UPDATE, DELETE
+  ...
+})
 ```
-O `conv` é capturado como snapshot. Quando novas mensagens chegam e a lista é atualizada via realtime, `selectedConv` não é atualizado automaticamente. Isso causa que o `ChatPanel` receba dados desatualizados da conversa.
 
-### Solução
+### Correção C — `src/hooks/useWhatsapp.ts`: `useConversations` com staleTime menor
 
-**`src/pages/whatsapp/ConversasTab.tsx`:**
-1. Passar `userId` em todas as chamadas `sendMsg.mutateAsync` dentro de `MessageComposer`
-2. Manter `selectedConv` sempre sincronizado com os dados mais recentes da lista:
-```tsx
-// Deriva o conv atualizado da lista em vez de usar snapshot
-const activeConv = convs.find(c => c.id === selectedConvId) ?? null;
+As conversas também precisam de staleTime menor para refletir novas mensagens chegando:
+
+```ts
+staleTime: 30 * 1000, // 30 segundos (era herdado dos 5 min globais)
 ```
-Em vez de `setSelectedConv(conv)` com o objeto completo, guardar apenas o `selectedConvId` e derivar o objeto atual da lista de conversas em tempo real.
+
+### Correção D — Webhook: Adicionar botão "Reconfigurar Webhook" nas Configurações
+
+Para que o usuário possa reconfigurar o webhook sempre que necessário (ex: após mudança de instância Z-API), adicionar um botão na aba Configurações que chama `zapi-setup-webhook` com feedback visual de sucesso/erro.
+
+Atualmente o webhook foi reconfigurado manualmente mas o usuário não tem forma de fazer isso pela interface. Isso deve ser acessível.
+
+**Arquivo:** `src/pages/whatsapp/ConfiguracoesTab.tsx`
+
+### Correção E — Banco: Migration para remover conversas duplicadas
+
+Limpar as duplicatas do banco consolidando conversas com o mesmo número. Para isso, a migration vai:
+1. Manter apenas 1 conversa por número (a mais recente)
+2. Remover as conversas duplicadas com phone `0` e nome `WhatsApp` que foram criadas incorretamente
+
+### Correção F — Webhook: Melhorar deduplicação de conversas
+
+No `zapi-webhook/index.ts`, a função `handleIncomingMessage` busca conversa existente por LID e depois por phone. O problema é que às vezes o `phone` vem como `0` quando a mensagem é do próprio número (fromMe). Adicionar guarda para não criar conversa com phone `0`:
+
+```ts
+// Não criar conversa se phone for "0" ou vazio e não houver LID
+if (!phone || phone === "0") {
+  if (!lid) return null;
+}
+```
 
 ---
 
 ## Arquivos a modificar
 
-1. **`src/hooks/useUserRole.tsx`** — migrar de `useState/useEffect` para `useQuery` com `staleTime: Infinity`
-2. **`src/pages/whatsapp/ConversasTab.tsx`** — corrigir envio de `userId` + sincronizar `selectedConv` com dados em tempo real
+1. **`src/hooks/useWhatsapp.ts`** — `useMessages` com `staleTime: 0` + `refetchOnMount: true` + realtime `event: "*"`; `useConversations` com `staleTime: 30s`
+2. **`src/pages/whatsapp/ConfiguracoesTab.tsx`** — Adicionar botão "Reconfigurar Webhook Z-API" com feedback
+3. **`supabase/functions/zapi-webhook/index.ts`** — Guarda para não criar conversa com phone `0`
+4. **Migration SQL** — Limpar conversas duplicadas/inválidas do banco
 
 ## Resultado esperado
 
-- A intranet **não pisca nem "recarrega"** ao voltar para a aba — garantido pela eliminação do useEffect baseado em `user`
-- Mensagens enviadas pelo sistema **aparecem imediatamente** na conversa após envio
-- A lista de conversas e o chat sempre mostram dados atualizados via realtime
+- Mensagens aparecem imediatamente ao clicar em qualquer conversa
+- Novas mensagens chegam em tempo real sem precisar recarregar
+- Botão para reconfigurar o webhook na interface de Configurações
+- Conversas duplicadas removidas e novas duplicatas prevenidas
