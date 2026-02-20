@@ -1,98 +1,96 @@
 
-# Diagnóstico e Correção: Mensagens WhatsApp salvas no user_id errado
+# Correção definitiva: Mensagens WhatsApp + Botão flutuante
 
-## Causa Raiz Encontrada
+## Causa raiz encontrada
 
-O webhook `zapi-webhook` busca o `adminUserId` assim:
+### Problema 1: Mensagens descartadas pelo webhook (principal)
+
+A função `detectEventType()` em `zapi-webhook/index.ts` tem uma condição problemática:
 
 ```ts
-const { data: roleData } = await supabase
-  .from("user_roles")
-  .select("user_id")
-  .eq("role", "admin")
-  .limit(1)
-  .single();
+// BUGADA — dispara antes de verificar se é mensagem real
+if (payload.type === "MessageStatusCallback" || payload.status !== undefined && payload.messageId) return "message_status";
 ```
 
-Existem **3 admins** no banco. O `limit(1)` sem `ORDER BY` retorna o **primeiro inserido** (`1d96955d...`). Mas você está logado como `39b3c288...`. As mensagens chegam, são salvas no banco, mas ficam invisíveis porque o RLS filtra por `user_id`.
-
-Confirmado pelo banco: a conversa de teste que criei salvou com `user_id: 1d96955d...`, que não é o seu.
-
----
-
-## Solução
-
-### Correção 1 — `zapi-webhook/index.ts`: Resolver o user_id correto
-
-Em vez de pegar "qualquer admin", o webhook vai resolver o proprietário correto **nessa ordem de prioridade**:
-
-1. Buscar o `user_id` que tem `ai_assistant_config` ativo (tabela `ai_assistant_config` com `is_active = true`) — esse é o dono que configurou o WhatsApp
-2. Se não encontrar, usar o admin com maior data de criação (`ORDER BY created_at DESC LIMIT 1`) — o mais recente, que provavelmente é o que está usando o sistema
-
+O operador `&&` tem precedência maior que `||`, então isso é interpretado como:
 ```ts
-// Prioridade 1: dono da configuração ativa do WhatsApp
-const { data: aiConfig } = await supabase
-  .from("ai_assistant_config")
-  .select("user_id")
-  .eq("is_active", true)
-  .order("created_at", { ascending: false })
-  .limit(1)
-  .maybeSingle();
+if (payload.type === "MessageStatusCallback" || (payload.status !== undefined && payload.messageId))
+```
 
-if (aiConfig?.user_id) {
-  adminUserId = aiConfig.user_id;
-} else {
-  // Prioridade 2: admin mais recente
-  const { data: roleData } = await supabase
-    .from("user_roles")
-    .select("user_id, created_at")
-    .eq("role", "admin")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .single();
-  adminUserId = roleData.user_id;
+Mas o problema maior é a ordem das verificações. Quando o Z-API envia uma mensagem real, o payload tem estrutura como:
+```json
+{
+  "momType": "text",
+  "phone": "5531991891251",
+  "text": { "message": "Olá" },
+  "fromMe": false
 }
 ```
 
-### Correção 2 — Migration SQL: Mover conversas para o user_id correto
+A função `detectEventType` percorre as condições em ordem e pode classificar erroneamente o evento. O payload real do Z-API não inclui um campo `type` na mensagem — apenas nas callbacks de status. A lógica atual verifica `payload.type === "DeliveryCallback"` etc., mas **não tem a condição correta para mensagens recebidas** sem um campo `type`.
 
-Todas as conversas e mensagens existentes estão salvas no `user_id` errado (`1d96955d...`). Precisamos migrar para o seu user_id (`39b3c288...`):
+**Correção**: Reescrever `detectEventType` colocando a verificação de mensagem **no início**, checando campos que indicam claramente uma mensagem recebida (`momType` ou `text.message` ou `image` ou `audio`).
 
-```sql
--- Atualizar conversas do admin antigo para o admin correto
-UPDATE whatsapp_conversations 
-SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
-WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
-
--- Atualizar mensagens
-UPDATE whatsapp_messages
-SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
-WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
-
--- Atualizar contatos
-UPDATE whatsapp_contacts
-SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
-WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
+```ts
+function detectEventType(payload: any): string {
+  // 1. Mensagem de texto/mídia — verificar PRIMEIRO antes de qualquer outra coisa
+  if (payload.momType || payload.text?.message || payload.image || payload.audio || 
+      payload.video || payload.document || payload.sticker || payload.ptt) {
+    // Confirmar que não é um status de entrega disfarçado
+    if (!payload.type || payload.type === "chat") return "message";
+  }
+  
+  // 2. Status/delivery callbacks — têm campo `type` explícito
+  if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
+  if (payload.type === "MessageStatusCallback") return "message_status";
+  // ... resto das verificações
+}
 ```
 
-### Correção 3 — `ai_assistant_config`: Garantir que a config está no user_id correto
+### Problema 2: Botão flutuante sobrepõe UI do WhatsApp
 
-Verificar e corrigir o `ai_assistant_config` para também estar associado ao user_id correto, para que a Correção 1 funcione na próxima mensagem.
+O `ChatWidget` é renderizado em `AppLayout` para **todas as rotas**. Na página `/whatsapp`, ele cobre o botão de enviar mensagem (visível na screenshot).
 
-### Correção 4 — `useWhatsapp.ts`: Usar `refetchInterval` para polling de segurança
+**Correção**: Em `AppLayout.tsx`, verificar a rota atual e ocultar o `ChatWidget` quando estiver em `/whatsapp`.
 
-Adicionar um `refetchInterval` de 15 segundos como fallback no hook `useConversations` e `useMessages`, para garantir que mesmo se o realtime falhar, as mensagens apareçam dentro de 15 segundos.
+```tsx
+import { useLocation } from "react-router-dom";
 
----
+export default function AppLayout() {
+  const location = useLocation();
+  const isWhatsappPage = location.pathname.startsWith("/whatsapp");
+  
+  return (
+    <div className="flex min-h-screen bg-background">
+      <AppSidebar />
+      <div className="flex-1 flex flex-col min-w-0">
+        <TopBar />
+        <main className="flex-1 p-6 overflow-auto">
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+      </div>
+      {!isWhatsappPage && <ChatWidget />}
+    </div>
+  );
+}
+```
 
 ## Arquivos a modificar
 
-1. **`supabase/functions/zapi-webhook/index.ts`** — Resolver user_id pelo ai_assistant_config ativo, não pelo "primeiro admin"
-2. **Migration SQL** — Migrar conversas/mensagens/contatos do user_id errado para o correto
-3. **`src/hooks/useWhatsapp.ts`** — Adicionar `refetchInterval: 15000` como safety net
+### 1. `supabase/functions/zapi-webhook/index.ts`
+- Reescrever `detectEventType()` para detectar mensagens reais **primeiro** (antes das callbacks)
+- A nova lógica: se o payload tiver `momType`, `text.message`, `image`, `audio`, `video`, `document`, `ptt`, `sticker` → é `"message"`, ponto final
+- Só depois verificar campos de status/callback
+
+### 2. `src/components/layout/AppLayout.tsx`
+- Importar `useLocation` do `react-router-dom`
+- Verificar se a rota começa com `/whatsapp`
+- Suprimir o `<ChatWidget />` nessa rota
 
 ## Resultado esperado
 
-- Mensagens chegam e aparecem imediatamente para o usuário correto
-- Conversas existentes ficam visíveis
-- Futuras mensagens sempre associadas ao dono do sistema WhatsApp
+- Mensagens enviadas para o número da instância aparecerão em tempo real na Central de Atendimento
+- O botão flutuante de IA não aparece mais na página do WhatsApp, liberando o botão de envio
+- Todas as outras páginas continuam com o ChatWidget normalmente
