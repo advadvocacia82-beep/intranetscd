@@ -5,22 +5,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// All Z-API webhook endpoints to configure
-const WEBHOOK_ENDPOINTS = [
-  { key: "received",         path: "update-webhook-received",          label: "Mensagens Recebidas" },
-  { key: "delivery",         path: "update-webhook-delivery",          label: "Confirmação de Entrega" },
-  { key: "messageStatus",    path: "update-webhook-message-status",    label: "Status da Mensagem" },
-  { key: "connected",        path: "update-webhook-connected",         label: "Conexão Estabelecida" },
-  { key: "disconnected",     path: "update-webhook-disconnected",      label: "Desconexão" },
-  { key: "onParticipants",   path: "update-webhook-on-participants",   label: "Participantes de Grupo" },
-  { key: "order",            path: "update-webhook-order",             label: "Pedidos" },
-  { key: "statusStory",      path: "update-webhook-status-story",      label: "Status/Stories" },
-  { key: "chatPresence",     path: "update-webhook-chat-presence",     label: "Presença no Chat" },
-  { key: "onRevocation",     path: "update-webhook-on-revocation",     label: "Revogação de Mensagem" },
-  { key: "onReaction",       path: "update-webhook-on-reaction",       label: "Reações" },
-  { key: "labelChange",      path: "update-webhook-label-change",      label: "Mudança de Label" },
-];
-
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -31,7 +15,7 @@ serve(async (req) => {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN || !SUPABASE_URL) {
-      return new Response(JSON.stringify({ error: "Z-API secrets not configured" }), {
+      return new Response(JSON.stringify({ error: "Z-API secrets not configured", instanceId: INSTANCE_ID }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -45,28 +29,52 @@ serve(async (req) => {
       "Content-Type": "application/json",
     };
 
-    const results: Record<string, any> = {};
+    // 1. Use update-every-webhooks to set all at once (most reliable)
+    const bulkRes = await fetch(`${BASE_URL}/update-every-webhooks`, {
+      method: "PUT",
+      headers: ZAPI_HEADERS,
+      body: JSON.stringify({ 
+        value: webhookUrl,
+        notifySentByMe: true,  // Also receive callbacks for messages sent by me
+      }),
+    });
+    const bulkData = await bulkRes.json().catch(() => null);
+    
+    console.log("Bulk webhook update:", JSON.stringify(bulkData));
 
-    // Configure all webhooks in parallel
-    await Promise.all(
-      WEBHOOK_ENDPOINTS.map(async ({ key, path, label }) => {
-        try {
-          const res = await fetch(`${BASE_URL}/${path}`, {
-            method: "PUT",
-            headers: ZAPI_HEADERS,
-            body: JSON.stringify({ value: webhookUrl }),
-          });
-          const data = await res.json().catch(() => null);
-          results[key] = { status: res.status, ok: res.ok, label, data };
-        } catch (e) {
-          results[key] = { status: 0, ok: false, label, error: String(e) };
-        }
-      })
-    );
+    // 2. Also set received specifically to ensure it's correct
+    const receivedRes = await fetch(`${BASE_URL}/update-webhook-received`, {
+      method: "PUT",
+      headers: ZAPI_HEADERS,
+      body: JSON.stringify({ value: webhookUrl }),
+    });
+    const receivedData = await receivedRes.json().catch(() => null);
 
-    const allOk = Object.values(results).every((r: any) => r.ok);
+    // 3. Also set received-delivery (sent by me webhook)
+    const deliveryRes = await fetch(`${BASE_URL}/update-webhook-received-delivery`, {
+      method: "PUT",
+      headers: ZAPI_HEADERS,
+      body: JSON.stringify({ value: webhookUrl }),
+    });
+    const deliveryData = await deliveryRes.json().catch(() => null);
 
-    return new Response(JSON.stringify({ webhookUrl, allOk, results }), {
+    // 4. Check current status
+    const statusRes = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+    const statusData = await statusRes.json().catch(() => null);
+
+    const allOk = bulkRes.ok || receivedRes.ok;
+
+    return new Response(JSON.stringify({ 
+      webhookUrl, 
+      allOk,
+      instanceId: INSTANCE_ID,
+      instanceStatus: statusData,
+      results: {
+        bulkUpdate: { status: bulkRes.status, ok: bulkRes.ok, data: bulkData },
+        received: { status: receivedRes.status, ok: receivedRes.ok, data: receivedData },
+        receivedDelivery: { status: deliveryRes.status, ok: deliveryRes.ok, data: deliveryData },
+      }
+    }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

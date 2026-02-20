@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.zapi-agent-setup]
 verify_jwt = false
+
+[functions.zapi-diagnostics]
+verify_jwt = false
