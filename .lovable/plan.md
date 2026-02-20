@@ -1,57 +1,113 @@
 
-# Correção: Intranet não deve recarregar ao voltar para a aba
+# Correção de Dois Problemas: Recarregamento e Mensagens WhatsApp
 
-## Causa raiz
+## Problema 1 — Página recarrega ao voltar para a aba
 
-O `QueryClient` em `src/App.tsx` está sendo criado sem nenhuma configuração:
+### Causa raiz real
 
-```ts
-const queryClient = new QueryClient();
+O `refetchOnWindowFocus: false` foi aplicado corretamente no React Query, mas o problema **não está no React Query**. Está no hook `useUserRole` que usa `useState` + `useEffect` puros (sem React Query).
+
+O fluxo do problema é:
+1. Usuário sai da aba
+2. Supabase Auth detecta o retorno e dispara `onAuthStateChange`
+3. O `user` no `AuthContext` é atualizado (mesmo valor, mas nova referência de objeto)
+4. O `useEffect` do `useUserRole` depende de `user` — é re-executado
+5. `setLoading(true)` é chamado → o `ProtectedRoute` exibe o spinner de "Carregando..."
+6. Duas requisições ao banco são feitas (roles + approval)
+7. `setLoading(false)` → a página volta a aparecer
+
+Isso causa o **efeito de "piscar"** que o usuário vê como "recarregamento".
+
+### Solução
+
+Migrar o `useUserRole` para usar **React Query** com `staleTime: Infinity` e `refetchOnWindowFocus: false`, eliminando o `useEffect` que dispara ao mudar de aba. Os dados de role/approval raramente mudam, não precisam ser re-buscados a cada foco.
+
+**`src/hooks/useUserRole.tsx`** — reescrever para usar `useQuery`:
+```tsx
+export function useUserRole() {
+  const { user } = useAuth();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["user_role_approval", user?.id],
+    queryFn: async () => {
+      const [rolesResult, profileResult] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", user!.id),
+        supabase.from("profiles").select("approved").eq("user_id", user!.id).single(),
+      ]);
+      const isAdmin = rolesResult.data?.some((r) => r.role === "admin") ?? false;
+      const approved = profileResult.data?.approved ?? false;
+      return { isAdmin, approved };
+    },
+    enabled: !!user,
+    staleTime: Infinity,        // nunca marca como stale automaticamente
+    refetchOnWindowFocus: false, // não recarrega ao voltar para a aba
+    refetchOnMount: false,       // não recarrega ao remontar
+  });
+
+  return {
+    isAdmin: data?.isAdmin ?? false,
+    approved: data?.approved ?? false,
+    loading: isLoading,
+  };
+}
 ```
 
-O comportamento **padrão** do React Query é:
-- `refetchOnWindowFocus: true` — refaz TODAS as queries quando o usuário volta para a aba/janela
-- `refetchOnMount: true` — refaz queries sempre que um componente remonta
-- `staleTime: 0` — considera todos os dados imediatamente "stale" (desatualizados)
+Com isso: quando a janela ganha foco, o React Query **não** refaz essa query (staleTime: Infinity + refetchOnWindowFocus: false). O spinner desaparece e a página não pisca mais.
 
-Isso provoca o comportamento relatado: ao voltar para a aba da intranet, todos os dados são recarregados simultaneamente, causando spinners, flickering e perda de estado visual.
+---
 
-## O que será corrigido
+## Problema 2 — Mensagens enviadas não aparecem no WhatsApp
 
-### `src/App.tsx` — configurar o `QueryClient` com padrões adequados
+### Causa raiz real
 
+Há dois problemas combinados:
+
+**Problema 2a — `userId` não está sendo passado ao enviar mensagem:**
+Em `MessageComposer`, o `sendMsg.mutateAsync` para mensagens de texto chama:
 ```ts
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,   // NÃO recarrega ao voltar para a aba
-      refetchOnMount: false,         // NÃO recarrega ao remontar componentes
-      staleTime: 1000 * 60 * 5,     // Dados ficam "frescos" por 5 minutos
-      retry: 1,                     // Tenta 1 vez em caso de falha (não 3)
-    },
-  },
+await sendMsg.mutateAsync({
+  conversationId: conv.id,
+  phone: conv.contact_phone,
+  lid: conv.contact_lid,
+  content: text,
+  // userId NÃO é passado aqui!
 });
 ```
+A edge function `zapi-send-message` só salva a mensagem no banco **se `conversationId` E `userId` forem fornecidos**:
+```ts
+if (conversationId && userId) {
+  await supabase.from("whatsapp_messages").insert(...)
+}
+```
+Sem `userId`, a mensagem é enviada pelo WhatsApp mas **nunca salva no banco**, então nunca aparece na tela.
 
-**`refetchOnWindowFocus: false`** — essa é a correção principal. Remove o comportamento de refetch ao focar a janela.
+**Problema 2b — `selectedConv` é um snapshot estático:**
+Em `ConversasTab`, quando o usuário clica numa conversa:
+```tsx
+onClick={() => setSelectedConv(conv)}
+```
+O `conv` é capturado como snapshot. Quando novas mensagens chegam e a lista é atualizada via realtime, `selectedConv` não é atualizado automaticamente. Isso causa que o `ChatPanel` receba dados desatualizados da conversa.
 
-**`staleTime: 5 minutos`** — impede refetches desnecessários logo após o carregamento inicial. Dados carregados há menos de 5 minutos não são re-buscados.
+### Solução
 
-**`refetchOnMount: false`** — evita que ao navegar entre páginas e voltar, tudo seja recarregado do zero.
+**`src/pages/whatsapp/ConversasTab.tsx`:**
+1. Passar `userId` em todas as chamadas `sendMsg.mutateAsync` dentro de `MessageComposer`
+2. Manter `selectedConv` sempre sincronizado com os dados mais recentes da lista:
+```tsx
+// Deriva o conv atualizado da lista em vez de usar snapshot
+const activeConv = convs.find(c => c.id === selectedConvId) ?? null;
+```
+Em vez de `setSelectedConv(conv)` com o objeto completo, guardar apenas o `selectedConvId` e derivar o objeto atual da lista de conversas em tempo real.
 
-**`retry: 1`** — mantém alguma resiliência a falhas de rede sem travar a UI com 3 tentativas.
+---
 
-### Dados em tempo real continuam funcionando
+## Arquivos a modificar
 
-Os hooks que usam **Realtime do Supabase** (como `useConversations`, `useMessages`) não são afetados por essa mudança — eles recebem atualizações via WebSocket e invalidam as queries manualmente quando chegam novos dados. Essa é a forma correta de manter dados atualizados sem depender do `refetchOnWindowFocus`.
-
-## Arquivo a modificar
-
-Apenas **`src/App.tsx`**: alterar a linha 166 onde o `QueryClient` é instanciado para incluir as opções padrão acima.
+1. **`src/hooks/useUserRole.tsx`** — migrar de `useState/useEffect` para `useQuery` com `staleTime: Infinity`
+2. **`src/pages/whatsapp/ConversasTab.tsx`** — corrigir envio de `userId` + sincronizar `selectedConv` com dados em tempo real
 
 ## Resultado esperado
 
-- Ao abrir outra janela/aba e voltar para a intranet, **nada recarrega**
-- A página permanece exatamente no estado em que estava (formulários preenchidos, scroll mantido, dados visíveis)
-- Atualizações em tempo real (WhatsApp, notificações) continuam chegando via WebSocket normalmente
-- Navegação entre páginas permanece rápida (cache utilizado)
+- A intranet **não pisca nem "recarrega"** ao voltar para a aba — garantido pela eliminação do useEffect baseado em `user`
+- Mensagens enviadas pelo sistema **aparecem imediatamente** na conversa após envio
+- A lista de conversas e o chat sempre mostram dados atualizados via realtime
