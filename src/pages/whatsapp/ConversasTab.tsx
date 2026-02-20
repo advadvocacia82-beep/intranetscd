@@ -31,6 +31,22 @@ function getInitials(name: string | null, phone: string) {
   return phone.slice(-2);
 }
 
+function formatPhone(phone: string): string {
+  // Remove tudo que não for dígito
+  const digits = phone.replace(/\D/g, "");
+  // Brasil: +55 XX XXXXX-XXXX ou +55 XX XXXX-XXXX
+  if (digits.startsWith("55") && digits.length >= 12) {
+    const ddd = digits.slice(2, 4);
+    const rest = digits.slice(4);
+    if (rest.length === 9) {
+      return `+55 (${ddd}) ${rest.slice(0, 5)}-${rest.slice(5)}`;
+    } else if (rest.length === 8) {
+      return `+55 (${ddd}) ${rest.slice(0, 4)}-${rest.slice(4)}`;
+    }
+  }
+  return `+${digits}`;
+}
+
 function formatTime(dateStr: string | null) {
   if (!dateStr) return "";
   try {
@@ -140,11 +156,11 @@ function ConvItem({
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between">
-          <span className="font-medium text-sm truncate">{conv.contact_name || conv.contact_phone}</span>
+          <span className="font-medium text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</span>
           <span className="text-[10px] text-muted-foreground shrink-0 ml-1">{formatTime(conv.last_message_at)}</span>
         </div>
         <div className="flex items-center justify-between mt-0.5">
-          <span className="text-xs text-muted-foreground truncate">{conv.contact_phone}</span>
+          <span className="text-xs text-muted-foreground truncate">{formatPhone(conv.contact_phone)}</span>
           <div className="flex items-center gap-1 shrink-0">
             {conv.unread_count > 0 && (
               <Badge variant="default" className="h-4 min-w-4 text-[10px] px-1 py-0 bg-green-500">
@@ -248,7 +264,7 @@ function DetailSidebar({
               onBlur={() => updateConv({ contact_name: editName })}
             />
             <p className="text-xs text-muted-foreground flex items-center gap-1">
-              <Phone size={11} /> {conv.contact_phone}
+              <Phone size={11} /> {formatPhone(conv.contact_phone)}
             </p>
           </div>
 
@@ -519,8 +535,8 @@ export function ChatPanel({
             <AvatarFallback className="text-xs font-bold">{getInitials(conv.contact_name, conv.contact_phone)}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="font-semibold text-sm truncate">{conv.contact_name || conv.contact_phone}</p>
-            <p className="text-xs text-muted-foreground">{conv.contact_phone}</p>
+            <p className="font-semibold text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
+            <p className="text-xs text-muted-foreground">{formatPhone(conv.contact_phone)}</p>
           </div>
           <div className="flex items-center gap-2">
             {/* AI toggle button */}
