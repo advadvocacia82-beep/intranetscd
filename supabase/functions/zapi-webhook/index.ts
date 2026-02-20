@@ -12,6 +12,336 @@ const HUMAN_TRIGGERS = [
   "preciso de ajuda humana", "fale com humano",
 ];
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+function extractPhone(raw: string): string {
+  return (raw || "").replace("@s.whatsapp.net", "").replace("@lid", "").replace(/[^0-9@]/g, "");
+}
+
+function detectEventType(payload: any): string {
+  // Connection events
+  if (payload.type === "Connected" || payload.connected === true) return "connected";
+  if (payload.type === "Disconnected" || payload.connected === false) return "disconnected";
+
+  // Message status / delivery events
+  if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
+  if (payload.type === "MessageStatusCallback" || payload.status !== undefined && payload.messageId) return "message_status";
+
+  // Revocation (deleted message)
+  if (payload.type === "RevokeMessageCallback" || payload.isDelete === true) return "revocation";
+
+  // Reactions
+  if (payload.type === "ReactionCallback" || payload.reactionMessage !== undefined) return "reaction";
+
+  // Participants (group)
+  if (payload.type === "ParticipantsCallback" || payload.participants !== undefined) return "participants";
+
+  // Presence (typing, online)
+  if (payload.type === "PresenceCallback" || payload.presence !== undefined) return "presence";
+
+  // Stories/Status
+  if (payload.type === "StatusStoryCallback" || payload.isStatus === true) return "status_story";
+
+  // Labels
+  if (payload.type === "LabelChangeCallback" || payload.label !== undefined) return "label_change";
+
+  // Orders
+  if (payload.type === "OrderCallback" || payload.order !== undefined) return "order";
+
+  // Regular incoming message
+  return "message";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Event handlers
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function handleDeliveryOrStatus(supabase: any, payload: any) {
+  const messageId = payload.messageId || payload.id;
+  if (!messageId) return;
+
+  // Map Z-API status codes to our statuses
+  const zapiStatus = payload.status || payload.type || "";
+  let status = "delivered";
+
+  if (zapiStatus === "READ" || zapiStatus === "read" || payload.isViewed === true) {
+    status = "read";
+  } else if (zapiStatus === "DELIVERY_ACK" || zapiStatus === "delivered" || zapiStatus === "ReceivedCallback") {
+    status = "delivered";
+  } else if (zapiStatus === "SENT" || zapiStatus === "sent") {
+    status = "sent";
+  } else if (zapiStatus === "FAILED" || zapiStatus === "failed") {
+    status = "failed";
+  } else if (zapiStatus === "DeliveryCallback") {
+    status = "delivered";
+  }
+
+  await supabase
+    .from("whatsapp_messages")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("zapi_message_id", messageId);
+
+  console.log(`Message ${messageId} status updated to: ${status}`);
+}
+
+async function handleRevocation(supabase: any, payload: any, adminUserId: string) {
+  const messageId = payload.messageId || payload.id;
+  if (!messageId) return;
+
+  // Mark message as deleted
+  await supabase
+    .from("whatsapp_messages")
+    .update({ status: "deleted", content: "[Mensagem apagada]", updated_at: new Date().toISOString() })
+    .eq("zapi_message_id", messageId);
+
+  console.log(`Message ${messageId} marked as revoked`);
+}
+
+async function handleReaction(supabase: any, payload: any, adminUserId: string) {
+  const messageId = payload.reactionMessage?.messageId || payload.messageId;
+  const emoji = payload.reactionMessage?.text || payload.reactionEmoji || "";
+
+  if (!messageId) return;
+
+  // Store reaction as metadata update (append to content or store separately)
+  console.log(`Reaction ${emoji} on message ${messageId}`);
+  // Optionally update metadata in DB if we have a reactions column
+}
+
+async function handleConnectionEvent(supabase: any, payload: any, adminUserId: string, isConnected: boolean) {
+  // Log connection event - could be used for alerting
+  console.log(`WhatsApp connection event: ${isConnected ? "CONNECTED" : "DISCONNECTED"}`, JSON.stringify(payload).slice(0, 200));
+}
+
+async function handlePresence(supabase: any, payload: any, adminUserId: string) {
+  // Typing indicator — could update a realtime field on conversations
+  const sender = payload.phone || payload.sender || "";
+  const phone = extractPhone(sender);
+  const presence = payload.presence; // "composing", "paused", "available", "unavailable"
+
+  if (!phone || !presence) return;
+
+  // Update conversation with presence if needed
+  const { data: conv } = await supabase
+    .from("whatsapp_conversations")
+    .select("id")
+    .eq("user_id", adminUserId)
+    .eq("contact_phone", phone)
+    .maybeSingle();
+
+  if (conv?.id) {
+    // Store typing status for real-time UI updates
+    await supabase
+      .from("whatsapp_conversations")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", conv.id);
+    console.log(`Presence ${presence} for ${phone}`);
+  }
+}
+
+async function handleIncomingMessage(supabase: any, payload: any, adminUserId: string) {
+  const isFromMe = payload.fromMe === true;
+  const sender = payload.phone || payload.sender || "";
+  const lid = payload.lid || payload.contact?.lid || null;
+  const messageId = payload.messageId || payload.id || null;
+
+  // Deduplicate
+  if (messageId) {
+    const { data: existing } = await supabase
+      .from("whatsapp_messages")
+      .select("id")
+      .eq("zapi_message_id", messageId)
+      .maybeSingle();
+    if (existing) {
+      console.log("Duplicate message, skipping:", messageId);
+      return null;
+    }
+  }
+
+  const phone = extractPhone(sender);
+  const contactName = payload.senderName || payload.pushName || payload.contactName || null;
+  const profilePicUrl = payload.photo || null;
+
+  // Detect message type
+  let messageType = "text";
+  let content = payload.text?.message || payload.body || payload.message || "";
+  let audioUrl: string | null = null;
+
+  if (payload.audio || payload.ptt) {
+    messageType = payload.ptt ? "ptt" : "audio";
+    audioUrl = payload.audio?.audioUrl || payload.ptt?.pttUrl || null;
+    content = audioUrl || "[Áudio]";
+  } else if (payload.image) {
+    messageType = "image";
+    content = payload.image?.imageUrl || "[Imagem]";
+  } else if (payload.video) {
+    messageType = "video";
+    content = payload.video?.videoUrl || "[Vídeo]";
+  } else if (payload.document) {
+    messageType = "document";
+    content = payload.document?.documentUrl || payload.document?.fileName || "[Documento]";
+  } else if (payload.sticker) {
+    messageType = "sticker";
+    content = payload.sticker?.stickerUrl || "[Sticker]";
+  } else if (payload.location) {
+    messageType = "location";
+    const loc = payload.location;
+    content = `[Localização] ${loc.name || ""} lat:${loc.latitude} lon:${loc.longitude}`;
+  } else if (payload.contact) {
+    messageType = "contact";
+    content = `[Contato] ${payload.contact?.displayName || ""}`;
+  } else if (payload.listResponse) {
+    messageType = "text";
+    content = payload.listResponse?.title || payload.listResponse?.description || "[Lista]";
+  } else if (payload.buttonList?.buttonResponse) {
+    messageType = "text";
+    content = payload.buttonList?.buttonResponse?.selectedButtonId || "[Botão]";
+  }
+
+  if (!content && !audioUrl) return null;
+
+  // Find or create conversation
+  let conversation: any = null;
+
+  if (lid) {
+    const { data } = await supabase
+      .from("whatsapp_conversations")
+      .select("*")
+      .eq("user_id", adminUserId)
+      .eq("contact_lid", lid)
+      .maybeSingle();
+    conversation = data;
+  }
+
+  if (!conversation && phone) {
+    const { data } = await supabase
+      .from("whatsapp_conversations")
+      .select("*")
+      .eq("user_id", adminUserId)
+      .eq("contact_phone", phone)
+      .maybeSingle();
+    conversation = data;
+  }
+
+  const unreadIncrement = isFromMe ? 0 : 1;
+
+  if (!conversation) {
+    const { data: newConv, error } = await supabase
+      .from("whatsapp_conversations")
+      .insert({
+        user_id: adminUserId,
+        contact_phone: phone,
+        contact_name: contactName,
+        contact_lid: lid,
+        last_message_at: new Date().toISOString(),
+        unread_count: unreadIncrement,
+        channel: "whatsapp",
+        profile_picture_url: profilePicUrl,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    conversation = newConv;
+  } else {
+    const updates: any = {
+      last_message_at: new Date().toISOString(),
+      unread_count: (conversation.unread_count || 0) + unreadIncrement,
+    };
+    if (contactName && !conversation.contact_name) updates.contact_name = contactName;
+    if (lid && !conversation.contact_lid) updates.contact_lid = lid;
+    if (profilePicUrl && !conversation.profile_picture_url) updates.profile_picture_url = profilePicUrl;
+    if (lid && conversation.contact_lid !== lid) updates.contact_lid = lid;
+
+    await supabase
+      .from("whatsapp_conversations")
+      .update(updates)
+      .eq("id", conversation.id);
+  }
+
+  // Save message
+  await supabase.from("whatsapp_messages").insert({
+    conversation_id: conversation.id,
+    user_id: adminUserId,
+    message_type: messageType,
+    content: content,
+    is_from_contact: !isFromMe,
+    is_ai_response: false,
+    zapi_message_id: messageId,
+    status: isFromMe ? "sent" : "delivered",
+    channel: "whatsapp",
+  });
+
+  // Upsert contact and check human trigger
+  if (phone) {
+    const { data: existingContact } = await supabase
+      .from("whatsapp_contacts")
+      .select("id, bot_disabled")
+      .eq("user_id", adminUserId)
+      .eq("phone", phone)
+      .maybeSingle();
+
+    const lowerContent = content.toLowerCase();
+    const wantsHuman = HUMAN_TRIGGERS.some((t) => lowerContent.includes(t));
+
+    if (!existingContact) {
+      await supabase.from("whatsapp_contacts").insert({
+        user_id: adminUserId,
+        phone,
+        name: contactName,
+        lid,
+        profile_picture_url: profilePicUrl,
+        bot_disabled: wantsHuman,
+      });
+    } else if (wantsHuman && !existingContact.bot_disabled) {
+      await supabase
+        .from("whatsapp_contacts")
+        .update({ bot_disabled: true })
+        .eq("id", existingContact.id);
+    }
+
+    // Trigger AI for incoming messages
+    if (!isFromMe) {
+      const { data: aiConfig } = await supabase
+        .from("ai_assistant_config")
+        .select("is_active")
+        .eq("user_id", adminUserId)
+        .maybeSingle();
+
+      const contactBotDisabled = existingContact?.bot_disabled || wantsHuman;
+      const convAiDisabled = conversation.ai_disabled;
+
+      if (aiConfig?.is_active && !contactBotDisabled && !convAiDisabled) {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+          },
+          body: JSON.stringify({
+            conversationId: conversation.id,
+            messageContent: content,
+            contactPhone: phone,
+            contactLid: lid,
+            userId: adminUserId,
+            isAudioMessage: messageType === "audio" || messageType === "ptt",
+            audioUrl,
+            zapiMessageId: messageId,
+          }),
+        }).catch((e) => console.error("Failed to call ai-respond:", e));
+      }
+    }
+  }
+
+  return conversation;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Main handler
+// ─────────────────────────────────────────────────────────────────────────────
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -22,7 +352,8 @@ serve(async (req) => {
     );
 
     const payload = await req.json();
-    console.log("Z-API Webhook received:", JSON.stringify(payload).slice(0, 500));
+    const eventType = detectEventType(payload);
+    console.log(`Z-API Webhook [${eventType}]:`, JSON.stringify(payload).slice(0, 300));
 
     // Get admin user_id
     const { data: roleData } = await supabase
@@ -38,194 +369,60 @@ serve(async (req) => {
     }
     const adminUserId = roleData.user_id;
 
-    // Extract message data from Z-API payload
-    const isFromMe = payload.fromMe === true;
-    const sender = payload.phone || payload.sender || "";
-    const lid = payload.lid || payload.contact?.lid || null;
-    const messageId = payload.messageId || payload.id || null;
+    // Route to the appropriate handler
+    switch (eventType) {
+      case "connected":
+        await handleConnectionEvent(supabase, payload, adminUserId, true);
+        break;
 
-    // Deduplicate
-    if (messageId) {
-      const { data: existing } = await supabase
-        .from("whatsapp_messages")
-        .select("id")
-        .eq("zapi_message_id", messageId)
-        .maybeSingle();
-      if (existing) {
-        console.log("Duplicate message, skipping:", messageId);
-        return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders });
-      }
+      case "disconnected":
+        await handleConnectionEvent(supabase, payload, adminUserId, false);
+        break;
+
+      case "delivery":
+      case "message_status":
+        await handleDeliveryOrStatus(supabase, payload);
+        break;
+
+      case "revocation":
+        await handleRevocation(supabase, payload, adminUserId);
+        break;
+
+      case "reaction":
+        await handleReaction(supabase, payload, adminUserId);
+        break;
+
+      case "presence":
+        await handlePresence(supabase, payload, adminUserId);
+        break;
+
+      case "status_story":
+        // Stories/Status — log and ignore for now
+        console.log("Status/Story event received");
+        break;
+
+      case "participants":
+        // Group participants changes — log for now
+        console.log("Group participants event:", payload.participants?.length, "participants");
+        break;
+
+      case "label_change":
+        // Label change event — log for now
+        console.log("Label change event");
+        break;
+
+      case "order":
+        // Orders — log for now
+        console.log("Order event received");
+        break;
+
+      case "message":
+      default:
+        await handleIncomingMessage(supabase, payload, adminUserId);
+        break;
     }
 
-    // Extract phone number
-    const phone = sender.replace("@s.whatsapp.net", "").replace("@lid", "").replace(/[^0-9@]/g, "");
-
-    // Extract contact name
-    const contactName = payload.senderName || payload.pushName || payload.contactName || null;
-    const profilePicUrl = payload.photo || null;
-
-    // Detect audio
-    let messageType = "text";
-    let content = payload.text?.message || payload.body || payload.message || "";
-    let audioUrl: string | null = null;
-
-    if (payload.audio || payload.ptt) {
-      messageType = payload.ptt ? "ptt" : "audio";
-      audioUrl = payload.audio?.audioUrl || payload.ptt?.pttUrl || null;
-      content = audioUrl || "[Áudio]";
-    } else if (payload.image) {
-      messageType = "image";
-      content = payload.image?.imageUrl || "[Imagem]";
-    } else if (payload.document) {
-      messageType = "document";
-      content = payload.document?.documentUrl || payload.document?.fileName || "[Documento]";
-    }
-
-    if (!content && !audioUrl) {
-      return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders });
-    }
-
-    // Find or create conversation
-    let conversation: any = null;
-
-    // Search by LID first
-    if (lid) {
-      const { data } = await supabase
-        .from("whatsapp_conversations")
-        .select("*")
-        .eq("user_id", adminUserId)
-        .eq("contact_lid", lid)
-        .maybeSingle();
-      conversation = data;
-    }
-
-    // Then by phone
-    if (!conversation && phone) {
-      const { data } = await supabase
-        .from("whatsapp_conversations")
-        .select("*")
-        .eq("user_id", adminUserId)
-        .eq("contact_phone", phone)
-        .maybeSingle();
-      conversation = data;
-    }
-
-    const unreadIncrement = isFromMe ? 0 : 1;
-
-    if (!conversation) {
-      const { data: newConv, error } = await supabase
-        .from("whatsapp_conversations")
-        .insert({
-          user_id: adminUserId,
-          contact_phone: phone,
-          contact_name: contactName,
-          contact_lid: lid,
-          last_message_at: new Date().toISOString(),
-          unread_count: unreadIncrement,
-          channel: "whatsapp",
-          profile_picture_url: profilePicUrl,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      conversation = newConv;
-    } else {
-      // Update conversation
-      const updates: any = {
-        last_message_at: new Date().toISOString(),
-        unread_count: (conversation.unread_count || 0) + unreadIncrement,
-      };
-      if (contactName && !conversation.contact_name) updates.contact_name = contactName;
-      if (lid && !conversation.contact_lid) updates.contact_lid = lid;
-      if (profilePicUrl && !conversation.profile_picture_url) updates.profile_picture_url = profilePicUrl;
-      // Reconcile LID
-      if (lid && conversation.contact_lid !== lid) updates.contact_lid = lid;
-
-      await supabase
-        .from("whatsapp_conversations")
-        .update(updates)
-        .eq("id", conversation.id);
-    }
-
-    // Save message
-    await supabase.from("whatsapp_messages").insert({
-      conversation_id: conversation.id,
-      user_id: adminUserId,
-      message_type: messageType,
-      content: content,
-      is_from_contact: !isFromMe,
-      is_ai_response: false,
-      zapi_message_id: messageId,
-      status: "delivered",
-      channel: "whatsapp",
-    });
-
-    // Upsert contact
-    if (phone) {
-      const { data: existingContact } = await supabase
-        .from("whatsapp_contacts")
-        .select("id, bot_disabled")
-        .eq("user_id", adminUserId)
-        .eq("phone", phone)
-        .maybeSingle();
-
-      // Detect human request
-      const lowerContent = content.toLowerCase();
-      const wantsHuman = HUMAN_TRIGGERS.some((t) => lowerContent.includes(t));
-
-      if (!existingContact) {
-        await supabase.from("whatsapp_contacts").insert({
-          user_id: adminUserId,
-          phone: phone,
-          name: contactName,
-          lid: lid,
-          profile_picture_url: profilePicUrl,
-          bot_disabled: wantsHuman,
-        });
-      } else if (wantsHuman && !existingContact.bot_disabled) {
-        await supabase
-          .from("whatsapp_contacts")
-          .update({ bot_disabled: true })
-          .eq("id", existingContact.id);
-      }
-
-      // If message from contact and not from me, trigger AI
-      if (!isFromMe) {
-        // Check AI config
-        const { data: aiConfig } = await supabase
-          .from("ai_assistant_config")
-          .select("is_active")
-          .eq("user_id", adminUserId)
-          .maybeSingle();
-
-        const contactBotDisabled = existingContact?.bot_disabled || wantsHuman;
-        const convAiDisabled = conversation.ai_disabled;
-
-        if (aiConfig?.is_active && !contactBotDisabled && !convAiDisabled) {
-          // Call zapi-ai-respond async (fire and forget)
-          const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-          fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
-            },
-            body: JSON.stringify({
-              conversationId: conversation.id,
-              messageContent: content,
-              contactPhone: phone,
-              contactLid: lid,
-              userId: adminUserId,
-              isAudioMessage: messageType === "audio" || messageType === "ptt",
-              audioUrl: audioUrl,
-              zapiMessageId: messageId,
-            }),
-          }).catch((e) => console.error("Failed to call ai-respond:", e));
-        }
-      }
-    }
-
-    return new Response(JSON.stringify({ ok: true }), {
+    return new Response(JSON.stringify({ ok: true, event: eventType }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
