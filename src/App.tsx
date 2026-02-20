@@ -142,6 +142,7 @@ import Seguranca from "@/pages/Seguranca";
 import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
+import CentralAtendimento from "@/pages/whatsapp/CentralAtendimento";
 
 // ADVBOX
 import AdvboxClientes from "@/pages/advbox/AdvboxClientes";
@@ -314,6 +315,7 @@ const App = () => (
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
+                <Route path="/whatsapp" element={<CentralAtendimento />} />
                 <Route path="/utilidades/qrcode" element={<QRCodeGenerator />} />
                 <Route path="/utilidades/galeria" element={<GaleriaEventos />} />
                 <Route path="/utilidades/agenda" element={<AgendaCalendario />} />

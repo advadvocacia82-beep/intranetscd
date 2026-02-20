@@ -14,3 +14,21 @@ verify_jwt = false
 
 [functions.advbox-proxy]
 verify_jwt = false
+
+[functions.zapi-webhook]
+verify_jwt = false
+
+[functions.zapi-send-message]
+verify_jwt = false
+
+[functions.zapi-ai-respond]
+verify_jwt = false
+
+[functions.zapi-setup-webhook]
+verify_jwt = false
+
+[functions.zapi-sync-history]
+verify_jwt = false
+
+[functions.send-scheduled-messages]
+verify_jwt = false
