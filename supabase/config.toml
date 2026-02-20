@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.send-scheduled-messages]
 verify_jwt = false
+
+[functions.scrape-training-url]
+verify_jwt = false

@@ -1,5 +1,8 @@
-import React, { useState } from "react";
-import { Plus, Trash2, Edit, BookOpen, Zap, Bot, Power, ChevronRight } from "lucide-react";
+import React, { useState, useCallback } from "react";
+import {
+  Plus, Trash2, Bot, Power, BookOpen, Zap, ChevronDown,
+  Upload, FileText, Video, Link2, Globe, Loader2, X, Check, Sparkles,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,21 +14,249 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  useAiConfig, useTrainingDocs, useIntents, TrainingDoc, AiIntent, AiConfig,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  useAiConfig, useTrainingDocs, useIntents, useAgents, useUploadTrainingFile,
+  TrainingDoc, AiIntent, AiConfig, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
-function PerfilTab({ config, onSave }: { config: AiConfig | null; onSave: (v: Partial<AiConfig>) => void }) {
+const PURPOSES = [
+  { value: "vendas", label: "Vendas" },
+  { value: "suporte", label: "Suporte" },
+  { value: "agendamento", label: "Agendamento" },
+  { value: "informacoes", label: "Informações" },
+];
+
+// ─── Agent Selector ───────────────────────────────────────────────────────────
+function AgentSelector({
+  agents,
+  selectedId,
+  onSelect,
+  onCreate,
+}: {
+  agents: WhatsappAgent[];
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onCreate: () => void;
+}) {
+  const selected = agents.find((a) => a.id === selectedId);
+  const label = selected ? selected.name : "Agente Padrão (sem número)";
+
+  return (
+    <div className="flex items-center gap-2 mb-4 pb-4 border-b border-border">
+      <Bot size={16} className="text-primary shrink-0" />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" className="flex-1 justify-between font-normal">
+            <span className="truncate">{label}</span>
+            <ChevronDown size={14} className="ml-2 shrink-0 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-64" align="start">
+          <DropdownMenuItem onClick={() => onSelect(null)} className="gap-2">
+            {!selectedId && <Check size={12} />}
+            <span className={!selectedId ? "font-medium" : ""}>Agente Padrão (sem número)</span>
+          </DropdownMenuItem>
+          {agents.length > 0 && <DropdownMenuSeparator />}
+          {agents.map((a) => (
+            <DropdownMenuItem key={a.id} onClick={() => onSelect(a.id)} className="gap-2">
+              {selectedId === a.id && <Check size={12} />}
+              <div className={cn("flex-1", selectedId === a.id && "font-medium")}>
+                <p className="text-sm">{a.name}</p>
+                {a.phone_number && <p className="text-xs text-muted-foreground">{a.phone_number}</p>}
+              </div>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={onCreate} className="gap-2 text-primary">
+            <Plus size={13} /> Novo Agente
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+// ─── New Agent Dialog ─────────────────────────────────────────────────────────
+function NewAgentDialog({
+  open,
+  onOpenChange,
+  onCreate,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onCreate: (agent: { name: string; phone_number?: string; zapi_instance_id?: string; zapi_token?: string }) => void;
+}) {
+  const [form, setForm] = useState({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Novo Agente de IA</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Nome do Agente *</Label>
+            <Input
+              placeholder="Ex: Captação de Leads"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>Número de WhatsApp</Label>
+            <Input
+              placeholder="+55 11 99999-9999"
+              value={form.phone_number}
+              onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>Z-API Instance ID</Label>
+            <Input
+              placeholder="ID da instância Z-API"
+              value={form.zapi_instance_id}
+              onChange={(e) => setForm({ ...form, zapi_instance_id: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label>Z-API Token</Label>
+            <Input
+              type="password"
+              placeholder="Token da instância"
+              value={form.zapi_token}
+              onChange={(e) => setForm({ ...form, zapi_token: e.target.value })}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button
+            disabled={!form.name.trim()}
+            onClick={() => {
+              onCreate({
+                name: form.name,
+                phone_number: form.phone_number || undefined,
+                zapi_instance_id: form.zapi_instance_id || undefined,
+                zapi_token: form.zapi_token || undefined,
+              });
+              setForm({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+              onOpenChange(false);
+            }}
+          >
+            Criar Agente
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Perfil Tab ───────────────────────────────────────────────────────────────
+function PerfilTab({
+  config,
+  onSave,
+  agentId,
+}: {
+  config: AiConfig | null;
+  onSave: (v: Partial<AiConfig>) => void;
+  agentId: string | null;
+}) {
   const [form, setForm] = useState<Partial<AiConfig>>({
     agent_name: config?.agent_name || "Assistente",
     company_name: config?.company_name || "",
     company_description: config?.company_description || "",
-    purpose: config?.purpose || "vendas",
+    purpose: config?.purpose || "vendas,suporte,agendamento,informacoes",
     communication_style: config?.communication_style || "formal",
     behavior_prompt: config?.behavior_prompt || "",
     website_url: config?.website_url || "",
   });
+  const [selectedPurposes, setSelectedPurposes] = useState<string[]>(
+    (config?.purpose || "vendas,suporte,agendamento,informacoes").split(",").filter(Boolean)
+  );
+  const [importing, setImporting] = useState(false);
+
+  const togglePurpose = (value: string) => {
+    setSelectedPurposes((prev) =>
+      prev.includes(value) ? prev.filter((p) => p !== value) : [...prev, value]
+    );
+  };
+
+  const importFromSite = async () => {
+    if (!form.website_url) {
+      toast({ title: "Informe a URL do site antes de importar", variant: "destructive" });
+      return;
+    }
+    setImporting(true);
+    try {
+      // Step 1: scrape the URL
+      const { data: scrapeData, error: scrapeErr } = await supabase.functions.invoke("scrape-training-url", {
+        body: { url: form.website_url },
+      });
+      if (scrapeErr || scrapeData?.error) throw new Error(scrapeErr?.message || scrapeData?.error);
+
+      const siteContent = scrapeData.content as string;
+
+      // Step 2: ask AI to extract profile data
+      const LOVABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+
+      const aiRes = await fetch(`${supabaseUrl}/functions/v1/ai-legal`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${LOVABLE_KEY}`,
+        },
+        body: JSON.stringify({
+          action: "analyze",
+          prompt: `Com base no conteúdo do site abaixo, extraia informações para configurar um assistente virtual jurídico. Retorne APENAS um JSON válido com esta estrutura:
+{
+  "company_name": "nome da empresa/escritório",
+  "company_description": "descrição resumida em até 200 caracteres",
+  "agent_name": "nome sugerido para o assistente",
+  "behavior_prompt": "prompt de comportamento detalhado para um assistente jurídico que atende clientes com propósito de vendas, suporte, agendamento e informações. Deve mencionar o nome do escritório, áreas de atuação e como se comportar com clientes."
+}
+
+Conteúdo do site:
+${siteContent.slice(0, 5000)}`,
+        }),
+      });
+
+      if (aiRes.ok) {
+        const aiData = await aiRes.json();
+        const raw = aiData.result || aiData.content || "";
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          setForm((prev) => ({
+            ...prev,
+            company_name: parsed.company_name || prev.company_name,
+            company_description: parsed.company_description || prev.company_description,
+            agent_name: parsed.agent_name || prev.agent_name,
+            behavior_prompt: parsed.behavior_prompt || prev.behavior_prompt,
+          }));
+          toast({ title: "✅ Dados importados do site com sucesso!" });
+        }
+      } else {
+        // Fallback: just use scraped title
+        setForm((prev) => ({ ...prev, company_name: scrapeData.title || prev.company_name }));
+        toast({ title: "Site lido! Preencha os demais campos manualmente." });
+      }
+    } catch (err: any) {
+      toast({ title: "Erro ao importar site", description: err.message, variant: "destructive" });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleSave = () => {
+    onSave({ ...form, purpose: selectedPurposes.join(",") });
+  };
 
   return (
     <div className="space-y-4">
@@ -41,52 +272,88 @@ function PerfilTab({ config, onSave }: { config: AiConfig | null; onSave: (v: Pa
       </div>
       <div>
         <Label>Descrição da Empresa</Label>
-        <Textarea value={form.company_description || ""} onChange={(e) => setForm({ ...form, company_description: e.target.value })} />
+        <Textarea
+          rows={2}
+          value={form.company_description || ""}
+          onChange={(e) => setForm({ ...form, company_description: e.target.value })}
+        />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Propósito</Label>
-          <Select value={form.purpose} onValueChange={(v) => setForm({ ...form, purpose: v })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="vendas">Vendas</SelectItem>
-              <SelectItem value="suporte">Suporte</SelectItem>
-              <SelectItem value="agendamento">Agendamento</SelectItem>
-              <SelectItem value="informacoes">Informações</SelectItem>
-            </SelectContent>
-          </Select>
+
+      {/* Propósito — múltipla seleção */}
+      <div>
+        <Label className="mb-2 block">Propósito</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {PURPOSES.map(({ value, label }) => (
+            <label key={value} className="flex items-center gap-2 p-2 rounded border border-border cursor-pointer hover:bg-muted/50 transition-colors">
+              <Checkbox
+                checked={selectedPurposes.includes(value)}
+                onCheckedChange={() => togglePurpose(value)}
+              />
+              <span className="text-sm">{label}</span>
+            </label>
+          ))}
         </div>
-        <div>
-          <Label>Estilo de Comunicação</Label>
-          <Select value={form.communication_style} onValueChange={(v) => setForm({ ...form, communication_style: v })}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="formal">Formal</SelectItem>
-              <SelectItem value="informal">Informal</SelectItem>
-              <SelectItem value="tecnico">Técnico</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      </div>
+
+      <div>
+        <Label>Estilo de Comunicação</Label>
+        <Select value={form.communication_style} onValueChange={(v) => setForm({ ...form, communication_style: v })}>
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="formal">Formal</SelectItem>
+            <SelectItem value="informal">Informal</SelectItem>
+            <SelectItem value="tecnico">Técnico</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       <div>
         <Label>Prompt de Comportamento</Label>
         <Textarea
-          rows={4}
+          rows={5}
           placeholder="Instruções específicas para o comportamento da IA..."
           value={form.behavior_prompt || ""}
           onChange={(e) => setForm({ ...form, behavior_prompt: e.target.value })}
         />
       </div>
+
+      {/* URL do Site + Importar */}
       <div>
         <Label>URL do Site</Label>
-        <Input value={form.website_url || ""} onChange={(e) => setForm({ ...form, website_url: e.target.value })} />
+        <div className="flex gap-2 mt-1">
+          <Input
+            placeholder="https://seuescritorrio.com.br"
+            value={form.website_url || ""}
+            onChange={(e) => setForm({ ...form, website_url: e.target.value })}
+            className="flex-1"
+          />
+          <Button
+            variant="outline"
+            onClick={importFromSite}
+            disabled={importing || !form.website_url}
+            className="shrink-0"
+          >
+            {importing ? <Loader2 size={14} className="animate-spin mr-1" /> : <Sparkles size={14} className="mr-1" />}
+            Importar
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground mt-1">
+          Clique em "Importar" para extrair informações do site e preencher o perfil automaticamente.
+        </p>
       </div>
-      <Button onClick={() => onSave(form)}>Salvar Perfil</Button>
+
+      <Button onClick={handleSave}>Salvar Perfil</Button>
     </div>
   );
 }
 
-function TrabalhoTab({ config, onSave }: { config: AiConfig | null; onSave: (v: Partial<AiConfig>) => void }) {
+// ─── Trabalho Tab ─────────────────────────────────────────────────────────────
+function TrabalhoTab({
+  config,
+  onSave,
+}: {
+  config: AiConfig | null;
+  onSave: (v: Partial<AiConfig>) => void;
+}) {
   const [form, setForm] = useState<Partial<AiConfig>>({
     is_active: config?.is_active ?? false,
     response_delay_seconds: config?.response_delay_seconds ?? 2,
@@ -150,10 +417,301 @@ function TrabalhoTab({ config, onSave }: { config: AiConfig | null; onSave: (v: 
   );
 }
 
-function TreinamentosTab() {
-  const { data: docs = [], addDoc, deleteDoc } = useTrainingDocs();
+// ─── Rich Add Doc Dialog ──────────────────────────────────────────────────────
+function AddDocDialog({
+  open,
+  onOpenChange,
+  agentId,
+  addDoc,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  agentId: string | null;
+  addDoc: ReturnType<typeof useTrainingDocs>["addDoc"];
+}) {
+  const [tab, setTab] = useState("text");
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const uploadFile = useUploadTrainingFile();
+
+  const reset = () => {
+    setTitle(""); setContent(""); setUrl(""); setFile(null); setTab("text"); setLoading(false);
+  };
+
+  const handleClose = () => { reset(); onOpenChange(false); };
+
+  // File drop handling
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const f = e.dataTransfer.files[0];
+    if (f) { setFile(f); if (!title) setTitle(f.name.replace(/\.[^.]+$/, "")); }
+  }, [title]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (f) { setFile(f); if (!title) setTitle(f.name.replace(/\.[^.]+$/, "")); }
+  };
+
+  const fetchUrl = async () => {
+    if (!url) return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("scrape-training-url", {
+        body: { url },
+      });
+      if (error || data?.error) throw new Error(error?.message || data?.error);
+      setContent(data.content);
+      if (!title) setTitle(data.title || url);
+      toast({ title: "Conteúdo extraído com sucesso!" });
+    } catch (err: any) {
+      toast({ title: "Erro ao buscar URL", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!title.trim()) {
+      toast({ title: "Informe um título", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    try {
+      if (tab === "text") {
+        if (!content.trim()) { toast({ title: "Informe o conteúdo", variant: "destructive" }); return; }
+        await addDoc.mutateAsync({ title, content, content_type: "text" });
+      } else if (tab === "url") {
+        if (!content.trim()) { toast({ title: "Busque o conteúdo da URL primeiro", variant: "destructive" }); return; }
+        await addDoc.mutateAsync({ title, content, content_type: "url", file_url: url });
+      } else if (tab === "file" || tab === "video") {
+        if (!file) { toast({ title: "Selecione um arquivo", variant: "destructive" }); return; }
+        const { url: fileUrl, fileName } = await uploadFile.mutateAsync(file);
+        const isVideo = tab === "video";
+        const docContent = content || `[${isVideo ? "Vídeo" : "Arquivo"}: ${fileName}]\n\nArquivo enviado para base de treinamento.`;
+        await addDoc.mutateAsync({
+          title,
+          content: docContent,
+          content_type: isVideo ? "video" : "file",
+          file_name: fileName,
+          file_url: fileUrl,
+        });
+      }
+      handleClose();
+    } catch (err: any) {
+      toast({ title: "Erro ao salvar", description: err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const canSave = title.trim() && (
+    (tab === "text" && content.trim()) ||
+    (tab === "url" && content.trim()) ||
+    ((tab === "file" || tab === "video") && file)
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Adicionar à Base de Conhecimento</DialogTitle>
+        </DialogHeader>
+
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="grid grid-cols-4 w-full">
+            <TabsTrigger value="text" className="text-xs gap-1"><FileText size={12} />Texto</TabsTrigger>
+            <TabsTrigger value="file" className="text-xs gap-1"><Upload size={12} />Arquivo</TabsTrigger>
+            <TabsTrigger value="video" className="text-xs gap-1"><Video size={12} />Vídeo</TabsTrigger>
+            <TabsTrigger value="url" className="text-xs gap-1"><Link2 size={12} />URL</TabsTrigger>
+          </TabsList>
+
+          {/* Título (comum a todos) */}
+          <div className="mt-4">
+            <Label>Título *</Label>
+            <Input
+              placeholder="Ex: Serviços do Escritório"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+
+          {/* TEXTO */}
+          <TabsContent value="text" className="mt-3 space-y-3">
+            <div>
+              <Label>Conteúdo</Label>
+              <Textarea
+                rows={7}
+                placeholder="Cole ou escreva o conteúdo de treinamento..."
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
+            </div>
+          </TabsContent>
+
+          {/* ARQUIVO */}
+          <TabsContent value="file" className="mt-3 space-y-3">
+            <div
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={cn(
+                "border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors",
+                isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/30"
+              )}
+              onClick={() => document.getElementById("training-file-input")?.click()}
+            >
+              {file ? (
+                <div className="flex items-center gap-2 justify-center">
+                  <FileText size={16} className="text-primary" />
+                  <span className="text-sm font-medium">{file.name}</span>
+                  <button onClick={(e) => { e.stopPropagation(); setFile(null); }} className="text-muted-foreground hover:text-destructive">
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Upload size={24} className="mx-auto mb-2 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">Arraste ou clique para selecionar</p>
+                  <p className="text-xs text-muted-foreground mt-1">PDF, DOC, DOCX, TXT, PNG, JPG, WEBP</p>
+                </>
+              )}
+              <input
+                id="training-file-input"
+                type="file"
+                accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+            <div>
+              <Label>Descrição (opcional)</Label>
+              <Textarea
+                rows={3}
+                placeholder="Descreva o conteúdo do arquivo para a IA..."
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
+            </div>
+          </TabsContent>
+
+          {/* VÍDEO */}
+          <TabsContent value="video" className="mt-3 space-y-3">
+            <div
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={cn(
+                "border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors",
+                isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/30"
+              )}
+              onClick={() => document.getElementById("training-video-input")?.click()}
+            >
+              {file ? (
+                <div className="flex items-center gap-2 justify-center">
+                  <Video size={16} className="text-primary" />
+                  <span className="text-sm font-medium">{file.name}</span>
+                  <button onClick={(e) => { e.stopPropagation(); setFile(null); }} className="text-muted-foreground hover:text-destructive">
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Video size={24} className="mx-auto mb-2 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">Arraste ou clique para selecionar vídeo/áudio</p>
+                  <p className="text-xs text-muted-foreground mt-1">MP4, MOV, AVI, MP3, WAV, OGG</p>
+                </>
+              )}
+              <input
+                id="training-video-input"
+                type="file"
+                accept="video/*,audio/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+            <div>
+              <Label>Descrição do conteúdo *</Label>
+              <Textarea
+                rows={4}
+                placeholder="Descreva o que o vídeo/áudio contém para que a IA possa usar essa informação..."
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Descreva manualmente o conteúdo do vídeo. Ex: "Apresentação sobre nossos serviços de direito trabalhista..."
+              </p>
+            </div>
+          </TabsContent>
+
+          {/* URL */}
+          <TabsContent value="url" className="mt-3 space-y-3">
+            <div>
+              <Label>URL do Site ou Página</Label>
+              <div className="flex gap-2 mt-1">
+                <Input
+                  placeholder="https://exemplo.com.br/sobre"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  className="flex-1"
+                />
+                <Button
+                  variant="outline"
+                  onClick={fetchUrl}
+                  disabled={loading || !url}
+                  className="shrink-0"
+                >
+                  {loading ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
+                </Button>
+              </div>
+            </div>
+            {content && (
+              <div>
+                <Label>Conteúdo extraído</Label>
+                <Textarea
+                  rows={6}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+            )}
+            {!content && (
+              <p className="text-xs text-muted-foreground text-center py-4 border border-dashed rounded-lg">
+                Insira uma URL e clique no botão para extrair o conteúdo
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
+
+        <DialogFooter className="mt-4">
+          <Button variant="outline" onClick={handleClose}>Cancelar</Button>
+          <Button onClick={handleSave} disabled={!canSave || loading}>
+            {loading && <Loader2 size={14} className="animate-spin mr-1" />}
+            Salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Treinamentos Tab ─────────────────────────────────────────────────────────
+function TreinamentosTab({ agentId }: { agentId: string | null }) {
+  const { data: docs = [], addDoc, deleteDoc } = useTrainingDocs(agentId);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: "", content: "" });
+
+  const contentTypeIcon = (type: string) => {
+    if (type === "video") return <Video size={12} />;
+    if (type === "file") return <FileText size={12} />;
+    if (type === "url") return <Link2 size={12} />;
+    return <FileText size={12} />;
+  };
 
   return (
     <div className="space-y-4">
@@ -161,15 +719,23 @@ function TreinamentosTab() {
         <h3 className="font-semibold text-sm">Base de Conhecimento ({docs.length})</h3>
         <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Adicionar</Button>
       </div>
-      <ScrollArea className="h-[400px]">
+      <ScrollArea className="h-[380px]">
         <div className="space-y-2">
           {docs.map((doc) => (
             <Card key={doc.id} className="p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm">{doc.title}</p>
-                  <p className="text-xs text-muted-foreground truncate mt-1">{doc.content.slice(0, 100)}</p>
-                  <Badge variant="outline" className="text-[10px] mt-1">{doc.status}</Badge>
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium text-sm">{doc.title}</p>
+                    <Badge variant="outline" className="text-[10px] gap-1 flex items-center">
+                      {contentTypeIcon(doc.content_type)}
+                      {doc.content_type}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate mt-1">{doc.content.slice(0, 120)}</p>
+                  {doc.file_name && (
+                    <p className="text-xs text-muted-foreground mt-1">📎 {doc.file_name}</p>
+                  )}
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => deleteDoc.mutate(doc.id)}>
                   <Trash2 size={14} className="text-destructive" />
@@ -177,38 +743,24 @@ function TreinamentosTab() {
               </div>
             </Card>
           ))}
-          {docs.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">Nenhum documento</p>}
+          {docs.length === 0 && (
+            <div className="text-center py-10 border border-dashed rounded-lg">
+              <BookOpen size={32} className="mx-auto mb-2 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">Nenhum documento de treinamento</p>
+              <p className="text-xs text-muted-foreground mt-1">Adicione textos, arquivos, vídeos ou URLs</p>
+            </div>
+          )}
         </div>
       </ScrollArea>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Adicionar Documento</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label>Título</Label>
-              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-            </div>
-            <div>
-              <Label>Conteúdo</Label>
-              <Textarea rows={6} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={async () => {
-              await addDoc.mutateAsync(form);
-              setForm({ title: "", content: "" });
-              setOpen(false);
-            }} disabled={!form.title || !form.content}>Salvar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
+      <AddDocDialog open={open} onOpenChange={setOpen} agentId={agentId} addDoc={addDoc} />
     </div>
   );
 }
 
-function IntencoesTab() {
-  const { data: intents = [], upsertIntent, deleteIntent } = useIntents();
+// ─── Intenções Tab ────────────────────────────────────────────────────────────
+function IntencoesTab({ agentId }: { agentId: string | null }) {
+  const { data: intents = [], upsertIntent, deleteIntent } = useIntents(agentId);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Partial<AiIntent>>({ intent_name: "", trigger_phrases: [], action_type: "message", action_value: "" });
   const [phrasesInput, setPhrasesInput] = useState("");
@@ -226,7 +778,7 @@ function IntencoesTab() {
         <h3 className="font-semibold text-sm">Intenções ({intents.length})</h3>
         <Button size="sm" onClick={() => setOpen(true)}><Plus size={14} className="mr-1" />Adicionar</Button>
       </div>
-      <ScrollArea className="h-[400px]">
+      <ScrollArea className="h-[380px]">
         <div className="space-y-2">
           {intents.map((intent) => (
             <Card key={intent.id} className="p-3">
@@ -284,22 +836,55 @@ function IntencoesTab() {
   );
 }
 
+// ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
-  const { data: config, saveConfig } = useAiConfig();
+  const { data: agents = [], createAgent } = useAgents();
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [newAgentOpen, setNewAgentOpen] = useState(false);
+  const { data: config, saveConfig } = useAiConfig(selectedAgentId);
 
   return (
     <div className="p-4">
+      {/* Agent Selector */}
+      <AgentSelector
+        agents={agents}
+        selectedId={selectedAgentId}
+        onSelect={setSelectedAgentId}
+        onCreate={() => setNewAgentOpen(true)}
+      />
+
+      <NewAgentDialog
+        open={newAgentOpen}
+        onOpenChange={setNewAgentOpen}
+        onCreate={(agent) => {
+          createAgent.mutate(agent, {
+            onSuccess: (newAgent) => {
+              setSelectedAgentId(newAgent.id);
+            },
+          });
+        }}
+      />
+
+      {/* Sub-abas da IA */}
       <Tabs defaultValue="perfil">
-        <TabsList className="mb-4">
-          <TabsTrigger value="perfil"><Bot size={13} className="mr-1" />Perfil</TabsTrigger>
-          <TabsTrigger value="trabalho"><Power size={13} className="mr-1" />Trabalho</TabsTrigger>
-          <TabsTrigger value="treinamentos"><BookOpen size={13} className="mr-1" />Treinamentos</TabsTrigger>
-          <TabsTrigger value="intencoes"><Zap size={13} className="mr-1" />Intenções</TabsTrigger>
+        <TabsList className="mb-4 w-full">
+          <TabsTrigger value="perfil" className="flex-1"><Bot size={13} className="mr-1" />Perfil</TabsTrigger>
+          <TabsTrigger value="trabalho" className="flex-1"><Power size={13} className="mr-1" />Trabalho</TabsTrigger>
+          <TabsTrigger value="treinamentos" className="flex-1"><BookOpen size={13} className="mr-1" />Treinamentos</TabsTrigger>
+          <TabsTrigger value="intencoes" className="flex-1"><Zap size={13} className="mr-1" />Intenções</TabsTrigger>
         </TabsList>
-        <TabsContent value="perfil"><PerfilTab config={config || null} onSave={saveConfig.mutate} /></TabsContent>
-        <TabsContent value="trabalho"><TrabalhoTab config={config || null} onSave={saveConfig.mutate} /></TabsContent>
-        <TabsContent value="treinamentos"><TreinamentosTab /></TabsContent>
-        <TabsContent value="intencoes"><IntencoesTab /></TabsContent>
+        <TabsContent value="perfil">
+          <PerfilTab config={config || null} onSave={saveConfig.mutate} agentId={selectedAgentId} />
+        </TabsContent>
+        <TabsContent value="trabalho">
+          <TrabalhoTab config={config || null} onSave={saveConfig.mutate} />
+        </TabsContent>
+        <TabsContent value="treinamentos">
+          <TreinamentosTab agentId={selectedAgentId} />
+        </TabsContent>
+        <TabsContent value="intencoes">
+          <IntencoesTab agentId={selectedAgentId} />
+        </TabsContent>
       </Tabs>
     </div>
   );
