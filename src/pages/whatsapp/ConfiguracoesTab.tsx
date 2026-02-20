@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link2, RefreshCw, Plus, Trash2, Clock, CheckCircle, XCircle, Webhook } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Link2, RefreshCw, Plus, Trash2, Clock, CheckCircle, XCircle, Webhook, Wifi, WifiOff, Phone, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuickResponses, useTemplates, useScheduledMessages, useConversations } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 const WEBHOOK_LABELS: Record<string, string> = {
   received: "Mensagens Recebidas",
@@ -28,6 +30,148 @@ const WEBHOOK_LABELS: Record<string, string> = {
   onReaction: "Reações",
   labelChange: "Mudança de Label",
 };
+
+// ─── Painel de Status Z-API ───────────────────────────────────────────────────
+function StatusPanel() {
+  const { user } = useAuth();
+  const [status, setStatus] = useState<any>(null);
+  const [lastWebhook, setLastWebhook] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [autoChecked, setAutoChecked] = useState(false);
+
+  const fetchLastWebhook = async () => {
+    if (!user) return;
+    const { data } = await supabase
+      .from("whatsapp_webhook_logs" as any)
+      .select("event_type, received_at, payload")
+      .eq("user_id", user.id)
+      .order("received_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    setLastWebhook(data);
+  };
+
+  const checkStatus = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: { action: "check-status" },
+      });
+      if (error) throw error;
+      setStatus(data);
+    } catch {
+      setStatus(null);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoChecked) {
+      setAutoChecked(true);
+      checkStatus(true);
+      fetchLastWebhook();
+    }
+  }, [user]);
+
+  // Realtime: atualizar último webhook quando chegar novo
+  useEffect(() => {
+    if (!user) return;
+    const ch = supabase
+      .channel("webhook_logs_realtime")
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "whatsapp_webhook_logs",
+      }, () => {
+        fetchLastWebhook();
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [user]);
+
+  const isConnected = status?.connected === true;
+  const phoneNumber = status?.phone || status?.instance?.phone || null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Activity size={15} />
+          Status da Conexão Z-API
+        </CardTitle>
+        <CardDescription className="text-xs">Monitoramento em tempo real da integração WhatsApp</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* Status principal */}
+        <div className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/30">
+          <div className="flex items-center gap-3">
+            {isConnected
+              ? <div className="w-8 h-8 rounded-full bg-green-500/15 flex items-center justify-center"><Wifi size={16} className="text-green-500" /></div>
+              : <div className="w-8 h-8 rounded-full bg-destructive/15 flex items-center justify-center"><WifiOff size={16} className="text-destructive" /></div>
+            }
+            <div>
+              <p className="text-sm font-medium">
+                {status === null ? "Não verificado" : isConnected ? "Conectado" : "Desconectado"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {status === null ? "Clique em Verificar para checar" : isConnected ? "Z-API operacional" : "Verifique o celular vinculado"}
+              </p>
+            </div>
+          </div>
+          <Badge variant={isConnected ? "secondary" : "destructive"} className={isConnected ? "bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/30" : ""}>
+            {isConnected ? "Online" : "Offline"}
+          </Badge>
+        </div>
+
+        {/* Número ativo */}
+        <div className="flex items-center gap-3 px-1">
+          <Phone size={14} className="text-muted-foreground shrink-0" />
+          <div>
+            <p className="text-xs text-muted-foreground">Número ativo</p>
+            <p className="text-sm font-mono font-medium">
+              {phoneNumber ? `+${phoneNumber}` : "Não disponível"}
+            </p>
+          </div>
+        </div>
+
+        {/* Smartphone conectado */}
+        {status?.smartphoneConnected !== undefined && (
+          <div className="flex items-center gap-3 px-1">
+            <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${status.smartphoneConnected ? "bg-green-500" : "bg-destructive"}`} />
+            <p className="text-xs text-muted-foreground">
+              Smartphone: <span className={status.smartphoneConnected ? "text-green-600 dark:text-green-400" : "text-destructive"}>
+                {status.smartphoneConnected ? "Conectado" : "Desconectado"}
+              </span>
+            </p>
+          </div>
+        )}
+
+        {/* Último webhook */}
+        <div className="p-3 rounded-lg border border-border bg-muted/30 space-y-1">
+          <p className="text-xs font-medium flex items-center gap-1.5"><Clock size={12} />Último webhook recebido</p>
+          {lastWebhook ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {formatDistanceToNow(new Date(lastWebhook.received_at), { locale: ptBR, addSuffix: true })}
+              </p>
+              <Badge variant="outline" className="text-[10px] h-4 px-1.5">
+                {lastWebhook.event_type}
+              </Badge>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">Nenhum webhook recebido ainda</p>
+          )}
+        </div>
+
+        <Button size="sm" onClick={() => { checkStatus(); fetchLastWebhook(); }} disabled={loading} className="w-full">
+          <RefreshCw size={13} className={loading ? "animate-spin mr-1.5" : "mr-1.5"} />
+          {loading ? "Verificando..." : "Verificar agora"}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 function WebhookTab() {
   const [connectionStatus, setConnectionStatus] = useState<any>(null);
@@ -421,15 +565,17 @@ export default function ConfiguracoesTab() {
   return (
     <div className="p-4">
       <h2 className="font-semibold text-lg mb-4">Configurações</h2>
-      <Tabs defaultValue="webhook">
+      <Tabs defaultValue="status">
         <TabsList className="mb-4 flex-wrap h-auto gap-1">
+          <TabsTrigger value="status"><Activity size={13} className="mr-1" />Status</TabsTrigger>
+          <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
           <TabsTrigger value="geral">Geral</TabsTrigger>
           <TabsTrigger value="avancado">Avançado</TabsTrigger>
-          <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
           <TabsTrigger value="respostas">Respostas Rápidas</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
         </TabsList>
+        <TabsContent value="status"><StatusPanel /></TabsContent>
         <TabsContent value="geral"><GeralTab /></TabsContent>
         <TabsContent value="avancado"><AvancadoTab /></TabsContent>
         <TabsContent value="webhook"><WebhookTab /></TabsContent>

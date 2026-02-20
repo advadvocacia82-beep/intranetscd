@@ -375,6 +375,17 @@ serve(async (req) => {
     }
     const adminUserId = roleData.user_id;
 
+    // Log webhook event for status monitoring (fire and forget)
+    supabase
+      .from("whatsapp_webhook_logs" as any)
+      .insert({
+        user_id: adminUserId,
+        event_type: eventType,
+        payload: JSON.stringify(payload).slice(0, 2000),
+      })
+      .then(() => {})
+      .catch(() => {});
+
     // Route to the appropriate handler
     switch (eventType) {
       case "connected":

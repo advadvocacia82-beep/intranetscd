@@ -4981,6 +4981,30 @@ export type Database = {
           },
         ]
       }
+      whatsapp_webhook_logs: {
+        Row: {
+          event_type: string
+          id: string
+          payload: Json | null
+          received_at: string
+          user_id: string
+        }
+        Insert: {
+          event_type: string
+          id?: string
+          payload?: Json | null
+          received_at?: string
+          user_id: string
+        }
+        Update: {
+          event_type?: string
+          id?: string
+          payload?: Json | null
+          received_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       wiki_artigos: {
         Row: {
           autor_id: string
