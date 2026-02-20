@@ -232,7 +232,33 @@ export function useConversations(channel?: string) {
       if (channel) q = q.eq("channel", channel);
       const { data, error } = await q;
       if (error) throw error;
-      return (data || []) as WConversation[];
+
+      const convs = (data || []) as WConversation[];
+
+      // Enriquecer com nomes da tabela whatsapp_contacts para conversas sem nome
+      const missingNamePhones = convs
+        .filter((c) => !c.contact_name && c.contact_phone)
+        .map((c) => c.contact_phone);
+
+      if (missingNamePhones.length > 0) {
+        const { data: contacts } = await supabase
+          .from("whatsapp_contacts")
+          .select("phone, name")
+          .in("phone", missingNamePhones)
+          .not("name", "is", null);
+
+        if (contacts?.length) {
+          const phoneNameMap: Record<string, string> = {};
+          contacts.forEach((c) => { if (c.name) phoneNameMap[c.phone] = c.name; });
+          return convs.map((c) =>
+            !c.contact_name && phoneNameMap[c.contact_phone]
+              ? { ...c, contact_name: phoneNameMap[c.contact_phone] }
+              : c
+          );
+        }
+      }
+
+      return convs;
     },
     enabled: !!user,
     staleTime: 30 * 1000, // 30 segundos — reflete novas mensagens chegando
