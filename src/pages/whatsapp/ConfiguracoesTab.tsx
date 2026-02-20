@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Link2, RefreshCw, Plus, Trash2, Clock, CheckCircle, XCircle, Webhook, Wifi, WifiOff, Phone, Activity } from "lucide-react";
+import { Link2, RefreshCw, Plus, Trash2, Clock, CheckCircle, XCircle, Webhook, Wifi, WifiOff, Phone, Activity, Server, Pencil, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuickResponses, useTemplates, useScheduledMessages, useConversations } from "@/hooks/useWhatsapp";
+import { useQuickResponses, useTemplates, useScheduledMessages, useConversations, useAgents, WhatsappAgent } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDistanceToNow } from "date-fns";
@@ -486,6 +486,221 @@ function AgendamentosTab() {
   );
 }
 
+function InstanciasTab() {
+  const { data: agents = [], createAgent, updateAgent, deleteAgent } = useAgents();
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [setupLoading, setSetupLoading] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: "",
+    description: "",
+    phone_number: "",
+    zapi_instance_id: "",
+    zapi_token: "",
+    zapi_client_token: "",
+    is_default: false,
+  });
+
+  const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+
+  const openCreate = () => {
+    setEditingId(null);
+    setForm({ name: "", description: "", phone_number: "", zapi_instance_id: "", zapi_token: "", zapi_client_token: "", is_default: false });
+    setOpen(true);
+  };
+
+  const openEdit = (agent: WhatsappAgent) => {
+    setEditingId(agent.id);
+    setForm({
+      name: agent.name,
+      description: agent.description || "",
+      phone_number: agent.phone_number || "",
+      zapi_instance_id: agent.zapi_instance_id || "",
+      zapi_token: agent.zapi_token || "",
+      zapi_client_token: agent.zapi_client_token || "",
+      is_default: agent.is_default,
+    });
+    setOpen(true);
+  };
+
+  const handleSave = async () => {
+    if (editingId) {
+      await updateAgent.mutateAsync({ id: editingId, ...form });
+    } else {
+      await createAgent.mutateAsync({ ...form });
+    }
+    setOpen(false);
+  };
+
+  const handleSetupWebhook = async (agent: WhatsappAgent) => {
+    if (!agent.zapi_instance_id || !agent.zapi_token || !agent.zapi_client_token) {
+      toast({ title: "Credenciais incompletas", description: "Preencha Instance ID, Token e Client Token antes de configurar o webhook.", variant: "destructive" });
+      return;
+    }
+    setSetupLoading(agent.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-agent-setup", {
+        body: {
+          agentId: agent.id,
+          instanceId: agent.zapi_instance_id,
+          token: agent.zapi_token,
+          clientToken: agent.zapi_client_token,
+        },
+      });
+      if (error) throw error;
+      const result = data as any;
+      if (result?.allOk) {
+        toast({ title: "✅ Webhook configurado!", description: `URL: ${result.webhookUrl}` });
+      } else {
+        toast({ title: "⚠️ Configuração parcial", description: "Alguns endpoints podem não ter sido configurados.", variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Erro ao configurar webhook", description: e.message, variant: "destructive" });
+    } finally {
+      setSetupLoading(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-sm">Instâncias Z-API ({agents.length})</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">Gerencie múltiplos números WhatsApp com instâncias independentes</p>
+        </div>
+        <Button size="sm" onClick={openCreate}><Plus size={14} className="mr-1" />Nova Instância</Button>
+      </div>
+
+      {/* URL do multi-webhook */}
+      <Card>
+        <CardContent className="pt-4">
+          <p className="text-xs font-medium text-muted-foreground mb-1">URL do webhook multi-instância:</p>
+          <div className="bg-muted rounded-md p-2 font-mono text-xs break-all">
+            {SUPABASE_URL}/functions/v1/zapi-multi-webhook?instanceId=<span className="text-primary">SEU_INSTANCE_ID</span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">Use o botão "Configurar Webhook" em cada instância para ativá-la automaticamente.</p>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        {agents.length === 0 && (
+          <div className="text-center py-10 text-muted-foreground text-sm">
+            <Server size={32} className="mx-auto mb-3 opacity-30" />
+            <p>Nenhuma instância cadastrada</p>
+            <p className="text-xs mt-1">Clique em "Nova Instância" para adicionar seu primeiro número WhatsApp</p>
+          </div>
+        )}
+        {agents.map((agent) => (
+          <Card key={agent.id} className={agent.is_default ? "border-primary/40 bg-primary/5" : ""}>
+            <CardContent className="pt-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-medium text-sm">{agent.name}</p>
+                    {agent.is_default && <Badge variant="secondary" className="text-[10px]">Padrão</Badge>}
+                    {agent.is_active !== false ? (
+                      <Badge variant="outline" className="text-[10px] text-green-600 dark:text-green-400 border-green-500/30">Ativo</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px] text-muted-foreground">Inativo</Badge>
+                    )}
+                    {agent.webhook_configured && (
+                      <Badge variant="outline" className="text-[10px] text-blue-600 dark:text-blue-400 border-blue-500/30">
+                        <CheckCircle size={10} className="mr-1" />Webhook OK
+                      </Badge>
+                    )}
+                  </div>
+                  {agent.description && <p className="text-xs text-muted-foreground mt-0.5">{agent.description}</p>}
+                  <div className="mt-2 space-y-1">
+                    {agent.phone_number && (
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Phone size={11} /><span className="font-mono">{agent.phone_number}</span>
+                      </div>
+                    )}
+                    {agent.zapi_instance_id && (
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Server size={11} /><span className="font-mono truncate max-w-[200px]">Instance: {agent.zapi_instance_id}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleSetupWebhook(agent)}
+                    disabled={setupLoading === agent.id}
+                    title="Configurar Webhook"
+                  >
+                    <Webhook size={13} className={setupLoading === agent.id ? "animate-pulse mr-1" : "mr-1"} />
+                    {setupLoading === agent.id ? "..." : "Webhook"}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(agent)} title="Editar">
+                    <Pencil size={13} />
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => deleteAgent.mutate(agent.id)} title="Excluir">
+                    <Trash2 size={13} className="text-destructive" />
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Editar Instância" : "Nova Instância Z-API"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Nome da Instância *</Label>
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ex: Atendimento Principal" />
+            </div>
+            <div>
+              <Label>Número de Telefone</Label>
+              <Input value={form.phone_number} onChange={(e) => setForm({ ...form, phone_number: e.target.value })} placeholder="+55 11 99999-9999" />
+            </div>
+            <div>
+              <Label>Instance ID (Z-API) *</Label>
+              <Input value={form.zapi_instance_id} onChange={(e) => setForm({ ...form, zapi_instance_id: e.target.value })} placeholder="Ex: 3XXXXXXXXXXXXXXX" className="font-mono text-xs" />
+            </div>
+            <div>
+              <Label>Token (Z-API) *</Label>
+              <Input value={form.zapi_token} onChange={(e) => setForm({ ...form, zapi_token: e.target.value })} placeholder="Token da instância" className="font-mono text-xs" type="password" />
+            </div>
+            <div>
+              <Label>Client Token (Z-API) *</Label>
+              <Input value={form.zapi_client_token} onChange={(e) => setForm({ ...form, zapi_client_token: e.target.value })} placeholder="F......" className="font-mono text-xs" type="password" />
+              <p className="text-xs text-muted-foreground mt-1">Encontrado no painel Z-API → Segurança → Client Token</p>
+            </div>
+            <div>
+              <Label>Descrição</Label>
+              <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Descrição opcional" rows={2} />
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="is_default"
+                checked={form.is_default}
+                onChange={(e) => setForm({ ...form, is_default: e.target.checked })}
+                className="rounded"
+              />
+              <Label htmlFor="is_default" className="cursor-pointer">Definir como instância padrão</Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}><X size={14} className="mr-1" />Cancelar</Button>
+            <Button onClick={handleSave} disabled={!form.name || createAgent.isPending || updateAgent.isPending}>
+              <Save size={14} className="mr-1" />{editingId ? "Salvar" : "Criar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 function GeralTab() {
   const [form, setForm] = useState({ company_name: "", timezone: "America/Sao_Paulo", logo_url: "" });
   return (
@@ -565,8 +780,9 @@ export default function ConfiguracoesTab() {
   return (
     <div className="p-4">
       <h2 className="font-semibold text-lg mb-4">Configurações</h2>
-      <Tabs defaultValue="status">
+      <Tabs defaultValue="instancias">
         <TabsList className="mb-4 flex-wrap h-auto gap-1">
+          <TabsTrigger value="instancias"><Server size={13} className="mr-1" />Instâncias</TabsTrigger>
           <TabsTrigger value="status"><Activity size={13} className="mr-1" />Status</TabsTrigger>
           <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
           <TabsTrigger value="geral">Geral</TabsTrigger>
@@ -575,6 +791,7 @@ export default function ConfiguracoesTab() {
           <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
         </TabsList>
+        <TabsContent value="instancias"><InstanciasTab /></TabsContent>
         <TabsContent value="status"><StatusPanel /></TabsContent>
         <TabsContent value="geral"><GeralTab /></TabsContent>
         <TabsContent value="avancado"><AvancadoTab /></TabsContent>
