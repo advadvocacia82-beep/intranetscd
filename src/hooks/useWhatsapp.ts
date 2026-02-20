@@ -235,6 +235,7 @@ export function useConversations(channel?: string) {
       return (data || []) as WConversation[];
     },
     enabled: !!user,
+    staleTime: 30 * 1000, // 30 segundos — reflete novas mensagens chegando
   });
 
   // Realtime
@@ -269,15 +270,17 @@ export function useMessages(conversationId: string | null) {
       return (data || []) as WMessage[];
     },
     enabled: !!conversationId && !!user,
+    staleTime: 0,          // sempre busca dados frescos
+    refetchOnMount: true,  // busca ao abrir qualquer conversa
   });
 
-  // Realtime
+  // Realtime — escuta INSERT e UPDATE para refletir status em tempo real
   useEffect(() => {
     if (!conversationId || !user) return;
     const ch = supabase
       .channel(`whatsapp_messages_${conversationId}`)
       .on("postgres_changes", {
-        event: "INSERT",
+        event: "*",  // INSERT + UPDATE + DELETE
         schema: "public",
         table: "whatsapp_messages",
         filter: `conversation_id=eq.${conversationId}`,

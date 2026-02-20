@@ -164,6 +164,12 @@ async function handleIncomingMessage(supabase: any, payload: any, adminUserId: s
   const contactName = payload.senderName || payload.pushName || payload.contactName || null;
   const profilePicUrl = payload.photo || null;
 
+  // Guard: não criar conversa se phone for "0", vazio ou inválido e não houver LID
+  if ((!phone || phone === "0") && !lid) {
+    console.log("Skipping message: invalid phone (0 or empty) with no LID");
+    return null;
+  }
+
   // Detect message type
   let messageType = "text";
   let content = payload.text?.message || payload.body || payload.message || "";
