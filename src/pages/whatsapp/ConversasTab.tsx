@@ -685,6 +685,10 @@ export default function ConversasTab() {
           <div className="flex border-b border-border px-3 py-2 items-center gap-2">
             <MessageCircle size={14} className="text-green-500" />
             <span className="text-xs font-medium">WhatsApp</span>
+            <span className="ml-auto text-[10px] font-mono text-muted-foreground flex items-center gap-1">
+              <Phone size={10} className="text-green-500" />
+              (98) 97022-7644
+            </span>
           </div>
           <div className="p-2 space-y-1.5 border-b border-border">
             <div className="relative">
