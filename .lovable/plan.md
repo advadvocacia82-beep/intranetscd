@@ -1,98 +1,98 @@
 
-# Correção: Mensagens WhatsApp não aparecem + Webhook + Duplicatas
+# Diagnóstico e Correção: Mensagens WhatsApp salvas no user_id errado
 
-## Diagnóstico realizado
+## Causa Raiz Encontrada
 
-### 1. Webhook (causa principal das mensagens não chegando)
-O webhook da Z-API estava desconfigurado — acabei de reconfigurá-lo diretamente pelo sistema e todos os endpoints voltaram a funcionar corretamente. A URL `https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/zapi-webhook` está ativa para receber mensagens, entregas e status.
+O webhook `zapi-webhook` busca o `adminUserId` assim:
 
-### 2. Mensagens não aparecem ao selecionar conversa
-A configuração `refetchOnMount: false` aplicada anteriormente no `QueryClient` impediu a correção do flickering — mas criou um novo problema: quando o usuário clica numa conversa para abrir o chat, o React Query **não busca** as mensagens porque considera que já foi montado antes. A query fica com `data: []` sem nunca ir ao banco buscar o histórico.
+```ts
+const { data: roleData } = await supabase
+  .from("user_roles")
+  .select("user_id")
+  .eq("role", "admin")
+  .limit(1)
+  .single();
+```
 
-**Causa técnica:** `refetchOnMount: false` + `staleTime: 5 minutos` = se a query `["whatsapp_messages", convId]` já existiu antes (para outro convId), o React Query a trata como "fresh" e não faz novo fetch.
+Existem **3 admins** no banco. O `limit(1)` sem `ORDER BY` retorna o **primeiro inserido** (`1d96955d...`). Mas você está logado como `39b3c288...`. As mensagens chegam, são salvas no banco, mas ficam invisíveis porque o RLS filtra por `user_id`.
 
-### 3. Duplicatas de conversas no banco
-O banco tem múltiplas conversas para o mesmo número (ex: `559881252814` aparece 3x, `WhatsApp` com phone `0` aparece 4x). Isso ocorre porque o webhook cria uma nova conversa a cada mensagem quando não consegue fazer o match correto.
+Confirmado pelo banco: a conversa de teste que criei salvou com `user_id: 1d96955d...`, que não é o seu.
 
 ---
 
-## O que será corrigido
+## Solução
 
-### Correção A — `src/hooks/useWhatsapp.ts`: Corrigir `useMessages` para sempre buscar ao montar
+### Correção 1 — `zapi-webhook/index.ts`: Resolver o user_id correto
 
-O hook `useMessages` precisa de `staleTime: 0` e `refetchOnMount: true` **sobrepondo** os defaults globais, porque mensagens precisam ser sempre atualizadas quando uma conversa é aberta:
+Em vez de pegar "qualquer admin", o webhook vai resolver o proprietário correto **nessa ordem de prioridade**:
+
+1. Buscar o `user_id` que tem `ai_assistant_config` ativo (tabela `ai_assistant_config` com `is_active = true`) — esse é o dono que configurou o WhatsApp
+2. Se não encontrar, usar o admin com maior data de criação (`ORDER BY created_at DESC LIMIT 1`) — o mais recente, que provavelmente é o que está usando o sistema
 
 ```ts
-export function useMessages(conversationId: string | null) {
-  const query = useQuery({
-    queryKey: ["whatsapp_messages", conversationId],
-    queryFn: async () => { ... },
-    enabled: !!conversationId && !!user,
-    staleTime: 0,           // sempre busca quando necessário
-    refetchOnMount: true,   // busca sempre ao abrir uma conversa
-  });
-  // ...
+// Prioridade 1: dono da configuração ativa do WhatsApp
+const { data: aiConfig } = await supabase
+  .from("ai_assistant_config")
+  .select("user_id")
+  .eq("is_active", true)
+  .order("created_at", { ascending: false })
+  .limit(1)
+  .maybeSingle();
+
+if (aiConfig?.user_id) {
+  adminUserId = aiConfig.user_id;
+} else {
+  // Prioridade 2: admin mais recente
+  const { data: roleData } = await supabase
+    .from("user_roles")
+    .select("user_id, created_at")
+    .eq("role", "admin")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .single();
+  adminUserId = roleData.user_id;
 }
 ```
 
-Isso garante que ao clicar em qualquer conversa, as mensagens sejam carregadas imediatamente, independente do cache global.
+### Correção 2 — Migration SQL: Mover conversas para o user_id correto
 
-### Correção B — `src/hooks/useWhatsapp.ts`: Realtime também escuta UPDATE além de INSERT
+Todas as conversas e mensagens existentes estão salvas no `user_id` errado (`1d96955d...`). Precisamos migrar para o seu user_id (`39b3c288...`):
 
-Atualmente o realtime só escuta `INSERT`. Quando o status de uma mensagem muda (enviada → entregue → lida), o banco faz `UPDATE` mas a tela não atualiza. Corrigir para escutar todos os eventos:
+```sql
+-- Atualizar conversas do admin antigo para o admin correto
+UPDATE whatsapp_conversations 
+SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
+WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
 
-```ts
-.on("postgres_changes", {
-  event: "*",   // era "INSERT", agora captura INSERT, UPDATE, DELETE
-  ...
-})
+-- Atualizar mensagens
+UPDATE whatsapp_messages
+SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
+WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
+
+-- Atualizar contatos
+UPDATE whatsapp_contacts
+SET user_id = '39b3c288-87df-46f1-acbb-c833c92b56f2'
+WHERE user_id = '1d96955d-58cf-4060-8e7f-0803e2399bcd';
 ```
 
-### Correção C — `src/hooks/useWhatsapp.ts`: `useConversations` com staleTime menor
+### Correção 3 — `ai_assistant_config`: Garantir que a config está no user_id correto
 
-As conversas também precisam de staleTime menor para refletir novas mensagens chegando:
+Verificar e corrigir o `ai_assistant_config` para também estar associado ao user_id correto, para que a Correção 1 funcione na próxima mensagem.
 
-```ts
-staleTime: 30 * 1000, // 30 segundos (era herdado dos 5 min globais)
-```
+### Correção 4 — `useWhatsapp.ts`: Usar `refetchInterval` para polling de segurança
 
-### Correção D — Webhook: Adicionar botão "Reconfigurar Webhook" nas Configurações
-
-Para que o usuário possa reconfigurar o webhook sempre que necessário (ex: após mudança de instância Z-API), adicionar um botão na aba Configurações que chama `zapi-setup-webhook` com feedback visual de sucesso/erro.
-
-Atualmente o webhook foi reconfigurado manualmente mas o usuário não tem forma de fazer isso pela interface. Isso deve ser acessível.
-
-**Arquivo:** `src/pages/whatsapp/ConfiguracoesTab.tsx`
-
-### Correção E — Banco: Migration para remover conversas duplicadas
-
-Limpar as duplicatas do banco consolidando conversas com o mesmo número. Para isso, a migration vai:
-1. Manter apenas 1 conversa por número (a mais recente)
-2. Remover as conversas duplicadas com phone `0` e nome `WhatsApp` que foram criadas incorretamente
-
-### Correção F — Webhook: Melhorar deduplicação de conversas
-
-No `zapi-webhook/index.ts`, a função `handleIncomingMessage` busca conversa existente por LID e depois por phone. O problema é que às vezes o `phone` vem como `0` quando a mensagem é do próprio número (fromMe). Adicionar guarda para não criar conversa com phone `0`:
-
-```ts
-// Não criar conversa se phone for "0" ou vazio e não houver LID
-if (!phone || phone === "0") {
-  if (!lid) return null;
-}
-```
+Adicionar um `refetchInterval` de 15 segundos como fallback no hook `useConversations` e `useMessages`, para garantir que mesmo se o realtime falhar, as mensagens apareçam dentro de 15 segundos.
 
 ---
 
 ## Arquivos a modificar
 
-1. **`src/hooks/useWhatsapp.ts`** — `useMessages` com `staleTime: 0` + `refetchOnMount: true` + realtime `event: "*"`; `useConversations` com `staleTime: 30s`
-2. **`src/pages/whatsapp/ConfiguracoesTab.tsx`** — Adicionar botão "Reconfigurar Webhook Z-API" com feedback
-3. **`supabase/functions/zapi-webhook/index.ts`** — Guarda para não criar conversa com phone `0`
-4. **Migration SQL** — Limpar conversas duplicadas/inválidas do banco
+1. **`supabase/functions/zapi-webhook/index.ts`** — Resolver user_id pelo ai_assistant_config ativo, não pelo "primeiro admin"
+2. **Migration SQL** — Migrar conversas/mensagens/contatos do user_id errado para o correto
+3. **`src/hooks/useWhatsapp.ts`** — Adicionar `refetchInterval: 15000` como safety net
 
 ## Resultado esperado
 
-- Mensagens aparecem imediatamente ao clicar em qualquer conversa
-- Novas mensagens chegam em tempo real sem precisar recarregar
-- Botão para reconfigurar o webhook na interface de Configurações
-- Conversas duplicadas removidas e novas duplicatas prevenidas
+- Mensagens chegam e aparecem imediatamente para o usuário correto
+- Conversas existentes ficam visíveis
+- Futuras mensagens sempre associadas ao dono do sistema WhatsApp
