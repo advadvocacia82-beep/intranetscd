@@ -1,10 +1,13 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
 import ChatWidget from "@/components/ia/ChatWidget";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 export default function AppLayout() {
+  const location = useLocation();
+  const isWhatsappPage = location.pathname.startsWith("/whatsapp");
+
   return (
     <div className="flex min-h-screen bg-background">
       <AppSidebar />
@@ -16,7 +19,7 @@ export default function AppLayout() {
           </ErrorBoundary>
         </main>
       </div>
-      <ChatWidget />
+      {!isWhatsappPage && <ChatWidget />}
     </div>
   );
 }

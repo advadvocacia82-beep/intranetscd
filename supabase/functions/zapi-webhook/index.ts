@@ -21,36 +21,61 @@ function extractPhone(raw: string): string {
 }
 
 function detectEventType(payload: any): string {
-  // Connection events
+  // ── 1. REAL INCOMING MESSAGES — check FIRST, before any status/callback logic ──
+  // Z-API real message payloads do NOT have a `type` field (or have type="chat").
+  // They carry content fields like momType, text, image, audio, etc.
+  const hasContent =
+    payload.momType ||
+    payload.text?.message ||
+    payload.image ||
+    payload.audio ||
+    payload.ptt ||
+    payload.video ||
+    payload.document ||
+    payload.sticker ||
+    payload.location ||
+    payload.contact ||
+    payload.listResponse ||
+    payload.buttonList?.buttonResponse;
+
+  if (hasContent) {
+    // Only treat as message if there's no explicit callback type (or it's "chat")
+    const t = payload.type;
+    if (!t || t === "chat" || t === "ReceivedCallback") return "message";
+  }
+
+  // ── 2. Connection events ──
   if (payload.type === "Connected" || payload.connected === true) return "connected";
   if (payload.type === "Disconnected" || payload.connected === false) return "disconnected";
 
-  // Message status / delivery events
-  if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
-  if (payload.type === "MessageStatusCallback" || payload.status !== undefined && payload.messageId) return "message_status";
+  // ── 3. Status / delivery callbacks (explicit type field) ──
+  if (payload.type === "DeliveryCallback") return "delivery";
+  if (payload.type === "MessageStatusCallback") return "message_status";
+  // Guard: only treat as message_status if it has an explicit status AND no content
+  if (payload.status !== undefined && payload.messageId && !hasContent) return "message_status";
 
-  // Revocation (deleted message)
+  // ── 4. Revocation (deleted message) ──
   if (payload.type === "RevokeMessageCallback" || payload.isDelete === true) return "revocation";
 
-  // Reactions
+  // ── 5. Reactions ──
   if (payload.type === "ReactionCallback" || payload.reactionMessage !== undefined) return "reaction";
 
-  // Participants (group)
+  // ── 6. Participants (group) ──
   if (payload.type === "ParticipantsCallback" || payload.participants !== undefined) return "participants";
 
-  // Presence (typing, online)
+  // ── 7. Presence (typing, online) ──
   if (payload.type === "PresenceCallback" || payload.presence !== undefined) return "presence";
 
-  // Stories/Status
+  // ── 8. Stories/Status ──
   if (payload.type === "StatusStoryCallback" || payload.isStatus === true) return "status_story";
 
-  // Labels
+  // ── 9. Labels ──
   if (payload.type === "LabelChangeCallback" || payload.label !== undefined) return "label_change";
 
-  // Orders
+  // ── 10. Orders ──
   if (payload.type === "OrderCallback" || payload.order !== undefined) return "order";
 
-  // Regular incoming message
+  // ── 11. Default — treat as message ──
   return "message";
 }
 
