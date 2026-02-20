@@ -273,17 +273,96 @@ function AgendamentosTab() {
   );
 }
 
+function GeralTab() {
+  const [form, setForm] = useState({ company_name: "", timezone: "America/Sao_Paulo", logo_url: "" });
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader><CardTitle className="text-sm">Informações Gerais</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div>
+            <Label>Nome da Empresa</Label>
+            <Input value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} placeholder="Minha Empresa" />
+          </div>
+          <div>
+            <Label>Fuso Horário</Label>
+            <select
+              className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background"
+              value={form.timezone}
+              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+            >
+              <option value="America/Sao_Paulo">Brasília (GMT-3)</option>
+              <option value="America/Manaus">Manaus (GMT-4)</option>
+              <option value="America/Belem">Belém (GMT-3)</option>
+              <option value="America/Fortaleza">Fortaleza (GMT-3)</option>
+            </select>
+          </div>
+          <div>
+            <Label>URL do Logotipo</Label>
+            <Input value={form.logo_url} onChange={(e) => setForm({ ...form, logo_url: e.target.value })} placeholder="https://..." />
+          </div>
+          <Button size="sm">Salvar</Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AvancadoTab() {
+  const [form, setForm] = useState({
+    max_conversations: 100,
+    message_limit_per_day: 1000,
+    auto_close_hours: 48,
+    webhook_timeout_seconds: 30,
+  });
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Limites e Timeouts</CardTitle>
+          <CardDescription className="text-xs">Configurações avançadas do sistema</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Máx. Conversas Simultâneas</Label>
+              <Input type="number" value={form.max_conversations} onChange={(e) => setForm({ ...form, max_conversations: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Limite Mensagens/Dia</Label>
+              <Input type="number" value={form.message_limit_per_day} onChange={(e) => setForm({ ...form, message_limit_per_day: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Auto-fechar após (horas)</Label>
+              <Input type="number" value={form.auto_close_hours} onChange={(e) => setForm({ ...form, auto_close_hours: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Timeout Webhook (seg)</Label>
+              <Input type="number" value={form.webhook_timeout_seconds} onChange={(e) => setForm({ ...form, webhook_timeout_seconds: Number(e.target.value) })} />
+            </div>
+          </div>
+          <Button size="sm">Salvar</Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function ConfiguracoesTab() {
   return (
     <div className="p-4">
       <h2 className="font-semibold text-lg mb-4">Configurações</h2>
       <Tabs defaultValue="webhook">
-        <TabsList className="mb-4 flex-wrap h-auto">
+        <TabsList className="mb-4 flex-wrap h-auto gap-1">
+          <TabsTrigger value="geral">Geral</TabsTrigger>
+          <TabsTrigger value="avancado">Avançado</TabsTrigger>
           <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
           <TabsTrigger value="respostas">Respostas Rápidas</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
         </TabsList>
+        <TabsContent value="geral"><GeralTab /></TabsContent>
+        <TabsContent value="avancado"><AvancadoTab /></TabsContent>
         <TabsContent value="webhook"><WebhookTab /></TabsContent>
         <TabsContent value="respostas"><RespostasRapidasTab /></TabsContent>
         <TabsContent value="templates"><TemplatesTab /></TabsContent>

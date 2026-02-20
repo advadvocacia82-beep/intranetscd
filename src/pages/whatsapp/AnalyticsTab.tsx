@@ -2,7 +2,8 @@ import React, { useMemo } from "react";
 import { MessageCircle, Bot, TrendingUp, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { useConversations, useMessages } from "@/hooks/useWhatsapp";
+import { useConversations } from "@/hooks/useWhatsapp";
+import { supabase } from "@/integrations/supabase/client";
 import { subDays, format, isAfter } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -27,10 +28,25 @@ export default function AnalyticsTab() {
   const { data: allConvs = [] } = useConversations();
   const { data: waConvs = [] } = useConversations("whatsapp");
   const { data: igConvs = [] } = useConversations("instagram");
+  const [aiStats, setAiStats] = React.useState<{ total: number; aiResponded: number } | null>(null);
 
   const last30 = subDays(new Date(), 30);
 
   const recentConvs = allConvs.filter((c) => c.last_message_at && isAfter(new Date(c.last_message_at), last30));
+
+  React.useEffect(() => {
+    const load = async () => {
+      const { data: msgs } = await supabase.from("whatsapp_messages").select("is_ai_response").eq("is_from_contact", false);
+      if (msgs) {
+        const total = msgs.length;
+        const aiResponded = msgs.filter((m: any) => m.is_ai_response).length;
+        setAiStats({ total, aiResponded });
+      }
+    };
+    load();
+  }, []);
+
+  const aiRate = aiStats && aiStats.total > 0 ? Math.round((aiStats.aiResponded / aiStats.total) * 100) : 0;
 
   // Build daily data
   const dailyData = useMemo(() => {
@@ -60,7 +76,7 @@ export default function AnalyticsTab() {
         <KpiCard title="Total de Conversas" value={allConvs.length} icon={MessageCircle} />
         <KpiCard title="Ativas (30 dias)" value={recentConvs.length} icon={TrendingUp} description="Com mensagem recente" />
         <KpiCard title="WhatsApp" value={waConvs.length} icon={MessageCircle} />
-        <KpiCard title="Instagram" value={igConvs.length} icon={Users} />
+        <KpiCard title="Taxa de Resposta IA" value={`${aiRate}%`} icon={Bot} description={`${aiStats?.aiResponded || 0} de ${aiStats?.total || 0} mensagens`} />
       </div>
       <Card>
         <CardHeader><CardTitle className="text-sm">Conversas por Dia (30 dias)</CardTitle></CardHeader>
