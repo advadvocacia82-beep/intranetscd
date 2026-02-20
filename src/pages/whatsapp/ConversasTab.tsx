@@ -491,6 +491,7 @@ export function ChatPanel({
 }: { conv: WConversation; onBack?: () => void; isMobile?: boolean }) {
   const { data: messages = [], isLoading } = useMessages(conv.id);
   const markRead = useMarkAsRead();
+  const toggleAi = useToggleAiDisabled();
   const [showDetails, setShowDetails] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -521,7 +522,24 @@ export function ChatPanel({
             <p className="text-xs text-muted-foreground">{conv.contact_phone}</p>
           </div>
           <div className="flex items-center gap-2">
-            {conv.ai_disabled && <Badge variant="outline" className="text-[10px]"><Bot size={10} className="mr-1" />IA off</Badge>}
+            {/* AI toggle button */}
+            <button
+              onClick={() => toggleAi.mutate({ id: conv.id, ai_disabled: !conv.ai_disabled })}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors",
+                conv.ai_disabled
+                  ? "border-border bg-muted text-muted-foreground hover:bg-muted/80"
+                  : "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
+              )}
+              title={conv.ai_disabled ? "IA pausada — clique para ativar" : "IA ativa — clique para pausar"}
+            >
+              <Bot size={12} />
+              <span>{conv.ai_disabled ? "IA Pausada" : "IA Ativa"}</span>
+              <span className={cn(
+                "w-1.5 h-1.5 rounded-full",
+                conv.ai_disabled ? "bg-muted-foreground" : "bg-green-500"
+              )} />
+            </button>
             <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)}>
               {showDetails ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </Button>
