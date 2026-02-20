@@ -64,8 +64,11 @@ export interface WhatsappAgent {
   description: string | null;
   zapi_instance_id: string | null;
   zapi_token: string | null;
+  zapi_client_token: string | null;
   phone_number: string | null;
   is_default: boolean;
+  is_active: boolean;
+  webhook_configured: boolean;
   created_at: string;
   updated_at: string;
 }

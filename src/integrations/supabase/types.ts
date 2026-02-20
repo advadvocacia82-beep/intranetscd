@@ -4781,11 +4781,14 @@ export type Database = {
           created_at: string | null
           description: string | null
           id: string
+          is_active: boolean | null
           is_default: boolean | null
           name: string
           phone_number: string | null
           updated_at: string | null
           user_id: string
+          webhook_configured: boolean | null
+          zapi_client_token: string | null
           zapi_instance_id: string | null
           zapi_token: string | null
         }
@@ -4793,11 +4796,14 @@ export type Database = {
           created_at?: string | null
           description?: string | null
           id?: string
+          is_active?: boolean | null
           is_default?: boolean | null
           name?: string
           phone_number?: string | null
           updated_at?: string | null
           user_id: string
+          webhook_configured?: boolean | null
+          zapi_client_token?: string | null
           zapi_instance_id?: string | null
           zapi_token?: string | null
         }
@@ -4805,11 +4811,14 @@ export type Database = {
           created_at?: string | null
           description?: string | null
           id?: string
+          is_active?: boolean | null
           is_default?: boolean | null
           name?: string
           phone_number?: string | null
           updated_at?: string | null
           user_id?: string
+          webhook_configured?: boolean | null
+          zapi_client_token?: string | null
           zapi_instance_id?: string | null
           zapi_token?: string | null
         }

@@ -26,16 +26,43 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Get admin user
-    const { data: roleData } = await supabase
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin")
-      .limit(1)
-      .single();
+    // ─── Resolver adminUserId com a mesma lógica do webhook ───────────────────
+    // Prioridade 1: ai_assistant_config ativo com is_active = true
+    let adminUserId: string | null = null;
 
-    if (!roleData?.user_id) throw new Error("No admin user found");
-    const adminUserId = roleData.user_id;
+    const { data: aiConfig } = await supabase
+      .from("ai_assistant_config")
+      .select("user_id")
+      .eq("is_active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (aiConfig?.user_id) {
+      adminUserId = aiConfig.user_id;
+      console.log("Resolved user_id from ai_assistant_config:", adminUserId);
+    } else {
+      // Prioridade 2: admin mais recente (ORDER BY created_at DESC)
+      const { data: roleData } = await supabase
+        .from("user_roles")
+        .select("user_id, created_at")
+        .eq("role", "admin")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (roleData?.user_id) {
+        adminUserId = roleData.user_id;
+        console.log("Resolved user_id from user_roles (most recent admin):", adminUserId);
+      }
+    }
+
+    if (!adminUserId) {
+      return new Response(JSON.stringify({ error: "No active user found" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const ZAPI_HEADERS = { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" };
@@ -55,7 +82,7 @@ serve(async (req) => {
       const phone = (chat.phone || chat.id || "").replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
       if (!phone) continue;
 
-      // Find or create conversation
+      // Find or create conversation — sempre usando o adminUserId correto
       let { data: conv } = await supabase
         .from("whatsapp_conversations")
         .select("id")
@@ -124,6 +151,7 @@ serve(async (req) => {
 
     return new Response(JSON.stringify({
       ok: true,
+      adminUserId,
       conversationsImported,
       messagesImported,
     }), {

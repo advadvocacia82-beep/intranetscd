@@ -35,3 +35,9 @@ verify_jwt = false
 
 [functions.scrape-training-url]
 verify_jwt = false
+
+[functions.zapi-multi-webhook]
+verify_jwt = false
+
+[functions.zapi-agent-setup]
+verify_jwt = false
