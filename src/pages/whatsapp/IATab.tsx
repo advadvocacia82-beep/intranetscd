@@ -40,17 +40,22 @@ function AgentSelector({
   onSelect,
   onCreate,
   onRename,
+  defaultAgentName,
 }: {
   agents: WhatsappAgent[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onCreate: () => void;
   onRename?: (id: string, name: string) => void;
+  defaultAgentName?: string;
 }) {
   const selected = agents.find((a) => a.id === selectedId);
-  const label = selected ? selected.name : "Agente Padrão (sem número)";
+  const label = selected ? selected.name : (defaultAgentName || "Agente Padrão (sem número)");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
+  // For renaming the default agent (null id)
+  const [editingDefault, setEditingDefault] = useState(false);
+  const [defaultName, setDefaultName] = useState(label);
 
   const startEdit = (e: React.MouseEvent, agent: WhatsappAgent) => {
     e.stopPropagation();
@@ -66,84 +71,14 @@ function AgentSelector({
     setEditingId(null);
   };
 
+  const isEditingSelected = selected && editingId === selected.id;
+
   return (
     <div className="flex items-center gap-2 mb-4 pb-4 border-b border-border">
       <Bot size={16} className="text-primary shrink-0" />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="flex-1 justify-between font-normal">
-            <span className="truncate">{label}</span>
-            <ChevronDown size={14} className="ml-2 shrink-0 text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-72" align="start">
-          <DropdownMenuItem onClick={() => onSelect(null)} className="gap-2">
-            {!selectedId && <Check size={12} />}
-            <span className={!selectedId ? "font-medium" : ""}>Agente Padrão (sem número)</span>
-          </DropdownMenuItem>
-          {agents.length > 0 && <DropdownMenuSeparator />}
-          {agents.map((a) => (
-            <DropdownMenuItem
-              key={a.id}
-              onClick={() => onSelect(a.id)}
-              className="gap-2 pr-2"
-              onSelect={(e) => { if (editingId === a.id) e.preventDefault(); }}
-            >
-              {selectedId === a.id && <Check size={12} />}
-              <div className={cn("flex-1 min-w-0", selectedId === a.id && "font-medium")}>
-                {editingId === a.id ? (
-                  <input
-                    autoFocus
-                    value={editingName}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setEditingName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") confirmEdit(e); if (e.key === "Escape") setEditingId(null); }}
-                    className="w-full text-sm bg-background border border-border rounded px-1.5 py-0.5 outline-none focus:border-primary"
-                  />
-                ) : (
-                  <>
-                    <p className="text-sm truncate">{a.name}</p>
-                    {a.phone_number && <p className="text-xs text-muted-foreground">{a.phone_number}</p>}
-                  </>
-                )}
-              </div>
-              {editingId === a.id ? (
-                <button
-                  onClick={confirmEdit}
-                  className="ml-1 p-1 text-primary hover:bg-primary/10 rounded"
-                >
-                  <Check size={13} />
-                </button>
-              ) : (
-                <button
-                  onClick={(e) => startEdit(e, a)}
-                  className="ml-1 p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded opacity-0 group-hover:opacity-100"
-                  title="Renomear agente"
-                >
-                  <Pencil size={12} />
-                </button>
-              )}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onCreate} className="gap-2 text-primary">
-            <Plus size={13} /> Novo Agente
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {/* Inline edit button for selected agent */}
-      {selected && editingId !== selected.id && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="shrink-0 h-8 w-8 p-0"
-          title="Renomear agente selecionado"
-          onClick={() => { setEditingId(selected.id); setEditingName(selected.name); }}
-        >
-          <Pencil size={14} />
-        </Button>
-      )}
-      {selected && editingId === selected.id && (
+
+      {/* Inline rename for selected agent (shown instead of dropdown) */}
+      {isEditingSelected ? (
         <div className="flex items-center gap-1 flex-1">
           <input
             autoFocus
@@ -163,6 +98,107 @@ function AgentSelector({
             <X size={13} />
           </Button>
         </div>
+      ) : editingDefault ? (
+        <div className="flex items-center gap-1 flex-1">
+          <input
+            autoFocus
+            value={defaultName}
+            onChange={(e) => setDefaultName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { if (defaultName.trim() && onRename) { onRename("default", defaultName.trim()); } setEditingDefault(false); }
+              if (e.key === "Escape") setEditingDefault(false);
+            }}
+            className="flex-1 text-sm bg-background border border-border rounded px-2 py-1 outline-none focus:border-primary"
+            placeholder="Nome do agente padrão"
+          />
+          <Button size="sm" className="h-8 shrink-0" onClick={() => { if (defaultName.trim() && onRename) { onRename("default", defaultName.trim()); } setEditingDefault(false); }}>
+            <Check size={13} />
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 shrink-0" onClick={() => setEditingDefault(false)}>
+            <X size={13} />
+          </Button>
+        </div>
+      ) : (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="flex-1 justify-between font-normal">
+                <span className="truncate">{label}</span>
+                <ChevronDown size={14} className="ml-2 shrink-0 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-72" align="start">
+              <DropdownMenuItem onClick={() => onSelect(null)} className="gap-2 group pr-2">
+                {!selectedId && <Check size={12} />}
+                <span className={cn("flex-1 text-sm", !selectedId ? "font-medium" : "")}>{label}</span>
+              </DropdownMenuItem>
+              {agents.length > 0 && <DropdownMenuSeparator />}
+              {agents.map((a) => (
+                <DropdownMenuItem
+                  key={a.id}
+                  onClick={() => onSelect(a.id)}
+                  className="gap-2 pr-2 group"
+                  onSelect={(e) => { if (editingId === a.id) e.preventDefault(); }}
+                >
+                  {selectedId === a.id && <Check size={12} />}
+                  <div className={cn("flex-1 min-w-0", selectedId === a.id && "font-medium")}>
+                    {editingId === a.id ? (
+                      <input
+                        autoFocus
+                        value={editingName}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") confirmEdit(e); if (e.key === "Escape") setEditingId(null); }}
+                        className="w-full text-sm bg-background border border-border rounded px-1.5 py-0.5 outline-none focus:border-primary"
+                      />
+                    ) : (
+                      <>
+                        <p className="text-sm truncate">{a.name}</p>
+                        {a.phone_number && <p className="text-xs text-muted-foreground">{a.phone_number}</p>}
+                      </>
+                    )}
+                  </div>
+                  {editingId === a.id ? (
+                    <button onClick={confirmEdit} className="ml-1 p-1 text-primary hover:bg-primary/10 rounded">
+                      <Check size={13} />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={(e) => startEdit(e, a)}
+                      className="ml-1 p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded opacity-0 group-hover:opacity-100"
+                      title="Renomear agente"
+                    >
+                      <Pencil size={12} />
+                    </button>
+                  )}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onCreate} className="gap-2 text-primary">
+                <Plus size={13} /> Novo Agente
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Edit button — shown next to dropdown trigger */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0 h-8 w-8 p-0"
+            title="Renomear agente"
+            onClick={() => {
+              if (selected) {
+                setEditingId(selected.id);
+                setEditingName(selected.name);
+              } else {
+                setDefaultName(label);
+                setEditingDefault(true);
+              }
+            }}
+          >
+            <Pencil size={14} />
+          </Button>
+        </>
       )}
     </div>
   );
@@ -990,9 +1026,16 @@ export default function IATab() {
   const { data: config, saveConfig } = useAiConfig(selectedAgentId);
 
   const handleRename = (id: string, name: string) => {
-    updateAgent.mutate({ id, name }, {
-      onSuccess: () => toast({ title: "Agente renomeado!" }),
-    });
+    if (id === "default") {
+      // For the default agent, update the agent_name in the AI config
+      saveConfig.mutate({ agent_name: name }, {
+        onSuccess: () => toast({ title: "Agente renomeado!" }),
+      });
+    } else {
+      updateAgent.mutate({ id, name }, {
+        onSuccess: () => toast({ title: "Agente renomeado!" }),
+      });
+    }
   };
 
   return (
@@ -1004,6 +1047,7 @@ export default function IATab() {
         onSelect={setSelectedAgentId}
         onCreate={() => setNewAgentOpen(true)}
         onRename={handleRename}
+        defaultAgentName={config?.agent_name}
       />
 
       <NewAgentDialog
