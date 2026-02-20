@@ -361,19 +361,39 @@ serve(async (req) => {
     const eventType = detectEventType(payload);
     console.log(`Z-API Webhook [${eventType}]:`, JSON.stringify(payload).slice(0, 300));
 
-    // Get admin user_id
-    const { data: roleData } = await supabase
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin")
-      .limit(1)
-      .single();
+    // Get admin user_id — prioridade: dono do ai_assistant_config ativo → admin mais recente
+    let adminUserId: string | null = null;
 
-    if (!roleData?.user_id) {
+    // Prioridade 1: user_id com ai_assistant_config ativo (configurou o WhatsApp)
+    const { data: aiConfig } = await supabase
+      .from("ai_assistant_config")
+      .select("user_id")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (aiConfig?.user_id) {
+      adminUserId = aiConfig.user_id;
+      console.log("Resolved user_id from ai_assistant_config:", adminUserId);
+    } else {
+      // Prioridade 2: admin mais recente (ORDER BY created_at DESC)
+      const { data: roleData } = await supabase
+        .from("user_roles")
+        .select("user_id, created_at")
+        .eq("role", "admin")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      adminUserId = roleData?.user_id ?? null;
+      console.log("Resolved user_id from user_roles (latest admin):", adminUserId);
+    }
+
+    if (!adminUserId) {
       console.error("No admin user found");
       return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders });
     }
-    const adminUserId = roleData.user_id;
 
     // Log webhook event for status monitoring (fire and forget)
     supabase
