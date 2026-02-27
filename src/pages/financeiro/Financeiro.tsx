@@ -22,12 +22,15 @@ export default function Financeiro() {
 
   // Core financial KPIs from ADVBOX
   const stats = useMemo(() => {
-    const totalReceitas = transactions
+    // SALDO: only paid transactions (date_payment exists)
+    const paidTransactions = transactions.filter((t: any) => !!t.date_payment);
+    const totalReceitasRealizadas = paidTransactions
       .filter((t: any) => t.entry_type === "income")
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const totalDespesas = transactions
+    const totalDespesasRealizadas = paidTransactions
       .filter((t: any) => t.entry_type !== "income")
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const saldo = totalReceitasRealizadas - totalDespesasRealizadas;
 
     // Current month
     const currentMonthStr = format(today, "yyyy-MM");
@@ -35,13 +38,13 @@ export default function Financeiro() {
       .filter((t: any) => t.entry_type === "income" && (t.date_due || "").startsWith(currentMonthStr))
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const mesReceitasRealizadas = transactions
-      .filter((t: any) => t.entry_type === "income" && (t.date_due || "").startsWith(currentMonthStr) && t.date_payment)
+      .filter((t: any) => t.entry_type === "income" && (t.date_payment || "").startsWith(currentMonthStr))
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const mesDespesas = transactions
       .filter((t: any) => t.entry_type !== "income" && (t.date_due || "").startsWith(currentMonthStr))
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const mesDespesasRealizadas = transactions
-      .filter((t: any) => t.entry_type !== "income" && (t.date_due || "").startsWith(currentMonthStr) && t.date_payment)
+      .filter((t: any) => t.entry_type !== "income" && (t.date_payment || "").startsWith(currentMonthStr))
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
     // Overdue: date_due < today AND no payment
@@ -53,7 +56,7 @@ export default function Financeiro() {
     const totalEmAtraso = emAtraso.reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
     return {
-      totalReceitas, totalDespesas, saldo: totalReceitas - totalDespesas,
+      totalReceitasRealizadas, totalDespesasRealizadas, saldo,
       mesReceitas, mesReceitasRealizadas, mesDespesas, mesDespesasRealizadas,
       emAtraso, totalEmAtraso, totalTransacoes: allTransData?.totalCount || transactions.length
     };
@@ -63,10 +66,8 @@ export default function Financeiro() {
   const monthlyData = useMemo(() => {
     if (!transactions.length) return [];
     const monthMap: Record<string, { Receitas: number; Despesas: number }> = {};
-    transactions.forEach((t: any) => {
-      const date = t.date_due || t.date_payment;
-      if (!date) return;
-      const month = date.substring(0, 7);
+    transactions.filter((t: any) => !!t.date_payment).forEach((t: any) => {
+      const month = t.date_payment.substring(0, 7);
       if (!monthMap[month]) monthMap[month] = { Receitas: 0, Despesas: 0 };
       const amount = Number(t.amount) || 0;
       if (t.entry_type === "income") monthMap[month].Receitas += amount;
@@ -85,7 +86,7 @@ export default function Financeiro() {
   const byResponsible = useMemo(() => {
     const map: Record<string, number> = {};
     transactions
-      .filter((t: any) => t.entry_type === "income")
+      .filter((t: any) => t.entry_type === "income" && !!t.date_payment)
       .forEach((t: any) => {
         const r = t.responsible || "Sem responsável";
         map[r] = (map[r] || 0) + (Number(t.amount) || 0);
@@ -120,11 +121,11 @@ export default function Financeiro() {
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30"><CreditCard className="text-primary" size={20} /></div>
               <div>
-                <p className="text-sm text-muted-foreground">Saldo Total</p>
+                <p className="text-sm text-muted-foreground">Saldo Realizado</p>
                 <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-green-600" : "text-destructive"}`}>
                   {fmt(stats.saldo)}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">Receitas - Despesas</p>
+                <p className="text-xs text-muted-foreground mt-1">Somente pagamentos efetivados</p>
               </div>
             </div>
           </CardContent>
@@ -136,9 +137,9 @@ export default function Financeiro() {
               <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Receita Mensal</p>
-                <p className="text-xl font-bold text-green-600">{fmt(stats.mesReceitas)}</p>
+                <p className="text-xl font-bold text-green-600">{fmt(stats.mesReceitasRealizadas)}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Realizado: {fmt(stats.mesReceitasRealizadas)}
+                  Previsto: {fmt(stats.mesReceitas)}
                 </p>
               </div>
             </div>
@@ -151,9 +152,9 @@ export default function Financeiro() {
               <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Despesa Mensal</p>
-                <p className="text-xl font-bold text-destructive">{fmt(stats.mesDespesas)}</p>
+                <p className="text-xl font-bold text-destructive">{fmt(stats.mesDespesasRealizadas)}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Realizado: {fmt(stats.mesDespesasRealizadas)}
+                  Previsto: {fmt(stats.mesDespesas)}
                 </p>
               </div>
             </div>
