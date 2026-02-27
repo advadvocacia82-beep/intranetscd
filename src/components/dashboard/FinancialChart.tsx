@@ -1,7 +1,46 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { DollarSign } from "lucide-react";
+import { DollarSign, Loader2, ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useAdvboxTransactions } from "@/hooks/useAdvbox";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 export default function FinancialChart() {
+  const { data, isLoading } = useAdvboxTransactions();
+  const transactions = data?.data || [];
+
+  const chartData = useMemo(() => {
+    if (!transactions.length) return [];
+    const monthMap: Record<string, { receitas: number; despesas: number }> = {};
+    transactions.forEach((t: any) => {
+      const date = t.date_due || t.date_payment;
+      if (!date) return;
+      const month = date.substring(0, 7); // YYYY-MM
+      if (!monthMap[month]) monthMap[month] = { receitas: 0, despesas: 0 };
+      const amount = Number(t.amount) || 0;
+      if (t.type === "income") {
+        monthMap[month].receitas += amount;
+      } else {
+        monthMap[month].despesas += amount;
+      }
+    });
+    return Object.entries(monthMap)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-6)
+      .map(([month, vals]) => ({
+        mes: month.split("-").reverse().join("/"),
+        Receitas: vals.receitas,
+        Despesas: vals.despesas,
+      }));
+  }, [transactions]);
+
+  const totalReceitas = transactions
+    .filter((t: any) => t.type === "income")
+    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+  const totalDespesas = transactions
+    .filter((t: any) => t.type !== "income")
+    .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -9,12 +48,51 @@ export default function FinancialChart() {
       transition={{ duration: 0.4, delay: 0.5 }}
       className="bg-card border border-border rounded-xl p-5"
     >
-      <h3 className="font-display font-semibold text-sm mb-4">Receitas vs Despesas</h3>
-      <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-        <DollarSign size={32} className="mb-3 opacity-40" />
-        <p className="text-sm">Nenhum dado financeiro disponível.</p>
-        <p className="text-xs mt-1">Os gráficos serão exibidos quando houver movimentações.</p>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-display font-semibold text-sm">Receitas vs Despesas (ADVBOX)</h3>
+        <Link to="/advbox/transacoes" className="text-xs text-accent font-medium hover:underline flex items-center gap-1">
+          Ver tudo <ArrowRight size={12} />
+        </Link>
       </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+        </div>
+      ) : chartData.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+          <DollarSign size={32} className="mb-3 opacity-40" />
+          <p className="text-sm">Nenhum dado financeiro no ADVBOX.</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex gap-6 mb-4 text-sm">
+            <div>
+              <span className="text-muted-foreground">Receitas: </span>
+              <span className="font-semibold text-emerald-600">
+                R$ {totalReceitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Despesas: </span>
+              <span className="font-semibold text-destructive">
+                R$ {totalDespesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={250}>
+            <BarChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} />
+              <Legend />
+              <Bar dataKey="Receitas" fill="hsl(160, 60%, 40%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Despesas" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </>
+      )}
     </motion.div>
   );
 }

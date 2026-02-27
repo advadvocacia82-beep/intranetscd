@@ -1,18 +1,21 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
-import { Scale, DollarSign, Users, Clock, CheckSquare } from "lucide-react";
+import { Scale, DollarSign, Users, Clock, CheckSquare, TrendingUp, Briefcase, AlertTriangle } from "lucide-react";
 import KpiCard from "@/components/dashboard/KpiCard";
 import RecentProcesses from "@/components/dashboard/RecentProcesses";
 import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
 import QuickActions from "@/components/dashboard/QuickActions";
 import FinancialChart from "@/components/dashboard/FinancialChart";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
+import { useAdvboxLawsuits, useAdvboxTransactions, useAdvboxCustomers } from "@/hooks/useAdvbox";
 import { useProcessos } from "@/hooks/useProcessos";
 import { useTarefas } from "@/hooks/useTarefas";
 import { usePrazos } from "@/hooks/usePrazos";
 import { differenceInDays, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -20,12 +23,65 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
 
+  // ADVBOX data
+  const { data: advboxLawsuitsData, isLoading: lawsuitsLoading } = useAdvboxLawsuits();
+  const { data: advboxTransData, isLoading: transLoading } = useAdvboxTransactions();
+  const { data: advboxCustomersData } = useAdvboxCustomers();
+
+  // Local data (fallback)
   const { data: processos = [] } = useProcessos();
   const { data: tarefas = [] } = useTarefas();
   const { data: prazos = [] } = usePrazos();
 
-  const processosAtivos = processos.filter((p) => p.status === "em_andamento").length;
-  const prazosProximos = prazos.filter((p) => p.status === "pendente" && differenceInDays(parseISO(p.data_prazo), new Date()) <= 7).length;
+  const advboxLawsuits = advboxLawsuitsData?.data || [];
+  const advboxTransactions = advboxTransData?.data || [];
+  const advboxCustomers = advboxCustomersData?.data || [];
+
+  // ADVBOX KPIs
+  const processosAtivos = advboxLawsuits.filter((l: any) => !l.status_closure).length;
+  const processosInativos = advboxLawsuits.filter((l: any) => !!l.status_closure).length;
+  const totalProcessos = advboxLawsuitsData?.totalCount || advboxLawsuits.length;
+  const totalClientes = advboxCustomersData?.totalCount || advboxCustomers.length;
+
+  // Financial KPIs from ADVBOX
+  const financialStats = useMemo(() => {
+    const receitas = advboxTransactions
+      .filter((t: any) => t.type === "income")
+      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const despesas = advboxTransactions
+      .filter((t: any) => t.type !== "income")
+      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const pendentes = advboxTransactions
+      .filter((t: any) => !t.date_payment)
+      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    return { receitas, despesas, pendentes };
+  }, [advboxTransactions]);
+
+  // Process distribution by responsible
+  const byResponsible = useMemo(() => {
+    const map: Record<string, number> = {};
+    advboxLawsuits.forEach((l: any) => {
+      const r = l.responsible || "Sem responsável";
+      map[r] = (map[r] || 0) + 1;
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [advboxLawsuits]);
+
+  // Process distribution by type
+  const byType = useMemo(() => {
+    const map: Record<string, number> = {};
+    advboxLawsuits.forEach((l: any) => {
+      const t = l.type || "Não definido";
+      map[t] = (map[t] || 0) + 1;
+    });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  }, [advboxLawsuits]);
+
+  // Local deadlines
+  const prazosProximos = prazos.filter(
+    (p) => p.status === "pendente" && differenceInDays(parseISO(p.data_prazo), new Date()) <= 7
+  ).length;
+
   const tarefasUrgentes = tarefas.filter((t) => {
     if (t.status === "concluida" || t.status === "cancelada") return false;
     if (!t.prazo) return false;
@@ -35,11 +91,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-6 max-w-[1400px]">
       {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-      >
+      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
         <h1 className="text-2xl font-display font-bold text-foreground">
           {greeting}, {firstName}
         </h1>
@@ -48,18 +100,31 @@ export default function Dashboard() {
         </p>
       </motion.div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards - ADVBOX data */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           title="Processos Ativos"
-          value={String(processosAtivos)}
-          subtitle={processosAtivos === 0 ? "Nenhum processo ativo" : `de ${processos.length} total`}
+          value={lawsuitsLoading ? "..." : String(processosAtivos)}
+          subtitle={`${processosInativos} inativos • ${totalProcessos} total`}
           icon={Scale}
           delay={0.05}
           variant="navy"
         />
-        <KpiCard title="Receita Mensal" value="R$ 0" subtitle="Sem movimentações" icon={DollarSign} delay={0.1} variant="gold" />
-        <KpiCard title="Clientes Ativos" value="0" subtitle="Nenhum cliente cadastrado" icon={Users} delay={0.15} />
+        <KpiCard
+          title="Receita Total"
+          value={transLoading ? "..." : `R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}
+          subtitle={`R$ ${financialStats.pendentes.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} pendente`}
+          icon={DollarSign}
+          delay={0.1}
+          variant="gold"
+        />
+        <KpiCard
+          title="Clientes Cadastrados"
+          value={String(totalClientes)}
+          subtitle="Total no ADVBOX"
+          icon={Users}
+          delay={0.15}
+        />
         <KpiCard
           title="Prazos esta Semana"
           value={String(prazosProximos)}
@@ -69,13 +134,56 @@ export default function Dashboard() {
         />
       </div>
 
+      {/* Process Distribution Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* By Responsible */}
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.25 }}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-display flex items-center gap-2">
+                <Briefcase className="w-4 h-4 text-primary" />
+                Processos por Responsável
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {byResponsible.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Sem dados</p>
+              ) : byResponsible.map(([name, count]) => (
+                <div key={name} className="flex items-center justify-between">
+                  <span className="text-sm truncate max-w-[70%]">{name}</span>
+                  <Badge variant="secondary" className="text-xs">{count}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {/* By Type / Area */}
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.3 }}>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-display flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-accent" />
+                Distribuição por Área Jurídica
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {byType.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Sem dados</p>
+              ) : byType.map(([type, count]) => (
+                <div key={type} className="flex items-center justify-between">
+                  <span className="text-sm truncate max-w-[70%]">{type}</span>
+                  <Badge variant="outline" className="text-xs">{count}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+
       {/* Urgent Tasks Widget */}
       {tarefasUrgentes.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.25 }}
-        >
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.35 }}>
           <Card className="border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-display flex items-center gap-2">
