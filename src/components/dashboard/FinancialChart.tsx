@@ -11,11 +11,10 @@ export default function FinancialChart() {
 
   const chartData = useMemo(() => {
     if (!transactions.length) return [];
+    const paid = transactions.filter((t: any) => !!t.date_payment);
     const monthMap: Record<string, { receitas: number; despesas: number }> = {};
-    transactions.forEach((t: any) => {
-      const date = t.date_due || t.date_payment;
-      if (!date) return;
-      const month = date.substring(0, 7); // YYYY-MM
+    paid.forEach((t: any) => {
+      const month = t.date_payment.substring(0, 7); // YYYY-MM
       if (!monthMap[month]) monthMap[month] = { receitas: 0, despesas: 0 };
       const amount = Number(t.amount) || 0;
       if (t.entry_type === "income") {
@@ -34,10 +33,11 @@ export default function FinancialChart() {
       }));
   }, [transactions]);
 
-  const totalReceitas = transactions
+  const paid = transactions.filter((t: any) => !!t.date_payment);
+  const totalReceitas = paid
     .filter((t: any) => t.entry_type === "income")
     .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-  const totalDespesas = transactions
+  const totalDespesas = paid
     .filter((t: any) => t.entry_type !== "income")
     .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 

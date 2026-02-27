@@ -22,10 +22,8 @@ export default function FluxoCaixa() {
     if (hasAdvbox) {
       // Build from ADVBOX
       const monthMap: Record<string, { Receitas: number; Despesas: number; Saldo: number }> = {};
-      advboxTransactions.forEach((t: any) => {
-        const date = t.date_due || t.date_payment;
-        if (!date) return;
-        const month = date.substring(0, 7);
+      advboxTransactions.filter((t: any) => !!t.date_payment).forEach((t: any) => {
+        const month = t.date_payment.substring(0, 7);
         if (!monthMap[month]) monthMap[month] = { Receitas: 0, Despesas: 0, Saldo: 0 };
         const amount = Number(t.amount) || 0;
         if (t.entry_type === "income") monthMap[month].Receitas += amount;
@@ -56,11 +54,12 @@ export default function FluxoCaixa() {
     });
   }, [advboxTransactions, contas, periodo, hasAdvbox]);
 
+  const paidAdvbox = advboxTransactions.filter((t: any) => !!t.date_payment);
   const totalReceita = hasAdvbox
-    ? advboxTransactions.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
+    ? paidAdvbox.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
     : contas?.filter((c) => c.tipo === "receita").reduce((s, c) => s + Number(c.valor), 0) || 0;
   const totalDespesa = hasAdvbox
-    ? advboxTransactions.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
+    ? paidAdvbox.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
     : contas?.filter((c) => c.tipo === "despesa").reduce((s, c) => s + Number(c.valor), 0) || 0;
 
   return (
