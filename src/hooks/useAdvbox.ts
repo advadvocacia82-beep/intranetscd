@@ -107,8 +107,28 @@ export function useAdvboxPublications(lawsuitId?: string | number) {
 export function useAdvboxTransactions(params?: Record<string, string>) {
   return useQuery({
     queryKey: ["advbox", "transactions", params],
-    queryFn: () => advboxFetch("transactions", { limit: "50", ...params }),
+    queryFn: () => advboxFetch("transactions", { limit: "500", ...params }),
     staleTime: 1000 * 60 * 5,
+  });
+}
+
+export function useAdvboxAllTransactions() {
+  return useQuery({
+    queryKey: ["advbox", "transactions", "all"],
+    queryFn: async () => {
+      const first = await advboxFetch("transactions", { limit: "500", offset: "0" });
+      const total = first.totalCount || 0;
+      const allData = [...(first.data || [])];
+      const pages = Math.ceil(total / 500);
+      const promises = [];
+      for (let i = 1; i < pages && i < 6; i++) {
+        promises.push(advboxFetch("transactions", { limit: "500", offset: String(i * 500) }));
+      }
+      const results = await Promise.all(promises);
+      results.forEach((r) => allData.push(...(r.data || [])));
+      return { data: allData, totalCount: total };
+    },
+    staleTime: 1000 * 60 * 10,
   });
 }
 
