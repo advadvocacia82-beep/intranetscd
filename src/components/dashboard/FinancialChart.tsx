@@ -18,7 +18,7 @@ export default function FinancialChart() {
       const month = date.substring(0, 7); // YYYY-MM
       if (!monthMap[month]) monthMap[month] = { receitas: 0, despesas: 0 };
       const amount = Number(t.amount) || 0;
-      if (t.type === "income") {
+      if (t.entry_type === "income") {
         monthMap[month].receitas += amount;
       } else {
         monthMap[month].despesas += amount;
@@ -35,10 +35,10 @@ export default function FinancialChart() {
   }, [transactions]);
 
   const totalReceitas = transactions
-    .filter((t: any) => t.type === "income")
+    .filter((t: any) => t.entry_type === "income")
     .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
   const totalDespesas = transactions
-    .filter((t: any) => t.type !== "income")
+    .filter((t: any) => t.entry_type !== "income")
     .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
   return (

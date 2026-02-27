@@ -46,10 +46,10 @@ export default function Dashboard() {
   // Financial KPIs from ADVBOX
   const financialStats = useMemo(() => {
     const receitas = advboxTransactions
-      .filter((t: any) => t.type === "income")
+      .filter((t: any) => t.entry_type === "income")
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const despesas = advboxTransactions
-      .filter((t: any) => t.type !== "income")
+      .filter((t: any) => t.entry_type !== "income")
       .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const pendentes = advboxTransactions
       .filter((t: any) => !t.date_payment)

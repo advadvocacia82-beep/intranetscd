@@ -28,7 +28,7 @@ export default function FluxoCaixa() {
         const month = date.substring(0, 7);
         if (!monthMap[month]) monthMap[month] = { Receitas: 0, Despesas: 0, Saldo: 0 };
         const amount = Number(t.amount) || 0;
-        if (t.type === "income") monthMap[month].Receitas += amount;
+        if (t.entry_type === "income") monthMap[month].Receitas += amount;
         else monthMap[month].Despesas += amount;
       });
       return Object.entries(monthMap)
@@ -57,10 +57,10 @@ export default function FluxoCaixa() {
   }, [advboxTransactions, contas, periodo, hasAdvbox]);
 
   const totalReceita = hasAdvbox
-    ? advboxTransactions.filter((t: any) => t.type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
+    ? advboxTransactions.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
     : contas?.filter((c) => c.tipo === "receita").reduce((s, c) => s + Number(c.valor), 0) || 0;
   const totalDespesa = hasAdvbox
-    ? advboxTransactions.filter((t: any) => t.type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
+    ? advboxTransactions.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
     : contas?.filter((c) => c.tipo === "despesa").reduce((s, c) => s + Number(c.valor), 0) || 0;
 
   return (
