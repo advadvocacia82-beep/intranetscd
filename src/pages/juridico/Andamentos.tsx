@@ -52,7 +52,7 @@ export default function Andamentos() {
               className="pl-9"
             />
           </div>
-          <ExportButtons data={exportData} filename="andamentos" />
+          <ExportButtons data={exportData} columns={exportColumns} filename="andamentos" title="Andamentos Processuais" />
         </div>
 
         {isLoading && (
