@@ -261,7 +261,7 @@ serve(async (req) => {
         conversation_id: conversationId,
         user_id: userId,
         message_type: "text",
-        content: aiConfig.initial_message,
+        content: activeConfig.initial_message,
         is_from_contact: false,
         is_ai_response: true,
         status: "sent",
