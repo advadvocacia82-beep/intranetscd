@@ -21,10 +21,100 @@ export interface WConversation {
   ai_disabled: boolean;
   is_favorite: boolean;
   agent_id: string | null;
+  lead_status: string;
   created_at: string;
   updated_at: string;
   // virtual
   last_message?: string;
+}
+
+export const LEAD_STATUS_OPTIONS = [
+  { value: "novo", label: "Novo", color: "bg-gray-500" },
+  { value: "lead", label: "Lead", color: "bg-blue-500" },
+  { value: "qualificado", label: "Qualificado", color: "bg-purple-500" },
+  { value: "em_negociacao", label: "Em Negociação", color: "bg-yellow-500" },
+  { value: "cliente", label: "Cliente", color: "bg-green-500" },
+  { value: "fechado", label: "Fechado", color: "bg-emerald-600" },
+  { value: "perdido", label: "Perdido", color: "bg-red-500" },
+] as const;
+
+export function useUpdateLeadStatus() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ conversationId, lead_status, contactName, contactPhone }: {
+      conversationId: string;
+      lead_status: string;
+      contactName?: string | null;
+      contactPhone: string;
+    }) => {
+      // Update conversation lead_status
+      const { error } = await supabase
+        .from("whatsapp_conversations")
+        .update({ lead_status })
+        .eq("id", conversationId);
+      if (error) throw error;
+
+      // Auto-create CRM oportunidade when classifying as lead or higher
+      if (["lead", "qualificado", "em_negociacao", "cliente", "fechado"].includes(lead_status) && user) {
+        const { data: existing } = await supabase
+          .from("crm_oportunidades")
+          .select("id")
+          .eq("nome", contactPhone)
+          .maybeSingle();
+
+        if (!existing) {
+          // Find or create a CRM client first
+          let clienteId: string | null = null;
+          const { data: existingCliente } = await supabase
+            .from("crm_clientes")
+            .select("id")
+            .eq("telefone", contactPhone)
+            .maybeSingle();
+
+          if (existingCliente) {
+            clienteId = existingCliente.id;
+          } else {
+            const { data: newCliente } = await supabase
+              .from("crm_clientes")
+              .insert({
+                nome: contactName || contactPhone,
+                telefone: contactPhone,
+                created_by: user.id,
+                status: "ativo",
+              })
+              .select("id")
+              .single();
+            clienteId = newCliente?.id || null;
+          }
+
+          if (clienteId) {
+            const statusMap: Record<string, string> = {
+              lead: "prospeccao",
+              qualificado: "qualificacao",
+              em_negociacao: "negociacao",
+              cliente: "fechado_ganho",
+              fechado: "fechado_ganho",
+            };
+            await supabase.from("crm_oportunidades").insert({
+              cliente_id: clienteId,
+              nome: contactName || contactPhone,
+              responsavel_id: user.id,
+              status: statusMap[lead_status] || "prospeccao",
+            });
+          }
+        }
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["crm-oportunidades"] });
+      toast({ title: "Status atualizado!" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Erro ao atualizar status", description: err.message, variant: "destructive" });
+    },
+  });
 }
 
 export interface WMessage {
