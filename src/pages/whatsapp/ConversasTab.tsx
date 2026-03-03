@@ -542,24 +542,64 @@ export function ChatPanel({
             <p className="text-xs text-muted-foreground">{formatPhone(conv.contact_phone)}</p>
           </div>
           <div className="flex items-center gap-2">
-            {/* AI toggle button */}
-            <button
-              onClick={() => toggleAi.mutate({ id: conv.id, ai_disabled: !conv.ai_disabled })}
-              className={cn(
-                "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors",
-                conv.ai_disabled
-                  ? "border-border bg-muted text-muted-foreground hover:bg-muted/80"
-                  : "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
-              )}
-              title={conv.ai_disabled ? "IA pausada — clique para ativar" : "IA ativa — clique para pausar"}
-            >
-              <Bot size={12} />
-              <span>{conv.ai_disabled ? "IA Pausada" : "IA Ativa"}</span>
-              <span className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                conv.ai_disabled ? "bg-muted-foreground" : "bg-green-500"
-              )} />
-            </button>
+            {/* Agent selector dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors",
+                    conv.ai_disabled
+                      ? "border-border bg-muted text-muted-foreground hover:bg-muted/80"
+                      : "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
+                  )}
+                >
+                  <Bot size={12} />
+                  <span>
+                    {conv.ai_disabled
+                      ? "IA Pausada"
+                      : conv.agent_id
+                        ? agents.find((a) => a.id === conv.agent_id)?.name || "Agente IA"
+                        : "IA Ativa"}
+                  </span>
+                  <span className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    conv.ai_disabled ? "bg-muted-foreground" : "bg-green-500"
+                  )} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onClick={() => toggleAi.mutate({ id: conv.id, ai_disabled: !conv.ai_disabled })}>
+                  {conv.ai_disabled ? <Bot size={14} className="mr-2" /> : <User size={14} className="mr-2" />}
+                  {conv.ai_disabled ? "Ativar IA" : "Pausar IA"}
+                </DropdownMenuItem>
+                {agents.filter((a) => a.is_active).length > 0 && (
+                  <>
+                    <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Selecionar Agente</div>
+                    {agents.filter((a) => a.is_active).map((agent) => (
+                      <DropdownMenuItem
+                        key={agent.id}
+                        onClick={() => {
+                          setConvAgent.mutate({ id: conv.id, agent_id: agent.id });
+                          if (conv.ai_disabled) toggleAi.mutate({ id: conv.id, ai_disabled: false });
+                          toast({ title: `Agente "${agent.name}" ativado nesta conversa` });
+                        }}
+                        className={conv.agent_id === agent.id ? "bg-accent" : ""}
+                      >
+                        <Bot size={14} className="mr-2" />
+                        {agent.name}
+                        {conv.agent_id === agent.id && <Badge variant="secondary" className="ml-auto text-[9px] h-4">Ativo</Badge>}
+                      </DropdownMenuItem>
+                    ))}
+                    {conv.agent_id && (
+                      <DropdownMenuItem onClick={() => setConvAgent.mutate({ id: conv.id, agent_id: null })}>
+                        <X size={14} className="mr-2" />
+                        Remover agente
+                      </DropdownMenuItem>
+                    )}
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)}>
               {showDetails ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </Button>

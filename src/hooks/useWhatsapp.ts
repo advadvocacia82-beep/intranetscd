@@ -99,6 +99,16 @@ export interface AiConfig {
   inactivity_action: string | null;
   inactivity_message: string | null;
   website_url: string | null;
+  ai_model: string | null;
+  temperature: number | null;
+  max_tokens: number | null;
+  initial_message: string | null;
+  mode: string | null;
+  working_hours_enabled: boolean | null;
+  working_hours_start: string | null;
+  working_hours_end: string | null;
+  working_days: string | null;
+  out_of_hours_message: string | null;
 }
 
 export interface TrainingDoc {

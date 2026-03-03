@@ -250,6 +250,7 @@ const App = () => (
                 <Route path="/crm/oportunidades" element={<Oportunidades />} />
                 <Route path="/crm/leads" element={<Leads />} />
                 <Route path="/crm/pipeline" element={<Pipeline />} />
+                <Route path="/crm/agentes-ia" element={<AgentesIA />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />
