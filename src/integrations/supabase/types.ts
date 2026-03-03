@@ -605,6 +605,45 @@ export type Database = {
           },
         ]
       }
+      birthday_greetings_log: {
+        Row: {
+          client_id: number | null
+          client_name: string
+          client_phone: string
+          created_at: string | null
+          error_message: string | null
+          id: string
+          sent_by: string | null
+          sent_date: string
+          sent_type: string
+          status: string
+        }
+        Insert: {
+          client_id?: number | null
+          client_name: string
+          client_phone: string
+          created_at?: string | null
+          error_message?: string | null
+          id?: string
+          sent_by?: string | null
+          sent_date?: string
+          sent_type?: string
+          status?: string
+        }
+        Update: {
+          client_id?: number | null
+          client_name?: string
+          client_phone?: string
+          created_at?: string | null
+          error_message?: string | null
+          id?: string
+          sent_by?: string | null
+          sent_date?: string
+          sent_type?: string
+          status?: string
+        }
+        Relationships: []
+      }
       cartas_notificacoes: {
         Row: {
           conteudo: string | null
