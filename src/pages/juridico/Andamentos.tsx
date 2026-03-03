@@ -25,15 +25,22 @@ export default function Andamentos() {
     );
   });
 
+  const exportColumns: ExportColumn[] = [
+    { key: "Processo", label: "Processo" },
+    { key: "Data", label: "Data" },
+    { key: "Descrição", label: "Descrição" },
+    { key: "Tipo", label: "Tipo" },
+  ];
+
   const exportData = movements.map((m: any) => ({
     Processo: m.lawsuit_number || m.lawsuit_id || "-",
     Data: m.date ? format(new Date(m.date), "dd/MM/yyyy") : "-",
-    Descrição: m.description || "-",
+    "Descrição": m.description || "-",
     Tipo: m.type || "-",
   }));
 
   return (
-    <ModulePage title="Andamentos Processuais" subtitle="Últimas movimentações dos processos via ADVBOX">
+    <ModulePage title="Andamentos Processuais" description="Últimas movimentações dos processos via ADVBOX" icon={Scale}>
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
           <div className="relative w-full sm:w-96">
