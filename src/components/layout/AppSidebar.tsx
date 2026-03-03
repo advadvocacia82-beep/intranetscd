@@ -109,6 +109,7 @@ const navSections: NavSection[] = [
       { label: "Oportunidades", path: "/crm/oportunidades" },
       { label: "Leads", path: "/crm/leads" },
       { label: "Pipeline", path: "/crm/pipeline" },
+      { label: "Agentes de IA", path: "/crm/agentes-ia" },
     ],
   },
   {

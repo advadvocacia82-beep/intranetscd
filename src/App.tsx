@@ -57,6 +57,7 @@ import ClienteDetalhes from "@/pages/crm/ClienteDetalhes";
 import Oportunidades from "@/pages/crm/Oportunidades";
 import Leads from "@/pages/crm/Leads";
 import Pipeline from "@/pages/crm/Pipeline";
+import AgentesIA from "@/pages/crm/AgentesIA";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
@@ -249,6 +250,7 @@ const App = () => (
                 <Route path="/crm/oportunidades" element={<Oportunidades />} />
                 <Route path="/crm/leads" element={<Leads />} />
                 <Route path="/crm/pipeline" element={<Pipeline />} />
+                <Route path="/crm/agentes-ia" element={<AgentesIA />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />

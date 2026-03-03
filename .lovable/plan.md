@@ -1,86 +1,49 @@
 
 
-## Plano: Agentes de IA no CRM com Ativação por Conversa
+## Diagnóstico: Por que o saldo está inflado
 
-### Análise do Estado Atual
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-O sistema já possui uma infraestrutura robusta de agentes de IA:
-- Tabela `whatsapp_agents` com campos: name, description, is_active, zapi credentials
-- Tabela `ai_assistant_config` com: behavior_prompt, communication_style, response_delay, emojis, etc.
-- Edge function `zapi-ai-respond` que busca o `agent_id` da conversa e carrega config/treinamentos específicos
-- IATab completa com perfil, trabalho, treinamentos e intenções por agente
-- Toggle de IA por conversa (`ai_disabled` na conversa)
-- Hook `useAssignAgent` que vincula `agent_id` a uma conversa
+**A causa real do saldo inflado é o método de cálculo:**
 
-**O que falta:** modelo selecionável, temperatura, limite de tokens, mensagem inicial, modo híbrido (sugestão vs automático), horário de funcionamento, e um submenu dedicado no CRM.
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-### Alterações
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-#### 1. Migração: Novos campos em `ai_assistant_config`
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
-```sql
-ALTER TABLE ai_assistant_config
-  ADD COLUMN IF NOT EXISTS ai_model text DEFAULT 'google/gemini-2.5-flash',
-  ADD COLUMN IF NOT EXISTS temperature numeric(3,2) DEFAULT 0.7,
-  ADD COLUMN IF NOT EXISTS max_tokens integer DEFAULT 450,
-  ADD COLUMN IF NOT EXISTS initial_message text,
-  ADD COLUMN IF NOT EXISTS mode text DEFAULT 'automatic', -- automatic, assistant
-  ADD COLUMN IF NOT EXISTS working_hours_enabled boolean DEFAULT false,
-  ADD COLUMN IF NOT EXISTS working_hours_start time DEFAULT '08:00',
-  ADD COLUMN IF NOT EXISTS working_hours_end time DEFAULT '18:00',
-  ADD COLUMN IF NOT EXISTS working_days text DEFAULT '1,2,3,4,5',
-  ADD COLUMN IF NOT EXISTS out_of_hours_message text;
-```
+---
 
-#### 2. Menu CRM: Adicionar "Agentes de IA" (`AppSidebar.tsx`)
+## Plano de correção
 
-Adicionar submenu `/crm/agentes-ia` dentro do grupo CRM:
-```
-CRM
-├── Clientes
-├── Oportunidades
-├── Leads
-├── Pipeline
-└── Agentes de IA  (novo)
-```
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-#### 3. Nova página: `src/pages/crm/AgentesIA.tsx`
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-Página dedicada de gerenciamento de agentes com:
-- Lista de agentes em cards (nome, descrição, status, modelo)
-- Criar/Editar/Duplicar/Excluir agente
-- Formulário completo: nome, descrição, prompt, modelo (select com modelos disponíveis), temperatura (slider), limite de tokens, mensagem inicial, modo (automático/assistente), horário de funcionamento
-- Reutiliza hooks existentes: `useAgents`, `useAiConfig`, `useTrainingDocs`, `useIntents`
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-#### 4. Ativação por Conversa (`ConversasTab.tsx`)
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-Substituir o toggle simples de IA no header do ChatPanel por:
-- Botão "Ativar Agente IA" que abre dropdown com lista de agentes disponíveis
-- Ao selecionar, vincula `agent_id` à conversa via `useAssignAgent` (já existe no hook)
-- Indicador visual: badge com nome do agente ativo
-- Opção "Desativar" para remover agente
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-#### 5. Edge function `zapi-ai-respond` (atualização)
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-- Ler `ai_model`, `temperature`, `max_tokens` do `ai_assistant_config`
-- Usar no payload para Lovable AI Gateway
-- Verificar horário de funcionamento antes de responder
-- Enviar `initial_message` na primeira interação
-- Modo "assistant": salvar sugestão como mensagem draft (não enviar automaticamente)
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
-#### 6. Rota (`App.tsx`)
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
-Adicionar rota `/crm/agentes-ia` → `AgentesIA`
+---
 
-### Arquivos
+### Arquivos a modificar
 
-| Ação | Arquivo |
-|------|---------|
-| Migração | Novos campos em `ai_assistant_config` |
-| Editar | `src/components/layout/AppSidebar.tsx` — submenu CRM |
-| Criar | `src/pages/crm/AgentesIA.tsx` — página de gerenciamento |
-| Editar | `src/App.tsx` — rota `/crm/agentes-ia` |
-| Editar | `src/pages/whatsapp/ConversasTab.tsx` — seletor de agente por conversa |
-| Editar | `supabase/functions/zapi-ai-respond/index.ts` — modelo/temp/tokens/horário |
-| Editar | `src/hooks/useWhatsapp.ts` — tipos AiConfig atualizados |
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 

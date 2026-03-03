@@ -6,7 +6,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// In-memory cooldown (per conversationId)
 const respondingConversations = new Map<string, number>();
 
 function removeDuplicateParagraphs(text: string): string {
@@ -21,6 +20,27 @@ function removeDuplicateParagraphs(text: string): string {
     }
   }
   return unique.join("\n\n");
+}
+
+function isWithinWorkingHours(config: any): boolean {
+  if (!config.working_hours_enabled) return true;
+  const now = new Date();
+  // Convert to BRT (UTC-3) 
+  const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+  const dayOfWeek = brt.getUTCDay().toString();
+  const workingDays = (config.working_days || "1,2,3,4,5").split(",");
+  if (!workingDays.includes(dayOfWeek)) return false;
+
+  const hours = brt.getUTCHours();
+  const minutes = brt.getUTCMinutes();
+  const currentTime = hours * 60 + minutes;
+
+  const [startH, startM] = (config.working_hours_start || "08:00").split(":").map(Number);
+  const [endH, endM] = (config.working_hours_end || "18:00").split(":").map(Number);
+  const startTime = startH * 60 + startM;
+  const endTime = endH * 60 + endM;
+
+  return currentTime >= startTime && currentTime <= endTime;
 }
 
 serve(async (req) => {
@@ -51,7 +71,7 @@ serve(async (req) => {
     respondingConversations.set(conversationId, now);
     setTimeout(() => respondingConversations.delete(conversationId), 10000);
 
-    // Anti-repetition: check if already responded to this message
+    // Anti-repetition
     if (zapiMessageId) {
       const { data: existingReply } = await supabase
         .from("whatsapp_messages")
@@ -86,10 +106,9 @@ serve(async (req) => {
       aiConfigQuery = aiConfigQuery.is("agent_id", null);
     }
 
-    const { data: aiConfig } = await aiConfigQuery.maybeSingle();
+    const { data: aiConfigData } = await aiConfigQuery.maybeSingle();
 
-    // If no agent-specific config, fall back to any active config for this user
-    let finalAiConfig = aiConfig;
+    let finalAiConfig = aiConfigData;
     if (!finalAiConfig) {
       const { data: fallbackConfig } = await supabase
         .from("ai_assistant_config")
@@ -104,7 +123,6 @@ serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_inactive" }), { headers: corsHeaders });
     }
 
-    // Check conversation ai_disabled (already fetched in convInfo)
     if (convInfo?.ai_disabled) {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_disabled_for_conversation" }), { headers: corsHeaders });
     }
@@ -125,6 +143,47 @@ serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       throw new Error("LOVABLE_API_KEY not configured");
+    }
+
+    const aiConfig = finalAiConfig!;
+
+    // Check working hours
+    if (!isWithinWorkingHours(aiConfig)) {
+      const outMsg = aiConfig.out_of_hours_message;
+      if (outMsg) {
+        // Send out-of-hours message
+        await supabase.from("whatsapp_messages").insert({
+          conversation_id: conversationId,
+          user_id: userId,
+          message_type: "text",
+          content: outMsg,
+          is_from_contact: false,
+          is_ai_response: true,
+          status: "sent",
+          channel: "whatsapp",
+        });
+        const { data: convDetails } = await supabase
+          .from("whatsapp_conversations")
+          .select("contact_phone, contact_lid")
+          .eq("id", conversationId)
+          .single();
+        await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/zapi-send-message`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+          },
+          body: JSON.stringify({
+            phone: convDetails?.contact_phone,
+            lid: convDetails?.contact_lid,
+            content: outMsg,
+            messageType: "text",
+            conversationId,
+            userId,
+          }),
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, skipped: "out_of_hours" }), { headers: corsHeaders });
     }
 
     // Transcribe audio if needed
@@ -163,9 +222,7 @@ serve(async (req) => {
       }
     }
 
-    const aiConfig = finalAiConfig!;
-
-    // Fetch training documents (filtered by agentId if set)
+    // Fetch training documents
     let docsQuery = supabase
       .from("ai_training_documents")
       .select("title, content")
@@ -176,7 +233,7 @@ serve(async (req) => {
     else docsQuery = docsQuery.is("agent_id", null);
     const { data: trainingDocs } = await docsQuery;
 
-    // Fetch intents (filtered by agentId if set)
+    // Fetch intents
     let intentsQuery = supabase
       .from("ai_intents")
       .select("intent_name, trigger_phrases, action_type, action_value")
@@ -195,9 +252,42 @@ serve(async (req) => {
       .limit(10);
 
     const historyReversed = (history || []).reverse();
-
-    // Check if AI has already responded in this conversation
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
+
+    // Check if should send initial message
+    if (!hasRespondedBefore && aiConfig.initial_message) {
+      // Send initial message first
+      await supabase.from("whatsapp_messages").insert({
+        conversation_id: conversationId,
+        user_id: userId,
+        message_type: "text",
+        content: aiConfig.initial_message,
+        is_from_contact: false,
+        is_ai_response: true,
+        status: "sent",
+        channel: "whatsapp",
+      });
+      const { data: convDetails } = await supabase
+        .from("whatsapp_conversations")
+        .select("contact_phone, contact_lid")
+        .eq("id", conversationId)
+        .single();
+      await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/zapi-send-message`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+        },
+        body: JSON.stringify({
+          phone: convDetails?.contact_phone,
+          lid: convDetails?.contact_lid,
+          content: aiConfig.initial_message,
+          messageType: "text",
+          conversationId,
+          userId,
+        }),
+      });
+    }
 
     // Build system prompt
     const agentName = aiConfig.agent_name || "Assistente";
@@ -247,14 +337,20 @@ Seja conciso e objetivo. Responda em português.`;
       await new Promise((r) => setTimeout(r, (aiConfig.response_delay_seconds || 2) * 1000));
     }
 
+    // Use model/temperature/tokens from config
+    const aiModel = aiConfig.ai_model || "google/gemini-2.5-flash";
+    const aiTemperature = aiConfig.temperature != null ? Number(aiConfig.temperature) : 0.7;
+    const aiMaxTokens = aiConfig.max_tokens || 450;
+
     // Call Lovable AI
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+        model: aiModel,
         messages,
-        max_tokens: 450,
+        max_tokens: aiMaxTokens,
+        temperature: aiTemperature,
       }),
     });
 
@@ -271,10 +367,31 @@ Seja conciso e objetivo. Responda em português.`;
       return new Response(JSON.stringify({ ok: true, skipped: "empty_ai_response" }), { headers: corsHeaders });
     }
 
-    // Remove duplicate paragraphs
     responseText = removeDuplicateParagraphs(responseText);
 
-    // Get conversation details for sending
+    // Assistant mode: save as draft, don't send
+    const aiMode = aiConfig.mode || "automatic";
+    if (aiMode === "assistant") {
+      await supabase.from("whatsapp_messages").insert({
+        conversation_id: conversationId,
+        user_id: userId,
+        message_type: "text",
+        content: `[Sugestão IA] ${responseText}`,
+        is_from_contact: false,
+        is_ai_response: true,
+        status: "draft",
+        channel: "whatsapp",
+      });
+      await supabase
+        .from("whatsapp_conversations")
+        .update({ last_message_at: new Date().toISOString() })
+        .eq("id", conversationId);
+      return new Response(JSON.stringify({ ok: true, mode: "assistant", draft: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Automatic mode: send via Z-API
     const { data: convDetails } = await supabase
       .from("whatsapp_conversations")
       .select("contact_phone, contact_lid")
@@ -306,7 +423,6 @@ Seja conciso e objetivo. Responda em português.`;
       const chunk = chunks[i];
       if (i > 0) await new Promise((r) => setTimeout(r, 1000));
 
-      // Save to DB first
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
         user_id: userId,
@@ -318,7 +434,6 @@ Seja conciso e objetivo. Responda em português.`;
         channel: "whatsapp",
       });
 
-      // Send via Z-API
       await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
         method: "POST",
         headers: {
@@ -336,7 +451,6 @@ Seja conciso e objetivo. Responda em português.`;
       });
     }
 
-    // Update conversation last_message_at
     await supabase
       .from("whatsapp_conversations")
       .update({ last_message_at: new Date().toISOString() })
