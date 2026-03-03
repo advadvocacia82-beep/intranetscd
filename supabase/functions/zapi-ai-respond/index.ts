@@ -255,7 +255,7 @@ serve(async (req) => {
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
     // Check if should send initial message
-    if (!hasRespondedBefore && aiConfig.initial_message) {
+    if (!hasRespondedBefore && activeConfig.initial_message) {
       // Send initial message first
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
