@@ -290,22 +290,22 @@ serve(async (req) => {
     }
 
     // Build system prompt
-    const agentName = aiConfig.agent_name || "Assistente";
-    const companyName = aiConfig.company_name || "";
-    const companyDesc = aiConfig.company_description || "";
-    const emojiInstruction = aiConfig.use_emojis ? "Use emojis de forma adequada." : "Não use emojis.";
-    const styleInstruction = aiConfig.communication_style === "informal"
+    const agentName = activeConfig.agent_name || "Assistente";
+    const companyName = activeConfig.company_name || "";
+    const companyDesc = activeConfig.company_description || "";
+    const emojiInstruction = activeConfig.use_emojis ? "Use emojis de forma adequada." : "Não use emojis.";
+    const styleInstruction = activeConfig.communication_style === "informal"
       ? "Use linguagem informal e amigável."
       : "Use linguagem formal e profissional.";
 
     let systemPrompt = `Você é ${agentName}, assistente virtual${companyName ? ` da ${companyName}` : ""}.
 ${companyDesc ? `Sobre a empresa: ${companyDesc}` : ""}
-${aiConfig.behavior_prompt ? `\nInstruções específicas: ${aiConfig.behavior_prompt}` : ""}
+${activeConfig.behavior_prompt ? `\nInstruções específicas: ${activeConfig.behavior_prompt}` : ""}
 ${styleInstruction}
 ${emojiInstruction}
-${aiConfig.sign_agent_name ? `Assine suas mensagens como "${agentName}".` : ""}
+${activeConfig.sign_agent_name ? `Assine suas mensagens como "${agentName}".` : ""}
 ${hasRespondedBefore ? "\nIMPORTANTE: Esta conversa já está em andamento. NÃO faça saudações iniciais. Responda diretamente à mensagem." : ""}
-${aiConfig.restrict_topics ? "Responda apenas sobre tópicos relacionados ao negócio." : ""}
+${activeConfig.restrict_topics ? "Responda apenas sobre tópicos relacionados ao negócio." : ""}
 Seja conciso e objetivo. Responda em português.`;
 
     if (trainingDocs && trainingDocs.length > 0) {
