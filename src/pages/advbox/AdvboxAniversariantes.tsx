@@ -1,9 +1,14 @@
 import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar, User } from "lucide-react";
+import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 
@@ -11,6 +16,18 @@ const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ];
+
+const BIRTHDAY_MESSAGE_TEMPLATE = `Prezado(a) {{NOME_DO_CLIENTE}},
+
+Hoje é um dia especial! 🎉
+
+O escritório SCD Advocacia & Consultoria Jurídica – Dra. Sueli Pereira Dias deseja a você um feliz aniversário, com muita saúde, paz e conquistas.
+
+Conte sempre conosco!
+
+Atenciosamente,
+
+SCD – Sueli Advocacia Individual`;
 
 const exportColumns: ExportColumn[] = [
   { key: "name", label: "Nome" },
@@ -20,13 +37,59 @@ const exportColumns: ExportColumn[] = [
   { key: "cellphone", label: "Telefone", format: (v, r) => v || r.phone || "—" },
 ];
 
+function formatPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("55") && digits.length >= 12) return digits;
+  if (digits.length === 11 || digits.length === 10) return `55${digits}`;
+  return digits;
+}
+
+function isBirthdayToday(birthdate: string): boolean {
+  const now = new Date();
+  let day: number, month: number;
+  if (birthdate.includes("/")) {
+    const parts = birthdate.split("/");
+    day = parseInt(parts[0]);
+    month = parseInt(parts[1]) - 1;
+  } else {
+    const d = new Date(birthdate);
+    day = d.getDate();
+    month = d.getMonth();
+  }
+  return month === now.getMonth() && day === now.getDate();
+}
+
 export default function AdvboxAniversariantes() {
   const currentMonth = new Date().getMonth();
   const [filterType, setFilterType] = useState<"month" | "week" | "day">("month");
   const [selectedMonth, setSelectedMonth] = useState(String(currentMonth));
+  const [sendingIds, setSendingIds] = useState<Set<number>>(new Set());
 
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { data, isLoading, error } = useAdvboxBirthdays();
   const allBirthdays: any[] = data?.data || data || [];
+
+  const today = new Date().toISOString().split("T")[0];
+
+  const { data: sentLogs } = useQuery({
+    queryKey: ["birthday-logs", today],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("birthday_greetings_log")
+        .select("client_id, status")
+        .eq("sent_date", today);
+      return data || [];
+    },
+  });
+
+  const sentClientIds = useMemo(() => {
+    const map = new Map<number, string>();
+    sentLogs?.forEach((log: any) => {
+      if (log.client_id) map.set(log.client_id, log.status);
+    });
+    return map;
+  }, [sentLogs]);
 
   const filtered = useMemo(() => {
     if (!Array.isArray(allBirthdays)) return [];
@@ -61,6 +124,132 @@ export default function AdvboxAniversariantes() {
     });
   }, [allBirthdays, filterType, selectedMonth]);
 
+  const todayBirthdays = useMemo(() => {
+    if (!Array.isArray(allBirthdays)) return [];
+    return allBirthdays.filter((c: any) => c.birthdate && isBirthdayToday(c.birthdate));
+  }, [allBirthdays]);
+
+  const handleSendGreeting = async (client: any) => {
+    const phone = client.cellphone || client.phone;
+    if (!phone) {
+      toast.error("Cliente não possui telefone cadastrado.");
+      return;
+    }
+
+    if (sentClientIds.has(client.id)) {
+      toast.info("Mensagem já enviada para este cliente hoje.");
+      return;
+    }
+
+    setSendingIds((prev) => new Set(prev).add(client.id));
+
+    try {
+      const formattedPhone = formatPhone(phone);
+      const message = BIRTHDAY_MESSAGE_TEMPLATE.replace("{{NOME_DO_CLIENTE}}", client.name || "Cliente");
+
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        },
+        body: JSON.stringify({
+          phone: formattedPhone,
+          content: message,
+          messageType: "text",
+        }),
+      });
+
+      const result = await res.json();
+      const status = res.ok ? "sent" : "failed";
+
+      await supabase.from("birthday_greetings_log").insert({
+        client_name: client.name,
+        client_phone: formattedPhone,
+        client_id: client.id,
+        sent_date: today,
+        status,
+        error_message: status === "failed" ? JSON.stringify(result) : null,
+        sent_by: user?.id,
+        sent_type: "manual",
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+
+      if (res.ok) {
+        toast.success(`Parabéns enviados para ${client.name}!`);
+      } else {
+        toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+      }
+    } catch (err: any) {
+      toast.error(`Erro: ${err.message}`);
+    } finally {
+      setSendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(client.id);
+        return next;
+      });
+    }
+  };
+
+  const renderClientCard = (c: any, showSendButton: boolean) => {
+    const phone = c.cellphone || c.phone;
+    const wasSent = sentClientIds.get(c.id);
+    const isSending = sendingIds.has(c.id);
+
+    return (
+      <Card key={c.id} className="hover:shadow-md transition-shadow">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Cake className="w-4 h-4 text-pink-500" />
+            {c.name}
+            {wasSent === "sent" && (
+              <Badge variant="default" className="ml-auto text-[10px] bg-green-600">
+                <Check className="w-3 h-3 mr-1" /> Enviado
+              </Badge>
+            )}
+            {wasSent === "failed" && (
+              <Badge variant="destructive" className="ml-auto text-[10px]">
+                <AlertCircle className="w-3 h-3 mr-1" /> Falhou
+              </Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2"><Calendar className="w-3 h-3" />{c.birthdate}</div>
+          {c.identification && <div className="flex items-center gap-2"><User className="w-3 h-3" />{c.identification}</div>}
+          {phone && <div className="flex items-center gap-2"><Phone className="w-3 h-3" />{phone}</div>}
+          {c.email && <div className="flex items-center gap-2"><Mail className="w-3 h-3" />{c.email}</div>}
+
+          {showSendButton && !wasSent && phone && (
+            <Button
+              size="sm"
+              className="w-full mt-2"
+              onClick={() => handleSendGreeting(c)}
+              disabled={isSending}
+            >
+              {isSending ? (
+                <Loader2 className="w-4 h-4 animate-spin mr-1" />
+              ) : (
+                <Send className="w-4 h-4 mr-1" />
+              )}
+              Enviar Parabéns
+            </Button>
+          )}
+
+          {showSendButton && !phone && (
+            <p className="text-[10px] text-muted-foreground/60 mt-1 italic">Sem telefone cadastrado</p>
+          )}
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -73,6 +262,23 @@ export default function AdvboxAniversariantes() {
         </div>
         <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
       </div>
+
+      {/* Today's birthdays section */}
+      {!isLoading && todayBirthdays.length > 0 && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              🎂 Aniversariantes de Hoje
+              <Badge variant="default" className="ml-2">{todayBirthdays.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {todayBirthdays.map((c: any) => renderClientCard(c, true))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent className="p-4 flex flex-wrap gap-3 items-center">
@@ -104,19 +310,7 @@ export default function AdvboxAniversariantes() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.length === 0 ? (
             <p className="text-muted-foreground text-sm col-span-full text-center py-8">Nenhum aniversariante encontrado</p>
-          ) : filtered.map((c: any) => (
-            <Card key={c.id} className="hover:shadow-md transition-shadow">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2"><Cake className="w-4 h-4 text-pink-500" />{c.name}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2"><Calendar className="w-3 h-3" />{c.birthdate}</div>
-                {c.identification && <div className="flex items-center gap-2"><User className="w-3 h-3" />{c.identification}</div>}
-                {(c.cellphone || c.phone) && <div className="flex items-center gap-2"><Phone className="w-3 h-3" />{c.cellphone || c.phone}</div>}
-                {c.email && <div className="flex items-center gap-2"><Mail className="w-3 h-3" />{c.email}</div>}
-              </CardContent>
-            </Card>
-          ))}
+          ) : filtered.map((c: any) => renderClientCard(c, filterType === "day"))}
         </div>
       )}
     </div>

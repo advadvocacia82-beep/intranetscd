@@ -1,98 +1,49 @@
 
 
-## Plano: Envio de Mensagens de Aniversario via WhatsApp (Z-API)
+## Diagnóstico: Por que o saldo está inflado
 
-### Arquitetura
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-A mensagem sera enviada pela mesma API Z-API ja usada no menu Conversas (`zapi-send-message`). Dois fluxos: manual (botao na pagina) e automatico (edge function + cron).
+**A causa real do saldo inflado é o método de cálculo:**
 
-### 1. Tabela de Log de Envios (migracao)
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-```sql
-CREATE TABLE public.birthday_greetings_log (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  client_name text NOT NULL,
-  client_phone text NOT NULL,
-  client_id integer,
-  sent_date date NOT NULL DEFAULT CURRENT_DATE,
-  status text NOT NULL DEFAULT 'sent', -- sent, failed
-  error_message text,
-  sent_by uuid REFERENCES auth.users(id),
-  sent_type text NOT NULL DEFAULT 'manual', -- manual, automatic
-  created_at timestamptz DEFAULT now(),
-  UNIQUE(client_id, sent_date)
-);
-ALTER TABLE public.birthday_greetings_log ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Authenticated users can read birthday logs"
-  ON public.birthday_greetings_log FOR SELECT TO authenticated USING (true);
-CREATE POLICY "Authenticated users can insert birthday logs"
-  ON public.birthday_greetings_log FOR INSERT TO authenticated WITH CHECK (true);
-```
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-A constraint `UNIQUE(client_id, sent_date)` impede envio duplicado no mesmo dia.
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
-### 2. Edge Function: `send-birthday-greetings` (automatica)
+---
 
-Nova edge function em `supabase/functions/send-birthday-greetings/index.ts`:
+## Plano de correção
 
-- Busca aniversariantes do dia via proxy ADVBOX (`customers/birthdays`)
-- Filtra clientes com `birthdate` = hoje e que tenham `cellphone` ou `phone`
-- Verifica no `birthday_greetings_log` se ja foi enviado hoje (evita duplicata)
-- Para cada aniversariante pendente:
-  - Monta a mensagem padrao substituindo `{{NOME_DO_CLIENTE}}` pelo nome
-  - Chama `zapi-send-message` internamente (mesma logica do `send-scheduled-messages`)
-  - Registra no log com `sent_type = 'automatic'`
-- Configurar `verify_jwt = false` no `config.toml` para permitir chamada via cron
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-Sera acionada via `pg_cron` diariamente (ex: 8h da manha).
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-### 3. Atualizar `AdvboxAniversariantes.tsx` (envio manual)
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-- Adicionar botao "Enviar Parabens" em cada card de aniversariante
-- Ao clicar:
-  - Verificar se cliente tem telefone (`cellphone` ou `phone`)
-  - Verificar se ja foi enviado hoje (consulta `birthday_greetings_log`)
-  - Formatar telefone para padrao internacional (55 + DDD + numero)
-  - Chamar `zapi-send-message` via `supabase.functions.invoke`
-  - Registrar no `birthday_greetings_log` com `sent_type = 'manual'`
-  - Exibir toast de sucesso ou erro
-- Exibir badge "Enviado" em clientes que ja receberam mensagem hoje
-- Adicionar secao "Aniversariantes de Hoje" destacada no topo
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-### 4. Mensagem Padrao (hardcoded no codigo)
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-```
-Prezado(a) {{NOME_DO_CLIENTE}},
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-Hoje é um dia especial! 🎉
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
-O escritório SCD Advocacia & Consultoria Jurídica – Dra. Sueli Pereira Dias deseja a você um feliz aniversário, com muita saúde, paz e conquistas.
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
-Conte sempre conosco!
+---
 
-Atenciosamente,
+### Arquivos a modificar
 
-SCD – Sueli Advocacia Individual
-```
-
-### 5. Cron Job (pg_cron + pg_net)
-
-SQL para agendar execucao diaria as 8h:
-```sql
-SELECT cron.schedule(
-  'send-birthday-greetings-daily',
-  '0 11 * * *', -- 11 UTC = 8h BRT
-  $$ SELECT net.http_post(...) $$
-);
-```
-
-### Arquivos
-
-| Acao | Arquivo |
-|------|---------|
-| Criar | `supabase/functions/send-birthday-greetings/index.ts` |
-| Editar | `src/pages/advbox/AdvboxAniversariantes.tsx` (botao manual + badge enviado) |
-| Editar | `supabase/config.toml` — NAO, config.toml e auto-gerenciado |
-| Migracao | Tabela `birthday_greetings_log` |
-| SQL insert | Cron job via `pg_cron` |
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 
