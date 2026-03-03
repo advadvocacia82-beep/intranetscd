@@ -402,7 +402,7 @@ Seja conciso e objetivo. Responda em português.`;
 
     // Split long messages
     const chunks: string[] = [];
-    if (aiConfig.split_long_messages && responseText.length > 900) {
+    if (activeConfig.split_long_messages && responseText.length > 900) {
       const sentences = responseText.split(/(?<=[.!?])\s+/);
       let current = "";
       for (const sentence of sentences) {
