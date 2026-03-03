@@ -126,6 +126,7 @@ export type Database = {
         Row: {
           agent_id: string | null
           agent_name: string
+          ai_model: string | null
           allow_reminders: boolean
           behavior_prompt: string | null
           communication_style: string
@@ -138,7 +139,11 @@ export type Database = {
           inactivity_action: string | null
           inactivity_message: string | null
           inactivity_timeout_minutes: number | null
+          initial_message: string | null
           is_active: boolean
+          max_tokens: number | null
+          mode: string | null
+          out_of_hours_message: string | null
           purpose: string
           response_delay_seconds: number
           restrict_topics: boolean
@@ -146,15 +151,21 @@ export type Database = {
           sign_agent_name: boolean
           smart_training_search: boolean
           split_long_messages: boolean
+          temperature: number | null
           updated_at: string
           use_emojis: boolean
           user_id: string
           voice_response_enabled: boolean
           website_url: string | null
+          working_days: string | null
+          working_hours_enabled: boolean | null
+          working_hours_end: string | null
+          working_hours_start: string | null
         }
         Insert: {
           agent_id?: string | null
           agent_name?: string
+          ai_model?: string | null
           allow_reminders?: boolean
           behavior_prompt?: string | null
           communication_style?: string
@@ -167,7 +178,11 @@ export type Database = {
           inactivity_action?: string | null
           inactivity_message?: string | null
           inactivity_timeout_minutes?: number | null
+          initial_message?: string | null
           is_active?: boolean
+          max_tokens?: number | null
+          mode?: string | null
+          out_of_hours_message?: string | null
           purpose?: string
           response_delay_seconds?: number
           restrict_topics?: boolean
@@ -175,15 +190,21 @@ export type Database = {
           sign_agent_name?: boolean
           smart_training_search?: boolean
           split_long_messages?: boolean
+          temperature?: number | null
           updated_at?: string
           use_emojis?: boolean
           user_id: string
           voice_response_enabled?: boolean
           website_url?: string | null
+          working_days?: string | null
+          working_hours_enabled?: boolean | null
+          working_hours_end?: string | null
+          working_hours_start?: string | null
         }
         Update: {
           agent_id?: string | null
           agent_name?: string
+          ai_model?: string | null
           allow_reminders?: boolean
           behavior_prompt?: string | null
           communication_style?: string
@@ -196,7 +217,11 @@ export type Database = {
           inactivity_action?: string | null
           inactivity_message?: string | null
           inactivity_timeout_minutes?: number | null
+          initial_message?: string | null
           is_active?: boolean
+          max_tokens?: number | null
+          mode?: string | null
+          out_of_hours_message?: string | null
           purpose?: string
           response_delay_seconds?: number
           restrict_topics?: boolean
@@ -204,11 +229,16 @@ export type Database = {
           sign_agent_name?: boolean
           smart_training_search?: boolean
           split_long_messages?: boolean
+          temperature?: number | null
           updated_at?: string
           use_emojis?: boolean
           user_id?: string
           voice_response_enabled?: boolean
           website_url?: string | null
+          working_days?: string | null
+          working_hours_enabled?: boolean | null
+          working_hours_end?: string | null
+          working_hours_start?: string | null
         }
         Relationships: [
           {
