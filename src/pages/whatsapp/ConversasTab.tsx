@@ -510,6 +510,8 @@ export function ChatPanel({
   const { data: messages = [], isLoading } = useMessages(conv.id);
   const markRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
+  const setConvAgent = useSetConversationAgent();
+  const { data: agents = [] } = useAgents();
   const [showDetails, setShowDetails] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
