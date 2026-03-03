@@ -197,10 +197,16 @@ const App = () => (
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/perfil" element={<Perfil />} />
 
-                {/* Jurídico */}
-                <Route path="/juridico/processos" element={<Processos />} />
+                {/* Jurídico (unificado com ADVBOX API) */}
+                <Route path="/juridico/clientes" element={<AdvboxClientes />} />
+                <Route path="/juridico/processos" element={<AdvboxProcessos />} />
+                <Route path="/juridico/processos/:id" element={<AdvboxProcessoDetalhes />} />
+                <Route path="/juridico/andamentos" element={<Andamentos />} />
                 <Route path="/juridico/prazos" element={<Prazos />} />
-                <Route path="/juridico/tarefas" element={<Tarefas />} />
+                <Route path="/juridico/tarefas" element={<AdvboxTarefas />} />
+                <Route path="/juridico/movimentacoes" element={<AdvboxMovimentacoes />} />
+                <Route path="/juridico/aniversariantes" element={<AdvboxAniversariantes />} />
+                <Route path="/juridico/transacoes" element={<AdvboxTransacoes />} />
                 <Route path="/juridico/calculadora" element={<Calculadora />} />
                 <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
                 <Route path="/juridico/decisoes-favoraveis" element={<DecisoesFavoraveis />} />
