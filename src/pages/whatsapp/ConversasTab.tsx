@@ -22,6 +22,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
+  useAgents, useSetConversationAgent,
   WConversation, WMessage,
 } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
