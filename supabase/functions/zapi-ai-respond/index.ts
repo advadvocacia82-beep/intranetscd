@@ -145,11 +145,11 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY not configured");
     }
 
-    const aiConfig = finalAiConfig!;
+    const activeConfig = finalAiConfig!;
 
     // Check working hours
-    if (!isWithinWorkingHours(aiConfig)) {
-      const outMsg = aiConfig.out_of_hours_message;
+    if (!isWithinWorkingHours(activeConfig)) {
+      const outMsg = activeConfig.out_of_hours_message;
       if (outMsg) {
         // Send out-of-hours message
         await supabase.from("whatsapp_messages").insert({
