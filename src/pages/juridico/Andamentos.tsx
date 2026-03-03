@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useAdvboxLastMovements } from "@/hooks/useAdvbox";
 import ModulePage from "@/components/layout/ModulePage";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, FileText, Calendar } from "lucide-react";
+import { Search, FileText, Calendar, Scale } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import ExportButtons from "@/components/advbox/ExportButtons";
+import { type ExportColumn } from "@/lib/export-utils";
 
 export default function Andamentos() {
   const [search, setSearch] = useState("");
