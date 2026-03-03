@@ -5,7 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   MessageCircle, Instagram, Search, Star, StarOff, Plus, RefreshCw, Send, Mic,
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
-  Play, Pause, X, LayoutTemplate, Check, Clock, Users, SearchX,
+  Play, Pause, X, LayoutTemplate, Check, Clock, Users, SearchX, FileText, Zap,
+  Filter,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,13 +17,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
-  useAgents, useSetConversationAgent,
+  useAgents, useSetConversationAgent, useUpdateLeadStatus, LEAD_STATUS_OPTIONS,
   WConversation, WMessage,
 } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
@@ -33,28 +35,29 @@ function getInitials(name: string | null, phone: string) {
 }
 
 function formatPhone(phone: string): string {
-  // Remove tudo que não for dígito
   const digits = phone.replace(/\D/g, "");
-  // Brasil: +55 XX XXXXX-XXXX ou +55 XX XXXX-XXXX
   if (digits.startsWith("55") && digits.length >= 12) {
     const ddd = digits.slice(2, 4);
     const rest = digits.slice(4);
-    if (rest.length === 9) {
-      return `+55 (${ddd}) ${rest.slice(0, 5)}-${rest.slice(5)}`;
-    } else if (rest.length === 8) {
-      return `+55 (${ddd}) ${rest.slice(0, 4)}-${rest.slice(4)}`;
-    }
+    if (rest.length === 9) return `+55 (${ddd}) ${rest.slice(0, 5)}-${rest.slice(5)}`;
+    if (rest.length === 8) return `+55 (${ddd}) ${rest.slice(0, 4)}-${rest.slice(4)}`;
   }
   return `+${digits}`;
 }
 
 function formatTime(dateStr: string | null) {
   if (!dateStr) return "";
-  try {
-    return formatDistanceToNow(new Date(dateStr), { locale: ptBR, addSuffix: false });
-  } catch {
-    return "";
-  }
+  try { return formatDistanceToNow(new Date(dateStr), { locale: ptBR, addSuffix: false }); } catch { return ""; }
+}
+
+function LeadStatusBadge({ status }: { status: string }) {
+  const opt = LEAD_STATUS_OPTIONS.find((o) => o.value === status);
+  if (!opt || opt.value === "novo") return null;
+  return (
+    <span className={cn("inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white", opt.color)}>
+      {opt.label}
+    </span>
+  );
 }
 
 // Audio player mini
@@ -90,12 +93,19 @@ function MessageBubble({ msg }: { msg: WMessage }) {
           "max-w-[70%] rounded-2xl px-4 py-2 text-sm relative",
           msg.is_from_contact
             ? "bg-muted text-foreground rounded-tl-none"
-            : "bg-primary text-primary-foreground rounded-tr-none"
+            : msg.status === "draft"
+              ? "bg-yellow-500/20 text-foreground rounded-tr-none border border-yellow-500/40"
+              : "bg-primary text-primary-foreground rounded-tr-none"
         )}
       >
         {msg.is_ai_response && (
           <Badge variant="secondary" className="text-[10px] mb-1 py-0 h-4">
             <Bot size={10} className="mr-1" /> IA
+          </Badge>
+        )}
+        {msg.status === "draft" && (
+          <Badge variant="outline" className="text-[10px] mb-1 py-0 h-4 border-yellow-500/40 text-yellow-700">
+            Sugestão IA
           </Badge>
         )}
         {isAudio ? (
@@ -114,7 +124,7 @@ function MessageBubble({ msg }: { msg: WMessage }) {
         )}
         <p className={cn("text-[10px] mt-1 text-right opacity-60")}>
           {new Date(msg.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-          {!msg.is_from_contact && (
+          {!msg.is_from_contact && msg.status !== "draft" && (
             <span className="ml-1">
               {msg.status === "read" ? <span>✓✓</span> : msg.status === "delivered" ? <span>✓✓</span> : <span>✓</span>}
             </span>
@@ -156,8 +166,11 @@ function ConvItem({
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between">
-          <span className="font-medium text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</span>
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="font-medium text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</span>
+            <LeadStatusBadge status={conv.lead_status || "novo"} />
+          </div>
           <span className="text-[10px] text-muted-foreground shrink-0 ml-1">{formatTime(conv.last_message_at)}</span>
         </div>
         <div className="flex items-center justify-between mt-0.5">
@@ -228,6 +241,57 @@ function NewConvDialog({ open, onClose }: { open: boolean; onClose: (conv?: any)
   );
 }
 
+// Send contract dialog
+function SendContractDialog({
+  open, onClose, conv,
+}: { open: boolean; onClose: () => void; conv: WConversation }) {
+  const { data: templates } = useTemplates();
+  const sendMsg = useSendMessage();
+  const { user } = useAuth();
+  const docTemplates = templates?.filter((t) => t.template_type === "document" || t.file_url) || [];
+
+  const handleSend = async (template: any) => {
+    if (!template.file_url) {
+      toast({ title: "Template sem arquivo", variant: "destructive" });
+      return;
+    }
+    await sendMsg.mutateAsync({
+      conversationId: conv.id,
+      phone: conv.contact_phone,
+      lid: conv.contact_lid,
+      content: template.name,
+      messageType: "document",
+      fileUrl: template.file_url,
+      fileName: template.file_name || `${template.name}.pdf`,
+    } as any);
+    toast({ title: "Contrato enviado!" });
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><FileText size={16} />Enviar Contrato</DialogTitle></DialogHeader>
+        <ScrollArea className="h-64">
+          {docTemplates.length === 0 && (
+            <p className="text-center text-sm text-muted-foreground py-8">Nenhum template de documento cadastrado</p>
+          )}
+          {docTemplates.map((t) => (
+            <div key={t.id} className="flex items-center justify-between p-3 border-b border-border hover:bg-accent/30 cursor-pointer"
+              onClick={() => handleSend(t)}>
+              <div>
+                <p className="text-sm font-medium">{t.name}</p>
+                <p className="text-xs text-muted-foreground">{t.file_name || "PDF"}</p>
+              </div>
+              <Button size="sm" variant="outline"><Send size={12} /></Button>
+            </div>
+          ))}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // Detail sidebar
 function DetailSidebar({
   conv, onClose,
@@ -237,7 +301,6 @@ function DetailSidebar({
   const { user } = useAuth();
   const [notes, setNotes] = useState(conv.contact_name || "");
   const [editName, setEditName] = useState(conv.contact_name || "");
-  const [tagInput, setTagInput] = useState("");
 
   const updateConv = async (updates: Record<string, any>) => {
     await supabase.from("whatsapp_conversations").update(updates).eq("id", conv.id);
@@ -267,6 +330,7 @@ function DetailSidebar({
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <Phone size={11} /> {formatPhone(conv.contact_phone)}
             </p>
+            <LeadStatusBadge status={conv.lead_status || "novo"} />
           </div>
 
           {/* IA toggle */}
@@ -349,10 +413,18 @@ function MessageComposer({
   const fileRef = useRef<HTMLInputElement>(null);
   const sendMsg = useSendMessage();
   const { data: templates } = useTemplates();
+  const [contractOpen, setContractOpen] = useState(false);
+
+  // Group templates by category
+  const templatesByCategory = templates?.reduce((acc, t) => {
+    const cat = t.category || "geral";
+    if (!acc[cat]) acc[cat] = [];
+    acc[cat].push(t);
+    return acc;
+  }, {} as Record<string, typeof templates extends (infer T)[] | undefined ? T[] : never[]>) || {};
 
   const handleSend = async () => {
     if (audioBlob) {
-      // Convert to base64
       const reader = new FileReader();
       reader.onloadend = async () => {
         const base64 = (reader.result as string).split(",")[1];
@@ -458,30 +530,40 @@ function MessageComposer({
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex gap-1">
-            {/* Templates */}
+            {/* Templates / Respostas Rápidas */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0">
-                  <LayoutTemplate size={14} />
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Respostas Rápidas">
+                  <Zap size={14} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64 max-h-64 overflow-y-auto">
-                {templates?.length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
-                {templates?.map((t) => (
-                  <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
-                    <div>
-                      <p className="font-medium text-xs">{t.name}</p>
-                      <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
-                    </div>
-                  </DropdownMenuItem>
+              <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
+                {Object.keys(templatesByCategory).length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
+                {Object.entries(templatesByCategory).map(([cat, items]) => (
+                  <React.Fragment key={cat}>
+                    <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</div>
+                    {items.map((t) => (
+                      <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
+                        <div>
+                          <p className="font-medium text-xs">{t.name}</p>
+                          <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
+                        </div>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                  </React.Fragment>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            {/* Send Contract */}
+            <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Enviar Contrato" onClick={() => setContractOpen(true)}>
+              <FileText size={14} />
+            </Button>
             {/* Attach */}
             <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => fileRef.current?.click()}>
               <Paperclip size={14} />
             </Button>
-            <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx" onChange={handleFile} />
+            <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,video/*" onChange={handleFile} />
             {/* Mic */}
             {!recording && !audioBlob && (
               <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={startRecording}>
@@ -499,6 +581,7 @@ function MessageComposer({
           </Button>
         </div>
       </div>
+      <SendContractDialog open={contractOpen} onClose={() => setContractOpen(false)} conv={conv} />
     </div>
   );
 }
@@ -511,18 +594,14 @@ export function ChatPanel({
   const markRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const setConvAgent = useSetConversationAgent();
+  const updateLeadStatus = useUpdateLeadStatus();
   const { data: agents = [] } = useAgents();
   const [showDetails, setShowDetails] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => { markRead.mutate(conv.id); }, [conv.id]);
   useEffect(() => {
-    markRead.mutate(conv.id);
-  }, [conv.id]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
   return (
@@ -538,10 +617,40 @@ export function ChatPanel({
             <AvatarFallback className="text-xs font-bold">{getInitials(conv.contact_name, conv.contact_phone)}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="font-semibold text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
+            <div className="flex items-center gap-2">
+              <p className="font-semibold text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
+              <LeadStatusBadge status={conv.lead_status || "novo"} />
+            </div>
             <p className="text-xs text-muted-foreground">{formatPhone(conv.contact_phone)}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {/* Lead status classifier */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 text-xs gap-1">
+                  <Tag size={12} /> Classificar
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {LEAD_STATUS_OPTIONS.map((opt) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onClick={() => updateLeadStatus.mutate({
+                      conversationId: conv.id,
+                      lead_status: opt.value,
+                      contactName: conv.contact_name,
+                      contactPhone: conv.contact_phone,
+                    })}
+                    className={conv.lead_status === opt.value ? "bg-accent" : ""}
+                  >
+                    <span className={cn("w-2 h-2 rounded-full mr-2", opt.color)} />
+                    {opt.label}
+                    {conv.lead_status === opt.value && <Check size={12} className="ml-auto" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             {/* Agent selector dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -618,7 +727,6 @@ export function ChatPanel({
   );
 }
 
-// Conversations tab
 // Global message search dialog
 function GlobalSearchDialog({ open, onClose, onSelectConv }: { open: boolean; onClose: () => void; onSelectConv: (conv: WConversation) => void }) {
   const [query, setQuery] = useState("");
@@ -660,16 +768,17 @@ function GlobalSearchDialog({ open, onClose, onSelectConv }: { open: boolean; on
   );
 }
 
+// Conversations tab
 export default function ConversasTab() {
   const [channel, setChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [filterFav, setFilterFav] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string>("all");
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
-  // Derive the active conversation from the live list so it's always up-to-date
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
@@ -715,7 +824,8 @@ export default function ConversasTab() {
   const filtered = convs.filter((c) => {
     const matchSearch = !search || (c.contact_name || "").toLowerCase().includes(search.toLowerCase()) || c.contact_phone.includes(search);
     const matchFav = !filterFav || c.is_favorite;
-    return matchSearch && matchFav;
+    const matchStatus = filterStatus === "all" || (c.lead_status || "novo") === filterStatus;
+    return matchSearch && matchFav && matchStatus;
   });
 
   const showList = !isMobile || !selectedConv;
@@ -738,10 +848,33 @@ export default function ConversasTab() {
               <Search size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
               <Input placeholder="Buscar contato..." className="pl-8 h-8 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <div className="flex gap-1">
+            <div className="flex gap-1 flex-wrap">
               <Button size="sm" variant={filterFav ? "default" : "outline"} className="h-7 text-xs px-2" onClick={() => setFilterFav(!filterFav)}>
                 <Star size={11} className="mr-1" /> Favoritos
               </Button>
+              {/* Lead status filter */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant={filterStatus !== "all" ? "default" : "outline"} className="h-7 text-xs px-2">
+                    <Filter size={11} className="mr-1" />
+                    {filterStatus === "all" ? "Status" : LEAD_STATUS_OPTIONS.find((o) => o.value === filterStatus)?.label}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-44">
+                  <DropdownMenuItem onClick={() => setFilterStatus("all")}>
+                    Todos
+                    {filterStatus === "all" && <Check size={12} className="ml-auto" />}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {LEAD_STATUS_OPTIONS.map((opt) => (
+                    <DropdownMenuItem key={opt.value} onClick={() => setFilterStatus(opt.value)}>
+                      <span className={cn("w-2 h-2 rounded-full mr-2", opt.color)} />
+                      {opt.label}
+                      {filterStatus === opt.value && <Check size={12} className="ml-auto" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button size="sm" variant="outline" className="h-7 w-7 p-0" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
                 <SearchX size={11} />
               </Button>
