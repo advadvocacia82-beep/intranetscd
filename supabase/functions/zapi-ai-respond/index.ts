@@ -333,14 +333,14 @@ Seja conciso e objetivo. Responda em português.`;
     messages.push({ role: "user", content: finalMessageContent });
 
     // Delay before responding
-    if ((aiConfig.response_delay_seconds || 0) > 0) {
-      await new Promise((r) => setTimeout(r, (aiConfig.response_delay_seconds || 2) * 1000));
+    if ((activeConfig.response_delay_seconds || 0) > 0) {
+      await new Promise((r) => setTimeout(r, (activeConfig.response_delay_seconds || 2) * 1000));
     }
 
     // Use model/temperature/tokens from config
-    const aiModel = aiConfig.ai_model || "google/gemini-2.5-flash";
-    const aiTemperature = aiConfig.temperature != null ? Number(aiConfig.temperature) : 0.7;
-    const aiMaxTokens = aiConfig.max_tokens || 450;
+    const aiModel = activeConfig.ai_model || "google/gemini-2.5-flash";
+    const aiTemperature = activeConfig.temperature != null ? Number(activeConfig.temperature) : 0.7;
+    const aiMaxTokens = activeConfig.max_tokens || 450;
 
     // Call Lovable AI
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
