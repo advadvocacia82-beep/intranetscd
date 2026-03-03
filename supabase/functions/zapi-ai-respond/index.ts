@@ -370,7 +370,7 @@ Seja conciso e objetivo. Responda em português.`;
     responseText = removeDuplicateParagraphs(responseText);
 
     // Assistant mode: save as draft, don't send
-    const aiMode = aiConfig.mode || "automatic";
+    const aiMode = activeConfig.mode || "automatic";
     if (aiMode === "assistant") {
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
