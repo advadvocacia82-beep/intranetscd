@@ -14,14 +14,13 @@ import NotFound from "@/pages/NotFound";
 import Perfil from "@/pages/Perfil";
 
 // Jurídico
-import Processos from "@/pages/juridico/Processos";
 import Prazos from "@/pages/juridico/Prazos";
-import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
 import JuridicoAnalytics from "@/pages/juridico/Analytics";
 import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
 import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
 import DecisaoForm from "@/pages/juridico/DecisaoForm";
+import Andamentos from "@/pages/juridico/Andamentos";
 
 // IA
 import Agentes from "@/pages/ia/Agentes";
