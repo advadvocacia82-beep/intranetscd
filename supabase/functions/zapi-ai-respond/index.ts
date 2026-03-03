@@ -281,7 +281,7 @@ serve(async (req) => {
         body: JSON.stringify({
           phone: convDetails?.contact_phone,
           lid: convDetails?.contact_lid,
-          content: aiConfig.initial_message,
+          content: activeConfig.initial_message,
           messageType: "text",
           conversationId,
           userId,
