@@ -1,70 +1,49 @@
 
 
-## Plano: Unificação Jurídico + ADVBOX com API 100%
+## Diagnóstico: Por que o saldo está inflado
 
-### Situacao Atual
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-- **Menu Jurídico** (6 submenus): Processos, Prazos, Tarefas, Decisoes Favoraveis, Analytics, Calculadora — todos usam tabelas locais do banco (processos, prazos_processuais, tarefas_processuais, decisoes_favoraveis)
-- **Menu ADVBOX** (6 submenus): Clientes, Processos, Aniversariantes, Movimentacoes, Transacoes, Tarefas — todos usam API ADVBOX real
-- Duplicacao: Processos e Tarefas existem nos dois menus com fontes de dados diferentes
+**A causa real do saldo inflado é o método de cálculo:**
 
-### Estrutura Final do Menu Unificado
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-O menu "ADVBOX" sera removido. O menu "Juridico" sera expandido para conter todos os submenus, consumindo 100% da API ADVBOX:
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-```text
-Jurídico
-├── Clientes          (ADVBOX API - página existente AdvboxClientes)
-├── Processos         (ADVBOX API - página existente AdvboxProcessos)
-├── Andamentos        (ADVBOX API - nova página usando useAdvboxLastMovements)
-├── Prazos            (mantém página local - não existe endpoint de prazos na API ADVBOX)
-├── Tarefas           (ADVBOX API - página existente AdvboxTarefas)
-├── Movimentações     (ADVBOX API - página existente AdvboxMovimentacoes)
-├── Aniversariantes   (ADVBOX API - página existente AdvboxAniversariantes)
-├── Transações        (ADVBOX API - página existente AdvboxTransacoes)
-├── Decisões Favoráveis (mantém local - recurso interno sem equivalente ADVBOX)
-├── Analytics         (mantém - usa dados ADVBOX já integrados)
-└── Calculadora       (mantém - ferramenta local)
-```
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
-### Alteracoes por Arquivo
+---
 
-#### 1. `src/components/layout/AppSidebar.tsx`
-- Remover seção "ADVBOX" inteira
-- Expandir seção "Jurídico" com todos os submenus unificados
-- Rotas `/advbox/*` migram para `/juridico/*` (ou mantêm como alias)
+## Plano de correção
 
-#### 2. `src/App.tsx`
-- Redirecionar rotas: `/juridico/processos` -> componente `AdvboxProcessos`
-- Redirecionar `/juridico/tarefas` -> componente `AdvboxTarefas`
-- Adicionar rota `/juridico/clientes` -> `AdvboxClientes`
-- Adicionar rota `/juridico/andamentos` -> nova página de andamentos
-- Adicionar rota `/juridico/movimentacoes` -> `AdvboxMovimentacoes`
-- Adicionar rota `/juridico/aniversariantes` -> `AdvboxAniversariantes`
-- Adicionar rota `/juridico/transacoes` -> `AdvboxTransacoes`
-- Manter rotas `/advbox/*` como aliases para compatibilidade
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-#### 3. Nova Pagina: `src/pages/juridico/Andamentos.tsx`
-- Lista todos os andamentos processuais via `useAdvboxLastMovements`
-- Filtros por processo, periodo
-- Exibe data, descricao, movimentacao
-- Atualizacao automatica
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-#### 4. Paginas Juridico existentes que mudam de fonte
-- `Processos.tsx` (`/juridico/processos`): Trocar para usar `AdvboxProcessos` (ou redirecionar rota)
-- `Tarefas.tsx` (`/juridico/tarefas`): Trocar para usar `AdvboxTarefas` (ou redirecionar rota)
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-#### 5. Paginas que permanecem inalteradas
-- `Prazos.tsx` — recurso local (ADVBOX nao tem endpoint de prazos separado)
-- `DecisoesFavoraveis.tsx` — banco interno de decisoes
-- `Analytics.tsx`, `Calculadora.tsx` — ferramentas locais
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-### Nota sobre Prazos e Decisoes Favoraveis
-A API ADVBOX nao possui endpoints dedicados para prazos processuais nem decisoes favoraveis. Esses submenus continuam usando as tabelas locais do banco de dados, que sao recursos internos do escritorio.
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-### Resumo de Impacto
-- 1 arquivo novo (Andamentos)
-- 2 arquivos editados (AppSidebar, App.tsx)
-- 0 submenus removidos
-- Menu ADVBOX eliminado (conteudo migrado para Juridico)
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
+
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
+
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
+
+---
+
+### Arquivos a modificar
+
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 

@@ -54,9 +54,14 @@ const navSections: NavSection[] = [
     label: "Jurídico",
     icon: Scale,
     children: [
+      { label: "Clientes", path: "/juridico/clientes" },
       { label: "Processos", path: "/juridico/processos" },
+      { label: "Andamentos", path: "/juridico/andamentos" },
       { label: "Prazos", path: "/juridico/prazos" },
       { label: "Tarefas", path: "/juridico/tarefas" },
+      { label: "Movimentações", path: "/juridico/movimentacoes" },
+      { label: "Aniversariantes", path: "/juridico/aniversariantes" },
+      { label: "Transações", path: "/juridico/transacoes" },
       { label: "Decisões Favoráveis", path: "/juridico/decisoes-favoraveis" },
       { label: "Analytics", path: "/juridico/analytics" },
       { label: "Calculadora", path: "/juridico/calculadora" },
@@ -164,18 +169,6 @@ const navSections: NavSection[] = [
     icon: BarChart3,
     children: [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
-    ],
-  },
-  {
-    label: "ADVBOX",
-    icon: Scale,
-    children: [
-      { label: "Clientes", path: "/advbox/clientes" },
-      { label: "Processos", path: "/advbox/processos" },
-      { label: "Aniversariantes", path: "/advbox/aniversariantes" },
-      { label: "Movimentações", path: "/advbox/movimentacoes" },
-      { label: "Transações", path: "/advbox/transacoes" },
-      { label: "Tarefas", path: "/advbox/tarefas" },
     ],
   },
   { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp" },
