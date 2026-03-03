@@ -145,11 +145,11 @@ serve(async (req) => {
       throw new Error("LOVABLE_API_KEY not configured");
     }
 
-    const aiConfig = finalAiConfig!;
+    const activeConfig = finalAiConfig!;
 
     // Check working hours
-    if (!isWithinWorkingHours(aiConfig)) {
-      const outMsg = aiConfig.out_of_hours_message;
+    if (!isWithinWorkingHours(activeConfig)) {
+      const outMsg = activeConfig.out_of_hours_message;
       if (outMsg) {
         // Send out-of-hours message
         await supabase.from("whatsapp_messages").insert({
@@ -255,13 +255,13 @@ serve(async (req) => {
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
     // Check if should send initial message
-    if (!hasRespondedBefore && aiConfig.initial_message) {
+    if (!hasRespondedBefore && activeConfig.initial_message) {
       // Send initial message first
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
         user_id: userId,
         message_type: "text",
-        content: aiConfig.initial_message,
+        content: activeConfig.initial_message,
         is_from_contact: false,
         is_ai_response: true,
         status: "sent",
@@ -281,7 +281,7 @@ serve(async (req) => {
         body: JSON.stringify({
           phone: convDetails?.contact_phone,
           lid: convDetails?.contact_lid,
-          content: aiConfig.initial_message,
+          content: activeConfig.initial_message,
           messageType: "text",
           conversationId,
           userId,
@@ -290,22 +290,22 @@ serve(async (req) => {
     }
 
     // Build system prompt
-    const agentName = aiConfig.agent_name || "Assistente";
-    const companyName = aiConfig.company_name || "";
-    const companyDesc = aiConfig.company_description || "";
-    const emojiInstruction = aiConfig.use_emojis ? "Use emojis de forma adequada." : "Não use emojis.";
-    const styleInstruction = aiConfig.communication_style === "informal"
+    const agentName = activeConfig.agent_name || "Assistente";
+    const companyName = activeConfig.company_name || "";
+    const companyDesc = activeConfig.company_description || "";
+    const emojiInstruction = activeConfig.use_emojis ? "Use emojis de forma adequada." : "Não use emojis.";
+    const styleInstruction = activeConfig.communication_style === "informal"
       ? "Use linguagem informal e amigável."
       : "Use linguagem formal e profissional.";
 
     let systemPrompt = `Você é ${agentName}, assistente virtual${companyName ? ` da ${companyName}` : ""}.
 ${companyDesc ? `Sobre a empresa: ${companyDesc}` : ""}
-${aiConfig.behavior_prompt ? `\nInstruções específicas: ${aiConfig.behavior_prompt}` : ""}
+${activeConfig.behavior_prompt ? `\nInstruções específicas: ${activeConfig.behavior_prompt}` : ""}
 ${styleInstruction}
 ${emojiInstruction}
-${aiConfig.sign_agent_name ? `Assine suas mensagens como "${agentName}".` : ""}
+${activeConfig.sign_agent_name ? `Assine suas mensagens como "${agentName}".` : ""}
 ${hasRespondedBefore ? "\nIMPORTANTE: Esta conversa já está em andamento. NÃO faça saudações iniciais. Responda diretamente à mensagem." : ""}
-${aiConfig.restrict_topics ? "Responda apenas sobre tópicos relacionados ao negócio." : ""}
+${activeConfig.restrict_topics ? "Responda apenas sobre tópicos relacionados ao negócio." : ""}
 Seja conciso e objetivo. Responda em português.`;
 
     if (trainingDocs && trainingDocs.length > 0) {
@@ -333,14 +333,14 @@ Seja conciso e objetivo. Responda em português.`;
     messages.push({ role: "user", content: finalMessageContent });
 
     // Delay before responding
-    if ((aiConfig.response_delay_seconds || 0) > 0) {
-      await new Promise((r) => setTimeout(r, (aiConfig.response_delay_seconds || 2) * 1000));
+    if ((activeConfig.response_delay_seconds || 0) > 0) {
+      await new Promise((r) => setTimeout(r, (activeConfig.response_delay_seconds || 2) * 1000));
     }
 
     // Use model/temperature/tokens from config
-    const aiModel = aiConfig.ai_model || "google/gemini-2.5-flash";
-    const aiTemperature = aiConfig.temperature != null ? Number(aiConfig.temperature) : 0.7;
-    const aiMaxTokens = aiConfig.max_tokens || 450;
+    const aiModel = activeConfig.ai_model || "google/gemini-2.5-flash";
+    const aiTemperature = activeConfig.temperature != null ? Number(activeConfig.temperature) : 0.7;
+    const aiMaxTokens = activeConfig.max_tokens || 450;
 
     // Call Lovable AI
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -370,7 +370,7 @@ Seja conciso e objetivo. Responda em português.`;
     responseText = removeDuplicateParagraphs(responseText);
 
     // Assistant mode: save as draft, don't send
-    const aiMode = aiConfig.mode || "automatic";
+    const aiMode = activeConfig.mode || "automatic";
     if (aiMode === "assistant") {
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
@@ -402,7 +402,7 @@ Seja conciso e objetivo. Responda em português.`;
 
     // Split long messages
     const chunks: string[] = [];
-    if (aiConfig.split_long_messages && responseText.length > 900) {
+    if (activeConfig.split_long_messages && responseText.length > 900) {
       const sentences = responseText.split(/(?<=[.!?])\s+/);
       let current = "";
       for (const sentence of sentences) {
