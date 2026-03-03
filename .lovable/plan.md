@@ -1,49 +1,88 @@
 
 
-## Diagnóstico: Por que o saldo está inflado
+## Plano: CRM WhatsApp Completo dentro de Conversas
 
-Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
+### Analise do Estado Atual
 
-**A causa real do saldo inflado é o método de cálculo:**
+O sistema ja possui uma tela de Conversas robusta com:
+- Chat em tempo real via Z-API (envio/recebimento)
+- Seletor de agente IA por conversa (dropdown no header)
+- Toggle IA ativa/pausada
+- Envio de arquivos (imagem, PDF, audio)
+- Templates de mensagem
+- Busca global, favoritos, sincronizacao de leads
+- Sidebar de detalhes com notas, responsaveis
 
-O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
-- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
-- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
+**O que falta para CRM completo:**
+1. Campo `lead_status` na conversa (Lead, Qualificado, Cliente, Perdido, Em Negociacao, Fechado)
+2. Etiquetas visuais de status na lista de conversas
+3. Botoes de classificacao dentro da conversa
+4. Sincronizacao automatica com Pipeline (tabela `crm_oportunidades`)
+5. Filtro por status de lead
+6. Botao "Respostas Rapidas" com categorias (alem dos templates ja existentes)
+7. Botao "Enviar Contrato" (enviar PDF pre-cadastrado)
 
-O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
+### Alteracoes
 
-Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
+#### 1. Migracao: Campo `lead_status` em `whatsapp_conversations`
 
----
+```sql
+ALTER TABLE whatsapp_conversations
+  ADD COLUMN lead_status text DEFAULT 'novo';
+-- valores: novo, lead, qualificado, em_negociacao, cliente, fechado, perdido
+```
 
-## Plano de correção
+#### 2. Editar `ConversasTab.tsx`
 
-### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
+**Classificacao dentro da conversa (ChatPanel header):**
+- Adicionar dropdown "Classificar" ao lado do seletor de agente IA
+- Opcoes: Lead, Qualificado, Em Negociacao, Cliente, Fechado, Perdido
+- Ao selecionar, atualiza `lead_status` na conversa
+- Cria/atualiza registro em `crm_oportunidades` automaticamente quando classificado como Lead ou superior
+- Badge colorido no header mostrando status atual
 
-- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
-- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
+**Etiquetas visuais na lista (ConvItem):**
+- Exibir badge colorido com o status do lead ao lado do nome
+- Cores: Lead=azul, Qualificado=roxo, Em Negociacao=amarelo, Cliente=verde, Fechado=emerald, Perdido=vermelho
 
-### 2. Corrigir Dashboard (`Dashboard.tsx`)
+**Filtros por status:**
+- Adicionar filtro por status de lead na barra de filtros (junto de Favoritos)
+- Dropdown com opcoes de status
 
-- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
-- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
+**Botao Respostas Rapidas (MessageComposer):**
+- Ja existe botao de templates; expandir para mostrar categorias (Atendimento, Honorarios, Documentos, Agendamento)
+- Agrupar templates por `category` no dropdown
 
-### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
+**Botao Enviar Contrato (MessageComposer):**
+- Novo botao com icone de documento
+- Abre dialog listando templates do tipo "document" com `file_url`
+- Ao selecionar, envia PDF via `zapi-send-message` com `messageType: "document"`
 
-- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
+#### 3. Editar `useWhatsapp.ts`
 
-### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
+- Adicionar `lead_status` ao tipo `WConversation`
+- Criar hook `useUpdateLeadStatus` que atualiza `lead_status` e opcionalmente cria `crm_oportunidades`
 
-- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
+#### 4. Integracao automatica com Pipeline
 
----
+Quando o usuario classifica uma conversa como "lead" ou "qualificado":
+- Verificar se ja existe oportunidade vinculada (`lead_id` na conversa)
+- Se nao existir, criar em `crm_oportunidades` com nome do contato, telefone e status correspondente
+- Atualizar `lead_id` na conversa para vincular
 
-### Arquivos a modificar
+### Arquivos
 
-1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
-2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
-3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
-4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
+| Acao | Arquivo |
+|------|---------|
+| Migracao | Adicionar `lead_status` em `whatsapp_conversations` |
+| Editar | `src/pages/whatsapp/ConversasTab.tsx` — classificacao, badges, filtros, contrato |
+| Editar | `src/hooks/useWhatsapp.ts` — tipo + hook de status |
+
+### O que ja existe e nao precisa ser reimplementado
+- Ativacao de agente IA por conversa (ja funcional)
+- Envio de arquivos (imagem, PDF, audio, video)
+- Templates de mensagem
+- Busca por nome/numero
+- Sincronizacao via Z-API
+- Notificacoes em tempo real
 
