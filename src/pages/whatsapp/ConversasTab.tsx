@@ -26,8 +26,9 @@ import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
   useAgents, useSetConversationAgent, useUpdateLeadStatus, LEAD_STATUS_OPTIONS,
-  WConversation, WMessage,
+  WConversation, WMessage, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
+import { Dialog as NewAgentDialogWrapper, DialogContent as NewAgentDC, DialogHeader as NewAgentDH, DialogTitle as NewAgentDT, DialogFooter as NewAgentDF } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 
 function getInitials(name: string | null, phone: string) {
