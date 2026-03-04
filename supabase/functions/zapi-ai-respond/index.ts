@@ -344,7 +344,7 @@ serve(async (req) => {
       } else if (schedulingIntent === "agendar" || schedulingIntent === "remarcar") {
         const requestedDate = extractDateFromText(finalMessageContent);
         const targetDate = requestedDate || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().split("T")[0];
-        const slots = await getAvailableSlots(supabaseUrl, serviceRoleKey, userId, targetDate);
+        const slots = await getAvailableSlots(supabase, supabaseUrl, serviceRoleKey, userId, targetDate, conversationId, agentId);
 
         const horarioInicio = agentCfg?.horario_inicio || "08:00";
         const horarioFim = agentCfg?.horario_fim || "18:00";
