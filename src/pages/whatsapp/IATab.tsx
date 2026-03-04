@@ -1171,7 +1171,7 @@ function AgendaTab({ agentId }: { agentId: string | null }) {
 
 // ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
-  const { data: agents = [], createAgent, isSuccess: agentsLoaded } = useAgents();
+  const { data: agents = [], createAgent, updateAgent, isSuccess: agentsLoaded } = useAgents();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
   const [defaultsCreated, setDefaultsCreated] = useState(false);
