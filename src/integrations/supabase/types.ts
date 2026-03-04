@@ -209,6 +209,63 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_logs: {
+        Row: {
+          action: string
+          agent_id: string | null
+          api_name: string | null
+          api_response: string | null
+          api_status_code: number | null
+          conversation_id: string | null
+          created_at: string
+          details: string | null
+          id: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          action: string
+          agent_id?: string | null
+          api_name?: string | null
+          api_response?: string | null
+          api_status_code?: number | null
+          conversation_id?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          action?: string
+          agent_id?: string | null
+          api_name?: string | null
+          api_response?: string | null
+          api_status_code?: number | null
+          conversation_id?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_logs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
