@@ -187,6 +187,7 @@ const App = () => (
             <Routes>
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/auth/google/callback" element={<GoogleCallback />} />
 
               {/* Protected */}
               <Route
