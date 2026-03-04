@@ -132,9 +132,11 @@ async function getAvailableSlots(supabase: any, supabaseUrl: string, serviceRole
 }
 
 async function createAppointment(
-  supabaseUrl: string, serviceRoleKey: string, userId: string,
-  params: { clientName: string; clientPhone: string; dateTime: string; notes?: string }
+  supabase: any, supabaseUrl: string, serviceRoleKey: string, userId: string,
+  params: { clientName: string; clientPhone: string; dateTime: string; notes?: string },
+  conversationId?: string, agentId?: string
 ): Promise<any> {
+  await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "pending", details: `${params.clientName} em ${params.dateTime}`, apiName: "google-calendar-sync" });
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
@@ -150,13 +152,23 @@ async function createAppointment(
         origem: "whatsapp",
       }),
     });
-    const data = await res.json();
-    console.log("createAppointment response:", JSON.stringify(data));
-    if (res.ok) return data;
+    const text = await res.text();
+    console.log("createAppointment response:", res.status, text);
+    let data: any;
+    try { data = JSON.parse(text); } catch { data = { error: text }; }
+    
+    if (res.ok && data.id) {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "success", details: `Evento criado: ${params.clientName} em ${params.dateTime}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return data;
+    } else {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "error", details: `Falha ao criar evento`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return null;
+    }
   } catch (e) {
     console.error("Error creating appointment:", e);
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "error", details: `Exceção: ${String(e)}`, apiName: "google-calendar-sync" });
+    return null;
   }
-  return null;
 }
 
 serve(async (req) => {
