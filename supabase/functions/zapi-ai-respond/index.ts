@@ -82,15 +82,16 @@ function extractDateFromText(text: string): string | null {
   return null;
 }
 
-async function getAvailableSlots(supabaseUrl: string, anonKey: string, userId: string, date: string): Promise<string[]> {
+async function getAvailableSlots(supabaseUrl: string, serviceRoleKey: string, userId: string, date: string): Promise<string[]> {
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({ action: "available-slots", userId, date }),
     });
+    const data = await res.json();
+    console.log("getAvailableSlots response:", JSON.stringify(data));
     if (res.ok) {
-      const data = await res.json();
       return data.slots || [];
     }
   } catch (e) {
@@ -100,25 +101,27 @@ async function getAvailableSlots(supabaseUrl: string, anonKey: string, userId: s
 }
 
 async function createAppointment(
-  supabaseUrl: string, anonKey: string, userId: string,
+  supabaseUrl: string, serviceRoleKey: string, userId: string,
   params: { clientName: string; clientPhone: string; dateTime: string; notes?: string }
 ): Promise<any> {
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({
         action: "create",
         userId,
-        summary: `Consulta - ${params.clientName}`,
-        description: `Cliente: ${params.clientName}\nTelefone: ${params.clientPhone}\n${params.notes || ""}`,
-        startDateTime: params.dateTime,
-        clientName: params.clientName,
-        clientPhone: params.clientPhone,
-        origin: "whatsapp",
+        cliente_nome: params.clientName,
+        cliente_telefone: params.clientPhone,
+        data_hora: params.dateTime,
+        tipo_atendimento: "Consulta",
+        observacoes: params.notes || "Agendamento via WhatsApp",
+        origem: "whatsapp",
       }),
     });
-    if (res.ok) return await res.json();
+    const data = await res.json();
+    console.log("createAppointment response:", JSON.stringify(data));
+    if (res.ok) return data;
   } catch (e) {
     console.error("Error creating appointment:", e);
   }
