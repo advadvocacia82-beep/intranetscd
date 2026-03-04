@@ -1,46 +1,49 @@
 
 
-## Plano: Corrigir 3 Problemas do Agente de Agendamento
+## Diagnóstico: Por que o saldo está inflado
 
-### Análise das Causas Raiz
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-**1. Mensagens duplicadas — 2 causas identificadas:**
-- **Causa A:** Existem DOIS webhooks ativos (`zapi-webhook` e `zapi-multi-webhook`) que AMBOS recebem a mesma mensagem do Z-API e ambos chamam `zapi-ai-respond`. Resultado: 2 respostas da IA.
-- **Causa B:** O mecanismo de cooldown no `zapi-ai-respond` usa um `Map` em memória (linha 9), mas edge functions são efêmeras — cada invocação cria uma nova instância, então o Map está sempre vazio. O cooldown nunca funciona.
-- **Causa C:** Quando é a primeira mensagem, o sistema envia `initial_message` (linha 268-269) E depois continua para gerar uma resposta de IA adicional, resultando em 2 mensagens.
+**A causa real do saldo inflado é o método de cálculo:**
 
-**2/3. Google Calendar não consultado — causa:**
-- A função `getAvailableSlots` no `zapi-ai-respond` chama `google-calendar-sync` com `Authorization: Bearer ${anonKey}` (anon key).
-- Porém, `google-calendar-sync` usa `supabase.auth.getClaims(token)` para extrair o `userId` — o anon key NÃO é um JWT de usuário, então `getClaims` falha com 401.
-- Como resultado, a chamada de slots disponíveis falha silenciosamente (retorna array vazio), e a IA nunca recebe os horários reais.
-- O mesmo problema afeta `createAppointment` — o evento nunca é criado no Google Calendar.
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
+
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
+
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
 ---
 
-### Correções
+## Plano de correção
 
-#### 1. `zapi-ai-respond` — Eliminar duplicidades
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-- Remover o `Map` de cooldown em memória (inútil em edge functions)
-- Substituir por dedup no banco: antes de responder, verificar se já existe uma resposta IA nos últimos 15 segundos para esta conversa
-- Quando `initial_message` for enviado na primeira interação, fazer `return` imediato (não gerar resposta IA adicional para a mesma mensagem)
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-#### 2. `google-calendar-sync` — Aceitar chamadas service-role
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-- Modificar para aceitar `userId` no body quando chamado com service role key (sem exigir JWT de usuário)
-- Manter o fluxo atual de JWT para chamadas do frontend
-- Isso permite que `zapi-ai-respond` passe o `userId` do dono da conversa
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-#### 3. `zapi-ai-respond` — Usar service role key nas chamadas
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-- Trocar `anonKey` por `serviceRoleKey` nas chamadas para `google-calendar-sync`
-- Passar `userId` no body de `getAvailableSlots` e `createAppointment`
-- Isso garante que a consulta de disponibilidade e criação de eventos usem o token Google Calendar do usuário correto
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-### Arquivos
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
-| Ação | Arquivo |
-|------|---------|
-| Editar | `supabase/functions/zapi-ai-respond/index.ts` — dedup via DB + service role key + return após initial_message |
-| Editar | `supabase/functions/google-calendar-sync/index.ts` — aceitar userId via body com service role |
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
+
+---
+
+### Arquivos a modificar
+
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 

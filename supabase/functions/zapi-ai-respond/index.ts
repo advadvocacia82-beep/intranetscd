@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const respondingConversations = new Map<string, number>();
+// Deduplication is handled via database checks (in-memory Map doesn't work in ephemeral edge functions)
 
 function removeDuplicateParagraphs(text: string): string {
   const paragraphs = text.split(/\n+/);
@@ -82,15 +82,16 @@ function extractDateFromText(text: string): string | null {
   return null;
 }
 
-async function getAvailableSlots(supabaseUrl: string, anonKey: string, userId: string, date: string): Promise<string[]> {
+async function getAvailableSlots(supabaseUrl: string, serviceRoleKey: string, userId: string, date: string): Promise<string[]> {
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({ action: "available-slots", userId, date }),
     });
+    const data = await res.json();
+    console.log("getAvailableSlots response:", JSON.stringify(data));
     if (res.ok) {
-      const data = await res.json();
       return data.slots || [];
     }
   } catch (e) {
@@ -100,25 +101,27 @@ async function getAvailableSlots(supabaseUrl: string, anonKey: string, userId: s
 }
 
 async function createAppointment(
-  supabaseUrl: string, anonKey: string, userId: string,
+  supabaseUrl: string, serviceRoleKey: string, userId: string,
   params: { clientName: string; clientPhone: string; dateTime: string; notes?: string }
 ): Promise<any> {
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({
         action: "create",
         userId,
-        summary: `Consulta - ${params.clientName}`,
-        description: `Cliente: ${params.clientName}\nTelefone: ${params.clientPhone}\n${params.notes || ""}`,
-        startDateTime: params.dateTime,
-        clientName: params.clientName,
-        clientPhone: params.clientPhone,
-        origin: "whatsapp",
+        cliente_nome: params.clientName,
+        cliente_telefone: params.clientPhone,
+        data_hora: params.dateTime,
+        tipo_atendimento: "Consulta",
+        observacoes: params.notes || "Agendamento via WhatsApp",
+        origem: "whatsapp",
       }),
     });
-    if (res.ok) return await res.json();
+    const data = await res.json();
+    console.log("createAppointment response:", JSON.stringify(data));
+    if (res.ok) return data;
   } catch (e) {
     console.error("Error creating appointment:", e);
   }
@@ -143,24 +146,16 @@ serve(async (req) => {
       });
     }
 
-    // Cooldown check (5 seconds)
-    const lastResponded = respondingConversations.get(conversationId);
+    // DB-based dedup: check if AI already responded for this conversation in last 15 seconds
     const now = Date.now();
-    if (lastResponded && now - lastResponded < 5000) {
-      return new Response(JSON.stringify({ ok: true, skipped: "cooldown" }), { headers: corsHeaders });
-    }
-    respondingConversations.set(conversationId, now);
-    setTimeout(() => respondingConversations.delete(conversationId), 10000);
-
-    // Anti-repetition
-    if (zapiMessageId) {
-      const { data: existingReply } = await supabase
-        .from("whatsapp_messages").select("id")
-        .eq("conversation_id", conversationId).eq("is_ai_response", true)
-        .gte("created_at", new Date(now - 10000).toISOString()).maybeSingle();
-      if (existingReply) {
-        return new Response(JSON.stringify({ ok: true, skipped: "already_responded" }), { headers: corsHeaders });
-      }
+    const { data: recentAiMsg } = await supabase
+      .from("whatsapp_messages").select("id")
+      .eq("conversation_id", conversationId).eq("is_ai_response", true)
+      .gte("created_at", new Date(now - 15000).toISOString())
+      .limit(1).maybeSingle();
+    if (recentAiMsg) {
+      console.log("Dedup: AI already responded recently for conversation", conversationId);
+      return new Response(JSON.stringify({ ok: true, skipped: "dedup_recent_response" }), { headers: corsHeaders });
     }
 
     // Get agent_id from conversation
@@ -264,14 +259,17 @@ serve(async (req) => {
     const historyReversed = (history || []).reverse();
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
-    // Check if should send initial message
+    // Check if should send initial message — if so, send and RETURN immediately (don't generate AI response too)
     if (!hasRespondedBefore && activeConfig.initial_message) {
       await sendMessageAndNotify(supabase, conversationId, userId, activeConfig.initial_message);
+      return new Response(JSON.stringify({ ok: true, sent: "initial_message" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // ── Scheduling intent detection ──
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const schedulingIntent = detectSchedulingIntent(finalMessageContent);
     let schedulingContext = "";
 
@@ -303,7 +301,7 @@ serve(async (req) => {
       } else if (schedulingIntent === "agendar" || schedulingIntent === "remarcar") {
         const requestedDate = extractDateFromText(finalMessageContent);
         const targetDate = requestedDate || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().split("T")[0];
-        const slots = await getAvailableSlots(supabaseUrl, anonKey, userId, targetDate);
+        const slots = await getAvailableSlots(supabaseUrl, serviceRoleKey, userId, targetDate);
 
         const horarioInicio = agentCfg?.horario_inicio || "08:00";
         const horarioFim = agentCfg?.horario_fim || "18:00";
@@ -430,23 +428,14 @@ Seja conciso e objetivo. Responda em português.`;
 
       try {
         const dateTime = `${date}T${time}:00-03:00`;
-        await createAppointment(supabaseUrl, anonKey, userId, {
+        // createAppointment now calls google-calendar-sync which creates both Google event AND local agendamento
+        const result = await createAppointment(supabaseUrl, serviceRoleKey, userId, {
           clientName: clientName || convInfo?.contact_name || "Cliente",
           clientPhone: contactPhone || "",
           dateTime,
           notes: `Agendamento via WhatsApp`,
         });
-        // Also insert directly into agendamentos table
-        await supabase.from("agendamentos").insert({
-          user_id: userId,
-          cliente_nome: clientName || "Cliente",
-          cliente_telefone: contactPhone || "",
-          data_hora: dateTime,
-          tipo_atendimento: "Consulta",
-          origem: "whatsapp",
-          status: "confirmado",
-        });
-        console.log("Appointment created:", date, time, clientName);
+        console.log("Appointment created:", date, time, clientName, result);
       } catch (e) {
         console.error("Error creating appointment:", e);
       }
