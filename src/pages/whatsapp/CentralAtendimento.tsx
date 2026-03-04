@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { MessageCircle, Brain, Users, BarChart2, Settings, Phone, Wifi, WifiOff } from "lucide-react";
+import { MessageCircle, Brain, Users, BarChart2, Settings, Phone, Wifi, WifiOff, ScrollText } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import ConversasTab from "./ConversasTab";
 import IATab from "./IATab";
 import ContatosTab from "./ContatosTab";
 import AnalyticsTab from "./AnalyticsTab";
 import ConfiguracoesTab from "./ConfiguracoesTab";
+import LogsTab from "./LogsTab";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 
@@ -82,6 +83,7 @@ export default function CentralAtendimento() {
               { value: "conversas", label: "Conversas", icon: MessageCircle },
               { value: "ia", label: "Inteligência Artificial", icon: Brain },
               { value: "contatos", label: "Contatos", icon: Users },
+              { value: "logs", label: "Logs / Erros", icon: ScrollText },
               { value: "analytics", label: "Analytics", icon: BarChart2 },
               { value: "configuracoes", label: "Configurações", icon: Settings },
             ].map(({ value, label, icon: Icon }) => (
@@ -106,6 +108,9 @@ export default function CentralAtendimento() {
           </TabsContent>
           <TabsContent value="contatos" className="h-full mt-0 overflow-y-auto">
             <ContatosTab />
+          </TabsContent>
+          <TabsContent value="logs" className="h-full mt-0 overflow-hidden">
+            <LogsTab />
           </TabsContent>
           <TabsContent value="analytics" className="h-full mt-0 overflow-y-auto">
             <AnalyticsTab />

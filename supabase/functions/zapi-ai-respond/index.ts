@@ -82,28 +82,61 @@ function extractDateFromText(text: string): string | null {
   return null;
 }
 
-async function getAvailableSlots(supabaseUrl: string, serviceRoleKey: string, userId: string, date: string): Promise<string[]> {
+async function logAgentAction(supabase: any, params: {
+  userId: string; conversationId?: string; agentId?: string;
+  action: string; status: string; details?: string;
+  apiName?: string; apiStatusCode?: number; apiResponse?: string;
+}) {
+  try {
+    await supabase.from("agent_logs").insert({
+      user_id: params.userId,
+      conversation_id: params.conversationId || null,
+      agent_id: params.agentId || null,
+      action: params.action,
+      status: params.status,
+      details: params.details || null,
+      api_name: params.apiName || null,
+      api_status_code: params.apiStatusCode || null,
+      api_response: params.apiResponse?.substring(0, 2000) || null,
+    });
+  } catch (e) {
+    console.error("Failed to write agent log:", e);
+  }
+}
+
+async function getAvailableSlots(supabase: any, supabaseUrl: string, serviceRoleKey: string, userId: string, date: string, conversationId?: string, agentId?: string): Promise<string[]> {
+  await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "pending", details: `Data: ${date}`, apiName: "google-calendar-sync" });
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({ action: "available-slots", userId, date }),
     });
-    const data = await res.json();
-    console.log("getAvailableSlots response:", JSON.stringify(data));
-    if (res.ok) {
-      return data.slots || [];
+    const text = await res.text();
+    console.log("getAvailableSlots response:", res.status, text);
+    let data: any;
+    try { data = JSON.parse(text); } catch { data = { error: text }; }
+    
+    if (res.ok && data.slots) {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "success", details: `Slots em ${date}: ${data.slots.join(", ") || "nenhum"}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return data.slots;
+    } else {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "error", details: `Falha ao consultar agenda para ${date}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return [];
     }
   } catch (e) {
     console.error("Error fetching available slots:", e);
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "error", details: `Exceção: ${String(e)}`, apiName: "google-calendar-sync" });
+    return [];
   }
-  return [];
 }
 
 async function createAppointment(
-  supabaseUrl: string, serviceRoleKey: string, userId: string,
-  params: { clientName: string; clientPhone: string; dateTime: string; notes?: string }
+  supabase: any, supabaseUrl: string, serviceRoleKey: string, userId: string,
+  params: { clientName: string; clientPhone: string; dateTime: string; notes?: string },
+  conversationId?: string, agentId?: string
 ): Promise<any> {
+  await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "pending", details: `${params.clientName} em ${params.dateTime}`, apiName: "google-calendar-sync" });
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
@@ -119,13 +152,23 @@ async function createAppointment(
         origem: "whatsapp",
       }),
     });
-    const data = await res.json();
-    console.log("createAppointment response:", JSON.stringify(data));
-    if (res.ok) return data;
+    const text = await res.text();
+    console.log("createAppointment response:", res.status, text);
+    let data: any;
+    try { data = JSON.parse(text); } catch { data = { error: text }; }
+    
+    if (res.ok && data.id) {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "success", details: `Evento criado: ${params.clientName} em ${params.dateTime}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return data;
+    } else {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "error", details: `Falha ao criar evento`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return null;
+    }
   } catch (e) {
     console.error("Error creating appointment:", e);
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Criar evento Google Calendar", status: "error", details: `Exceção: ${String(e)}`, apiName: "google-calendar-sync" });
+    return null;
   }
-  return null;
 }
 
 serve(async (req) => {
@@ -301,7 +344,7 @@ serve(async (req) => {
       } else if (schedulingIntent === "agendar" || schedulingIntent === "remarcar") {
         const requestedDate = extractDateFromText(finalMessageContent);
         const targetDate = requestedDate || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().split("T")[0];
-        const slots = await getAvailableSlots(supabaseUrl, serviceRoleKey, userId, targetDate);
+        const slots = await getAvailableSlots(supabase, supabaseUrl, serviceRoleKey, userId, targetDate, conversationId, agentId);
 
         const horarioInicio = agentCfg?.horario_inicio || "08:00";
         const horarioFim = agentCfg?.horario_fim || "18:00";
@@ -319,11 +362,13 @@ Data consultada: ${targetDate}
 Horários disponíveis para ${targetDate}: ${slots.length > 0 ? slots.join(", ") : "NENHUM horário disponível nesta data"}
 
 INSTRUÇÕES DE AGENDAMENTO:
+- NUNCA confirme um horário sem antes verificar a disponibilidade real na agenda.
 - Se o cliente quer agendar e há horários disponíveis, ofereça as opções de horário.
 - Quando o cliente CONFIRMAR um horário específico (ex: "pode ser às 14:00"), responda com a confirmação incluindo: data, hora${endereco ? ", e o endereço: " + endereco : ""}.
 - Quando confirmar, adicione no final da sua resposta EXATAMENTE esta tag (sem espaços extras): [AGENDAR:${targetDate}:HORARIO:NOME_CLIENTE]
 - Substitua HORARIO pelo horário confirmado (ex: 14:00) e NOME_CLIENTE pelo nome do contato.
-- Se não há horários, sugira outra data.
+- Se não há horários disponíveis na data solicitada, informe que está indisponível e sugira consultar outra data.
+- Se houve ERRO ao consultar a agenda, diga: "Estou verificando a disponibilidade, aguarde um momento." e NÃO confirme nenhum horário.
 - ${schedulingIntent === "remarcar" ? "O cliente quer REMARCAR. Cancele o agendamento anterior e ofereça novos horários." : ""}`;
       } else if (schedulingIntent === "cancelar") {
         const phone = contactPhone?.replace(/\D/g, "") || "";
@@ -399,6 +444,7 @@ Seja conciso e objetivo. Responda em português.`;
     const aiMaxTokens = activeConfig.max_tokens || 450;
 
     // Call Lovable AI
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "pending", details: `Modelo: ${aiModel}`, apiName: "lovable-ai" });
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
@@ -408,8 +454,10 @@ Seja conciso e objetivo. Responda em português.`;
     if (!aiRes.ok) {
       const errText = await aiRes.text();
       console.error("AI API error:", aiRes.status, errText);
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "error", details: `Status ${aiRes.status}`, apiName: "lovable-ai", apiStatusCode: aiRes.status, apiResponse: errText });
       throw new Error(`AI API error: ${aiRes.status}`);
     }
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "success", apiName: "lovable-ai", apiStatusCode: aiRes.status });
 
     const aiData = await aiRes.json();
     let responseText = aiData.choices?.[0]?.message?.content || "";
@@ -428,13 +476,12 @@ Seja conciso e objetivo. Responda em português.`;
 
       try {
         const dateTime = `${date}T${time}:00-03:00`;
-        // createAppointment now calls google-calendar-sync which creates both Google event AND local agendamento
-        const result = await createAppointment(supabaseUrl, serviceRoleKey, userId, {
+        const result = await createAppointment(supabase, supabaseUrl, serviceRoleKey, userId, {
           clientName: clientName || convInfo?.contact_name || "Cliente",
           clientPhone: contactPhone || "",
           dateTime,
           notes: `Agendamento via WhatsApp`,
-        });
+        }, conversationId, agentId);
         console.log("Appointment created:", date, time, clientName, result);
       } catch (e) {
         console.error("Error creating appointment:", e);
@@ -501,14 +548,15 @@ Seja conciso e objetivo. Responda em português.`;
         status: "sent", channel: "whatsapp",
       });
 
-      await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
+      const zapiRes = await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
         body: JSON.stringify({
           phone: convDetails?.contact_phone, lid: convDetails?.contact_lid,
           content: chunk, messageType: "text", conversationId, userId,
         }),
       });
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Enviar mensagem Z-API", status: zapiRes.ok ? "success" : "error", details: `Chunk ${i+1}/${chunks.length}`, apiName: "zapi-send-message", apiStatusCode: zapiRes.status });
     }
 
     await supabase.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversationId);
