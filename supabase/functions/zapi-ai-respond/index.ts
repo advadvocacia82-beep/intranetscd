@@ -546,14 +546,15 @@ Seja conciso e objetivo. Responda em português.`;
         status: "sent", channel: "whatsapp",
       });
 
-      await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
+      const zapiRes = await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
         body: JSON.stringify({
           phone: convDetails?.contact_phone, lid: convDetails?.contact_lid,
           content: chunk, messageType: "text", conversationId, userId,
         }),
       });
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Enviar mensagem Z-API", status: zapiRes.ok ? "success" : "error", details: `Chunk ${i+1}/${chunks.length}`, apiName: "zapi-send-message", apiStatusCode: zapiRes.status });
     }
 
     await supabase.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversationId);
