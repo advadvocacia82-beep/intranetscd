@@ -820,6 +820,7 @@ export default function ConversasTab() {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
+  const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
