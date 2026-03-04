@@ -442,6 +442,7 @@ Seja conciso e objetivo. Responda em português.`;
     const aiMaxTokens = activeConfig.max_tokens || 450;
 
     // Call Lovable AI
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "pending", details: `Modelo: ${aiModel}`, apiName: "lovable-ai" });
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
@@ -451,8 +452,10 @@ Seja conciso e objetivo. Responda em português.`;
     if (!aiRes.ok) {
       const errText = await aiRes.text();
       console.error("AI API error:", aiRes.status, errText);
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "error", details: `Status ${aiRes.status}`, apiName: "lovable-ai", apiStatusCode: aiRes.status, apiResponse: errText });
       throw new Error(`AI API error: ${aiRes.status}`);
     }
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Chamada IA (Lovable AI)", status: "success", apiName: "lovable-ai", apiStatusCode: aiRes.status });
 
     const aiData = await aiRes.json();
     let responseText = aiData.choices?.[0]?.message?.content || "";
