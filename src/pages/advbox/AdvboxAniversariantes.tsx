@@ -1,9 +1,10 @@
 import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle } from "lucide-react";
+import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
+import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
