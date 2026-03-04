@@ -608,8 +608,9 @@ export function ChatPanel({
   const toggleAi = useToggleAiDisabled();
   const setConvAgent = useSetConversationAgent();
   const updateLeadStatus = useUpdateLeadStatus();
-  const { data: agents = [] } = useAgents();
+  const { data: agents = [], createAgent } = useAgents();
   const [showDetails, setShowDetails] = useState(false);
+  const [newAgentOpen, setNewAgentOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { markRead.mutate(conv.id); }, [conv.id]);
