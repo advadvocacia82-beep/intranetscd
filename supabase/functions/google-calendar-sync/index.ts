@@ -78,25 +78,54 @@ Deno.serve(async (req) => {
       });
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
     const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsErr } = await supabase.auth.getClaims(token);
-    if (claimsErr || !claimsData?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const userId = claimsData.claims.sub as string;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const isServiceRole = token === serviceRoleKey;
 
-    const adminClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
+    let userId: string;
+
+    if (isServiceRole) {
+      // Called from another edge function with service role — userId must be in body
+      const bodyText = await req.text();
+      const body = JSON.parse(bodyText);
+      if (!body.userId) {
+        return new Response(JSON.stringify({ error: "userId required in body for service role calls" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      userId = body.userId;
+
+      // Use admin client for all operations
+      const adminClient = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        serviceRoleKey
+      );
+
+      return await handleAction(body, userId, adminClient, adminClient);
+    } else {
+      // Called from frontend with user JWT
+      const supabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_ANON_KEY")!,
+        { global: { headers: { Authorization: authHeader } } }
+      );
+
+      const { data: claimsData, error: claimsErr } = await supabase.auth.getClaims(token);
+      if (claimsErr || !claimsData?.claims) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      userId = claimsData.claims.sub as string;
+
+      const adminClient = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        serviceRoleKey
+      );
+
+      const body = await req.json();
+      return await handleAction(body, userId, supabase, adminClient);
+    }
 
     const body = await req.json();
     const action = body.action;
