@@ -1107,6 +1107,7 @@ export default function IATab() {
         <TabsList className="mb-4 w-full">
           <TabsTrigger value="perfil" className="flex-1"><Bot size={13} className="mr-1" />Perfil</TabsTrigger>
           <TabsTrigger value="trabalho" className="flex-1"><Power size={13} className="mr-1" />Trabalho</TabsTrigger>
+          <TabsTrigger value="agenda" className="flex-1"><Calendar size={13} className="mr-1" />Agenda</TabsTrigger>
           <TabsTrigger value="treinamentos" className="flex-1"><BookOpen size={13} className="mr-1" />Treinamentos</TabsTrigger>
           <TabsTrigger value="intencoes" className="flex-1"><Zap size={13} className="mr-1" />Intenções</TabsTrigger>
         </TabsList>
@@ -1115,6 +1116,9 @@ export default function IATab() {
         </TabsContent>
         <TabsContent value="trabalho">
           <TrabalhoTab config={config || null} onSave={saveConfig.mutate} />
+        </TabsContent>
+        <TabsContent value="agenda">
+          <AgendaTab agentId={selectedAgentId} />
         </TabsContent>
         <TabsContent value="treinamentos">
           <TreinamentosTab agentId={selectedAgentId} websiteUrl={config?.website_url} />
