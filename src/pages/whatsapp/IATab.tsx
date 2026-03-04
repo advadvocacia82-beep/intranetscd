@@ -2,6 +2,7 @@ import React, { useState, useCallback } from "react";
 import {
   Plus, Trash2, Bot, Power, BookOpen, Zap, ChevronDown,
   Upload, FileText, Video, Link2, Globe, Loader2, X, Check, Sparkles, Pencil,
+  Calendar, Clock, MapPin, MessageCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
