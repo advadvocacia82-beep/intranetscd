@@ -26,8 +26,9 @@ import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
   useAgents, useSetConversationAgent, useUpdateLeadStatus, LEAD_STATUS_OPTIONS,
-  WConversation, WMessage,
+  WConversation, WMessage, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
+import { Dialog as NewAgentDialogWrapper, DialogContent as NewAgentDC, DialogHeader as NewAgentDH, DialogTitle as NewAgentDT, DialogFooter as NewAgentDF } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 
 function getInitials(name: string | null, phone: string) {
@@ -598,6 +599,32 @@ function MessageComposer({
   );
 }
 
+// Inline new agent form (simplified - no Z-API fields, auto-filled from existing agents)
+function InlineNewAgentForm({
+  onCreate, onCancel, isPending,
+}: {
+  onCreate: (agent: { name: string }) => void;
+  onCancel: () => void;
+  isPending: boolean;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <div className="space-y-3 pt-2">
+      <div>
+        <Label>Nome do Agente *</Label>
+        <Input placeholder="Ex: Agente de Suporte" value={name} onChange={(e) => setName(e.target.value)} />
+        <p className="text-xs text-muted-foreground mt-1">As credenciais Z-API serão preenchidas automaticamente</p>
+      </div>
+      <NewAgentDF>
+        <Button variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button disabled={!name.trim() || isPending} onClick={() => onCreate({ name: name.trim() })}>
+          Criar e Vincular
+        </Button>
+      </NewAgentDF>
+    </div>
+  );
+}
+
 // Main chat panel
 export function ChatPanel({
   conv, onBack, isMobile,
@@ -607,8 +634,9 @@ export function ChatPanel({
   const toggleAi = useToggleAiDisabled();
   const setConvAgent = useSetConversationAgent();
   const updateLeadStatus = useUpdateLeadStatus();
-  const { data: agents = [] } = useAgents();
+  const { data: agents = [], createAgent } = useAgents();
   const [showDetails, setShowDetails] = useState(false);
+  const [newAgentOpen, setNewAgentOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { markRead.mutate(conv.id); }, [conv.id]);
@@ -742,7 +770,7 @@ export function ChatPanel({
                 </div>
                 <div className="border-t border-border p-2">
                   <button
-                    onClick={() => window.location.hash = "#ia"}
+                    onClick={() => setNewAgentOpen(true)}
                     className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:bg-primary/5 rounded transition-colors"
                   >
                     <Plus size={12} /> Criar novo agente
@@ -764,6 +792,26 @@ export function ChatPanel({
       </div>
       {/* Details sidebar */}
       {showDetails && !isMobile && <DetailSidebar conv={conv} onClose={() => setShowDetails(false)} />}
+      {/* Inline new agent dialog */}
+      <NewAgentDialogWrapper open={newAgentOpen} onOpenChange={setNewAgentOpen}>
+        <NewAgentDC>
+          <NewAgentDH><NewAgentDT>Novo Agente de IA</NewAgentDT></NewAgentDH>
+          <InlineNewAgentForm
+            onCreate={(agent) => {
+              createAgent.mutate(agent, {
+                onSuccess: (newAgent) => {
+                  setConvAgent.mutate({ id: conv.id, agent_id: newAgent.id });
+                  if (conv.ai_disabled) toggleAi.mutate({ id: conv.id, ai_disabled: false });
+                  toast({ title: `Agente "${newAgent.name}" criado e vinculado!` });
+                  setNewAgentOpen(false);
+                },
+              });
+            }}
+            onCancel={() => setNewAgentOpen(false)}
+            isPending={createAgent.isPending}
+          />
+        </NewAgentDC>
+      </NewAgentDialogWrapper>
     </div>
   );
 }

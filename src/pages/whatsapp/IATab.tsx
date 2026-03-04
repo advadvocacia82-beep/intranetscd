@@ -206,7 +206,7 @@ function AgentSelector({
   );
 }
 
-// ─── New Agent Dialog ─────────────────────────────────────────────────────────
+// ─── New Agent Dialog (simplified - no Z-API fields) ──────────────────────────
 function NewAgentDialog({
   open,
   onOpenChange,
@@ -214,9 +214,9 @@ function NewAgentDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onCreate: (agent: { name: string; phone_number?: string; zapi_instance_id?: string; zapi_token?: string }) => void;
+  onCreate: (agent: { name: string; phone_number?: string }) => void;
 }) {
-  const [form, setForm] = useState({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+  const [form, setForm] = useState({ name: "", phone_number: "" });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -232,30 +232,16 @@ function NewAgentDialog({
             />
           </div>
           <div>
-            <Label>Número de WhatsApp</Label>
+            <Label>Número de WhatsApp (opcional)</Label>
             <Input
               placeholder="+55 11 99999-9999"
               value={form.phone_number}
               onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
             />
           </div>
-          <div>
-            <Label>Z-API Instance ID</Label>
-            <Input
-              placeholder="ID da instância Z-API"
-              value={form.zapi_instance_id}
-              onChange={(e) => setForm({ ...form, zapi_instance_id: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label>Z-API Token</Label>
-            <Input
-              type="password"
-              placeholder="Token da instância"
-              value={form.zapi_token}
-              onChange={(e) => setForm({ ...form, zapi_token: e.target.value })}
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">
+            As credenciais da Z-API serão preenchidas automaticamente a partir da instância já cadastrada.
+          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
@@ -265,10 +251,8 @@ function NewAgentDialog({
               onCreate({
                 name: form.name,
                 phone_number: form.phone_number || undefined,
-                zapi_instance_id: form.zapi_instance_id || undefined,
-                zapi_token: form.zapi_token || undefined,
               });
-              setForm({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+              setForm({ name: "", phone_number: "" });
               onOpenChange(false);
             }}
           >
@@ -1187,10 +1171,61 @@ function AgendaTab({ agentId }: { agentId: string | null }) {
 
 // ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
-  const { data: agents = [], createAgent, updateAgent } = useAgents();
+  const { data: agents = [], createAgent, updateAgent, isSuccess: agentsLoaded } = useAgents();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
+  const [defaultsCreated, setDefaultsCreated] = useState(false);
   const { data: config, saveConfig } = useAiConfig(selectedAgentId);
+
+  // Auto-create 2 default agents when list is empty
+  React.useEffect(() => {
+    if (!agentsLoaded || agents.length > 0 || defaultsCreated) return;
+    setDefaultsCreated(true);
+
+    const createDefaults = async () => {
+      try {
+        const agendamento = await createAgent.mutateAsync({
+          name: "Agente de Agendamento",
+          description: "Coletar dados para agendamento de reuniões e registrar na agenda",
+        });
+        // Save behavior prompt for agendamento agent
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user) {
+          await supabase.from("ai_assistant_config").upsert({
+            user_id: userData.user.id,
+            agent_id: agendamento.id,
+            agent_name: "Agente de Agendamento",
+            purpose: "agendamento",
+            behavior_prompt: "Você é um assistente de agendamento da ScD Advocacia. Colete: assunto da reunião, data e horário desejados, e com quem o cliente quer se reunir. Confirme os dados e registre o agendamento.",
+            communication_style: "formal",
+            is_active: true,
+          } as any, { onConflict: "user_id,agent_id" });
+        }
+
+        const suporte = await createAgent.mutateAsync({
+          name: "Agente de Suporte",
+          description: "Atender dúvidas gerais sobre serviços jurídicos e encaminhar demandas",
+        });
+        if (userData?.user) {
+          await supabase.from("ai_assistant_config").upsert({
+            user_id: userData.user.id,
+            agent_id: suporte.id,
+            agent_name: "Agente de Suporte",
+            purpose: "suporte,informacoes",
+            behavior_prompt: "Você é um assistente de suporte da ScD Advocacia. Atenda dúvidas gerais, identifique a necessidade do cliente e encaminhe para o setor correto quando necessário.",
+            communication_style: "formal",
+            is_active: true,
+          } as any, { onConflict: "user_id,agent_id" });
+        }
+
+        setSelectedAgentId(agendamento.id);
+        toast({ title: "✅ Agentes padrão criados automaticamente!" });
+      } catch (err: any) {
+        console.error("Erro ao criar agentes padrão:", err);
+      }
+    };
+    createDefaults();
+  }, [agentsLoaded, agents.length, defaultsCreated]);
 
   const handleRename = (id: string, name: string) => {
     if (id === "default") {

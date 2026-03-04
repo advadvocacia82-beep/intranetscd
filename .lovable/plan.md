@@ -1,42 +1,49 @@
 
 
-## Plano: 3 Ajustes no Módulo de Agentes WhatsApp
+## Diagnóstico: Por que o saldo está inflado
 
-### 1. Corrigir botão "Criar novo agente" no Popover da conversa
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-**Problema:** O botão em `ConversasTab.tsx` (linha 745) usa `window.location.hash = "#ia"` que apenas muda o hash mas não abre o modal de criação.
+**A causa real do saldo inflado é o método de cálculo:**
 
-**Solução:** O Popover está dentro do `ChatPanel` que não tem acesso ao `setNewAgentOpen` do `IATab`. A forma mais simples é navegar para a aba IA E abrir o formulário de criação. Porém, como são abas diferentes, o melhor approach é: ao clicar, ir para `#ia` e usar um query param ou state que o IATab detecte para abrir o modal automaticamente. Alternativa mais prática: adicionar um state local de criação de agente diretamente no `ConversasTab` com o mesmo `NewAgentDialog` que já existe no `IATab`, reaproveitando o `useAgents().createAgent`.
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-**Arquivo:** `src/pages/whatsapp/ConversasTab.tsx`
-- Importar o componente `NewAgentDialog` do IATab (ou extrair para componente compartilhado)
-- Adicionar state `newAgentOpen` no `ChatPanel`
-- No botão "Criar novo agente", abrir o dialog em vez de mudar hash
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-### 2. Criar 2 agentes padrão automaticamente
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
-**Solução:** No `IATab.tsx`, adicionar um `useEffect` que verifica se `agents.length === 0` e, se sim, cria automaticamente os 2 agentes (Agendamento e Suporte) com os prompts especificados. Após criar, também cria a config de IA (`ai_config`) com o `behavior_prompt` adequado.
+---
 
-**Arquivo:** `src/pages/whatsapp/IATab.tsx`
-- `useEffect` no `IATab` que roda quando agents carregam
-- Se vazio, chama `createAgent` duas vezes com os dados padrão
-- Após criar, salva o `behavior_prompt` via `saveConfig`
+## Plano de correção
 
-### 3. Integração automática com Z-API ao criar agente
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-**Problema:** O `NewAgentDialog` pede `zapi_instance_id` e `zapi_token` manualmente.
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-**Solução:** Buscar automaticamente os dados da primeira instância Z-API já cadastrada (`whatsapp_agents` existente que tenha instance_id/token preenchidos) ou usar os secrets `ZAPI_INSTANCE_ID` e `ZAPI_TOKEN`. Como os secrets não são acessíveis no frontend, o melhor é: buscar do primeiro agente existente que tenha esses dados, ou buscar da tabela de configurações. Na prática, simplificaremos o `NewAgentDialog` removendo os campos Z-API e preenchendo automaticamente com os dados do primeiro agente existente ou da instância padrão.
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-**Arquivos:**
-- `src/pages/whatsapp/IATab.tsx` — simplificar `NewAgentDialog` (remover campos Z-API, auto-preencher)
-- `src/hooks/useWhatsapp.ts` — no `createAgent`, buscar Z-API data do primeiro agente existente e copiar
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-### Resumo de Arquivos
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-| Ação | Arquivo |
-|------|---------|
-| Editar | `src/pages/whatsapp/ConversasTab.tsx` — dialog de criar agente no popover |
-| Editar | `src/pages/whatsapp/IATab.tsx` — agentes padrão + simplificar dialog |
-| Editar | `src/hooks/useWhatsapp.ts` — auto-fill Z-API data no createAgent |
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
+
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
+
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
+
+---
+
+### Arquivos a modificar
+
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 

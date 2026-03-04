@@ -281,9 +281,25 @@ export function useAgents() {
 
   const createAgent = useMutation({
     mutationFn: async (agent: Partial<WhatsappAgent> & { name: string }) => {
+      // Auto-fill Z-API credentials from first existing agent that has them
+      let zapiData: Partial<WhatsappAgent> = {};
+      if (!agent.zapi_instance_id && !agent.zapi_token) {
+        const { data: existingAgents } = await supabase
+          .from("whatsapp_agents")
+          .select("zapi_instance_id, zapi_token, zapi_client_token")
+          .not("zapi_instance_id", "is", null)
+          .limit(1);
+        if (existingAgents?.length) {
+          zapiData = {
+            zapi_instance_id: existingAgents[0].zapi_instance_id,
+            zapi_token: existingAgents[0].zapi_token,
+            zapi_client_token: existingAgents[0].zapi_client_token,
+          };
+        }
+      }
       const { data, error } = await supabase
         .from("whatsapp_agents")
-        .insert({ ...agent, user_id: user!.id })
+        .insert({ ...zapiData, ...agent, user_id: user!.id })
         .select()
         .single();
       if (error) throw error;
