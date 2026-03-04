@@ -766,6 +766,26 @@ export function ChatPanel({
       </div>
       {/* Details sidebar */}
       {showDetails && !isMobile && <DetailSidebar conv={conv} onClose={() => setShowDetails(false)} />}
+      {/* Inline new agent dialog */}
+      <NewAgentDialogWrapper open={newAgentOpen} onOpenChange={setNewAgentOpen}>
+        <NewAgentDC>
+          <NewAgentDH><NewAgentDT>Novo Agente de IA</NewAgentDT></NewAgentDH>
+          <InlineNewAgentForm
+            onCreate={(agent) => {
+              createAgent.mutate(agent, {
+                onSuccess: (newAgent) => {
+                  setConvAgent.mutate({ id: conv.id, agent_id: newAgent.id });
+                  if (conv.ai_disabled) toggleAi.mutate({ id: conv.id, ai_disabled: false });
+                  toast({ title: `Agente "${newAgent.name}" criado e vinculado!` });
+                  setNewAgentOpen(false);
+                },
+              });
+            }}
+            onCancel={() => setNewAgentOpen(false)}
+            isPending={createAgent.isPending}
+          />
+        </NewAgentDC>
+      </NewAgentDialogWrapper>
     </div>
   );
 }
