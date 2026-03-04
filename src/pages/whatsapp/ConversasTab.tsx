@@ -137,11 +137,13 @@ function MessageBubble({ msg }: { msg: WMessage }) {
 
 // Conversation item
 function ConvItem({
-  conv, selected, onClick, onFav,
+  conv, selected, onClick, onFav, agents,
 }: {
   conv: WConversation; selected: boolean; onClick: () => void; onFav: (e: React.MouseEvent) => void;
+  agents?: { id: string; name: string }[];
 }) {
   const initials = getInitials(conv.contact_name, conv.contact_phone);
+  const activeAgent = agents?.find((a) => a.id === conv.agent_id);
   return (
     <div
       onClick={onClick}
@@ -162,6 +164,15 @@ function ConvItem({
         ) : (
           <span className="absolute -bottom-1 -right-1 bg-pink-500 rounded-full w-3.5 h-3.5 flex items-center justify-center">
             <Instagram size={8} className="text-white" />
+          </span>
+        )}
+        {/* Agent badge */}
+        {activeAgent && !conv.ai_disabled && (
+          <span
+            className="absolute -top-1 -left-1 bg-primary rounded-full w-4 h-4 flex items-center justify-center border-2 border-background"
+            title={`Agente ativo: ${activeAgent.name}`}
+          >
+            <Bot size={8} className="text-primary-foreground" />
           </span>
         )}
       </div>
