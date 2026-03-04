@@ -170,6 +170,45 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_config: {
+        Row: {
+          agente_id: string
+          created_at: string | null
+          dias_atendimento: string[] | null
+          duracao_consulta: number | null
+          endereco_escritorio: string | null
+          horario_fim: string | null
+          horario_inicio: string | null
+          id: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          agente_id: string
+          created_at?: string | null
+          dias_atendimento?: string[] | null
+          duracao_consulta?: number | null
+          endereco_escritorio?: string | null
+          horario_fim?: string | null
+          horario_inicio?: string | null
+          id?: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          agente_id?: string
+          created_at?: string | null
+          dias_atendimento?: string[] | null
+          duracao_consulta?: number | null
+          endereco_escritorio?: string | null
+          horario_fim?: string | null
+          horario_inicio?: string | null
+          id?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
