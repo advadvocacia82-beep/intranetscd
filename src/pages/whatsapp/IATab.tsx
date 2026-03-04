@@ -1171,10 +1171,61 @@ function AgendaTab({ agentId }: { agentId: string | null }) {
 
 // ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
-  const { data: agents = [], createAgent, updateAgent } = useAgents();
+  const { data: agents = [], createAgent, isSuccess: agentsLoaded } = useAgents();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
+  const [defaultsCreated, setDefaultsCreated] = useState(false);
   const { data: config, saveConfig } = useAiConfig(selectedAgentId);
+
+  // Auto-create 2 default agents when list is empty
+  React.useEffect(() => {
+    if (!agentsLoaded || agents.length > 0 || defaultsCreated) return;
+    setDefaultsCreated(true);
+
+    const createDefaults = async () => {
+      try {
+        const agendamento = await createAgent.mutateAsync({
+          name: "Agente de Agendamento",
+          description: "Coletar dados para agendamento de reuniões e registrar na agenda",
+        });
+        // Save behavior prompt for agendamento agent
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user) {
+          await supabase.from("ai_assistant_config").upsert({
+            user_id: userData.user.id,
+            agent_id: agendamento.id,
+            agent_name: "Agente de Agendamento",
+            purpose: "agendamento",
+            behavior_prompt: "Você é um assistente de agendamento da ScD Advocacia. Colete: assunto da reunião, data e horário desejados, e com quem o cliente quer se reunir. Confirme os dados e registre o agendamento.",
+            communication_style: "formal",
+            is_active: true,
+          } as any, { onConflict: "user_id,agent_id" });
+        }
+
+        const suporte = await createAgent.mutateAsync({
+          name: "Agente de Suporte",
+          description: "Atender dúvidas gerais sobre serviços jurídicos e encaminhar demandas",
+        });
+        if (userData?.user) {
+          await supabase.from("ai_assistant_config").upsert({
+            user_id: userData.user.id,
+            agent_id: suporte.id,
+            agent_name: "Agente de Suporte",
+            purpose: "suporte,informacoes",
+            behavior_prompt: "Você é um assistente de suporte da ScD Advocacia. Atenda dúvidas gerais, identifique a necessidade do cliente e encaminhe para o setor correto quando necessário.",
+            communication_style: "formal",
+            is_active: true,
+          } as any, { onConflict: "user_id,agent_id" });
+        }
+
+        setSelectedAgentId(agendamento.id);
+        toast({ title: "✅ Agentes padrão criados automaticamente!" });
+      } catch (err: any) {
+        console.error("Erro ao criar agentes padrão:", err);
+      }
+    };
+    createDefaults();
+  }, [agentsLoaded, agents.length, defaultsCreated]);
 
   const handleRename = (id: string, name: string) => {
     if (id === "default") {

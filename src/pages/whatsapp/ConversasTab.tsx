@@ -599,6 +599,32 @@ function MessageComposer({
   );
 }
 
+// Inline new agent form (simplified - no Z-API fields, auto-filled from existing agents)
+function InlineNewAgentForm({
+  onCreate, onCancel, isPending,
+}: {
+  onCreate: (agent: { name: string }) => void;
+  onCancel: () => void;
+  isPending: boolean;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <div className="space-y-3 pt-2">
+      <div>
+        <Label>Nome do Agente *</Label>
+        <Input placeholder="Ex: Agente de Suporte" value={name} onChange={(e) => setName(e.target.value)} />
+        <p className="text-xs text-muted-foreground mt-1">As credenciais Z-API serão preenchidas automaticamente</p>
+      </div>
+      <NewAgentDF>
+        <Button variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button disabled={!name.trim() || isPending} onClick={() => onCreate({ name: name.trim() })}>
+          Criar e Vincular
+        </Button>
+      </NewAgentDF>
+    </div>
+  );
+}
+
 // Main chat panel
 export function ChatPanel({
   conv, onBack, isMobile,
