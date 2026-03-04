@@ -265,56 +265,69 @@ export default function AdvboxAniversariantes() {
         <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
       </div>
 
-      {/* Today's birthdays section */}
-      {!isLoading && todayBirthdays.length > 0 && (
-        <Card className="border-primary/30 bg-primary/5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              🎂 Aniversariantes de Hoje
-              <Badge variant="default" className="ml-2">{todayBirthdays.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {todayBirthdays.map((c: any) => renderClientCard(c, true))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <Tabs defaultValue="aniversariantes">
+        <TabsList>
+          <TabsTrigger value="aniversariantes" className="gap-1.5"><Cake className="w-4 h-4" /> Aniversariantes</TabsTrigger>
+          <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico de Envios</TabsTrigger>
+        </TabsList>
 
-      <Card>
-        <CardContent className="p-4 flex flex-wrap gap-3 items-center">
-          <Select value={filterType} onValueChange={(v: any) => setFilterType(v)}>
-            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="month">Mês</SelectItem>
-              <SelectItem value="week">Semana Atual</SelectItem>
-              <SelectItem value="day">Hoje</SelectItem>
-            </SelectContent>
-          </Select>
-          {filterType === "month" && (
-            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {meses.map((m, i) => (<SelectItem key={i} value={String(i)}>{m}</SelectItem>))}
-              </SelectContent>
-            </Select>
+        <TabsContent value="aniversariantes" className="space-y-4 mt-4">
+          {/* Today's birthdays section */}
+          {!isLoading && todayBirthdays.length > 0 && (
+            <Card className="border-primary/30 bg-primary/5">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  🎂 Aniversariantes de Hoje
+                  <Badge variant="default" className="ml-2">{todayBirthdays.length}</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {todayBirthdays.map((c: any) => renderClientCard(c, true))}
+                </div>
+              </CardContent>
+            </Card>
           )}
-          <Badge variant="secondary">{filtered.length} aniversariante(s)</Badge>
-        </CardContent>
-      </Card>
 
-      {isLoading ? (
-        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-      ) : error ? (
-        <div className="text-center py-12 text-destructive text-sm">{(error as Error).message}</div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.length === 0 ? (
-            <p className="text-muted-foreground text-sm col-span-full text-center py-8">Nenhum aniversariante encontrado</p>
-          ) : filtered.map((c: any) => renderClientCard(c, filterType === "day"))}
-        </div>
-      )}
+          <Card>
+            <CardContent className="p-4 flex flex-wrap gap-3 items-center">
+              <Select value={filterType} onValueChange={(v: any) => setFilterType(v)}>
+                <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="month">Mês</SelectItem>
+                  <SelectItem value="week">Semana Atual</SelectItem>
+                  <SelectItem value="day">Hoje</SelectItem>
+                </SelectContent>
+              </Select>
+              {filterType === "month" && (
+                <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+                  <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {meses.map((m, i) => (<SelectItem key={i} value={String(i)}>{m}</SelectItem>))}
+                  </SelectContent>
+                </Select>
+              )}
+              <Badge variant="secondary">{filtered.length} aniversariante(s)</Badge>
+            </CardContent>
+          </Card>
+
+          {isLoading ? (
+            <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+          ) : error ? (
+            <div className="text-center py-12 text-destructive text-sm">{(error as Error).message}</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filtered.length === 0 ? (
+                <p className="text-muted-foreground text-sm col-span-full text-center py-8">Nenhum aniversariante encontrado</p>
+              ) : filtered.map((c: any) => renderClientCard(c, filterType === "day"))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="historico" className="mt-4">
+          <BirthdayHistoryPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
