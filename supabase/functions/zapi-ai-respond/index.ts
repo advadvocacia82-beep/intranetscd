@@ -256,9 +256,12 @@ serve(async (req) => {
     const historyReversed = (history || []).reverse();
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
-    // Check if should send initial message
+    // Check if should send initial message — if so, send and RETURN immediately (don't generate AI response too)
     if (!hasRespondedBefore && activeConfig.initial_message) {
       await sendMessageAndNotify(supabase, conversationId, userId, activeConfig.initial_message);
+      return new Response(JSON.stringify({ ok: true, sent: "initial_message" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // ── Scheduling intent detection ──
