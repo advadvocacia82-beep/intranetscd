@@ -2,6 +2,7 @@ import React, { useState, useCallback } from "react";
 import {
   Plus, Trash2, Bot, Power, BookOpen, Zap, ChevronDown,
   Upload, FileText, Video, Link2, Globe, Loader2, X, Check, Sparkles, Pencil,
+  Calendar, Clock, MapPin, MessageCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import {
   useAiConfig, useTrainingDocs, useIntents, useAgents, useUploadTrainingFile,
   TrainingDoc, AiIntent, AiConfig, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
+import { useAgentConfig, useSaveAgentConfig, useConversasComAgente } from "@/hooks/useAgentConfig";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -1018,6 +1020,171 @@ function IntencoesTab({ agentId }: { agentId: string | null }) {
   );
 }
 
+// ─── Agenda Tab ───────────────────────────────────────────────────────────────
+function AgendaTab({ agentId }: { agentId: string | null }) {
+  const { data: agentConfig, isLoading } = useAgentConfig(agentId);
+  const saveConfig = useSaveAgentConfig();
+  const { data: activeConvCount = 0 } = useConversasComAgente(agentId);
+
+  const DIAS_SEMANA = [
+    { value: "seg", label: "Seg" },
+    { value: "ter", label: "Ter" },
+    { value: "qua", label: "Qua" },
+    { value: "qui", label: "Qui" },
+    { value: "sex", label: "Sex" },
+    { value: "sab", label: "Sáb" },
+    { value: "dom", label: "Dom" },
+  ];
+
+  const [form, setForm] = useState({
+    horario_inicio: "08:00",
+    horario_fim: "18:00",
+    dias_atendimento: ["seg", "ter", "qua", "qui", "sex"],
+    duracao_consulta: 60,
+    endereco_escritorio: "",
+  });
+
+  // Sync form when config loads
+  React.useEffect(() => {
+    if (agentConfig) {
+      setForm({
+        horario_inicio: agentConfig.horario_inicio || "08:00",
+        horario_fim: agentConfig.horario_fim || "18:00",
+        dias_atendimento: agentConfig.dias_atendimento || ["seg", "ter", "qua", "qui", "sex"],
+        duracao_consulta: agentConfig.duracao_consulta || 60,
+        endereco_escritorio: agentConfig.endereco_escritorio || "",
+      });
+    }
+  }, [agentConfig]);
+
+  const toggleDay = (day: string) => {
+    setForm((prev) => ({
+      ...prev,
+      dias_atendimento: prev.dias_atendimento.includes(day)
+        ? prev.dias_atendimento.filter((d) => d !== day)
+        : [...prev.dias_atendimento, day],
+    }));
+  };
+
+  const handleSave = () => {
+    if (!agentId) {
+      toast({ title: "Selecione um agente primeiro", variant: "destructive" });
+      return;
+    }
+    saveConfig.mutate(
+      { agente_id: agentId, ...form },
+      { onSuccess: () => toast({ title: "Configuração de agenda salva!" }) }
+    );
+  };
+
+  if (!agentId) {
+    return (
+      <div className="text-center py-10 border border-dashed rounded-lg">
+        <Calendar size={32} className="mx-auto mb-2 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">Selecione ou crie um agente para configurar a agenda</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Active conversations counter */}
+      <Card className="border-primary/20 bg-primary/5">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <MessageCircle size={18} className="text-primary" />
+              </div>
+              <div>
+                <p className="font-semibold text-sm">{activeConvCount} conversas ativas</p>
+                <p className="text-xs text-muted-foreground">Usando este agente agora</p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <Label className="flex items-center gap-1 mb-1"><Clock size={12} /> Horário de Início</Label>
+          <Input
+            type="time"
+            value={form.horario_inicio}
+            onChange={(e) => setForm({ ...form, horario_inicio: e.target.value })}
+          />
+        </div>
+        <div>
+          <Label className="flex items-center gap-1 mb-1"><Clock size={12} /> Horário de Fim</Label>
+          <Input
+            type="time"
+            value={form.horario_fim}
+            onChange={(e) => setForm({ ...form, horario_fim: e.target.value })}
+          />
+        </div>
+      </div>
+
+      <div>
+        <Label className="mb-2 block">Dias de Atendimento</Label>
+        <div className="flex flex-wrap gap-2">
+          {DIAS_SEMANA.map(({ value, label }) => (
+            <label
+              key={value}
+              className={cn(
+                "flex items-center gap-2 px-3 py-2 rounded border cursor-pointer transition-colors",
+                form.dias_atendimento.includes(value)
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border hover:bg-muted/50"
+              )}
+            >
+              <Checkbox
+                checked={form.dias_atendimento.includes(value)}
+                onCheckedChange={() => toggleDay(value)}
+              />
+              <span className="text-sm">{label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <Label className="mb-1 block">Duração por Consulta</Label>
+        <Select
+          value={String(form.duracao_consulta)}
+          onValueChange={(v) => setForm({ ...form, duracao_consulta: Number(v) })}
+        >
+          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="30">30 minutos</SelectItem>
+            <SelectItem value="45">45 minutos</SelectItem>
+            <SelectItem value="60">60 minutos</SelectItem>
+            <SelectItem value="90">90 minutos</SelectItem>
+            <SelectItem value="120">120 minutos</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <Label className="flex items-center gap-1 mb-1"><MapPin size={12} /> Endereço do Escritório</Label>
+        <Textarea
+          rows={2}
+          placeholder="Rua X, nº 123 — Centro, São Luís/MA — CEP 65000-000"
+          value={form.endereco_escritorio}
+          onChange={(e) => setForm({ ...form, endereco_escritorio: e.target.value })}
+        />
+        <p className="text-xs text-muted-foreground mt-1">
+          Usado na mensagem de confirmação de agendamento automático
+        </p>
+      </div>
+
+      <Button onClick={handleSave} disabled={saveConfig.isPending}>
+        {saveConfig.isPending ? <Loader2 size={14} className="animate-spin mr-1" /> : null}
+        Salvar Configuração de Agenda
+      </Button>
+    </div>
+  );
+}
+
 // ─── Main IATab ───────────────────────────────────────────────────────────────
 export default function IATab() {
   const { data: agents = [], createAgent, updateAgent } = useAgents();
@@ -1105,6 +1272,7 @@ export default function IATab() {
         <TabsList className="mb-4 w-full">
           <TabsTrigger value="perfil" className="flex-1"><Bot size={13} className="mr-1" />Perfil</TabsTrigger>
           <TabsTrigger value="trabalho" className="flex-1"><Power size={13} className="mr-1" />Trabalho</TabsTrigger>
+          <TabsTrigger value="agenda" className="flex-1"><Calendar size={13} className="mr-1" />Agenda</TabsTrigger>
           <TabsTrigger value="treinamentos" className="flex-1"><BookOpen size={13} className="mr-1" />Treinamentos</TabsTrigger>
           <TabsTrigger value="intencoes" className="flex-1"><Zap size={13} className="mr-1" />Intenções</TabsTrigger>
         </TabsList>
@@ -1113,6 +1281,9 @@ export default function IATab() {
         </TabsContent>
         <TabsContent value="trabalho">
           <TrabalhoTab config={config || null} onSave={saveConfig.mutate} />
+        </TabsContent>
+        <TabsContent value="agenda">
+          <AgendaTab agentId={selectedAgentId} />
         </TabsContent>
         <TabsContent value="treinamentos">
           <TreinamentosTab agentId={selectedAgentId} websiteUrl={config?.website_url} />

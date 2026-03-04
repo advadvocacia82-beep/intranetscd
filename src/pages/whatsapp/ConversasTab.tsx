@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -137,11 +138,13 @@ function MessageBubble({ msg }: { msg: WMessage }) {
 
 // Conversation item
 function ConvItem({
-  conv, selected, onClick, onFav,
+  conv, selected, onClick, onFav, agents,
 }: {
   conv: WConversation; selected: boolean; onClick: () => void; onFav: (e: React.MouseEvent) => void;
+  agents?: { id: string; name: string }[];
 }) {
   const initials = getInitials(conv.contact_name, conv.contact_phone);
+  const activeAgent = agents?.find((a) => a.id === conv.agent_id);
   return (
     <div
       onClick={onClick}
@@ -162,6 +165,15 @@ function ConvItem({
         ) : (
           <span className="absolute -bottom-1 -right-1 bg-pink-500 rounded-full w-3.5 h-3.5 flex items-center justify-center">
             <Instagram size={8} className="text-white" />
+          </span>
+        )}
+        {/* Agent badge */}
+        {activeAgent && !conv.ai_disabled && (
+          <span
+            className="absolute -top-1 -left-1 bg-primary rounded-full w-4 h-4 flex items-center justify-center border-2 border-background"
+            title={`Agente ativo: ${activeAgent.name}`}
+          >
+            <Bot size={8} className="text-primary-foreground" />
           </span>
         )}
       </div>
@@ -651,21 +663,23 @@ export function ChatPanel({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Agent selector dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            {/* Agent selector - improved with Popover */}
+            <Popover>
+              <PopoverTrigger asChild>
                 <button
                   className={cn(
                     "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors",
                     conv.ai_disabled
                       ? "border-border bg-muted text-muted-foreground hover:bg-muted/80"
-                      : "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
+                      : conv.agent_id
+                        ? "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
+                        : "border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/20"
                   )}
                 >
                   <Bot size={12} />
                   <span>
                     {conv.ai_disabled
-                      ? "IA Pausada"
+                      ? "Sem agente"
                       : conv.agent_id
                         ? agents.find((a) => a.id === conv.agent_id)?.name || "Agente IA"
                         : "IA Ativa"}
@@ -675,40 +689,67 @@ export function ChatPanel({
                     conv.ai_disabled ? "bg-muted-foreground" : "bg-green-500"
                   )} />
                 </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onClick={() => toggleAi.mutate({ id: conv.id, ai_disabled: !conv.ai_disabled })}>
-                  {conv.ai_disabled ? <Bot size={14} className="mr-2" /> : <User size={14} className="mr-2" />}
-                  {conv.ai_disabled ? "Ativar IA" : "Pausar IA"}
-                </DropdownMenuItem>
-                {agents.filter((a) => a.is_active).length > 0 && (
-                  <>
-                    <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Selecionar Agente</div>
-                    {agents.filter((a) => a.is_active).map((agent) => (
-                      <DropdownMenuItem
-                        key={agent.id}
-                        onClick={() => {
-                          setConvAgent.mutate({ id: conv.id, agent_id: agent.id });
-                          if (conv.ai_disabled) toggleAi.mutate({ id: conv.id, ai_disabled: false });
-                          toast({ title: `Agente "${agent.name}" ativado nesta conversa` });
-                        }}
-                        className={conv.agent_id === agent.id ? "bg-accent" : ""}
-                      >
-                        <Bot size={14} className="mr-2" />
-                        {agent.name}
-                        {conv.agent_id === agent.id && <Badge variant="secondary" className="ml-auto text-[9px] h-4">Ativo</Badge>}
-                      </DropdownMenuItem>
-                    ))}
-                    {conv.agent_id && (
-                      <DropdownMenuItem onClick={() => setConvAgent.mutate({ id: conv.id, agent_id: null })}>
-                        <X size={14} className="mr-2" />
-                        Remover agente
-                      </DropdownMenuItem>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-0">
+                <div className="p-3 border-b border-border">
+                  <p className="text-xs font-semibold text-muted-foreground">Vincular agente a esta conversa</p>
+                </div>
+                <div className="p-1">
+                  {/* Manual option */}
+                  <button
+                    onClick={() => {
+                      toggleAi.mutate({ id: conv.id, ai_disabled: true });
+                      setConvAgent.mutate({ id: conv.id, agent_id: null });
+                    }}
+                    className={cn(
+                      "w-full flex items-center gap-2 px-3 py-2 rounded text-sm hover:bg-accent transition-colors",
+                      conv.ai_disabled && "bg-accent"
                     )}
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  >
+                    <User size={14} className="text-muted-foreground" />
+                    <div className="text-left">
+                      <p className="font-medium text-sm">Sem agente</p>
+                      <p className="text-[10px] text-muted-foreground">Atendimento manual</p>
+                    </div>
+                    {conv.ai_disabled && <Check size={12} className="ml-auto text-primary" />}
+                  </button>
+
+                  {agents.filter((a) => a.is_active).length > 0 && (
+                    <div className="border-t border-border my-1" />
+                  )}
+
+                  {agents.filter((a) => a.is_active).map((agent) => (
+                    <button
+                      key={agent.id}
+                      onClick={() => {
+                        setConvAgent.mutate({ id: conv.id, agent_id: agent.id });
+                        if (conv.ai_disabled) toggleAi.mutate({ id: conv.id, ai_disabled: false });
+                        toast({ title: `Agente "${agent.name}" ativado nesta conversa` });
+                      }}
+                      className={cn(
+                        "w-full flex items-center gap-2 px-3 py-2 rounded text-sm hover:bg-accent transition-colors",
+                        conv.agent_id === agent.id && !conv.ai_disabled && "bg-accent"
+                      )}
+                    >
+                      <Bot size={14} className="text-primary" />
+                      <div className="text-left flex-1 min-w-0">
+                        <p className="font-medium text-sm">{agent.name}</p>
+                        {agent.phone_number && <p className="text-[10px] text-muted-foreground">{agent.phone_number}</p>}
+                      </div>
+                      {conv.agent_id === agent.id && !conv.ai_disabled && <Check size={12} className="text-primary shrink-0" />}
+                    </button>
+                  ))}
+                </div>
+                <div className="border-t border-border p-2">
+                  <button
+                    onClick={() => window.location.hash = "#ia"}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:bg-primary/5 rounded transition-colors"
+                  >
+                    <Plus size={12} /> Criar novo agente
+                  </button>
+                </div>
+              </PopoverContent>
+            </Popover>
             <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)}>
               {showDetails ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </Button>
@@ -779,6 +820,7 @@ export default function ConversasTab() {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
+  const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
@@ -903,6 +945,7 @@ export default function ConversasTab() {
                 selected={selectedConvId === conv.id}
                 onClick={() => setSelectedConvId(conv.id)}
                 onFav={(e) => { e.stopPropagation(); toggleFav.mutate({ id: conv.id, is_favorite: !conv.is_favorite }); }}
+                agents={convs.length > 0 ? agents : []}
               />
             ))}
           </ScrollArea>

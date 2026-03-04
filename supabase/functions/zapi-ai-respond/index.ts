@@ -25,22 +25,104 @@ function removeDuplicateParagraphs(text: string): string {
 function isWithinWorkingHours(config: any): boolean {
   if (!config.working_hours_enabled) return true;
   const now = new Date();
-  // Convert to BRT (UTC-3) 
   const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
   const dayOfWeek = brt.getUTCDay().toString();
   const workingDays = (config.working_days || "1,2,3,4,5").split(",");
   if (!workingDays.includes(dayOfWeek)) return false;
-
   const hours = brt.getUTCHours();
   const minutes = brt.getUTCMinutes();
   const currentTime = hours * 60 + minutes;
-
   const [startH, startM] = (config.working_hours_start || "08:00").split(":").map(Number);
   const [endH, endM] = (config.working_hours_end || "18:00").split(":").map(Number);
-  const startTime = startH * 60 + startM;
-  const endTime = endH * 60 + endM;
+  return currentTime >= startH * 60 + startM && currentTime <= endH * 60 + endM;
+}
 
-  return currentTime >= startTime && currentTime <= endTime;
+// Scheduling intent detection
+const SCHEDULING_INTENTS = {
+  agendar: ["quero marcar", "quero agendar", "tem horário", "preciso de consulta", "quero uma consulta", "marcar consulta", "agendar consulta", "agendar horário", "marcar horário", "disponibilidade", "horário disponível"],
+  remarcar: ["quero mudar", "remarcar", "trocar horário", "outro dia", "mudar horário", "alterar consulta"],
+  cancelar: ["cancelar", "desmarcar", "não vou mais", "quero cancelar", "cancelar consulta"],
+  consultar: ["qual meu horário", "quando é minha consulta", "tenho horário marcado", "meu agendamento", "consulta marcada"],
+};
+
+function detectSchedulingIntent(text: string): string | null {
+  const lower = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const [intent, phrases] of Object.entries(SCHEDULING_INTENTS)) {
+    for (const phrase of phrases) {
+      const normalizedPhrase = phrase.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      if (lower.includes(normalizedPhrase)) return intent;
+    }
+  }
+  return null;
+}
+
+// Extract date from text (simple patterns)
+function extractDateFromText(text: string): string | null {
+  const lower = text.toLowerCase();
+  const now = new Date();
+  const brt = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+
+  if (lower.includes("hoje")) return brt.toISOString().split("T")[0];
+  if (lower.includes("amanhã") || lower.includes("amanha")) {
+    const tomorrow = new Date(brt);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return tomorrow.toISOString().split("T")[0];
+  }
+
+  // Match dd/mm or dd/mm/yyyy
+  const dateMatch = text.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (dateMatch) {
+    const day = parseInt(dateMatch[1]);
+    const month = parseInt(dateMatch[2]) - 1;
+    const year = dateMatch[3] ? (dateMatch[3].length === 2 ? 2000 + parseInt(dateMatch[3]) : parseInt(dateMatch[3])) : brt.getFullYear();
+    const d = new Date(year, month, day);
+    return d.toISOString().split("T")[0];
+  }
+
+  return null;
+}
+
+async function getAvailableSlots(supabaseUrl: string, anonKey: string, userId: string, date: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      body: JSON.stringify({ action: "available-slots", userId, date }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.slots || [];
+    }
+  } catch (e) {
+    console.error("Error fetching available slots:", e);
+  }
+  return [];
+}
+
+async function createAppointment(
+  supabaseUrl: string, anonKey: string, userId: string,
+  params: { clientName: string; clientPhone: string; dateTime: string; notes?: string }
+): Promise<any> {
+  try {
+    const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
+      body: JSON.stringify({
+        action: "create",
+        userId,
+        summary: `Consulta - ${params.clientName}`,
+        description: `Cliente: ${params.clientName}\nTelefone: ${params.clientPhone}\n${params.notes || ""}`,
+        startDateTime: params.dateTime,
+        clientName: params.clientName,
+        clientPhone: params.clientPhone,
+        origin: "whatsapp",
+      }),
+    });
+    if (res.ok) return await res.json();
+  } catch (e) {
+    console.error("Error creating appointment:", e);
+  }
+  return null;
 }
 
 serve(async (req) => {
@@ -65,7 +147,6 @@ serve(async (req) => {
     const lastResponded = respondingConversations.get(conversationId);
     const now = Date.now();
     if (lastResponded && now - lastResponded < 5000) {
-      console.log("Cooldown active for conversation:", conversationId);
       return new Response(JSON.stringify({ ok: true, skipped: "cooldown" }), { headers: corsHeaders });
     }
     respondingConversations.set(conversationId, now);
@@ -74,55 +155,37 @@ serve(async (req) => {
     // Anti-repetition
     if (zapiMessageId) {
       const { data: existingReply } = await supabase
-        .from("whatsapp_messages")
-        .select("id")
-        .eq("conversation_id", conversationId)
-        .eq("is_ai_response", true)
-        .gte("created_at", new Date(now - 10000).toISOString())
-        .maybeSingle();
+        .from("whatsapp_messages").select("id")
+        .eq("conversation_id", conversationId).eq("is_ai_response", true)
+        .gte("created_at", new Date(now - 10000).toISOString()).maybeSingle();
       if (existingReply) {
-        console.log("Already responded recently, skipping");
         return new Response(JSON.stringify({ ok: true, skipped: "already_responded" }), { headers: corsHeaders });
       }
     }
 
     // Get agent_id from conversation
     const { data: convInfo } = await supabase
-      .from("whatsapp_conversations")
-      .select("agent_id, ai_disabled")
-      .eq("id", conversationId)
-      .maybeSingle();
+      .from("whatsapp_conversations").select("agent_id, ai_disabled")
+      .eq("id", conversationId).maybeSingle();
     const agentId = convInfo?.agent_id || null;
 
-    // Check AI config — prefer agent-specific config, fallback to default
-    let aiConfigQuery = supabase
-      .from("ai_assistant_config")
-      .select("*")
-      .eq("user_id", userId);
-
-    if (agentId) {
-      aiConfigQuery = aiConfigQuery.eq("agent_id", agentId);
-    } else {
-      aiConfigQuery = aiConfigQuery.is("agent_id", null);
-    }
-
+    // Check AI config
+    let aiConfigQuery = supabase.from("ai_assistant_config").select("*").eq("user_id", userId);
+    if (agentId) aiConfigQuery = aiConfigQuery.eq("agent_id", agentId);
+    else aiConfigQuery = aiConfigQuery.is("agent_id", null);
     const { data: aiConfigData } = await aiConfigQuery.maybeSingle();
 
     let finalAiConfig = aiConfigData;
     if (!finalAiConfig) {
       const { data: fallbackConfig } = await supabase
-        .from("ai_assistant_config")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("is_active", true)
-        .maybeSingle();
+        .from("ai_assistant_config").select("*")
+        .eq("user_id", userId).eq("is_active", true).maybeSingle();
       finalAiConfig = fallbackConfig;
     }
 
     if (!finalAiConfig?.is_active) {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_inactive" }), { headers: corsHeaders });
     }
-
     if (convInfo?.ai_disabled) {
       return new Response(JSON.stringify({ ok: true, skipped: "ai_disabled_for_conversation" }), { headers: corsHeaders });
     }
@@ -130,20 +193,15 @@ serve(async (req) => {
     // Check contact bot_disabled
     if (contactPhone) {
       const { data: contact } = await supabase
-        .from("whatsapp_contacts")
-        .select("bot_disabled")
-        .eq("user_id", userId)
-        .eq("phone", contactPhone)
-        .maybeSingle();
+        .from("whatsapp_contacts").select("bot_disabled")
+        .eq("user_id", userId).eq("phone", contactPhone).maybeSingle();
       if (contact?.bot_disabled) {
         return new Response(JSON.stringify({ ok: true, skipped: "bot_disabled_for_contact" }), { headers: corsHeaders });
       }
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY not configured");
-    }
+    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
     const activeConfig = finalAiConfig!;
 
@@ -151,37 +209,7 @@ serve(async (req) => {
     if (!isWithinWorkingHours(activeConfig)) {
       const outMsg = activeConfig.out_of_hours_message;
       if (outMsg) {
-        // Send out-of-hours message
-        await supabase.from("whatsapp_messages").insert({
-          conversation_id: conversationId,
-          user_id: userId,
-          message_type: "text",
-          content: outMsg,
-          is_from_contact: false,
-          is_ai_response: true,
-          status: "sent",
-          channel: "whatsapp",
-        });
-        const { data: convDetails } = await supabase
-          .from("whatsapp_conversations")
-          .select("contact_phone, contact_lid")
-          .eq("id", conversationId)
-          .single();
-        await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/zapi-send-message`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
-          },
-          body: JSON.stringify({
-            phone: convDetails?.contact_phone,
-            lid: convDetails?.contact_lid,
-            content: outMsg,
-            messageType: "text",
-            conversationId,
-            userId,
-          }),
-        });
+        await sendMessageAndNotify(supabase, conversationId, userId, outMsg);
       }
       return new Response(JSON.stringify({ ok: true, skipped: "out_of_hours" }), { headers: corsHeaders });
     }
@@ -193,25 +221,18 @@ serve(async (req) => {
         const audioRes = await fetch(audioUrl);
         const audioBuffer = await audioRes.arrayBuffer();
         const audioBase64 = btoa(String.fromCharCode(...new Uint8Array(audioBuffer)));
-
         const transcribeRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: "google/gemini-2.5-flash",
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "text", text: "Transcreva este áudio em português:" },
-                  { type: "input_audio", input_audio: { data: audioBase64, format: "ogg" } },
-                ],
-              },
-            ],
+            messages: [{ role: "user", content: [
+              { type: "text", text: "Transcreva este áudio em português:" },
+              { type: "input_audio", input_audio: { data: audioBase64, format: "ogg" } },
+            ]}],
             max_tokens: 500,
           }),
         });
-
         if (transcribeRes.ok) {
           const transcribeData = await transcribeRes.json();
           const transcribed = transcribeData.choices?.[0]?.message?.content;
@@ -223,70 +244,107 @@ serve(async (req) => {
     }
 
     // Fetch training documents
-    let docsQuery = supabase
-      .from("ai_training_documents")
-      .select("title, content")
-      .eq("user_id", userId)
-      .eq("status", "trained")
-      .limit(10);
+    let docsQuery = supabase.from("ai_training_documents").select("title, content")
+      .eq("user_id", userId).eq("status", "trained").limit(10);
     if (agentId) docsQuery = docsQuery.eq("agent_id", agentId);
     else docsQuery = docsQuery.is("agent_id", null);
     const { data: trainingDocs } = await docsQuery;
 
     // Fetch intents
-    let intentsQuery = supabase
-      .from("ai_intents")
-      .select("intent_name, trigger_phrases, action_type, action_value")
-      .eq("user_id", userId)
-      .eq("is_active", true);
+    let intentsQuery = supabase.from("ai_intents").select("intent_name, trigger_phrases, action_type, action_value")
+      .eq("user_id", userId).eq("is_active", true);
     if (agentId) intentsQuery = intentsQuery.eq("agent_id", agentId);
     else intentsQuery = intentsQuery.is("agent_id", null);
     const { data: intents } = await intentsQuery;
 
     // Fetch last 10 messages
     const { data: history } = await supabase
-      .from("whatsapp_messages")
-      .select("content, is_from_contact, is_ai_response, created_at")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: false })
-      .limit(10);
-
+      .from("whatsapp_messages").select("content, is_from_contact, is_ai_response, created_at")
+      .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(10);
     const historyReversed = (history || []).reverse();
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
     // Check if should send initial message
     if (!hasRespondedBefore && activeConfig.initial_message) {
-      // Send initial message first
-      await supabase.from("whatsapp_messages").insert({
-        conversation_id: conversationId,
-        user_id: userId,
-        message_type: "text",
-        content: activeConfig.initial_message,
-        is_from_contact: false,
-        is_ai_response: true,
-        status: "sent",
-        channel: "whatsapp",
-      });
-      const { data: convDetails } = await supabase
-        .from("whatsapp_conversations")
-        .select("contact_phone, contact_lid")
-        .eq("id", conversationId)
-        .single();
-      await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/zapi-send-message`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
-        },
-        body: JSON.stringify({
-          phone: convDetails?.contact_phone,
-          lid: convDetails?.contact_lid,
-          content: activeConfig.initial_message,
-          messageType: "text",
-          conversationId,
-          userId,
-        }),
-      });
+      await sendMessageAndNotify(supabase, conversationId, userId, activeConfig.initial_message);
+    }
+
+    // ── Scheduling intent detection ──
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const schedulingIntent = detectSchedulingIntent(finalMessageContent);
+    let schedulingContext = "";
+
+    if (schedulingIntent && agentId) {
+      // Fetch agent_config for scheduling settings
+      const { data: agentCfg } = await supabase
+        .from("agent_config").select("*")
+        .eq("agente_id", agentId).maybeSingle();
+
+      if (schedulingIntent === "consultar") {
+        // Look up existing appointments for this phone
+        const phone = contactPhone?.replace(/\D/g, "") || "";
+        if (phone) {
+          const { data: appointments } = await supabase
+            .from("agendamentos").select("*")
+            .eq("user_id", userId).ilike("cliente_telefone", `%${phone.slice(-8)}%`)
+            .eq("status", "confirmado").order("data_hora", { ascending: true }).limit(3);
+          if (appointments && appointments.length > 0) {
+            schedulingContext = "\n\n## AGENDAMENTOS DO CLIENTE:\n";
+            for (const apt of appointments) {
+              const dt = new Date(apt.data_hora);
+              schedulingContext += `- ${dt.toLocaleDateString("pt-BR")} às ${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} — ${apt.tipo_atendimento || "Consulta"} (Status: ${apt.status})\n`;
+            }
+            schedulingContext += "\nInforme ao cliente sobre seus agendamentos acima.";
+          } else {
+            schedulingContext = "\n\nO cliente não possui agendamentos futuros confirmados. Informe isso e pergunte se deseja agendar.";
+          }
+        }
+      } else if (schedulingIntent === "agendar" || schedulingIntent === "remarcar") {
+        const requestedDate = extractDateFromText(finalMessageContent);
+        const targetDate = requestedDate || new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().split("T")[0];
+        const slots = await getAvailableSlots(supabaseUrl, anonKey, userId, targetDate);
+
+        const horarioInicio = agentCfg?.horario_inicio || "08:00";
+        const horarioFim = agentCfg?.horario_fim || "18:00";
+        const duracao = agentCfg?.duracao_consulta || 60;
+        const endereco = agentCfg?.endereco_escritorio || "";
+        const diasAtendimento = agentCfg?.dias_atendimento || ["seg", "ter", "qua", "qui", "sex"];
+
+        schedulingContext = `\n\n## CONTEXTO DE AGENDAMENTO:
+Horário de atendimento: ${horarioInicio} às ${horarioFim}
+Dias de atendimento: ${diasAtendimento.join(", ")}
+Duração por consulta: ${duracao} minutos
+${endereco ? `Endereço: ${endereco}` : ""}
+
+Data consultada: ${targetDate}
+Horários disponíveis para ${targetDate}: ${slots.length > 0 ? slots.join(", ") : "NENHUM horário disponível nesta data"}
+
+INSTRUÇÕES DE AGENDAMENTO:
+- Se o cliente quer agendar e há horários disponíveis, ofereça as opções de horário.
+- Quando o cliente CONFIRMAR um horário específico (ex: "pode ser às 14:00"), responda com a confirmação incluindo: data, hora${endereco ? ", e o endereço: " + endereco : ""}.
+- Quando confirmar, adicione no final da sua resposta EXATAMENTE esta tag (sem espaços extras): [AGENDAR:${targetDate}:HORARIO:NOME_CLIENTE]
+- Substitua HORARIO pelo horário confirmado (ex: 14:00) e NOME_CLIENTE pelo nome do contato.
+- Se não há horários, sugira outra data.
+- ${schedulingIntent === "remarcar" ? "O cliente quer REMARCAR. Cancele o agendamento anterior e ofereça novos horários." : ""}`;
+      } else if (schedulingIntent === "cancelar") {
+        const phone = contactPhone?.replace(/\D/g, "") || "";
+        if (phone) {
+          const { data: appointments } = await supabase
+            .from("agendamentos").select("*")
+            .eq("user_id", userId).ilike("cliente_telefone", `%${phone.slice(-8)}%`)
+            .eq("status", "confirmado").order("data_hora", { ascending: true }).limit(1);
+          if (appointments && appointments.length > 0) {
+            const apt = appointments[0];
+            const dt = new Date(apt.data_hora);
+            schedulingContext = `\n\n## CANCELAMENTO:
+O cliente tem um agendamento em ${dt.toLocaleDateString("pt-BR")} às ${dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.
+Peça confirmação do cancelamento. Se o cliente confirmar, adicione no final: [CANCELAR:${apt.id}]`;
+          } else {
+            schedulingContext = "\n\nO cliente não possui agendamentos futuros para cancelar. Informe isso.";
+          }
+        }
+      }
     }
 
     // Build system prompt
@@ -295,8 +353,7 @@ serve(async (req) => {
     const companyDesc = activeConfig.company_description || "";
     const emojiInstruction = activeConfig.use_emojis ? "Use emojis de forma adequada." : "Não use emojis.";
     const styleInstruction = activeConfig.communication_style === "informal"
-      ? "Use linguagem informal e amigável."
-      : "Use linguagem formal e profissional.";
+      ? "Use linguagem informal e amigável." : "Use linguagem formal e profissional.";
 
     let systemPrompt = `Você é ${agentName}, assistente virtual${companyName ? ` da ${companyName}` : ""}.
 ${companyDesc ? `Sobre a empresa: ${companyDesc}` : ""}
@@ -322,13 +379,15 @@ Seja conciso e objetivo. Responda em português.`;
       }
     }
 
+    // Add scheduling context
+    if (schedulingContext) {
+      systemPrompt += schedulingContext;
+    }
+
     // Build messages
     const messages: any[] = [{ role: "system", content: systemPrompt }];
     for (const msg of historyReversed.slice(-8)) {
-      messages.push({
-        role: msg.is_from_contact ? "user" : "assistant",
-        content: msg.content,
-      });
+      messages.push({ role: msg.is_from_contact ? "user" : "assistant", content: msg.content });
     }
     messages.push({ role: "user", content: finalMessageContent });
 
@@ -337,7 +396,6 @@ Seja conciso e objetivo. Responda em português.`;
       await new Promise((r) => setTimeout(r, (activeConfig.response_delay_seconds || 2) * 1000));
     }
 
-    // Use model/temperature/tokens from config
     const aiModel = activeConfig.ai_model || "google/gemini-2.5-flash";
     const aiTemperature = activeConfig.temperature != null ? Number(activeConfig.temperature) : 0.7;
     const aiMaxTokens = activeConfig.max_tokens || 450;
@@ -346,12 +404,7 @@ Seja conciso e objetivo. Responda em português.`;
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: aiModel,
-        messages,
-        max_tokens: aiMaxTokens,
-        temperature: aiTemperature,
-      }),
+      body: JSON.stringify({ model: aiModel, messages, max_tokens: aiMaxTokens, temperature: aiTemperature }),
     });
 
     if (!aiRes.ok) {
@@ -369,23 +422,57 @@ Seja conciso e objetivo. Responda em português.`;
 
     responseText = removeDuplicateParagraphs(responseText);
 
-    // Assistant mode: save as draft, don't send
+    // ── Process scheduling tags in response ──
+    const agendarMatch = responseText.match(/\[AGENDAR:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2}):(.+?)\]/);
+    if (agendarMatch) {
+      const [fullTag, date, time, clientName] = agendarMatch;
+      responseText = responseText.replace(fullTag, "").trim();
+
+      try {
+        const dateTime = `${date}T${time}:00-03:00`;
+        await createAppointment(supabaseUrl, anonKey, userId, {
+          clientName: clientName || convInfo?.contact_name || "Cliente",
+          clientPhone: contactPhone || "",
+          dateTime,
+          notes: `Agendamento via WhatsApp`,
+        });
+        // Also insert directly into agendamentos table
+        await supabase.from("agendamentos").insert({
+          user_id: userId,
+          cliente_nome: clientName || "Cliente",
+          cliente_telefone: contactPhone || "",
+          data_hora: dateTime,
+          tipo_atendimento: "Consulta",
+          origem: "whatsapp",
+          status: "confirmado",
+        });
+        console.log("Appointment created:", date, time, clientName);
+      } catch (e) {
+        console.error("Error creating appointment:", e);
+      }
+    }
+
+    const cancelarMatch = responseText.match(/\[CANCELAR:(.+?)\]/);
+    if (cancelarMatch) {
+      const [fullTag, appointmentId] = cancelarMatch;
+      responseText = responseText.replace(fullTag, "").trim();
+      try {
+        await supabase.from("agendamentos").update({ status: "cancelado" }).eq("id", appointmentId);
+        console.log("Appointment cancelled:", appointmentId);
+      } catch (e) {
+        console.error("Error cancelling appointment:", e);
+      }
+    }
+
+    // Assistant mode: save as draft
     const aiMode = activeConfig.mode || "automatic";
     if (aiMode === "assistant") {
       await supabase.from("whatsapp_messages").insert({
-        conversation_id: conversationId,
-        user_id: userId,
-        message_type: "text",
-        content: `[Sugestão IA] ${responseText}`,
-        is_from_contact: false,
-        is_ai_response: true,
-        status: "draft",
-        channel: "whatsapp",
+        conversation_id: conversationId, user_id: userId, message_type: "text",
+        content: `[Sugestão IA] ${responseText}`, is_from_contact: false,
+        is_ai_response: true, status: "draft", channel: "whatsapp",
       });
-      await supabase
-        .from("whatsapp_conversations")
-        .update({ last_message_at: new Date().toISOString() })
-        .eq("id", conversationId);
+      await supabase.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversationId);
       return new Response(JSON.stringify({ ok: true, mode: "assistant", draft: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -393,12 +480,8 @@ Seja conciso e objetivo. Responda em português.`;
 
     // Automatic mode: send via Z-API
     const { data: convDetails } = await supabase
-      .from("whatsapp_conversations")
-      .select("contact_phone, contact_lid")
-      .eq("id", conversationId)
-      .single();
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+      .from("whatsapp_conversations").select("contact_phone, contact_lid")
+      .eq("id", conversationId).single();
 
     // Split long messages
     const chunks: string[] = [];
@@ -424,37 +507,22 @@ Seja conciso e objetivo. Responda em português.`;
       if (i > 0) await new Promise((r) => setTimeout(r, 1000));
 
       await supabase.from("whatsapp_messages").insert({
-        conversation_id: conversationId,
-        user_id: userId,
-        message_type: "text",
-        content: chunk,
-        is_from_contact: false,
-        is_ai_response: true,
-        status: "sent",
-        channel: "whatsapp",
+        conversation_id: conversationId, user_id: userId, message_type: "text",
+        content: chunk, is_from_contact: false, is_ai_response: true,
+        status: "sent", channel: "whatsapp",
       });
 
       await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
-        },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${anonKey}` },
         body: JSON.stringify({
-          phone: convDetails?.contact_phone,
-          lid: convDetails?.contact_lid,
-          content: chunk,
-          messageType: "text",
-          conversationId,
-          userId,
+          phone: convDetails?.contact_phone, lid: convDetails?.contact_lid,
+          content: chunk, messageType: "text", conversationId, userId,
         }),
       });
     }
 
-    await supabase
-      .from("whatsapp_conversations")
-      .update({ last_message_at: new Date().toISOString() })
-      .eq("id", conversationId);
+    await supabase.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversationId);
 
     return new Response(JSON.stringify({ ok: true, chunks: chunks.length }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -462,8 +530,26 @@ Seja conciso e objetivo. Responda em português.`;
   } catch (error) {
     console.error("AI respond error:", error);
     return new Response(JSON.stringify({ error: String(error) }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
+
+// Helper to send a message and forward via Z-API
+async function sendMessageAndNotify(supabase: any, conversationId: string, userId: string, content: string) {
+  await supabase.from("whatsapp_messages").insert({
+    conversation_id: conversationId, user_id: userId, message_type: "text",
+    content, is_from_contact: false, is_ai_response: true, status: "sent", channel: "whatsapp",
+  });
+  const { data: convDetails } = await supabase
+    .from("whatsapp_conversations").select("contact_phone, contact_lid")
+    .eq("id", conversationId).single();
+  await fetch(`${Deno.env.get("SUPABASE_URL")!}/functions/v1/zapi-send-message`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}` },
+    body: JSON.stringify({
+      phone: convDetails?.contact_phone, lid: convDetails?.contact_lid,
+      content, messageType: "text", conversationId, userId,
+    }),
+  });
+}
