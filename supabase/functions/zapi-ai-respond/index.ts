@@ -143,24 +143,16 @@ serve(async (req) => {
       });
     }
 
-    // Cooldown check (5 seconds)
-    const lastResponded = respondingConversations.get(conversationId);
+    // DB-based dedup: check if AI already responded for this conversation in last 15 seconds
     const now = Date.now();
-    if (lastResponded && now - lastResponded < 5000) {
-      return new Response(JSON.stringify({ ok: true, skipped: "cooldown" }), { headers: corsHeaders });
-    }
-    respondingConversations.set(conversationId, now);
-    setTimeout(() => respondingConversations.delete(conversationId), 10000);
-
-    // Anti-repetition
-    if (zapiMessageId) {
-      const { data: existingReply } = await supabase
-        .from("whatsapp_messages").select("id")
-        .eq("conversation_id", conversationId).eq("is_ai_response", true)
-        .gte("created_at", new Date(now - 10000).toISOString()).maybeSingle();
-      if (existingReply) {
-        return new Response(JSON.stringify({ ok: true, skipped: "already_responded" }), { headers: corsHeaders });
-      }
+    const { data: recentAiMsg } = await supabase
+      .from("whatsapp_messages").select("id")
+      .eq("conversation_id", conversationId).eq("is_ai_response", true)
+      .gte("created_at", new Date(now - 15000).toISOString())
+      .limit(1).maybeSingle();
+    if (recentAiMsg) {
+      console.log("Dedup: AI already responded recently for conversation", conversationId);
+      return new Response(JSON.stringify({ ok: true, skipped: "dedup_recent_response" }), { headers: corsHeaders });
     }
 
     // Get agent_id from conversation
