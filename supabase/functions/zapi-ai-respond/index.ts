@@ -428,23 +428,14 @@ Seja conciso e objetivo. Responda em português.`;
 
       try {
         const dateTime = `${date}T${time}:00-03:00`;
-        await createAppointment(supabaseUrl, anonKey, userId, {
+        // createAppointment now calls google-calendar-sync which creates both Google event AND local agendamento
+        const result = await createAppointment(supabaseUrl, serviceRoleKey, userId, {
           clientName: clientName || convInfo?.contact_name || "Cliente",
           clientPhone: contactPhone || "",
           dateTime,
           notes: `Agendamento via WhatsApp`,
         });
-        // Also insert directly into agendamentos table
-        await supabase.from("agendamentos").insert({
-          user_id: userId,
-          cliente_nome: clientName || "Cliente",
-          cliente_telefone: contactPhone || "",
-          data_hora: dateTime,
-          tipo_atendimento: "Consulta",
-          origem: "whatsapp",
-          status: "confirmado",
-        });
-        console.log("Appointment created:", date, time, clientName);
+        console.log("Appointment created:", date, time, clientName, result);
       } catch (e) {
         console.error("Error creating appointment:", e);
       }
