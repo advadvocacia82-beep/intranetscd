@@ -83,6 +83,7 @@ export default function CentralAtendimento() {
               { value: "conversas", label: "Conversas", icon: MessageCircle },
               { value: "ia", label: "Inteligência Artificial", icon: Brain },
               { value: "contatos", label: "Contatos", icon: Users },
+              { value: "logs", label: "Logs / Erros", icon: ScrollText },
               { value: "analytics", label: "Analytics", icon: BarChart2 },
               { value: "configuracoes", label: "Configurações", icon: Settings },
             ].map(({ value, label, icon: Icon }) => (
