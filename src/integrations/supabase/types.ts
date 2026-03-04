@@ -122,6 +122,54 @@ export type Database = {
         }
         Relationships: []
       }
+      agendamentos: {
+        Row: {
+          cliente_nome: string
+          cliente_telefone: string | null
+          created_at: string | null
+          data_hora: string
+          data_hora_fim: string | null
+          google_event_id: string | null
+          id: string
+          observacoes: string | null
+          origem: string | null
+          status: string | null
+          tipo_atendimento: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          cliente_nome: string
+          cliente_telefone?: string | null
+          created_at?: string | null
+          data_hora: string
+          data_hora_fim?: string | null
+          google_event_id?: string | null
+          id?: string
+          observacoes?: string | null
+          origem?: string | null
+          status?: string | null
+          tipo_atendimento?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          cliente_nome?: string
+          cliente_telefone?: string | null
+          created_at?: string | null
+          data_hora?: string
+          data_hora_fim?: string | null
+          google_event_id?: string | null
+          id?: string
+          observacoes?: string | null
+          origem?: string | null
+          status?: string | null
+          tipo_atendimento?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
@@ -2104,6 +2152,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      google_calendar_tokens: {
+        Row: {
+          access_token: string
+          created_at: string | null
+          expires_at: string
+          id: string
+          refresh_token: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          access_token: string
+          created_at?: string | null
+          expires_at: string
+          id?: string
+          refresh_token: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          access_token?: string
+          created_at?: string | null
+          expires_at?: string
+          id?: string
+          refresh_token?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
       }
       integracao_logs: {
         Row: {
