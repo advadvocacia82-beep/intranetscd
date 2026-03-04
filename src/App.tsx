@@ -143,6 +143,7 @@ import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 import CentralAtendimento from "@/pages/whatsapp/CentralAtendimento";
+import GoogleCallback from "@/pages/auth/GoogleCallback";
 
 // ADVBOX
 import AdvboxClientes from "@/pages/advbox/AdvboxClientes";
@@ -186,6 +187,7 @@ const App = () => (
             <Routes>
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/auth/google/callback" element={<GoogleCallback />} />
 
               {/* Protected */}
               <Route

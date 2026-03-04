@@ -1,122 +1,49 @@
-## Plano: Reformulação Completa do Menu Agenda com Google Calendar
 
-### Observação Importante
 
-Você mencionou **3 atualizações**, porém apenas a **Atualização 1 (Agenda)** foi detalhada nesta mensagem. Vou planejar e implementar a Atualização 1 completa. Envie as Atualizações 2 e 3 em seguida.
+## Diagnóstico: Por que o saldo está inflado
 
-### Pré-requisito: Secrets Faltando
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-Os secrets `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` **não existem** no projeto. Precisarei solicitar que você os adicione antes de implementar a integração OAuth.
+**A causa real do saldo inflado é o método de cálculo:**
+
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
+
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
+
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
 ---
 
-### Arquitetura
+## Plano de correção
 
-```text
-┌─────────────────────────────────────────────┐
-│  AgendaCalendario.tsx (reescrita completa)   │
-│  - Mês / Semana / Dia (3 views)             │
-│  - Badge Google Calendar conectado           │
-│  - Eventos coloridos por origem              │
-│  - Modal detalhes + editar/cancelar          │
-│  - Formulário novo agendamento               │
-└───────────────┬─────────────────────────────┘
-                │ supabase.functions.invoke()
-    ┌───────────┼───────────────┐
-    ▼           ▼               ▼
-google-calendar  google-calendar  agendamentos
--auth (OAuth)   -sync (CRUD)     (tabela local)
-```
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-### 1. Migração SQL
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-Criar duas tabelas:
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-- `google_calendar_tokens` — armazena access/refresh tokens por user
-- `agendamentos` — eventos com campos: cliente_nome, cliente_telefone, tipo_atendimento, data_hora, observacoes, google_event_id, origem (intranet/whatsapp/google), status
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-RLS: cada usuário acessa apenas seus registros.
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-### 2. Edge Function: `google-calendar-auth`
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-Duas operações via query param `action`:
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
-- `**authorize**`: Gera URL OAuth do Google com escopos calendar + calendar.events, redirect para `https://intranetscd.lovable.app/auth/google/callback`
-- `**callback**`: Recebe `code`, troca por tokens via Google, salva em `google_calendar_tokens`
-- `**refresh**`: Renova access_token usando refresh_token quando expirado
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
-### 3. Edge Function: `google-calendar-sync`
+---
 
-Operações:
+### Arquivos a modificar
 
-- `**list**`: Busca eventos do Google Calendar (timeMin/timeMax) usando access_token do usuário. Renova token se expirado.
-- `**create**`: Cria evento no Google Calendar + registro em `agendamentos`
-- `**update**`: Atualiza evento no Google Calendar + registro local
-- `**delete**`: Cancela evento no Google Calendar + atualiza status local
-- `**available-slots**`: Função `getAvailableSlots(date)` — cruza Google Calendar + agendamentos locais, retorna horários livres entre 08:00-18:00 (seg-sex)
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 
-### 4. Rota `/auth/google/callback`
-
-Criar página simples `src/pages/auth/GoogleCallback.tsx`:
-
-- Captura `code` da URL
-- Chama edge function `google-calendar-auth?action=callback`
-- Redireciona para `/utilidades/agenda` com toast de sucesso
-
-### 5. Reescrita de `AgendaCalendario.tsx`
-
-**Header:**
-
-- Badge "Google Calendar Sincronizado" (verde) ou botão "Conectar Google Calendar"
-- Toggle Mês | Semana | Dia
-
-**Vista Mês:**
-
-- Grade 7 colunas, pontinhos coloridos por origem (azul=Intranet, verde=Google, amarelo=WhatsApp)
-
-**Vista Semana:**
-
-- Colunas seg-sex, blocos horários posicionados verticalmente
-
-**Vista Dia:**
-
-- Timeline vertical com blocos de eventos detalhados
-
-**Eventos:**
-
-- Unificados: tabela `agendamentos` (locais) + eventos Google Calendar (remotos)
-- Cor por origem
-
-**Modal de detalhes:** ao clicar evento, abre dialog com info completa + botões Editar/Cancelar
-
-**Formulário "+ Novo Agendamento":**
-
-- Cliente nome, telefone WhatsApp, tipo atendimento, data/hora, observações
-- Salva em `agendamentos` + cria no Google Calendar (se conectado)
-
-### 6. Hook `useAgendamentos.ts`
-
-Novo hook dedicado substituindo `useAgenda`:
-
-- Query que busca agendamentos locais + eventos Google Calendar (merge)
-- Mutations para criar/editar/cancelar com sync Google
-- Query `useGoogleCalendarStatus` (verifica se token existe e é válido)
-- Query `useAvailableSlots(date)`
-
-### 7. Rotas e Sidebar
-
-- Adicionar rota `/auth/google/callback` no App.tsx
-- Manter rota `/utilidades/agenda` existente
-
-### Arquivos
-
-
-| Ação       | Arquivo                                            |
-| ---------- | -------------------------------------------------- |
-| Migração   | `google_calendar_tokens` + `agendamentos`          |
-| Criar      | `supabase/functions/google-calendar-auth/index.ts` |
-| Criar      | `supabase/functions/google-calendar-sync/index.ts` |
-| Criar      | `src/pages/auth/GoogleCallback.tsx`                |
-| Criar      | `src/hooks/useAgendamentos.ts`                     |
-| Reescrever | `src/pages/utilidades/AgendaCalendario.tsx`        |
-| Editar     | `src/App.tsx` — rota callback                      |
