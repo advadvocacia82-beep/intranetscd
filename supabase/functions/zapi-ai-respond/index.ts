@@ -82,22 +82,53 @@ function extractDateFromText(text: string): string | null {
   return null;
 }
 
-async function getAvailableSlots(supabaseUrl: string, serviceRoleKey: string, userId: string, date: string): Promise<string[]> {
+async function logAgentAction(supabase: any, params: {
+  userId: string; conversationId?: string; agentId?: string;
+  action: string; status: string; details?: string;
+  apiName?: string; apiStatusCode?: number; apiResponse?: string;
+}) {
+  try {
+    await supabase.from("agent_logs").insert({
+      user_id: params.userId,
+      conversation_id: params.conversationId || null,
+      agent_id: params.agentId || null,
+      action: params.action,
+      status: params.status,
+      details: params.details || null,
+      api_name: params.apiName || null,
+      api_status_code: params.apiStatusCode || null,
+      api_response: params.apiResponse?.substring(0, 2000) || null,
+    });
+  } catch (e) {
+    console.error("Failed to write agent log:", e);
+  }
+}
+
+async function getAvailableSlots(supabase: any, supabaseUrl: string, serviceRoleKey: string, userId: string, date: string, conversationId?: string, agentId?: string): Promise<string[]> {
+  await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "pending", details: `Data: ${date}`, apiName: "google-calendar-sync" });
   try {
     const res = await fetch(`${supabaseUrl}/functions/v1/google-calendar-sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
       body: JSON.stringify({ action: "available-slots", userId, date }),
     });
-    const data = await res.json();
-    console.log("getAvailableSlots response:", JSON.stringify(data));
-    if (res.ok) {
-      return data.slots || [];
+    const text = await res.text();
+    console.log("getAvailableSlots response:", res.status, text);
+    let data: any;
+    try { data = JSON.parse(text); } catch { data = { error: text }; }
+    
+    if (res.ok && data.slots) {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "success", details: `Slots em ${date}: ${data.slots.join(", ") || "nenhum"}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return data.slots;
+    } else {
+      await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "error", details: `Falha ao consultar agenda para ${date}`, apiName: "google-calendar-sync", apiStatusCode: res.status, apiResponse: text });
+      return [];
     }
   } catch (e) {
     console.error("Error fetching available slots:", e);
+    await logAgentAction(supabase, { userId, conversationId, agentId, action: "Consultar horários Google Calendar", status: "error", details: `Exceção: ${String(e)}`, apiName: "google-calendar-sync" });
+    return [];
   }
-  return [];
 }
 
 async function createAppointment(
