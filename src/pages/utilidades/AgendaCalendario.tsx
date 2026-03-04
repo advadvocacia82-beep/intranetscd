@@ -1,34 +1,154 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { CalendarDays, Plus, Trash2, MapPin, Clock } from "lucide-react";
+import { CalendarDays, Plus, Trash2, MapPin, Clock, Edit, CheckCircle, Link2, ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { useAgenda } from "@/hooks/useUtilidades";
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, isToday, addMonths, subMonths } from "date-fns";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  useAgendamentos,
+  useCreateAgendamento,
+  useDeleteAgendamento,
+  useUpdateAgendamento,
+  useGoogleCalendarStatus,
+  useGoogleCalendarConnect,
+  type Agendamento,
+} from "@/hooks/useAgendamentos";
+import {
+  format,
+  startOfMonth, endOfMonth, startOfWeek, endOfWeek,
+  eachDayOfInterval, isSameMonth, isSameDay, isToday,
+  addMonths, subMonths, addWeeks, subWeeks, addDays, subDays,
+} from "date-fns";
 import { ptBR } from "date-fns/locale";
 
-const CORES = ["#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899"];
+const ORIGEM_COLORS: Record<string, { bg: string; text: string; label: string }> = {
+  intranet: { bg: "bg-blue-100 dark:bg-blue-900/30", text: "text-blue-700 dark:text-blue-300", label: "Intranet" },
+  google: { bg: "bg-green-100 dark:bg-green-900/30", text: "text-green-700 dark:text-green-300", label: "Google" },
+  whatsapp: { bg: "bg-yellow-100 dark:bg-yellow-900/30", text: "text-yellow-700 dark:text-yellow-300", label: "WhatsApp" },
+};
+
+const TIPOS_ATENDIMENTO = [
+  "Consulta inicial", "Audiência", "Reunião", "Prazo judicial",
+  "Atendimento presencial", "Atendimento online", "Outro",
+];
+
+type ViewMode = "month" | "week" | "day";
 
 export default function AgendaCalendario() {
-  const { agendaQuery, createAgendaEvento, deleteAgendaEvento } = useAgenda();
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [viewMode, setViewMode] = useState<ViewMode>("month");
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [detailEvent, setDetailEvent] = useState<Agendamento | null>(null);
+  const [editMode, setEditMode] = useState(false);
+
   const [form, setForm] = useState({
-    titulo: "", descricao: "", data_inicio: "", hora_inicio: "09:00", data_fim: "", hora_fim: "10:00", local: "", lembrete: "30min", cor: "#3b82f6",
+    cliente_nome: "", cliente_telefone: "", tipo_atendimento: "",
+    data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "",
   });
 
-  const eventos = agendaQuery.data || [];
+  // Date range for query
+  const timeMin = useMemo(() => {
+    if (viewMode === "month") return startOfMonth(currentDate).toISOString();
+    if (viewMode === "week") return startOfWeek(currentDate, { locale: ptBR }).toISOString();
+    return new Date(format(currentDate, "yyyy-MM-dd") + "T00:00:00").toISOString();
+  }, [currentDate, viewMode]);
 
-  const days = useMemo(() => {
-    const start = startOfMonth(currentMonth);
-    const end = endOfMonth(currentMonth);
+  const timeMax = useMemo(() => {
+    if (viewMode === "month") return endOfMonth(currentDate).toISOString();
+    if (viewMode === "week") return endOfWeek(currentDate, { locale: ptBR }).toISOString();
+    return new Date(format(currentDate, "yyyy-MM-dd") + "T23:59:59").toISOString();
+  }, [currentDate, viewMode]);
+
+  const { data: eventos = [], isLoading } = useAgendamentos(timeMin, timeMax);
+  const { data: gcalStatus } = useGoogleCalendarStatus();
+  const connectGoogle = useGoogleCalendarConnect();
+  const createAgendamento = useCreateAgendamento();
+  const deleteAgendamento = useDeleteAgendamento();
+  const updateAgendamento = useUpdateAgendamento();
+
+  const getEventsForDay = (day: Date) =>
+    eventos.filter((ev) => isSameDay(new Date(ev.data_hora), day));
+
+  const navigate = (dir: number) => {
+    if (viewMode === "month") setCurrentDate(dir > 0 ? addMonths(currentDate, 1) : subMonths(currentDate, 1));
+    else if (viewMode === "week") setCurrentDate(dir > 0 ? addWeeks(currentDate, 1) : subWeeks(currentDate, 1));
+    else setCurrentDate(dir > 0 ? addDays(currentDate, 1) : subDays(currentDate, 1));
+  };
+
+  const handleCreate = () => {
+    if (!form.cliente_nome.trim() || !form.data) return;
+    const data_hora = `${form.data}T${form.hora}:00`;
+    const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : `${form.data}T${form.hora_fim}:00`;
+    createAgendamento.mutate(
+      { cliente_nome: form.cliente_nome, cliente_telefone: form.cliente_telefone || undefined, tipo_atendimento: form.tipo_atendimento || undefined, data_hora, data_hora_fim, observacoes: form.observacoes || undefined },
+      { onSuccess: () => { setDialogOpen(false); resetForm(); } }
+    );
+  };
+
+  const handleUpdate = () => {
+    if (!detailEvent || detailEvent.id.startsWith("gcal_")) return;
+    const data_hora = form.data ? `${form.data}T${form.hora}:00` : undefined;
+    const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : undefined;
+    updateAgendamento.mutate(
+      { id: detailEvent.id, cliente_nome: form.cliente_nome || undefined, cliente_telefone: form.cliente_telefone, tipo_atendimento: form.tipo_atendimento, data_hora, data_hora_fim, observacoes: form.observacoes },
+      { onSuccess: () => { setDetailEvent(null); setEditMode(false); resetForm(); } }
+    );
+  };
+
+  const resetForm = () => setForm({ cliente_nome: "", cliente_telefone: "", tipo_atendimento: "", data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "" });
+
+  const openDetail = (ev: Agendamento) => {
+    setDetailEvent(ev);
+    setEditMode(false);
+  };
+
+  const startEdit = () => {
+    if (!detailEvent) return;
+    const dt = new Date(detailEvent.data_hora);
+    const dtEnd = detailEvent.data_hora_fim ? new Date(detailEvent.data_hora_fim) : null;
+    setForm({
+      cliente_nome: detailEvent.cliente_nome,
+      cliente_telefone: detailEvent.cliente_telefone || "",
+      tipo_atendimento: detailEvent.tipo_atendimento || "",
+      data: format(dt, "yyyy-MM-dd"),
+      hora: format(dt, "HH:mm"),
+      data_fim: dtEnd ? format(dtEnd, "yyyy-MM-dd") : "",
+      hora_fim: dtEnd ? format(dtEnd, "HH:mm") : "10:00",
+      observacoes: detailEvent.observacoes || "",
+    });
+    setEditMode(true);
+  };
+
+  const openNewDialog = () => {
+    resetForm();
+    if (selectedDate) {
+      setForm(prev => ({ ...prev, data: format(selectedDate, "yyyy-MM-dd") }));
+    }
+    setDialogOpen(true);
+  };
+
+  // ─── Calendar header label ───
+  const headerLabel = useMemo(() => {
+    if (viewMode === "month") return format(currentDate, "MMMM yyyy", { locale: ptBR });
+    if (viewMode === "week") {
+      const ws = startOfWeek(currentDate, { locale: ptBR });
+      const we = endOfWeek(currentDate, { locale: ptBR });
+      return `${format(ws, "dd MMM", { locale: ptBR })} — ${format(we, "dd MMM yyyy", { locale: ptBR })}`;
+    }
+    return format(currentDate, "EEEE, dd 'de' MMMM yyyy", { locale: ptBR });
+  }, [currentDate, viewMode]);
+
+  // ─── Month days grid ───
+  const monthDays = useMemo(() => {
+    const start = startOfMonth(currentDate);
+    const end = endOfMonth(currentDate);
     const allDays = eachDayOfInterval({ start, end });
     const startDay = start.getDay();
     const padding = Array.from({ length: startDay }, (_, i) => {
@@ -37,167 +157,284 @@ export default function AgendaCalendario() {
       return d;
     });
     return [...padding, ...allDays];
-  }, [currentMonth]);
+  }, [currentDate]);
 
-  const getEventsForDay = (day: Date) =>
-    eventos.filter((ev) => isSameDay(new Date(ev.data_inicio), day));
+  // ─── Week days ───
+  const weekDays = useMemo(() => {
+    const ws = startOfWeek(currentDate, { locale: ptBR });
+    return eachDayOfInterval({ start: ws, end: endOfWeek(currentDate, { locale: ptBR }) });
+  }, [currentDate]);
 
-  const selectedEvents = selectedDate ? getEventsForDay(selectedDate) : [];
+  const hours = Array.from({ length: 12 }, (_, i) => i + 7); // 07:00 - 18:00
 
-  const handleCreate = () => {
-    if (!form.titulo.trim() || !form.data_inicio) return;
-    const data_inicio = `${form.data_inicio}T${form.hora_inicio}:00`;
-    const data_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : undefined;
-    createAgendaEvento.mutate(
-      { titulo: form.titulo, descricao: form.descricao || undefined, data_inicio, data_fim, local: form.local || undefined, lembrete: form.lembrete, cor: form.cor },
-      { onSuccess: () => { setDialogOpen(false); setForm({ titulo: "", descricao: "", data_inicio: "", hora_inicio: "09:00", data_fim: "", hora_fim: "10:00", local: "", lembrete: "30min", cor: "#3b82f6" }); } }
-    );
-  };
-
-  const exportICS = (ev: any) => {
-    const dtStart = new Date(ev.data_inicio).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-    const dtEnd = ev.data_fim ? new Date(ev.data_fim).toISOString().replace(/[-:]/g, "").split(".")[0] + "Z" : dtStart;
-    const ics = `BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nDTSTART:${dtStart}\nDTEND:${dtEnd}\nSUMMARY:${ev.titulo}\nDESCRIPTION:${ev.descricao || ""}\nLOCATION:${ev.local || ""}\nEND:VEVENT\nEND:VCALENDAR`;
-    const blob = new Blob([ics], { type: "text/calendar" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${ev.titulo}.ics`;
-    link.click();
-  };
+  const origemStyle = (origem: string) => ORIGEM_COLORS[origem] || ORIGEM_COLORS.intranet;
 
   return (
-    <ModulePage title="Agenda e Calendário" description="Compromissos e eventos internos" icon={CalendarDays}>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Calendar */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>←</Button>
-            <CardTitle className="text-base">{format(currentMonth, "MMMM yyyy", { locale: ptBR })}</CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>→</Button>
-          </CardHeader>
-          <CardContent>
+    <ModulePage title="Agenda e Calendário" description="Compromissos, eventos e integração Google Calendar" icon={CalendarDays}>
+      {/* ─── Top Bar ─── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          {gcalStatus?.connected ? (
+            <Badge variant="outline" className="border-green-500 text-green-600 dark:text-green-400 gap-1">
+              <CheckCircle className="h-3 w-3" /> Google Calendar Sincronizado
+            </Badge>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => connectGoogle.mutate()} disabled={connectGoogle.isPending}>
+              <Link2 className="h-4 w-4 mr-1" /> Conectar Google Calendar
+            </Button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+            <TabsList className="h-8">
+              <TabsTrigger value="month" className="text-xs px-3">Mês</TabsTrigger>
+              <TabsTrigger value="week" className="text-xs px-3">Semana</TabsTrigger>
+              <TabsTrigger value="day" className="text-xs px-3">Dia</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Button size="sm" onClick={openNewDialog}>
+            <Plus className="h-4 w-4 mr-1" /> Novo Agendamento
+          </Button>
+        </div>
+      </div>
+
+      {/* ─── Navigation ─── */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <CardTitle className="text-base capitalize">{headerLabel}</CardTitle>
+          <Button variant="ghost" size="icon" onClick={() => navigate(1)}>
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </CardHeader>
+        <CardContent className="p-2 sm:p-4">
+          {/* ─── MONTH VIEW ─── */}
+          {viewMode === "month" && (
             <div className="grid grid-cols-7 gap-px">
               {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => (
                 <div key={d} className="text-center text-xs font-medium text-muted-foreground py-2">{d}</div>
               ))}
-              {days.map((day, i) => {
+              {monthDays.map((day, i) => {
                 const dayEvents = getEventsForDay(day);
-                const inMonth = isSameMonth(day, currentMonth);
-                const today = isToday(day);
+                const inMonth = isSameMonth(day, currentDate);
+                const today_ = isToday(day);
                 const selected = selectedDate && isSameDay(day, selectedDate);
                 return (
-                  <button
-                    key={i}
-                    onClick={() => setSelectedDate(day)}
-                    className={`relative p-2 min-h-[60px] text-left rounded-md transition-colors text-xs
+                  <button key={i} onClick={() => { setSelectedDate(day); setViewMode("day"); setCurrentDate(day); }}
+                    className={`relative p-1 sm:p-2 min-h-[56px] text-left rounded-md transition-colors text-xs
                       ${!inMonth ? "text-muted-foreground/30" : ""}
-                      ${today ? "ring-1 ring-primary" : ""}
-                      ${selected ? "bg-primary/10" : "hover:bg-muted/50"}
-                    `}
-                  >
-                    <span className={`${today ? "bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center text-[10px]" : ""}`}>
+                      ${today_ ? "ring-1 ring-primary" : ""}
+                      ${selected ? "bg-primary/10" : "hover:bg-muted/50"}`}>
+                    <span className={today_ ? "bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center text-[10px]" : ""}>
                       {day.getDate()}
                     </span>
                     <div className="mt-1 space-y-0.5">
-                      {dayEvents.slice(0, 2).map((ev) => (
-                        <div key={ev.id} className="truncate text-[10px] px-1 rounded" style={{ backgroundColor: (ev.cor || "#3b82f6") + "20", color: ev.cor || "#3b82f6" }}>
-                          {ev.titulo}
-                        </div>
-                      ))}
+                      {dayEvents.slice(0, 2).map((ev) => {
+                        const os = origemStyle(ev.origem);
+                        return (
+                          <div key={ev.id} className={`truncate text-[10px] px-1 rounded ${os.bg} ${os.text}`}>
+                            {ev.cliente_nome}
+                          </div>
+                        );
+                      })}
                       {dayEvents.length > 2 && <span className="text-[10px] text-muted-foreground">+{dayEvents.length - 2}</span>}
                     </div>
                   </button>
                 );
               })}
             </div>
-          </CardContent>
-        </Card>
+          )}
 
-        {/* Sidebar */}
-        <div className="space-y-4">
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="w-full"><Plus className="mr-1 h-4 w-4" /> Novo Evento</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Agendar Evento</DialogTitle></DialogHeader>
-              <div className="space-y-3 max-h-[70vh] overflow-y-auto">
-                <div><Label>Título *</Label><Input value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} /></div>
-                <div><Label>Descrição</Label><Textarea value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} rows={2} /></div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div><Label>Data Início *</Label><Input type="date" value={form.data_inicio} onChange={(e) => setForm({ ...form, data_inicio: e.target.value })} /></div>
-                  <div><Label>Hora Início</Label><Input type="time" value={form.hora_inicio} onChange={(e) => setForm({ ...form, hora_inicio: e.target.value })} /></div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
-                  <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
-                </div>
-                <div><Label>Local</Label><Input value={form.local} onChange={(e) => setForm({ ...form, local: e.target.value })} /></div>
-                <div><Label>Lembrete</Label>
-                  <Select value={form.lembrete} onValueChange={(v) => setForm({ ...form, lembrete: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="15min">15 minutos antes</SelectItem>
-                      <SelectItem value="30min">30 minutos antes</SelectItem>
-                      <SelectItem value="1h">1 hora antes</SelectItem>
-                      <SelectItem value="1d">1 dia antes</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label>Cor</Label>
-                  <div className="flex gap-2 mt-1">
-                    {CORES.map((c) => (
-                      <button key={c} onClick={() => setForm({ ...form, cor: c })} className={`w-7 h-7 rounded-full transition-transform ${form.cor === c ? "ring-2 ring-offset-2 ring-primary scale-110" : ""}`} style={{ backgroundColor: c }} />
-                    ))}
+          {/* ─── WEEK VIEW ─── */}
+          {viewMode === "week" && (
+            <div className="overflow-x-auto">
+              <div className="grid grid-cols-[60px_repeat(7,1fr)] min-w-[700px]">
+                {/* Header */}
+                <div className="border-b border-border" />
+                {weekDays.map((d) => (
+                  <div key={d.toISOString()} className={`text-center text-xs py-2 border-b border-border font-medium ${isToday(d) ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}>
+                    {format(d, "EEE dd", { locale: ptBR })}
                   </div>
-                </div>
-                <Button onClick={handleCreate} disabled={createAgendaEvento.isPending} className="w-full">
-                  {createAgendaEvento.isPending ? "Agendando..." : "Agendar"}
-                </Button>
+                ))}
+
+                {/* Time rows */}
+                {hours.map((h) => (
+                  <div key={h} className="contents">
+                    <div className="text-[10px] text-muted-foreground text-right pr-2 py-3 border-r border-border">
+                      {String(h).padStart(2, "0")}:00
+                    </div>
+                    {weekDays.map((d) => {
+                      const cellEvents = getEventsForDay(d).filter(ev => {
+                        const evH = new Date(ev.data_hora).getHours();
+                        return evH === h;
+                      });
+                      return (
+                        <div key={d.toISOString() + h} className="border-b border-r border-border p-0.5 min-h-[48px]">
+                          {cellEvents.map((ev) => {
+                            const os = origemStyle(ev.origem);
+                            return (
+                              <button key={ev.id} onClick={() => openDetail(ev)}
+                                className={`w-full text-left text-[10px] p-1 rounded mb-0.5 truncate ${os.bg} ${os.text}`}>
+                                {format(new Date(ev.data_hora), "HH:mm")} {ev.cliente_nome}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
-            </DialogContent>
-          </Dialog>
+            </div>
+          )}
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">
-                {selectedDate ? format(selectedDate, "dd 'de' MMMM", { locale: ptBR }) : "Selecione um dia"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {selectedEvents.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">Nenhum evento</p>
-              ) : (
-                selectedEvents.map((ev) => (
-                  <div key={ev.id} className="p-3 rounded-lg border border-border space-y-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: ev.cor || "#3b82f6" }} />
-                        <span className="text-sm font-medium">{ev.titulo}</span>
-                      </div>
-                      <div className="flex gap-1">
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => exportICS(ev)} title="Exportar .ics">
-                          <CalendarDays className="h-3 w-3" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => deleteAgendaEvento.mutate(ev.id)}>
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </div>
+          {/* ─── DAY VIEW ─── */}
+          {viewMode === "day" && (
+            <div className="space-y-1">
+              {hours.map((h) => {
+                const hourEvents = getEventsForDay(currentDate).filter(ev => new Date(ev.data_hora).getHours() === h);
+                return (
+                  <div key={h} className="flex gap-2 min-h-[52px]">
+                    <div className="w-14 text-right text-xs text-muted-foreground pt-1 shrink-0">
+                      {String(h).padStart(2, "0")}:00
                     </div>
-                    {ev.local && <div className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="h-3 w-3" />{ev.local}</div>}
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {format(new Date(ev.data_inicio), "HH:mm")}
-                      {ev.data_fim && ` - ${format(new Date(ev.data_fim), "HH:mm")}`}
+                    <div className="flex-1 border-t border-border pt-1 space-y-1">
+                      {hourEvents.map((ev) => {
+                        const os = origemStyle(ev.origem);
+                        return (
+                          <button key={ev.id} onClick={() => openDetail(ev)}
+                            className={`w-full text-left p-2 rounded-lg border border-border ${os.bg} space-y-1`}>
+                            <div className="flex items-center justify-between">
+                              <span className={`text-sm font-medium ${os.text}`}>{ev.cliente_nome}</span>
+                              <Badge variant="secondary" className="text-[10px]">{origemStyle(ev.origem).label}</Badge>
+                            </div>
+                            {ev.tipo_atendimento && <p className="text-xs text-muted-foreground">{ev.tipo_atendimento}</p>}
+                            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              {format(new Date(ev.data_hora), "HH:mm")}
+                              {ev.data_hora_fim && ` – ${format(new Date(ev.data_hora_fim), "HH:mm")}`}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                ))
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ─── New Event Dialog ─── */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Novo Agendamento</DialogTitle></DialogHeader>
+          <div className="space-y-3 max-h-[70vh] overflow-y-auto">
+            <div><Label>Nome do Cliente *</Label><Input value={form.cliente_nome} onChange={(e) => setForm({ ...form, cliente_nome: e.target.value })} /></div>
+            <div><Label>Telefone WhatsApp</Label><Input value={form.cliente_telefone} onChange={(e) => setForm({ ...form, cliente_telefone: e.target.value })} placeholder="(11) 99999-9999" /></div>
+            <div>
+              <Label>Tipo de Atendimento</Label>
+              <Select value={form.tipo_atendimento} onValueChange={(v) => setForm({ ...form, tipo_atendimento: v })}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>
+                  {TIPOS_ATENDIMENTO.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label>Data *</Label><Input type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} /></div>
+              <div><Label>Hora Início</Label><Input type="time" value={form.hora} onChange={(e) => setForm({ ...form, hora: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
+              <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
+            </div>
+            <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={2} /></div>
+            <Button onClick={handleCreate} disabled={createAgendamento.isPending} className="w-full">
+              {createAgendamento.isPending ? "Agendando..." : "Agendar"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Event Detail Dialog ─── */}
+      <Dialog open={!!detailEvent} onOpenChange={(open) => { if (!open) { setDetailEvent(null); setEditMode(false); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editMode ? "Editar Agendamento" : "Detalhes do Agendamento"}</DialogTitle>
+          </DialogHeader>
+          {detailEvent && !editMode && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Badge className={`${origemStyle(detailEvent.origem).bg} ${origemStyle(detailEvent.origem).text}`}>
+                  {origemStyle(detailEvent.origem).label}
+                </Badge>
+                <Badge variant="outline">{detailEvent.status}</Badge>
+              </div>
+              <h3 className="text-lg font-semibold">{detailEvent.cliente_nome}</h3>
+              {detailEvent.tipo_atendimento && <p className="text-sm text-muted-foreground">{detailEvent.tipo_atendimento}</p>}
+              <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4" />
+                {format(new Date(detailEvent.data_hora), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                {detailEvent.data_hora_fim && ` – ${format(new Date(detailEvent.data_hora_fim), "HH:mm")}`}
+              </div>
+              {detailEvent.cliente_telefone && (
+                <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <Phone className="h-4 w-4" />{detailEvent.cliente_telefone}
+                </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+              {(detailEvent as any).local && (
+                <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <MapPin className="h-4 w-4" />{(detailEvent as any).local}
+                </div>
+              )}
+              {detailEvent.observacoes && <p className="text-sm border-t border-border pt-2">{detailEvent.observacoes}</p>}
+              {!detailEvent.id.startsWith("gcal_") && (
+                <div className="flex gap-2 pt-2">
+                  <Button variant="outline" size="sm" onClick={startEdit}><Edit className="h-4 w-4 mr-1" />Editar</Button>
+                  <Button variant="destructive" size="sm" onClick={() => { deleteAgendamento.mutate(detailEvent.id); setDetailEvent(null); }}>
+                    <Trash2 className="h-4 w-4 mr-1" />Cancelar
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {detailEvent && editMode && (
+            <div className="space-y-3 max-h-[70vh] overflow-y-auto">
+              <div><Label>Nome do Cliente</Label><Input value={form.cliente_nome} onChange={(e) => setForm({ ...form, cliente_nome: e.target.value })} /></div>
+              <div><Label>Telefone</Label><Input value={form.cliente_telefone} onChange={(e) => setForm({ ...form, cliente_telefone: e.target.value })} /></div>
+              <div>
+                <Label>Tipo de Atendimento</Label>
+                <Select value={form.tipo_atendimento} onValueChange={(v) => setForm({ ...form, tipo_atendimento: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {TIPOS_ATENDIMENTO.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><Label>Data</Label><Input type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} /></div>
+                <div><Label>Hora Início</Label><Input type="time" value={form.hora} onChange={(e) => setForm({ ...form, hora: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
+                <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
+              </div>
+              <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={2} /></div>
+              <div className="flex gap-2">
+                <Button onClick={handleUpdate} disabled={updateAgendamento.isPending} className="flex-1">
+                  {updateAgendamento.isPending ? "Salvando..." : "Salvar"}
+                </Button>
+                <Button variant="outline" onClick={() => setEditMode(false)}>Cancelar</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </ModulePage>
   );
 }
