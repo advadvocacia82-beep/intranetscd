@@ -743,7 +743,7 @@ export function ChatPanel({
                 </div>
                 <div className="border-t border-border p-2">
                   <button
-                    onClick={() => window.location.hash = "#ia"}
+                    onClick={() => setNewAgentOpen(true)}
                     className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:bg-primary/5 rounded transition-colors"
                   >
                     <Plus size={12} /> Criar novo agente
