@@ -471,13 +471,12 @@ Seja conciso e objetivo. Responda em português.`;
 
       try {
         const dateTime = `${date}T${time}:00-03:00`;
-        // createAppointment now calls google-calendar-sync which creates both Google event AND local agendamento
-        const result = await createAppointment(supabaseUrl, serviceRoleKey, userId, {
+        const result = await createAppointment(supabase, supabaseUrl, serviceRoleKey, userId, {
           clientName: clientName || convInfo?.contact_name || "Cliente",
           clientPhone: contactPhone || "",
           dateTime,
           notes: `Agendamento via WhatsApp`,
-        });
+        }, conversationId, agentId);
         console.log("Appointment created:", date, time, clientName, result);
       } catch (e) {
         console.error("Error creating appointment:", e);
