@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const respondingConversations = new Map<string, number>();
+// Deduplication is handled via database checks (in-memory Map doesn't work in ephemeral edge functions)
 
 function removeDuplicateParagraphs(text: string): string {
   const paragraphs = text.split(/\n+/);
