@@ -206,7 +206,7 @@ function AgentSelector({
   );
 }
 
-// ─── New Agent Dialog ─────────────────────────────────────────────────────────
+// ─── New Agent Dialog (simplified - no Z-API fields) ──────────────────────────
 function NewAgentDialog({
   open,
   onOpenChange,
@@ -214,9 +214,9 @@ function NewAgentDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onCreate: (agent: { name: string; phone_number?: string; zapi_instance_id?: string; zapi_token?: string }) => void;
+  onCreate: (agent: { name: string; phone_number?: string }) => void;
 }) {
-  const [form, setForm] = useState({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+  const [form, setForm] = useState({ name: "", phone_number: "" });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -232,30 +232,16 @@ function NewAgentDialog({
             />
           </div>
           <div>
-            <Label>Número de WhatsApp</Label>
+            <Label>Número de WhatsApp (opcional)</Label>
             <Input
               placeholder="+55 11 99999-9999"
               value={form.phone_number}
               onChange={(e) => setForm({ ...form, phone_number: e.target.value })}
             />
           </div>
-          <div>
-            <Label>Z-API Instance ID</Label>
-            <Input
-              placeholder="ID da instância Z-API"
-              value={form.zapi_instance_id}
-              onChange={(e) => setForm({ ...form, zapi_instance_id: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label>Z-API Token</Label>
-            <Input
-              type="password"
-              placeholder="Token da instância"
-              value={form.zapi_token}
-              onChange={(e) => setForm({ ...form, zapi_token: e.target.value })}
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">
+            As credenciais da Z-API serão preenchidas automaticamente a partir da instância já cadastrada.
+          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
@@ -265,10 +251,8 @@ function NewAgentDialog({
               onCreate({
                 name: form.name,
                 phone_number: form.phone_number || undefined,
-                zapi_instance_id: form.zapi_instance_id || undefined,
-                zapi_token: form.zapi_token || undefined,
               });
-              setForm({ name: "", phone_number: "", zapi_instance_id: "", zapi_token: "" });
+              setForm({ name: "", phone_number: "" });
               onOpenChange(false);
             }}
           >
