@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { MessageCircle, Brain, Users, BarChart2, Settings, Phone, Wifi, WifiOff } from "lucide-react";
+import { MessageCircle, Brain, Users, BarChart2, Settings, Phone, Wifi, WifiOff, ScrollText } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import ConversasTab from "./ConversasTab";
 import IATab from "./IATab";
 import ContatosTab from "./ContatosTab";
 import AnalyticsTab from "./AnalyticsTab";
 import ConfiguracoesTab from "./ConfiguracoesTab";
+import LogsTab from "./LogsTab";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 
