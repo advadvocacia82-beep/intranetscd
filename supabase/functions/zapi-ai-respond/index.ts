@@ -362,11 +362,13 @@ Data consultada: ${targetDate}
 Horários disponíveis para ${targetDate}: ${slots.length > 0 ? slots.join(", ") : "NENHUM horário disponível nesta data"}
 
 INSTRUÇÕES DE AGENDAMENTO:
+- NUNCA confirme um horário sem antes verificar a disponibilidade real na agenda.
 - Se o cliente quer agendar e há horários disponíveis, ofereça as opções de horário.
 - Quando o cliente CONFIRMAR um horário específico (ex: "pode ser às 14:00"), responda com a confirmação incluindo: data, hora${endereco ? ", e o endereço: " + endereco : ""}.
 - Quando confirmar, adicione no final da sua resposta EXATAMENTE esta tag (sem espaços extras): [AGENDAR:${targetDate}:HORARIO:NOME_CLIENTE]
 - Substitua HORARIO pelo horário confirmado (ex: 14:00) e NOME_CLIENTE pelo nome do contato.
-- Se não há horários, sugira outra data.
+- Se não há horários disponíveis na data solicitada, informe que está indisponível e sugira consultar outra data.
+- Se houve ERRO ao consultar a agenda, diga: "Estou verificando a disponibilidade, aguarde um momento." e NÃO confirme nenhum horário.
 - ${schedulingIntent === "remarcar" ? "O cliente quer REMARCAR. Cancele o agendamento anterior e ofereça novos horários." : ""}`;
       } else if (schedulingIntent === "cancelar") {
         const phone = contactPhone?.replace(/\D/g, "") || "";

@@ -109,6 +109,9 @@ export default function CentralAtendimento() {
           <TabsContent value="contatos" className="h-full mt-0 overflow-y-auto">
             <ContatosTab />
           </TabsContent>
+          <TabsContent value="logs" className="h-full mt-0 overflow-hidden">
+            <LogsTab />
+          </TabsContent>
           <TabsContent value="analytics" className="h-full mt-0 overflow-y-auto">
             <AnalyticsTab />
           </TabsContent>
