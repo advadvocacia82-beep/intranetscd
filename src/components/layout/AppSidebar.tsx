@@ -152,6 +152,7 @@ const navSections: NavSection[] = [
   {
     label: "Documentos",
     icon: FolderOpen,
+    moduleKey: "documentos",
     children: [
       { label: "Templates", path: "/documentos/templates" },
       { label: "Biblioteca", path: "/documentos/biblioteca" },
