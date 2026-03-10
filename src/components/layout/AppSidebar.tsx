@@ -46,6 +46,7 @@ const navSections: NavSection[] = [
   {
     label: "Dashboards",
     icon: LayoutDashboard,
+    moduleKey: "dashboards",
     children: [
       { label: "Principal", path: "/" },
       { label: "Comercial", path: "/dashboard/comercial" },
