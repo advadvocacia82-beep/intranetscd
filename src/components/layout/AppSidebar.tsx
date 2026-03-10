@@ -142,6 +142,7 @@ const navSections: NavSection[] = [
   {
     label: "Comunicação",
     icon: MessageSquare,
+    moduleKey: "comunicacao",
     children: [
       { label: "Mensagens", path: "/comunicacao/mensagens" },
       { label: "Mural de Avisos", path: "/comunicacao/mural" },
