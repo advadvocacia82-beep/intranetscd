@@ -184,8 +184,8 @@ const navSections: NavSection[] = [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
     ],
   },
-  { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp" },
-  { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
+  { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp", moduleKey: "whatsapp" },
+  { label: "Autenticador", icon: ShieldCheck, path: "/autenticador", moduleKey: "autenticador" },
   {
     label: "Utilidades",
     icon: Wrench,
