@@ -256,7 +256,11 @@ export default function AppSidebar() {
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
-  const visibleSections = navSections.filter((s) => !s.adminOnly || isAdmin);
+  const visibleSections = navSections.filter((s) => {
+    if (s.adminOnly && !isAdmin) return false;
+    if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
+    return true;
+  });
 
   const getActiveSection = () => {
     for (const section of visibleSections) {

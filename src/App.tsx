@@ -307,6 +307,7 @@ const App = () => (
                 <Route path="/admin/lgpd" element={<LgpdAdmin />} />
                 <Route path="/admin/historico-uso" element={<HistoricoUso />} />
                 <Route path="/admin/backup" element={<BackupRecuperacao />} />
+                <Route path="/admin/configuracao-sistema" element={<ConfiguracaoSistema />} />
 
                 {/* Projetos & OKRs */}
                 <Route path="/projetos" element={<ProjetosDashboard />} />
