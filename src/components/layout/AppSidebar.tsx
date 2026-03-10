@@ -39,6 +39,7 @@ interface NavSection {
   path?: string;
   children?: { label: string; path: string }[];
   adminOnly?: boolean;
+  moduleKey?: string;
 }
 
 const navSections: NavSection[] = [
