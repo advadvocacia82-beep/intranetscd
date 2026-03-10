@@ -93,6 +93,7 @@ const navSections: NavSection[] = [
   {
     label: "Financeiro",
     icon: DollarSign,
+    moduleKey: "financeiro",
     children: [
       { label: "Visão Geral", path: "/financeiro" },
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
