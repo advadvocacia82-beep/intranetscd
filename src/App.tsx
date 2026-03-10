@@ -118,6 +118,7 @@ import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
 import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 import HistoricoUso from "@/pages/admin/HistoricoUso";
 import BackupRecuperacao from "@/pages/admin/BackupRecuperacao";
+import ConfiguracaoSistema from "@/pages/admin/ConfiguracaoSistema";
 
 // Projetos & OKRs
 import ProjetosDashboard from "@/pages/projetos/ProjetosDashboard";
