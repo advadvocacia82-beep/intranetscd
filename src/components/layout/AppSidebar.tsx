@@ -122,6 +122,7 @@ const navSections: NavSection[] = [
   {
     label: "RH",
     icon: Users,
+    moduleKey: "rh",
     children: [
       { label: "Colaboradores", path: "/rh/colaboradores" },
       { label: "Vagas", path: "/rh/vagas" },
