@@ -189,6 +189,7 @@ const navSections: NavSection[] = [
   {
     label: "Utilidades",
     icon: Wrench,
+    moduleKey: "utilidades",
     children: [
       { label: "QR Code", path: "/utilidades/qrcode" },
       { label: "Galeria de Eventos", path: "/utilidades/galeria" },
