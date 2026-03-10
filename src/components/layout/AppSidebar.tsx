@@ -110,6 +110,7 @@ const navSections: NavSection[] = [
   {
     label: "CRM",
     icon: Users,
+    moduleKey: "crm",
     children: [
       { label: "Clientes", path: "/crm/clientes" },
       { label: "Oportunidades", path: "/crm/oportunidades" },
