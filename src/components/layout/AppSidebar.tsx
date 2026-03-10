@@ -242,6 +242,7 @@ const navSections: NavSection[] = [
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
       { label: "LGPD", path: "/admin/lgpd" },
       { label: "Gerenciar Solicitações", path: "/solicitacoes" },
+      { label: "Configuração do Sistema", path: "/admin/configuracao-sistema" },
     ],
   },
 ];
