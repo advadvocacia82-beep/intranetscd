@@ -179,6 +179,7 @@ const navSections: NavSection[] = [
   {
     label: "Gestão",
     icon: BarChart3,
+    moduleKey: "gestao",
     children: [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
     ],
