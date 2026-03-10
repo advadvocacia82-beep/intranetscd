@@ -217,7 +217,7 @@ const navSections: NavSection[] = [
       { label: "Assinatura Eletrônica", path: "/integracoes/assinaturas" },
     ],
   },
-  { label: "Segurança", icon: Shield, path: "/seguranca" },
+  { label: "Segurança", icon: Shield, path: "/seguranca", moduleKey: "seguranca" },
   {
     label: "Configurações",
     icon: Settings,
