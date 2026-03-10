@@ -74,6 +74,7 @@ const navSections: NavSection[] = [
   {
     label: "Inteligência Artificial",
     icon: Brain,
+    moduleKey: "ia",
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "Processamento de Documentos", path: "/ia/processamento-documentos" },
