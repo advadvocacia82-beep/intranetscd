@@ -169,6 +169,7 @@ const navSections: NavSection[] = [
   {
     label: "Projetos e Tarefas",
     icon: FolderKanban,
+    moduleKey: "projetos",
     children: [
       { label: "Todos os Projetos", path: "/projetos" },
       { label: "Minhas Tarefas", path: "/projetos/minhas-tarefas" },
