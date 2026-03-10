@@ -29,6 +29,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
+import { useSystemModules } from "@/hooks/useSystemModules";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -38,12 +39,14 @@ interface NavSection {
   path?: string;
   children?: { label: string; path: string }[];
   adminOnly?: boolean;
+  moduleKey?: string;
 }
 
 const navSections: NavSection[] = [
   {
     label: "Dashboards",
     icon: LayoutDashboard,
+    moduleKey: "dashboards",
     children: [
       { label: "Principal", path: "/" },
       { label: "Comercial", path: "/dashboard/comercial" },
@@ -53,6 +56,7 @@ const navSections: NavSection[] = [
   {
     label: "Jurídico",
     icon: Scale,
+    moduleKey: "juridico",
     children: [
       { label: "Clientes", path: "/juridico/clientes" },
       { label: "Processos", path: "/juridico/processos" },
@@ -70,6 +74,7 @@ const navSections: NavSection[] = [
   {
     label: "Inteligência Artificial",
     icon: Brain,
+    moduleKey: "ia",
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "Processamento de Documentos", path: "/ia/processamento-documentos" },
@@ -88,6 +93,7 @@ const navSections: NavSection[] = [
   {
     label: "Financeiro",
     icon: DollarSign,
+    moduleKey: "financeiro",
     children: [
       { label: "Visão Geral", path: "/financeiro" },
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
@@ -104,6 +110,7 @@ const navSections: NavSection[] = [
   {
     label: "CRM",
     icon: Users,
+    moduleKey: "crm",
     children: [
       { label: "Clientes", path: "/crm/clientes" },
       { label: "Oportunidades", path: "/crm/oportunidades" },
@@ -115,6 +122,7 @@ const navSections: NavSection[] = [
   {
     label: "RH",
     icon: Users,
+    moduleKey: "rh",
     children: [
       { label: "Colaboradores", path: "/rh/colaboradores" },
       { label: "Vagas", path: "/rh/vagas" },
@@ -134,6 +142,7 @@ const navSections: NavSection[] = [
   {
     label: "Comunicação",
     icon: MessageSquare,
+    moduleKey: "comunicacao",
     children: [
       { label: "Mensagens", path: "/comunicacao/mensagens" },
       { label: "Mural de Avisos", path: "/comunicacao/mural" },
@@ -143,6 +152,7 @@ const navSections: NavSection[] = [
   {
     label: "Documentos",
     icon: FolderOpen,
+    moduleKey: "documentos",
     children: [
       { label: "Templates", path: "/documentos/templates" },
       { label: "Biblioteca", path: "/documentos/biblioteca" },
@@ -159,24 +169,27 @@ const navSections: NavSection[] = [
   {
     label: "Projetos e Tarefas",
     icon: FolderKanban,
+    moduleKey: "projetos",
     children: [
       { label: "Todos os Projetos", path: "/projetos" },
       { label: "Minhas Tarefas", path: "/projetos/minhas-tarefas" },
     ],
   },
-  { label: "OKRs e Metas", icon: Target, path: "/okrs" },
+  { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   {
     label: "Gestão",
     icon: BarChart3,
+    moduleKey: "gestao",
     children: [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
     ],
   },
-  { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp" },
-  { label: "Autenticador", icon: ShieldCheck, path: "/autenticador" },
+  { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp", moduleKey: "whatsapp" },
+  { label: "Autenticador", icon: ShieldCheck, path: "/autenticador", moduleKey: "autenticador" },
   {
     label: "Utilidades",
     icon: Wrench,
+    moduleKey: "utilidades",
     children: [
       { label: "QR Code", path: "/utilidades/qrcode" },
       { label: "Galeria de Eventos", path: "/utilidades/galeria" },
@@ -193,6 +206,7 @@ const navSections: NavSection[] = [
   {
     label: "Integrações",
     icon: Plug,
+    moduleKey: "integracoes",
     children: [
       { label: "Central", path: "/integracoes" },
       { label: "Tribunais (PJe/e-SAJ)", path: "/integracoes/tribunais" },
@@ -203,10 +217,11 @@ const navSections: NavSection[] = [
       { label: "Assinatura Eletrônica", path: "/integracoes/assinaturas" },
     ],
   },
-  { label: "Segurança", icon: Shield, path: "/seguranca" },
+  { label: "Segurança", icon: Shield, path: "/seguranca", moduleKey: "seguranca" },
   {
     label: "Configurações",
     icon: Settings,
+    moduleKey: "configuracoes",
     children: [
       { label: "Geral", path: "/configuracoes" },
       { label: "API", path: "/configuracoes/api" },
@@ -227,6 +242,7 @@ const navSections: NavSection[] = [
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },
       { label: "LGPD", path: "/admin/lgpd" },
       { label: "Gerenciar Solicitações", path: "/solicitacoes" },
+      { label: "Configuração do Sistema", path: "/admin/configuracao-sistema" },
     ],
   },
 ];
@@ -236,10 +252,15 @@ export default function AppSidebar() {
   const { signOut, user } = useAuth();
   const { isAdmin } = useUserRole();
   const { profile } = useProfile();
+  const { enabledModules } = useSystemModules();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
-  const visibleSections = navSections.filter((s) => !s.adminOnly || isAdmin);
+  const visibleSections = navSections.filter((s) => {
+    if (s.adminOnly && !isAdmin) return false;
+    if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
+    return true;
+  });
 
   const getActiveSection = () => {
     for (const section of visibleSections) {

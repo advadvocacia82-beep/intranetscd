@@ -118,6 +118,7 @@ import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
 import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 import HistoricoUso from "@/pages/admin/HistoricoUso";
 import BackupRecuperacao from "@/pages/admin/BackupRecuperacao";
+import ConfiguracaoSistema from "@/pages/admin/ConfiguracaoSistema";
 
 // Projetos & OKRs
 import ProjetosDashboard from "@/pages/projetos/ProjetosDashboard";
@@ -306,6 +307,7 @@ const App = () => (
                 <Route path="/admin/lgpd" element={<LgpdAdmin />} />
                 <Route path="/admin/historico-uso" element={<HistoricoUso />} />
                 <Route path="/admin/backup" element={<BackupRecuperacao />} />
+                <Route path="/admin/configuracao-sistema" element={<ConfiguracaoSistema />} />
 
                 {/* Projetos & OKRs */}
                 <Route path="/projetos" element={<ProjetosDashboard />} />

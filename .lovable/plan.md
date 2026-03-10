@@ -1,107 +1,49 @@
 
 
-## Plano: Configuração de Sistema — Ativar/Desativar Módulos
+## Diagnóstico: Por que o saldo está inflado
 
-### Objetivo
-Criar uma página administrativa onde o admin pode ativar ou desativar cada módulo do sistema. Módulos desativados desaparecem do menu lateral (sidebar) para todos os usuários.
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-### Arquitetura
+**A causa real do saldo inflado é o método de cálculo:**
 
-1. **Tabela `system_modules`** no banco de dados para persistir o estado de cada módulo
-2. **Hook `useSystemModules`** para buscar módulos ativos (com cache)
-3. **Filtro no `AppSidebar`** que oculta seções desativadas
-4. **Página admin `ConfiguracaoSistema`** com switches para cada módulo
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-### Implementação
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-#### 1. Migração — Tabela `system_modules`
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
-```sql
-CREATE TABLE public.system_modules (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  module_key TEXT UNIQUE NOT NULL,    -- ex: "juridico", "financeiro", "whatsapp"
-  label TEXT NOT NULL,                -- nome de exibição
-  enabled BOOLEAN NOT NULL DEFAULT true,
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
+---
 
-ALTER TABLE public.system_modules ENABLE ROW LEVEL SECURITY;
+## Plano de correção
 
--- Todos autenticados podem ler (para filtrar o menu)
-CREATE POLICY "Authenticated can read modules"
-  ON public.system_modules FOR SELECT TO authenticated USING (true);
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
--- Apenas admins podem modificar
-CREATE POLICY "Admins can update modules"
-  ON public.system_modules FOR UPDATE TO authenticated
-  USING (public.has_role(auth.uid(), 'admin'));
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
--- Seed com todos os módulos atuais do sidebar
-INSERT INTO public.system_modules (module_key, label, enabled) VALUES
-  ('dashboards', 'Dashboards', true),
-  ('juridico', 'Jurídico', true),
-  ('ia', 'Inteligência Artificial', true),
-  ('financeiro', 'Financeiro', true),
-  ('crm', 'CRM', true),
-  ('rh', 'RH', true),
-  ('comunicacao', 'Comunicação', true),
-  ('documentos', 'Documentos', true),
-  ('projetos', 'Projetos e Tarefas', true),
-  ('okrs', 'OKRs e Metas', true),
-  ('gestao', 'Gestão', true),
-  ('whatsapp', 'WhatsApp', true),
-  ('autenticador', 'Autenticador', true),
-  ('utilidades', 'Utilidades', true),
-  ('integracoes', 'Integrações', true),
-  ('seguranca', 'Segurança', true),
-  ('configuracoes', 'Configurações', true);
-```
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-A seção "Administração" **não** será incluída na tabela — nunca pode ser desativada.
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-#### 2. Hook `useSystemModules` (novo arquivo)
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-- Busca todos os registros de `system_modules`
-- Retorna um `Set<string>` dos `module_key` habilitados
-- Expõe `toggleModule(key, enabled)` para o admin
-- Usa `react-query` com `staleTime` alto para performance
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-#### 3. Sidebar — Adicionar `moduleKey` a cada seção
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
-Cada `NavSection` no `AppSidebar` receberá um campo `moduleKey?: string` que mapeia para a chave na tabela. Ex:
-```typescript
-{ label: "Jurídico", icon: Scale, moduleKey: "juridico", children: [...] }
-```
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
-Na filtragem:
-```typescript
-const visibleSections = navSections.filter(s => {
-  if (s.adminOnly && !isAdmin) return false;
-  if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
-  return true;
-});
-```
+---
 
-#### 4. Página admin `ConfiguracaoSistema`
+### Arquivos a modificar
 
-- Lista todos os módulos com um `Switch` ao lado de cada um
-- Organizado em cards ou tabela simples
-- Feedback visual imediato ao ativar/desativar
-- Toast de confirmação
-- Acessível via `/admin/configuracao-sistema`
-
-#### 5. Adicionar ao menu e rotas
-
-- Nova entrada em `navSections` dentro de "Administração": `{ label: "Configuração do Sistema", path: "/admin/configuracao-sistema" }`
-- Nova `<Route>` em `App.tsx`
-
-### Arquivos
-
-| Ação | Arquivo |
-|------|---------|
-| Migração | Nova tabela `system_modules` com seed |
-| Criar | `src/hooks/useSystemModules.ts` |
-| Criar | `src/pages/admin/ConfiguracaoSistema.tsx` |
-| Editar | `src/components/layout/AppSidebar.tsx` — adicionar `moduleKey` + filtro |
-| Editar | `src/App.tsx` — nova rota |
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 
