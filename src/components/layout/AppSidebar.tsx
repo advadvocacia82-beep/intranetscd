@@ -252,6 +252,7 @@ export default function AppSidebar() {
   const { signOut, user } = useAuth();
   const { isAdmin } = useUserRole();
   const { profile } = useProfile();
+  const { enabledModules } = useSystemModules();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
