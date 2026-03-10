@@ -175,7 +175,7 @@ const navSections: NavSection[] = [
       { label: "Minhas Tarefas", path: "/projetos/minhas-tarefas" },
     ],
   },
-  { label: "OKRs e Metas", icon: Target, path: "/okrs" },
+  { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   {
     label: "Gestão",
     icon: BarChart3,
