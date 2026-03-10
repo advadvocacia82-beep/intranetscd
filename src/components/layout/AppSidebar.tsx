@@ -56,6 +56,7 @@ const navSections: NavSection[] = [
   {
     label: "Jurídico",
     icon: Scale,
+    moduleKey: "juridico",
     children: [
       { label: "Clientes", path: "/juridico/clientes" },
       { label: "Processos", path: "/juridico/processos" },
