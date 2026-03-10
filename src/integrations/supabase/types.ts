@@ -4595,6 +4595,30 @@ export type Database = {
           },
         ]
       }
+      system_modules: {
+        Row: {
+          enabled: boolean
+          id: string
+          label: string
+          module_key: string
+          updated_at: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: string
+          label: string
+          module_key: string
+          updated_at?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: string
+          label?: string
+          module_key?: string
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       tarefa_checklist: {
         Row: {
           concluido: boolean
