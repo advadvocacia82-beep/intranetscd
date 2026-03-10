@@ -221,6 +221,7 @@ const navSections: NavSection[] = [
   {
     label: "Configurações",
     icon: Settings,
+    moduleKey: "configuracoes",
     children: [
       { label: "Geral", path: "/configuracoes" },
       { label: "API", path: "/configuracoes/api" },
