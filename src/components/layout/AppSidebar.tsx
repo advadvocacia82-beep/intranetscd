@@ -206,6 +206,7 @@ const navSections: NavSection[] = [
   {
     label: "Integrações",
     icon: Plug,
+    moduleKey: "integracoes",
     children: [
       { label: "Central", path: "/integracoes" },
       { label: "Tribunais (PJe/e-SAJ)", path: "/integracoes/tribunais" },
