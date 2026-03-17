@@ -1,49 +1,73 @@
 
 
-## Diagnóstico: Por que o saldo está inflado
+## Plano: API de Jurisprudência Exclusiva + Revisão de Todos os Agentes
 
-Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
+### Escopo da Análise
 
-**A causa real do saldo inflado é o método de cálculo:**
+Revisei todos os 9 agentes de IA do sistema:
 
-O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
-- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
-- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
+| Agente | Arquivo | Status |
+|--------|---------|--------|
+| Análise de Contratos | `AnaliseContratos.tsx` | OK - loading, erros, download |
+| Pesquisa Jurisprudencial | `PesquisaJurisprudencialAvancada.tsx` | Precisa de API dedicada |
+| Elaboração de Pareceres | `ElaboracaoPareceres.tsx` | OK |
+| Revisão de Peças | `RevisaoPecas.tsx` | OK |
+| Processamento de Documentos (RotaDoc) | `ProcessamentoDocumentos.tsx` | OK |
+| Assistente de IA | `AssistenteIA.tsx` | OK - chat + redação |
+| Análise Preditiva | `AnalisePreditiva.tsx` | OK |
+| Geração de Peças | `Pecas.tsx` | OK |
+| Sumarização | `Sumarizacao.tsx` | OK |
+| Chatbot | `Chatbot.tsx` | OK |
+| Transcrição | `Transcricao.tsx` | Depende de ELEVENLABS_API_KEY (não configurada) |
 
-O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
-
-Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
-
----
-
-## Plano de correção
-
-### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
-
-- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
-- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
-
-### 2. Corrigir Dashboard (`Dashboard.tsx`)
-
-- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
-- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
-
-### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
-
-- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
-
-### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
-
-- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
+**Conclusão da revisão**: Todos os agentes têm loading, tratamento de erros e fluxo completo input→processamento→output. A estrutura é consistente. O único agente que precisa de mudança real é a **Pesquisa Jurisprudencial**, que atualmente usa IA genérica (`advanced-jurisprudence` prompt) e deve passar a usar uma API de jurisprudência real.
 
 ---
 
-### Arquivos a modificar
+### Parte 1 — API de Jurisprudência para Pesquisa Jurisprudencial
 
-1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
-2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
-3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
-4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
+#### 1.1 Edge Function `jurisprudencia-search` (nova)
+
+Criar edge function exclusiva que:
+- Recebe `query`, `tribunal`, `tipoProcesso`, `relator`, `periodoInicio`, `periodoFim`, `assunto`, `excluirTermos`
+- Chama a API externa configurada via `JURISPRUDENCIA_API_URL` + `JURISPRUDENCIA_API_KEY`
+- Implementa retry automático (1 tentativa extra em caso de falha)
+- Retorna os resultados da API
+- Se a API falhar após retry, faz fallback para a IA (`advanced-jurisprudence` prompt do `ai-legal`) para manter funcionalidade
+- CORS headers padrão
+
+#### 1.2 Solicitar secrets ao usuário
+
+Usar o `add_secret` tool para pedir:
+- `JURISPRUDENCIA_API_URL` — URL base da API
+- `JURISPRUDENCIA_API_KEY` — Chave de autenticação
+
+#### 1.3 Atualizar `PesquisaJurisprudencialAvancada.tsx`
+
+- Trocar `callAI({ type: "advanced-jurisprudence" })` por chamada direta à nova edge function `jurisprudencia-search`
+- Manter loading, erros, favoritos
+- Adicionar tratamento: API não configurada → mensagem clara; resposta vazia → "nenhum resultado encontrado"
+- Manter fallback visual se a API não retornar resultados
+
+#### 1.4 Manter isolamento
+
+A edge function `ai-legal` NÃO será alterada. O prompt `advanced-jurisprudence` continuará lá apenas como fallback interno da nova function.
+
+---
+
+### Parte 2 — Ajuste na Transcrição (ELEVENLABS_API_KEY)
+
+A função `elevenlabs-transcribe` verifica `ELEVENLABS_API_KEY`, que não aparece nos secrets configurados. Vou:
+- Verificar se o connector ElevenLabs pode ser usado (há um connector disponível)
+- Ou solicitar a chave ao usuário
+
+---
+
+### Arquivos
+
+| Ação | Arquivo |
+|------|---------|
+| Criar | `supabase/functions/jurisprudencia-search/index.ts` |
+| Editar | `src/pages/ia/PesquisaJurisprudencialAvancada.tsx` — trocar chamada para nova edge function |
+| Secrets | Solicitar `JURISPRUDENCIA_API_URL` e `JURISPRUDENCIA_API_KEY` |
 
