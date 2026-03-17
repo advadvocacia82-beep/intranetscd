@@ -26,6 +26,7 @@ export default function Dashboard() {
 
   // ADVBOX data
   const { data: advboxLawsuitsData, isLoading: lawsuitsLoading } = useAdvboxLawsuits();
+  const { data: advboxAllLawsuitsData, isLoading: allLawsuitsLoading } = useAdvboxAllLawsuits();
   const { data: advboxTransData, isLoading: transLoading } = useAdvboxTransactions();
   const { data: advboxCustomersData } = useAdvboxCustomers();
 
