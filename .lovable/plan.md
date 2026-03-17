@@ -1,78 +1,49 @@
 
 
-## Plano: Ajustes Financeiro + Filtros por Período + Cobrança Automática ADVBox
+## Diagnóstico: Por que o saldo está inflado
 
-### Diagnóstico
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-O módulo financeiro (`Financeiro.tsx`) já puxa dados reais do ADVBox via `useAdvboxAllTransactions`, mas:
-1. **KPIs e gráficos usam TODAS as transações** — sem filtro por período selecionável
-2. **Gráfico de status** só tem 2 categorias (Pagas/Pendentes) — falta "Atrasado"
-3. **Cobrança automática** (`GestaoCobrancas.tsx`) funciona apenas com dados locais (Supabase `contas_financeiras`) — sem integração com ADVBox para puxar contas em atraso da API
-4. **Não há envio automático de cobrança** via WhatsApp/Z-API
+**A causa real do saldo inflado é o método de cálculo:**
 
----
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-### Parte 1 — Filtro por Período no Financeiro
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-Adicionar estado `period` com opções: `mes_atual` (padrão), `90_dias`, `6_meses`, `personalizado`. Todos os cálculos (KPIs, gráficos, tabela de atraso) filtram transações pelo período selecionado. Botões de seleção no header da página + DatePicker para período personalizado.
-
-**Arquivo:** `src/pages/financeiro/Financeiro.tsx`
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
 ---
 
-### Parte 2 — Gráficos Estilo Fintech
+## Plano de correção
 
-**Gráfico 1 (principal):** Trocar BarChart por AreaChart com gradientes (estilo já usado em `FinancialLineChart.tsx`). Linhas suaves para Receita, Despesa e Saldo. Botões de período integrados.
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
-**Gráfico 2 (Status):** Expandir PieChart para 4 categorias:
-- Paga (verde)
-- Pendente (amarelo) 
-- Atrasada (laranja — `date_due < today && !date_payment`)
-- Cancelada (cinza)
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-**Arquivo:** `src/pages/financeiro/Financeiro.tsx`
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
----
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
-### Parte 3 — Contas em Atraso com Dados ADVBox
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-Na seção "Pagamentos em Atraso", já existem dados corretos filtrados do ADVBox. Melhorar exibindo:
-- Nome do cliente, valor, dias de atraso
-- Botão "Cobrar" individual que abre dialog de envio de mensagem via WhatsApp (Z-API)
-- Botão "Cobrar Todos" para envio em lote
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-**Arquivo:** `src/pages/financeiro/Financeiro.tsx`
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
 
----
-
-### Parte 4 — Envio de Cobrança via WhatsApp
-
-Criar edge function `send-collection-message` que:
-- Recebe `phone`, `clientName`, `amount`, `dueDate`
-- Monta mensagem padronizada de cobrança
-- Envia via Z-API (mesma lógica do `zapi-send-message`)
-- Loga resultado em `birthday_greetings_log` ou nova tabela `collection_logs`
-
-Criar tabela `collection_logs` para registrar envios de cobrança.
-
-Na interface, adicionar:
-- Dialog com preview da mensagem antes de enviar
-- Feedback visual (toast) de sucesso/erro
-- Histórico de cobranças enviadas
-
-**Arquivos:**
-- Migration: tabela `collection_logs`
-- `supabase/functions/send-collection-message/index.ts`
-- `src/pages/financeiro/Financeiro.tsx` — botões e dialogs de cobrança
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
 ---
 
-### Resumo de Arquivos
+### Arquivos a modificar
 
-| Acao | Arquivo |
-|------|---------|
-| Reescrever | `src/pages/financeiro/Financeiro.tsx` — filtros, gráficos fintech, cobranças |
-| Criar | `supabase/functions/send-collection-message/index.ts` — envio Z-API |
-| Migration | Tabela `collection_logs` |
-| Editar | `supabase/config.toml` — registrar nova function |
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 

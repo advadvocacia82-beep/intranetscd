@@ -1,110 +1,206 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Calendar, Clock } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, CalendarIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { format, parseISO, isBefore, startOfMonth, endOfMonth } from "date-fns";
+import { Button } from "@/components/ui/button";
+import { format, parseISO, subDays, subMonths, isAfter, isBefore, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 
-const COLORS = ["hsl(160, 60%, 40%)", "hsl(0, 72%, 51%)", "hsl(215, 80%, 42%)", "hsl(45, 80%, 50%)"];
+type Period = "mes_atual" | "90_dias" | "6_meses" | "personalizado";
+
+const PERIOD_LABELS: Record<Period, string> = {
+  mes_atual: "Mês Atual",
+  "90_dias": "90 Dias",
+  "6_meses": "6 Meses",
+  personalizado: "Personalizado",
+};
+
+const STATUS_COLORS = {
+  Paga: "hsl(160, 60%, 40%)",
+  Pendente: "hsl(45, 80%, 50%)",
+  Atrasada: "hsl(25, 90%, 50%)",
+  Cancelada: "hsl(0, 0%, 60%)",
+};
 
 export default function Financeiro() {
   const { data: allTransData, isLoading } = useAdvboxAllTransactions();
   const transactions = allTransData?.data || [];
 
+  const [period, setPeriod] = useState<Period>("mes_atual");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; client?: any }>({ open: false });
+  const [collectionMsg, setCollectionMsg] = useState("");
+  const [sendingCollection, setSendingCollection] = useState(false);
+  const [sendingAll, setSendingAll] = useState(false);
+
   const today = new Date();
-  const monthStart = startOfMonth(today);
-  const monthEnd = endOfMonth(today);
+  const todayStr = format(today, "yyyy-MM-dd");
 
-  // Core financial KPIs from ADVBOX
-  const stats = useMemo(() => {
-    // SALDO: only paid transactions (date_payment exists)
-    const paidTransactions = transactions.filter((t: any) => !!t.date_payment);
-    const totalReceitasRealizadas = paidTransactions
-      .filter((t: any) => t.entry_type === "income")
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const totalDespesasRealizadas = paidTransactions
-      .filter((t: any) => t.entry_type !== "income")
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const saldo = totalReceitasRealizadas - totalDespesasRealizadas;
+  // Period filter
+  const periodRange = useMemo(() => {
+    if (period === "mes_atual") return { start: startOfMonth(today), end: endOfMonth(today) };
+    if (period === "90_dias") return { start: subDays(today, 90), end: today };
+    if (period === "6_meses") return { start: subMonths(today, 6), end: today };
+    if (period === "personalizado" && customRange.from) return { start: customRange.from, end: customRange.to || today };
+    return { start: startOfMonth(today), end: endOfMonth(today) };
+  }, [period, customRange, today]);
 
-    // Current month
-    const currentMonthStr = format(today, "yyyy-MM");
-    const mesReceitas = transactions
-      .filter((t: any) => t.entry_type === "income" && (t.date_due || "").startsWith(currentMonthStr))
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const mesReceitasRealizadas = transactions
-      .filter((t: any) => t.entry_type === "income" && (t.date_payment || "").startsWith(currentMonthStr))
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const mesDespesas = transactions
-      .filter((t: any) => t.entry_type !== "income" && (t.date_due || "").startsWith(currentMonthStr))
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const mesDespesasRealizadas = transactions
-      .filter((t: any) => t.entry_type !== "income" && (t.date_payment || "").startsWith(currentMonthStr))
-      .reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-
-    // Overdue: date_due < today AND no payment
-    const todayStr = format(today, "yyyy-MM-dd");
-    const emAtraso = transactions.filter((t: any) => {
-      if (!t.date_due || t.date_payment) return false;
-      return t.date_due < todayStr;
+  const filtered = useMemo(() => {
+    return transactions.filter((t: any) => {
+      const d = t.date_due || t.date_payment;
+      if (!d) return false;
+      const date = parseISO(d);
+      return isAfter(date, periodRange.start) && isBefore(date, periodRange.end);
     });
+  }, [transactions, periodRange]);
+
+  // KPIs
+  const stats = useMemo(() => {
+    const paid = filtered.filter((t: any) => !!t.date_payment);
+    const receitasRealizadas = paid.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const despesasRealizadas = paid.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const saldo = receitasRealizadas - despesasRealizadas;
+
+    const receitasPrevistas = filtered.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const despesasPrevistas = filtered.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+
+    const emAtraso = filtered.filter((t: any) => !t.date_payment && t.date_due && t.date_due < todayStr);
     const totalEmAtraso = emAtraso.reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
 
-    return {
-      totalReceitasRealizadas, totalDespesasRealizadas, saldo,
-      mesReceitas, mesReceitasRealizadas, mesDespesas, mesDespesasRealizadas,
-      emAtraso, totalEmAtraso, totalTransacoes: allTransData?.totalCount || transactions.length
-    };
-  }, [transactions, allTransData]);
+    return { receitasRealizadas, despesasRealizadas, saldo, receitasPrevistas, despesasPrevistas, emAtraso, totalEmAtraso, totalTransacoes: allTransData?.totalCount || transactions.length };
+  }, [filtered, todayStr, allTransData, transactions]);
 
-  // Monthly chart (last 6 months)
-  const monthlyData = useMemo(() => {
-    if (!transactions.length) return [];
-    const monthMap: Record<string, { Receitas: number; Despesas: number }> = {};
-    transactions.filter((t: any) => !!t.date_payment).forEach((t: any) => {
+  // Area chart data
+  const chartData = useMemo(() => {
+    if (!filtered.length) return [];
+    const map: Record<string, { Receitas: number; Despesas: number; Saldo: number }> = {};
+    filtered.filter((t: any) => !!t.date_payment).forEach((t: any) => {
       const month = t.date_payment.substring(0, 7);
-      if (!monthMap[month]) monthMap[month] = { Receitas: 0, Despesas: 0 };
-      const amount = Number(t.amount) || 0;
-      if (t.entry_type === "income") monthMap[month].Receitas += amount;
-      else monthMap[month].Despesas += amount;
+      if (!map[month]) map[month] = { Receitas: 0, Despesas: 0, Saldo: 0 };
+      const amt = Number(t.amount) || 0;
+      if (t.entry_type === "income") map[month].Receitas += amt;
+      else map[month].Despesas += amt;
     });
-    return Object.entries(monthMap)
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-6)
-      .map(([month, vals]) => ({
-        mes: month.split("-").reverse().join("/"),
-        ...vals,
-      }));
-  }, [transactions]);
+    return Object.entries(map).sort((a, b) => a[0].localeCompare(b[0])).map(([m, v]) => ({
+      mes: m.split("-").reverse().join("/"),
+      Receitas: v.Receitas,
+      Despesas: v.Despesas,
+      Saldo: v.Receitas - v.Despesas,
+    }));
+  }, [filtered]);
 
-  // Revenue by responsible
-  const byResponsible = useMemo(() => {
-    const map: Record<string, number> = {};
-    transactions
-      .filter((t: any) => t.entry_type === "income" && !!t.date_payment)
-      .forEach((t: any) => {
-        const r = t.responsible || "Sem responsável";
-        map[r] = (map[r] || 0) + (Number(t.amount) || 0);
-      });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [transactions]);
-
-  // Status distribution
+  // Status pie chart — 4 categories
   const statusData = useMemo(() => {
-    const pagas = transactions.filter((t: any) => !!t.date_payment).length;
-    const pendentes = transactions.filter((t: any) => !t.date_payment).length;
+    let pagas = 0, pendentes = 0, atrasadas = 0, canceladas = 0;
+    filtered.forEach((t: any) => {
+      if (t.status === "canceled" || t.status === "cancelled") { canceladas++; return; }
+      if (t.date_payment) { pagas++; return; }
+      if (t.date_due && t.date_due < todayStr) { atrasadas++; return; }
+      pendentes++;
+    });
     return [
-      { name: "Pagas", value: pagas },
-      { name: "Pendentes", value: pendentes },
-    ].filter((d) => d.value > 0);
-  }, [transactions]);
+      { name: "Paga", value: pagas },
+      { name: "Pendente", value: pendentes },
+      { name: "Atrasada", value: atrasadas },
+      { name: "Cancelada", value: canceladas },
+    ].filter(d => d.value > 0);
+  }, [filtered, todayStr]);
 
   const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+
+  const daysOverdue = (dateStr: string) => {
+    const diff = Math.floor((today.getTime() - parseISO(dateStr).getTime()) / 86400000);
+    return diff > 0 ? diff : 0;
+  };
+
+  // Collection message builder
+  const buildCollectionMessage = (client: any) => {
+    const amt = fmt(Number(client.amount) || 0);
+    const due = client.date_due ? format(parseISO(client.date_due), "dd/MM/yyyy") : "";
+    return `Olá, ${client.name || "Cliente"}.\n\nIdentificamos um valor em aberto no valor de ${amt}${due ? `, com vencimento em ${due}` : ""}.\n\nPedimos, por gentileza, que verifique e realize o pagamento.\n\nQualquer dúvida, estamos à disposição.`;
+  };
+
+  const openCollectionDialog = (client: any) => {
+    setCollectionMsg(buildCollectionMessage(client));
+    setCollectionDialog({ open: true, client });
+  };
+
+  const sendCollection = async () => {
+    const client = collectionDialog.client;
+    if (!client) return;
+    setSendingCollection(true);
+    try {
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const session = (await supabase.auth.getSession()).data.session;
+      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/send-collection-message`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        body: JSON.stringify({
+          phone: client.phone || client.telefone || "",
+          clientName: client.name || "",
+          amount: client.amount,
+          dueDate: client.date_due ? format(parseISO(client.date_due), "dd/MM/yyyy") : "",
+          message: collectionMsg,
+          sentBy: session?.user?.email,
+          sentType: "manual",
+          transactionId: client.id,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success("Cobrança enviada com sucesso!");
+      } else {
+        toast.error("Falha ao enviar: " + (data.error || "Erro desconhecido"));
+      }
+    } catch (e: any) {
+      toast.error("Erro: " + e.message);
+    } finally {
+      setSendingCollection(false);
+      setCollectionDialog({ open: false });
+    }
+  };
+
+  const sendAllCollections = async () => {
+    const overdue = stats.emAtraso.filter((t: any) => t.phone || t.telefone);
+    if (!overdue.length) { toast.error("Nenhum cliente com telefone para cobrar."); return; }
+    setSendingAll(true);
+    let ok = 0, fail = 0;
+    const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+    const session = (await supabase.auth.getSession()).data.session;
+    for (const client of overdue) {
+      try {
+        const res = await fetch(`https://${projectId}.supabase.co/functions/v1/send-collection-message`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+          body: JSON.stringify({
+            phone: client.phone || client.telefone || "",
+            clientName: client.name || "",
+            amount: client.amount,
+            dueDate: client.date_due ? format(parseISO(client.date_due), "dd/MM/yyyy") : "",
+            sentBy: session?.user?.email,
+            sentType: "automatic",
+            transactionId: client.id,
+          }),
+        });
+        if (res.ok) ok++; else fail++;
+      } catch { fail++; }
+    }
+    setSendingAll(false);
+    toast.success(`Cobranças enviadas: ${ok} sucesso, ${fail} falha(s)`);
+  };
 
   return (
     <ModulePage title="Financeiro" description={`Sincronizado com ADVBOX • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
@@ -114,63 +210,91 @@ export default function Financeiro() {
         </div>
       )}
 
+      {/* Period Filter */}
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
+          <Button key={p} size="sm" variant={period === p ? "default" : "outline"} onClick={() => setPeriod(p)}>
+            {PERIOD_LABELS[p]}
+          </Button>
+        ))}
+        {period === "personalizado" && (
+          <div className="flex gap-2 items-center">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.from && "text-muted-foreground")}>
+                  <CalendarIcon className="mr-1 h-3 w-3" />
+                  {customRange.from ? format(customRange.from, "dd/MM/yy") : "De"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar mode="single" selected={customRange.from} onSelect={(d) => setCustomRange((r) => ({ ...r, from: d }))} className="p-3 pointer-events-auto" />
+              </PopoverContent>
+            </Popover>
+            <span className="text-muted-foreground text-xs">até</span>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.to && "text-muted-foreground")}>
+                  <CalendarIcon className="mr-1 h-3 w-3" />
+                  {customRange.to ? format(customRange.to, "dd/MM/yy") : "Até"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar mode="single" selected={customRange.to} onSelect={(d) => setCustomRange((r) => ({ ...r, to: d }))} className="p-3 pointer-events-auto" />
+              </PopoverContent>
+            </Popover>
+          </div>
+        )}
+      </div>
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <Card>
+        <Card className="rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30"><CreditCard className="text-primary" size={20} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Saldo Realizado</p>
-                <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-green-600" : "text-destructive"}`}>
-                  {fmt(stats.saldo)}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">Somente pagamentos efetivados</p>
+                <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(stats.saldo)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Pagamentos efetivados</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div>
               <div>
-                <p className="text-sm text-muted-foreground">Receita Mensal</p>
-                <p className="text-xl font-bold text-green-600">{fmt(stats.mesReceitasRealizadas)}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Previsto: {fmt(stats.mesReceitas)}
-                </p>
+                <p className="text-sm text-muted-foreground">Receita</p>
+                <p className="text-xl font-bold text-green-600">{fmt(stats.receitasRealizadas)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Previsto: {fmt(stats.receitasPrevistas)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div>
               <div>
-                <p className="text-sm text-muted-foreground">Despesa Mensal</p>
-                <p className="text-xl font-bold text-destructive">{fmt(stats.mesDespesasRealizadas)}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Previsto: {fmt(stats.mesDespesas)}
-                </p>
+                <p className="text-sm text-muted-foreground">Despesa</p>
+                <p className="text-xl font-bold text-destructive">{fmt(stats.despesasRealizadas)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Previsto: {fmt(stats.despesasPrevistas)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className={stats.totalEmAtraso > 0 ? "border-yellow-300 dark:border-yellow-700" : ""}>
+        <Card className={cn("rounded-2xl shadow-sm", stats.totalEmAtraso > 0 && "border-yellow-300 dark:border-yellow-700")}>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-yellow-100 dark:bg-yellow-900/30"><AlertTriangle className="text-yellow-600" size={20} /></div>
               <div>
                 <p className="text-sm text-muted-foreground">Em Atraso</p>
                 <p className="text-xl font-bold text-yellow-600">{fmt(stats.totalEmAtraso)}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {stats.emAtraso.length} título{stats.emAtraso.length !== 1 ? "s" : ""} vencido{stats.emAtraso.length !== 1 ? "s" : ""}
-                </p>
+                <p className="text-xs text-muted-foreground mt-1">{stats.emAtraso.length} título{stats.emAtraso.length !== 1 ? "s" : ""}</p>
               </div>
             </div>
           </CardContent>
@@ -179,35 +303,52 @@ export default function Financeiro() {
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle>Receitas vs Despesas (últimos 6 meses)</CardTitle></CardHeader>
+        <Card className="lg:col-span-2 rounded-2xl shadow-sm">
+          <CardHeader><CardTitle>Receitas vs Despesas</CardTitle></CardHeader>
           <CardContent>
-            {monthlyData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="mes" />
-                  <YAxis />
-                  <Tooltip formatter={(v: number) => fmt(v)} />
+            {chartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={320}>
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="gradReceitas" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(160, 60%, 40%)" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="hsl(160, 60%, 40%)" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="gradDespesas" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="gradSaldo" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(215, 80%, 42%)" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="hsl(215, 80%, 42%)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="mes" fontSize={12} />
+                  <YAxis fontSize={12} />
+                  <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
                   <Legend />
-                  <Bar dataKey="Receitas" fill="hsl(160, 60%, 40%)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Despesas" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} />
-                </BarChart>
+                  <Area type="monotone" dataKey="Receitas" stroke="hsl(160, 60%, 40%)" fill="url(#gradReceitas)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="Despesas" stroke="hsl(0, 72%, 51%)" fill="url(#gradDespesas)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="Saldo" stroke="hsl(215, 80%, 42%)" fill="url(#gradSaldo)" strokeWidth={2} strokeDasharray="5 5" />
+                </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <p className="text-muted-foreground text-center py-12">Sem dados financeiros</p>
+              <p className="text-muted-foreground text-center py-12">Sem dados financeiros no período</p>
             )}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader><CardTitle>Status Transações</CardTitle></CardHeader>
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader><CardTitle>Status das Transações</CardTitle></CardHeader>
           <CardContent>
             {statusData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
+              <ResponsiveContainer width="100%" height={320}>
                 <PieChart>
                   <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                    {statusData.map((_, idx) => <Cell key={idx} fill={COLORS[idx % COLORS.length]} />)}
+                    {statusData.map((entry) => (
+                      <Cell key={entry.name} fill={STATUS_COLORS[entry.name as keyof typeof STATUS_COLORS] || "hsl(0,0%,70%)"} />
+                    ))}
                   </Pie>
                   <Tooltip />
                   <Legend />
@@ -220,14 +361,18 @@ export default function Financeiro() {
         </Card>
       </div>
 
-      {/* Overdue payments detail */}
+      {/* Overdue */}
       {stats.emAtraso.length > 0 && (
-        <Card className="mb-6 border-yellow-200 dark:border-yellow-800">
-          <CardHeader>
+        <Card className="mb-6 border-yellow-200 dark:border-yellow-800 rounded-2xl shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-yellow-600" />
               Pagamentos em Atraso ({stats.emAtraso.length})
             </CardTitle>
+            <Button size="sm" variant="outline" className="gap-1" onClick={sendAllCollections} disabled={sendingAll}>
+              {sendingAll ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+              Cobrar Todos
+            </Button>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -236,64 +381,76 @@ export default function Financeiro() {
                   <TableHead>Cliente</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead>Vencimento</TableHead>
+                  <TableHead>Dias</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
+                  <TableHead className="text-right">Ação</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {stats.emAtraso.slice(0, 15).map((t: any) => (
+                {stats.emAtraso.slice(0, 20).map((t: any) => (
                   <TableRow key={t.id}>
                     <TableCell className="font-medium text-sm">{t.name || "—"}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{t.description || t.category || "—"}</TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell>
                       <Badge variant="destructive" className="text-xs">
                         {t.date_due ? format(parseISO(t.date_due), "dd/MM/yyyy") : "—"}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-sm font-mono text-orange-500">{t.date_due ? daysOverdue(t.date_due) + "d" : "—"}</TableCell>
                     <TableCell className="text-right font-mono text-yellow-600">{fmt(Number(t.amount) || 0)}</TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" variant="ghost" className="gap-1 text-xs" onClick={() => openCollectionDialog(t)}>
+                        <MessageSquare className="w-3 h-3" /> Cobrar
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-            {stats.emAtraso.length > 15 && (
-              <p className="text-xs text-center text-muted-foreground py-2">
-                Mostrando 15 de {stats.emAtraso.length} títulos em atraso
-              </p>
+            {stats.emAtraso.length > 20 && (
+              <p className="text-xs text-center text-muted-foreground py-2">Mostrando 20 de {stats.emAtraso.length}</p>
             )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Revenue by responsible */}
-      {byResponsible.length > 0 && (
-        <Card className="mb-6">
-          <CardHeader><CardTitle>Receita por Advogado/Responsável</CardTitle></CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Responsável</TableHead>
-                  <TableHead className="text-right">Receita</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {byResponsible.map(([name, total]) => (
-                  <TableRow key={name}>
-                    <TableCell className="font-medium">{name}</TableCell>
-                    <TableCell className="text-right font-mono text-green-600">{fmt(total)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
           </CardContent>
         </Card>
       )}
 
       {/* Quick Links */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link to="/financeiro/pagar"><Card className="hover:shadow-md transition-shadow cursor-pointer"><CardContent className="pt-6 text-center"><DollarSign className="mx-auto mb-2 text-destructive" size={28} /><p className="font-medium">Contas a Pagar</p></CardContent></Card></Link>
-        <Link to="/financeiro/receber"><Card className="hover:shadow-md transition-shadow cursor-pointer"><CardContent className="pt-6 text-center"><DollarSign className="mx-auto mb-2 text-green-600" size={28} /><p className="font-medium">Contas a Receber</p></CardContent></Card></Link>
-        <Link to="/advbox/transacoes"><Card className="hover:shadow-md transition-shadow cursor-pointer"><CardContent className="pt-6 text-center"><CreditCard className="mx-auto mb-2 text-primary" size={28} /><p className="font-medium">Transações ADVBOX</p></CardContent></Card></Link>
+        <Link to="/financeiro/pagar"><Card className="hover:shadow-md transition-shadow cursor-pointer rounded-2xl"><CardContent className="pt-6 text-center"><DollarSign className="mx-auto mb-2 text-destructive" size={28} /><p className="font-medium">Contas a Pagar</p></CardContent></Card></Link>
+        <Link to="/financeiro/receber"><Card className="hover:shadow-md transition-shadow cursor-pointer rounded-2xl"><CardContent className="pt-6 text-center"><DollarSign className="mx-auto mb-2 text-green-600" size={28} /><p className="font-medium">Contas a Receber</p></CardContent></Card></Link>
+        <Link to="/advbox/transacoes"><Card className="hover:shadow-md transition-shadow cursor-pointer rounded-2xl"><CardContent className="pt-6 text-center"><CreditCard className="mx-auto mb-2 text-primary" size={28} /><p className="font-medium">Transações ADVBOX</p></CardContent></Card></Link>
       </div>
+
+      {/* Collection Dialog */}
+      <Dialog open={collectionDialog.open} onOpenChange={(o) => setCollectionDialog({ open: o })}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Send className="w-4 h-4" /> Enviar Cobrança</DialogTitle>
+            <DialogDescription>Mensagem será enviada via WhatsApp para o cliente.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <p className="text-sm font-medium mb-1">Cliente</p>
+              <p className="text-sm text-muted-foreground">{collectionDialog.client?.name || "—"}</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium mb-1">Telefone</p>
+              <Input value={collectionDialog.client?.phone || collectionDialog.client?.telefone || ""} readOnly className="text-sm" />
+            </div>
+            <div>
+              <p className="text-sm font-medium mb-1">Mensagem</p>
+              <Textarea rows={6} value={collectionMsg} onChange={(e) => setCollectionMsg(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCollectionDialog({ open: false })}>Cancelar</Button>
+            <Button onClick={sendCollection} disabled={sendingCollection} className="gap-1">
+              {sendingCollection ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+              Enviar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </ModulePage>
   );
 }

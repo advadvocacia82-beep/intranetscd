@@ -53,3 +53,6 @@ verify_jwt = false
 
 [functions.jurisprudencia-search]
 verify_jwt = false
+
+[functions.send-collection-message]
+verify_jwt = false
