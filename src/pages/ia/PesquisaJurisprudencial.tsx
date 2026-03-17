@@ -8,8 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
-import { callAI } from "@/lib/ai-client";
 import { toast } from "@/hooks/use-toast";
+
+const JURISPRUDENCIA_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/jurisprudencia-search`;
 
 const tribunais = [
   { value: "todos", label: "Todos os Tribunais" },
@@ -57,6 +58,7 @@ export default function PesquisaJurisprudencialAvancada() {
   const [loading, setLoading] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [favoritos, setFavoritos] = useState<FavItem[]>([]);
+  const [resultSource, setResultSource] = useState<string>("");
 
   const handleSearch = async () => {
     if (!query.trim()) {
@@ -65,24 +67,45 @@ export default function PesquisaJurisprudencialAvancada() {
     }
     setLoading(true);
     setResult("");
+    setResultSource("");
     try {
-      const tribunalLabel = tribunais.find((t) => t.value === tribunal)?.label || "Todos";
-      const tipoLabel = tiposProcesso.find((t) => t.value === tipoProcesso)?.label || "Todos";
+      const resp = await fetch(JURISPRUDENCIA_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+        },
+        body: JSON.stringify({
+          query,
+          tribunal: tribunais.find((t) => t.value === tribunal)?.label || "Todos",
+          tipoProcesso: tiposProcesso.find((t) => t.value === tipoProcesso)?.label || "Todos",
+          relator,
+          periodoInicio,
+          periodoFim,
+          assunto,
+          excluirTermos,
+        }),
+      });
 
-      const filters = [
-        `Pesquise jurisprudência sobre: "${query}"`,
-        `Tribunal: ${tribunalLabel}`,
-        tipoProcesso !== "todos" && `Tipo de Processo: ${tipoLabel}`,
-        relator && `Relator: ${relator}`,
-        periodoInicio && `Período Inicial: ${periodoInicio}`,
-        periodoFim && `Período Final: ${periodoFim}`,
-        assunto && `Assunto/Tags: ${assunto}`,
-        excluirTermos && `Excluir termos: ${excluirTermos}`,
-        "\nApresente os resultados mais relevantes com análise de tendências.",
-      ].filter(Boolean).join("\n");
+      if (resp.status === 429) {
+        throw new Error("Limite de requisições excedido. Tente novamente em alguns minutos.");
+      }
+      if (resp.status === 402) {
+        throw new Error("Créditos insuficientes. Adicione créditos ao workspace.");
+      }
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        throw new Error(data.error || "Erro ao buscar jurisprudência.");
+      }
 
-      const res = await callAI({ type: "advanced-jurisprudence", content: filters });
-      setResult(res);
+      const data = await resp.json();
+      if (data.empty || !data.result) {
+        setResult("");
+        toast({ title: "Nenhum resultado", description: "Nenhuma jurisprudência encontrada para os termos informados." });
+      } else {
+        setResult(data.result);
+        setResultSource(data.source === "api" ? "API de Jurisprudência" : "Inteligência Artificial");
+      }
     } catch (err) {
       toast({
         title: "Erro na pesquisa",
@@ -213,6 +236,11 @@ export default function PesquisaJurisprudencialAvancada() {
             <CardTitle className="text-base flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-primary" />
               Resultados e Análise de Tendências
+              {resultSource && (
+                <Badge variant="outline" className="ml-2 text-[10px]">
+                  Fonte: {resultSource}
+                </Badge>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
