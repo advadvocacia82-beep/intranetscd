@@ -105,6 +105,7 @@ export default function BirthdayHistoryPanel() {
             <SelectItem value="todos">Todos status</SelectItem>
             <SelectItem value="sent">Enviado</SelectItem>
             <SelectItem value="failed">Falhou</SelectItem>
+            <SelectItem value="no_phone">Sem telefone</SelectItem>
             <SelectItem value="skipped">Ignorado</SelectItem>
           </SelectContent>
         </Select>
