@@ -13,7 +13,7 @@ export default function RecentProcesses() {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: 0.3 }}
-      className="bg-card border border-border rounded-xl"
+      className="bg-card border border-border rounded-2xl shadow-sm"
     >
       <div className="flex items-center justify-between px-5 py-4 border-b border-border">
         <h3 className="font-display font-semibold text-sm">Processos Recentes (ADVBOX)</h3>

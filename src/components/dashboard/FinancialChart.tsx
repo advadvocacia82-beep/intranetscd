@@ -46,7 +46,7 @@ export default function FinancialChart() {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: 0.5 }}
-      className="bg-card border border-border rounded-xl p-5"
+      className="bg-card border border-border rounded-2xl p-5 shadow-sm"
     >
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-display font-semibold text-sm">Receitas vs Despesas (ADVBOX)</h3>
@@ -87,8 +87,8 @@ export default function FinancialChart() {
               <YAxis tick={{ fontSize: 11 }} />
               <Tooltip formatter={(v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} />
               <Legend />
-              <Bar dataKey="Receitas" fill="hsl(160, 60%, 40%)" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Despesas" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Receitas" fill="hsl(160, 60%, 40%)" radius={[6, 6, 0, 0]} animationDuration={800} />
+              <Bar dataKey="Despesas" fill="hsl(0, 72%, 51%)" radius={[6, 6, 0, 0]} animationDuration={800} />
             </BarChart>
           </ResponsiveContainer>
         </>

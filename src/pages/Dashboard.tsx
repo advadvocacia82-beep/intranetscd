@@ -7,8 +7,9 @@ import RecentProcesses from "@/components/dashboard/RecentProcesses";
 import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
 import QuickActions from "@/components/dashboard/QuickActions";
 import FinancialChart from "@/components/dashboard/FinancialChart";
+import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
-import { useAdvboxLawsuits, useAdvboxTransactions, useAdvboxCustomers } from "@/hooks/useAdvbox";
+import { useAdvboxLawsuits, useAdvboxTransactions, useAdvboxCustomers, useAdvboxAllLawsuits } from "@/hooks/useAdvbox";
 import { useProcessos } from "@/hooks/useProcessos";
 import { useTarefas } from "@/hooks/useTarefas";
 import { usePrazos } from "@/hooks/usePrazos";
@@ -25,6 +26,7 @@ export default function Dashboard() {
 
   // ADVBOX data
   const { data: advboxLawsuitsData, isLoading: lawsuitsLoading } = useAdvboxLawsuits();
+  const { data: advboxAllLawsuitsData, isLoading: allLawsuitsLoading } = useAdvboxAllLawsuits();
   const { data: advboxTransData, isLoading: transLoading } = useAdvboxTransactions();
   const { data: advboxCustomersData } = useAdvboxCustomers();
 
@@ -34,13 +36,14 @@ export default function Dashboard() {
   const { data: prazos = [] } = usePrazos();
 
   const advboxLawsuits = advboxLawsuitsData?.data || [];
+  const advboxAllLawsuits = advboxAllLawsuitsData?.data || [];
   const advboxTransactions = advboxTransData?.data || [];
   const advboxCustomers = advboxCustomersData?.data || [];
 
-  // ADVBOX KPIs
-  const processosAtivos = advboxLawsuits.filter((l: any) => !l.status_closure).length;
-  const processosInativos = advboxLawsuits.filter((l: any) => !!l.status_closure).length;
-  const totalProcessos = advboxLawsuitsData?.totalCount || advboxLawsuits.length;
+  // ADVBOX KPIs - use ALL lawsuits for accurate counts
+  const processosAtivos = advboxAllLawsuits.filter((l: any) => !l.status_closure).length;
+  const processosInativos = advboxAllLawsuits.filter((l: any) => !!l.status_closure).length;
+  const totalProcessos = advboxAllLawsuitsData?.totalCount || advboxAllLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || advboxCustomers.length;
 
   // Financial KPIs from ADVBOX
@@ -58,25 +61,25 @@ export default function Dashboard() {
     return { receitas, despesas, pendentes };
   }, [advboxTransactions]);
 
-  // Process distribution by responsible
+  // Process distribution by responsible (use ALL lawsuits)
   const byResponsible = useMemo(() => {
     const map: Record<string, number> = {};
-    advboxLawsuits.forEach((l: any) => {
+    advboxAllLawsuits.forEach((l: any) => {
       const r = l.responsible || "Sem responsável";
       map[r] = (map[r] || 0) + 1;
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [advboxLawsuits]);
+  }, [advboxAllLawsuits]);
 
-  // Process distribution by type
+  // Process distribution by type (use ALL lawsuits)
   const byType = useMemo(() => {
     const map: Record<string, number> = {};
-    advboxLawsuits.forEach((l: any) => {
+    advboxAllLawsuits.forEach((l: any) => {
       const t = l.type || "Não definido";
       map[t] = (map[t] || 0) + 1;
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [advboxLawsuits]);
+  }, [advboxAllLawsuits]);
 
   // Local deadlines
   const prazosProximos = prazos.filter(
@@ -105,7 +108,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           title="Processos Ativos"
-          value={lawsuitsLoading ? "..." : String(processosAtivos)}
+          value={allLawsuitsLoading ? "..." : String(processosAtivos)}
           subtitle={`${processosInativos} inativos • ${totalProcessos} total`}
           icon={Scale}
           delay={0.05}
@@ -213,6 +216,9 @@ export default function Dashboard() {
           </Card>
         </motion.div>
       )}
+
+      {/* Financial Line Chart */}
+      <FinancialLineChart />
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

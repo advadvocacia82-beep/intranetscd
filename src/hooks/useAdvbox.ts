@@ -155,6 +155,40 @@ export function useAdvboxSettings() {
   });
 }
 
+export function useAdvboxAllLawsuits() {
+  return useQuery({
+    queryKey: ["advbox", "all-lawsuits"],
+    queryFn: async () => {
+      const first = await advboxFetch("lawsuits", { limit: "500", offset: "0" });
+      const total = first.totalCount || 0;
+      const seenIds = new Set<number>();
+      const allData: any[] = [];
+
+      const addUnique = (items: any[]) => {
+        for (const item of items) {
+          if (item.id && !seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            allData.push(item);
+          }
+        }
+      };
+
+      addUnique(first.data || []);
+
+      const pages = Math.ceil(total / 500);
+      const promises = [];
+      for (let i = 1; i < pages && i < 6; i++) {
+        promises.push(advboxFetch("lawsuits", { limit: "500", offset: String(i * 500) }));
+      }
+      const results = await Promise.all(promises);
+      results.forEach((r) => addUnique(r.data || []));
+
+      return { data: allData, totalCount: total };
+    },
+    staleTime: 1000 * 60 * 10,
+  });
+}
+
 // Posts / Tasks
 export function useAdvboxPosts(params?: Record<string, string>) {
   return useQuery({
