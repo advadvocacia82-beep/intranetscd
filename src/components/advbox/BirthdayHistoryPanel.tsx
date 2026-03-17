@@ -7,13 +7,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { History, Search, CheckCircle2, XCircle, Clock, Bot, UserRound } from "lucide-react";
+import { History, Search, CheckCircle2, XCircle, Clock, Bot, UserRound, PhoneOff } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; className: string }> = {
   sent: { label: "Enviado", icon: CheckCircle2, className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
   failed: { label: "Falhou", icon: XCircle, className: "bg-destructive/10 text-destructive" },
+  no_phone: { label: "Sem telefone", icon: PhoneOff, className: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400" },
   skipped: { label: "Ignorado", icon: Clock, className: "bg-muted text-muted-foreground" },
 };
 
@@ -91,6 +92,7 @@ export default function BirthdayHistoryPanel() {
             <SelectItem value="todos">Todos status</SelectItem>
             <SelectItem value="sent">Enviado</SelectItem>
             <SelectItem value="failed">Falhou</SelectItem>
+            <SelectItem value="no_phone">Sem telefone</SelectItem>
             <SelectItem value="skipped">Ignorado</SelectItem>
           </SelectContent>
         </Select>

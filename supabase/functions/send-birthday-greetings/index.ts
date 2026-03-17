@@ -75,10 +75,9 @@ serve(async (req) => {
     const advboxData = await advboxRes.json();
     const allClients = advboxData?.data || advboxData || [];
 
-    // Filter today's birthdays with phone numbers
+    // Filter today's birthdays (including those without phone)
     const todayBirthdays = allClients.filter((c: any) => {
       if (!c.birthdate) return false;
-      if (!c.cellphone && !c.phone) return false;
       return isBirthdayToday(c.birthdate);
     });
 
@@ -106,6 +105,7 @@ serve(async (req) => {
     const zapiHeaders = { "Client-Token": ZAPI_CLIENT_TOKEN, "Content-Type": "application/json" };
 
     const results: any[] = [];
+    const failures: { name: string; reason: string }[] = [];
 
     for (const client of todayBirthdays) {
       if (alreadySent.has(client.id)) {
@@ -113,14 +113,34 @@ serve(async (req) => {
         continue;
       }
 
-      const phone = formatPhone(client.cellphone || client.phone);
+      const phone = client.cellphone || client.phone;
+
+      // Client without phone — log and track failure
+      if (!phone) {
+        const reason = "Sem telefone cadastrado";
+        await supabase.from("birthday_greetings_log").insert({
+          client_name: client.name,
+          client_phone: "N/A",
+          client_id: client.id,
+          sent_date: today,
+          status: "no_phone",
+          error_message: reason,
+          sent_type: "automatic",
+        });
+        failures.push({ name: client.name, reason });
+        results.push({ client: client.name, status: "no_phone", reason });
+        console.log(`No phone for ${client.name}`);
+        continue;
+      }
+
+      const formattedPhone = formatPhone(phone);
       const message = BIRTHDAY_MESSAGE_TEMPLATE.replace("{{NOME_DO_CLIENTE}}", client.name || "Cliente");
 
       try {
         const zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
           method: "POST",
           headers: zapiHeaders,
-          body: JSON.stringify({ phone, message }),
+          body: JSON.stringify({ phone: formattedPhone, message }),
         });
 
         const zapiData = await zapiRes.json();
@@ -128,7 +148,7 @@ serve(async (req) => {
 
         await supabase.from("birthday_greetings_log").insert({
           client_name: client.name,
-          client_phone: phone,
+          client_phone: formattedPhone,
           client_id: client.id,
           sent_date: today,
           status,
@@ -136,23 +156,60 @@ serve(async (req) => {
           sent_type: "automatic",
         });
 
+        if (status === "failed") {
+          failures.push({ name: client.name, reason: zapiData?.error || "Falha no envio Z-API" });
+        }
+
         results.push({ client: client.name, status, messageId: zapiData?.messageId });
         console.log(`Birthday greeting ${status} for ${client.name}`);
       } catch (err) {
+        const errorMsg = String(err);
         await supabase.from("birthday_greetings_log").insert({
           client_name: client.name,
-          client_phone: phone,
+          client_phone: formattedPhone,
           client_id: client.id,
           sent_date: today,
           status: "failed",
-          error_message: String(err),
+          error_message: errorMsg,
           sent_type: "automatic",
         });
-        results.push({ client: client.name, status: "failed", error: String(err) });
+        failures.push({ name: client.name, reason: errorMsg });
+        results.push({ client: client.name, status: "failed", error: errorMsg });
       }
     }
 
-    return new Response(JSON.stringify({ total: todayBirthdays.length, results }), {
+    // Send alert to office if there are failures
+    if (failures.length > 0) {
+      try {
+        const { data: setting } = await supabase
+          .from("system_settings")
+          .select("value")
+          .eq("key", "office_alert_phone")
+          .single();
+
+        const officePhone = setting?.value;
+        if (officePhone && officePhone.trim() !== "") {
+          const formattedOffice = formatPhone(officePhone);
+          const failureLines = failures.map(f =>
+            `• ${f.name}: ${f.reason}`
+          ).join("\n");
+
+          const alertMessage = `⚠️ *Alerta de Aniversários — ${today}*\n\n${failures.length} falha(s) no envio:\n\n${failureLines}\n\n📋 Ação necessária: Atualizar cadastro dos clientes acima.`;
+
+          await fetch(`${ZAPI_BASE}/send-text`, {
+            method: "POST",
+            headers: zapiHeaders,
+            body: JSON.stringify({ phone: formattedOffice, message: alertMessage }),
+          });
+
+          console.log(`Alert sent to office: ${formattedOffice}`);
+        }
+      } catch (alertErr) {
+        console.error("Failed to send office alert:", alertErr);
+      }
+    }
+
+    return new Response(JSON.stringify({ total: todayBirthdays.length, failures: failures.length, results }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

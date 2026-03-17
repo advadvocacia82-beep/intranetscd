@@ -1,18 +1,22 @@
 import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History } from "lucide-react";
+import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History, Settings, Play, PhoneOff } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
+import { maskPhone, unmask } from "@/lib/masks";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -61,11 +65,96 @@ function isBirthdayToday(birthdate: string): boolean {
   return month === now.getMonth() && day === now.getDate();
 }
 
+// ─── Office Phone Settings Hook ───
+function useOfficePhone() {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ["system-settings", "office_alert_phone"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "office_alert_phone")
+        .single();
+      if (error) throw error;
+      return data?.value || "";
+    },
+  });
+
+  const mutation = useMutation({
+    mutationFn: async (phone: string) => {
+      const { error } = await supabase
+        .from("system_settings")
+        .update({ value: phone, updated_at: new Date().toISOString() })
+        .eq("key", "office_alert_phone");
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["system-settings"] });
+      toast.success("Número do escritório salvo!");
+    },
+    onError: () => toast.error("Erro ao salvar número."),
+  });
+
+  return { phone: query.data || "", isLoading: query.isLoading, save: mutation.mutate, isSaving: mutation.isPending };
+}
+
+// ─── Office Phone Config Dialog ───
+function OfficePhoneDialog() {
+  const { phone, isLoading, save, isSaving } = useOfficePhone();
+  const [value, setValue] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const handleOpen = (o: boolean) => {
+    setOpen(o);
+    if (o) setValue(phone ? maskPhone(phone) : "");
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <Settings className="w-4 h-4" />
+          Configurar Alertas
+          {phone && <Badge variant="default" className="ml-1 text-[10px] bg-green-600">Ativo</Badge>}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Número do Escritório para Alertas</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Este número receberá alertas automáticos via WhatsApp quando houver falhas no envio de mensagens de aniversário.
+        </p>
+        <div className="space-y-2">
+          <Label>WhatsApp do Escritório</Label>
+          <Input
+            placeholder="(99) 99999-9999"
+            value={value}
+            onChange={(e) => setValue(maskPhone(e.target.value))}
+            maxLength={15}
+          />
+        </div>
+        <Button
+          onClick={() => { save(unmask(value)); setOpen(false); }}
+          disabled={isSaving}
+          className="w-full"
+        >
+          {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+          Salvar
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdvboxAniversariantes() {
   const currentMonth = new Date().getMonth();
   const [filterType, setFilterType] = useState<"month" | "week" | "day">("month");
   const [selectedMonth, setSelectedMonth] = useState(String(currentMonth));
   const [sendingIds, setSendingIds] = useState<Set<number>>(new Set());
+  const [executingAuto, setExecutingAuto] = useState(false);
 
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -133,69 +222,66 @@ export default function AdvboxAniversariantes() {
 
   const handleSendGreeting = async (client: any) => {
     const phone = client.cellphone || client.phone;
-    if (!phone) {
-      toast.error("Cliente não possui telefone cadastrado.");
-      return;
-    }
-
-    if (sentClientIds.has(client.id)) {
-      toast.info("Mensagem já enviada para este cliente hoje.");
-      return;
-    }
+    if (!phone) { toast.error("Cliente não possui telefone cadastrado."); return; }
+    if (sentClientIds.has(client.id)) { toast.info("Mensagem já enviada para este cliente hoje."); return; }
 
     setSendingIds((prev) => new Set(prev).add(client.id));
-
     try {
       const formattedPhone = formatPhone(phone);
       const message = BIRTHDAY_MESSAGE_TEMPLATE.replace("{{NOME_DO_CLIENTE}}", client.name || "Cliente");
-
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
       const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        },
-        body: JSON.stringify({
-          phone: formattedPhone,
-          content: message,
-          messageType: "text",
-        }),
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        body: JSON.stringify({ phone: formattedPhone, content: message, messageType: "text" }),
       });
 
       const result = await res.json();
       const status = res.ok ? "sent" : "failed";
 
       await supabase.from("birthday_greetings_log").insert({
-        client_name: client.name,
-        client_phone: formattedPhone,
-        client_id: client.id,
-        sent_date: today,
-        status,
-        error_message: status === "failed" ? JSON.stringify(result) : null,
-        sent_by: user?.id,
-        sent_type: "manual",
+        client_name: client.name, client_phone: formattedPhone, client_id: client.id,
+        sent_date: today, status, error_message: status === "failed" ? JSON.stringify(result) : null,
+        sent_by: user?.id, sent_type: "manual",
       });
 
       queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      if (res.ok) toast.success(`Parabéns enviados para ${client.name}!`);
+      else toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+    } catch (err: any) {
+      toast.error(`Erro: ${err.message}`);
+    } finally {
+      setSendingIds((prev) => { const next = new Set(prev); next.delete(client.id); return next; });
+    }
+  };
+
+  const handleExecuteAutomatic = async () => {
+    setExecutingAuto(true);
+    try {
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/send-birthday-greetings`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      });
+
+      const result = await res.json();
+      queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
 
       if (res.ok) {
-        toast.success(`Parabéns enviados para ${client.name}!`);
+        toast.success(`Envio automático concluído: ${result.total} aniversariantes, ${result.failures || 0} falha(s).`);
       } else {
-        toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+        toast.error(`Erro: ${result.error || "Falha na execução"}`);
       }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
     } finally {
-      setSendingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(client.id);
-        return next;
-      });
+      setExecutingAuto(false);
     }
   };
 
@@ -203,6 +289,7 @@ export default function AdvboxAniversariantes() {
     const phone = c.cellphone || c.phone;
     const wasSent = sentClientIds.get(c.id);
     const isSending = sendingIds.has(c.id);
+    const hasNoPhone = !phone;
 
     return (
       <Card key={c.id} className="hover:shadow-md transition-shadow">
@@ -220,6 +307,16 @@ export default function AdvboxAniversariantes() {
                 <AlertCircle className="w-3 h-3 mr-1" /> Falhou
               </Badge>
             )}
+            {wasSent === "no_phone" && (
+              <Badge variant="destructive" className="ml-auto text-[10px]">
+                <PhoneOff className="w-3 h-3 mr-1" /> Sem telefone
+              </Badge>
+            )}
+            {hasNoPhone && !wasSent && (
+              <Badge variant="outline" className="ml-auto text-[10px] text-destructive border-destructive">
+                <PhoneOff className="w-3 h-3 mr-1" /> Sem telefone
+              </Badge>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-xs text-muted-foreground">
@@ -229,23 +326,16 @@ export default function AdvboxAniversariantes() {
           {c.email && <div className="flex items-center gap-2"><Mail className="w-3 h-3" />{c.email}</div>}
 
           {showSendButton && !wasSent && phone && (
-            <Button
-              size="sm"
-              className="w-full mt-2"
-              onClick={() => handleSendGreeting(c)}
-              disabled={isSending}
-            >
-              {isSending ? (
-                <Loader2 className="w-4 h-4 animate-spin mr-1" />
-              ) : (
-                <Send className="w-4 h-4 mr-1" />
-              )}
+            <Button size="sm" className="w-full mt-2" onClick={() => handleSendGreeting(c)} disabled={isSending}>
+              {isSending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
               Enviar Parabéns
             </Button>
           )}
 
-          {showSendButton && !phone && (
-            <p className="text-[10px] text-muted-foreground/60 mt-1 italic">Sem telefone cadastrado</p>
+          {showSendButton && hasNoPhone && (
+            <p className="text-[10px] text-destructive mt-1 italic flex items-center gap-1">
+              <AlertCircle className="w-3 h-3" /> Cadastro sem telefone — atualizar no ADVBox
+            </p>
           )}
         </CardContent>
       </Card>
@@ -254,7 +344,7 @@ export default function AdvboxAniversariantes() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
             <Cake className="w-7 h-7 text-primary" />
@@ -262,7 +352,14 @@ export default function AdvboxAniversariantes() {
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Clientes que fazem aniversário</p>
         </div>
-        <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
+        <div className="flex items-center gap-2 flex-wrap">
+          <OfficePhoneDialog />
+          <Button variant="secondary" size="sm" className="gap-1.5" onClick={handleExecuteAutomatic} disabled={executingAuto}>
+            {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            Executar Envio Automático
+          </Button>
+          <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
+        </div>
       </div>
 
       <Tabs defaultValue="aniversariantes">
@@ -272,7 +369,6 @@ export default function AdvboxAniversariantes() {
         </TabsList>
 
         <TabsContent value="aniversariantes" className="space-y-4 mt-4">
-          {/* Today's birthdays section */}
           {!isLoading && todayBirthdays.length > 0 && (
             <Card className="border-primary/30 bg-primary/5">
               <CardHeader className="pb-2">

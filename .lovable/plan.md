@@ -1,86 +1,49 @@
 
 
-## Plano: Automação de Aniversariantes + Alertas ao Escritório + Configuração
+## Diagnóstico: Por que o saldo está inflado
 
-### Diagnóstico
+Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
 
-O sistema já possui:
-- Edge function `send-birthday-greetings` funcional (busca ADVBox, envia via Z-API, loga em `birthday_greetings_log`)
-- Página `AdvboxAniversariantes.tsx` com envio manual, histórico e filtros
-- Tabela `birthday_greetings_log` com campos completos
-- **Falta**: config.toml não registra `send-birthday-greetings`; não há tabela para configurações do escritório (número de alerta); não há envio de alerta ao escritório em caso de falha; não há agendamento automático (cron)
+**A causa real do saldo inflado é o método de cálculo:**
 
----
+O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
+- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
+- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
 
-### Parte 1 — Tabela de Configuração do Escritório
+O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
 
-Criar tabela `system_settings` via migration:
-```sql
-CREATE TABLE public.system_settings (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  key text UNIQUE NOT NULL,
-  value text NOT NULL,
-  updated_at timestamptz DEFAULT now(),
-  updated_by uuid REFERENCES auth.users(id)
-);
-ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
--- Admins podem ler/escrever, demais authenticated podem ler
-```
-
-Inserir valor padrão:
-```sql
-INSERT INTO system_settings (key, value) VALUES ('office_alert_phone', '');
-```
+Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
 
 ---
 
-### Parte 2 — Atualizar Edge Function `send-birthday-greetings`
+## Plano de correção
 
-- Registrar no `config.toml`
-- Incluir clientes SEM telefone nos resultados (status `"no_phone"`) para log completo
-- Após processar todos, buscar `office_alert_phone` da tabela `system_settings`
-- Se houver falhas e o número estiver configurado, enviar mensagem de alerta via Z-API com resumo:
-```
-⚠️ Falha no envio de aniversário
-Cliente: {{nome}}
-Motivo: {{erro}}
-Ação necessária: Atualizar cadastro do cliente.
-```
+### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
 
----
+- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
+- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
+- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
 
-### Parte 3 — Agendamento Automático (pg_cron)
+### 2. Corrigir Dashboard (`Dashboard.tsx`)
 
-Configurar cron job diário às 09:00 (horário de Brasília) para invocar a edge function automaticamente via `pg_cron` + `pg_net`.
+- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
+- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
 
----
+### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
 
-### Parte 4 — Interface: Botão "Configurar Número do Escritório"
+- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
 
-Na página `AdvboxAniversariantes.tsx`:
-- Adicionar nova tab "Configurações" ou botão/dialog no header
-- Campo para inserir/editar número do WhatsApp do escritório
-- Salvar em `system_settings` (key: `office_alert_phone`)
-- Máscara de telefone
-- Exibir badge "Alertas ativos" quando número configurado
+### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
+
+- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
 
 ---
 
-### Parte 5 — Melhorias na Interface
+### Arquivos a modificar
 
-- Cards de clientes sem telefone: exibir badge vermelha "Sem telefone" + ícone de alerta
-- Na aba "Histórico", incluir registros de `no_phone`
-- Botão "Executar Envio Automático" para disparar a edge function manualmente (admin)
-
----
-
-### Arquivos
-
-| Ação | Arquivo |
-|------|---------|
-| Migration | Criar tabela `system_settings` |
-| Editar | `supabase/config.toml` — registrar `send-birthday-greetings` |
-| Editar | `supabase/functions/send-birthday-greetings/index.ts` — alertas ao escritório + log clientes sem telefone |
-| Editar | `src/pages/advbox/AdvboxAniversariantes.tsx` — config número + botão executar + melhorias visuais |
-| SQL (insert) | Configurar cron job diário via `pg_cron` |
+1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
+2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
+3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
+4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
 
