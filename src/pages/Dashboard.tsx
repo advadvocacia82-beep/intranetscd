@@ -36,13 +36,14 @@ export default function Dashboard() {
   const { data: prazos = [] } = usePrazos();
 
   const advboxLawsuits = advboxLawsuitsData?.data || [];
+  const advboxAllLawsuits = advboxAllLawsuitsData?.data || [];
   const advboxTransactions = advboxTransData?.data || [];
   const advboxCustomers = advboxCustomersData?.data || [];
 
-  // ADVBOX KPIs
-  const processosAtivos = advboxLawsuits.filter((l: any) => !l.status_closure).length;
-  const processosInativos = advboxLawsuits.filter((l: any) => !!l.status_closure).length;
-  const totalProcessos = advboxLawsuitsData?.totalCount || advboxLawsuits.length;
+  // ADVBOX KPIs - use ALL lawsuits for accurate counts
+  const processosAtivos = advboxAllLawsuits.filter((l: any) => !l.status_closure).length;
+  const processosInativos = advboxAllLawsuits.filter((l: any) => !!l.status_closure).length;
+  const totalProcessos = advboxAllLawsuitsData?.totalCount || advboxAllLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || advboxCustomers.length;
 
   // Financial KPIs from ADVBOX
