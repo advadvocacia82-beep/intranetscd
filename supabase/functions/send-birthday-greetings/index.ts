@@ -65,7 +65,7 @@ serve(async (req) => {
 
     // Fetch birthdays from ADVBOX
     const advboxRes = await fetch("https://app.advbox.com.br/api/v1/customers/birthdays", {
-      headers: { token: ADVBOX_API_TOKEN, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${ADVBOX_API_TOKEN}`, "Content-Type": "application/json" },
     });
 
     const advboxText = await advboxRes.text();
