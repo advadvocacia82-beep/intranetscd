@@ -71,15 +71,15 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [advboxAllLawsuits]);
 
-  // Process distribution by type
+  // Process distribution by type (use ALL lawsuits)
   const byType = useMemo(() => {
     const map: Record<string, number> = {};
-    advboxLawsuits.forEach((l: any) => {
+    advboxAllLawsuits.forEach((l: any) => {
       const t = l.type || "Não definido";
       map[t] = (map[t] || 0) + 1;
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [advboxLawsuits]);
+  }, [advboxAllLawsuits]);
 
   // Local deadlines
   const prazosProximos = prazos.filter(
