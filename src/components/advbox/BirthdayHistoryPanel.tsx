@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { History, Search, CheckCircle2, XCircle, Clock, Bot, UserRound, PhoneOff } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { Button } from "@/components/ui/button";
+import { Search, CheckCircle2, XCircle, Clock, Bot, UserRound, PhoneOff, RefreshCw } from "lucide-react";
+import { format, parseISO, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; className: string }> = {
@@ -27,8 +28,9 @@ export default function BirthdayHistoryPanel() {
   const [busca, setBusca] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [tipoFilter, setTipoFilter] = useState("todos");
+  const [periodoFilter, setPeriodoFilter] = useState("todos");
 
-  const { data: logs = [], isLoading } = useQuery({
+  const { data: logs = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["birthday-history"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -42,26 +44,40 @@ export default function BirthdayHistoryPanel() {
   });
 
   const filtered = useMemo(() => {
+    const now = new Date();
     return logs.filter((l: any) => {
       if (statusFilter !== "todos" && l.status !== statusFilter) return false;
       if (tipoFilter !== "todos" && l.sent_type !== tipoFilter) return false;
       if (busca && !l.client_name?.toLowerCase().includes(busca.toLowerCase())) return false;
+      
+      // Period filter
+      if (periodoFilter !== "todos" && l.sent_date) {
+        const logDate = new Date(l.sent_date);
+        if (periodoFilter === "hoje") {
+          const today = now.toISOString().split("T")[0];
+          if (l.sent_date !== today) return false;
+        } else if (periodoFilter === "7dias") {
+          if (logDate < subDays(now, 7)) return false;
+        } else if (periodoFilter === "30dias") {
+          if (logDate < subDays(now, 30)) return false;
+        }
+      }
       return true;
     });
-  }, [logs, statusFilter, tipoFilter, busca]);
+  }, [logs, statusFilter, tipoFilter, busca, periodoFilter]);
 
   const stats = useMemo(() => {
     const sent = logs.filter((l: any) => l.status === "sent").length;
     const failed = logs.filter((l: any) => l.status === "failed").length;
-    const manual = logs.filter((l: any) => l.sent_type === "manual").length;
+    const noPhone = logs.filter((l: any) => l.status === "no_phone").length;
     const auto = logs.filter((l: any) => l.sent_type === "automatic").length;
-    return { sent, failed, manual, auto, total: logs.length };
+    return { sent, failed, noPhone, auto, total: logs.length };
   }, [logs]);
 
   return (
     <div className="space-y-4">
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Card><CardContent className="p-3 text-center">
           <p className="text-2xl font-bold text-foreground">{stats.total}</p>
           <p className="text-xs text-muted-foreground">Total</p>
@@ -75,6 +91,10 @@ export default function BirthdayHistoryPanel() {
           <p className="text-xs text-muted-foreground">Falharam</p>
         </CardContent></Card>
         <Card><CardContent className="p-3 text-center">
+          <p className="text-2xl font-bold text-orange-600">{stats.noPhone}</p>
+          <p className="text-xs text-muted-foreground">Sem Telefone</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-3 text-center">
           <p className="text-2xl font-bold text-primary">{stats.auto}</p>
           <p className="text-xs text-muted-foreground">Automáticos</p>
         </CardContent></Card>
@@ -86,6 +106,15 @@ export default function BirthdayHistoryPanel() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input placeholder="Buscar cliente..." value={busca} onChange={e => setBusca(e.target.value)} className="pl-9" />
         </div>
+        <Select value={periodoFilter} onValueChange={setPeriodoFilter}>
+          <SelectTrigger className="w-[150px]"><SelectValue placeholder="Período" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todo período</SelectItem>
+            <SelectItem value="hoje">Hoje</SelectItem>
+            <SelectItem value="7dias">Últimos 7 dias</SelectItem>
+            <SelectItem value="30dias">Últimos 30 dias</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
@@ -104,6 +133,9 @@ export default function BirthdayHistoryPanel() {
             <SelectItem value="automatic">Automático</SelectItem>
           </SelectContent>
         </Select>
+        <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isFetching}>
+          <RefreshCw className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`} />
+        </Button>
       </div>
 
       {/* Table */}
@@ -111,8 +143,18 @@ export default function BirthdayHistoryPanel() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-4 space-y-3">{[1,2,3,4].map(i => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : error ? (
+            <div className="text-center py-8 space-y-2">
+              <p className="text-sm text-destructive">Erro ao carregar histórico: {(error as Error).message}</p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>Tentar novamente</Button>
+            </div>
           ) : filtered.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">Nenhum registro encontrado</p>
+            <div className="text-center py-8 space-y-1">
+              <p className="text-sm text-muted-foreground">Nenhum registro encontrado</p>
+              <p className="text-xs text-muted-foreground/70">
+                {logs.length > 0 ? "Tente ajustar os filtros" : "Os registros aparecerão após o envio de mensagens de aniversário"}
+              </p>
+            </div>
           ) : (
             <Table>
               <TableHeader>
@@ -137,7 +179,7 @@ export default function BirthdayHistoryPanel() {
                         {log.created_at ? format(parseISO(log.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR }) : log.sent_date}
                       </TableCell>
                       <TableCell className="font-medium text-sm">{log.client_name}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{log.client_phone}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{log.client_phone === "N/A" ? "—" : log.client_phone}</TableCell>
                       <TableCell>
                         <Badge variant="secondary" className={`text-[10px] gap-1 ${sc.className}`}>
                           <StatusIcon className="w-3 h-3" /> {sc.label}
@@ -159,6 +201,7 @@ export default function BirthdayHistoryPanel() {
           )}
         </CardContent>
       </Card>
+      <p className="text-xs text-muted-foreground text-right">Exibindo {filtered.length} de {logs.length} registros</p>
     </div>
   );
 }

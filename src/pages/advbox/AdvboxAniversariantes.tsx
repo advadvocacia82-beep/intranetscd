@@ -1,10 +1,11 @@
 import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History, Settings, Play, PhoneOff } from "lucide-react";
+import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History, Settings, Play, PhoneOff, Zap, CalendarDays } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
 import { maskPhone, unmask } from "@/lib/masks";
+import { addDays } from "date-fns";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -35,6 +37,12 @@ Atenciosamente,
 
 SCD – Sueli Advocacia Individual`;
 
+const TEST_MESSAGE = `Teste de envio ✅
+
+Se você recebeu esta mensagem, a integração de aniversariantes está funcionando corretamente.
+
+SCD – Sueli Advocacia Individual`;
+
 const exportColumns: ExportColumn[] = [
   { key: "name", label: "Nome" },
   { key: "identification", label: "CPF/CNPJ" },
@@ -50,18 +58,18 @@ function formatPhone(phone: string): string {
   return digits;
 }
 
-function isBirthdayToday(birthdate: string): boolean {
-  const now = new Date();
-  let day: number, month: number;
+function parseBirthdate(birthdate: string): { day: number; month: number } {
   if (birthdate.includes("/")) {
     const parts = birthdate.split("/");
-    day = parseInt(parts[0]);
-    month = parseInt(parts[1]) - 1;
-  } else {
-    const d = new Date(birthdate);
-    day = d.getDate();
-    month = d.getMonth();
+    return { day: parseInt(parts[0]), month: parseInt(parts[1]) - 1 };
   }
+  const d = new Date(birthdate);
+  return { day: d.getDate(), month: d.getMonth() };
+}
+
+function isBirthdayToday(birthdate: string): boolean {
+  const now = new Date();
+  const { day, month } = parseBirthdate(birthdate);
   return month === now.getMonth() && day === now.getDate();
 }
 
@@ -76,7 +84,7 @@ function useOfficePhone() {
         .from("system_settings")
         .select("value")
         .eq("key", "office_alert_phone")
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data?.value || "";
     },
@@ -102,7 +110,7 @@ function useOfficePhone() {
 
 // ─── Office Phone Config Dialog ───
 function OfficePhoneDialog() {
-  const { phone, isLoading, save, isSaving } = useOfficePhone();
+  const { phone, save, isSaving } = useOfficePhone();
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -116,7 +124,7 @@ function OfficePhoneDialog() {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           <Settings className="w-4 h-4" />
-          Configurar Alertas
+          Alertas
           {phone && <Badge variant="default" className="ml-1 text-[10px] bg-green-600">Ativo</Badge>}
         </Button>
       </DialogTrigger>
@@ -136,11 +144,7 @@ function OfficePhoneDialog() {
             maxLength={15}
           />
         </div>
-        <Button
-          onClick={() => { save(unmask(value)); setOpen(false); }}
-          disabled={isSaving}
-          className="w-full"
-        >
+        <Button onClick={() => { save(unmask(value)); setOpen(false); }} disabled={isSaving} className="w-full">
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
           Salvar
         </Button>
@@ -149,9 +153,88 @@ function OfficePhoneDialog() {
   );
 }
 
+// ─── Test Send Dialog ───
+function TestSendDialog() {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState(TEST_MESSAGE);
+  const [sending, setSending] = useState(false);
+
+  const handleSend = async () => {
+    const digits = unmask(phone);
+    if (digits.length < 10) {
+      toast.error("Digite um número válido com DDD.");
+      return;
+    }
+    setSending(true);
+    try {
+      const formattedPhone = formatPhone(digits);
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+        body: JSON.stringify({ phone: formattedPhone, content: message, messageType: "text" }),
+      });
+
+      const result = await res.json();
+      if (res.ok) {
+        toast.success("Mensagem de teste enviada com sucesso! ✅");
+        setOpen(false);
+      } else {
+        toast.error(`Falha no envio: ${result.error || JSON.stringify(result)}`);
+      }
+    } catch (err: any) {
+      toast.error(`Erro: ${err.message}`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <Zap className="w-4 h-4" />
+          Testar Envio
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Testar Envio de Mensagem</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Envie uma mensagem de teste para qualquer número para verificar se a integração está funcionando.
+        </p>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label>Número WhatsApp</Label>
+            <Input
+              placeholder="(99) 99999-9999"
+              value={phone}
+              onChange={(e) => setPhone(maskPhone(e.target.value))}
+              maxLength={15}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Mensagem</Label>
+            <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} />
+          </div>
+        </div>
+        <Button onClick={handleSend} disabled={sending} className="w-full">
+          {sending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
+          Enviar Teste
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function AdvboxAniversariantes() {
   const currentMonth = new Date().getMonth();
-  const [filterType, setFilterType] = useState<"month" | "week" | "day">("month");
+  const [filterType, setFilterType] = useState<"month" | "week" | "day" | "next7" | "next30">("month");
   const [selectedMonth, setSelectedMonth] = useState(String(currentMonth));
   const [sendingIds, setSendingIds] = useState<Set<number>>(new Set());
   const [executingAuto, setExecutingAuto] = useState(false);
@@ -186,31 +269,35 @@ export default function AdvboxAniversariantes() {
     if (!Array.isArray(allBirthdays)) return [];
     const now = new Date();
     const targetMonth = parseInt(selectedMonth);
+    const thisYear = now.getFullYear();
 
     return allBirthdays.filter((c: any) => {
       if (!c.birthdate) return false;
-      let day: number, month: number;
-      if (c.birthdate.includes("/")) {
-        const parts = c.birthdate.split("/");
-        day = parseInt(parts[0]);
-        month = parseInt(parts[1]) - 1;
-      } else {
-        const d = new Date(c.birthdate);
-        day = d.getDate();
-        month = d.getMonth();
-      }
+      const { day, month } = parseBirthdate(c.birthdate);
 
       if (filterType === "month") return month === targetMonth;
+      if (filterType === "day") return month === now.getMonth() && day === now.getDate();
       if (filterType === "week") {
         const startOfWeek = new Date(now);
         startOfWeek.setDate(now.getDate() - now.getDay());
         const endOfWeek = new Date(startOfWeek);
         endOfWeek.setDate(startOfWeek.getDate() + 6);
-        const thisYear = now.getFullYear();
         const bday = new Date(thisYear, month, day);
         return bday >= startOfWeek && bday <= endOfWeek;
       }
-      if (filterType === "day") return month === now.getMonth() && day === now.getDate();
+      if (filterType === "next7") {
+        const bday = new Date(thisYear, month, day);
+        const end = addDays(now, 7);
+        // Handle year boundary
+        if (bday < now) bday.setFullYear(thisYear + 1);
+        return bday >= now && bday <= end;
+      }
+      if (filterType === "next30") {
+        const bday = new Date(thisYear, month, day);
+        const end = addDays(now, 30);
+        if (bday < now) bday.setFullYear(thisYear + 1);
+        return bday >= now && bday <= end;
+      }
       return true;
     });
   }, [allBirthdays, filterType, selectedMonth]);
@@ -249,6 +336,7 @@ export default function AdvboxAniversariantes() {
       });
 
       queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
       if (res.ok) toast.success(`Parabéns enviados para ${client.name}!`);
       else toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
     } catch (err: any) {
@@ -272,6 +360,7 @@ export default function AdvboxAniversariantes() {
 
       const result = await res.json();
       queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
 
       if (res.ok) {
         toast.success(`Envio automático concluído: ${result.total} aniversariantes, ${result.failures || 0} falha(s).`);
@@ -296,24 +385,24 @@ export default function AdvboxAniversariantes() {
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <Cake className="w-4 h-4 text-pink-500" />
-            {c.name}
+            <span className="truncate">{c.name}</span>
             {wasSent === "sent" && (
-              <Badge variant="default" className="ml-auto text-[10px] bg-green-600">
+              <Badge variant="default" className="ml-auto shrink-0 text-[10px] bg-green-600">
                 <Check className="w-3 h-3 mr-1" /> Enviado
               </Badge>
             )}
             {wasSent === "failed" && (
-              <Badge variant="destructive" className="ml-auto text-[10px]">
+              <Badge variant="destructive" className="ml-auto shrink-0 text-[10px]">
                 <AlertCircle className="w-3 h-3 mr-1" /> Falhou
               </Badge>
             )}
             {wasSent === "no_phone" && (
-              <Badge variant="destructive" className="ml-auto text-[10px]">
+              <Badge variant="destructive" className="ml-auto shrink-0 text-[10px]">
                 <PhoneOff className="w-3 h-3 mr-1" /> Sem telefone
               </Badge>
             )}
             {hasNoPhone && !wasSent && (
-              <Badge variant="outline" className="ml-auto text-[10px] text-destructive border-destructive">
+              <Badge variant="outline" className="ml-auto shrink-0 text-[10px] text-destructive border-destructive">
                 <PhoneOff className="w-3 h-3 mr-1" /> Sem telefone
               </Badge>
             )}
@@ -350,13 +439,14 @@ export default function AdvboxAniversariantes() {
             <Cake className="w-7 h-7 text-primary" />
             Aniversariantes ADVBOX
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Clientes que fazem aniversário</p>
+          <p className="text-sm text-muted-foreground mt-1">Gestão de aniversários e envios automáticos</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <TestSendDialog />
           <OfficePhoneDialog />
           <Button variant="secondary" size="sm" className="gap-1.5" onClick={handleExecuteAutomatic} disabled={executingAuto}>
             {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            Executar Envio Automático
+            Envio Automático
           </Button>
           <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
         </div>
@@ -365,7 +455,7 @@ export default function AdvboxAniversariantes() {
       <Tabs defaultValue="aniversariantes">
         <TabsList>
           <TabsTrigger value="aniversariantes" className="gap-1.5"><Cake className="w-4 h-4" /> Aniversariantes</TabsTrigger>
-          <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico de Envios</TabsTrigger>
+          <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico</TabsTrigger>
         </TabsList>
 
         <TabsContent value="aniversariantes" className="space-y-4 mt-4">
@@ -387,12 +477,15 @@ export default function AdvboxAniversariantes() {
 
           <Card>
             <CardContent className="p-4 flex flex-wrap gap-3 items-center">
+              <CalendarDays className="w-4 h-4 text-muted-foreground" />
               <Select value={filterType} onValueChange={(v: any) => setFilterType(v)}>
-                <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="month">Mês</SelectItem>
-                  <SelectItem value="week">Semana Atual</SelectItem>
                   <SelectItem value="day">Hoje</SelectItem>
+                  <SelectItem value="week">Semana Atual</SelectItem>
+                  <SelectItem value="next7">Próximos 7 dias</SelectItem>
+                  <SelectItem value="next30">Próximos 30 dias</SelectItem>
+                  <SelectItem value="month">Mês</SelectItem>
                 </SelectContent>
               </Select>
               {filterType === "month" && (
@@ -414,7 +507,7 @@ export default function AdvboxAniversariantes() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.length === 0 ? (
-                <p className="text-muted-foreground text-sm col-span-full text-center py-8">Nenhum aniversariante encontrado</p>
+                <p className="text-muted-foreground text-sm col-span-full text-center py-8">Nenhum aniversariante encontrado para este filtro</p>
               ) : filtered.map((c: any) => renderClientCard(c, filterType === "day"))}
             </div>
           )}
