@@ -16,7 +16,8 @@ export default function KpiCard({ title, value, subtitle, icon: Icon, delay = 0,
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className={`rounded-xl p-5 border transition-shadow hover:shadow-md ${
+      whileHover={{ y: -2 }}
+      className={`rounded-2xl p-5 border transition-all duration-200 shadow-sm hover:shadow-md ${
         variant === "gold"
           ? "bg-accent/10 border-accent/20"
           : variant === "navy"
@@ -30,7 +31,7 @@ export default function KpiCard({ title, value, subtitle, icon: Icon, delay = 0,
           <p className="text-2xl font-bold font-display text-foreground">{value}</p>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
-        <div className={`p-2.5 rounded-lg ${
+        <div className={`p-2.5 rounded-xl ${
           variant === "gold" ? "bg-accent/15 text-accent" : variant === "navy" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
         }`}>
           <Icon size={20} />
