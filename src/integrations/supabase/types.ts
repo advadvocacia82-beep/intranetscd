@@ -1054,6 +1054,48 @@ export type Database = {
           },
         ]
       }
+      collection_logs: {
+        Row: {
+          amount: number
+          client_name: string
+          client_phone: string
+          created_at: string
+          due_date: string | null
+          error_message: string | null
+          id: string
+          sent_by: string | null
+          sent_type: string
+          status: string
+          transaction_id: string | null
+        }
+        Insert: {
+          amount?: number
+          client_name: string
+          client_phone: string
+          created_at?: string
+          due_date?: string | null
+          error_message?: string | null
+          id?: string
+          sent_by?: string | null
+          sent_type?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Update: {
+          amount?: number
+          client_name?: string
+          client_phone?: string
+          created_at?: string
+          due_date?: string | null
+          error_message?: string | null
+          id?: string
+          sent_by?: string | null
+          sent_type?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Relationships: []
+      }
       contas_financeiras: {
         Row: {
           asaas_cobranca_id: string | null
