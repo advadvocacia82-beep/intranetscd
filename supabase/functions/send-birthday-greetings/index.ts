@@ -65,14 +65,21 @@ serve(async (req) => {
 
     // Fetch birthdays from ADVBOX
     const advboxRes = await fetch("https://app.advbox.com.br/api/v1/customers/birthdays", {
-      headers: { token: ADVBOX_API_TOKEN, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${ADVBOX_API_TOKEN}`, "Content-Type": "application/json" },
     });
 
+    const advboxText = await advboxRes.text();
+    
     if (!advboxRes.ok) {
-      throw new Error(`ADVBOX API error: ${advboxRes.status}`);
+      throw new Error(`ADVBOX API error: ${advboxRes.status} - ${advboxText.substring(0, 200)}`);
     }
 
-    const advboxData = await advboxRes.json();
+    let advboxData: any;
+    try {
+      advboxData = JSON.parse(advboxText);
+    } catch {
+      throw new Error(`ADVBOX returned non-JSON response: ${advboxText.substring(0, 200)}`);
+    }
     const allClients = advboxData?.data || advboxData || [];
 
     // Filter today's birthdays (including those without phone)
