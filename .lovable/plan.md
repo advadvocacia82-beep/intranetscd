@@ -1,49 +1,50 @@
+## Plano: Implementação Completa do Módulo RH com Integração ADVBox
+
+### Diagnóstico
+
+O módulo RH já possui infraestrutura sólida com tabelas Supabase (`rh_colaboradores`, `rh_departamentos`, `rh_vagas`, `rh_candidatos`, `rh_aplicacoes`, `rh_onboardings`) e páginas funcionais para Colaboradores, Vagas (com Kanban), Banco de Talentos, Onboarding e Avaliação de Desempenho.
+
+**Problemas identificados:**
+
+1. **Colaboradores** usa apenas dados locais (Supabase) — sem integração com ADVBox
+2. **Recrutamento** (`Recrutamento.tsx`) é uma página vazia — apenas título
+3. **Banco de Talentos** funcional mas sem cadastro direto (só recebe de outras telas) e sem campo de status
+4. ADVBox `settings` endpoint retorna **11 usuários reais** com nome, email, telefone — esses devem aparecer como colaboradores
+
+### Solução
+
+#### 1. Integração ADVBox → Colaboradores
+
+Criar `useAdvboxUsers()` no hook `useAdvbox.ts` que busca `settings` e extrai o array `users`. Na página `Colaboradores.tsx`, exibir uma seção "Equipe ADVBox" acima da tabela local, mostrando os colaboradores reais da API com nome, email, telefone e status "Ativo". Manter a gestão local (Supabase) para dados complementares como CPF, salário, departamento.
+
+**Dados reais disponíveis na API (11 pessoas):**
+
+- CLECIANA DA SILVA E SILVA, DENISE MARIA PESSOA DOS SANTOS BOTELHO, JAIRO SOBRAL SOUSA, LEONARDO RIBEIRO DE ARAUJO, LOURIVAL GODINHO DA SILVA JÚNIOR, RAEMILLE CORREA SANTOS, RAFAEL DO NASCIMENTO PINHEIRO, SUELI PEREIRA DIAS, SUELLANE RAFAELLE PONTES DOS SANTOS, SUZANE DO ESPIRITO SANTO SOARES
+
+#### 2. Recrutamento — Implementação Completa
+
+Reescrever `Recrutamento.tsx` com funcionalidades reais:
+
+- Listar vagas abertas com contagem de candidatos
+- Pipeline visual (cards por etapa)
+- Vincular candidatos a vagas
+- Atualizar status do processo seletivo
+- Reaproveitar hooks `useVagas`, `useAplicacoes`, `useCandidatos` já existentes
+
+#### 3. Banco de Talentos — Melhorias
+
+Adicionar botão "Novo Candidato" com formulário completo (nome, email, telefone, habilidades, observações, LinkedIn). O campo `banco_talentos` já existe na tabela.
+
+#### 4. KPIs nos Colaboradores com dados ADVBox
+
+Atualizar cards de KPI para incluir total de membros ADVBox + processos por responsável.
+
+### Arquivos
 
 
-## Diagnóstico: Por que o saldo está inflado
-
-Analisei a API, o hook `useAdvboxAllTransactions` e o cálculo dos KPIs. A deduplicação por ID já está implementada e funciona corretamente — não há registros duplicados no array.
-
-**A causa real do saldo inflado é o método de cálculo:**
-
-O código atual soma **TODAS** as 1.344 transações (pagas e não pagas) para calcular o "Saldo Total":
-- `totalReceitas` = soma de TODOS os lançamentos `income` (pagos + pendentes + futuros)
-- `totalDespesas` = soma de TODOS os lançamentos que não são `income` (pagos + pendentes + futuros)
-
-O ADVBOX calcula o saldo considerando apenas **transações efetivamente pagas** (onde `date_payment` existe). Parcelas futuras e pendentes não entram no saldo real.
-
-Exemplo dos dados da API: um cliente com 6 parcelas de R$ 683,33 — todas as 6 estão sendo somadas na receita, mesmo que apenas 2 tenham sido pagas. Isso infla o saldo em R$ 2.733,32 só nesse caso, multiplicado por centenas de clientes.
-
----
-
-## Plano de correção
-
-### 1. Corrigir cálculo do Saldo Total (`Financeiro.tsx`)
-
-- **Saldo Total**: somar apenas transações com `date_payment` preenchido (efetivamente realizadas)
-- **Receita Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- **Despesa Mensal Prevista vs Realizada**: manter ambos, mas separar claramente
-- Adicionar um KPI extra "Receita Prevista Total" (pendentes) para o usuário não perder visibilidade
-
-### 2. Corrigir Dashboard (`Dashboard.tsx`)
-
-- O Dashboard usa `useAdvboxTransactions` (apenas 500 primeiros registros) — os KPIs financeiros ali também somam tudo sem filtrar por pagamento realizado
-- Aplicar o mesmo filtro: receitas/despesas contam apenas `date_payment` preenchido
-
-### 3. Corrigir FinancialChart (`FinancialChart.tsx`)
-
-- Mesma lógica: o gráfico deve mostrar valores realizados (pagos), não previstos
-
-### 4. Corrigir FluxoCaixa (`FluxoCaixa.tsx`)
-
-- Usar `date_payment` como base para o fluxo de caixa (dinheiro que entrou/saiu de fato), não `date_due`
-
----
-
-### Arquivos a modificar
-
-1. `src/pages/financeiro/Financeiro.tsx` — Saldo = somente transações pagas; separar previsto vs realizado nos KPIs
-2. `src/pages/Dashboard.tsx` — Filtrar KPIs financeiros por `date_payment`
-3. `src/components/dashboard/FinancialChart.tsx` — Gráfico baseado em transações pagas
-4. `src/pages/financeiro/FluxoCaixa.tsx` — Fluxo baseado em `date_payment`
-
+| Ação       | Arquivo                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Editar     | `src/hooks/useAdvbox.ts` — adicionar `useAdvboxUsers()`                                                                                            |
+| Editar     | `src/pages/rh/Colaboradores.tsx` — seção ADVBox + KPIs reais                                                                                       |
+| Reescrever | `src/pages/rh/Recrutamento.tsx` — implementação completa                                                                                           |
+| Editar     | `src/pages/rh/BancoTalentos.tsx` — adicionar formulário de cadastleone e filtros esse menu rh o colaborador deve ser ativado por um adm do sistema |
