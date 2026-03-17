@@ -61,15 +61,15 @@ export default function Dashboard() {
     return { receitas, despesas, pendentes };
   }, [advboxTransactions]);
 
-  // Process distribution by responsible
+  // Process distribution by responsible (use ALL lawsuits)
   const byResponsible = useMemo(() => {
     const map: Record<string, number> = {};
-    advboxLawsuits.forEach((l: any) => {
+    advboxAllLawsuits.forEach((l: any) => {
       const r = l.responsible || "Sem responsável";
       map[r] = (map[r] || 0) + 1;
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  }, [advboxLawsuits]);
+  }, [advboxAllLawsuits]);
 
   // Process distribution by type
   const byType = useMemo(() => {
