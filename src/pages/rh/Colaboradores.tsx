@@ -1,6 +1,6 @@
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { Users, Plus, Search, Pencil, Trash2, Building } from "lucide-react";
+import { Users, Plus, Search, Pencil, Trash2, Building, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -9,13 +9,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useColaboradores, useCreateColaborador, useUpdateColaborador, useDeleteColaborador, useDepartamentos, useCreateDepartamento, type RhColaborador } from "@/hooks/useRH";
+import { useAdvboxUsers } from "@/hooks/useAdvbox";
 import { format } from "date-fns";
 
 export default function Colaboradores() {
   const { data: colaboradores, isLoading } = useColaboradores();
   const { data: departamentos } = useDepartamentos();
+  const { data: advboxUsers, isLoading: loadingAdvbox } = useAdvboxUsers();
   const createColab = useCreateColaborador();
   const updateColab = useUpdateColaborador();
   const deleteColab = useDeleteColaborador();
@@ -39,6 +41,10 @@ export default function Colaboradores() {
     return matchSearch && matchStatus;
   }) || [];
 
+  const filteredAdvbox = advboxUsers?.filter((u: any) =>
+    (u.nome || u.name || "").toLowerCase().includes(search.toLowerCase())
+  ) || [];
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = { ...form, salario: form.salario ? parseFloat(form.salario) : null, departamento_id: form.departamento_id || null };
@@ -56,15 +62,20 @@ export default function Colaboradores() {
 
   const getDeptName = (id: string | null) => departamentos?.find((d) => d.id === id)?.nome || "—";
 
+  const totalAdvbox = advboxUsers?.length || 0;
+  const totalLocal = colaboradores?.length || 0;
+
   return (
     <ModulePage title="Colaboradores" description="Gestão de equipe e organograma" icon={Users}>
+      {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Total</p><p className="text-2xl font-bold">{colaboradores?.length || 0}</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Ativos</p><p className="text-2xl font-bold text-green-600">{colaboradores?.filter((c) => c.status === "ativo").length || 0}</p></CardContent></Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Equipe ADVBox</p><p className="text-2xl font-bold text-primary">{totalAdvbox}</p></CardContent></Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Cadastro Local</p><p className="text-2xl font-bold">{totalLocal}</p></CardContent></Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Ativos (Local)</p><p className="text-2xl font-bold text-green-600">{colaboradores?.filter((c) => c.status === "ativo").length || 0}</p></CardContent></Card>
         <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Departamentos</p><p className="text-2xl font-bold">{departamentos?.length || 0}</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Inativos/Afastados</p><p className="text-2xl font-bold text-muted-foreground">{colaboradores?.filter((c) => c.status !== "ativo").length || 0}</p></CardContent></Card>
       </div>
 
+      {/* Search + actions */}
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} /><Input placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" /></div>
         <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos</SelectItem><SelectItem value="ativo">Ativo</SelectItem><SelectItem value="inativo">Inativo</SelectItem><SelectItem value="ferias">Férias</SelectItem></SelectContent></Select>
@@ -72,30 +83,63 @@ export default function Colaboradores() {
         <Button onClick={openNew}><Plus size={16} className="mr-1" /> Novo Colaborador</Button>
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Cargo</TableHead><TableHead>Departamento</TableHead><TableHead>Admissão</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {isLoading ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Carregando...</TableCell></TableRow> :
-              !filtered.length ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Nenhum colaborador</TableCell></TableRow> :
-              filtered.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
-                  <TableCell>{c.cargo}</TableCell>
-                  <TableCell>{getDeptName(c.departamento_id)}</TableCell>
-                  <TableCell>{c.data_admissao ? format(new Date(c.data_admissao), "dd/MM/yyyy") : "—"}</TableCell>
-                  <TableCell>{statusBadge(c.status)}</TableCell>
-                  <TableCell className="text-right space-x-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(c)}><Pencil size={16} /></Button>
-                    <Button size="icon" variant="ghost" onClick={() => deleteColab.mutate(c.id)}><Trash2 size={16} className="text-destructive" /></Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="advbox" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="advbox"><Globe size={14} className="mr-1" /> Equipe ADVBox ({totalAdvbox})</TabsTrigger>
+          <TabsTrigger value="local"><Users size={14} className="mr-1" /> Cadastro Local ({totalLocal})</TabsTrigger>
+        </TabsList>
+
+        {/* ADVBox Users Tab */}
+        <TabsContent value="advbox">
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>E-mail</TableHead><TableHead>Telefone</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {loadingAdvbox ? <TableRow><TableCell colSpan={4} className="text-center py-8 text-muted-foreground">Carregando equipe ADVBox...</TableCell></TableRow> :
+                  !filteredAdvbox.length ? <TableRow><TableCell colSpan={4} className="text-center py-8 text-muted-foreground">Nenhum membro encontrado</TableCell></TableRow> :
+                  filteredAdvbox.map((u: any, i: number) => (
+                    <TableRow key={u.id || i}>
+                      <TableCell className="font-medium">{u.nome || u.name || "—"}</TableCell>
+                      <TableCell>{u.email || "—"}</TableCell>
+                      <TableCell>{u.telefone_celular || u.phone || "—"}</TableCell>
+                      <TableCell><Badge className="bg-green-100 text-green-800">Ativo</Badge></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Local Tab */}
+        <TabsContent value="local">
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Cargo</TableHead><TableHead>Departamento</TableHead><TableHead>Admissão</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {isLoading ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Carregando...</TableCell></TableRow> :
+                  !filtered.length ? <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Nenhum colaborador</TableCell></TableRow> :
+                  filtered.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">{c.nome}</TableCell>
+                      <TableCell>{c.cargo}</TableCell>
+                      <TableCell>{getDeptName(c.departamento_id)}</TableCell>
+                      <TableCell>{c.data_admissao ? format(new Date(c.data_admissao), "dd/MM/yyyy") : "—"}</TableCell>
+                      <TableCell>{statusBadge(c.status)}</TableCell>
+                      <TableCell className="text-right space-x-1">
+                        <Button size="icon" variant="ghost" onClick={() => openEdit(c)}><Pencil size={16} /></Button>
+                        <Button size="icon" variant="ghost" onClick={() => deleteColab.mutate(c.id)}><Trash2 size={16} className="text-destructive" /></Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {/* Colaborador Form */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
