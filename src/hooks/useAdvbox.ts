@@ -214,3 +214,13 @@ export function useAdvboxCreateMovement() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["advbox"] }),
   });
 }
+
+// ADVBox Users (from settings)
+export function useAdvboxUsers() {
+  const settings = useAdvboxSettings();
+  const users = settings.data?.data?.users || settings.data?.users || [];
+  return {
+    ...settings,
+    data: Array.isArray(users) ? users : [],
+  };
+}
