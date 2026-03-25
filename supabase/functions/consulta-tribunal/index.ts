@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 // Mapeamento CNJ: J.TR -> endpoint DataJud
@@ -78,49 +78,65 @@ serve(async (req) => {
       });
     }
 
-    // Query DataJud
+    // Query DataJud - helper
     const datajudUrl = `https://api-publica.datajud.cnj.jus.br/${endpoint}/_search`;
-    const searchBody = {
-      query: {
-        match: {
-          numeroProcesso: numero_processo.replace(/[.\-]/g, ""),
+
+    async function queryDataJud(queryBody: any): Promise<any> {
+      console.log(`Querying DataJud: ${datajudUrl}`, JSON.stringify(queryBody));
+      const res = await fetch(datajudUrl, {
+        method: "POST",
+        headers: {
+          "Authorization": `APIKey ${DATAJUD_API_KEY}`,
+          "Content-Type": "application/json",
         },
-      },
-      size: 1,
-    };
+        body: JSON.stringify(queryBody),
+      });
 
-    console.log(`Querying DataJud: ${datajudUrl}`);
-    const datajudRes = await fetch(datajudUrl, {
-      method: "POST",
-      headers: {
-        "Authorization": `APIKey ${DATAJUD_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(searchBody),
-    });
+      const text = await res.text();
+      if (!res.ok) {
+        console.error(`DataJud error: ${res.status} - ${text.substring(0, 500)}`);
+        throw { status: res.status, details: text.substring(0, 500) };
+      }
 
-    const datajudText = await datajudRes.text();
-    if (!datajudRes.ok) {
-      console.error(`DataJud error: ${datajudRes.status} - ${datajudText.substring(0, 500)}`);
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw { status: 502, details: "Resposta inválida do DataJud" };
+      }
+    }
+
+    let datajudData: any;
+    let hits: any[] = [];
+    const stripped = numero_processo.replace(/[.\-]/g, "");
+
+    // Attempt 1: bool query with both formatted and stripped numbers
+    try {
+      datajudData = await queryDataJud({
+        query: {
+          bool: {
+            should: [
+              { match: { numeroProcesso: numero_processo } },
+              { match: { numeroProcesso: stripped } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+        size: 1,
+      });
+      hits = datajudData?.hits?.hits || [];
+      console.log(`DataJud attempt 1 (bool): ${hits.length} hits`);
+    } catch (err: any) {
+      console.error("DataJud bool query failed:", err);
       if (processo_id) {
         await supabase.from("processos").update({
           status_consulta: "erro",
           ultima_consulta_tribunal: new Date().toISOString(),
         } as any).eq("id", processo_id);
       }
-      return new Response(JSON.stringify({ error: "Falha ao consultar DataJud", status: datajudRes.status, details: datajudText.substring(0, 500) }), {
+      return new Response(JSON.stringify({ error: "Falha ao consultar DataJud", ...err }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
-    let datajudData: any;
-    try { datajudData = JSON.parse(datajudText); } catch {
-      return new Response(JSON.stringify({ error: "Resposta inválida do DataJud" }), {
-        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const hits = datajudData?.hits?.hits || [];
     if (hits.length === 0) {
       if (processo_id) {
         await supabase.from("processos").update({
