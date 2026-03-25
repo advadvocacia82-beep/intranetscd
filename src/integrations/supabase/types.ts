@@ -2956,6 +2956,53 @@ export type Database = {
           },
         ]
       }
+      processo_andamentos: {
+        Row: {
+          complemento: string | null
+          created_at: string | null
+          data_movimentacao: string | null
+          descricao: string
+          fonte: string | null
+          id: string
+          numero_processo: string
+          processo_id: string | null
+          tipo: string | null
+          tribunal: string | null
+        }
+        Insert: {
+          complemento?: string | null
+          created_at?: string | null
+          data_movimentacao?: string | null
+          descricao: string
+          fonte?: string | null
+          id?: string
+          numero_processo: string
+          processo_id?: string | null
+          tipo?: string | null
+          tribunal?: string | null
+        }
+        Update: {
+          complemento?: string | null
+          created_at?: string | null
+          data_movimentacao?: string | null
+          descricao?: string
+          fonte?: string | null
+          id?: string
+          numero_processo?: string
+          processo_id?: string | null
+          tipo?: string | null
+          tribunal?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "processo_andamentos_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       processos: {
         Row: {
           advogado_responsavel_id: string
@@ -2975,9 +3022,11 @@ export type Database = {
           sgp_sincronizado: boolean | null
           sgp_ultima_sincronizacao: string | null
           status: Database["public"]["Enums"]["status_processo"]
+          status_consulta: string | null
           tipo: Database["public"]["Enums"]["tipo_processo"]
           titulo: string
           tribunal: string | null
+          ultima_consulta_tribunal: string | null
           updated_at: string
           valor_causa: number | null
           vara: string | null
@@ -3000,9 +3049,11 @@ export type Database = {
           sgp_sincronizado?: boolean | null
           sgp_ultima_sincronizacao?: string | null
           status?: Database["public"]["Enums"]["status_processo"]
+          status_consulta?: string | null
           tipo?: Database["public"]["Enums"]["tipo_processo"]
           titulo: string
           tribunal?: string | null
+          ultima_consulta_tribunal?: string | null
           updated_at?: string
           valor_causa?: number | null
           vara?: string | null
@@ -3025,9 +3076,11 @@ export type Database = {
           sgp_sincronizado?: boolean | null
           sgp_ultima_sincronizacao?: string | null
           status?: Database["public"]["Enums"]["status_processo"]
+          status_consulta?: string | null
           tipo?: Database["public"]["Enums"]["tipo_processo"]
           titulo?: string
           tribunal?: string | null
+          ultima_consulta_tribunal?: string | null
           updated_at?: string
           valor_causa?: number | null
           vara?: string | null
