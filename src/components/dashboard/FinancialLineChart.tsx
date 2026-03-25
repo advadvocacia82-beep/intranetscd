@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { TrendingUp, Loader2 } from "lucide-react";
-import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
@@ -11,9 +10,12 @@ import { Button } from "@/components/ui/button";
 
 type Period = "1m" | "6m" | "1y";
 
-export default function FinancialLineChart() {
-  const { data, isLoading } = useAdvboxAllTransactions();
-  const transactions = data?.data || [];
+interface FinancialLineChartProps {
+  transactions: any[];
+  isLoading: boolean;
+}
+
+export default function FinancialLineChart({ transactions, isLoading }: FinancialLineChartProps) {
   const [period, setPeriod] = useState<Period>("6m");
 
   const chartData = useMemo(() => {
