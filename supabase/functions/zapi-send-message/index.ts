@@ -70,6 +70,13 @@ serve(async (req) => {
       } else {
         zapiBody = { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
       }
+    } else if (type === "video") {
+      zapiEndpoint = "/send-video";
+      if (fileBase64) {
+        zapiBody = { phone: recipient, video: fileBase64, caption: content || "" };
+      } else {
+        zapiBody = { phone: recipient, video: fileUrl, caption: content || "" };
+      }
     } else if (type === "audio" || type === "ptt") {
       zapiEndpoint = "/send-audio";
       zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };

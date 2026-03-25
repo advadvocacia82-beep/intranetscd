@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History, Settings, Play, PhoneOff, Zap, CalendarDays } from "lucide-react";
+import { useState, useMemo, useRef } from "react";
+import { Cake, Loader2, Phone, Mail, Calendar, User, Send, Check, AlertCircle, History, Settings, Play, PhoneOff, Zap, CalendarDays, Upload, Trash2, Video, FileText, Star, Plus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,7 +26,7 @@ const meses = [
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ];
 
-const BIRTHDAY_MESSAGE_TEMPLATE = `Prezado(a) {{NOME_DO_CLIENTE}},
+const FALLBACK_MESSAGE = `Prezado(a) {{NOME_DO_CLIENTE}},
 
 Hoje é um dia especial! 🎉
 
@@ -71,6 +72,76 @@ function isBirthdayToday(birthdate: string): boolean {
   const now = new Date();
   const { day, month } = parseBirthdate(birthdate);
   return month === now.getMonth() && day === now.getDate();
+}
+
+// ─── Templates Hook ───
+function useTemplates() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  const query = useQuery({
+    queryKey: ["birthday-templates"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("birthday_message_templates" as any)
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+  });
+
+  const defaultTemplate = useMemo(() => {
+    return query.data?.find((t: any) => t.is_default) || null;
+  }, [query.data]);
+
+  const createTemplate = useMutation({
+    mutationFn: async (template: { name: string; message: string; video_url?: string | null; is_default?: boolean }) => {
+      // If setting as default, unset others first
+      if (template.is_default) {
+        await supabase.from("birthday_message_templates" as any).update({ is_default: false } as any).eq("is_default", true);
+      }
+      const { error } = await supabase.from("birthday_message_templates" as any).insert({
+        ...template,
+        created_by: user?.id,
+      } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["birthday-templates"] });
+      toast.success("Modelo salvo com sucesso!");
+    },
+    onError: () => toast.error("Erro ao salvar modelo."),
+  });
+
+  const updateTemplate = useMutation({
+    mutationFn: async ({ id, ...updates }: { id: string; name?: string; message?: string; video_url?: string | null; is_default?: boolean }) => {
+      if (updates.is_default) {
+        await supabase.from("birthday_message_templates" as any).update({ is_default: false } as any).eq("is_default", true);
+      }
+      const { error } = await supabase.from("birthday_message_templates" as any).update(updates as any).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["birthday-templates"] });
+      toast.success("Modelo atualizado!");
+    },
+    onError: () => toast.error("Erro ao atualizar modelo."),
+  });
+
+  const deleteTemplate = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("birthday_message_templates" as any).delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["birthday-templates"] });
+      toast.success("Modelo excluído!");
+    },
+    onError: () => toast.error("Erro ao excluir modelo."),
+  });
+
+  return { templates: query.data || [], defaultTemplate, isLoading: query.isLoading, createTemplate, updateTemplate, deleteTemplate };
 }
 
 // ─── Office Phone Settings Hook ───
@@ -154,11 +225,14 @@ function OfficePhoneDialog() {
 }
 
 // ─── Test Send Dialog ───
-function TestSendDialog() {
+function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState(TEST_MESSAGE);
+  const [includeVideo, setIncludeVideo] = useState(true);
   const [sending, setSending] = useState(false);
+
+  const videoUrl = defaultTemplate?.video_url;
 
   const handleSend = async () => {
     const digits = unmask(phone);
@@ -173,10 +247,17 @@ function TestSendDialog() {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
+      const useVideo = includeVideo && videoUrl;
+
       const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-        body: JSON.stringify({ phone: formattedPhone, content: message, messageType: "text" }),
+        body: JSON.stringify({
+          phone: formattedPhone,
+          content: message,
+          messageType: useVideo ? "video" : "text",
+          ...(useVideo ? { fileUrl: videoUrl } : {}),
+        }),
       });
 
       const result = await res.json();
@@ -222,6 +303,15 @@ function TestSendDialog() {
             <Label>Mensagem</Label>
             <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} />
           </div>
+          {videoUrl && (
+            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+              <div className="flex items-center gap-2">
+                <Video className="w-4 h-4 text-primary" />
+                <span className="text-sm">Incluir vídeo no teste</span>
+              </div>
+              <Switch checked={includeVideo} onCheckedChange={setIncludeVideo} />
+            </div>
+          )}
         </div>
         <Button onClick={handleSend} disabled={sending} className="w-full">
           {sending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
@@ -232,6 +322,236 @@ function TestSendDialog() {
   );
 }
 
+// ─── Video Upload Section ───
+function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUrl: string | null; onVideoChange: (url: string | null) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!["video/mp4", "video/quicktime"].includes(file.type)) {
+      toast.error("Formato não suportado. Use .mp4 ou .mov");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("Arquivo muito grande. Limite: 20MB");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const fileName = `birthday-video-${Date.now()}.${file.name.split(".").pop()}`;
+      const { error } = await supabase.storage.from("birthday-videos").upload(fileName, file, { upsert: true });
+      if (error) throw error;
+
+      const { data: urlData } = supabase.storage.from("birthday-videos").getPublicUrl(fileName);
+      onVideoChange(urlData.publicUrl);
+      toast.success("Vídeo enviado com sucesso!");
+    } catch (err: any) {
+      toast.error(`Erro no upload: ${err.message}`);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!currentVideoUrl) return;
+    try {
+      const parts = currentVideoUrl.split("/birthday-videos/");
+      if (parts[1]) {
+        await supabase.storage.from("birthday-videos").remove([decodeURIComponent(parts[1])]);
+      }
+      onVideoChange(null);
+      toast.success("Vídeo removido!");
+    } catch {
+      onVideoChange(null);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Video className="w-4 h-4 text-primary" /> Vídeo de Aniversário
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {currentVideoUrl ? (
+          <div className="space-y-3">
+            <video src={currentVideoUrl} controls className="w-full max-h-[240px] rounded-lg border bg-black" />
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex-1">
+                <Upload className="w-4 h-4 mr-1" /> Substituir
+              </Button>
+              <Button variant="destructive" size="sm" onClick={handleRemove} className="flex-1">
+                <Trash2 className="w-4 h-4 mr-1" /> Remover
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors"
+            onClick={() => fileRef.current?.click()}
+          >
+            {uploading ? (
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-muted-foreground" />
+            ) : (
+              <>
+                <Upload className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">Clique para enviar um vídeo</p>
+                <p className="text-xs text-muted-foreground mt-1">.mp4 ou .mov • até 20MB</p>
+              </>
+            )}
+          </div>
+        )}
+        <input ref={fileRef} type="file" accept="video/mp4,video/quicktime" className="hidden" onChange={handleUpload} />
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Template Editor Section ───
+function TemplateEditorSection({ templates, defaultTemplate, onCreate, onUpdate, onDelete, videoUrl }: {
+  templates: any[];
+  defaultTemplate: any | null;
+  onCreate: (t: { name: string; message: string; video_url?: string | null; is_default?: boolean }) => void;
+  onUpdate: (t: { id: string; name?: string; message?: string; video_url?: string | null; is_default?: boolean }) => void;
+  onDelete: (id: string) => void;
+  videoUrl: string | null;
+}) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
+
+  const startCreate = () => {
+    setIsCreating(true);
+    setEditingId(null);
+    setName("");
+    setMessage(FALLBACK_MESSAGE);
+  };
+
+  const startEdit = (t: any) => {
+    setIsCreating(false);
+    setEditingId(t.id);
+    setName(t.name);
+    setMessage(t.message);
+  };
+
+  const handleSave = () => {
+    if (!name.trim() || !message.trim()) {
+      toast.error("Preencha nome e mensagem.");
+      return;
+    }
+    if (isCreating) {
+      onCreate({ name, message, video_url: videoUrl, is_default: templates.length === 0 });
+    } else if (editingId) {
+      onUpdate({ id: editingId, name, message, video_url: videoUrl });
+    }
+    setIsCreating(false);
+    setEditingId(null);
+    setName("");
+    setMessage("");
+  };
+
+  const cancel = () => {
+    setIsCreating(false);
+    setEditingId(null);
+    setName("");
+    setMessage("");
+  };
+
+  const previewMessage = message
+    .replace(/\{\{NOME_DO_CLIENTE\}\}/g, "João Silva")
+    .replace(/\{\{DATA\}\}/g, new Date().toLocaleDateString("pt-BR"));
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <FileText className="w-4 h-4 text-primary" /> Modelos de Mensagem
+          </CardTitle>
+          {!isCreating && !editingId && (
+            <Button size="sm" variant="outline" onClick={startCreate} className="gap-1.5">
+              <Plus className="w-3 h-3" /> Novo Modelo
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {(isCreating || editingId) && (
+          <div className="space-y-3 p-4 border rounded-lg bg-muted/20">
+            <div className="space-y-1.5">
+              <Label>Nome do Modelo</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Padrão, Formal, Descontraído..." />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Mensagem</Label>
+              <p className="text-xs text-muted-foreground">
+                Variáveis disponíveis: <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code> <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code>
+              </p>
+              <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={6} />
+            </div>
+            {message && (
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Preview</Label>
+                <div className="p-3 rounded-lg border bg-background text-sm whitespace-pre-wrap">{previewMessage}</div>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <Button size="sm" onClick={handleSave} className="gap-1.5">
+                <Check className="w-3 h-3" /> Salvar
+              </Button>
+              <Button size="sm" variant="outline" onClick={cancel}>Cancelar</Button>
+            </div>
+          </div>
+        )}
+
+        {templates.length === 0 && !isCreating ? (
+          <p className="text-sm text-muted-foreground text-center py-4">Nenhum modelo criado. A mensagem padrão do sistema será utilizada.</p>
+        ) : (
+          <div className="space-y-2">
+            {templates.map((t: any) => (
+              <div key={t.id} className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${t.is_default ? "border-primary/30 bg-primary/5" : "hover:bg-muted/50"}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium truncate">{t.name}</p>
+                    {t.is_default && (
+                      <Badge variant="default" className="text-[10px]"><Star className="w-3 h-3 mr-0.5" /> Padrão</Badge>
+                    )}
+                    {t.video_url && (
+                      <Badge variant="secondary" className="text-[10px]"><Video className="w-3 h-3 mr-0.5" /> Vídeo</Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{t.message}</p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {!t.is_default && (
+                    <Button size="sm" variant="ghost" onClick={() => onUpdate({ id: t.id, is_default: true })} title="Definir como padrão">
+                      <Star className="w-3 h-3" />
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => startEdit(t)} title="Editar">
+                    <FileText className="w-3 h-3" />
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => onDelete(t.id)} title="Excluir" className="text-destructive hover:text-destructive">
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Main Component ───
 export default function AdvboxAniversariantes() {
   const currentMonth = new Date().getMonth();
   const [filterType, setFilterType] = useState<"month" | "week" | "day" | "next7" | "next30">("month");
@@ -243,6 +563,11 @@ export default function AdvboxAniversariantes() {
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useAdvboxBirthdays();
   const allBirthdays: any[] = data?.data || data || [];
+  const { templates, defaultTemplate, createTemplate, updateTemplate, deleteTemplate } = useTemplates();
+
+  // Track video URL for the config tab (use default template's video or local state)
+  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
+  const activeVideoUrl = localVideoUrl ?? defaultTemplate?.video_url ?? null;
 
   const today = new Date().toISOString().split("T")[0];
 
@@ -288,7 +613,6 @@ export default function AdvboxAniversariantes() {
       if (filterType === "next7") {
         const bday = new Date(thisYear, month, day);
         const end = addDays(now, 7);
-        // Handle year boundary
         if (bday < now) bday.setFullYear(thisYear + 1);
         return bday >= now && bday <= end;
       }
@@ -315,7 +639,12 @@ export default function AdvboxAniversariantes() {
     setSendingIds((prev) => new Set(prev).add(client.id));
     try {
       const formattedPhone = formatPhone(phone);
-      const message = BIRTHDAY_MESSAGE_TEMPLATE.replace("{{NOME_DO_CLIENTE}}", client.name || "Cliente");
+      const msgTemplate = defaultTemplate?.message || FALLBACK_MESSAGE;
+      const message = msgTemplate
+        .replace(/\{\{NOME_DO_CLIENTE\}\}/g, client.name || "Cliente")
+        .replace(/\{\{DATA\}\}/g, today);
+      const videoUrl = defaultTemplate?.video_url || null;
+
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
@@ -323,7 +652,12 @@ export default function AdvboxAniversariantes() {
       const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
-        body: JSON.stringify({ phone: formattedPhone, content: message, messageType: "text" }),
+        body: JSON.stringify({
+          phone: formattedPhone,
+          content: message,
+          messageType: videoUrl ? "video" : "text",
+          ...(videoUrl ? { fileUrl: videoUrl } : {}),
+        }),
       });
 
       const result = await res.json();
@@ -371,6 +705,14 @@ export default function AdvboxAniversariantes() {
       toast.error(`Erro: ${err.message}`);
     } finally {
       setExecutingAuto(false);
+    }
+  };
+
+  const handleVideoChange = (url: string | null) => {
+    setLocalVideoUrl(url);
+    // Update default template with new video URL if exists
+    if (defaultTemplate) {
+      updateTemplate.mutate({ id: defaultTemplate.id, video_url: url });
     }
   };
 
@@ -442,7 +784,7 @@ export default function AdvboxAniversariantes() {
           <p className="text-sm text-muted-foreground mt-1">Gestão de aniversários e envios automáticos</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <TestSendDialog />
+          <TestSendDialog defaultTemplate={defaultTemplate} />
           <OfficePhoneDialog />
           <Button variant="secondary" size="sm" className="gap-1.5" onClick={handleExecuteAutomatic} disabled={executingAuto}>
             {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
@@ -456,6 +798,7 @@ export default function AdvboxAniversariantes() {
         <TabsList>
           <TabsTrigger value="aniversariantes" className="gap-1.5"><Cake className="w-4 h-4" /> Aniversariantes</TabsTrigger>
           <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico</TabsTrigger>
+          <TabsTrigger value="configuracoes" className="gap-1.5"><Settings className="w-4 h-4" /> Configurações</TabsTrigger>
         </TabsList>
 
         <TabsContent value="aniversariantes" className="space-y-4 mt-4">
@@ -515,6 +858,34 @@ export default function AdvboxAniversariantes() {
 
         <TabsContent value="historico" className="mt-4">
           <BirthdayHistoryPanel />
+        </TabsContent>
+
+        <TabsContent value="configuracoes" className="mt-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <VideoUploadSection currentVideoUrl={activeVideoUrl} onVideoChange={handleVideoChange} />
+            <TemplateEditorSection
+              templates={templates}
+              defaultTemplate={defaultTemplate}
+              onCreate={(t) => createTemplate.mutate(t)}
+              onUpdate={(t) => updateTemplate.mutate(t)}
+              onDelete={(id) => deleteTemplate.mutate(id)}
+              videoUrl={activeVideoUrl}
+            />
+          </div>
+          <Card className="mt-6">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-muted-foreground" /> Como funciona
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground space-y-2">
+              <p>• Se não houver vídeo configurado, será enviada apenas a mensagem de texto.</p>
+              <p>• Se houver vídeo, ele será enviado junto com a mensagem como legenda.</p>
+              <p>• O modelo marcado como <strong>Padrão</strong> será usado nos envios automáticos e manuais.</p>
+              <p>• Caso nenhum modelo exista, a mensagem padrão do sistema será utilizada.</p>
+              <p>• Use <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code> e <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code> para personalizar.</p>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

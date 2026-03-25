@@ -6,18 +6,6 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const BIRTHDAY_MESSAGE_TEMPLATE = `Prezado(a) {{NOME_DO_CLIENTE}},
-
-Hoje é um dia especial! 🎉
-
-O escritório SCD Advocacia & Consultoria Jurídica – Dra. Sueli Pereira Dias deseja a você um feliz aniversário, com muita saúde, paz e conquistas.
-
-Conte sempre conosco!
-
-Atenciosamente,
-
-SCD – Sueli Advocacia Individual`;
-
 function formatPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (digits.startsWith("55") && digits.length >= 12) return digits;
@@ -44,6 +32,18 @@ function isBirthdayToday(birthdate: string): boolean {
   return month === todayMonth && day === todayDay;
 }
 
+const FALLBACK_MESSAGE = `Prezado(a) {{NOME_DO_CLIENTE}},
+
+Hoje é um dia especial! 🎉
+
+O escritório SCD Advocacia & Consultoria Jurídica – Dra. Sueli Pereira Dias deseja a você um feliz aniversário, com muita saúde, paz e conquistas.
+
+Conte sempre conosco!
+
+Atenciosamente,
+
+SCD – Sueli Advocacia Individual`;
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -63,49 +63,46 @@ serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // Fetch default template
+    const { data: defaultTemplate } = await supabase
+      .from("birthday_message_templates")
+      .select("*")
+      .eq("is_default", true)
+      .maybeSingle();
+
+    const messageTemplate = defaultTemplate?.message || FALLBACK_MESSAGE;
+    const videoUrl = defaultTemplate?.video_url || null;
+
     // Fetch birthdays from ADVBOX
     const advboxRes = await fetch("https://app.advbox.com.br/api/v1/customers/birthdays", {
       headers: { Authorization: `Bearer ${ADVBOX_API_TOKEN}`, "Content-Type": "application/json" },
     });
 
     const advboxText = await advboxRes.text();
-    
     if (!advboxRes.ok) {
       throw new Error(`ADVBOX API error: ${advboxRes.status} - ${advboxText.substring(0, 200)}`);
     }
 
     let advboxData: any;
-    try {
-      advboxData = JSON.parse(advboxText);
-    } catch {
+    try { advboxData = JSON.parse(advboxText); } catch {
       throw new Error(`ADVBOX returned non-JSON response: ${advboxText.substring(0, 200)}`);
     }
     const allClients = advboxData?.data || advboxData || [];
 
-    // Filter today's birthdays (including those without phone)
-    const todayBirthdays = allClients.filter((c: any) => {
-      if (!c.birthdate) return false;
-      return isBirthdayToday(c.birthdate);
-    });
-
+    const todayBirthdays = allClients.filter((c: any) => c.birthdate && isBirthdayToday(c.birthdate));
     console.log(`Found ${todayBirthdays.length} birthdays today`);
 
     const today = new Date().toISOString().split("T")[0];
 
-    // Check which ones already received greetings today
     const clientIds = todayBirthdays.map((c: any) => c.id).filter(Boolean);
     let alreadySent = new Set<number>();
-
     if (clientIds.length > 0) {
       const { data: logs } = await supabase
         .from("birthday_greetings_log")
         .select("client_id")
         .eq("sent_date", today)
         .in("client_id", clientIds);
-
-      if (logs) {
-        alreadySent = new Set(logs.map((l: any) => l.client_id));
-      }
+      if (logs) alreadySent = new Set(logs.map((l: any) => l.client_id));
     }
 
     const ZAPI_BASE = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
@@ -121,44 +118,60 @@ serve(async (req) => {
       }
 
       const phone = client.cellphone || client.phone;
-
-      // Client without phone — log and track failure
       if (!phone) {
         const reason = "Sem telefone cadastrado";
         await supabase.from("birthday_greetings_log").insert({
-          client_name: client.name,
-          client_phone: "N/A",
-          client_id: client.id,
-          sent_date: today,
-          status: "no_phone",
-          error_message: reason,
-          sent_type: "automatic",
+          client_name: client.name, client_phone: "N/A", client_id: client.id,
+          sent_date: today, status: "no_phone", error_message: reason, sent_type: "automatic",
         });
         failures.push({ name: client.name, reason });
         results.push({ client: client.name, status: "no_phone", reason });
-        console.log(`No phone for ${client.name}`);
         continue;
       }
 
       const formattedPhone = formatPhone(phone);
-      const message = BIRTHDAY_MESSAGE_TEMPLATE.replace("{{NOME_DO_CLIENTE}}", client.name || "Cliente");
+      const message = messageTemplate
+        .replace(/\{\{NOME_DO_CLIENTE\}\}/g, client.name || "Cliente")
+        .replace(/\{\{DATA\}\}/g, today);
 
       try {
-        const zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
-          method: "POST",
-          headers: zapiHeaders,
-          body: JSON.stringify({ phone: formattedPhone, message }),
-        });
+        let zapiRes: Response;
+        let zapiData: any;
+        let status = "sent";
 
-        const zapiData = await zapiRes.json();
-        const status = zapiRes.ok ? "sent" : "failed";
+        // Try video first if available
+        if (videoUrl) {
+          zapiRes = await fetch(`${ZAPI_BASE}/send-video`, {
+            method: "POST",
+            headers: zapiHeaders,
+            body: JSON.stringify({ phone: formattedPhone, video: videoUrl, caption: message }),
+          });
+          zapiData = await zapiRes.json();
+
+          if (!zapiRes.ok) {
+            // Fallback to text-only
+            console.log(`Video send failed for ${client.name}, falling back to text`);
+            zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
+              method: "POST",
+              headers: zapiHeaders,
+              body: JSON.stringify({ phone: formattedPhone, message }),
+            });
+            zapiData = await zapiRes.json();
+          }
+        } else {
+          zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
+            method: "POST",
+            headers: zapiHeaders,
+            body: JSON.stringify({ phone: formattedPhone, message }),
+          });
+          zapiData = await zapiRes.json();
+        }
+
+        status = zapiRes.ok ? "sent" : "failed";
 
         await supabase.from("birthday_greetings_log").insert({
-          client_name: client.name,
-          client_phone: formattedPhone,
-          client_id: client.id,
-          sent_date: today,
-          status,
+          client_name: client.name, client_phone: formattedPhone, client_id: client.id,
+          sent_date: today, status,
           error_message: status === "failed" ? JSON.stringify(zapiData) : null,
           sent_type: "automatic",
         });
@@ -166,19 +179,13 @@ serve(async (req) => {
         if (status === "failed") {
           failures.push({ name: client.name, reason: zapiData?.error || "Falha no envio Z-API" });
         }
-
         results.push({ client: client.name, status, messageId: zapiData?.messageId });
         console.log(`Birthday greeting ${status} for ${client.name}`);
       } catch (err) {
         const errorMsg = String(err);
         await supabase.from("birthday_greetings_log").insert({
-          client_name: client.name,
-          client_phone: formattedPhone,
-          client_id: client.id,
-          sent_date: today,
-          status: "failed",
-          error_message: errorMsg,
-          sent_type: "automatic",
+          client_name: client.name, client_phone: formattedPhone, client_id: client.id,
+          sent_date: today, status: "failed", error_message: errorMsg, sent_type: "automatic",
         });
         failures.push({ name: client.name, reason: errorMsg });
         results.push({ client: client.name, status: "failed", error: errorMsg });
@@ -189,26 +196,16 @@ serve(async (req) => {
     if (failures.length > 0) {
       try {
         const { data: setting } = await supabase
-          .from("system_settings")
-          .select("value")
-          .eq("key", "office_alert_phone")
-          .single();
-
+          .from("system_settings").select("value").eq("key", "office_alert_phone").single();
         const officePhone = setting?.value;
         if (officePhone && officePhone.trim() !== "") {
           const formattedOffice = formatPhone(officePhone);
-          const failureLines = failures.map(f =>
-            `• ${f.name}: ${f.reason}`
-          ).join("\n");
-
+          const failureLines = failures.map(f => `• ${f.name}: ${f.reason}`).join("\n");
           const alertMessage = `⚠️ *Alerta de Aniversários — ${today}*\n\n${failures.length} falha(s) no envio:\n\n${failureLines}\n\n📋 Ação necessária: Atualizar cadastro dos clientes acima.`;
-
           await fetch(`${ZAPI_BASE}/send-text`, {
-            method: "POST",
-            headers: zapiHeaders,
+            method: "POST", headers: zapiHeaders,
             body: JSON.stringify({ phone: formattedOffice, message: alertMessage }),
           });
-
           console.log(`Alert sent to office: ${formattedOffice}`);
         }
       } catch (alertErr) {
