@@ -94,10 +94,10 @@ function MessageBubble({ msg }: { msg: WMessage }) {
         className={cn(
           "max-w-[70%] rounded-2xl px-4 py-2 text-sm relative",
           msg.is_from_contact
-            ? "bg-muted text-foreground rounded-tl-none"
+            ? "bg-[hsl(var(--wa-bg-elevated))] text-[hsl(var(--wa-text-primary))] rounded-tl-none"
             : msg.status === "draft"
-              ? "bg-yellow-500/20 text-foreground rounded-tr-none border border-yellow-500/40"
-              : "bg-primary text-primary-foreground rounded-tr-none"
+              ? "bg-[hsl(var(--wa-accent-amber))]/20 text-[hsl(var(--wa-text-primary))] rounded-tr-none border border-[hsl(var(--wa-accent-amber))]/40"
+              : "bg-[hsl(var(--wa-accent-blue))] text-white rounded-tr-none"
         )}
       >
         {msg.is_ai_response && (
@@ -146,57 +146,70 @@ function ConvItem({
 }) {
   const initials = getInitials(conv.contact_name, conv.contact_phone);
   const activeAgent = agents?.find((a) => a.id === conv.agent_id);
+
+  // Generate a consistent color from name hash
+  const hashColor = (name: string) => {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    const hue = Math.abs(hash % 360);
+    return `hsl(${hue}, 60%, 45%)`;
+  };
+
+  const avatarBg = hashColor(conv.contact_name || conv.contact_phone);
+
   return (
     <div
       onClick={onClick}
       className={cn(
-        "flex items-center gap-3 px-3 py-3 cursor-pointer hover:bg-accent/50 border-b border-border/40 transition-colors",
-        selected && "bg-accent"
+        "flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
+        selected
+          ? "bg-[#1A2035] border-l-[hsl(var(--wa-accent-blue))] border-l-[3px]"
+          : "border-l-transparent hover:bg-[hsl(var(--wa-bg-elevated))] hover:border-l-[hsl(var(--wa-accent-blue))]"
       )}
     >
       <div className="relative shrink-0">
-        <Avatar className="h-10 w-10">
-          <AvatarImage src={conv.profile_picture_url || undefined} />
-          <AvatarFallback className="text-xs font-bold bg-primary/10 text-primary">{initials}</AvatarFallback>
-        </Avatar>
-        {conv.channel === "whatsapp" ? (
-          <span className="absolute -bottom-1 -right-1 bg-green-500 rounded-full w-3.5 h-3.5 flex items-center justify-center">
-            <MessageCircle size={8} className="text-white" />
-          </span>
-        ) : (
-          <span className="absolute -bottom-1 -right-1 bg-pink-500 rounded-full w-3.5 h-3.5 flex items-center justify-center">
-            <Instagram size={8} className="text-white" />
-          </span>
-        )}
-        {/* Agent badge */}
+        <div
+          className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
+          style={{ backgroundColor: avatarBg }}
+        >
+          {initials}
+        </div>
+        {/* Agent status indicator */}
         {activeAgent && !conv.ai_disabled && (
           <span
-            className="absolute -top-1 -left-1 bg-primary rounded-full w-4 h-4 flex items-center justify-center border-2 border-background"
-            title={`Agente ativo: ${activeAgent.name}`}
+            className="absolute -top-1 -left-1 bg-[hsl(var(--wa-accent-blue))] rounded-full w-4 h-4 flex items-center justify-center border-2 border-[hsl(var(--wa-bg-base))]"
+            title={`Agente: ${activeAgent.name}`}
           >
-            <Bot size={8} className="text-primary-foreground" />
+            <Bot size={8} className="text-white" />
           </span>
         )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-1">
-          <div className="flex items-center gap-1 min-w-0">
-            <span className="font-medium text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</span>
-            <LeadStatusBadge status={conv.lead_status || "novo"} />
-          </div>
-          <span className="text-[10px] text-muted-foreground shrink-0 ml-1">{formatTime(conv.last_message_at)}</span>
+          <span className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">
+            {conv.contact_name || formatPhone(conv.contact_phone)}
+          </span>
+          <span className="text-[11px] text-[hsl(var(--wa-text-muted))] shrink-0">{formatTime(conv.last_message_at)}</span>
         </div>
         <div className="flex items-center justify-between mt-0.5">
-          <span className="text-xs text-muted-foreground truncate">{formatPhone(conv.contact_phone)}</span>
-          <div className="flex items-center gap-1 shrink-0">
+          <span className="text-xs text-[hsl(var(--wa-text-muted))] truncate">
+            {conv.contact_phone ? formatPhone(conv.contact_phone).slice(0, 20) : ""}
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
             {conv.unread_count > 0 && (
-              <Badge variant="default" className="h-4 min-w-4 text-[10px] px-1 py-0 bg-green-500">
+              <span className="h-[18px] min-w-[18px] flex items-center justify-center rounded-full bg-[hsl(var(--wa-accent-blue))] text-white text-[10px] font-bold px-1">
                 {conv.unread_count}
-              </Badge>
+              </span>
             )}
-            <button onClick={onFav} className="opacity-50 hover:opacity-100">
-              {conv.is_favorite ? <Star size={12} className="fill-yellow-400 text-yellow-400" /> : <StarOff size={12} />}
-            </button>
+            {/* AI status mini indicator */}
+            <span className={cn(
+              "text-[9px] font-semibold px-1.5 py-0.5 rounded",
+              conv.ai_disabled
+                ? "text-[hsl(var(--wa-text-muted))]"
+                : "text-[hsl(var(--wa-accent-green))]"
+            )}>
+              {conv.ai_disabled ? "OFF" : "ON"}
+            </span>
           </div>
         </div>
       </div>
