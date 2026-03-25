@@ -111,7 +111,9 @@ export default function ResumoTecnico() {
 
       console.log("Resposta IA:", aiData);
 
-      setResumo(aiData?.result || "Nenhum resultado retornado pela IA.");
+      const resultado = aiData?.result || "Nenhum resultado retornado pela IA.";
+      setResumo(resultado);
+      console.log("Resumo gerado:", resultado);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }), 200);
     } catch (err: any) {
       console.error("Erro ao gerar resumo técnico:", err);
@@ -179,7 +181,7 @@ export default function ResumoTecnico() {
                 disabled={gerando || processoInfo.movimentacoes.length === 0}
               >
                 {gerando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
-                Gerar Resumo Técnico
+                Gerar Análise Jurídica
               </Button>
               {processoInfo.movimentacoes.length === 0 && (
                 <p className="text-sm text-muted-foreground mt-2">Não foi possível obter movimentações deste processo.</p>
@@ -193,7 +195,7 @@ export default function ResumoTecnico() {
       {gerando && (
         <Card className="mt-4">
           <CardContent className="py-8">
-            <LoadingAI message="Analisando movimentações e gerando resumo técnico..." />
+            <LoadingAI message="Gerando análise jurídica avançada..." />
           </CardContent>
         </Card>
       )}
@@ -202,13 +204,13 @@ export default function ResumoTecnico() {
       {resumo && !gerando && (
         <Card className="mt-4" ref={resultRef}>
           <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-base">Resumo Técnico</CardTitle>
+            <CardTitle className="text-base">Análise Jurídica Avançada</CardTitle>
             <Button size="sm" variant="outline" onClick={copiarResumo}>
               <Copy className="mr-2 h-4 w-4" /> Copiar
             </Button>
           </CardHeader>
           <CardContent>
-            <MarkdownRenderer content={resumo} />
+            <MarkdownRenderer content={resumo} className="leading-relaxed [&_h2]:mt-6 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_p]:mb-3" />
           </CardContent>
         </Card>
       )}
