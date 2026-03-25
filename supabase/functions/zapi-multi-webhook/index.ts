@@ -191,8 +191,8 @@ serve(async (req) => {
         created_at: new Date().toISOString(),
       });
 
-      // Trigger AI response if not from me and AI not disabled
-      if (!fromMe && !(conv as any).ai_disabled) {
+      // Trigger AI response only if explicitly enabled for this conversation
+      if (!fromMe && (conv as any).ai_disabled === false) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
