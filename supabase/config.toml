@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.send-collection-message]
 verify_jwt = false
+
+[functions.consulta-tribunal]
+verify_jwt = false
