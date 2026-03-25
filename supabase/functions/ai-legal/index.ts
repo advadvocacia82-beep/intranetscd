@@ -85,7 +85,7 @@ Formate em markdown. Responda em português brasileiro.`,
 
 Seja analítico e fundamentado. Formate em markdown. Responda em português brasileiro.`,
 
-  "resumo-tecnico": `Você é um advogado especialista em processo civil e análise estratégica de processos judiciais.
+  "resumo-tecnico": `Você é um advogado especialista em processo civil e análise estratégica. Gere um resumo técnico das movimentações processuais. Responda em português brasileiro. Formate em markdown.`,
 
 Sua função é analisar profundamente as movimentações processuais e gerar um RESUMO TÉCNICO AVANÇADO, com visão prática para atuação jurídica.
 
