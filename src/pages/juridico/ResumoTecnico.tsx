@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import LoadingAI from "@/components/ia/LoadingAI";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import { toast } from "sonner";
-import { FileText, Copy, Search, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react";
+import { FileText, Copy, Search, RefreshCw, AlertCircle, CheckCircle2, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 const CNJ_REGEX = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
@@ -81,7 +81,7 @@ export default function ResumoTecnico() {
 
   async function gerarResumo() {
     if (!processoInfo || processoInfo.movimentacoes.length === 0) {
-      toast.error("Não há movimentações disponíveis para gerar o resumo.");
+      toast.error("Não há movimentações disponíveis para gerar a análise.");
       return;
     }
 
@@ -102,22 +102,23 @@ export default function ResumoTecnico() {
       const conteudo = `Processo: ${cnj.trim()}\nTribunal: ${processoInfo.tribunal}\nClasse: ${processoInfo.classe || "N/A"}\nAssuntos: ${processoInfo.assuntos?.join(", ") || "N/A"}\n\nMovimentações:\n${textoMov}`;
 
       console.log("Enviando para IA, conteúdo:", conteudo.substring(0, 500) + "...");
+      console.log("Movimentações:", processoInfo.movimentacoes);
 
       const { data: aiData, error: aiError } = await supabase.functions.invoke("ai-legal", {
-        body: { type: "resumo-tecnico", content: conteudo },
+        body: { type: "resumo-estrategico", content: conteudo },
       });
 
-      if (aiError) throw new Error(aiError.message || "Erro ao gerar resumo");
+      if (aiError) throw new Error(aiError.message || "Erro ao gerar análise");
 
       console.log("Resposta IA:", aiData);
 
       const resultado = aiData?.result || "Nenhum resultado retornado pela IA.";
       setResumo(resultado);
-      console.log("Resumo gerado:", resultado);
+      console.log("Resumo estratégico:", resultado);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }), 200);
     } catch (err: any) {
-      console.error("Erro ao gerar resumo técnico:", err);
-      toast.error(err.message || "Erro ao gerar resumo técnico.");
+      console.error("Erro ao gerar análise estratégica:", err);
+      toast.error(err.message || "Erro ao gerar análise estratégica.");
     } finally {
       setGerando(false);
     }
@@ -125,11 +126,19 @@ export default function ResumoTecnico() {
 
   function copiarResumo() {
     navigator.clipboard.writeText(resumo);
-    toast.success("Resumo copiado para a área de transferência!");
+    toast.success("Análise copiada para a área de transferência!");
+  }
+
+  function gerarPDF() {
+    window.print();
   }
 
   return (
-    <ModulePage title="Resumo Técnico do Processo" icon={FileText} description="Gere um resumo técnico completo via IA a partir das movimentações processuais (DataJud/CNJ).">
+    <ModulePage
+      title="Resumo Técnico Estratégico"
+      icon={FileText}
+      description="Análise estratégica completa com roteiro de audiência, alegações finais, teses jurídicas e análise de prescrição — gerada por IA a partir das movimentações processuais."
+    >
       {/* Etapa 1: Buscar processo */}
       <Card>
         <CardHeader>
@@ -181,7 +190,7 @@ export default function ResumoTecnico() {
                 disabled={gerando || processoInfo.movimentacoes.length === 0}
               >
                 {gerando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
-                Gerar Análise Jurídica
+                Gerar Análise Estratégica Completa
               </Button>
               {processoInfo.movimentacoes.length === 0 && (
                 <p className="text-sm text-muted-foreground mt-2">Não foi possível obter movimentações deste processo.</p>
@@ -195,22 +204,30 @@ export default function ResumoTecnico() {
       {gerando && (
         <Card className="mt-4">
           <CardContent className="py-8">
-            <LoadingAI message="Gerando análise jurídica avançada..." />
+            <LoadingAI message="Gerando análise estratégica e roteiro de audiência... Isso pode levar alguns minutos." />
           </CardContent>
         </Card>
       )}
 
       {/* Resultado */}
       {resumo && !gerando && (
-        <Card className="mt-4" ref={resultRef}>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-base">Análise Jurídica Avançada</CardTitle>
-            <Button size="sm" variant="outline" onClick={copiarResumo}>
-              <Copy className="mr-2 h-4 w-4" /> Copiar
-            </Button>
+        <Card className="mt-4 print:shadow-none print:border-none" ref={resultRef}>
+          <CardHeader className="flex-row items-center justify-between space-y-0 print:hidden">
+            <CardTitle className="text-base">Análise Estratégica + Roteiro de Audiência</CardTitle>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={gerarPDF}>
+                <Printer className="mr-2 h-4 w-4" /> Gerar PDF
+              </Button>
+              <Button size="sm" variant="outline" onClick={copiarResumo}>
+                <Copy className="mr-2 h-4 w-4" /> Copiar
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
-            <MarkdownRenderer content={resumo} className="leading-relaxed [&_h2]:mt-6 [&_h2]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_p]:mb-3" />
+            <MarkdownRenderer
+              content={resumo}
+              className="leading-relaxed [&_h2]:mt-8 [&_h2]:mb-4 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:mb-3 [&_h3]:text-base [&_h3]:font-semibold [&_p]:mb-3 [&_ul]:mb-4 [&_ol]:mb-4 [&_li]:mb-1"
+            />
           </CardContent>
         </Card>
       )}
