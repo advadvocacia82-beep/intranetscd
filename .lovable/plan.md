@@ -1,122 +1,114 @@
 
 
-## Plano: Redesign Premium Dark CRM — Central de Atendimento WhatsApp
+## Plano: Vídeo + Mensagens Personalizadas — Aniversariantes
 
 ### Escopo
 
-Redesign completo da rota `/whatsapp` com visual dark premium estilo Linear/Intercom. Envolve 8 arquivos e CSS customizado. Nenhuma mudança de banco de dados necessária — apenas UI/UX.
+Expandir o submenu Aniversariantes com upload de vídeo, editor de mensagens com templates salvos, e envio de vídeo+texto via Z-API. Requer: 1 migration, 1 update na edge function, 1 rewrite do frontend.
 
 ---
 
-### Parte 1 — CSS: Design System WhatsApp Dark
+### Parte 1 — Banco de Dados
 
-Adicionar variáveis CSS e classes utilitárias exclusivas para a rota `/whatsapp` em `src/index.css`:
+**Migration:** Criar tabela `birthday_message_templates` e bucket de storage.
 
-- Variáveis: `--wa-bg-base`, `--wa-bg-surface`, `--wa-bg-elevated`, `--wa-border`, `--wa-accent-blue`, `--wa-accent-green`, `--wa-accent-amber`, `--wa-danger`, `--wa-text-primary`, `--wa-text-muted`
-- Import das fontes `Syne` (headings) e `DM Sans` (body)
-- Scrollbar customizada (4px, thumb `var(--wa-border)`)
-- Classes `.glow-blue`, `.glow-green` para efeitos de brilho
-- Tudo encapsulado com seletor `.wa-dark` para não afetar o resto do sistema
+```sql
+-- Tabela de templates de mensagem
+CREATE TABLE public.birthday_message_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  message TEXT NOT NULL,
+  video_url TEXT,
+  is_default BOOLEAN DEFAULT false,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
 
----
+ALTER TABLE public.birthday_message_templates ENABLE ROW LEVEL SECURITY;
 
-### Parte 2 — Layout: Eliminar Tabs, Grid 3 Colunas
+CREATE POLICY "Authenticated users can manage templates"
+  ON public.birthday_message_templates FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-**Arquivo:** `src/pages/whatsapp/CentralAtendimento.tsx`
+-- Bucket para vídeos de aniversário
+INSERT INTO storage.buckets (id, name, public) VALUES ('birthday-videos', 'birthday-videos', true);
 
-Substituir layout de Tabs por grid de 3 colunas fixas:
+CREATE POLICY "Authenticated users can upload birthday videos"
+  ON storage.objects FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'birthday-videos');
 
-```text
-┌──────────┬──────────────────┬───────────────────────────────┐
-│ Sidebar  │ Lista Conversas  │ Área Principal                │
-│  60px    │     320px        │ flex: 1                       │
-│ (hover→  │                  │                               │
-│  220px)  │                  │                               │
-└──────────┴──────────────────┴───────────────────────────────┘
+CREATE POLICY "Anyone can view birthday videos"
+  ON storage.objects FOR SELECT TO public
+  USING (bucket_id = 'birthday-videos');
+
+CREATE POLICY "Authenticated users can delete birthday videos"
+  ON storage.objects FOR DELETE TO authenticated
+  USING (bucket_id = 'birthday-videos');
 ```
 
-- **Sidebar esquerda** (60px, expande para 220px no hover): ícones de navegação para Dashboard, Conversas, Contatos, Agentes IA, Analytics, Configurações, Logs. Item ativo com barra azul lateral 3px. Rodapé com avatar do usuário + badge online.
-- **Estado `activeView`** controla qual conteúdo renderizar na coluna principal
-- Coluna 2 (lista de conversas) sempre visível quando `activeView === "conversas"`
-- Wrapper com classe `.wa-dark` e fundo `#0A0C10`
-- Remover header com número conectado (mover para rodapé da sidebar)
+---
+
+### Parte 2 — Edge Function: Envio com Vídeo
+
+**Arquivo:** `supabase/functions/send-birthday-greetings/index.ts`
+
+Atualizar para:
+1. Buscar template padrão (`is_default = true`) da tabela `birthday_message_templates`
+2. Se template tem `video_url`, enviar vídeo via Z-API endpoint `/send-video` com mensagem como caption
+3. Se não tem vídeo, manter comportamento atual (só texto)
+4. Fallback: se envio de vídeo falhar, tentar enviar só texto
+
+A edge function `zapi-send-message` já suporta `messageType: "image"` — adicionar suporte a `"video"` usando endpoint `/send-video` do Z-API (body: `{ phone, video: url, caption }`).
 
 ---
 
-### Parte 3 — Lista de Conversas Premium
+### Parte 3 — Frontend: AdvboxAniversariantes.tsx
 
-**Arquivo:** `src/pages/whatsapp/ConversasTab.tsx`
+**Arquivo:** `src/pages/advbox/AdvboxAniversariantes.tsx`
 
-- Header: título "Conversas" + botão "+ Nova" azul (#3B82F6)
-- Barra de busca: fundo `#161B27`, borda `#1E2130`, border-radius 10px
-- Filtros em pills horizontais: `Todas | Não lidas | Aguardando | Resolvidas | Leads`
-  - Pill ativo: fundo `#3B82F6`, texto branco
-  - Pills inativos: borda `#1E2130`, texto `#64748B`
-- Cards de conversa:
-  - Avatar circular com iniciais (cor por hash do nome)
-  - Nome em `font-weight: 600`, `#F1F5F9`
-  - Preview da última mensagem truncada, `#64748B`
-  - Timestamp `11px` à direita
-  - Badge de não lidas: círculo `#3B82F6` com número branco
-  - Ícone de status do agente (ON/OFF)
-  - Hover: fundo `#161B27` + borda esquerda 2px `#3B82F6`
-  - Selecionado: fundo `#1A2035` + borda esquerda 3px `#3B82F6`
+Adicionar nova aba **"Configurações"** ao `Tabs` existente (ao lado de Aniversariantes e Histórico):
+
+**Seção 1 — Upload de Vídeo:**
+- Upload para bucket `birthday-videos` via Supabase Storage
+- Preview do vídeo (tag `<video>`) quando URL existe
+- Botão substituir / remover vídeo
+- Validação: `.mp4`, `.mov`, max 20MB
+
+**Seção 2 — Editor de Mensagem:**
+- Lista de templates salvos (cards)
+- Campo de texto editável com variáveis `{{NOME_DO_CLIENTE}}`, `{{DATA}}`
+- Campo "Nome do modelo"
+- Botão "Salvar modelo" — insert na tabela
+- Botão "Definir como padrão" — toggle `is_default`
+- Preview da mensagem com variáveis substituídas
+
+**Seção 3 — Envio:**
+- Envio manual agora usa template padrão + vídeo (se configurado)
+- Envio de teste também envia vídeo quando disponível
+- Envio automático busca template padrão da tabela
+
+**Mudanças no `handleSendGreeting`:**
+- Buscar template padrão
+- Se tem `video_url`: `messageType: "video"`, `fileUrl: video_url`, `content: message`
+- Se não tem: `messageType: "text"`, `content: message`
+
+**Mudanças no `TestSendDialog`:**
+- Adicionar checkbox "Incluir vídeo" (se vídeo configurado)
+- Enviar com ou sem vídeo conforme seleção
 
 ---
 
-### Parte 4 — Header de Conversa + Toggle Agente IA
+### Parte 4 — Edge Function: Suporte a Vídeo
 
-**Arquivo:** `src/pages/whatsapp/ConversasTab.tsx` (componente `ChatPanel`)
+**Arquivo:** `supabase/functions/zapi-send-message/index.ts`
 
-- **Remover** banner/indicador vermelho "IA Desativada"
-- Novo toggle no header da conversa (canto superior direito):
-
-```text
-┌─────────────────────────────────────┐
-│ Agente IA  [ ○──── ]  INATIVO      │
-└─────────────────────────────────────┘
+Adicionar bloco para `type === "video"`:
+```typescript
+} else if (type === "video") {
+  zapiEndpoint = "/send-video";
+  zapiBody = { phone: recipient, video: fileUrl, caption: content || "" };
+}
 ```
-
-- OFF: switch cinza `#2D3748`, label "INATIVO" em `#64748B`, borda `#1E2130`
-- ON: switch `#3B82F6` com glow, label "ATIVO" em `#3B82F6`, borda `#3B82F6` com glow sutil
-- Transição `0.3s cubic-bezier(0.4, 0, 0.2, 1)`
-- Ao ativar: micro-animação pulse no ícone + toast "Agente IA ativado para esta conversa"
-- Estado padrão: sempre INATIVO
-- Estado vazio (sem conversa): ícone animado com pulse + texto centralizado `#64748B`
-
----
-
-### Parte 5 — Aba IA Redesign Premium
-
-**Arquivo:** `src/pages/whatsapp/IATab.tsx`
-
-- Card de perfil do agente com layout premium (fundo `#111318`, borda `#1E2130`)
-- Tabs internas horizontais: `Perfil | Trabalho | Agenda | Treinamentos | Intenções`
-  - Tab ativa: underline 2px `#3B82F6` + texto branco
-  - Inativas: texto `#64748B`
-- Campos com classe `.field-group`: fundo `#161B27`, borda `#1E2130`, border-radius 10px, `focus-within: border-color #3B82F6`
-- Propósito: substituir checkboxes por pills toggleáveis
-  - Marcado: fundo `rgba(59,130,246,0.15)`, borda `#3B82F6`, check
-  - Desmarcado: fundo `#161B27`, borda `#1E2130`
-- Dropdown de estilo de comunicação: fundo `#111318`, borda `#1E2130`, sombra `0 8px 32px rgba(0,0,0,0.4)`
-
----
-
-### Parte 6 — Demais Tabs (Dark Theme)
-
-Aplicar o mesmo design system dark nos componentes:
-- **AnalyticsTab.tsx**: cards e gráficos com fundo `#111318`, bordas `#1E2130`
-- **ContatosTab.tsx**: lista de contatos com cards estilo premium
-- **ConfiguracoesTab.tsx**: painéis com visual dark
-- **LogsTab.tsx**: tabela de logs com visual dark
-
----
-
-### Parte 7 — Layout Especial WhatsApp
-
-**Arquivo:** `src/components/layout/AppLayout.tsx`
-
-Na rota `/whatsapp`, remover padding do `<main>` e overflow para que o grid 3 colunas ocupe 100% da altura disponível. A sidebar principal do app continua visível, a sidebar interna do WhatsApp fica dentro do conteúdo.
 
 ---
 
@@ -124,13 +116,8 @@ Na rota `/whatsapp`, remover padding do `<main>` e overflow para que o grid 3 co
 
 | Acao | Arquivo |
 |------|---------|
-| Editar | `src/index.css` — variáveis CSS + classes utilitárias WhatsApp dark |
-| Reescrever | `src/pages/whatsapp/CentralAtendimento.tsx` — layout grid 3 colunas + sidebar interna |
-| Editar | `src/pages/whatsapp/ConversasTab.tsx` — cards premium, filtros em pills, toggle IA no header |
-| Editar | `src/pages/whatsapp/IATab.tsx` — redesign com pills, field-groups, tabs premium |
-| Editar | `src/pages/whatsapp/AnalyticsTab.tsx` — dark theme |
-| Editar | `src/pages/whatsapp/ContatosTab.tsx` — dark theme |
-| Editar | `src/pages/whatsapp/ConfiguracoesTab.tsx` — dark theme |
-| Editar | `src/pages/whatsapp/LogsTab.tsx` — dark theme |
-| Editar | `src/components/layout/AppLayout.tsx` — remover padding na rota /whatsapp |
+| Migration | Tabela `birthday_message_templates` + bucket `birthday-videos` |
+| Editar | `supabase/functions/zapi-send-message/index.ts` — suporte a vídeo |
+| Editar | `supabase/functions/send-birthday-greetings/index.ts` — usar template + vídeo |
+| Reescrever | `src/pages/advbox/AdvboxAniversariantes.tsx` — aba config, upload, editor, envio com vídeo |
 
