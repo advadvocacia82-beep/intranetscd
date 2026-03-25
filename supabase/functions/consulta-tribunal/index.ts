@@ -115,28 +115,50 @@ serve(async (req) => {
       throw { status: 500, details: "Falha após todas as tentativas" };
     }
 
-    let datajudData: any;
     let hits: any[] = [];
     const stripped = numero_processo.replace(/[.\-]/g, "");
 
-    // Attempt 1: bool query with both formatted and stripped numbers
-    try {
-      datajudData = await queryDataJud({
-        query: {
-          bool: {
-            should: [
-              { match: { numeroProcesso: numero_processo } },
-              { match: { numeroProcesso: stripped } },
-            ],
-            minimum_should_match: 1,
+    // Strategy 1: term (exact keyword match)
+    const queries = [
+      {
+        name: "term-stripped",
+        body: { query: { term: { "numeroProcesso.keyword": stripped } }, size: 1 },
+      },
+      {
+        name: "term-formatted",
+        body: { query: { term: { "numeroProcesso.keyword": numero_processo } }, size: 1 },
+      },
+      {
+        name: "match-bool",
+        body: {
+          query: {
+            bool: {
+              should: [
+                { match: { numeroProcesso: numero_processo } },
+                { match: { numeroProcesso: stripped } },
+              ],
+              minimum_should_match: 1,
+            },
           },
+          size: 1,
         },
-        size: 1,
-      });
-      hits = datajudData?.hits?.hits || [];
-      console.log(`DataJud attempt 1 (bool): ${hits.length} hits`);
+      },
+      {
+        name: "wildcard",
+        body: { query: { wildcard: { numeroProcesso: `*${stripped}*` } }, size: 1 },
+      },
+    ];
+
+    try {
+      for (const q of queries) {
+        console.log(`DataJud query strategy: ${q.name}`);
+        const result = await queryDataJud(q.body, 1);
+        hits = result?.hits?.hits || [];
+        console.log(`DataJud ${q.name}: ${hits.length} hits`);
+        if (hits.length > 0) break;
+      }
     } catch (err: any) {
-      console.error("DataJud bool query failed:", err);
+      console.error("DataJud all queries failed:", err);
       if (processo_id) {
         await supabase.from("processos").update({
           status_consulta: "erro",
@@ -154,7 +176,8 @@ serve(async (req) => {
           ultima_consulta_tribunal: new Date().toISOString(),
         } as any).eq("id", processo_id);
       }
-      return new Response(JSON.stringify({ movimentacoes: [], message: "Nenhuma movimentação encontrada" }), {
+      const tribunalNome = endpoint.replace("api_publica_", "").toUpperCase();
+      return new Response(JSON.stringify({ movimentacoes: [], tribunal: tribunalNome, message: "Nenhuma movimentação encontrada" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

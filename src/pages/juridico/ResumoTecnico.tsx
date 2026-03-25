@@ -93,8 +93,8 @@ export default function ResumoTecnico() {
   }
 
   async function gerarResumo() {
-    if (!processoInfo || processoInfo.movimentacoes.length === 0) {
-      toast.error("Não há movimentações disponíveis para gerar a análise.");
+    if (!processoInfo) {
+      toast.error("Busque um processo primeiro.");
       return;
     }
 
@@ -102,15 +102,18 @@ export default function ResumoTecnico() {
     setResumo("");
 
     try {
-      const textoMov = processoInfo.movimentacoes
-        .sort((a, b) => new Date(a.data_movimentacao || 0).getTime() - new Date(b.data_movimentacao || 0).getTime())
-        .map((m, i) => {
-          const data = m.data_movimentacao || "Sem data";
-          const desc = m.descricao || "Sem descrição";
-          const comp = m.complemento ? ` (${m.complemento})` : "";
-          return `${i + 1}. [${data}] ${desc}${comp}`;
-        })
-        .join("\n");
+      let textoMov = "Nenhuma movimentação disponível no DataJud para este processo.";
+      if (processoInfo.movimentacoes.length > 0) {
+        textoMov = processoInfo.movimentacoes
+          .sort((a, b) => new Date(a.data_movimentacao || 0).getTime() - new Date(b.data_movimentacao || 0).getTime())
+          .map((m, i) => {
+            const data = m.data_movimentacao || "Sem data";
+            const desc = m.descricao || "Sem descrição";
+            const comp = m.complemento ? ` (${m.complemento})` : "";
+            return `${i + 1}. [${data}] ${desc}${comp}`;
+          })
+          .join("\n");
+      }
 
       const conteudo = `Processo: ${cnj.trim()}\nTribunal: ${processoInfo.tribunal}\nClasse: ${processoInfo.classe || "N/A"}\nAssuntos: ${processoInfo.assuntos?.join(", ") || "N/A"}\n\nMovimentações:\n${textoMov}`;
 
@@ -200,13 +203,13 @@ export default function ResumoTecnico() {
             <div className="pt-2">
               <Button
                 onClick={gerarResumo}
-                disabled={gerando || processoInfo.movimentacoes.length === 0}
+                disabled={gerando}
               >
                 {gerando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
                 Gerar Análise Estratégica Completa
               </Button>
               {processoInfo.movimentacoes.length === 0 && (
-                <p className="text-sm text-muted-foreground mt-2">Não foi possível obter movimentações deste processo.</p>
+                <p className="text-sm text-warning mt-2">⚠️ Sem movimentações no DataJud. A IA gerará análise com base nos dados disponíveis do processo.</p>
               )}
             </div>
           </CardContent>
