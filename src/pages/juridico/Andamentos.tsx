@@ -124,7 +124,20 @@ export default function Andamentos() {
       const { data, error } = await supabase.functions.invoke("consulta-tribunal", {
         body: { numero_processo: numero },
       });
+      
+      console.log("[Andamentos] Resposta consulta-tribunal:", { numero, data, error });
+
       if (error) throw error;
+
+      if (data?.error) {
+        console.warn("[Andamentos] DataJud retornou erro:", data);
+        setConsultaStates((prev) => ({
+          ...prev,
+          [key]: { status: "erro", lastConsulta: new Date().toISOString() },
+        }));
+        toast.error(`Erro DataJud: ${data.error}${data.details ? ` — ${data.details.substring(0, 100)}` : ""}`);
+        return null;
+      }
 
       if (data?.movimentacoes?.length > 0) {
         setConsultaStates((prev) => ({
@@ -141,6 +154,7 @@ export default function Andamentos() {
       }
       return data;
     } catch (err: any) {
+      console.error("[Andamentos] Erro ao consultar:", err);
       setConsultaStates((prev) => ({
         ...prev,
         [key]: { status: "erro", lastConsulta: new Date().toISOString() },
