@@ -21,6 +21,7 @@ import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
 import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
 import DecisaoForm from "@/pages/juridico/DecisaoForm";
 import Andamentos from "@/pages/juridico/Andamentos";
+import ResumoTecnico from "@/pages/juridico/ResumoTecnico";
 
 // IA
 import Agentes from "@/pages/ia/Agentes";
@@ -213,6 +214,7 @@ const App = () => (
                 <Route path="/juridico/transacoes" element={<AdvboxTransacoes />} />
                 <Route path="/juridico/calculadora" element={<Calculadora />} />
                 <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
+                <Route path="/juridico/resumo" element={<ResumoTecnico />} />
                 <Route path="/juridico/decisoes-favoraveis" element={<DecisoesFavoraveis />} />
                 <Route path="/juridico/decisoes-favoraveis/nova" element={<DecisaoForm />} />
                 <Route path="/juridico/decisoes-favoraveis/:id" element={<DecisaoDetalhes />} />
