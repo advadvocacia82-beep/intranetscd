@@ -2,19 +2,20 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { DollarSign, Loader2, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useAdvboxTransactions } from "@/hooks/useAdvbox";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
-export default function FinancialChart() {
-  const { data, isLoading } = useAdvboxTransactions();
-  const transactions = data?.data || [];
+interface FinancialChartProps {
+  transactions: any[];
+  isLoading: boolean;
+}
 
+export default function FinancialChart({ transactions, isLoading }: FinancialChartProps) {
   const chartData = useMemo(() => {
     if (!transactions.length) return [];
     const paid = transactions.filter((t: any) => !!t.date_payment);
     const monthMap: Record<string, { receitas: number; despesas: number }> = {};
     paid.forEach((t: any) => {
-      const month = t.date_payment.substring(0, 7); // YYYY-MM
+      const month = t.date_payment.substring(0, 7);
       if (!monthMap[month]) monthMap[month] = { receitas: 0, despesas: 0 };
       const amount = Number(t.amount) || 0;
       if (t.entry_type === "income") {

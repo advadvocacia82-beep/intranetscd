@@ -1,12 +1,15 @@
 import { motion } from "framer-motion";
 import { Scale, ArrowRight, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useAdvboxLawsuits } from "@/hooks/useAdvbox";
 import { Badge } from "@/components/ui/badge";
 
-export default function RecentProcesses() {
-  const { data, isLoading } = useAdvboxLawsuits();
-  const lawsuits = (data?.data || []).slice(0, 5);
+interface RecentProcessesProps {
+  lawsuits: any[];
+  isLoading: boolean;
+}
+
+export default function RecentProcesses({ lawsuits, isLoading }: RecentProcessesProps) {
+  const recent = lawsuits.slice(0, 5);
 
   return (
     <motion.div
@@ -25,14 +28,14 @@ export default function RecentProcesses() {
         <div className="flex items-center justify-center py-12">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
         </div>
-      ) : lawsuits.length === 0 ? (
+      ) : recent.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
           <Scale size={32} className="mb-3 opacity-40" />
           <p className="text-sm">Nenhum processo encontrado no ADVBOX.</p>
         </div>
       ) : (
         <div className="divide-y divide-border">
-          {lawsuits.map((l: any) => (
+          {recent.map((l: any) => (
             <Link key={l.id} to={`/advbox/processos/${l.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-muted/30 transition-colors">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">
