@@ -1,53 +1,45 @@
 
 
-## Plano: Corrigir Timeline de Andamentos (DataJud)
+## Plano: Criar Submenu "Resumo Técnico do Processo"
 
-### Causa Raiz
+### Resumo
 
-O bug esta na edge function `consulta-tribunal`. Na linha 86, o numero do processo e **stripped** (remove `.` e `-`) antes de enviar ao DataJud:
+Novo submenu em Jurídico que permite selecionar um processo do ADVBOX e gerar um resumo técnico via IA usando o edge function `ai-legal` já existente.
 
-```javascript
-numeroProcesso: numero_processo.replace(/[.\-]/g, ""),
-// "1024125-41.2019.4.01.3700" → "10241254120194013700"
-```
+### Implementação
 
-O DataJud usa Elasticsearch e o campo `numeroProcesso` armazena o numero **formatado**. O `match` query tokeniza de forma diferente o numero stripped vs o formatado, resultando em **zero hits**. Os logs confirmam: a funcao consulta o endpoint correto (`api_publica_trt1`) mas nao retorna movimentacoes.
+#### 1. Nova página `src/pages/juridico/ResumoTecnico.tsx`
 
-### Correcoes
+- Select/combobox listando processos do ADVBOX (`useAdvboxAllLawsuits`)
+- Botão "Gerar Resumo Técnico" que:
+  1. Busca movimentações do processo selecionado via `consulta-tribunal` edge function (ou `useAdvboxHistory`/`useAdvboxMovements`)
+  2. Formata as movimentações como texto
+  3. Envia ao `ai-legal` com `type: "resumo-tecnico"` e o conteúdo formatado
+  4. Renderiza resultado com `MarkdownRenderer`
+- Botão "Copiar" (clipboard API)
+- Botão "Gerar PDF" (placeholder)
+- Loading state com `LoadingAI`
+- Tratamento de erro e estado vazio
 
-#### 1. Edge Function — Corrigir query DataJud
+#### 2. Novo system prompt no edge function `supabase/functions/ai-legal/index.ts`
 
-**Arquivo:** `supabase/functions/consulta-tribunal/index.ts`
+Adicionar entrada `"resumo-tecnico"` no `systemPrompts` com o prompt jurídico especificado pelo usuário (identificação, síntese, andamentos relevantes, situação atual, pontos de atenção, sugestão estratégica).
 
-- Enviar o numero CNJ **formatado** (sem strip) na query `match`
-- Adicionar log do resultado (hits count) para debug
-- Melhorar CORS headers com campos necessarios do Supabase client
-- Adicionar fallback: tentar `match_phrase` se `match` retornar vazio
+#### 3. Rota em `src/App.tsx`
 
-```javascript
-// ANTES (bugado):
-match: { numeroProcesso: numero_processo.replace(/[.\-]/g, "") }
+- Importar `ResumoTecnico`
+- Adicionar `<Route path="/juridico/resumo" element={<ResumoTecnico />} />`
 
-// DEPOIS (correto):
-match: { numeroProcesso: numero_processo }
-```
+#### 4. Menu lateral em `src/components/layout/AppSidebar.tsx`
 
-#### 2. Frontend — Melhorar feedback e debug
+- Adicionar `{ label: "Resumo Técnico", path: "/juridico/resumo" }` nos children do grupo Jurídico
 
-**Arquivo:** `src/pages/juridico/Andamentos.tsx`
+### Arquivos
 
-- Adicionar `console.log` temporario na resposta da consulta para debug
-- Mostrar detalhes do erro quando DataJud falha (ex: status code, mensagem)
-- Ao clicar "Atualizar", forcar nova consulta (ignorar cache do state)
-
-#### 3. Edge Function — Fallback com numero limpo
-
-Se a query com numero formatado retornar 0 hits, tentar novamente com o numero limpo (apenas digitos) como fallback, garantindo cobertura maxima.
-
-### Arquivos Modificados
-
-| Arquivo | Mudanca |
-|---------|---------|
-| `supabase/functions/consulta-tribunal/index.ts` | Fix query, add fallback, improve logs/CORS |
-| `src/pages/juridico/Andamentos.tsx` | Melhor error feedback, debug logs |
+| Arquivo | Ação |
+|---------|------|
+| `src/pages/juridico/ResumoTecnico.tsx` | Criar |
+| `supabase/functions/ai-legal/index.ts` | Adicionar prompt "resumo-tecnico" |
+| `src/App.tsx` | Adicionar rota |
+| `src/components/layout/AppSidebar.tsx` | Adicionar item no menu |
 
