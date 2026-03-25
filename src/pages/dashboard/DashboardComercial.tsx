@@ -1,57 +1,113 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { BarChart3, TrendingUp, DollarSign, Target, AlertTriangle } from "lucide-react";
+import { BarChart3, Users, Briefcase, TrendingUp, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useCrmOportunidades } from "@/hooks/useCrmOportunidades";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, FunnelChart, Funnel, LabelList, Cell } from "recharts";
-import { format, isAfter, addDays } from "date-fns";
-
-const STATUS_ORDER = ["prospeccao", "qualificacao", "proposta_enviada", "negociacao", "ganha"];
-const STATUS_LABELS: Record<string, string> = {
-  prospeccao: "Prospecção",
-  qualificacao: "Qualificação",
-  proposta_enviada: "Proposta",
-  negociacao: "Negociação",
-  ganha: "Ganha",
-};
-const FUNNEL_COLORS = ["hsl(215, 80%, 42%)", "hsl(215, 60%, 55%)", "hsl(35, 90%, 55%)", "hsl(0, 75%, 50%)", "hsl(160, 50%, 40%)"];
+import { useAdvboxCustomers, useAdvboxAllLawsuits } from "@/hooks/useAdvbox";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { format, parseISO, startOfMonth, isAfter, subMonths } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useQueryClient } from "@tanstack/react-query";
 
 export default function DashboardComercial() {
-  const { oportunidades, isLoading } = useCrmOportunidades();
-  const [periodo, setPeriodo] = useState("ano");
+  const { data: customersData, isLoading: loadingCustomers, isError: errorCustomers } = useAdvboxCustomers({ limit: "500" });
+  const { data: lawsuitsData, isLoading: loadingLawsuits, isError: errorLawsuits } = useAdvboxAllLawsuits();
+  const queryClient = useQueryClient();
 
-  const ganhas = oportunidades.filter((o) => o.status === "ganha");
-  const totalOps = oportunidades.filter((o) => o.status !== "perdida").length;
-  const taxaConversao = totalOps > 0 ? ((ganhas.length / totalOps) * 100).toFixed(1) : "0";
-  const ticketMedio = ganhas.length > 0 ? ganhas.reduce((s, o) => s + (o.valor_estimado || 0), 0) / ganhas.length : 0;
-  const totalPipeline = oportunidades.filter((o) => !["ganha", "perdida"].includes(o.status)).reduce((s, o) => s + (o.valor_estimado || 0), 0);
+  const customers = customersData?.data || [];
+  const totalCustomers = customersData?.totalCount || customers.length;
+  const lawsuits = lawsuitsData?.data || [];
+  const totalLawsuits = lawsuitsData?.totalCount || lawsuits.length;
 
-  const funnelData = STATUS_ORDER.map((status) => ({
-    name: STATUS_LABELS[status],
-    value: oportunidades.filter((o) => o.status === status).length,
-  }));
+  const isLoading = loadingCustomers || loadingLawsuits;
 
-  // Metas vs Realizado (simulated monthly data)
-  const metasData = Array.from({ length: 6 }, (_, i) => ({
-    mes: format(new Date(2026, i, 1), "MMM"),
-    meta: 50000 + Math.random() * 30000,
-    realizado: ganhas.length > 0 ? (ganhas.reduce((s, o) => s + (o.valor_estimado || 0), 0) / 6) * (0.7 + Math.random() * 0.6) : Math.random() * 40000,
-  }));
+  console.log("Dashboard Comercial - Clientes:", customers.length, "Processos:", lawsuits.length);
 
-  const proximasAcoes = oportunidades
-    .filter((o) => o.data_fechamento_esperada && !["ganha", "perdida"].includes(o.status))
-    .sort((a, b) => new Date(a.data_fechamento_esperada!).getTime() - new Date(b.data_fechamento_esperada!).getTime())
-    .slice(0, 5);
+  const now = new Date();
+  const sixMonthsAgo = subMonths(startOfMonth(now), 5);
+
+  // New clients this month
+  const newClientsMonth = useMemo(() => {
+    const monthStart = startOfMonth(now);
+    return customers.filter((c: any) => {
+      const created = c.created_at || c.date_created;
+      return created && isAfter(parseISO(created), monthStart);
+    }).length;
+  }, [customers]);
+
+  // Active lawsuits
+  const activeLawsuits = useMemo(() => lawsuits.filter((l: any) => !l.status_closure).length, [lawsuits]);
+
+  // New lawsuits this month
+  const newLawsuitsMonth = useMemo(() => {
+    const monthStart = startOfMonth(now);
+    return lawsuits.filter((l: any) => {
+      const created = l.created_at || l.date_created;
+      return created && isAfter(parseISO(created), monthStart);
+    }).length;
+  }, [lawsuits]);
+
+  // Clients grouped by month (last 6 months)
+  const clientsByMonth = useMemo(() => {
+    const months: Record<string, number> = {};
+    for (let i = 5; i >= 0; i--) {
+      const d = subMonths(now, i);
+      months[format(d, "yyyy-MM")] = 0;
+    }
+    customers.forEach((c: any) => {
+      const created = c.created_at || c.date_created;
+      if (!created) return;
+      const key = format(parseISO(created), "yyyy-MM");
+      if (key in months) months[key]++;
+    });
+    return Object.entries(months).map(([key, count]) => ({
+      mes: format(parseISO(key + "-01"), "MMM", { locale: ptBR }),
+      clientes: count,
+    }));
+  }, [customers]);
+
+  // Lawsuits grouped by month (last 6 months)
+  const lawsuitsByMonth = useMemo(() => {
+    const months: Record<string, number> = {};
+    for (let i = 5; i >= 0; i--) {
+      const d = subMonths(now, i);
+      months[format(d, "yyyy-MM")] = 0;
+    }
+    lawsuits.forEach((l: any) => {
+      const created = l.created_at || l.date_created;
+      if (!created) return;
+      const key = format(parseISO(created), "yyyy-MM");
+      if (key in months) months[key]++;
+    });
+    return Object.entries(months).map(([key, count]) => ({
+      mes: format(parseISO(key + "-01"), "MMM", { locale: ptBR }),
+      processos: count,
+    }));
+  }, [lawsuits]);
+
+  // Last 5 clients
+  const recentClients = useMemo(() => {
+    return [...customers]
+      .sort((a: any, b: any) => {
+        const da = a.created_at || a.date_created || "";
+        const db = b.created_at || b.date_created || "";
+        return db.localeCompare(da);
+      })
+      .slice(0, 5);
+  }, [customers]);
+
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["advbox"] });
+  };
 
   const kpis = [
-    { label: "Pipeline Total", value: `R$ ${totalPipeline.toLocaleString("pt-BR", { minimumFractionDigits: 0 })}`, icon: DollarSign, color: "text-primary" },
-    { label: "Taxa de Conversão", value: `${taxaConversao}%`, icon: TrendingUp, color: "text-primary" },
-    { label: "Ticket Médio", value: `R$ ${ticketMedio.toLocaleString("pt-BR", { minimumFractionDigits: 0 })}`, icon: Target, color: "text-primary" },
-    { label: "Oportunidades Abertas", value: String(oportunidades.filter((o) => !["ganha", "perdida"].includes(o.status)).length), icon: BarChart3, color: "text-primary" },
+    { label: "Total de Clientes", value: String(totalCustomers), icon: Users, color: "text-primary" },
+    { label: "Novos Clientes (Mês)", value: String(newClientsMonth), icon: TrendingUp, color: "text-primary" },
+    { label: "Processos Ativos", value: String(activeLawsuits), icon: Briefcase, color: "text-primary" },
+    { label: "Novos Processos (Mês)", value: String(newLawsuitsMonth), icon: BarChart3, color: "text-primary" },
   ];
-
-  if (isLoading) return <div className="p-8 text-muted-foreground">Carregando...</div>;
 
   return (
     <div className="max-w-[1400px] space-y-6">
@@ -59,16 +115,11 @@ export default function DashboardComercial() {
         <div className="p-3 rounded-xl bg-primary/10 text-primary"><BarChart3 size={24} /></div>
         <div className="flex-1">
           <h1 className="text-2xl font-display font-bold text-foreground">Dashboard Comercial</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Pipeline de vendas e métricas comerciais</p>
+          <p className="text-sm text-muted-foreground mt-0.5">Captação de clientes e processos — dados reais do ADVBOX</p>
         </div>
-        <Select value={periodo} onValueChange={setPeriodo}>
-          <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="30d">Últimos 30 dias</SelectItem>
-            <SelectItem value="mes">Mês Atual</SelectItem>
-            <SelectItem value="ano">Ano Atual</SelectItem>
-          </SelectContent>
-        </Select>
+        <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2">
+          <RefreshCw size={14} /> Atualizar
+        </Button>
       </motion.div>
 
       {/* KPIs */}
@@ -80,7 +131,7 @@ export default function DashboardComercial() {
                 <div className="p-2.5 rounded-xl bg-primary/10"><kpi.icon size={20} className={kpi.color} /></div>
                 <div>
                   <p className="text-xs text-muted-foreground">{kpi.label}</p>
-                  <p className="text-xl font-bold text-foreground">{kpi.value}</p>
+                  {isLoading ? <Skeleton className="h-7 w-16 mt-1" /> : <p className="text-xl font-bold text-foreground">{kpi.value}</p>}
                 </div>
               </CardContent>
             </Card>
@@ -88,57 +139,72 @@ export default function DashboardComercial() {
         ))}
       </div>
 
+      {(errorCustomers || errorLawsuits) && (
+        <Card className="border-destructive bg-destructive/5">
+          <CardContent className="p-4 text-sm text-destructive">Erro ao carregar dados do ADVBOX. Verifique a integração.</CardContent>
+        </Card>
+      )}
+
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="bg-card border-border">
-          <CardHeader><CardTitle className="text-sm">Pipeline de Vendas (Funil)</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">Clientes por Mês</CardTitle></CardHeader>
           <CardContent className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={funnelData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                <YAxis dataKey="name" type="category" width={100} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                  {funnelData.map((_, i) => <Cell key={i} fill={FUNNEL_COLORS[i]} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {isLoading ? (
+              <div className="flex items-center justify-center h-full"><Skeleton className="h-[250px] w-full" /></div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={clientsByMonth}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="mes" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
+                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} allowDecimals={false} />
+                  <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+                  <Bar dataKey="clientes" name="Clientes" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
-          <CardHeader><CardTitle className="text-sm">Metas vs. Realizado</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">Processos Novos por Mês</CardTitle></CardHeader>
           <CardContent className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={metasData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="mes" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
-                <Bar dataKey="meta" name="Meta" fill="hsl(var(--muted-foreground))" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="realizado" name="Realizado" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {isLoading ? (
+              <div className="flex items-center justify-center h-full"><Skeleton className="h-[250px] w-full" /></div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={lawsuitsByMonth}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="mes" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
+                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} allowDecimals={false} />
+                  <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+                  <Bar dataKey="processos" name="Processos" fill="hsl(215, 80%, 42%)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Alertas */}
+      {/* Recent Clients */}
       <Card className="bg-card border-border">
-        <CardHeader><CardTitle className="text-sm flex items-center gap-2"><AlertTriangle size={16} />Próximas Ações</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm flex items-center gap-2"><Users size={16} />Últimos Clientes Cadastrados</CardTitle></CardHeader>
         <CardContent>
-          {proximasAcoes.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nenhuma oportunidade com data de fechamento próxima.</p>
+          {isLoading ? (
+            <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : recentClients.length === 0 ? (
+            <p className="text-muted-foreground text-sm text-center py-4">Sem dados disponíveis</p>
           ) : (
             <div className="space-y-3">
-              {proximasAcoes.map((o) => (
-                <div key={o.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+              {recentClients.map((c: any) => (
+                <div key={c.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
                   <div>
-                    <p className="text-sm font-medium text-foreground">{o.nome}</p>
-                    <p className="text-xs text-muted-foreground">{STATUS_LABELS[o.status] || o.status} · R$ {(o.valor_estimado || 0).toLocaleString("pt-BR")}</p>
+                    <p className="text-sm font-medium text-foreground">{c.name || c.nome || "Sem nome"}</p>
+                    <p className="text-xs text-muted-foreground">{c.email || c.cpf_cnpj || ""}</p>
                   </div>
-                  <p className="text-xs text-muted-foreground">{format(new Date(o.data_fechamento_esperada!), "dd/MM/yyyy")}</p>
+                  <Badge variant="secondary" className="text-xs">
+                    {c.created_at || c.date_created ? format(parseISO(c.created_at || c.date_created), "dd/MM/yyyy") : "—"}
+                  </Badge>
                 </div>
               ))}
             </div>
