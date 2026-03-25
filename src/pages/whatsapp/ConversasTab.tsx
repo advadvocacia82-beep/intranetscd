@@ -937,67 +937,76 @@ export default function ConversasTab() {
   return (
     <div className="flex h-full min-h-0">
       {showList && (
-        <div className={cn("flex flex-col border-r border-border bg-background shrink-0", isMobile ? "w-full" : "w-72")}>
-          <div className="flex border-b border-border px-3 py-2 items-center gap-2">
-            <MessageCircle size={14} className="text-green-500" />
-            <span className="text-xs font-medium">WhatsApp</span>
-            <span className="ml-auto text-[10px] font-mono text-muted-foreground flex items-center gap-1">
-              <Phone size={10} className="text-green-500" />
-              (98) 97022-7644
-            </span>
+        <div className={cn("flex flex-col border-r border-[hsl(var(--wa-border))] bg-[hsl(var(--wa-bg-surface))] shrink-0", isMobile ? "w-full" : "w-80")}>
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--wa-border))]">
+            <h2 className="text-sm font-bold text-[hsl(var(--wa-text-primary))]" style={{ fontFamily: "'Syne', sans-serif" }}>Conversas</h2>
+            <Button
+              size="sm"
+              className="h-7 text-xs px-3 bg-[hsl(var(--wa-accent-blue))] hover:bg-[hsl(var(--wa-accent-blue))]/90 text-white rounded-lg"
+              onClick={() => setNewConvOpen(true)}
+            >
+              <Plus size={12} className="mr-1" /> Nova
+            </Button>
           </div>
-          <div className="p-2 space-y-1.5 border-b border-border">
+
+          {/* Search */}
+          <div className="px-3 py-2 border-b border-[hsl(var(--wa-border))]">
             <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-muted-foreground" />
-              <Input placeholder="Buscar contato..." className="pl-8 h-8 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div className="flex gap-1 flex-wrap">
-              <Button size="sm" variant={filterFav ? "default" : "outline"} className="h-7 text-xs px-2" onClick={() => setFilterFav(!filterFav)}>
-                <Star size={11} className="mr-1" /> Favoritos
-              </Button>
-              {/* Lead status filter */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant={filterStatus !== "all" ? "default" : "outline"} className="h-7 text-xs px-2">
-                    <Filter size={11} className="mr-1" />
-                    {filterStatus === "all" ? "Status" : LEAD_STATUS_OPTIONS.find((o) => o.value === filterStatus)?.label}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-44">
-                  <DropdownMenuItem onClick={() => setFilterStatus("all")}>
-                    Todos
-                    {filterStatus === "all" && <Check size={12} className="ml-auto" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {LEAD_STATUS_OPTIONS.map((opt) => (
-                    <DropdownMenuItem key={opt.value} onClick={() => setFilterStatus(opt.value)}>
-                      <span className={cn("w-2 h-2 rounded-full mr-2", opt.color)} />
-                      {opt.label}
-                      {filterStatus === opt.value && <Check size={12} className="ml-auto" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button size="sm" variant="outline" className="h-7 w-7 p-0" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
-                <SearchX size={11} />
-              </Button>
-              <Button size="sm" variant="outline" className="h-7 text-xs px-2 ml-auto" onClick={() => setNewConvOpen(true)}>
-                <Plus size={11} className="mr-1" /> Nova
-              </Button>
-            </div>
-            <div className="flex gap-1">
-              <Button size="sm" variant="outline" className="h-7 text-xs px-2 flex-1" onClick={handleSync}>
-                <RefreshCw size={11} className="mr-1" /> Histórico
-              </Button>
-              <Button size="sm" variant="outline" className="h-7 text-xs px-2 flex-1" onClick={handleSyncLeads}>
-                <Users size={11} className="mr-1" /> Leads
-              </Button>
+              <Search size={13} className="absolute left-3 top-2.5 text-[hsl(var(--wa-text-muted))]" />
+              <Input
+                placeholder="Buscar contato..."
+                className="pl-9 h-9 text-xs bg-[hsl(var(--wa-bg-elevated))] border-[hsl(var(--wa-border))] rounded-[10px] text-[hsl(var(--wa-text-primary))] placeholder:text-[hsl(var(--wa-text-muted))]"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
           </div>
+
+          {/* Pill filters */}
+          <div className="flex gap-1.5 px-3 py-2 border-b border-[hsl(var(--wa-border))] overflow-x-auto">
+            {[
+              { key: "all", label: "Todas" },
+              { key: "fav", label: "Favoritos" },
+              ...LEAD_STATUS_OPTIONS.slice(0, 4).map(o => ({ key: o.value, label: o.label })),
+            ].map((pill) => (
+              <button
+                key={pill.key}
+                onClick={() => {
+                  if (pill.key === "fav") setFilterFav(!filterFav);
+                  else if (pill.key === "all") { setFilterStatus("all"); setFilterFav(false); }
+                  else setFilterStatus(filterStatus === pill.key ? "all" : pill.key);
+                }}
+                className={cn(
+                  "wa-pill shrink-0",
+                  (pill.key === "fav" && filterFav) || (pill.key !== "fav" && pill.key !== "all" && filterStatus === pill.key) || (pill.key === "all" && filterStatus === "all" && !filterFav)
+                    ? "active"
+                    : ""
+                )}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Action buttons */}
+          <div className="flex gap-1 px-3 py-1.5 border-b border-[hsl(var(--wa-border))]">
+            <Button size="sm" variant="ghost" className="h-7 text-[10px] px-2 flex-1 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]" onClick={handleSync}>
+              <RefreshCw size={10} className="mr-1" /> Histórico
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 text-[10px] px-2 flex-1 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]" onClick={handleSyncLeads}>
+              <Users size={10} className="mr-1" /> Leads
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
+              <SearchX size={11} />
+            </Button>
+          </div>
+
+          {/* Conversation list */}
           <ScrollArea className="flex-1">
-            {isLoading && <p className="text-center text-xs text-muted-foreground py-4">Carregando...</p>}
+            {isLoading && <p className="text-center text-xs text-[hsl(var(--wa-text-muted))] py-4">Carregando...</p>}
             {!isLoading && filtered.length === 0 && (
-              <p className="text-center text-xs text-muted-foreground py-8">Nenhuma conversa</p>
+              <p className="text-center text-xs text-[hsl(var(--wa-text-muted))] py-8">Nenhuma conversa</p>
             )}
             {filtered.map((conv) => (
               <ConvItem
@@ -1017,10 +1026,13 @@ export default function ConversasTab() {
         selectedConv ? (
           <ChatPanel conv={selectedConv} onBack={() => setSelectedConvId(null)} isMobile={isMobile} />
         ) : (
-          <div className="flex-1 flex items-center justify-center bg-muted/10">
+          <div className="flex-1 flex items-center justify-center bg-[hsl(var(--wa-bg-base))]">
             <div className="text-center">
-              <MessageCircle size={48} className="mx-auto text-muted-foreground/30 mb-3" />
-              <p className="text-muted-foreground text-sm">Selecione uma conversa</p>
+              <div className="w-16 h-16 rounded-full bg-[hsl(var(--wa-bg-elevated))] flex items-center justify-center mx-auto mb-4 animate-pulse">
+                <MessageCircle size={28} className="text-[hsl(var(--wa-text-muted))]" />
+              </div>
+              <p className="text-[hsl(var(--wa-text-muted))] text-sm font-medium">Selecione uma conversa</p>
+              <p className="text-[hsl(var(--wa-text-muted))]/60 text-xs mt-1">para iniciar o atendimento</p>
             </div>
           </div>
         )
