@@ -948,8 +948,8 @@ function AvancadoTab() {
 
 export default function ConfiguracoesTab() {
   return (
-    <div className="p-4">
-      <h2 className="font-semibold text-lg mb-4">Configurações</h2>
+    <div className="p-4 text-[hsl(var(--wa-text-primary))] overflow-y-auto h-full">
+      <h2 className="font-semibold text-lg mb-4" style={{ fontFamily: "'Syne', sans-serif" }}>Configurações</h2>
       <Tabs defaultValue="instancias">
         <TabsList className="mb-4 flex-wrap h-auto gap-1">
           <TabsTrigger value="instancias"><Server size={13} className="mr-1" />Instâncias</TabsTrigger>

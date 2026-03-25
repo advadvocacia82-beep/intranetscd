@@ -95,7 +95,7 @@ export default function LogsTab() {
   };
 
   return (
-    <div className="flex flex-col h-full p-4 gap-4">
+    <div className="flex flex-col h-full p-4 gap-4 text-[hsl(var(--wa-text-primary))]">
       {/* Stats */}
       <div className="grid grid-cols-4 gap-2">
         {[
