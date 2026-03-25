@@ -1,27 +1,58 @@
-## Plano: Aprofundar Prompt do Resumo Técnico
+
+
+## Plano: Refatorar Dashboards com Dados Reais do ADVBOX
+
+### Problemas Identificados
+
+1. **Dashboard Comercial** — usa `useCrmOportunidades` (banco local) e tem dados simulados com `Math.random()` nas metas
+2. **Dashboard Executivo** — usa `useProcessos`/`useCrmClientes` (banco local), tem dados RH hardcoded (17 colaboradores, turnover 5.8%) e financeiros simulados com `Math.random()`
+3. **Dashboard Principal** — já usa ADVBOX mas mantém fallbacks locais desnecessários
 
 ### Alterações
 
-#### 1. Edge Function — Substituir prompt `resumo-tecnico`
+#### 1. `src/pages/dashboard/DashboardComercial.tsx` — Reescrever com ADVBOX
 
-**Arquivo:** `supabase/functions/ai-legal/index.ts` (linhas 88-104)
+Substituir `useCrmOportunidades` por hooks do ADVBOX:
+- **KPIs**: Total de clientes (`useAdvboxCustomers`), novos clientes no mês (filtrar por `created_at`), total de processos novos no período (`useAdvboxAllLawsuits` filtrado por data), processos ativos
+- **Gráfico "Clientes por Mês"**: Agrupar clientes do ADVBOX por mês de criação (dados reais, sem `Math.random()`)
+- **Gráfico "Processos Novos por Mês"**: Agrupar lawsuits por `created_at` mensal
+- **Lista "Últimos Clientes"**: Mostrar os 5 clientes mais recentes do ADVBOX
+- Remover completamente `useCrmOportunidades`, `metasData` simulado, e dados de pipeline falsos
+- Adicionar loading skeleton e tratamento de erro
 
-Substituir o prompt atual (genérico, 6 seções simples) pelo prompt avançado com 7 seções estratégicas e regras anti-genericidade. O novo prompt instrui a IA a interpretar juridicamente cada fase, analisar riscos, sugerir estratégias práticas e incluir observações de prática forense.
+#### 2. `src/pages/dashboard/DashboardExecutivo.tsx` — Reescrever com ADVBOX
 
-#### 2. Frontend — Melhorar loading message e título do resultado
+Substituir `useProcessos`/`useCrmClientes`/`useCrmOportunidades` por:
+- **Financeiro**: `useAdvboxAllTransactions` para receitas/despesas/lucro reais (mesmo cálculo do Dashboard Principal)
+- **Processual**: `useAdvboxAllLawsuits` para processos ativos vs inativos (`status_closure`), distribuição por tipo/área (PieChart)
+- **Comercial**: `useAdvboxCustomers` para total de clientes reais
+- **Gráfico Evolução Mensal**: Agrupar transações ADVBOX por mês (dados reais)
+- Remover seção RH com dados hardcoded (17 colaboradores, turnover)
+- Remover `Math.random()` e dados simulados
+- Adicionar loading skeleton
 
-**Arquivo:** `src/pages/juridico/ResumoTecnico.tsx`
+#### 3. `src/pages/Dashboard.tsx` — Limpar e adicionar refresh
 
-- Alterar mensagem de loading: "Gerando análise jurídica avançada..."
-- Alterar título do resultado: "Análise Jurídica Avançada"
-- Alterar label do botão: "Gerar Análise Jurídica"
-- Adicionar log do resumo gerado: `console.log("Resumo gerado:", resumo)`
-- Melhorar espaçamento do MarkdownRenderer com classes adicionais
+- Manter hooks ADVBOX já existentes (está correto)
+- Adicionar botão "Atualizar Dados" que invalida queries do React Query
+- Adicionar `console.log` para debug dos dados carregados
+- Melhorar loading state com Skeleton components nos KPIs
 
-### Arquivos
+### Hooks ADVBOX reutilizados (já existem)
 
+| Hook | Dados |
+|------|-------|
+| `useAdvboxAllLawsuits` | Todos os processos com paginação |
+| `useAdvboxAllTransactions` | Todas as transações financeiras |
+| `useAdvboxCustomers` | Clientes |
+| `useAdvboxPosts` | Tarefas/posts |
+| `useAdvboxLastMovements` | Últimas movimentações |
 
-| Arquivo                                | Ação                                                                                         |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `supabase/functions/ai-legal/index.ts` | Substituir prompt `resumo-tecnico`                                                           |
-| `src/pages/juridico/ResumoTecnico.tsx` | Atualizar labels, loading e espaçamento faz um prompt para resumo detalhado sobre o processo |
+### Arquivos Modificados
+
+| Arquivo | Ação |
+|---------|------|
+| `src/pages/dashboard/DashboardComercial.tsx` | Reescrever com dados ADVBOX |
+| `src/pages/dashboard/DashboardExecutivo.tsx` | Reescrever com dados ADVBOX |
+| `src/pages/Dashboard.tsx` | Adicionar botão refresh e melhorar loading |
+
