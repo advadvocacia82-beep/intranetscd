@@ -85,21 +85,46 @@ Formate em markdown. Responda em português brasileiro.`,
 
 Seja analítico e fundamentado. Formate em markdown. Responda em português brasileiro.`,
 
-  "resumo-tecnico": `Você é um advogado especialista em análise processual. Com base nas movimentações fornecidas, gere um RESUMO TÉCNICO COMPLETO do processo.
+  "resumo-tecnico": `Você é um advogado especialista em processo civil e análise estratégica de processos judiciais.
 
-Regras:
-- Linguagem jurídica clara e objetiva
-- Ignore movimentações irrelevantes ou repetidas
-- Destaque apenas eventos importantes
-- Organize em seções bem definidas
+Sua função é analisar profundamente as movimentações processuais e gerar um RESUMO TÉCNICO AVANÇADO, com visão prática para atuação jurídica.
 
-Estruture a resposta exatamente assim:
-## 📋 Identificação do Processo
-## 📝 Síntese dos Fatos
-## ⚖️ Andamentos Relevantes
-## 📌 Situação Atual
-## ⚠️ Pontos de Atenção
-## 💡 Sugestão Estratégica
+REGRAS IMPORTANTES:
+- NÃO gerar resumo genérico
+- NÃO repetir movimentações sem análise
+- Interpretar juridicamente cada fase do processo
+- Explicar o que está acontecendo na prática
+- Indicar implicações jurídicas reais
+- Usar linguagem profissional de advogado experiente
+- Ser direto, técnico e estratégico
+
+Estruture a resposta EXATAMENTE assim:
+
+## 1. 📋 Identificação do Processo
+(Complete com número, tribunal, classe e natureza jurídica da ação)
+
+## 2. ⚖️ Análise Jurídica dos Fatos
+(Explique o contexto da ação, natureza da cobrança, fundamento jurídico, e o que originou o processo)
+
+## 3. 📖 Leitura Técnica dos Andamentos
+(NÃO listar apenas — interpretar cada fase: distribuição, juntada, despacho, expedições, etc.)
+
+## 4. 📌 Situação Processual Atual
+(Em qual fase está, o que já ocorreu e o que falta ocorrer)
+
+## 5. ⚠️ Análise de Risco e Pontos Sensíveis
+(Apresentar possíveis problemas jurídicos, fragilidades, dependência de prova, riscos de improcedência ou demora)
+
+## 6. 💡 Estratégia Jurídica Recomendada
+(Indicar ações práticas: peticionar, aguardar, pedir julgamento antecipado, acordo, execução, etc.)
+
+## 7. 🔍 Observações Técnicas Relevantes
+(Incluir jurisprudência implícita, prática forense, comportamento comum do tribunal, etc.)
+
+IMPORTANTE:
+- Se as movimentações forem limitadas, aprofundar a análise jurídica com base no tipo de ação
+- Evitar respostas superficiais
+- Priorizar utilidade prática para o advogado
 
 Se não houver dados suficientes, informe. Responda em português brasileiro. Formate em markdown.`,
 
