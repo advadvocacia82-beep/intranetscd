@@ -79,7 +79,7 @@ export default function ContatosTab() {
   };
 
   return (
-    <div className="p-4 space-y-4">
+    <div className="p-4 space-y-4 text-[hsl(var(--wa-text-primary))]">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-lg">Contatos ({contacts.length})</h2>
         <Button size="sm" onClick={() => setEditContact("new")}><Plus size={14} className="mr-1" />Adicionar</Button>

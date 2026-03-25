@@ -68,8 +68,8 @@ export default function AnalyticsTab() {
   ].filter((d) => d.value > 0);
 
   return (
-    <div className="p-4 space-y-6">
-      <h2 className="font-semibold text-lg">Analytics</h2>
+    <div className="p-4 space-y-6 text-[hsl(var(--wa-text-primary))]">
+      <h2 className="font-semibold text-lg" style={{ fontFamily: "'Syne', sans-serif" }}>Analytics</h2>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiCard title="Total de Conversas" value={allConvs.length} icon={MessageCircle} />
         <KpiCard title="Ativas (30 dias)" value={recentConvs.length} icon={TrendingUp} description="Com mensagem recente" />
