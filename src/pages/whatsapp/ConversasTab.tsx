@@ -333,8 +333,8 @@ function DetailSidebar({
   };
 
   return (
-    <div className="w-72 border-l border-border bg-background flex flex-col h-full shrink-0">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+    <div className="w-72 border-l border-[hsl(var(--wa-border))] bg-[hsl(var(--wa-bg-surface))] flex flex-col h-full shrink-0">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--wa-border))]">
         <h3 className="font-semibold text-sm">Detalhes</h3>
         <Button variant="ghost" size="sm" onClick={onClose}><X size={16} /></Button>
       </div>
@@ -529,7 +529,7 @@ function MessageComposer({
   };
 
   return (
-    <div className="border-t border-border p-3 bg-background">
+    <div className="border-t border-[hsl(var(--wa-border))] p-3 bg-[hsl(var(--wa-bg-surface))]">
       {audioUrl && (
         <div className="flex items-center gap-2 mb-2 bg-muted rounded-lg p-2">
           <AudioPlayer src={audioUrl} />
@@ -661,20 +661,20 @@ export function ChatPanel({
     <div className="flex flex-1 min-h-0 h-full">
       <div className="flex flex-col flex-1 min-h-0">
         {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background shrink-0">
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[hsl(var(--wa-border))] bg-[hsl(var(--wa-bg-surface))] shrink-0">
           {isMobile && (
             <Button variant="ghost" size="sm" onClick={onBack}><ChevronLeft size={18} /></Button>
           )}
           <Avatar className="h-9 w-9">
             <AvatarImage src={conv.profile_picture_url || undefined} />
-            <AvatarFallback className="text-xs font-bold">{getInitials(conv.contact_name, conv.contact_phone)}</AvatarFallback>
+            <AvatarFallback className="text-xs font-bold bg-[hsl(var(--wa-accent-blue))]/20 text-[hsl(var(--wa-accent-blue))]">{getInitials(conv.contact_name, conv.contact_phone)}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <p className="font-semibold text-sm truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
+              <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
               <LeadStatusBadge status={conv.lead_status || "novo"} />
             </div>
-            <p className="text-xs text-muted-foreground">{formatPhone(conv.contact_phone)}</p>
+            <p className="text-xs text-[hsl(var(--wa-text-muted))]">{formatPhone(conv.contact_phone)}</p>
           </div>
           <div className="flex items-center gap-1.5">
             {/* Lead status classifier */}
@@ -797,8 +797,8 @@ export function ChatPanel({
           </div>
         </div>
         {/* Messages */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-1 bg-muted/20">
-          {isLoading && <p className="text-center text-sm text-muted-foreground">Carregando...</p>}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-1 bg-[hsl(var(--wa-bg-base))]">
+          {isLoading && <p className="text-center text-sm text-[hsl(var(--wa-text-muted))]">Carregando...</p>}
           {messages.map((msg) => <MessageBubble key={msg.id} msg={msg} />)}
         </div>
         <MessageComposer conv={conv} />
