@@ -209,7 +209,7 @@ export default function ResumoTecnico() {
                 Gerar Análise Estratégica Completa
               </Button>
               {processoInfo.movimentacoes.length === 0 && (
-                <p className="text-sm text-yellow-600 mt-2">⚠️ Sem movimentações no DataJud. A IA gerará análise com base nos dados disponíveis do processo.</p>
+                <p className="text-sm text-warning mt-2">⚠️ Sem movimentações no DataJud. A IA gerará análise com base nos dados disponíveis do processo.</p>
               )}
             </div>
           </CardContent>
