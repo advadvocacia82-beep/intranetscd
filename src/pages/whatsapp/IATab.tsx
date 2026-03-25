@@ -368,36 +368,43 @@ ${siteContent.slice(0, 5000)}`,
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label>Nome do Agente</Label>
-          <Input value={form.agent_name} onChange={(e) => setForm({ ...form, agent_name: e.target.value })} />
+        <div className="wa-field-group">
+          <Label className="text-[hsl(var(--wa-text-muted))] text-xs mb-1 block">Nome do Agente</Label>
+          <Input className="bg-transparent border-0 p-0 h-auto text-[hsl(var(--wa-text-primary))] focus-visible:ring-0" value={form.agent_name} onChange={(e) => setForm({ ...form, agent_name: e.target.value })} />
         </div>
-        <div>
-          <Label>Nome da Empresa</Label>
-          <Input value={form.company_name || ""} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
+        <div className="wa-field-group">
+          <Label className="text-[hsl(var(--wa-text-muted))] text-xs mb-1 block">Nome da Empresa</Label>
+          <Input className="bg-transparent border-0 p-0 h-auto text-[hsl(var(--wa-text-primary))] focus-visible:ring-0" value={form.company_name || ""} onChange={(e) => setForm({ ...form, company_name: e.target.value })} />
         </div>
       </div>
-      <div>
-        <Label>Descrição da Empresa</Label>
+      <div className="wa-field-group">
+        <Label className="text-[hsl(var(--wa-text-muted))] text-xs mb-1 block">Descrição da Empresa</Label>
         <Textarea
           rows={2}
+          className="bg-transparent border-0 p-0 resize-none text-[hsl(var(--wa-text-primary))] focus-visible:ring-0"
           value={form.company_description || ""}
           onChange={(e) => setForm({ ...form, company_description: e.target.value })}
         />
       </div>
 
-      {/* Propósito — múltipla seleção */}
+      {/* Propósito — pills toggleáveis */}
       <div>
-        <Label className="mb-2 block">Propósito</Label>
-        <div className="grid grid-cols-2 gap-2">
+        <Label className="mb-2 block text-[hsl(var(--wa-text-muted))] text-xs">Propósito</Label>
+        <div className="flex flex-wrap gap-2">
           {PURPOSES.map(({ value, label }) => (
-            <label key={value} className="flex items-center gap-2 p-2 rounded border border-border cursor-pointer hover:bg-muted/50 transition-colors">
-              <Checkbox
-                checked={selectedPurposes.includes(value)}
-                onCheckedChange={() => togglePurpose(value)}
-              />
-              <span className="text-sm">{label}</span>
-            </label>
+            <button
+              key={value}
+              onClick={() => togglePurpose(value)}
+              className={cn(
+                "px-4 py-2 rounded-full text-xs font-medium border transition-all flex items-center gap-1.5",
+                selectedPurposes.includes(value)
+                  ? "bg-[hsl(var(--wa-accent-blue))]/15 border-[hsl(var(--wa-accent-blue))] text-[hsl(var(--wa-accent-blue))]"
+                  : "bg-[hsl(var(--wa-bg-elevated))] border-[hsl(var(--wa-border))] text-[hsl(var(--wa-text-muted))] hover:border-[hsl(var(--wa-text-muted))]"
+              )}
+            >
+              {selectedPurposes.includes(value) && <Check size={12} />}
+              {label}
+            </button>
           ))}
         </div>
       </div>
@@ -1241,7 +1248,7 @@ export default function IATab() {
   };
 
   return (
-    <div className="p-4">
+    <div className="p-4 overflow-y-auto h-full">
       {/* Agent Selector */}
       <AgentSelector
         agents={agents}
@@ -1264,53 +1271,67 @@ export default function IATab() {
         }}
       />
 
-      {/* Switch Global de IA */}
-      <Card
+      {/* Switch Global de IA - Premium */}
+      <div
         className={cn(
-          "mb-4 border-2 transition-colors",
+          "mb-6 rounded-xl border-2 p-4 transition-all",
           config?.is_active
-            ? "border-green-500/40 bg-green-500/5"
-            : "border-border bg-muted/30"
+            ? "border-[hsl(var(--wa-accent-blue))]/40 bg-[hsl(var(--wa-accent-blue))]/5 glow-blue"
+            : "border-[hsl(var(--wa-border))] bg-[hsl(var(--wa-bg-surface))]"
         )}
       >
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className={cn(
-                "p-2 rounded-lg transition-colors",
-                config?.is_active ? "bg-green-500/15" : "bg-muted"
-              )}>
-                <Bot size={18} className={config?.is_active ? "text-green-600" : "text-muted-foreground"} />
-              </div>
-              <div>
-                <p className="font-semibold text-sm">
-                  {config?.is_active ? "IA Respondendo Automaticamente" : "IA Desativada"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {config?.is_active
-                    ? "A IA responde mensagens recebidas neste agente"
-                    : "Nenhuma resposta automática será enviada"}
-                </p>
-              </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className={cn(
+              "p-2 rounded-lg transition-colors",
+              config?.is_active ? "bg-[hsl(var(--wa-accent-blue))]/15" : "bg-[hsl(var(--wa-bg-elevated))]"
+            )}>
+              <Bot size={18} className={config?.is_active ? "text-[hsl(var(--wa-accent-blue))]" : "text-[hsl(var(--wa-text-muted))]"} />
             </div>
-            <Switch
-              checked={!!config?.is_active}
-              onCheckedChange={(v) => saveConfig.mutate({ is_active: v })}
-              className="data-[state=checked]:bg-green-500"
-            />
+            <div>
+              <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))]">
+                {config?.is_active ? "IA Respondendo Automaticamente" : "IA Desativada"}
+              </p>
+              <p className="text-xs text-[hsl(var(--wa-text-muted))]">
+                {config?.is_active
+                  ? "A IA responde mensagens recebidas neste agente"
+                  : "Nenhuma resposta automática será enviada"}
+              </p>
+            </div>
           </div>
-        </CardContent>
-      </Card>
+          <Switch
+            checked={!!config?.is_active}
+            onCheckedChange={(v) => saveConfig.mutate({ is_active: v })}
+            className={cn(
+              config?.is_active
+                ? "data-[state=checked]:bg-[hsl(var(--wa-accent-blue))]"
+                : ""
+            )}
+          />
+        </div>
+      </div>
 
-      {/* Sub-abas da IA */}
+      {/* Sub-abas da IA - Premium tabs */}
       <Tabs defaultValue="perfil">
-        <TabsList className="mb-4 w-full">
-          <TabsTrigger value="perfil" className="flex-1"><Bot size={13} className="mr-1" />Perfil</TabsTrigger>
-          <TabsTrigger value="trabalho" className="flex-1"><Power size={13} className="mr-1" />Trabalho</TabsTrigger>
-          <TabsTrigger value="agenda" className="flex-1"><Calendar size={13} className="mr-1" />Agenda</TabsTrigger>
-          <TabsTrigger value="treinamentos" className="flex-1"><BookOpen size={13} className="mr-1" />Treinamentos</TabsTrigger>
-          <TabsTrigger value="intencoes" className="flex-1"><Zap size={13} className="mr-1" />Intenções</TabsTrigger>
-        </TabsList>
+        <div className="border-b border-[hsl(var(--wa-border))] mb-4">
+          <TabsList className="bg-transparent p-0 h-auto gap-0">
+            {[
+              { value: "perfil", label: "Perfil", icon: Bot },
+              { value: "trabalho", label: "Trabalho", icon: Power },
+              { value: "agenda", label: "Agenda", icon: Calendar },
+              { value: "treinamentos", label: "Treinamentos", icon: BookOpen },
+              { value: "intencoes", label: "Intenções", icon: Zap },
+            ].map(({ value, label, icon: Icon }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="rounded-none border-b-2 border-transparent data-[state=active]:border-[hsl(var(--wa-accent-blue))] data-[state=active]:bg-transparent data-[state=active]:text-[hsl(var(--wa-text-primary))] data-[state=active]:shadow-none text-[hsl(var(--wa-text-muted))] text-xs px-4 py-2.5"
+              >
+                <Icon size={13} className="mr-1.5" />{label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
         <TabsContent value="perfil">
           <PerfilTab config={config || null} onSave={saveConfig.mutate} agentId={selectedAgentId} />
         </TabsContent>
