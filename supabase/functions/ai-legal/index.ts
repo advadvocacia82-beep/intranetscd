@@ -85,6 +85,24 @@ Formate em markdown. Responda em português brasileiro.`,
 
 Seja analítico e fundamentado. Formate em markdown. Responda em português brasileiro.`,
 
+  "resumo-tecnico": `Você é um advogado especialista em análise processual. Com base nas movimentações fornecidas, gere um RESUMO TÉCNICO COMPLETO do processo.
+
+Regras:
+- Linguagem jurídica clara e objetiva
+- Ignore movimentações irrelevantes ou repetidas
+- Destaque apenas eventos importantes
+- Organize em seções bem definidas
+
+Estruture a resposta exatamente assim:
+## 📋 Identificação do Processo
+## 📝 Síntese dos Fatos
+## ⚖️ Andamentos Relevantes
+## 📌 Situação Atual
+## ⚠️ Pontos de Atenção
+## 💡 Sugestão Estratégica
+
+Se não houver dados suficientes, informe. Responda em português brasileiro. Formate em markdown.`,
+
   "draft-text": `Você é um redator jurídico profissional. Com base nas instruções fornecidas, redija o texto solicitado seguindo:
 1. Linguagem jurídica formal e precisa
 2. Estrutura adequada ao tipo de documento
