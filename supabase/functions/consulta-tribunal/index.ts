@@ -107,16 +107,26 @@ serve(async (req) => {
 
     let datajudData: any;
     let hits: any[] = [];
+    const stripped = numero_processo.replace(/[.\-]/g, "");
 
-    // Attempt 1: query with formatted CNJ number (e.g. "1024125-41.2019.4.01.3700")
+    // Attempt 1: bool query with both formatted and stripped numbers
     try {
       datajudData = await queryDataJud({
-        query: { match: { numeroProcesso: numero_processo } },
+        query: {
+          bool: {
+            should: [
+              { match: { numeroProcesso: numero_processo } },
+              { match: { numeroProcesso: stripped } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
         size: 1,
       });
       hits = datajudData?.hits?.hits || [];
-      console.log(`DataJud attempt 1 (formatted): ${hits.length} hits`);
+      console.log(`DataJud attempt 1 (bool): ${hits.length} hits`);
     } catch (err: any) {
+      console.error("DataJud bool query failed:", err);
       if (processo_id) {
         await supabase.from("processos").update({
           status_consulta: "erro",
@@ -126,37 +136,6 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "Falha ao consultar DataJud", ...err }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-    }
-
-    // Attempt 2: fallback with stripped number (digits only)
-    if (hits.length === 0) {
-      const stripped = numero_processo.replace(/[.\-]/g, "");
-      console.log(`DataJud attempt 2 (stripped): ${stripped}`);
-      try {
-        datajudData = await queryDataJud({
-          query: { match: { numeroProcesso: stripped } },
-          size: 1,
-        });
-        hits = datajudData?.hits?.hits || [];
-        console.log(`DataJud attempt 2 result: ${hits.length} hits`);
-      } catch (err: any) {
-        console.error("Fallback query also failed:", err);
-      }
-    }
-
-    // Attempt 3: match_phrase as last resort
-    if (hits.length === 0) {
-      console.log(`DataJud attempt 3 (match_phrase)`);
-      try {
-        datajudData = await queryDataJud({
-          query: { match_phrase: { numeroProcesso: numero_processo } },
-          size: 1,
-        });
-        hits = datajudData?.hits?.hits || [];
-        console.log(`DataJud attempt 3 result: ${hits.length} hits`);
-      } catch (err: any) {
-        console.error("match_phrase query also failed:", err);
-      }
     }
     if (hits.length === 0) {
       if (processo_id) {
