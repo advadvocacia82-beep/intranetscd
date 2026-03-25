@@ -203,13 +203,13 @@ export default function ResumoTecnico() {
             <div className="pt-2">
               <Button
                 onClick={gerarResumo}
-                disabled={gerando || processoInfo.movimentacoes.length === 0}
+                disabled={gerando}
               >
                 {gerando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
                 Gerar Análise Estratégica Completa
               </Button>
               {processoInfo.movimentacoes.length === 0 && (
-                <p className="text-sm text-muted-foreground mt-2">Não foi possível obter movimentações deste processo.</p>
+                <p className="text-sm text-yellow-600 mt-2">⚠️ Sem movimentações no DataJud. A IA gerará análise com base nos dados disponíveis do processo.</p>
               )}
             </div>
           </CardContent>
