@@ -13,7 +13,7 @@ export default function AppLayout() {
       <AppSidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar />
-        <main className="flex-1 p-6 overflow-auto">
+        <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

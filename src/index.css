@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Syne:wght@600;700;800&family=DM+Sans:wght@300;400;500;600;700&display=swap');
 
 @layer base {
   :root {
@@ -132,4 +132,92 @@
   .sidebar-gradient {
     background: linear-gradient(180deg, hsl(215 75% 20%) 0%, hsl(215 85% 12%) 100%);
   }
+}
+
+/* ─── WhatsApp Premium Dark CRM Theme ─── */
+.wa-dark {
+  --wa-bg-base: 222 27% 4%;
+  --wa-bg-surface: 224 22% 8%;
+  --wa-bg-elevated: 222 25% 12%;
+  --wa-border: 228 18% 15%;
+  --wa-accent-blue: 217 91% 60%;
+  --wa-accent-green: 160 84% 39%;
+  --wa-accent-amber: 38 92% 50%;
+  --wa-danger: 0 84% 60%;
+  --wa-text-primary: 210 40% 96%;
+  --wa-text-muted: 215 16% 47%;
+
+  font-family: 'DM Sans', sans-serif;
+  background: hsl(var(--wa-bg-base));
+  color: hsl(var(--wa-text-primary));
+}
+
+.wa-dark h1, .wa-dark h2, .wa-dark h3 {
+  font-family: 'Syne', sans-serif;
+}
+
+.wa-dark ::-webkit-scrollbar { width: 4px; }
+.wa-dark ::-webkit-scrollbar-track { background: transparent; }
+.wa-dark ::-webkit-scrollbar-thumb { background: hsl(var(--wa-border)); border-radius: 4px; }
+
+.wa-dark .glow-blue { box-shadow: 0 0 12px hsla(217, 91%, 60%, 0.3); }
+.wa-dark .glow-green { box-shadow: 0 0 12px hsla(160, 84%, 39%, 0.3); }
+
+.wa-dark .wa-sidebar {
+  width: 60px;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: hsl(222 30% 5%);
+  border-right: 1px solid hsl(var(--wa-border));
+}
+.wa-dark .wa-sidebar:hover { width: 220px; }
+.wa-dark .wa-sidebar .wa-nav-label {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  transition: opacity 0.2s, width 0.2s;
+  white-space: nowrap;
+}
+.wa-dark .wa-sidebar:hover .wa-nav-label {
+  opacity: 1;
+  width: auto;
+  margin-left: 12px;
+}
+
+.wa-dark .wa-field-group {
+  background: hsl(var(--wa-bg-elevated));
+  border: 1px solid hsl(var(--wa-border));
+  border-radius: 10px;
+  padding: 12px 16px;
+  transition: border-color 0.2s;
+}
+.wa-dark .wa-field-group:focus-within {
+  border-color: hsl(var(--wa-accent-blue));
+}
+
+.wa-dark .wa-pill {
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: 1px solid hsl(var(--wa-border));
+  color: hsl(var(--wa-text-muted));
+  background: transparent;
+}
+.wa-dark .wa-pill:hover { background: hsl(var(--wa-bg-elevated)); }
+.wa-dark .wa-pill.active {
+  background: hsl(var(--wa-accent-blue));
+  border-color: hsl(var(--wa-accent-blue));
+  color: white;
+}
+
+.wa-dark .wa-card-surface {
+  background: hsl(var(--wa-bg-surface));
+  border: 1px solid hsl(var(--wa-border));
+  border-radius: 10px;
+}
+
+.wa-dark * {
+  transition: background-color 0.2s, border-color 0.2s, color 0.15s;
 }
