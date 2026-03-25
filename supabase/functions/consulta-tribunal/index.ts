@@ -176,7 +176,8 @@ serve(async (req) => {
           ultima_consulta_tribunal: new Date().toISOString(),
         } as any).eq("id", processo_id);
       }
-      return new Response(JSON.stringify({ movimentacoes: [], message: "Nenhuma movimentação encontrada" }), {
+      const tribunalNome = endpoint.replace("api_publica_", "").toUpperCase();
+      return new Response(JSON.stringify({ movimentacoes: [], tribunal: tribunalNome, message: "Nenhuma movimentação encontrada" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
