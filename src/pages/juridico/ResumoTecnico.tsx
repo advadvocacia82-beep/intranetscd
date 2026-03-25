@@ -166,7 +166,7 @@ export default function ResumoTecnico() {
               className="font-mono"
               disabled={buscando || gerando}
             />
-            <Button onClick={buscarProcesso} disabled={!cnjValido || buscando || gerando}>
+            <Button onClick={() => buscarProcesso()} disabled={!cnjValido || buscando || gerando}>
               {buscando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
               Buscar Processo
             </Button>
