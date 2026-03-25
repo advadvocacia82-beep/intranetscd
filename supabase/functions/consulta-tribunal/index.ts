@@ -81,28 +81,38 @@ serve(async (req) => {
     // Query DataJud - helper
     const datajudUrl = `https://api-publica.datajud.cnj.jus.br/${endpoint}/_search`;
 
-    async function queryDataJud(queryBody: any): Promise<any> {
-      console.log(`Querying DataJud: ${datajudUrl}`, JSON.stringify(queryBody));
-      const res = await fetch(datajudUrl, {
-        method: "POST",
-        headers: {
-          "Authorization": `APIKey ${DATAJUD_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(queryBody),
-      });
+    async function queryDataJud(queryBody: any, maxRetries = 2): Promise<any> {
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        console.log(`Querying DataJud (attempt ${attempt + 1}): ${datajudUrl}`);
+        const res = await fetch(datajudUrl, {
+          method: "POST",
+          headers: {
+            "Authorization": `APIKey ${DATAJUD_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(queryBody),
+        });
 
-      const text = await res.text();
-      if (!res.ok) {
-        console.error(`DataJud error: ${res.status} - ${text.substring(0, 500)}`);
-        throw { status: res.status, details: text.substring(0, 500) };
-      }
+        const text = await res.text();
+        if (!res.ok) {
+          const retryable = [429, 500, 502, 503].includes(res.status);
+          if (retryable && attempt < maxRetries) {
+            const delay = (attempt + 1) * 2000;
+            console.warn(`DataJud ${res.status}, retrying in ${delay}ms...`);
+            await new Promise(r => setTimeout(r, delay));
+            continue;
+          }
+          console.error(`DataJud error: ${res.status} - ${text.substring(0, 500)}`);
+          throw { status: res.status, details: text.substring(0, 500) };
+        }
 
-      try {
-        return JSON.parse(text);
-      } catch {
-        throw { status: 502, details: "Resposta inválida do DataJud" };
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw { status: 502, details: "Resposta inválida do DataJud" };
+        }
       }
+      throw { status: 500, details: "Falha após todas as tentativas" };
     }
 
     let datajudData: any;

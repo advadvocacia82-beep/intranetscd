@@ -30,30 +30,31 @@ export default function ResumoTecnico() {
 
   const cnjValido = CNJ_REGEX.test(cnj.trim());
 
-  async function buscarProcesso() {
+  async function buscarProcesso(retry = true) {
     if (!cnjValido) {
       toast.error("Número de processo inválido. Use o formato: 0000000-00.0000.0.00.0000");
       return;
     }
 
-    setBuscando(true);
-    setProcessoInfo(null);
-    setResumo("");
+    if (retry) {
+      setBuscando(true);
+      setProcessoInfo(null);
+      setResumo("");
+    }
 
     try {
-      console.log("Buscando processo CNJ:", cnj.trim());
+      console.log("CNJ:", cnj.trim());
 
       const { data, error } = await supabase.functions.invoke("consulta-tribunal", {
         body: { numero_processo: cnj.trim() },
       });
 
-      console.log("Resposta consulta-tribunal:", JSON.stringify(data, null, 2));
+      console.log("Dados processo:", JSON.stringify(data, null, 2));
 
       if (error) throw new Error(error.message || "Erro ao consultar tribunal");
 
       if (data?.error) {
-        toast.error(data.error);
-        return;
+        throw new Error(data.error);
       }
 
       const movimentacoes = data?.movimentacoes || [];
@@ -73,7 +74,19 @@ export default function ResumoTecnico() {
       }
     } catch (err: any) {
       console.error("Erro ao buscar processo:", err);
-      toast.error(err.message || "Erro ao buscar processo.");
+      if (retry) {
+        console.log("Tentando novamente em 2 segundos...");
+        await new Promise(r => setTimeout(r, 2000));
+        return buscarProcesso(false);
+      }
+      const msg = err.message || "Erro ao buscar processo.";
+      if (msg.includes("não configurada")) {
+        toast.error("Chave da API DataJud não configurada. Contate o administrador.");
+      } else if (msg.includes("identificar o tribunal")) {
+        toast.error("Não foi possível identificar o tribunal pelo número CNJ informado.");
+      } else {
+        toast.error(msg);
+      }
     } finally {
       setBuscando(false);
     }
@@ -114,7 +127,7 @@ export default function ResumoTecnico() {
 
       const resultado = aiData?.result || "Nenhum resultado retornado pela IA.";
       setResumo(resultado);
-      console.log("Resumo estratégico:", resultado);
+      console.log("Resumo IA:", resultado);
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth" }), 200);
     } catch (err: any) {
       console.error("Erro ao gerar análise estratégica:", err);
@@ -153,7 +166,7 @@ export default function ResumoTecnico() {
               className="font-mono"
               disabled={buscando || gerando}
             />
-            <Button onClick={buscarProcesso} disabled={!cnjValido || buscando || gerando}>
+            <Button onClick={() => buscarProcesso()} disabled={!cnjValido || buscando || gerando}>
               {buscando ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
               Buscar Processo
             </Button>
