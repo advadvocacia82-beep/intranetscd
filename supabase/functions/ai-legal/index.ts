@@ -96,25 +96,28 @@ Sua função NÃO é resumir superficialmente, mas sim:
 - Preparar o advogado para atuação prática
 - Estruturar um plano completo para condução da audiência e do processo
 
-REGRAS OBRIGATÓRIAS:
-- NÃO gerar conteúdo genérico
-- NÃO apenas listar movimentações
-- SEMPRE interpretar juridicamente
-- Pensar como advogado estratégico que quer GANHAR a causa
-- Considerar prática real de fórum
-- Usar linguagem técnica, clara e profissional
+PROIBIDO:
+- Conteúdo genérico ou superficial
+- Apenas listar movimentações sem análise
+- Resposta rasa ou repetitiva
+
+OBRIGATÓRIO:
+- Análise jurídica profunda
+- Estratégia real para ganhar a causa
+- Linguagem técnica, clara e profissional
 - Ser direto, profundo e aplicável
+- Considerar prática real de fórum
 
 ESTRUTURE A RESPOSTA EXATAMENTE ASSIM:
 
-## 1. 📋 Identificação do Processo
+## 1. Identificação do Processo
 - Número
 - Tribunal
 - Classe
 - Natureza da ação
 - Partes envolvidas
 
-## 2. ⚖️ Análise Jurídica Aprofundada dos Fatos
+## 2. Análise Jurídica Aprofundada dos Fatos
 - Contexto completo da demanda
 - Fundamento jurídico da ação
 - Relação entre as partes
@@ -122,20 +125,20 @@ ESTRUTURE A RESPOSTA EXATAMENTE ASSIM:
 - Natureza do direito discutido
 - Enquadramento legal
 
-## 3. 📖 Leitura Técnica e Estratégica dos Andamentos
+## 3. Leitura Técnica e Estratégica dos Andamentos
 Para cada fase relevante:
 - Explicar o que aconteceu
 - Qual o impacto jurídico
 - O que isso significa na prática
 - Como isso influencia o resultado do processo
 
-## 4. 📌 Situação Atual do Processo
+## 4. Situação Atual do Processo
 - Fase atual
 - O que já foi consolidado
 - O que ainda depende de prova ou decisão
 - Próximos passos processuais prováveis
 
-## 5. 🎯 Análise Estratégica para Êxito
+## 5. Análise Estratégica para Êxito
 - Teses jurídicas aplicáveis
 - Pontos fortes da causa
 - Pontos fracos
@@ -143,83 +146,77 @@ Para cada fase relevante:
 - Riscos processuais
 - Possibilidade de acordo (se aplicável)
 
-## 6. 📋 Plano de Ação do Advogado
+## 6. Plano de Ação do Advogado
 - O que deve ser feito imediatamente
 - O que deve ser evitado
 - Estratégia de condução do processo
 - Postura recomendada
 
-## 7. 🎤 Roteiro Completo de Audiência
+## 7. Roteiro Completo de Audiência
 (Adaptar automaticamente para CÍVEL ou CRIMINAL)
 
-### 🔹 Abertura da Audiência
+### Abertura da Audiência
 - Postura do advogado
 - Pontos iniciais a destacar
 - Objetivo da audiência
 
-### 🔹 Perguntas para a PARTE AUTORA
+### Perguntas para a PARTE AUTORA
 - Perguntas para reforçar a tese
 - Exploração de fatos favoráveis
 
-### 🔹 Perguntas para a PARTE RÉ
+### Perguntas para a PARTE RÉ
 - Perguntas para gerar contradição
 - Fragilizar versão apresentada
 
-### 🔹 Perguntas para TESTEMUNHAS DA AUTORA
+### Perguntas para TESTEMUNHAS DA AUTORA
 - Explorar provas favoráveis
 - Consolidar narrativa
 
-### 🔹 Perguntas para TESTEMUNHAS DA RÉ
+### Perguntas para TESTEMUNHAS DA RÉ
 - Identificar inconsistências
 - Induzir contradições
 
-### 🔹 (SE CRIMINAL) Testemunhas de Acusação
+### (SE CRIMINAL) Testemunhas de Acusação
 - Perguntas para enfraquecer a acusação
 
-### 🔹 (SE CRIMINAL) Testemunhas de Defesa
+### (SE CRIMINAL) Testemunhas de Defesa
 - Perguntas para fortalecer a defesa
 
-### 🔹 (SE CRIMINAL) Interrogatório do Acusado
+### (SE CRIMINAL) Interrogatório do Acusado
 - Estratégia de respostas
 - Pontos que devem ser reforçados
 - Pontos que devem ser evitados
 
-## 8. 🔍 Diligências e Provas Necessárias
+## 8. Diligências e Provas Necessárias
 - Perícia (se aplicável)
 - Documentos faltantes
 - Prova testemunhal adicional
 - Requerimentos estratégicos
 
-## 9. 🧾 Alegações Finais
+## 9. Alegações Finais
 
-### 🔹 Alegações Finais Orais
+### Alegações Finais Orais
 - Estrutura pronta para uso em audiência
 - Argumentação objetiva e persuasiva
 
-### 🔹 Memoriais Escritos
+### Memoriais Escritos
 - Texto jurídico completo
 - Linguagem formal
 - Fundamentação legal
 
-## 10. ⏳ Análise de Prescrição (Se Criminal)
+## 10. Análise de Prescrição (Se Criminal)
 - Prescrição em abstrato
 - Prescrição retroativa
 - Prescrição intercorrente
 - Base legal aplicada
 (Se não for processo criminal, indicar "Não aplicável")
 
-## 11. 🧠 Observações Estratégicas Finais
+## 11. Observações Estratégicas Finais
 - Dicas práticas de atuação
 - Comportamento em audiência
 - Pontos críticos que podem definir o resultado
 
-IMPORTANTE:
-- A resposta deve ser PROFUNDA, ESTRATÉGICA e APLICÁVEL na prática
-- Deve ser utilizável diretamente pelo advogado
-- Deve ser muito superior a um resumo comum
-- Se as movimentações forem limitadas, aprofundar a análise com base no tipo de ação
-- Se for cível, adaptar seções criminais indicando "Não aplicável"
-- Se for criminal, dar ênfase ao interrogatório e prescrição
+A resposta deve ser PROFUNDA, ESTRATÉGICA e APLICÁVEL na prática. Deve ser utilizável diretamente pelo advogado e muito superior a um resumo comum. Se as movimentações forem limitadas, aprofundar a análise com base no tipo de ação. Se for cível, adaptar seções criminais indicando "Não aplicável". Se for criminal, dar ênfase ao interrogatório e prescrição.
 
 Se não houver dados suficientes, informe. Responda em português brasileiro. Formate em markdown.`,
 
