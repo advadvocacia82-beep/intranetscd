@@ -1,58 +1,38 @@
+## Plano: Evolução para Resumo Técnico Estratégico + Roteiro de Audiência
 
+### Resumo
 
-## Plano: Refatorar Dashboards com Dados Reais do ADVBOX
-
-### Problemas Identificados
-
-1. **Dashboard Comercial** — usa `useCrmOportunidades` (banco local) e tem dados simulados com `Math.random()` nas metas
-2. **Dashboard Executivo** — usa `useProcessos`/`useCrmClientes` (banco local), tem dados RH hardcoded (17 colaboradores, turnover 5.8%) e financeiros simulados com `Math.random()`
-3. **Dashboard Principal** — já usa ADVBOX mas mantém fallbacks locais desnecessários
+Expandir o módulo Resumo Técnico para gerar análise estratégica completa com 11 seções, incluindo roteiro de audiência, alegações finais e análise de prescrição. Requer atualização do prompt na edge function e expansão do frontend com novo layout e botão de PDF.  
+ submenu resumo tecnico detalhado e estrategico com anáise estrategiaca para eu como advogada consiga ganhar a causa e tambem esse menu deve gerar roteiro de audiencia de instrução civel ou criminal, com perguntas para as partes envolvidas, terceiros interessados, para testemunhas da parte autora e da parte requerida, comperguntas para testemunhas de acusação e de defesa, com perguntas no interrogatório do acusado, pedido de diligências ou periciais se houver necessidade,  alegações finais orais e tambem em forma de memoriais de forma fundamentada, inclusive alegações de prescrição em abistrato ou retroativa caso seja constatado.
 
 ### Alterações
 
-#### 1. `src/pages/dashboard/DashboardComercial.tsx` — Reescrever com ADVBOX
+#### 1. Edge Function — Novo prompt `resumo-estrategico`
 
-Substituir `useCrmOportunidades` por hooks do ADVBOX:
-- **KPIs**: Total de clientes (`useAdvboxCustomers`), novos clientes no mês (filtrar por `created_at`), total de processos novos no período (`useAdvboxAllLawsuits` filtrado por data), processos ativos
-- **Gráfico "Clientes por Mês"**: Agrupar clientes do ADVBOX por mês de criação (dados reais, sem `Math.random()`)
-- **Gráfico "Processos Novos por Mês"**: Agrupar lawsuits por `created_at` mensal
-- **Lista "Últimos Clientes"**: Mostrar os 5 clientes mais recentes do ADVBOX
-- Remover completamente `useCrmOportunidades`, `metasData` simulado, e dados de pipeline falsos
-- Adicionar loading skeleton e tratamento de erro
+**Arquivo:** `supabase/functions/ai-legal/index.ts`
 
-#### 2. `src/pages/dashboard/DashboardExecutivo.tsx` — Reescrever com ADVBOX
+Adicionar novo tipo `resumo-estrategico` no `systemPrompts` com o prompt completo de 11 seções fornecido pelo usuário (Identificação, Análise Jurídica, Leitura Estratégica dos Andamentos, Situação Atual, Estratégia para Êxito, Análise de Risco, Roteiro de Audiência, Diligências e Provas, Alegações Finais, Análise de Prescrição Criminal, Observações Estratégicas Finais). Manter o prompt `resumo-tecnico` existente como fallback.
 
-Substituir `useProcessos`/`useCrmClientes`/`useCrmOportunidades` por:
-- **Financeiro**: `useAdvboxAllTransactions` para receitas/despesas/lucro reais (mesmo cálculo do Dashboard Principal)
-- **Processual**: `useAdvboxAllLawsuits` para processos ativos vs inativos (`status_closure`), distribuição por tipo/área (PieChart)
-- **Comercial**: `useAdvboxCustomers` para total de clientes reais
-- **Gráfico Evolução Mensal**: Agrupar transações ADVBOX por mês (dados reais)
-- Remover seção RH com dados hardcoded (17 colaboradores, turnover)
-- Remover `Math.random()` e dados simulados
-- Adicionar loading skeleton
+Usar modelo `google/gemini-2.5-pro` para este tipo específico, dado a complexidade e extensão da análise requerida (o gemini-3-flash-preview pode truncar respostas longas).
 
-#### 3. `src/pages/Dashboard.tsx` — Limpar e adicionar refresh
+#### 2. Frontend — Refatorar página com novo fluxo
 
-- Manter hooks ADVBOX já existentes (está correto)
-- Adicionar botão "Atualizar Dados" que invalida queries do React Query
-- Adicionar `console.log` para debug dos dados carregados
-- Melhorar loading state com Skeleton components nos KPIs
+**Arquivo:** `src/pages/juridico/ResumoTecnico.tsx`
 
-### Hooks ADVBOX reutilizados (já existem)
+- Alterar `type` enviado ao `ai-legal` de `"resumo-tecnico"` para `"resumo-estrategico"`
+- Atualizar título da página: "Resumo Técnico Estratégico"
+- Atualizar descrição: mencionar roteiro de audiência e análise estratégica
+- Alterar botão: "Gerar Análise Estratégica Completa"
+- Alterar loading: "Gerando análise estratégica e roteiro de audiência..."
+- Alterar título do resultado: "Análise Estratégica + Roteiro de Audiência"
+- Adicionar botão **"Gerar PDF"** ao lado do botão "Copiar" (usa `window.print()` com CSS `@media print`)
+- Melhorar espaçamento do MarkdownRenderer para as 11 seções (h2/h3 margins, listas)
+- Manter logs de debug
 
-| Hook | Dados |
-|------|-------|
-| `useAdvboxAllLawsuits` | Todos os processos com paginação |
-| `useAdvboxAllTransactions` | Todas as transações financeiras |
-| `useAdvboxCustomers` | Clientes |
-| `useAdvboxPosts` | Tarefas/posts |
-| `useAdvboxLastMovements` | Últimas movimentações |
+### Arquivos
 
-### Arquivos Modificados
 
-| Arquivo | Ação |
-|---------|------|
-| `src/pages/dashboard/DashboardComercial.tsx` | Reescrever com dados ADVBOX |
-| `src/pages/dashboard/DashboardExecutivo.tsx` | Reescrever com dados ADVBOX |
-| `src/pages/Dashboard.tsx` | Adicionar botão refresh e melhorar loading |
-
+| Arquivo                                | Ação                                                |
+| -------------------------------------- | --------------------------------------------------- |
+| `supabase/functions/ai-legal/index.ts` | Adicionar prompt `resumo-estrategico` com 11 seções |
+| `src/pages/juridico/ResumoTecnico.tsx` | Atualizar type, labels, adicionar botão PDF         |
