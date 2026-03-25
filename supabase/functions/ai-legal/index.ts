@@ -241,7 +241,7 @@ serve(async (req) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-3-flash-preview",
+          model: type === "resumo-estrategico" ? "google/gemini-2.5-pro" : "google/gemini-3-flash-preview",
           messages: aiMessages,
           stream: isStreaming,
         }),
