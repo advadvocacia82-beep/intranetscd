@@ -160,7 +160,7 @@ export default function ResumoTecnico() {
         <Card className="mt-4">
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="text-base flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-green-600" /> Processo Encontrado
+              <CheckCircle2 className="h-5 w-5 text-primary" /> Processo Encontrado
             </CardTitle>
             <Badge variant="secondary">{processoInfo.total} movimentações</Badge>
           </CardHeader>
