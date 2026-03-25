@@ -1,42 +1,27 @@
-
-
-## Plano: Refatorar Resumo Técnico com Input CNJ Direto
-
-### O que muda
-
-A página atual (`/juridico/resumo`) usa um Select com processos do ADVBOX. O usuário quer um **input de texto para digitar o número CNJ diretamente**, com validação de formato, busca via `consulta-tribunal` (mesma API do Andamentos), e geração do resumo via IA.
+## Plano: Aprofundar Prompt do Resumo Técnico
 
 ### Alterações
 
-#### 1. Refatorar `src/pages/juridico/ResumoTecnico.tsx`
+#### 1. Edge Function — Substituir prompt `resumo-tecnico`
 
-Substituir o Select do ADVBOX por:
+**Arquivo:** `supabase/functions/ai-legal/index.ts` (linhas 88-104)
 
-- **Input de texto** para digitar o número CNJ
-- **Validação de formato CNJ** usando regex (`/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/`)
-- **Botão "Buscar Processo"** que consulta `consulta-tribunal` e mostra info do processo (tribunal, classe, assuntos)
-- **Botão "Gerar Resumo Técnico"** habilitado somente após busca com movimentações
-- Fluxo em 2 etapas: buscar → gerar resumo
-- Console.log das respostas da API para debug
-- Tratamento de erro detalhado com mensagens amigáveis
-- Remover dependência do `useAdvboxAllLawsuits`
+Substituir o prompt atual (genérico, 6 seções simples) pelo prompt avançado com 7 seções estratégicas e regras anti-genericidade. O novo prompt instrui a IA a interpretar juridicamente cada fase, analisar riscos, sugerir estratégias práticas e incluir observações de prática forense.
 
-Fluxo:
-1. Usuário digita CNJ → valida formato
-2. Clica "Buscar Processo" → chama `consulta-tribunal` → exibe info do processo e conta de movimentações
-3. Clica "Gerar Resumo" → formata movimentações → envia ao `ai-legal` com `type: "resumo-tecnico"`
-4. Exibe resultado com `MarkdownRenderer`, botão copiar, scroll automático
+#### 2. Frontend — Melhorar loading message e título do resultado
 
-#### 2. Nenhuma alteração nos outros arquivos
+**Arquivo:** `src/pages/juridico/ResumoTecnico.tsx`
 
-- Rota `/juridico/resumo` já existe em `App.tsx`
-- Item no menu lateral já existe em `AppSidebar.tsx`
-- Prompt `resumo-tecnico` já existe em `ai-legal`
-- Edge function `consulta-tribunal` já funciona
+- Alterar mensagem de loading: "Gerando análise jurídica avançada..."
+- Alterar título do resultado: "Análise Jurídica Avançada"
+- Alterar label do botão: "Gerar Análise Jurídica"
+- Adicionar log do resumo gerado: `console.log("Resumo gerado:", resumo)`
+- Melhorar espaçamento do MarkdownRenderer com classes adicionais
 
-### Arquivo modificado
+### Arquivos
 
-| Arquivo | Ação |
-|---------|------|
-| `src/pages/juridico/ResumoTecnico.tsx` | Refatorar: input CNJ, validação, busca em 2 etapas |
 
+| Arquivo                                | Ação                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `supabase/functions/ai-legal/index.ts` | Substituir prompt `resumo-tecnico`                                                           |
+| `src/pages/juridico/ResumoTecnico.tsx` | Atualizar labels, loading e espaçamento faz um prompt para resumo detalhado sobre o processo |
