@@ -93,8 +93,8 @@ export default function ResumoTecnico() {
   }
 
   async function gerarResumo() {
-    if (!processoInfo || processoInfo.movimentacoes.length === 0) {
-      toast.error("Não há movimentações disponíveis para gerar a análise.");
+    if (!processoInfo) {
+      toast.error("Busque um processo primeiro.");
       return;
     }
 
@@ -102,15 +102,18 @@ export default function ResumoTecnico() {
     setResumo("");
 
     try {
-      const textoMov = processoInfo.movimentacoes
-        .sort((a, b) => new Date(a.data_movimentacao || 0).getTime() - new Date(b.data_movimentacao || 0).getTime())
-        .map((m, i) => {
-          const data = m.data_movimentacao || "Sem data";
-          const desc = m.descricao || "Sem descrição";
-          const comp = m.complemento ? ` (${m.complemento})` : "";
-          return `${i + 1}. [${data}] ${desc}${comp}`;
-        })
-        .join("\n");
+      let textoMov = "Nenhuma movimentação disponível no DataJud para este processo.";
+      if (processoInfo.movimentacoes.length > 0) {
+        textoMov = processoInfo.movimentacoes
+          .sort((a, b) => new Date(a.data_movimentacao || 0).getTime() - new Date(b.data_movimentacao || 0).getTime())
+          .map((m, i) => {
+            const data = m.data_movimentacao || "Sem data";
+            const desc = m.descricao || "Sem descrição";
+            const comp = m.complemento ? ` (${m.complemento})` : "";
+            return `${i + 1}. [${data}] ${desc}${comp}`;
+          })
+          .join("\n");
+      }
 
       const conteudo = `Processo: ${cnj.trim()}\nTribunal: ${processoInfo.tribunal}\nClasse: ${processoInfo.classe || "N/A"}\nAssuntos: ${processoInfo.assuntos?.join(", ") || "N/A"}\n\nMovimentações:\n${textoMov}`;
 
