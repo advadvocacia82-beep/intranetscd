@@ -1,45 +1,42 @@
 
 
-## Plano: Criar Submenu "Resumo Técnico do Processo"
+## Plano: Refatorar Resumo Técnico com Input CNJ Direto
 
-### Resumo
+### O que muda
 
-Novo submenu em Jurídico que permite selecionar um processo do ADVBOX e gerar um resumo técnico via IA usando o edge function `ai-legal` já existente.
+A página atual (`/juridico/resumo`) usa um Select com processos do ADVBOX. O usuário quer um **input de texto para digitar o número CNJ diretamente**, com validação de formato, busca via `consulta-tribunal` (mesma API do Andamentos), e geração do resumo via IA.
 
-### Implementação
+### Alterações
 
-#### 1. Nova página `src/pages/juridico/ResumoTecnico.tsx`
+#### 1. Refatorar `src/pages/juridico/ResumoTecnico.tsx`
 
-- Select/combobox listando processos do ADVBOX (`useAdvboxAllLawsuits`)
-- Botão "Gerar Resumo Técnico" que:
-  1. Busca movimentações do processo selecionado via `consulta-tribunal` edge function (ou `useAdvboxHistory`/`useAdvboxMovements`)
-  2. Formata as movimentações como texto
-  3. Envia ao `ai-legal` com `type: "resumo-tecnico"` e o conteúdo formatado
-  4. Renderiza resultado com `MarkdownRenderer`
-- Botão "Copiar" (clipboard API)
-- Botão "Gerar PDF" (placeholder)
-- Loading state com `LoadingAI`
-- Tratamento de erro e estado vazio
+Substituir o Select do ADVBOX por:
 
-#### 2. Novo system prompt no edge function `supabase/functions/ai-legal/index.ts`
+- **Input de texto** para digitar o número CNJ
+- **Validação de formato CNJ** usando regex (`/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/`)
+- **Botão "Buscar Processo"** que consulta `consulta-tribunal` e mostra info do processo (tribunal, classe, assuntos)
+- **Botão "Gerar Resumo Técnico"** habilitado somente após busca com movimentações
+- Fluxo em 2 etapas: buscar → gerar resumo
+- Console.log das respostas da API para debug
+- Tratamento de erro detalhado com mensagens amigáveis
+- Remover dependência do `useAdvboxAllLawsuits`
 
-Adicionar entrada `"resumo-tecnico"` no `systemPrompts` com o prompt jurídico especificado pelo usuário (identificação, síntese, andamentos relevantes, situação atual, pontos de atenção, sugestão estratégica).
+Fluxo:
+1. Usuário digita CNJ → valida formato
+2. Clica "Buscar Processo" → chama `consulta-tribunal` → exibe info do processo e conta de movimentações
+3. Clica "Gerar Resumo" → formata movimentações → envia ao `ai-legal` com `type: "resumo-tecnico"`
+4. Exibe resultado com `MarkdownRenderer`, botão copiar, scroll automático
 
-#### 3. Rota em `src/App.tsx`
+#### 2. Nenhuma alteração nos outros arquivos
 
-- Importar `ResumoTecnico`
-- Adicionar `<Route path="/juridico/resumo" element={<ResumoTecnico />} />`
+- Rota `/juridico/resumo` já existe em `App.tsx`
+- Item no menu lateral já existe em `AppSidebar.tsx`
+- Prompt `resumo-tecnico` já existe em `ai-legal`
+- Edge function `consulta-tribunal` já funciona
 
-#### 4. Menu lateral em `src/components/layout/AppSidebar.tsx`
-
-- Adicionar `{ label: "Resumo Técnico", path: "/juridico/resumo" }` nos children do grupo Jurídico
-
-### Arquivos
+### Arquivo modificado
 
 | Arquivo | Ação |
 |---------|------|
-| `src/pages/juridico/ResumoTecnico.tsx` | Criar |
-| `supabase/functions/ai-legal/index.ts` | Adicionar prompt "resumo-tecnico" |
-| `src/App.tsx` | Adicionar rota |
-| `src/components/layout/AppSidebar.tsx` | Adicionar item no menu |
+| `src/pages/juridico/ResumoTecnico.tsx` | Refatorar: input CNJ, validação, busca em 2 etapas |
 
