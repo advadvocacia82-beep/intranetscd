@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdvboxAllLawsuits } from "@/hooks/useAdvbox";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
@@ -29,7 +27,6 @@ import { toast } from "sonner";
 
 type StatusConsulta = "atualizado" | "erro" | "sem_dados" | "nunca_consultado" | "consultando";
 
-// Local state for consultation status per lawsuit
 type ConsultaState = {
   status: StatusConsulta;
   lastConsulta?: string;
@@ -58,6 +55,20 @@ function getMovimentacaoIcon(descricao: string) {
   return <FileText className="h-4 w-4 text-muted-foreground" />;
 }
 
+// Helper: extract data from ADVBOX lawsuit object
+function extractLawsuitData(l: any) {
+  // process_number is the CNJ number in ADVBOX
+  const cnj = l.process_number || "";
+  const parsed = cnj ? parseCNJ(cnj) : null;
+  const customerNames = l.customers?.map((c: any) => c.name).join(", ") || "";
+  const title = l.title || l.type || "";
+  const responsible = l.responsible || "";
+  const stage = l.stage || "";
+  const isActive = !l.status_closure;
+
+  return { cnj, parsed, customerNames, title, responsible, stage, isActive };
+}
+
 export default function Andamentos() {
   const [search, setSearch] = useState("");
   const [tribunalFilter, setTribunalFilter] = useState("todos");
@@ -66,46 +77,44 @@ export default function Andamentos() {
   const [detailMovimentacoes, setDetailMovimentacoes] = useState<any[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Fetch ALL lawsuits from ADVBOX
   const { data: advboxData, isLoading, error: advboxError, refetch } = useAdvboxAllLawsuits();
   const lawsuits: any[] = advboxData?.data || [];
 
-  // Extract lawsuit_number (CNJ) from each lawsuit
-  const lawsuitsWithCNJ = lawsuits.map((l: any) => {
-    const numero = l.lawsuit_number || l.number || l.numero || "";
-    const cnj = numero ? parseCNJ(numero) : null;
-    const customerName = l.customer_name || l.customer?.name || l.client_name || "";
-    return { ...l, _cnj: numero, _parsed: cnj, _customer: customerName };
-  });
+  // Process all lawsuits
+  const processedLawsuits = lawsuits.map((l: any) => ({
+    ...l,
+    _ext: extractLawsuitData(l),
+  }));
 
-  // Build tribunal list for filter
+  // Build tribunal list
   const tribunais = Array.from(new Set(
-    lawsuitsWithCNJ.map((l) => l._parsed?.tribunal).filter(Boolean) as string[]
+    processedLawsuits.map((l) => l._ext.parsed?.tribunal).filter(Boolean) as string[]
   )).sort();
 
   // Filter
-  const filtered = lawsuitsWithCNJ.filter((l) => {
+  const filtered = processedLawsuits.filter((l) => {
     if (search) {
       const q = search.toLowerCase();
       const matches =
-        (l._cnj || "").toLowerCase().includes(q) ||
-        (l._customer || "").toLowerCase().includes(q) ||
-        (l.title || l.titulo || "").toLowerCase().includes(q) ||
-        (l._parsed?.tribunal || "").toLowerCase().includes(q);
+        l._ext.cnj.toLowerCase().includes(q) ||
+        l._ext.customerNames.toLowerCase().includes(q) ||
+        l._ext.title.toLowerCase().includes(q) ||
+        (l._ext.parsed?.tribunal || "").toLowerCase().includes(q) ||
+        l._ext.responsible.toLowerCase().includes(q);
       if (!matches) return false;
     }
     if (tribunalFilter && tribunalFilter !== "todos") {
-      if (l._parsed?.tribunal !== tribunalFilter) return false;
+      if (l._ext.parsed?.tribunal !== tribunalFilter) return false;
     }
     return true;
   });
 
-  // Consult DataJud for a single lawsuit
+  // Consult DataJud
   const consultarDataJud = async (lawsuit: any) => {
-    const numero = lawsuit._cnj;
+    const numero = lawsuit._ext.cnj;
     if (!numero) {
       toast.error("Processo sem número CNJ");
-      return;
+      return null;
     }
 
     const key = String(lawsuit.id);
@@ -120,19 +129,15 @@ export default function Andamentos() {
       if (data?.movimentacoes?.length > 0) {
         setConsultaStates((prev) => ({
           ...prev,
-          [key]: {
-            status: "atualizado",
-            lastConsulta: new Date().toISOString(),
-            movimentacoes: data.movimentacoes,
-          },
+          [key]: { status: "atualizado", lastConsulta: new Date().toISOString(), movimentacoes: data.movimentacoes },
         }));
-        toast.success(`${data.movimentacoes.length} movimentações encontradas para ${numero}`);
+        toast.success(`${data.movimentacoes.length} movimentações — ${numero}`);
       } else {
         setConsultaStates((prev) => ({
           ...prev,
           [key]: { status: "sem_dados", lastConsulta: new Date().toISOString(), movimentacoes: [] },
         }));
-        toast.info("Nenhuma movimentação encontrada");
+        toast.info(`Nenhuma movimentação — ${numero}`);
       }
       return data;
     } catch (err: any) {
@@ -141,11 +146,12 @@ export default function Andamentos() {
         [key]: { status: "erro", lastConsulta: new Date().toISOString() },
       }));
       toast.error(err.message || "Erro ao consultar tribunal");
+      return null;
     }
   };
 
   const handleAtualizarTodos = async () => {
-    const comCNJ = filtered.filter((l) => l._cnj);
+    const comCNJ = filtered.filter((l) => l._ext.cnj);
     if (comCNJ.length === 0) {
       toast.info("Nenhum processo com número CNJ para consultar");
       return;
@@ -154,7 +160,7 @@ export default function Andamentos() {
     for (const l of comCNJ) {
       await consultarDataJud(l);
     }
-    toast.success("Consulta de todos os processos concluída!");
+    toast.success("Consulta concluída!");
   };
 
   const handleVerDetalhes = async (lawsuit: any) => {
@@ -167,8 +173,7 @@ export default function Andamentos() {
       return;
     }
 
-    // Auto-consult if no cached data
-    if (lawsuit._cnj) {
+    if (lawsuit._ext.cnj) {
       setLoadingDetail(true);
       try {
         const result = await consultarDataJud(lawsuit);
@@ -183,29 +188,30 @@ export default function Andamentos() {
     }
   };
 
-  // Export data
+  // Export
   const exportColumns: ExportColumn[] = [
     { key: "Número CNJ", label: "Número CNJ" },
     { key: "Tribunal", label: "Tribunal" },
-    { key: "Justiça", label: "Justiça" },
-    { key: "Cliente", label: "Cliente" },
-    { key: "Título", label: "Título" },
+    { key: "Cliente", label: "Cliente(s)" },
+    { key: "Tipo", label: "Tipo" },
+    { key: "Fase", label: "Fase" },
+    { key: "Responsável", label: "Responsável" },
     { key: "Status", label: "Status" },
   ];
 
   const exportData = filtered.map((l) => ({
-    "Número CNJ": l._cnj || "-",
-    Tribunal: l._parsed ? `${l._parsed.tribunal} — ${getTribunalLabel(l._parsed.tribunal)}` : "-",
-    "Justiça": l._parsed?.justica || "-",
-    Cliente: l._customer || "-",
-    "Título": l.title || l.titulo || "-",
-    Status: consultaStates[String(l.id)]?.status || "nunca_consultado",
+    "Número CNJ": l._ext.cnj || "-",
+    Tribunal: l._ext.parsed ? `${l._ext.parsed.tribunal} — ${getTribunalLabel(l._ext.parsed.tribunal)}` : "-",
+    Cliente: l._ext.customerNames || "-",
+    Tipo: l._ext.title || "-",
+    Fase: l._ext.stage || "-",
+    "Responsável": l._ext.responsible || "-",
+    Status: l._ext.isActive ? "Ativo" : "Inativo",
   }));
 
   const detailExportColumns: ExportColumn[] = [
     { key: "Data", label: "Data" },
     { key: "Descrição", label: "Descrição" },
-    { key: "Tipo", label: "Tipo" },
     { key: "Complemento", label: "Complemento" },
     { key: "Explicação", label: "Explicação" },
   ];
@@ -213,14 +219,13 @@ export default function Andamentos() {
   const detailExportData = detailMovimentacoes.map((m: any) => ({
     Data: m.data_movimentacao ? format(new Date(m.data_movimentacao), "dd/MM/yyyy HH:mm") : "-",
     "Descrição": m.descricao || "-",
-    Tipo: m.tipo || "-",
     Complemento: m.complemento || "-",
     "Explicação": traduzirAndamento(m.descricao || ""),
   }));
 
   // ===================== DETAIL VIEW =====================
   if (selectedLawsuit) {
-    const cnj = selectedLawsuit._parsed;
+    const ext = selectedLawsuit._ext;
     const key = String(selectedLawsuit.id);
     const state = consultaStates[key];
 
@@ -229,7 +234,7 @@ export default function Andamentos() {
         <div className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <Button variant="ghost" onClick={() => { setSelectedLawsuit(null); setDetailMovimentacoes([]); }} className="gap-2">
-              <ArrowLeft className="h-4 w-4" /> Voltar à lista
+              <ArrowLeft className="h-4 w-4" /> Voltar
             </Button>
             <div className="flex gap-2">
               <Button
@@ -241,7 +246,7 @@ export default function Andamentos() {
                   setDetailMovimentacoes(result?.movimentacoes || []);
                   setLoadingDetail(false);
                 }}
-                disabled={!selectedLawsuit._cnj || state?.status === "consultando"}
+                disabled={!ext.cnj || state?.status === "consultando"}
               >
                 <RefreshCw className={`h-4 w-4 mr-1 ${state?.status === "consultando" ? "animate-spin" : ""}`} />
                 Atualizar
@@ -250,34 +255,41 @@ export default function Andamentos() {
                 <ExportButtons
                   data={detailExportData}
                   columns={detailExportColumns}
-                  filename={`andamentos-${selectedLawsuit._cnj || selectedLawsuit.id}`}
-                  title={`Andamentos — ${selectedLawsuit._cnj || "Processo"}`}
+                  filename={`andamentos-${ext.cnj || selectedLawsuit.id}`}
+                  title={`Andamentos — ${ext.cnj || "Processo"}`}
                 />
               )}
             </div>
           </div>
 
-          {/* Process info card */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Scale className="h-5 w-5 text-primary" />
-                {selectedLawsuit.title || selectedLawsuit.titulo || "Processo"}
+                {ext.title || "Processo"}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
                 <div>
                   <span className="text-muted-foreground block text-xs mb-0.5">Número CNJ</span>
-                  <span className="font-mono">{selectedLawsuit._cnj || "Não informado"}</span>
+                  <span className="font-mono">{ext.cnj || "Não informado"}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground block text-xs mb-0.5">Tribunal</span>
-                  {cnj ? `${cnj.tribunal} — ${getTribunalLabel(cnj.tribunal)}` : "—"}
+                  {ext.parsed ? `${ext.parsed.tribunal} — ${getTribunalLabel(ext.parsed.tribunal)}` : "—"}
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-xs mb-0.5">Cliente</span>
-                  {selectedLawsuit._customer || "—"}
+                  <span className="text-muted-foreground block text-xs mb-0.5">Cliente(s)</span>
+                  {ext.customerNames || "—"}
+                </div>
+                <div>
+                  <span className="text-muted-foreground block text-xs mb-0.5">Responsável</span>
+                  {ext.responsible || "—"}
+                </div>
+                <div>
+                  <span className="text-muted-foreground block text-xs mb-0.5">Fase</span>
+                  {ext.stage || "—"}
                 </div>
                 <div>
                   <span className="text-muted-foreground block text-xs mb-0.5">Status</span>
@@ -285,14 +297,13 @@ export default function Andamentos() {
                 </div>
               </div>
               {state?.lastConsulta && (
-                <p className="text-xs text-muted-foreground mt-2">
+                <p className="text-xs text-muted-foreground mt-3">
                   Última consulta: {format(new Date(state.lastConsulta), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                 </p>
               )}
             </CardContent>
           </Card>
 
-          {/* Timeline */}
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">
@@ -310,9 +321,9 @@ export default function Andamentos() {
                 <div className="text-center py-10 space-y-3">
                   <FileText className="h-10 w-10 text-muted-foreground mx-auto" />
                   <p className="text-muted-foreground text-sm">
-                    {!selectedLawsuit._cnj
-                      ? "Este processo não possui número CNJ para consulta."
-                      : "Nenhuma movimentação encontrada. Clique em Atualizar para consultar."}
+                    {!ext.cnj
+                      ? "Este processo não possui número CNJ cadastrado no ADVBOX."
+                      : "Nenhuma movimentação encontrada. Clique em Atualizar."}
                   </p>
                 </div>
               )}
@@ -369,6 +380,9 @@ export default function Andamentos() {
   }
 
   // ===================== LIST VIEW =====================
+  const comCNJ = filtered.filter((l) => l._ext.cnj).length;
+  const semCNJ = filtered.length - comCNJ;
+
   return (
     <ModulePage title="Andamentos Processuais" description="Processos do ADVBOX com consulta de movimentações via DataJud/CNJ" icon={Scale}>
       <div className="space-y-4">
@@ -377,7 +391,7 @@ export default function Andamentos() {
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Buscar por número CNJ, cliente ou tribunal..."
+                placeholder="Buscar por CNJ, cliente, responsável..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9"
@@ -401,63 +415,60 @@ export default function Andamentos() {
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               <RefreshCw className="h-4 w-4 mr-1" /> Recarregar
             </Button>
-            <Button variant="outline" size="sm" onClick={handleAtualizarTodos}>
-              <Gavel className="h-4 w-4 mr-1" /> Consultar Tribunais
-            </Button>
+            {comCNJ > 0 && (
+              <Button variant="outline" size="sm" onClick={handleAtualizarTodos}>
+                <Gavel className="h-4 w-4 mr-1" /> Consultar Tribunais
+              </Button>
+            )}
             <ExportButtons data={exportData} columns={exportColumns} filename="andamentos-processuais" title="Andamentos Processuais" />
           </div>
         </div>
 
-        {/* Loading */}
         {isLoading && (
           <div className="space-y-3">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}
           </div>
         )}
 
-        {/* Error */}
         {advboxError && (
           <Card>
             <CardContent className="py-8 text-center text-destructive">
               <AlertTriangle className="h-8 w-8 mx-auto mb-2" />
               <p>Erro ao carregar processos do ADVBOX: {(advboxError as Error).message}</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>
-                Tentar novamente
-              </Button>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>Tentar novamente</Button>
             </CardContent>
           </Card>
         )}
 
-        {/* Empty */}
         {!isLoading && !advboxError && filtered.length === 0 && (
           <Card>
             <CardContent className="py-10 text-center">
               <Scale className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
               <p className="text-muted-foreground">
-                {lawsuits.length === 0
-                  ? "Nenhum processo encontrado no ADVBOX."
-                  : "Nenhum processo encontrado com os filtros aplicados."}
+                {lawsuits.length === 0 ? "Nenhum processo encontrado no ADVBOX." : "Nenhum processo encontrado com os filtros."}
               </p>
             </CardContent>
           </Card>
         )}
 
-        {/* Table */}
         {!isLoading && !advboxError && filtered.length > 0 && (
           <Card>
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Número CNJ</TableHead>
+                    <TableHead>Nº CNJ / Processo</TableHead>
                     <TableHead>Tribunal</TableHead>
-                    <TableHead className="hidden md:table-cell">Cliente</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden md:table-cell">Cliente(s)</TableHead>
+                    <TableHead className="hidden lg:table-cell">Fase</TableHead>
+                    <TableHead className="hidden lg:table-cell">Responsável</TableHead>
+                    <TableHead>Consulta</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filtered.map((l: any) => {
+                    const { cnj, parsed, customerNames, title, stage, responsible } = l._ext;
                     const key = String(l.id);
                     const state = consultaStates[key];
                     const status: StatusConsulta = state?.status || "nunca_consultado";
@@ -465,22 +476,26 @@ export default function Andamentos() {
                     return (
                       <TableRow key={l.id} className="cursor-pointer" onClick={() => handleVerDetalhes(l)}>
                         <TableCell>
-                          <span className="font-mono text-sm">{l._cnj || "Sem CNJ"}</span>
-                          <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[220px]">
-                            {l.title || l.titulo || ""}
-                          </p>
+                          {cnj ? (
+                            <span className="font-mono text-sm">{cnj}</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground italic">Sem CNJ</span>
+                          )}
+                          {title && <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[220px]">{title}</p>}
                         </TableCell>
                         <TableCell>
-                          {l._parsed ? (
+                          {parsed ? (
                             <div>
-                              <span className="text-sm font-medium">{l._parsed.tribunal}</span>
-                              <p className="text-xs text-muted-foreground">{l._parsed.justica}</p>
+                              <span className="text-sm font-medium">{parsed.tribunal}</span>
+                              <p className="text-xs text-muted-foreground">{parsed.justica}</p>
                             </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm">{l._customer || "—"}</TableCell>
+                        <TableCell className="hidden md:table-cell text-sm">{customerNames || "—"}</TableCell>
+                        <TableCell className="hidden lg:table-cell text-sm">{stage || "—"}</TableCell>
+                        <TableCell className="hidden lg:table-cell text-sm">{responsible || "—"}</TableCell>
                         <TableCell>
                           <StatusBadge status={status} />
                         </TableCell>
@@ -490,7 +505,7 @@ export default function Andamentos() {
                               size="icon"
                               variant="ghost"
                               onClick={() => consultarDataJud(l)}
-                              disabled={!l._cnj || state?.status === "consultando"}
+                              disabled={!cnj || state?.status === "consultando"}
                               title="Consultar tribunal"
                             >
                               <RefreshCw className={`h-4 w-4 ${state?.status === "consultando" ? "animate-spin" : ""}`} />
@@ -514,11 +529,9 @@ export default function Andamentos() {
           </Card>
         )}
 
-        {/* Summary */}
         {!isLoading && lawsuits.length > 0 && (
           <p className="text-xs text-muted-foreground text-center">
-            {filtered.length} de {lawsuits.length} processos
-            {filtered.filter((l) => l._cnj).length > 0 && ` • ${filtered.filter((l) => l._cnj).length} com CNJ`}
+            {filtered.length} de {lawsuits.length} processos • {comCNJ} com CNJ • {semCNJ} sem CNJ
           </p>
         )}
       </div>
