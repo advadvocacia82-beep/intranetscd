@@ -1,114 +1,111 @@
 
 
-## Plano: Vídeo + Mensagens Personalizadas — Aniversariantes
+## Plano: Andamentos Processuais com DataJud + Cobertura Nacional
 
-### Escopo
+### Contexto Atual
 
-Expandir o submenu Aniversariantes com upload de vídeo, editor de mensagens com templates salvos, e envio de vídeo+texto via Z-API. Requer: 1 migration, 1 update na edge function, 1 rewrite do frontend.
+- **Andamentos** (`Andamentos.tsx`): puxa apenas do ADVBox via `useAdvboxLastMovements`
+- **Processos** (`Processos.tsx`): tabela local `processos` com `numero_processo`, `tribunal`, `vara`, `comarca`
+- **Tribunais** (`Tribunais.tsx`): tabela `tribunal_processos` separada, consulta simulada (fake delay + texto fixo)
+- Não existe integração real com nenhum tribunal
+
+### Abordagem Técnica
+
+A API pública **DataJud do CNJ** (`https://api-publica.datajud.cnj.jus.br`) é gratuita e cobre **todos os tribunais do Brasil** (TJs, TRFs, TRTs, STF, STJ, TST). Ela usa Elasticsearch e aceita busca por número de processo no padrão CNJ. Não requer certificado digital — apenas uma API key gratuita.
+
+Para PJe e APIs específicas de tribunais: não há APIs públicas unificadas que aceitem consulta programática sem certificado digital. O DataJud já indexa as movimentações do PJe, então a cobertura é completa via uma única API.
 
 ---
 
-### Parte 1 — Banco de Dados
+### Parte 1 — Tabela de Histórico de Andamentos
 
-**Migration:** Criar tabela `birthday_message_templates` e bucket de storage.
+**Migration:** Criar tabela `processo_andamentos` para armazenar movimentações consultadas.
 
 ```sql
--- Tabela de templates de mensagem
-CREATE TABLE public.birthday_message_templates (
+CREATE TABLE public.processo_andamentos (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name TEXT NOT NULL,
-  message TEXT NOT NULL,
-  video_url TEXT,
-  is_default BOOLEAN DEFAULT false,
-  created_by UUID REFERENCES auth.users(id),
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
+  processo_id UUID REFERENCES public.processos(id) ON DELETE CASCADE,
+  numero_processo TEXT NOT NULL,
+  tribunal TEXT,
+  data_movimentacao TIMESTAMPTZ,
+  descricao TEXT NOT NULL,
+  tipo TEXT,
+  fonte TEXT DEFAULT 'datajud',
+  created_at TIMESTAMPTZ DEFAULT now()
 );
-
-ALTER TABLE public.birthday_message_templates ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Authenticated users can manage templates"
-  ON public.birthday_message_templates FOR ALL TO authenticated USING (true) WITH CHECK (true);
-
--- Bucket para vídeos de aniversário
-INSERT INTO storage.buckets (id, name, public) VALUES ('birthday-videos', 'birthday-videos', true);
-
-CREATE POLICY "Authenticated users can upload birthday videos"
-  ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'birthday-videos');
-
-CREATE POLICY "Anyone can view birthday videos"
-  ON storage.objects FOR SELECT TO public
-  USING (bucket_id = 'birthday-videos');
-
-CREATE POLICY "Authenticated users can delete birthday videos"
-  ON storage.objects FOR DELETE TO authenticated
-  USING (bucket_id = 'birthday-videos');
 ```
 
----
-
-### Parte 2 — Edge Function: Envio com Vídeo
-
-**Arquivo:** `supabase/functions/send-birthday-greetings/index.ts`
-
-Atualizar para:
-1. Buscar template padrão (`is_default = true`) da tabela `birthday_message_templates`
-2. Se template tem `video_url`, enviar vídeo via Z-API endpoint `/send-video` com mensagem como caption
-3. Se não tem vídeo, manter comportamento atual (só texto)
-4. Fallback: se envio de vídeo falhar, tentar enviar só texto
-
-A edge function `zapi-send-message` já suporta `messageType: "image"` — adicionar suporte a `"video"` usando endpoint `/send-video` do Z-API (body: `{ phone, video: url, caption }`).
+Adicionar colunas `ultima_consulta_tribunal` e `status_consulta` na tabela `processos`.
 
 ---
 
-### Parte 3 — Frontend: AdvboxAniversariantes.tsx
+### Parte 2 — Edge Function: Consulta DataJud
 
-**Arquivo:** `src/pages/advbox/AdvboxAniversariantes.tsx`
+**Arquivo:** `supabase/functions/consulta-tribunal/index.ts`
 
-Adicionar nova aba **"Configurações"** ao `Tabs` existente (ao lado de Aniversariantes e Histórico):
+- Recebe `numero_processo` e opcionalmente `tribunal`
+- Identifica o tribunal pelo padrão CNJ (segmento de justiça + UF)
+- Consulta a API DataJud no endpoint correto (ex: `api-publica.datajud.cnj.jus.br/api_publica_tjma/_search`)
+- Retorna movimentações ordenadas por data
+- Salva resultado em `processo_andamentos`
+- Atualiza `processos.ultima_consulta_tribunal` e `status_consulta`
 
-**Seção 1 — Upload de Vídeo:**
-- Upload para bucket `birthday-videos` via Supabase Storage
-- Preview do vídeo (tag `<video>`) quando URL existe
-- Botão substituir / remover vídeo
-- Validação: `.mp4`, `.mov`, max 20MB
+Mapeamento CNJ completo:
+- Justiça Estadual (8): TJAC, TJAL, TJAP, TJAM, TJBA, TJCE, TJDFT, TJES, TJGO, TJMA, TJMT, TJMS, TJMG, TJPA, TJPB, TJPR, TJPE, TJPI, TJRJ, TJRN, TJRS, TJRO, TJRR, TJSC, TJSP, TJSE, TJTO
+- Justiça Federal (5): TRF1-TRF6
+- Justiça do Trabalho (5): TRT1-TRT24
+- Tribunais Superiores: STF, STJ, TST
 
-**Seção 2 — Editor de Mensagem:**
-- Lista de templates salvos (cards)
-- Campo de texto editável com variáveis `{{NOME_DO_CLIENTE}}`, `{{DATA}}`
-- Campo "Nome do modelo"
-- Botão "Salvar modelo" — insert na tabela
-- Botão "Definir como padrão" — toggle `is_default`
-- Preview da mensagem com variáveis substituídas
-
-**Seção 3 — Envio:**
-- Envio manual agora usa template padrão + vídeo (se configurado)
-- Envio de teste também envia vídeo quando disponível
-- Envio automático busca template padrão da tabela
-
-**Mudanças no `handleSendGreeting`:**
-- Buscar template padrão
-- Se tem `video_url`: `messageType: "video"`, `fileUrl: video_url`, `content: message`
-- Se não tem: `messageType: "text"`, `content: message`
-
-**Mudanças no `TestSendDialog`:**
-- Adicionar checkbox "Incluir vídeo" (se vídeo configurado)
-- Enviar com ou sem vídeo conforme seleção
+Secret necessário: `DATAJUD_API_KEY` (chave gratuita do CNJ)
 
 ---
 
-### Parte 4 — Edge Function: Suporte a Vídeo
+### Parte 3 — Rewrite do Frontend: Andamentos.tsx
 
-**Arquivo:** `supabase/functions/zapi-send-message/index.ts`
+**Arquivo:** `src/pages/juridico/Andamentos.tsx`
 
-Adicionar bloco para `type === "video"`:
+Layout com duas seções:
+
+**Seção 1 — Processos Monitorados (tabela)**
+- Puxa da tabela `processos` (dados locais)
+- Colunas: Número, Tribunal (auto-detectado pelo CNJ), Cliente, Último Andamento, Data, Status da Consulta
+- Botão "Atualizar" individual por processo
+- Botão "Atualizar Todos" no header
+- Status visual: Atualizado (verde), Erro (vermelho), Nunca consultado (cinza)
+
+**Seção 2 — Detalhes / Timeline (ao clicar num processo)**
+- Linha do tempo vertical com todas as movimentações do `processo_andamentos`
+- Destaque visual para Decisões, Audiências, Sentenças (usando `traduzirAndamento`)
+- Explicação simplificada ao lado de cada movimentação
+
+**Filtros:**
+- Busca por número/cliente
+- Filtro por tribunal
+- Filtro por período
+
+**Exportação:** manter ExportButtons existentes
+
+---
+
+### Parte 4 — Identificação Automática de Tribunal
+
+Criar utilitário `src/lib/cnj-parser.ts`:
+
 ```typescript
-} else if (type === "video") {
-  zapiEndpoint = "/send-video";
-  zapiBody = { phone: recipient, video: fileUrl, caption: content || "" };
-}
+// Extrai segmento de justiça e UF do número CNJ
+// Formato: NNNNNNN-DD.AAAA.J.TR.OOOO
+// J = justiça (5=federal, 8=estadual, 5=trabalho)
+// TR = tribunal/UF
+export function parseCNJ(numero: string): { justica: string; tribunal: string; endpoint: string }
 ```
+
+Mapeia automaticamente para o endpoint correto do DataJud.
+
+---
+
+### Parte 5 — Atualização Automática (Cron)
+
+Usar `pg_cron` + `pg_net` para chamar a edge function a cada 6 horas, processando apenas processos com `status = 'em_andamento'`.
 
 ---
 
@@ -116,8 +113,17 @@ Adicionar bloco para `type === "video"`:
 
 | Acao | Arquivo |
 |------|---------|
-| Migration | Tabela `birthday_message_templates` + bucket `birthday-videos` |
-| Editar | `supabase/functions/zapi-send-message/index.ts` — suporte a vídeo |
-| Editar | `supabase/functions/send-birthday-greetings/index.ts` — usar template + vídeo |
-| Reescrever | `src/pages/advbox/AdvboxAniversariantes.tsx` — aba config, upload, editor, envio com vídeo |
+| Migration | Tabela `processo_andamentos` + colunas em `processos` |
+| Criar | `supabase/functions/consulta-tribunal/index.ts` — consulta DataJud |
+| Criar | `src/lib/cnj-parser.ts` — parser de número CNJ |
+| Reescrever | `src/pages/juridico/Andamentos.tsx` — nova UI com timeline |
+| Secret | `DATAJUD_API_KEY` — chave gratuita do CNJ |
+| Config | `supabase/config.toml` — registrar nova function |
+| Cron | Agendamento via pg_cron para atualização automática |
+
+---
+
+### Pré-requisito
+
+Antes de implementar, será necessário cadastrar a **API Key do DataJud** (gratuita, obtida em https://datajud-wiki.cnj.jus.br/). Vou solicitar essa chave antes de prosseguir com o código.
 
