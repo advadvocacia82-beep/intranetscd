@@ -341,9 +341,10 @@ async function handleIncomingMessage(supabase: any, payload: any, adminUserId: s
         .maybeSingle();
 
       const contactBotDisabled = existingContact?.bot_disabled || wantsHuman;
-      const convAiDisabled = conversation.ai_disabled;
+      // AI only responds if explicitly enabled for this conversation (ai_disabled === false)
+      const convAiEnabled = conversation.ai_disabled === false;
 
-      if (aiConfig?.is_active && !contactBotDisabled && !convAiDisabled) {
+      if (aiConfig?.is_active && !contactBotDisabled && convAiEnabled) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
           method: "POST",
