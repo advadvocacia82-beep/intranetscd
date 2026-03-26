@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Search, Send, TestTube, Copy } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Send, TestTube, Copy, FileText } from "lucide-react";
 import { useInssAdministrativo, type InssRecord } from "@/hooks/useInssAdministrativo";
 import { useInssAlertaConfig, type InssDestinatario } from "@/hooks/useInssAlertaConfig";
 import { useAuth } from "@/hooks/useAuth";
@@ -229,7 +229,7 @@ export default function InssAdministrativo() {
   };
 
   return (
-    <ModulePage title="INSS Administrativo" subtitle="Gestão de processos administrativos do INSS">
+    <ModulePage title="INSS Administrativo" description="Gestão de processos administrativos do INSS" icon={FileText}>
       <Tabs defaultValue="registros" className="space-y-4">
         <TabsList>
           <TabsTrigger value="registros">Registros</TabsTrigger>
