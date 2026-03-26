@@ -70,6 +70,7 @@ const navSections: NavSection[] = [
       { label: "Resumo Técnico", path: "/juridico/resumo" },
       { label: "Analytics", path: "/juridico/analytics" },
       { label: "Calculadora", path: "/juridico/calculadora" },
+      { label: "INSS Administrativo", path: "/juridico/inss-administrativo" },
     ],
   },
   {
