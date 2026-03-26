@@ -12,46 +12,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, Search, Send, TestTube, Copy, FileText } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Send, TestTube, Copy, FileText, Settings } from "lucide-react";
 import { useInssAdministrativo, type InssRecord } from "@/hooks/useInssAdministrativo";
 import { useInssAlertaConfig, type InssDestinatario } from "@/hooks/useInssAlertaConfig";
+import { useInssAdminStatus, useInssAdminPedidos, type InssAdminOption } from "@/hooks/useInssAdminOptions";
 import { useAuth } from "@/hooks/useAuth";
 import { maskCPF, maskPhone, unmask } from "@/lib/masks";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
-
-const PEDIDOS = [
-  "Aposentadoria por idade",
-  "Auxílio-doença",
-  "BPC/LOAS",
-  "Pensão por morte",
-  "Salário-maternidade",
-  "Revisão",
-  "Outro",
-];
-
-const STATUS_OPTIONS = [
-  "Aguardando análise",
-  "Em exigência",
-  "Deferido",
-  "Indeferido",
-  "Em recurso",
-  "Concluído",
-  "Pendente de envio",
-  "Acompanhar",
-];
-
-const statusColor: Record<string, string> = {
-  "Aguardando análise": "bg-yellow-500/15 text-yellow-700 border-yellow-300",
-  "Em exigência": "bg-orange-500/15 text-orange-700 border-orange-300",
-  "Deferido": "bg-green-500/15 text-green-700 border-green-300",
-  "Indeferido": "bg-red-500/15 text-red-700 border-red-300",
-  "Em recurso": "bg-blue-500/15 text-blue-700 border-blue-300",
-  "Concluído": "bg-emerald-500/15 text-emerald-700 border-emerald-300",
-  "Pendente de envio": "bg-purple-500/15 text-purple-700 border-purple-300",
-  "Acompanhar": "bg-cyan-500/15 text-cyan-700 border-cyan-300",
-};
 
 function validateCPF(cpf: string): boolean {
   const stripped = unmask(cpf);
@@ -68,10 +37,104 @@ function validateCPF(cpf: string): boolean {
   return rest === parseInt(stripped[10]);
 }
 
+/* ── Componente de gerenciamento de opções dinâmicas ── */
+function OptionsManager({ title, options, isLoading, onCreate, onUpdate, onRemove }: {
+  title: string;
+  options: InssAdminOption[];
+  isLoading: boolean;
+  onCreate: (nome: string) => void;
+  onUpdate: (id: string, data: Partial<InssAdminOption>) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [newName, setNewName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+
+  const handleAdd = () => {
+    const trimmed = newName.trim();
+    if (!trimmed) { toast.error("Informe um nome"); return; }
+    if (options.some((o) => o.nome.toLowerCase() === trimmed.toLowerCase())) {
+      toast.error("Já existe um item com esse nome");
+      return;
+    }
+    onCreate(trimmed);
+    setNewName("");
+  };
+
+  const handleSaveEdit = (id: string) => {
+    const trimmed = editName.trim();
+    if (!trimmed) return;
+    if (options.some((o) => o.id !== id && o.nome.toLowerCase() === trimmed.toLowerCase())) {
+      toast.error("Já existe um item com esse nome");
+      return;
+    }
+    onUpdate(id, { nome: trimmed });
+    setEditingId(null);
+  };
+
+  return (
+    <Card>
+      <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex gap-2">
+          <Input placeholder={`Novo ${title.toLowerCase()}...`} value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
+          <Button onClick={handleAdd} size="sm"><Plus className="mr-1 h-4 w-4" /> Adicionar</Button>
+        </div>
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        ) : options.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-3">Nenhum item cadastrado</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nome</TableHead>
+                <TableHead>Ativo</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {options.map((o) => (
+                <TableRow key={o.id}>
+                  <TableCell>
+                    {editingId === o.id ? (
+                      <div className="flex gap-2">
+                        <Input value={editName} onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSaveEdit(o.id)} className="h-8" />
+                        <Button size="sm" variant="outline" onClick={() => handleSaveEdit(o.id)}>OK</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>✕</Button>
+                      </div>
+                    ) : (
+                      o.nome
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Switch checked={o.ativo} onCheckedChange={(v) => onUpdate(o.id, { ativo: v })} />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex gap-1 justify-end">
+                      <Button variant="ghost" size="icon" onClick={() => { setEditingId(o.id); setEditName(o.nome); }}><Pencil className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" onClick={() => onRemove(o.id)} className="text-destructive"><Trash2 className="h-4 w-4" /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function InssAdministrativo() {
   const { user } = useAuth();
   const { data: records, isLoading, createRecord, updateRecord, deleteRecord } = useInssAdministrativo();
   const { config, updateConfig, destinatarios, addDestinatario, updateDestinatario, deleteDestinatario } = useInssAlertaConfig();
+  const statusOpts = useInssAdminStatus();
+  const pedidoOpts = useInssAdminPedidos();
+
+  const activeStatuses = (statusOpts.data || []).filter((s) => s.ativo);
+  const activePedidos = (pedidoOpts.data || []).filter((p) => p.ativo);
 
   // Registros state
   const [search, setSearch] = useState("");
@@ -80,7 +143,7 @@ export default function InssAdministrativo() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<InssRecord | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState({ cliente: "", cpf: "", numero_protocolo: "", pedido: "", status: "Aguardando análise", observacoes: "" });
+  const [form, setForm] = useState({ cliente: "", cpf: "", numero_protocolo: "", pedido: "", status: "", observacoes: "" });
 
   // Config state
   const [mensagem, setMensagem] = useState("");
@@ -91,11 +154,13 @@ export default function InssAdministrativo() {
   const [sendingAll, setSendingAll] = useState(false);
   const [configLoaded, setConfigLoaded] = useState(false);
 
-  // Load config message once
   if (config && !configLoaded) {
     setMensagem(config.mensagem_automatica);
     setConfigLoaded(true);
   }
+
+  const allStatuses = statusOpts.data || [];
+  const allPedidos = pedidoOpts.data || [];
 
   const filtered = (records || []).filter((r) => {
     const q = search.toLowerCase();
@@ -107,7 +172,7 @@ export default function InssAdministrativo() {
 
   const openCreate = () => {
     setEditingRecord(null);
-    setForm({ cliente: "", cpf: "", numero_protocolo: "", pedido: "", status: "Aguardando análise", observacoes: "" });
+    setForm({ cliente: "", cpf: "", numero_protocolo: "", pedido: "", status: activeStatuses[0]?.nome || "", observacoes: "" });
     setDialogOpen(true);
   };
 
@@ -118,7 +183,7 @@ export default function InssAdministrativo() {
   };
 
   const handleSave = () => {
-    if (!form.cliente || !form.cpf || !form.numero_protocolo || !form.pedido) {
+    if (!form.cliente || !form.cpf || !form.numero_protocolo || !form.pedido || !form.status) {
       toast.error("Preencha todos os campos obrigatórios");
       return;
     }
@@ -228,12 +293,15 @@ export default function InssAdministrativo() {
     }
   };
 
+  const noStatusMsg = activeStatuses.length === 0;
+  const noPedidoMsg = activePedidos.length === 0;
+
   return (
     <ModulePage title="INSS Administrativo" description="Gestão de processos administrativos do INSS" icon={FileText}>
       <Tabs defaultValue="registros" className="space-y-4">
         <TabsList>
           <TabsTrigger value="registros">Registros</TabsTrigger>
-          <TabsTrigger value="configuracoes">Configurações</TabsTrigger>
+          <TabsTrigger value="configuracoes"><Settings className="mr-1 h-4 w-4" /> Configurações</TabsTrigger>
         </TabsList>
 
         {/* ========== ABA REGISTROS ========== */}
@@ -248,14 +316,14 @@ export default function InssAdministrativo() {
                 <SelectTrigger className="w-48"><SelectValue placeholder="Pedido" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todos">Todos os Pedidos</SelectItem>
-                  {PEDIDOS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  {allPedidos.map((p) => <SelectItem key={p.id} value={p.nome}>{p.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={filterStatus} onValueChange={setFilterStatus}>
                 <SelectTrigger className="w-48"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todos">Todos os Status</SelectItem>
-                  {STATUS_OPTIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                  {allStatuses.map((s) => <SelectItem key={s.id} value={s.nome}>{s.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -292,7 +360,7 @@ export default function InssAdministrativo() {
                         </span>
                       </TableCell>
                       <TableCell>{r.pedido}</TableCell>
-                      <TableCell><Badge variant="outline" className={statusColor[r.status] || ""}>{r.status}</Badge></TableCell>
+                      <TableCell><Badge variant="outline">{r.status}</Badge></TableCell>
                       <TableCell>{format(new Date(r.created_at), "dd/MM/yyyy")}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex gap-1 justify-end">
@@ -310,6 +378,27 @@ export default function InssAdministrativo() {
 
         {/* ========== ABA CONFIGURAÇÕES ========== */}
         <TabsContent value="configuracoes" className="space-y-6">
+          {/* Status dinâmico */}
+          <OptionsManager
+            title="Status"
+            options={statusOpts.data || []}
+            isLoading={statusOpts.isLoading}
+            onCreate={(nome) => statusOpts.create.mutate(nome)}
+            onUpdate={(id, data) => statusOpts.update.mutate({ id, ...data })}
+            onRemove={(id) => statusOpts.remove.mutate(id)}
+          />
+
+          {/* Pedidos dinâmico */}
+          <OptionsManager
+            title="Tipos de Pedido"
+            options={pedidoOpts.data || []}
+            isLoading={pedidoOpts.isLoading}
+            onCreate={(nome) => pedidoOpts.create.mutate(nome)}
+            onUpdate={(id, data) => pedidoOpts.update.mutate({ id, ...data })}
+            onRemove={(id) => pedidoOpts.remove.mutate(id)}
+          />
+
+          {/* Mensagem automática */}
           <Card>
             <CardHeader><CardTitle>Mensagem Automática</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -324,6 +413,7 @@ export default function InssAdministrativo() {
             </CardContent>
           </Card>
 
+          {/* Destinatários */}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Destinatários ({destinatarios.length}/10)</CardTitle>
@@ -385,23 +475,31 @@ export default function InssAdministrativo() {
             <div><Label>Nº Protocolo INSS *</Label><Input value={form.numero_protocolo} onChange={(e) => setForm({ ...form, numero_protocolo: e.target.value })} /></div>
             <div>
               <Label>Pedido *</Label>
-              <Select value={form.pedido} onValueChange={(v) => setForm({ ...form, pedido: v })}>
-                <SelectTrigger><SelectValue placeholder="Selecione o pedido" /></SelectTrigger>
-                <SelectContent>{PEDIDOS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-              </Select>
+              {noPedidoMsg ? (
+                <p className="text-sm text-muted-foreground mt-1">Cadastre tipos de pedido nas Configurações</p>
+              ) : (
+                <Select value={form.pedido} onValueChange={(v) => setForm({ ...form, pedido: v })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o pedido" /></SelectTrigger>
+                  <SelectContent>{activePedidos.map((p) => <SelectItem key={p.id} value={p.nome}>{p.nome}</SelectItem>)}</SelectContent>
+                </Select>
+              )}
             </div>
             <div>
-              <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{STATUS_OPTIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-              </Select>
+              <Label>Status *</Label>
+              {noStatusMsg ? (
+                <p className="text-sm text-muted-foreground mt-1">Cadastre status nas Configurações</p>
+              ) : (
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o status" /></SelectTrigger>
+                  <SelectContent>{activeStatuses.map((s) => <SelectItem key={s.id} value={s.nome}>{s.nome}</SelectItem>)}</SelectContent>
+                </Select>
+              )}
             </div>
             <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={3} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={createRecord.isPending || updateRecord.isPending}>Salvar</Button>
+            <Button onClick={handleSave} disabled={createRecord.isPending || updateRecord.isPending || noStatusMsg || noPedidoMsg}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
