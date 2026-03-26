@@ -2354,6 +2354,93 @@ export type Database = {
         }
         Relationships: []
       }
+      inss_administrativo: {
+        Row: {
+          cliente: string
+          cpf: string
+          created_at: string
+          id: string
+          numero_protocolo: string
+          observacoes: string | null
+          pedido: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          cliente: string
+          cpf: string
+          created_at?: string
+          id?: string
+          numero_protocolo: string
+          observacoes?: string | null
+          pedido: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          cliente?: string
+          cpf?: string
+          created_at?: string
+          id?: string
+          numero_protocolo?: string
+          observacoes?: string | null
+          pedido?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      inss_alerta_config: {
+        Row: {
+          dia_envio: string
+          envio_ativo: boolean
+          id: string
+          mensagem_automatica: string
+          updated_at: string
+        }
+        Insert: {
+          dia_envio?: string
+          envio_ativo?: boolean
+          id?: string
+          mensagem_automatica?: string
+          updated_at?: string
+        }
+        Update: {
+          dia_envio?: string
+          envio_ativo?: boolean
+          id?: string
+          mensagem_automatica?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      inss_alerta_destinatarios: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          id: string
+          nome: string
+          telefone: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome: string
+          telefone: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome?: string
+          telefone?: string
+        }
+        Relationships: []
+      }
       integracao_logs: {
         Row: {
           created_at: string
