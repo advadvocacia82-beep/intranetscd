@@ -1087,6 +1087,48 @@ export type Database = {
           },
         ]
       }
+      colaboradores_advbox: {
+        Row: {
+          advbox_user_id: number | null
+          ativo: boolean | null
+          cargo: string | null
+          created_at: string | null
+          email: string | null
+          id: string
+          nome: string | null
+          receber_alertas: boolean | null
+          setor: string | null
+          updated_at: string | null
+          whatsapp: string | null
+        }
+        Insert: {
+          advbox_user_id?: number | null
+          ativo?: boolean | null
+          cargo?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          nome?: string | null
+          receber_alertas?: boolean | null
+          setor?: string | null
+          updated_at?: string | null
+          whatsapp?: string | null
+        }
+        Update: {
+          advbox_user_id?: number | null
+          ativo?: boolean | null
+          cargo?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string
+          nome?: string | null
+          receber_alertas?: boolean | null
+          setor?: string | null
+          updated_at?: string | null
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
       collection_logs: {
         Row: {
           amount: number
@@ -4971,6 +5013,57 @@ export type Database = {
           },
         ]
       }
+      tarefas_historico: {
+        Row: {
+          advbox_post_id: number
+          created_at: string | null
+          descricao: string | null
+          id: string
+          tipo_evento: string
+          usuario_id: string | null
+        }
+        Insert: {
+          advbox_post_id: number
+          created_at?: string | null
+          descricao?: string | null
+          id?: string
+          tipo_evento: string
+          usuario_id?: string | null
+        }
+        Update: {
+          advbox_post_id?: number
+          created_at?: string | null
+          descricao?: string | null
+          id?: string
+          tipo_evento?: string
+          usuario_id?: string | null
+        }
+        Relationships: []
+      }
+      tarefas_observacoes: {
+        Row: {
+          advbox_post_id: number
+          created_at: string | null
+          id: string
+          texto: string
+          usuario_id: string | null
+        }
+        Insert: {
+          advbox_post_id: number
+          created_at?: string | null
+          id?: string
+          texto: string
+          usuario_id?: string | null
+        }
+        Update: {
+          advbox_post_id?: number
+          created_at?: string | null
+          id?: string
+          texto?: string
+          usuario_id?: string | null
+        }
+        Relationships: []
+      }
       tarefas_processuais: {
         Row: {
           created_at: string
@@ -5020,6 +5113,56 @@ export type Database = {
             columns: ["processo_id"]
             isOneToOne: false
             referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tarefas_whatsapp_envios: {
+        Row: {
+          advbox_post_id: number
+          colaborador_id: string | null
+          created_at: string | null
+          enviado_por: string | null
+          erro_envio: string | null
+          id: string
+          mensagem: string | null
+          numero_whatsapp: string | null
+          retorno_api: Json | null
+          sent_at: string | null
+          status_envio: string | null
+        }
+        Insert: {
+          advbox_post_id: number
+          colaborador_id?: string | null
+          created_at?: string | null
+          enviado_por?: string | null
+          erro_envio?: string | null
+          id?: string
+          mensagem?: string | null
+          numero_whatsapp?: string | null
+          retorno_api?: Json | null
+          sent_at?: string | null
+          status_envio?: string | null
+        }
+        Update: {
+          advbox_post_id?: number
+          colaborador_id?: string | null
+          created_at?: string | null
+          enviado_por?: string | null
+          erro_envio?: string | null
+          id?: string
+          mensagem?: string | null
+          numero_whatsapp?: string | null
+          retorno_api?: Json | null
+          sent_at?: string | null
+          status_envio?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefas_whatsapp_envios_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "colaboradores_advbox"
             referencedColumns: ["id"]
           },
         ]
