@@ -109,19 +109,26 @@ serve(async (req) => {
     const deliverySucceeded = zapiRes.ok && !zapiData?.error && Boolean(zapiData?.messageId || zapiData?.id || zapiData?.zaapId);
 
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      const today = new Date().toISOString().split("T")[0];
+      const logStatus = deliverySucceeded ? "sent" : "failed";
+      const logError = deliverySucceeded ? null : JSON.stringify(zapiData);
+
+      // Always insert a new row (constraint was removed to allow multiple attempts per day)
       const { error: birthdayLogError } = await supabase.from("birthday_greetings_log").insert({
         client_name: birthdayLog.clientName,
         client_phone: birthdayLog.clientPhone,
         client_id: birthdayLog.clientId ?? null,
-        sent_date: new Date().toISOString().split("T")[0],
-        status: deliverySucceeded ? "sent" : "failed",
-        error_message: deliverySucceeded ? null : JSON.stringify(zapiData),
+        sent_date: today,
+        status: logStatus,
+        error_message: logError,
         sent_by: birthdayLog.sentBy ?? null,
         sent_type: birthdayLog.sentType ?? "manual",
       });
 
       if (birthdayLogError) {
         console.error("Birthday log insert error:", birthdayLogError);
+      } else {
+        console.log(`Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`);
       }
     }
 

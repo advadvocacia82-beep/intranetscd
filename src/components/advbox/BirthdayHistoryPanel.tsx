@@ -158,7 +158,8 @@ export default function BirthdayHistoryPanel() {
       if (status === "sent") {
         toast.success(`Reenviado com sucesso para ${log.client_name}!`);
       } else {
-        toast.error(`Falha ao reenviar: ${result.error || "Erro desconhecido"}`);
+        const errorDetail = result?.error || result?.message || "Erro desconhecido";
+        toast.error(`Falha ao reenviar para ${log.client_name}: ${errorDetail}`);
       }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
