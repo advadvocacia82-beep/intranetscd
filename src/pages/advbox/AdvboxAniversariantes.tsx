@@ -262,10 +262,12 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
 
       const result = await res.json();
       if (res.ok) {
-        toast.success("Mensagem de teste enviada com sucesso! ✅");
+        const sentType = useVideo ? "mensagem + vídeo" : "mensagem de texto";
+        toast.success(`Teste enviado com sucesso (${sentType})! ✅`);
         setOpen(false);
       } else {
-        toast.error(`Falha no envio: ${result.error || JSON.stringify(result)}`);
+        const errorDetail = result.error || JSON.stringify(result);
+        toast.error(`Falha no envio${useVideo ? " do vídeo" : ""}: ${errorDetail}`);
       }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
