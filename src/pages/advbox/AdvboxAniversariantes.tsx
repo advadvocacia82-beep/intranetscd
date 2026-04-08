@@ -707,14 +707,19 @@ export default function AdvboxAniversariantes() {
 
   const sentClientIds = useMemo(() => {
     const map = new Map<number, string>();
-    // Logs are ordered desc (most recent first) — take the first status per client
     sentLogs?.forEach((log: any) => {
       if (!log.client_id) return;
-      if (map.has(log.client_id)) return; // already set with most recent
+      if (map.has(log.client_id)) return;
       map.set(log.client_id, log.status);
     });
     return map;
   }, [sentLogs]);
+
+  const getDeliveryStatus = (responseOk: boolean, result: any) => {
+    return responseOk && !result?.error && Boolean(result?.messageId || result?.id || result?.zaapId)
+      ? "sent"
+      : "failed";
+  };
 
   const filtered = useMemo(() => {
     if (!Array.isArray(allBirthdays)) return [];
@@ -787,22 +792,27 @@ export default function AdvboxAniversariantes() {
           content: message,
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
+          birthdayLog: {
+            clientId: client.id,
+            clientName: client.name,
+            clientPhone: formattedPhone,
+            sentBy: user?.id ?? null,
+            sentType: "manual",
+          },
         }),
       });
 
       const result = await res.json();
-      const status = res.ok ? "sent" : "failed";
-
-      await supabase.from("birthday_greetings_log").insert({
-        client_name: client.name, client_phone: formattedPhone, client_id: client.id,
-        sent_date: today, status, error_message: status === "failed" ? JSON.stringify(result) : null,
-        sent_by: user?.id, sent_type: "manual",
-      });
+      const status = getDeliveryStatus(res.ok, result);
 
       await queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
       await queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
-      if (res.ok) toast.success(`Parabéns enviados para ${client.name}!`);
-      else toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+
+      if (status === "sent") {
+        toast.success(`Parabéns enviados para ${client.name}!`);
+      } else {
+        toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+      }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
     } finally {
@@ -823,8 +833,8 @@ export default function AdvboxAniversariantes() {
       });
 
       const result = await res.json();
-      queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
-      queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
 
       if (res.ok) {
         toast.success(`Envio automático concluído: ${result.total} aniversariantes, ${result.failures || 0} falha(s).`);

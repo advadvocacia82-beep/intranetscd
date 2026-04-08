@@ -27,10 +27,26 @@ serve(async (req) => {
       "Content-Type": "application/json",
     };
 
-    const body = await req.json();
-    const { action, conversationId, phone, lid, content, messageType, fileUrl, fileBase64, fileName, userId } = body;
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
 
-    // Check Z-API status
+    const body = await req.json();
+    const {
+      action,
+      conversationId,
+      phone,
+      lid,
+      content,
+      messageType,
+      fileUrl,
+      fileBase64,
+      fileName,
+      userId,
+      birthdayLog,
+    } = body;
+
     if (action === "check-status") {
       const res = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
       const data = await res.json();
@@ -39,7 +55,6 @@ serve(async (req) => {
       });
     }
 
-    // Determine recipient: prefer LID
     const recipient = lid || phone;
     if (!recipient) {
       return new Response(JSON.stringify({ error: "phone or lid required" }), {
@@ -91,13 +106,26 @@ serve(async (req) => {
     const zapiData = await zapiRes.json();
     console.log("Z-API response:", zapiData);
 
-    // Save message to DB if conversationId and userId provided
-    if (conversationId && userId) {
-      const supabase = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-      );
+    const deliverySucceeded = zapiRes.ok && !zapiData?.error && Boolean(zapiData?.messageId || zapiData?.id || zapiData?.zaapId);
 
+    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      const { error: birthdayLogError } = await supabase.from("birthday_greetings_log").insert({
+        client_name: birthdayLog.clientName,
+        client_phone: birthdayLog.clientPhone,
+        client_id: birthdayLog.clientId ?? null,
+        sent_date: new Date().toISOString().split("T")[0],
+        status: deliverySucceeded ? "sent" : "failed",
+        error_message: deliverySucceeded ? null : JSON.stringify(zapiData),
+        sent_by: birthdayLog.sentBy ?? null,
+        sent_type: birthdayLog.sentType ?? "manual",
+      });
+
+      if (birthdayLogError) {
+        console.error("Birthday log insert error:", birthdayLogError);
+      }
+    }
+
+    if (conversationId && userId) {
       await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
         user_id: userId,
@@ -106,11 +134,10 @@ serve(async (req) => {
         is_from_contact: false,
         is_ai_response: false,
         zapi_message_id: zapiData?.messageId || zapiData?.id || null,
-        status: zapiRes.ok ? "sent" : "failed",
+        status: deliverySucceeded ? "sent" : "failed",
         channel: "whatsapp",
       });
 
-      // Update conversation last_message_at
       await supabase
         .from("whatsapp_conversations")
         .update({ last_message_at: new Date().toISOString() })
@@ -118,7 +145,7 @@ serve(async (req) => {
     }
 
     return new Response(JSON.stringify(zapiData), {
-      status: zapiRes.ok ? 200 : 400,
+      status: deliverySucceeded ? 200 : 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

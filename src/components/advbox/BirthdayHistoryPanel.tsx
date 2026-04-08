@@ -22,7 +22,7 @@ const STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; cl
 };
 
 const TYPE_CONFIG: Record<string, { label: string; icon: React.ElementType }> = {
-  manual: { label: "Manual", icon: UserRound },
+  manual: { label: "Reenvio manual", icon: UserRound },
   automatic: { label: "Automático", icon: Bot },
 };
 
@@ -34,6 +34,22 @@ function parseErrorMessage(raw: string | null): string {
   } catch {
     return raw;
   }
+}
+
+function getDeliveryStatus(responseOk: boolean, result: any) {
+  return responseOk && !result?.error && Boolean(result?.messageId || result?.id || result?.zaapId)
+    ? "sent"
+    : "failed";
+}
+
+function getTypeLabel(log: any) {
+  if (log.sent_type === "manual") {
+    return log.status === "sent" ? "Reenvio concluído" : "Reenvio falhou";
+  }
+  if (log.sent_type === "automatic") {
+    return log.status === "failed" ? "Falha automática" : "Automático";
+  }
+  return TYPE_CONFIG[log.sent_type]?.label || "Manual";
 }
 
 export default function BirthdayHistoryPanel() {
@@ -78,7 +94,6 @@ export default function BirthdayHistoryPanel() {
     });
   }, [logs, statusFilter, tipoFilter, busca, periodoFilter]);
 
-  // Stats based on filtered data
   const stats = useMemo(() => {
     const sent = filtered.filter((l: any) => l.status === "sent").length;
     const failed = filtered.filter((l: any) => l.status === "failed").length;
@@ -92,13 +107,13 @@ export default function BirthdayHistoryPanel() {
       toast.error("Não é possível reenviar: cliente sem telefone.");
       return;
     }
+
     setResendingId(log.id);
     try {
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
-      // Get default template for message
       const { data: tpl } = await supabase
         .from("birthday_message_templates" as any)
         .select("*")
@@ -124,27 +139,27 @@ export default function BirthdayHistoryPanel() {
           content: message,
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
+          birthdayLog: {
+            clientId: log.client_id,
+            clientName: log.client_name,
+            clientPhone: log.client_phone,
+            sentBy: null,
+            sentType: "manual",
+          },
         }),
       });
 
       const result = await res.json();
-      const status = res.ok ? "sent" : "failed";
-
-      await supabase.from("birthday_greetings_log").insert({
-        client_name: log.client_name,
-        client_phone: log.client_phone,
-        client_id: log.client_id,
-        sent_date: new Date().toISOString().split("T")[0],
-        status,
-        error_message: status === "failed" ? JSON.stringify(result) : null,
-        sent_type: "manual",
-      });
+      const status = getDeliveryStatus(res.ok, result);
 
       await queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
       await queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
 
-      if (res.ok) toast.success(`Reenviado com sucesso para ${log.client_name}!`);
-      else toast.error(`Falha ao reenviar: ${result.error || "Erro desconhecido"}`);
+      if (status === "sent") {
+        toast.success(`Reenviado com sucesso para ${log.client_name}!`);
+      } else {
+        toast.error(`Falha ao reenviar: ${result.error || "Erro desconhecido"}`);
+      }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
     } finally {
@@ -155,7 +170,6 @@ export default function BirthdayHistoryPanel() {
   return (
     <TooltipProvider>
       <div className="space-y-4">
-        {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <Card><CardContent className="p-3 text-center">
             <p className="text-2xl font-bold text-foreground">{stats.total}</p>
@@ -179,7 +193,6 @@ export default function BirthdayHistoryPanel() {
           </CardContent></Card>
         </div>
 
-        {/* Filters */}
         <div className="flex flex-wrap gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -217,7 +230,6 @@ export default function BirthdayHistoryPanel() {
           </Button>
         </div>
 
-        {/* Table */}
         <Card>
           <CardContent className="p-0">
             {isLoading ? (
@@ -255,6 +267,8 @@ export default function BirthdayHistoryPanel() {
                     const TypeIcon = tc.icon;
                     const errorText = parseErrorMessage(log.error_message);
                     const isResending = resendingId === log.id;
+                    const typeLabel = getTypeLabel(log);
+
                     return (
                       <TableRow key={log.id}>
                         <TableCell className="text-xs whitespace-nowrap">
@@ -269,7 +283,7 @@ export default function BirthdayHistoryPanel() {
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline" className="text-[10px] gap-1">
-                            <TypeIcon className="w-3 h-3" /> {tc.label}
+                            <TypeIcon className="w-3 h-3" /> {typeLabel}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-xs text-destructive max-w-[200px]">
