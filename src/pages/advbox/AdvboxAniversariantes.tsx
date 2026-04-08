@@ -599,8 +599,9 @@ export default function AdvboxAniversariantes() {
     queryFn: async () => {
       const { data } = await supabase
         .from("birthday_greetings_log")
-        .select("client_id, status")
-        .eq("sent_date", today);
+        .select("client_id, status, created_at")
+        .eq("sent_date", today)
+        .order("created_at", { ascending: true });
       return data || [];
     },
   });
@@ -608,7 +609,11 @@ export default function AdvboxAniversariantes() {
   const sentClientIds = useMemo(() => {
     const map = new Map<number, string>();
     sentLogs?.forEach((log: any) => {
-      if (log.client_id) map.set(log.client_id, log.status);
+      if (!log.client_id) return;
+      const current = map.get(log.client_id);
+      // Prioritize "sent" — once sent successfully, keep that status
+      if (current === "sent") return;
+      map.set(log.client_id, log.status);
     });
     return map;
   }, [sentLogs]);
