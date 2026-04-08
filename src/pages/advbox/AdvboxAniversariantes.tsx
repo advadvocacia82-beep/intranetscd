@@ -657,7 +657,8 @@ export default function AdvboxAniversariantes() {
   const handleSendGreeting = async (client: any) => {
     const phone = client.cellphone || client.phone;
     if (!phone) { toast.error("Cliente não possui telefone cadastrado."); return; }
-    if (sentClientIds.has(client.id)) { toast.info("Mensagem já enviada para este cliente hoje."); return; }
+    const currentStatus = sentClientIds.get(client.id);
+    if (currentStatus && currentStatus !== "failed") { toast.info("Mensagem já enviada para este cliente hoje."); return; }
 
     setSendingIds((prev) => new Set(prev).add(client.id));
     try {
