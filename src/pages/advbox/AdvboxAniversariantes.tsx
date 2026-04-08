@@ -230,9 +230,46 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState(TEST_MESSAGE);
   const [includeVideo, setIncludeVideo] = useState(true);
+  const [videoSource, setVideoSource] = useState<"template" | "custom">("template");
+  const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null);
+  const [uploadingTestVideo, setUploadingTestVideo] = useState(false);
   const [sending, setSending] = useState(false);
+  const testVideoRef = useRef<HTMLInputElement>(null);
 
-  const videoUrl = defaultTemplate?.video_url;
+  const templateVideoUrl = defaultTemplate?.video_url;
+  const effectiveVideoUrl = videoSource === "custom" ? customVideoUrl : templateVideoUrl;
+
+  const handleTestVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (!["mp4", "mov"].includes(ext || "")) {
+      toast.error("Use .mp4 ou .mov");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast.error("Limite: 20MB");
+      return;
+    }
+    setUploadingTestVideo(true);
+    try {
+      const fileName = `test-video-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("birthday-videos").upload(fileName, file, {
+        upsert: true,
+        contentType: file.type === "video/quicktime" ? "video/mp4" : file.type,
+      });
+      if (error) throw error;
+      const { data: urlData } = supabase.storage.from("birthday-videos").getPublicUrl(fileName);
+      setCustomVideoUrl(urlData.publicUrl);
+      setVideoSource("custom");
+      toast.success("Vídeo de teste carregado!");
+    } catch (err: any) {
+      toast.error(`Erro: ${err.message}`);
+    } finally {
+      setUploadingTestVideo(false);
+      if (testVideoRef.current) testVideoRef.current.value = "";
+    }
+  };
 
   const handleSend = async () => {
     const digits = unmask(phone);
@@ -247,7 +284,7 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
-      const useVideo = includeVideo && videoUrl;
+      const useVideo = includeVideo && effectiveVideoUrl;
 
       const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
         method: "POST",
@@ -256,7 +293,7 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
           phone: formattedPhone,
           content: message,
           messageType: useVideo ? "video" : "text",
-          ...(useVideo ? { fileUrl: videoUrl } : {}),
+          ...(useVideo ? { fileUrl: effectiveVideoUrl } : {}),
         }),
       });
 
@@ -267,7 +304,7 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
         setOpen(false);
       } else {
         const errorDetail = result.error || JSON.stringify(result);
-        toast.error(`Falha no envio${useVideo ? " do vídeo" : ""}: ${errorDetail}`);
+        toast.error(`Falha no envio: ${errorDetail}`);
       }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
@@ -305,17 +342,49 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
             <Label>Mensagem</Label>
             <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} />
           </div>
-          {videoUrl && (
-            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+          <div className="space-y-2 p-3 rounded-lg border bg-muted/30">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Video className="w-4 h-4 text-primary" />
                 <span className="text-sm">Incluir vídeo no teste</span>
               </div>
               <Switch checked={includeVideo} onCheckedChange={setIncludeVideo} />
             </div>
-          )}
+            {includeVideo && (
+              <div className="space-y-2 pt-2 border-t">
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant={videoSource === "template" ? "default" : "outline"}
+                    onClick={() => setVideoSource("template")}
+                    disabled={!templateVideoUrl}
+                    className="flex-1 text-xs"
+                  >
+                    Vídeo salvo
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={videoSource === "custom" ? "default" : "outline"}
+                    onClick={() => testVideoRef.current?.click()}
+                    disabled={uploadingTestVideo}
+                    className="flex-1 text-xs gap-1"
+                  >
+                    {uploadingTestVideo ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                    Enviar vídeo
+                  </Button>
+                </div>
+                {!templateVideoUrl && videoSource === "template" && (
+                  <p className="text-xs text-orange-600">Nenhum vídeo salvo. Envie um vídeo para teste.</p>
+                )}
+                {videoSource === "custom" && customVideoUrl && (
+                  <p className="text-xs text-green-600">✓ Vídeo de teste carregado</p>
+                )}
+              </div>
+            )}
+          </div>
+          <input ref={testVideoRef} type="file" accept=".mp4,.mov,video/mp4,video/quicktime" className="hidden" onChange={handleTestVideoUpload} />
         </div>
-        <Button onClick={handleSend} disabled={sending} className="w-full">
+        <Button onClick={handleSend} disabled={sending || (includeVideo && !effectiveVideoUrl)} className="w-full">
           {sending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
           Enviar Teste
         </Button>
@@ -631,18 +700,17 @@ export default function AdvboxAniversariantes() {
         .from("birthday_greetings_log")
         .select("client_id, status, created_at")
         .eq("sent_date", today)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false });
       return data || [];
     },
   });
 
   const sentClientIds = useMemo(() => {
     const map = new Map<number, string>();
+    // Logs are ordered desc (most recent first) — take the first status per client
     sentLogs?.forEach((log: any) => {
       if (!log.client_id) return;
-      const current = map.get(log.client_id);
-      // Prioritize "sent" — once sent successfully, keep that status
-      if (current === "sent") return;
+      if (map.has(log.client_id)) return; // already set with most recent
       map.set(log.client_id, log.status);
     });
     return map;
@@ -731,8 +799,8 @@ export default function AdvboxAniversariantes() {
         sent_by: user?.id, sent_type: "manual",
       });
 
-      queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
-      queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
       if (res.ok) toast.success(`Parabéns enviados para ${client.name}!`);
       else toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
     } catch (err: any) {

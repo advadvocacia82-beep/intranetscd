@@ -140,8 +140,8 @@ export default function BirthdayHistoryPanel() {
         sent_type: "manual",
       });
 
-      queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
-      queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-history"] });
+      await queryClient.invalidateQueries({ queryKey: ["birthday-logs"] });
 
       if (res.ok) toast.success(`Reenviado com sucesso para ${log.client_name}!`);
       else toast.error(`Falha ao reenviar: ${result.error || "Erro desconhecido"}`);
