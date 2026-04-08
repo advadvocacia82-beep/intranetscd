@@ -340,6 +340,27 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
       return;
     }
 
+    // Validate video duration (max 1 minute)
+    const durationOk = await new Promise<boolean>((resolve) => {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.onloadedmetadata = () => {
+        URL.revokeObjectURL(video.src);
+        if (video.duration > 60) {
+          toast.error("O vídeo deve ter no máximo 1 minuto de duração.");
+          resolve(false);
+        } else {
+          resolve(true);
+        }
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(video.src);
+        resolve(true); // allow upload if we can't read duration
+      };
+      video.src = URL.createObjectURL(file);
+    });
+    if (!durationOk) return;
+
     setUploading(true);
     try {
       const fileName = `birthday-video-${Date.now()}.${file.name.split(".").pop()}`;
@@ -466,6 +487,8 @@ function TemplateEditorSection({ templates, defaultTemplate, onCreate, onUpdate,
 
   const previewMessage = message
     .replace(/\{\{NOME_DO_CLIENTE\}\}/g, "João Silva")
+    .replace(/\{\{primeiro_nome\}\}/g, "João")
+    .replace(/\{\{data_aniversario\}\}/g, new Date().toLocaleDateString("pt-BR"))
     .replace(/\{\{DATA\}\}/g, new Date().toLocaleDateString("pt-BR"));
 
   return (
@@ -492,7 +515,7 @@ function TemplateEditorSection({ templates, defaultTemplate, onCreate, onUpdate,
             <div className="space-y-1.5">
               <Label>Mensagem</Label>
               <p className="text-xs text-muted-foreground">
-                Variáveis disponíveis: <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code> <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code>
+                Variáveis: <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code> <code className="bg-muted px-1 rounded">{"{{primeiro_nome}}"}</code> <code className="bg-muted px-1 rounded">{"{{data_aniversario}}"}</code> <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code>
               </p>
               <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={6} />
             </div>
@@ -640,8 +663,11 @@ export default function AdvboxAniversariantes() {
     try {
       const formattedPhone = formatPhone(phone);
       const msgTemplate = defaultTemplate?.message || FALLBACK_MESSAGE;
+      const firstName = (client.name || "Cliente").split(" ")[0];
       const message = msgTemplate
         .replace(/\{\{NOME_DO_CLIENTE\}\}/g, client.name || "Cliente")
+        .replace(/\{\{primeiro_nome\}\}/g, firstName)
+        .replace(/\{\{data_aniversario\}\}/g, today)
         .replace(/\{\{DATA\}\}/g, today);
       const videoUrl = defaultTemplate?.video_url || null;
 
@@ -756,10 +782,10 @@ export default function AdvboxAniversariantes() {
           {phone && <div className="flex items-center gap-2"><Phone className="w-3 h-3" />{phone}</div>}
           {c.email && <div className="flex items-center gap-2"><Mail className="w-3 h-3" />{c.email}</div>}
 
-          {showSendButton && !wasSent && phone && (
+          {showSendButton && phone && (!wasSent || wasSent === "failed") && (
             <Button size="sm" className="w-full mt-2" onClick={() => handleSendGreeting(c)} disabled={isSending}>
               {isSending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Send className="w-4 h-4 mr-1" />}
-              Enviar Parabéns
+              {wasSent === "failed" ? "Reenviar Parabéns" : "Enviar Parabéns"}
             </Button>
           )}
 
@@ -883,7 +909,7 @@ export default function AdvboxAniversariantes() {
               <p>• Se houver vídeo, ele será enviado junto com a mensagem como legenda.</p>
               <p>• O modelo marcado como <strong>Padrão</strong> será usado nos envios automáticos e manuais.</p>
               <p>• Caso nenhum modelo exista, a mensagem padrão do sistema será utilizada.</p>
-              <p>• Use <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code> e <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code> para personalizar.</p>
+              <p>• Variáveis disponíveis: <code className="bg-muted px-1 rounded">{"{{NOME_DO_CLIENTE}}"}</code>, <code className="bg-muted px-1 rounded">{"{{primeiro_nome}}"}</code>, <code className="bg-muted px-1 rounded">{"{{data_aniversario}}"}</code>, <code className="bg-muted px-1 rounded">{"{{DATA}}"}</code></p>
             </CardContent>
           </Card>
         </TabsContent>
