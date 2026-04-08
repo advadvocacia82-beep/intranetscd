@@ -1,77 +1,131 @@
 
 
-## Plano: Submenu "INSS Administrativo" no Jurídico
+## Plano: Refatorar Jurídico > Tarefas — ADVBOX + WhatsApp + Produtividade
 
 ### Resumo
 
-Criar módulo completo para gestão de processos administrativos do INSS dentro do Jurídico, com 3 tabelas no banco, página com 2 abas (Registros + Configurações), automação de lembretes semanais e integração no sidebar/router.
+Expandir o módulo existente `AdvboxTarefas` (que já consome a API ADVBOX via `useAdvboxPosts`) para incluir: colaboradores com WhatsApp cadastrado, envio de alertas via Z-API, histórico de envios, histórico de movimentações da tarefa, tela de detalhe completa, dashboard de produtividade e exportações.
 
-### 1. Banco de Dados (3 migrações)
+---
 
-**Tabela `inss_administrativo`**
-- `id` uuid PK, `user_id` uuid NOT NULL, `cliente` text NOT NULL, `cpf` text NOT NULL, `numero_protocolo` text NOT NULL, `pedido` text NOT NULL, `status` text NOT NULL default 'Aguardando análise', `observacoes` text, `created_at` timestamptz default now(), `updated_at` timestamptz default now()
-- RLS: authenticated users can CRUD on own records; admins can see all
-- Trigger `update_updated_at_column` on update
+### 1. Banco de Dados (4 tabelas novas)
 
-**Tabela `inss_alerta_config`**
-- `id` uuid PK, `mensagem_automatica` text NOT NULL default 'Olá! Lembrete semanal: verificar os processos do INSS Administrativo pendentes e atualizar os status no sistema.', `envio_ativo` boolean default false, `dia_envio` text default 'terça-feira', `updated_at` timestamptz default now()
-- Single row config, RLS for authenticated
+**`colaboradores_advbox`** — cache local de colaboradores com campo WhatsApp
+- `id` uuid PK, `advbox_user_id` int UNIQUE, `nome` text, `email` text, `setor` text, `cargo` text, `whatsapp` text, `ativo` boolean default true, `receber_alertas` boolean default true, `created_at`, `updated_at`
+- RLS: authenticated CRUD
 
-**Tabela `inss_alerta_destinatarios`**
-- `id` uuid PK, `nome` text NOT NULL, `telefone` text NOT NULL, `ativo` boolean default true, `created_at` timestamptz default now()
-- RLS for authenticated, max 10 enforced in frontend
+**`tarefas_whatsapp_envios`** — log de mensagens enviadas
+- `id` uuid PK, `advbox_post_id` int, `colaborador_id` uuid FK, `numero_whatsapp` text, `mensagem` text, `status_envio` text, `retorno_api` jsonb, `erro_envio` text, `enviado_por` uuid FK auth.users, `sent_at` timestamptz default now(), `created_at`
+- RLS: authenticated read/insert
 
-### 2. Hook `useInssAdministrativo.ts`
+**`tarefas_historico`** — timeline de eventos da tarefa
+- `id` uuid PK, `advbox_post_id` int, `tipo_evento` text, `descricao` text, `usuario_id` uuid, `created_at`
+- RLS: authenticated read/insert
 
-Hook com React Query para CRUD na tabela `inss_administrativo` (query, create, update, delete mutations), seguindo padrão existente do `usePrazos.ts`.
+**`tarefas_observacoes`** — comentários internos
+- `id` uuid PK, `advbox_post_id` int, `texto` text, `usuario_id` uuid, `created_at`
+- RLS: authenticated CRUD
 
-### 3. Hook `useInssAlertaConfig.ts`
+Trigger `update_updated_at_column` em `colaboradores_advbox`.
 
-Hook para gerenciar config de alerta (mensagem, ativo/inativo) e destinatários (CRUD com limite de 10).
+---
 
-### 4. Página `src/pages/juridico/InssAdministrativo.tsx`
+### 2. Sincronizar Colaboradores do ADVBOX
 
-**Aba Registros:**
-- Tabela com colunas: Cliente, CPF, Protocolo, Pedido, Status, Data Cadastro, Ações
-- Busca por nome/CPF/protocolo
-- Filtros por pedido e status (selects)
-- Dialog para criar/editar com campos: cliente, CPF (máscara), protocolo, pedido (select com opções definidas), status (select), observações
-- Ações: editar, excluir (com confirmação)
-- Validação de CPF no frontend
+- Hook `useColaboradoresAdvbox` que:
+  - Carrega dados de `colaboradores_advbox` (Supabase)
+  - Tem função `sincronizar()` que busca `useAdvboxUsers()` (settings) e faz upsert no banco local
+  - Permite editar `whatsapp`, `setor`, `cargo`, `ativo`, `receber_alertas`
 
-**Aba Configurações:**
-- Textarea para mensagem automática
-- Lista de destinatários (nome + telefone com máscara) com add/edit/remove, limite 10
-- Toggle ativar/desativar automação
-- Botões: Salvar, Enviar Teste, Enviar Agora
+---
 
-### 5. Edge Function `send-inss-reminder/index.ts`
+### 3. Refatorar a Página Principal (3 abas)
 
-- Recebe body com `{ test?: boolean, destinatarioId?: string }`
-- Busca config e destinatários ativos
-- Envia mensagem via Z-API (mesmo padrão do `zapi-send-message`)
-- Registra log de envio
-- Usado manualmente e pelo cron
+Transformar `src/pages/juridico/Tarefas.tsx` (que já aponta para AdvboxTarefas) em página com **3 abas**:
 
-### 6. Cron Job (pg_cron + pg_net)
+**Aba 1: Tarefas** (listagem principal)
+- Manter consumo da API ADVBOX via `useAdvboxPosts`
+- Expandir colunas: Status, Tarefa, Processo, Responsável(eis), Enviado por, Início, Prazo, Prioridade, Flags, WhatsApp enviado, Ações
+- Cruzar responsáveis com `colaboradores_advbox` para saber se tem WhatsApp
+- Filtros: busca texto, status (pendente/concluída), prioridade (urgente/importante), responsável, atrasadas
+- Ações por tarefa: Ver Detalhes (drawer), Enviar WhatsApp, Marcar concluída
+- Paginação existente mantida
+- Botão "Sincronizar" para refresh
 
-- Agendar chamada semanal toda terça-feira às 09:00 BRT para `send-inss-reminder`
+**Aba 2: Colaboradores**
+- Tabela de `colaboradores_advbox`
+- Botão "Sincronizar com ADVBOX"
+- Edição inline de WhatsApp, setor, cargo
+- Toggle ativo/receber alertas
+- Indicador visual de quem tem WhatsApp cadastrado
 
-### 7. Integração no Sistema
+**Aba 3: Produtividade**
+- KPI cards: total tarefas, concluídas, pendentes, atrasadas, % no prazo
+- Gráfico por status (pizza/donut)
+- Gráfico por colaborador (barras horizontais)
+- Ranking de produtividade (tabela)
+- Dados calculados a partir dos posts ADVBOX carregados
 
-- **Sidebar** (`AppSidebar.tsx`): adicionar `{ label: "INSS Administrativo", path: "/juridico/inss-administrativo" }` nos children do Jurídico
-- **Router** (`App.tsx`): adicionar rota `/juridico/inss-administrativo` → `InssAdministrativo`
+---
 
-### Arquivos
+### 4. Drawer de Detalhe da Tarefa
+
+Componente `TarefaDetalheDrawer` com:
+- Dados completos da tarefa ADVBOX
+- Remetente e responsável(eis) com badge
+- Prazo com indicador de atraso
+- Botão "Enviar WhatsApp" (para cada responsável com WhatsApp)
+- Botão "Marcar Concluída"
+- Botão "Adicionar Observação"
+- Timeline do histórico (`tarefas_historico`)
+- Histórico de mensagens WhatsApp (`tarefas_whatsapp_envios`)
+
+---
+
+### 5. Envio de WhatsApp
+
+- Reutilizar edge function existente `zapi-send-message` (action send-text)
+- No frontend, ao clicar "Enviar WhatsApp":
+  1. Buscar colaborador no banco local
+  2. Verificar se tem WhatsApp — se não, alertar
+  3. Montar mensagem com template (título, processo, descrição, prazo, remetente)
+  4. Invocar `zapi-send-message` via `supabase.functions.invoke`
+  5. Salvar registro em `tarefas_whatsapp_envios`
+  6. Salvar evento em `tarefas_historico`
+- Hook `useTarefaWhatsapp` para encapsular essa lógica
+
+---
+
+### 6. Exportações
+
+- CSV da lista de tarefas (já existe `ExportButtons`)
+- CSV do histórico de envios
+- CSV da produtividade
+
+---
+
+### 7. Hooks Novos
+
+| Hook | Função |
+|------|--------|
+| `useColaboradoresAdvbox` | CRUD colaboradores + sync ADVBOX |
+| `useTarefaWhatsapp` | Envio WhatsApp + log |
+| `useTarefaHistorico` | Read/insert histórico |
+| `useTarefaObservacoes` | CRUD observações |
+
+---
+
+### 8. Arquivos
 
 | Arquivo | Ação |
 |---------|------|
-| Migration SQL | Criar 3 tabelas + RLS + trigger |
-| `src/hooks/useInssAdministrativo.ts` | Criar hook CRUD |
-| `src/hooks/useInssAlertaConfig.ts` | Criar hook config + destinatários |
-| `src/pages/juridico/InssAdministrativo.tsx` | Criar página completa com 2 abas |
-| `supabase/functions/send-inss-reminder/index.ts` | Edge function para envio Z-API |
-| `src/components/layout/AppSidebar.tsx` | Adicionar item no menu Jurídico |
-| `src/App.tsx` | Adicionar rota |
-| pg_cron job (insert tool) | Agendar envio semanal |
+| Migration SQL | Criar 4 tabelas + RLS + trigger |
+| `src/hooks/useColaboradoresAdvbox.ts` | Criar |
+| `src/hooks/useTarefaWhatsapp.ts` | Criar |
+| `src/hooks/useTarefaHistorico.ts` | Criar |
+| `src/hooks/useTarefaObservacoes.ts` | Criar |
+| `src/pages/advbox/AdvboxTarefas.tsx` | Refatorar completamente (3 abas + drawer) |
+| `src/components/juridico/TarefaDetalheDrawer.tsx` | Criar |
+
+A rota em `App.tsx` e o sidebar **não precisam mudar** — já apontam corretamente para este componente.
 
