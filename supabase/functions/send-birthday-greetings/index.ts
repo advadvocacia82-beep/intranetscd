@@ -101,6 +101,7 @@ serve(async (req) => {
         .from("birthday_greetings_log")
         .select("client_id")
         .eq("sent_date", today)
+        .eq("status", "sent")
         .in("client_id", clientIds);
       if (logs) alreadySent = new Set(logs.map((l: any) => l.client_id));
     }
