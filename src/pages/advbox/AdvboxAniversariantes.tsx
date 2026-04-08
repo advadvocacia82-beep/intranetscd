@@ -326,12 +326,17 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
 function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUrl: string | null; onVideoChange: (url: string | null) => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [pendingVideoUrl, setPendingVideoUrl] = useState<string | null>(null);
+
+  const displayUrl = pendingVideoUrl ?? currentVideoUrl;
+  const hasUnsavedVideo = pendingVideoUrl !== null && pendingVideoUrl !== currentVideoUrl;
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!["video/mp4", "video/quicktime"].includes(file.type)) {
+    const ext = file.name.split(".").pop()?.toLowerCase();
+    if (!["mp4", "mov"].includes(ext || "") && !["video/mp4", "video/quicktime"].includes(file.type)) {
       toast.error("Formato não suportado. Use .mp4 ou .mov");
       return;
     }
@@ -340,11 +345,16 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
       return;
     }
 
-    // Validate video duration (max 1 minute)
+    // Validate video duration (max 1 minute) with timeout fallback
     const durationOk = await new Promise<boolean>((resolve) => {
       const video = document.createElement("video");
       video.preload = "metadata";
+      const timeout = setTimeout(() => {
+        URL.revokeObjectURL(video.src);
+        resolve(true); // allow if metadata can't be read (e.g. .mov in some browsers)
+      }, 5000);
       video.onloadedmetadata = () => {
+        clearTimeout(timeout);
         URL.revokeObjectURL(video.src);
         if (video.duration > 60) {
           toast.error("O vídeo deve ter no máximo 1 minuto de duração.");
@@ -354,8 +364,9 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
         }
       };
       video.onerror = () => {
+        clearTimeout(timeout);
         URL.revokeObjectURL(video.src);
-        resolve(true); // allow upload if we can't read duration
+        resolve(true);
       };
       video.src = URL.createObjectURL(file);
     });
@@ -363,13 +374,16 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
 
     setUploading(true);
     try {
-      const fileName = `birthday-video-${Date.now()}.${file.name.split(".").pop()}`;
-      const { error } = await supabase.storage.from("birthday-videos").upload(fileName, file, { upsert: true });
+      const fileName = `birthday-video-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("birthday-videos").upload(fileName, file, {
+        upsert: true,
+        contentType: file.type === "video/quicktime" ? "video/mp4" : file.type,
+      });
       if (error) throw error;
 
       const { data: urlData } = supabase.storage.from("birthday-videos").getPublicUrl(fileName);
-      onVideoChange(urlData.publicUrl);
-      toast.success("Vídeo enviado com sucesso!");
+      setPendingVideoUrl(urlData.publicUrl);
+      toast.success("Vídeo enviado! Clique em 'Salvar Vídeo' para confirmar.");
     } catch (err: any) {
       toast.error(`Erro no upload: ${err.message}`);
     } finally {
@@ -378,18 +392,26 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
     }
   };
 
+  const handleSave = () => {
+    const urlToSave = pendingVideoUrl ?? currentVideoUrl;
+    if (!urlToSave) return;
+    onVideoChange(urlToSave);
+    setPendingVideoUrl(null);
+    toast.success("Vídeo salvo como padrão dos aniversários!");
+  };
+
   const handleRemove = async () => {
-    if (!currentVideoUrl) return;
+    const urlToRemove = pendingVideoUrl || currentVideoUrl;
+    if (!urlToRemove) return;
     try {
-      const parts = currentVideoUrl.split("/birthday-videos/");
+      const parts = urlToRemove.split("/birthday-videos/");
       if (parts[1]) {
         await supabase.storage.from("birthday-videos").remove([decodeURIComponent(parts[1])]);
       }
-      onVideoChange(null);
-      toast.success("Vídeo removido!");
-    } catch {
-      onVideoChange(null);
-    }
+    } catch { /* ignore */ }
+    setPendingVideoUrl(null);
+    onVideoChange(null);
+    toast.success("Vídeo removido!");
   };
 
   return (
@@ -400,10 +422,16 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {currentVideoUrl ? (
+        {displayUrl ? (
           <div className="space-y-3">
-            <video src={currentVideoUrl} controls className="w-full max-h-[240px] rounded-lg border bg-black" />
+            <video src={displayUrl} controls className="w-full max-h-[240px] rounded-lg border bg-black" />
+            {hasUnsavedVideo && (
+              <Badge variant="outline" className="text-orange-600 border-orange-400">Vídeo não salvo — clique em Salvar Vídeo</Badge>
+            )}
             <div className="flex gap-2">
+              <Button variant="default" size="sm" onClick={handleSave} className="flex-1 gap-1.5">
+                <Check className="w-4 h-4" /> Salvar Vídeo
+              </Button>
               <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex-1">
                 <Upload className="w-4 h-4 mr-1" /> Substituir
               </Button>
@@ -423,12 +451,12 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
               <>
                 <Upload className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
                 <p className="text-sm text-muted-foreground">Clique para enviar um vídeo</p>
-                <p className="text-xs text-muted-foreground mt-1">.mp4 ou .mov • até 20MB</p>
+                <p className="text-xs text-muted-foreground mt-1">.mp4 ou .mov • até 1 min • até 20MB</p>
               </>
             )}
           </div>
         )}
-        <input ref={fileRef} type="file" accept="video/mp4,video/quicktime" className="hidden" onChange={handleUpload} />
+        <input ref={fileRef} type="file" accept=".mp4,.mov,video/mp4,video/quicktime" className="hidden" onChange={handleUpload} />
       </CardContent>
     </Card>
   );
