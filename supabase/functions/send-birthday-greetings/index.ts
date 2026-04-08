@@ -130,8 +130,11 @@ serve(async (req) => {
       }
 
       const formattedPhone = formatPhone(phone);
+      const firstName = (client.name || "Cliente").split(" ")[0];
       const message = messageTemplate
         .replace(/\{\{NOME_DO_CLIENTE\}\}/g, client.name || "Cliente")
+        .replace(/\{\{primeiro_nome\}\}/g, firstName)
+        .replace(/\{\{data_aniversario\}\}/g, today)
         .replace(/\{\{DATA\}\}/g, today);
 
       try {
