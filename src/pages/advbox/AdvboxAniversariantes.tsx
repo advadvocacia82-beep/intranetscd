@@ -225,7 +225,7 @@ function OfficePhoneDialog() {
 }
 
 // ─── Test Send Dialog ───
-function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
+function TestSendDialog({ defaultTemplate, configuredVideoUrl }: { defaultTemplate: any | null; configuredVideoUrl: string | null }) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState(TEST_MESSAGE);
@@ -236,7 +236,7 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
   const [sending, setSending] = useState(false);
   const testVideoRef = useRef<HTMLInputElement>(null);
 
-  const templateVideoUrl = defaultTemplate?.video_url;
+  const templateVideoUrl = configuredVideoUrl ?? defaultTemplate?.video_url ?? null;
   const effectiveVideoUrl = videoSource === "custom" ? customVideoUrl : templateVideoUrl;
 
   const handleTestVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -394,9 +394,10 @@ function TestSendDialog({ defaultTemplate }: { defaultTemplate: any | null }) {
 }
 
 // ─── Video Upload Section ───
-function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUrl: string | null; onVideoChange: (url: string | null) => void }) {
+function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUrl: string | null; onVideoChange: (url: string | null) => Promise<void> }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [pendingVideoUrl, setPendingVideoUrl] = useState<string | null>(null);
 
   const displayUrl = pendingVideoUrl ?? currentVideoUrl;
@@ -463,26 +464,38 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const urlToSave = pendingVideoUrl ?? currentVideoUrl;
     if (!urlToSave) return;
-    onVideoChange(urlToSave);
-    setPendingVideoUrl(null);
-    toast.success("Vídeo salvo como padrão dos aniversários!");
+    setSaving(true);
+    try {
+      await onVideoChange(urlToSave);
+      setPendingVideoUrl(null);
+      toast.success("Vídeo salvo como padrão dos aniversários!");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao salvar vídeo.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleRemove = async () => {
     const urlToRemove = pendingVideoUrl || currentVideoUrl;
     if (!urlToRemove) return;
+    setSaving(true);
     try {
       const parts = urlToRemove.split("/birthday-videos/");
       if (parts[1]) {
         await supabase.storage.from("birthday-videos").remove([decodeURIComponent(parts[1])]);
       }
-    } catch { /* ignore */ }
-    setPendingVideoUrl(null);
-    onVideoChange(null);
-    toast.success("Vídeo removido!");
+      await onVideoChange(null);
+      setPendingVideoUrl(null);
+      toast.success("Vídeo removido!");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao remover vídeo.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -500,14 +513,14 @@ function VideoUploadSection({ currentVideoUrl, onVideoChange }: { currentVideoUr
               <Badge variant="outline" className="text-orange-600 border-orange-400">Vídeo não salvo — clique em Salvar Vídeo</Badge>
             )}
             <div className="flex gap-2">
-              <Button variant="default" size="sm" onClick={handleSave} className="flex-1 gap-1.5">
-                <Check className="w-4 h-4" /> Salvar Vídeo
+              <Button variant="default" size="sm" onClick={handleSave} disabled={saving} className="flex-1 gap-1.5">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Salvar Vídeo
               </Button>
-              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex-1">
+              <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading || saving} className="flex-1">
                 <Upload className="w-4 h-4 mr-1" /> Substituir
               </Button>
-              <Button variant="destructive" size="sm" onClick={handleRemove} className="flex-1">
-                <Trash2 className="w-4 h-4 mr-1" /> Remover
+              <Button variant="destructive" size="sm" onClick={handleRemove} disabled={saving} className="flex-1">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Trash2 className="w-4 h-4 mr-1" />} Remover
               </Button>
             </div>
           </div>
@@ -783,7 +796,7 @@ export default function AdvboxAniversariantes() {
         .replace(/\{\{primeiro_nome\}\}/g, firstName)
         .replace(/\{\{data_aniversario\}\}/g, today)
         .replace(/\{\{DATA\}\}/g, today);
-      const videoUrl = defaultTemplate?.video_url || null;
+      const videoUrl = activeVideoUrl;
 
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
       const session = await supabase.auth.getSession();
@@ -853,11 +866,34 @@ export default function AdvboxAniversariantes() {
     }
   };
 
-  const handleVideoChange = (url: string | null) => {
+  const handleVideoChange = async (url: string | null) => {
+    const previousVideoUrl = activeVideoUrl;
     setLocalVideoUrl(url);
-    // Update default template with new video URL if exists
-    if (defaultTemplate) {
-      updateTemplate.mutate({ id: defaultTemplate.id, video_url: url });
+
+    try {
+      if (defaultTemplate) {
+        const { error } = await supabase
+          .from("birthday_message_templates" as any)
+          .update({ video_url: url } as any)
+          .eq("id", defaultTemplate.id);
+
+        if (error) throw error;
+      } else if (url) {
+        const { error } = await supabase.from("birthday_message_templates" as any).insert({
+          name: "Padrão",
+          message: FALLBACK_MESSAGE,
+          video_url: url,
+          is_default: true,
+          created_by: user?.id,
+        } as any);
+
+        if (error) throw error;
+      }
+
+      await queryClient.invalidateQueries({ queryKey: ["birthday-templates"] });
+    } catch (err) {
+      setLocalVideoUrl(previousVideoUrl);
+      throw err;
     }
   };
 
@@ -929,7 +965,7 @@ export default function AdvboxAniversariantes() {
           <p className="text-sm text-muted-foreground mt-1">Gestão de aniversários e envios automáticos</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <TestSendDialog defaultTemplate={defaultTemplate} />
+          <TestSendDialog defaultTemplate={defaultTemplate} configuredVideoUrl={activeVideoUrl} />
           <OfficePhoneDialog />
           <Button variant="secondary" size="sm" className="gap-1.5" onClick={handleExecuteAutomatic} disabled={executingAuto}>
             {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
