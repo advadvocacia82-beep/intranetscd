@@ -707,11 +707,16 @@ export default function AdvboxAniversariantes() {
 
   const sentClientIds = useMemo(() => {
     const map = new Map<number, string>();
-    sentLogs?.forEach((log: any) => {
-      if (!log.client_id) return;
-      if (map.has(log.client_id)) return;
-      map.set(log.client_id, log.status);
-    });
+    if (sentLogs && sentLogs.length > 0) {
+      // Logs are ordered by created_at DESC, so first occurrence per client_id is the most recent
+      for (const log of sentLogs) {
+        if (!log.client_id) continue;
+        // Only set if not already set (first = most recent due to DESC order)
+        if (!map.has(log.client_id)) {
+          map.set(log.client_id, log.status);
+        }
+      }
+    }
     return map;
   }, [sentLogs]);
 
