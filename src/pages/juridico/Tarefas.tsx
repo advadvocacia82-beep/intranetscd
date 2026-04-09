@@ -1,322 +1,398 @@
-import { useState, useMemo } from "react";
-import { CheckSquare, Plus, Search, Pencil, Trash2, Loader2, AlertTriangle, Clock, Globe, Database, MapPin, MessageSquare, User, Calendar, Send, Filter } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckSquare, Clock3, FileText, Loader2, MapPin, MessageSquare, RefreshCw, Search, Send, UserRound } from "lucide-react";
+import { differenceInCalendarDays, format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import TarefaFormDialog from "@/components/juridico/TarefaFormDialog";
-import { useTarefas } from "@/hooks/useTarefas";
-import { useProcessos } from "@/hooks/useProcessos";
-import { useUserRole } from "@/hooks/useUserRole";
 import { useAdvboxAllHistory } from "@/hooks/useAdvbox";
 import { useColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
-import { STATUS_TAREFA_LABELS, PRIORIDADE_LABELS } from "@/types/juridico";
-import type { TarefaProcessual, StatusTarefa } from "@/types/juridico";
-import { differenceInDays, parseISO, format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-const prioridadeColors: Record<string, string> = {
-  baixa: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-  normal: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-  alta: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300",
-  urgente: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+type AdvboxHistoryTask = {
+  rowId: string;
+  taskName: string;
+  commentsText: string;
+  customerName: string;
+  processNumber: string;
+  responsibleName: string;
+  authorName: string;
+  localName: string;
+  createdAtDate: Date | null;
+  startDate: Date | null;
+  deadlineDate: Date | null;
+  raw: Record<string, any>;
 };
 
-const statusColors: Record<string, string> = {
-  pendente: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
-  em_andamento: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-  concluida: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-  cancelada: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-};
-
-function getUrgencyLabel(prazo: string | null): { label: string; className: string } | null {
-  if (!prazo) return null;
-  const days = differenceInDays(parseISO(prazo), new Date());
-  if (days < 0) return { label: "Atrasada", className: "bg-red-600 text-white" };
-  if (days <= 3) return { label: "Urgente", className: "bg-red-500 text-white" };
-  if (days <= 7) return { label: `${days}d restantes`, className: "bg-orange-500 text-white" };
-  return null;
+function getText(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
 }
 
-async function sendWhatsAppNotification(phone: string, message: string) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error("Não autenticado");
-  
-  const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
-  const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      "Content-Type": "application/json",
-      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    },
-    body: JSON.stringify({
+function getDisplayValue(value: unknown, fallback = "Não informado pela ADVBOX") {
+  const text = getText(value);
+  return text || fallback;
+}
+
+function normalizeAdvboxDate(value: unknown) {
+  const text = getText(value);
+  if (!text) return null;
+
+  const normalized = text.includes("T") ? text : text.replace(" ", "T");
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatAdvboxDate(value: Date | null, withTime = true) {
+  if (!value) return "Não informado pela ADVBOX";
+  return format(value, withTime ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
+}
+
+function normalizeText(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function getDeadlineBadge(deadlineDate: Date | null) {
+  if (!deadlineDate) {
+    return { label: "Sem prazo informado", className: "border-border bg-muted text-muted-foreground" };
+  }
+
+  const days = differenceInCalendarDays(deadlineDate, new Date());
+
+  if (days < 0) {
+    return { label: `${Math.abs(days)}d em atraso`, className: "border-destructive/20 bg-destructive/10 text-destructive" };
+  }
+
+  if (days === 0) {
+    return { label: "Vence hoje", className: "border-primary/20 bg-primary/10 text-primary" };
+  }
+
+  if (days <= 3) {
+    return { label: `${days}d restantes`, className: "border-primary/20 bg-primary/10 text-primary" };
+  }
+
+  return { label: `${days}d restantes`, className: "border-border bg-muted text-muted-foreground" };
+}
+
+async function sendTaskNotification(phone: string, content: string) {
+  const { error } = await supabase.functions.invoke("zapi-send-message", {
+    body: {
       phone,
-      content: message,
+      content,
       messageType: "text",
-    }),
+    },
   });
-  if (!res.ok) throw new Error("Falha ao enviar mensagem");
-  return res.json();
+
+  if (error) throw error;
+}
+
+function DetailBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-1 rounded-xl border border-border bg-background p-4">
+      <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
+      <p className="text-sm text-foreground whitespace-pre-wrap break-words">{value}</p>
+    </div>
+  );
 }
 
 export default function JuridicoTarefas() {
-  const { data: tarefas = [], isLoading, createTarefa, updateTarefa, deleteTarefa } = useTarefas();
-  const { data: processos = [] } = useProcessos();
-  const { isAdmin } = useUserRole();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [filterPrioridade, setFilterPrioridade] = useState<string>("all");
-  const [advboxStatusFilter, setAdvboxStatusFilter] = useState<string>("all");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<TarefaProcessual | null>(null);
-  const [activeTab, setActiveTab] = useState("advbox");
-  const [selectedAdvboxTask, setSelectedAdvboxTask] = useState<any>(null);
-  const [sendingNotification, setSendingNotification] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [sendingTaskId, setSendingTaskId] = useState<string | null>(null);
 
-  // Colaboradores for WhatsApp notification
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
+  const historyStatus = statusFilter === "pending" || statusFilter === "completed" ? statusFilter : undefined;
+  const { data: allHistory = [], isLoading, isFetching } = useAdvboxAllHistory(historyStatus);
 
-  // ADVBOX history — use status filter
-  const statusParam = advboxStatusFilter === "pending" ? "pending" : advboxStatusFilter === "completed" ? "completed" : undefined;
-  const { data: allHistory = [], isLoading: advboxLoading } = useAdvboxAllHistory(statusParam);
+  const historyTasks = useMemo<AdvboxHistoryTask[]>(() => {
+    const query = search.trim().toLowerCase();
 
-  const advboxTarefas = useMemo(() => {
-    return (allHistory as any[])
-      .filter((h: any) => h.task)
-      .sort((a: any, b: any) => (b.start || b.created_at || "").localeCompare(a.start || a.created_at || ""))
-      .filter((h: any) => {
-        if (!search) return true;
-        const text = search.toLowerCase();
-        return (h.task || "").toLowerCase().includes(text) ||
-               (h.process_number || "").toLowerCase().includes(text) ||
-               (h.responsible || "").toLowerCase().includes(text) ||
-               (h.author || "").toLowerCase().includes(text) ||
-               (h.customers_display || "").toLowerCase().includes(text) ||
-               (h.comments || "").toLowerCase().includes(text);
+    return (allHistory as Record<string, any>[])
+      .map((item, index) => {
+        const taskName = getText(item.task);
+        const commentsText = getText(item.comments);
+        const customerName = getText(item.customers_display) || getText(item.customers);
+        const processNumber = getText(item.process_number);
+        const responsibleName = getText(item.responsible);
+        const authorName = getText(item.author);
+        const localName = getText(item.local);
+        const createdAtDate = normalizeAdvboxDate(item.created_at);
+        const startDate = normalizeAdvboxDate(item.start);
+        const deadlineDate = normalizeAdvboxDate(item.date_deadline);
+
+        return {
+          rowId: `${item._lawsuit_id ?? "lawsuit"}-${item.created_at ?? item.start ?? item.date_deadline ?? index}-${taskName || "task"}`,
+          taskName,
+          commentsText,
+          customerName,
+          processNumber,
+          responsibleName,
+          authorName,
+          localName,
+          createdAtDate,
+          startDate,
+          deadlineDate,
+          raw: item,
+        };
+      })
+      .filter((item) => {
+        if (!query) return true;
+
+        const searchable = [
+          item.taskName,
+          item.commentsText,
+          item.customerName,
+          item.processNumber,
+          item.responsibleName,
+          item.authorName,
+          item.localName,
+        ]
+          .join(" ")
+          .toLowerCase();
+
+        return searchable.includes(query);
+      })
+      .sort((a, b) => {
+        const aTime = a.createdAtDate?.getTime() ?? a.startDate?.getTime() ?? a.deadlineDate?.getTime() ?? 0;
+        const bTime = b.createdAtDate?.getTime() ?? b.startDate?.getTime() ?? b.deadlineDate?.getTime() ?? 0;
+        return bTime - aTime;
       });
   }, [allHistory, search]);
 
-  const filtered = useMemo(() => {
-    return tarefas.filter((t) => {
-      const matchSearch = !search || t.titulo.toLowerCase().includes(search.toLowerCase());
-      const matchStatus = filterStatus === "all" || t.status === filterStatus;
-      const matchPri = filterPrioridade === "all" || t.prioridade === filterPrioridade;
-      return matchSearch && matchStatus && matchPri;
-    });
-  }, [tarefas, search, filterStatus, filterPrioridade]);
-
-  // KPIs
-  const advboxWithDeadline = advboxTarefas.filter((t: any) => t.date_deadline).length;
-  const advboxOverdue = advboxTarefas.filter((t: any) => {
-    if (!t.date_deadline) return false;
-    return differenceInDays(parseISO(t.date_deadline), new Date()) < 0;
-  }).length;
-  const pendentes = tarefas.filter((t) => t.status === "pendente").length;
-  const concluidas = tarefas.filter((t) => t.status === "concluida").length;
-
-  const handleCreate = (values: Partial<TarefaProcessual>) => {
-    createTarefa.mutate(values, { onSuccess: () => setFormOpen(false) });
-  };
-
-  const handleUpdate = (values: Partial<TarefaProcessual>) => {
-    if (!editing) return;
-    updateTarefa.mutate({ ...values, id: editing.id }, { onSuccess: () => setEditing(null) });
-  };
-
-  const toggleStatus = (tarefa: TarefaProcessual) => {
-    const newStatus: StatusTarefa = tarefa.status === "concluida" ? "pendente" : "concluida";
-    updateTarefa.mutate({
-      id: tarefa.id,
-      status: newStatus,
-      data_conclusao: newStatus === "concluida" ? new Date().toISOString() : null,
-    });
-  };
-
-  // Send WhatsApp notification to the responsible collaborator
-  const handleNotifyResponsible = async (task: any) => {
-    if (!task.responsible) {
-      toast.error("Tarefa sem responsável definido");
+  useEffect(() => {
+    if (historyTasks.length === 0) {
+      setSelectedTaskId(null);
       return;
     }
 
-    // Find collaborator by name match
-    const collab = colaboradores.find(
-      (c) => c.nome && task.responsible && c.nome.toLowerCase().includes(task.responsible.toLowerCase())
-    );
+    setSelectedTaskId((current) => {
+      if (current && historyTasks.some((task) => task.rowId === current)) {
+        return current;
+      }
+      return historyTasks[0].rowId;
+    });
+  }, [historyTasks]);
 
-    if (!collab?.whatsapp) {
-      toast.error(`Colaborador "${task.responsible}" não encontrado ou sem WhatsApp cadastrado. Cadastre o WhatsApp na aba Colaboradores.`);
+  const selectedTask = historyTasks.find((task) => task.rowId === selectedTaskId) ?? null;
+  const tasksWithDeadline = historyTasks.filter((task) => task.deadlineDate).length;
+  const overdueTasks = historyTasks.filter((task) => task.deadlineDate && differenceInCalendarDays(task.deadlineDate, new Date()) < 0).length;
+  const tasksWithComments = historyTasks.filter((task) => task.commentsText).length;
+  const uniqueResponsibles = new Set(historyTasks.map((task) => normalizeText(task.responsibleName)).filter(Boolean)).size;
+
+  const handleRefresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["advbox", "all-history"] }),
+      queryClient.invalidateQueries({ queryKey: ["advbox", "all-lawsuits"] }),
+    ]);
+
+    toast.success("Histórico de tarefas sincronizado com a ADVBOX");
+  };
+
+  const handleNotifyResponsible = async (task: AdvboxHistoryTask) => {
+    const normalizedResponsible = normalizeText(task.responsibleName);
+
+    if (!normalizedResponsible) {
+      toast.error("A tarefa não possui responsável informado na ADVBOX.");
       return;
     }
 
-    setSendingNotification(true);
+    const collaborator = colaboradores.find((item) => {
+      const currentName = normalizeText(item.nome || "");
+      return currentName && (currentName.includes(normalizedResponsible) || normalizedResponsible.includes(currentName));
+    });
+
+    if (!collaborator?.whatsapp) {
+      toast.error(`Não encontrei WhatsApp cadastrado para ${task.responsibleName}.`);
+      return;
+    }
+
+    const message = [
+      "📋 *Tarefa ADVBOX*",
+      `*Tarefa:* ${getDisplayValue(task.taskName)}`,
+      `*Cliente:* ${getDisplayValue(task.customerName)}`,
+      `*Processo:* ${getDisplayValue(task.processNumber)}`,
+      `*Início:* ${formatAdvboxDate(task.startDate)}`,
+      `*Prazo:* ${formatAdvboxDate(task.deadlineDate)}`,
+      `*Autor:* ${getDisplayValue(task.authorName)}`,
+      `*Responsável:* ${getDisplayValue(task.responsibleName)}`,
+      `*Local:* ${getDisplayValue(task.localName)}`,
+      `*Observações:* ${getDisplayValue(task.commentsText)}`,
+      "",
+      "Verifique o processo e execute exatamente o que foi lançado na ADVBOX.",
+    ].join("\n");
+
+    setSendingTaskId(task.rowId);
     try {
-      const message = `📋 *Nova Tarefa Atribuída*\n\n` +
-        `*Tarefa:* ${task.task || "Sem título"}\n` +
-        `*Processo:* ${task.process_number || "N/A"}\n` +
-        `*Cliente:* ${task.customers_display || "N/A"}\n` +
-        (task.date_deadline ? `*Prazo:* ${format(parseISO(task.date_deadline), "dd/MM/yyyy")}\n` : "") +
-        (task.comments ? `\n*Observações:*\n${task.comments}\n` : "") +
-        (task.local ? `*Local:* ${task.local}\n` : "") +
-        `\n_Enviado pelo sistema intranet_`;
-
-      await sendWhatsAppNotification(collab.whatsapp, message);
-      toast.success(`Notificação enviada para ${collab.nome} (${collab.whatsapp})`);
-    } catch (err: any) {
-      toast.error(err.message || "Erro ao enviar notificação");
+      await sendTaskNotification(collaborator.whatsapp, message);
+      toast.success(`Resumo enviado para ${collaborator.nome}.`);
+    } catch (error: any) {
+      toast.error(error.message || "Não foi possível enviar a mensagem.");
     } finally {
-      setSendingNotification(false);
+      setSendingTaskId(null);
     }
   };
 
   return (
-    <div className="space-y-6 max-w-[1400px]">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 max-w-[1600px]">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
-            <CheckSquare className="w-7 h-7 text-primary" />
-            Tarefas
+          <h1 className="flex items-center gap-3 text-2xl font-display font-bold text-foreground">
+            <CheckSquare className="h-7 w-7 text-primary" />
+            Tarefas ADVBOX
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Todas as tarefas e seus prazos — dados reais da ADVBOX
+          <p className="mt-1 text-sm text-muted-foreground">
+            Histórico real do endpoint <span className="font-medium text-foreground">/history/{"{lawsuit_id}"}</span>. O menu Prazos continua exclusivo para prazo jurídico/processual.
           </p>
         </div>
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus className="w-4 h-4 mr-2" /> Nova Tarefa
-        </Button>
-      </div>
 
-      {/* KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <Card><CardContent className="p-4 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10"><Globe className="w-5 h-5 text-primary" /></div>
-          <div><p className="text-2xl font-bold font-display">{advboxTarefas.length}</p><p className="text-xs text-muted-foreground">Tarefas ADVBOX</p></div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-orange-100 dark:bg-orange-900/30"><Calendar className="w-5 h-5 text-orange-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{advboxWithDeadline}</p><p className="text-xs text-muted-foreground">Com Prazo</p></div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><AlertTriangle className="w-5 h-5 text-red-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{advboxOverdue}</p><p className="text-xs text-muted-foreground">Atrasadas</p></div>
-        </CardContent></Card>
-        <Card><CardContent className="p-4 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><CheckSquare className="w-5 h-5 text-green-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{concluidas}</p><p className="text-xs text-muted-foreground">Concluídas Locais</p></div>
-        </CardContent></Card>
-      </div>
-
-      {/* Search */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por tarefa, processo, responsável, cliente..." className="pl-9" />
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={handleRefresh} disabled={isFetching}>
+            {isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            Sincronizar ADVBOX
+          </Button>
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="advbox" className="flex items-center gap-1"><Globe className="w-4 h-4" /> ADVBOX ({advboxTarefas.length})</TabsTrigger>
-          <TabsTrigger value="local" className="flex items-center gap-1"><Database className="w-4 h-4" /> Locais ({tarefas.length})</TabsTrigger>
-        </TabsList>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Tarefas carregadas" value={historyTasks.length} icon={<CheckSquare className="h-5 w-5 text-primary" />} />
+        <MetricCard label="Com prazo real" value={tasksWithDeadline} icon={<Clock3 className="h-5 w-5 text-primary" />} />
+        <MetricCard label="Com comentários" value={tasksWithComments} icon={<MessageSquare className="h-5 w-5 text-primary" />} />
+        <MetricCard label="Responsáveis" value={uniqueResponsibles} icon={<UserRound className="h-5 w-5 text-primary" />} />
+      </div>
 
-        {/* ADVBOX Tab */}
-        <TabsContent value="advbox">
-          {/* ADVBOX status filter */}
-          <div className="flex items-center gap-3 mb-4 mt-2">
-            <Filter className="w-4 h-4 text-muted-foreground" />
-            <Select value={advboxStatusFilter} onValueChange={setAdvboxStatusFilter}>
-              <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as tarefas</SelectItem>
-                <SelectItem value="pending">Pendentes</SelectItem>
-                <SelectItem value="completed">Concluídas</SelectItem>
-              </SelectContent>
-            </Select>
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar por tarefa, comentário, cliente, processo, responsável ou autor..."
+              className="pl-9"
+            />
           </div>
 
-          {advboxLoading ? (
-            <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-          ) : advboxTarefas.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-              <CheckSquare size={48} className="mb-4 opacity-30" />
-              <p className="text-lg font-medium">Nenhuma tarefa encontrada no ADVBOX</p>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full lg:w-[220px]">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as tarefas</SelectItem>
+              <SelectItem value="pending">Somente pendentes</SelectItem>
+              <SelectItem value="completed">Somente concluídas</SelectItem>
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-24">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : historyTasks.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-20 text-center">
+            <CheckSquare className="h-12 w-12 text-muted-foreground/40" />
+            <div>
+              <p className="text-lg font-semibold text-foreground">Nenhuma tarefa retornou da ADVBOX</p>
+              <p className="text-sm text-muted-foreground">A consulta foi feita no histórico real dos processos. Ajuste o filtro ou sincronize novamente.</p>
             </div>
-          ) : (
-            <Card className="overflow-auto">
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_380px]">
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-border pb-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <CardTitle className="text-base">Histórico completo das tarefas</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">Campos carregados da ADVBOX: task, start, date_deadline, comments, local, created_at, author, responsible, customers e process_number.</p>
+                </div>
+                <Badge variant="outline" className="w-fit">{overdueTasks} em atraso</Badge>
+              </div>
+            </CardHeader>
+
+            <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="min-w-[200px]">Tarefa</TableHead>
-                    <TableHead>Processo</TableHead>
-                    <TableHead>Responsável</TableHead>
-                    <TableHead>Autor</TableHead>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead>Início</TableHead>
-                    <TableHead>Prazo</TableHead>
-                    <TableHead>Local</TableHead>
-                    <TableHead>Observações</TableHead>
-                    <TableHead className="w-[80px]">Ações</TableHead>
+                    <TableHead className="min-w-[220px]">Tarefa</TableHead>
+                    <TableHead className="min-w-[240px]">Observações</TableHead>
+                    <TableHead className="min-w-[220px]">Cliente / Processo</TableHead>
+                    <TableHead className="min-w-[170px]">Responsável / Autor</TableHead>
+                    <TableHead className="min-w-[200px]">Histórico</TableHead>
+                    <TableHead className="min-w-[170px]">Prazo</TableHead>
+                    <TableHead className="w-[90px] text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {advboxTarefas.map((h: any, idx: number) => {
-                    const hasDeadline = !!h.date_deadline;
-                    const days = hasDeadline ? differenceInDays(parseISO(h.date_deadline), new Date()) : null;
-                    const isOverdue = days !== null && days < 0;
-                    const isUrgent = days !== null && days >= 0 && days <= 3;
+                  {historyTasks.map((task) => {
+                    const deadlineBadge = getDeadlineBadge(task.deadlineDate);
+                    const isSelected = selectedTaskId === task.rowId;
+
                     return (
                       <TableRow
-                        key={`${h._lawsuit_id}-${h.id || idx}`}
-                        className={`cursor-pointer hover:bg-muted/50 ${isOverdue ? "bg-destructive/5" : isUrgent ? "bg-yellow-50 dark:bg-yellow-900/10" : ""}`}
-                        onClick={() => setSelectedAdvboxTask(h)}
+                        key={task.rowId}
+                        className={`cursor-pointer align-top transition-colors ${isSelected ? "bg-muted/70" : "hover:bg-muted/40"}`}
+                        onClick={() => setSelectedTaskId(task.rowId)}
                       >
-                        <TableCell className="text-sm font-medium max-w-[250px]">
-                          <span className="line-clamp-2">{h.task || "—"}</span>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{h.process_number || "—"}</TableCell>
-                        <TableCell className="text-xs">{h.responsible || "—"}</TableCell>
-                        <TableCell className="text-xs">{h.author || "—"}</TableCell>
-                        <TableCell className="text-xs">{h.customers_display || "—"}</TableCell>
-                        <TableCell className="text-xs whitespace-nowrap">
-                          {h.start ? format(parseISO(h.start), "dd/MM/yyyy") : "—"}
-                        </TableCell>
-                        <TableCell className="text-xs whitespace-nowrap">
-                          {hasDeadline ? (
-                            <div className="flex flex-col">
-                              <span className={isOverdue ? "text-destructive font-bold" : isUrgent ? "text-orange-600 font-semibold" : ""}>
-                                {format(parseISO(h.date_deadline), "dd/MM/yyyy")}
-                              </span>
-                              <span className={`text-[10px] ${isOverdue ? "text-destructive" : isUrgent ? "text-orange-500" : "text-muted-foreground"}`}>
-                                {isOverdue ? `${Math.abs(days!)}d atrasado` : days === 0 ? "Vence hoje!" : `${days}d restantes`}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs max-w-[120px] truncate">{h.local || "—"}</TableCell>
-                        <TableCell className="text-xs max-w-[180px] truncate">{h.comments || "—"}</TableCell>
                         <TableCell>
+                          <div className="space-y-2">
+                            <p className="text-sm font-semibold text-foreground">{getDisplayValue(task.taskName)}</p>
+                            <p className="text-xs text-muted-foreground">Criada em {formatAdvboxDate(task.createdAtDate)}</p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
+                          <p className="line-clamp-4 text-sm text-foreground whitespace-pre-wrap break-words">
+                            {getDisplayValue(task.commentsText)}
+                          </p>
+                        </TableCell>
+
+                        <TableCell>
+                          <div className="space-y-2">
+                            <p className="text-sm font-medium text-foreground">{getDisplayValue(task.customerName)}</p>
+                            <p className="font-mono text-xs text-muted-foreground">{getDisplayValue(task.processNumber)}</p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
+                          <div className="space-y-2">
+                            <p className="text-sm text-foreground">{getDisplayValue(task.responsibleName)}</p>
+                            <p className="text-xs text-muted-foreground">Autor: {getDisplayValue(task.authorName)}</p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
+                          <div className="space-y-2 text-sm text-foreground">
+                            <p>Início: {formatAdvboxDate(task.startDate)}</p>
+                            <p className="text-muted-foreground">Local: {getDisplayValue(task.localName)}</p>
+                          </div>
+                        </TableCell>
+
+                        <TableCell>
+                          <div className="space-y-2">
+                            <p className="text-sm text-foreground">{formatAdvboxDate(task.deadlineDate)}</p>
+                            <Badge variant="outline" className={deadlineBadge.className}>{deadlineBadge.label}</Badge>
+                          </div>
+                        </TableCell>
+
+                        <TableCell className="text-right">
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 text-green-600 hover:text-green-700"
-                            title="Notificar responsável via WhatsApp"
-                            disabled={sendingNotification}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleNotifyResponsible(h);
+                            disabled={sendingTaskId === task.rowId}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleNotifyResponsible(task);
                             }}
                           >
-                            <Send className="w-4 h-4" />
+                            {sendingTaskId === task.rowId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -324,199 +400,76 @@ export default function JuridicoTarefas() {
                   })}
                 </TableBody>
               </Table>
-            </Card>
-          )}
-        </TabsContent>
-
-        {/* Local Tab */}
-        <TabsContent value="local">
-          <div className="flex flex-col sm:flex-row gap-3 mt-4 mb-4">
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="w-[170px]"><SelectValue placeholder="Status" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {Object.entries(STATUS_TAREFA_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={filterPrioridade} onValueChange={setFilterPrioridade}>
-              <SelectTrigger className="w-[170px]"><SelectValue placeholder="Prioridade" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                {Object.entries(PRIORIDADE_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {isLoading ? (
-            <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-          ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-              <CheckSquare size={48} className="mb-4 opacity-30" />
-              <p className="text-lg font-medium">Nenhuma tarefa encontrada</p>
-              <p className="text-sm mt-1">Clique em "Nova Tarefa" para criar.</p>
             </div>
-          ) : (
-            <div className="space-y-2">
-              {filtered.map((t) => {
-                const urgency = getUrgencyLabel(t.prazo);
-                return (
-                  <Card key={t.id} className={`transition-all ${t.status === "concluida" ? "opacity-60" : ""}`}>
-                    <CardContent className="p-4 flex items-center gap-4">
-                      <button onClick={() => toggleStatus(t)} className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${t.status === "concluida" ? "bg-green-500 border-green-500 text-white" : "border-border hover:border-primary"}`}>
-                        {t.status === "concluida" && <CheckSquare className="w-3 h-3" />}
-                      </button>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`font-medium text-sm ${t.status === "concluida" ? "line-through" : ""}`}>{t.titulo}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${prioridadeColors[t.prioridade]}`}>{PRIORIDADE_LABELS[t.prioridade]}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusColors[t.status]}`}>{STATUS_TAREFA_LABELS[t.status]}</span>
-                          {urgency && <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${urgency.className}`}>{urgency.label}</span>}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                          {t.processo && <span>📁 {t.processo.numero_processo}</span>}
-                          {t.prazo && <span>📅 {new Date(t.prazo).toLocaleDateString("pt-BR")}</span>}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditing(t)}><Pencil className="w-4 h-4" /></Button>
-                        {isAdmin && (
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive"><Trash2 className="w-4 h-4" /></Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Excluir Tarefa</AlertDialogTitle>
-                                <AlertDialogDescription>Deseja excluir "{t.titulo}"?</AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => deleteTarefa.mutate(t.id)} className="bg-destructive text-destructive-foreground">Excluir</AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+          </Card>
 
-      {/* ADVBOX Task Detail Dialog */}
-      <AdvboxTaskDetailDialog
-        task={selectedAdvboxTask}
-        onClose={() => setSelectedAdvboxTask(null)}
-        onNotify={handleNotifyResponsible}
-        sendingNotification={sendingNotification}
-      />
+          <Card className="h-fit xl:sticky xl:top-6">
+            <CardHeader className="border-b border-border pb-4">
+              <CardTitle className="text-base">Detalhes completos da tarefa</CardTitle>
+              <p className="text-sm text-muted-foreground">Visualização fiel do histórico lançado na ADVBOX.</p>
+            </CardHeader>
 
-      <TarefaFormDialog open={formOpen} onOpenChange={setFormOpen} onSubmit={handleCreate} isLoading={createTarefa.isPending} processos={processos} />
-      {editing && <TarefaFormDialog open={!!editing} onOpenChange={() => setEditing(null)} onSubmit={handleUpdate} isLoading={updateTarefa.isPending} initialData={editing} processos={processos} />}
+            <CardContent className="space-y-4 p-4">
+              {selectedTask ? (
+                <>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-4">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Tarefa</p>
+                    <p className="mt-2 text-base font-semibold text-foreground">{getDisplayValue(selectedTask.taskName)}</p>
+                  </div>
+
+                  <DetailBlock label="Cliente" value={getDisplayValue(selectedTask.customerName)} />
+                  <DetailBlock label="Número do processo" value={getDisplayValue(selectedTask.processNumber)} />
+                  <DetailBlock label="Responsável" value={getDisplayValue(selectedTask.responsibleName)} />
+                  <DetailBlock label="Autor" value={getDisplayValue(selectedTask.authorName)} />
+                  <DetailBlock label="Data de criação" value={formatAdvboxDate(selectedTask.createdAtDate)} />
+                  <DetailBlock label="Data de início" value={formatAdvboxDate(selectedTask.startDate)} />
+                  <DetailBlock label="Prazo" value={formatAdvboxDate(selectedTask.deadlineDate)} />
+                  <DetailBlock label="Local" value={getDisplayValue(selectedTask.localName)} />
+
+                  <div className="rounded-xl border border-border bg-background p-4">
+                    <div className="mb-3 flex items-center gap-2 text-sm font-medium text-foreground">
+                      <MessageSquare className="h-4 w-4 text-primary" />
+                      Comentário / observação real da tarefa
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+                      {getDisplayValue(selectedTask.commentsText)}
+                    </p>
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={sendingTaskId === selectedTask.rowId}
+                    onClick={() => handleNotifyResponsible(selectedTask)}
+                  >
+                    {sendingTaskId === selectedTask.rowId ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+                    Enviar resumo ao responsável
+                  </Button>
+                </>
+              ) : (
+                <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center">
+                  <FileText className="h-10 w-10 text-muted-foreground/40" />
+                  <p className="text-sm text-muted-foreground">Selecione uma tarefa para visualizar o histórico completo.</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
 
-function AdvboxTaskDetailDialog({ task, onClose, onNotify, sendingNotification }: { task: any; onClose: () => void; onNotify: (task: any) => void; sendingNotification: boolean }) {
-  if (!task) return null;
-
-  const hasDeadline = !!task.date_deadline;
-  const days = hasDeadline ? differenceInDays(parseISO(task.date_deadline), new Date()) : null;
-  const isOverdue = days !== null && days < 0;
-
+function MetricCard({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
   return (
-    <Dialog open={!!task} onOpenChange={() => onClose()}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-lg">Detalhes da Tarefa</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div>
-            <p className="text-xs text-muted-foreground mb-1">Tarefa</p>
-            <p className="font-medium">{task.task || "—"}</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><User className="w-3 h-3" /> Responsável</p>
-              <p className="text-sm">{task.responsible || "—"}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><User className="w-3 h-3" /> Autor</p>
-              <p className="text-sm">{task.author || "—"}</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Calendar className="w-3 h-3" /> Início</p>
-              <p className="text-sm">{task.start ? format(parseISO(task.start), "dd/MM/yyyy HH:mm") : "—"}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Clock className="w-3 h-3" /> Prazo</p>
-              <p className={`text-sm font-medium ${isOverdue ? "text-destructive" : ""}`}>
-                {hasDeadline ? format(parseISO(task.date_deadline), "dd/MM/yyyy HH:mm") : "Sem prazo"}
-                {days !== null && (
-                  <span className={`ml-2 text-xs ${isOverdue ? "text-destructive" : days <= 3 ? "text-orange-600" : "text-muted-foreground"}`}>
-                    ({isOverdue ? `${Math.abs(days)}d atrasado` : days === 0 ? "Vence hoje" : `${days}d restantes`})
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-xs text-muted-foreground mb-1">Processo</p>
-            <p className="text-sm font-mono">{task.process_number || "—"}</p>
-          </div>
-
-          <div>
-            <p className="text-xs text-muted-foreground mb-1">Cliente</p>
-            <p className="text-sm">{task.customers_display || "—"}</p>
-          </div>
-
-          {task.local && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><MapPin className="w-3 h-3" /> Local</p>
-              <p className="text-sm">{task.local}</p>
-            </div>
-          )}
-
-          {task.comments && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><MessageSquare className="w-3 h-3" /> Observações</p>
-              <p className="text-sm whitespace-pre-wrap bg-muted/50 rounded-lg p-3">{task.comments}</p>
-            </div>
-          )}
-
-          {task.created_at && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Criado em</p>
-              <p className="text-sm">{format(parseISO(task.created_at), "dd/MM/yyyy HH:mm")}</p>
-            </div>
-          )}
-
-          {/* Notify button */}
-          {task.responsible && (
-            <Button
-              className="w-full"
-              variant="outline"
-              disabled={sendingNotification}
-              onClick={() => onNotify(task)}
-            >
-              {sendingNotification ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Send className="w-4 h-4 mr-2" />
-              )}
-              Notificar {task.responsible} via WhatsApp
-            </Button>
-          )}
+    <Card>
+      <CardContent className="flex items-center gap-3 p-4">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">{icon}</div>
+        <div>
+          <p className="text-2xl font-display font-bold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground">{label}</p>
         </div>
-      </DialogContent>
-    </Dialog>
+      </CardContent>
+    </Card>
   );
 }

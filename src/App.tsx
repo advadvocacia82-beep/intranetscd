@@ -15,6 +15,7 @@ import Perfil from "@/pages/Perfil";
 
 // Jurídico
 import Prazos from "@/pages/juridico/Prazos";
+import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
 import JuridicoAnalytics from "@/pages/juridico/Analytics";
 import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
@@ -210,7 +211,7 @@ const App = () => (
                 <Route path="/juridico/processos/:id" element={<AdvboxProcessoDetalhes />} />
                 <Route path="/juridico/andamentos" element={<Andamentos />} />
                 <Route path="/juridico/prazos" element={<Prazos />} />
-                <Route path="/juridico/tarefas" element={<AdvboxTarefas />} />
+                <Route path="/juridico/tarefas" element={<Tarefas />} />
                 <Route path="/juridico/movimentacoes" element={<AdvboxMovimentacoes />} />
                 <Route path="/juridico/aniversariantes" element={<AdvboxAniversariantes />} />
                 <Route path="/juridico/transacoes" element={<AdvboxTransacoes />} />
