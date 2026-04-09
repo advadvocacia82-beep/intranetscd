@@ -273,12 +273,12 @@ export default function JuridicoTarefas() {
               </SelectContent>
             </Select>
             <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
-              <SelectTrigger className="w-full sm:w-[200px] h-9 text-sm">
+              <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
                 <SelectValue placeholder="Colaborador" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os colaboradores</SelectItem>
-                {responsibles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+                {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
