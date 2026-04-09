@@ -138,7 +138,14 @@ function TarefasTab() {
     <>
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
-        <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => exportToCSV(filtered, exportColumns, "tarefas-advbox")} disabled={filtered.length === 0}>
+            <Download className="w-4 h-4 mr-1.5" /> Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => exportToPDF(filtered, exportColumns, "Tarefas ADVBOX")} disabled={filtered.length === 0}>
+            <Printer className="w-4 h-4 mr-1.5" /> PDF
+          </Button>
+        </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
             <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
