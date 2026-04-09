@@ -82,6 +82,7 @@ function TarefasTab() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTarefa, setSelectedTarefa] = useState<any>(null);
   const qc = useQueryClient();
+  const [colabFilter, setColabFilter] = useState("all");
   const { data: colabs = [] } = useColaboradoresAdvbox();
   const enviarWpp = useEnviarTarefaWhatsapp();
 
@@ -93,6 +94,15 @@ function TarefasTab() {
   const posts: any[] = data?.data || [];
   const totalCount = data?.totalCount || 0;
 
+  // Unique collaborator names
+  const colabNames = useMemo(() => {
+    const names = new Set<string>();
+    posts.forEach((p: any) => {
+      if (Array.isArray(p.users)) p.users.forEach((u: any) => names.add(u.name || u.user_name || ""));
+    });
+    return Array.from(names).filter(Boolean).sort();
+  }, [posts]);
+
   const filtered = posts.filter((p: any) => {
     if (searchText.trim()) {
       const text = searchText.toLowerCase();
@@ -100,6 +110,10 @@ function TarefasTab() {
       if (!(p.title || p.task_type_name || "").toLowerCase().includes(text) &&
           !(p.process_number || "").toLowerCase().includes(text) &&
           !users.includes(text)) return false;
+    }
+    if (colabFilter !== "all") {
+      const users = Array.isArray(p.users) ? p.users : [];
+      if (!users.some((u: any) => (u.name || u.user_name) === colabFilter)) return false;
     }
     if (prioFilter === "urgent" && !p.urgent) return false;
     if (prioFilter === "important" && !p.important) return false;
