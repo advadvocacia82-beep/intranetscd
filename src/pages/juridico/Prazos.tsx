@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Clock, Search, AlertTriangle, Filter, Send, RefreshCw, Loader2,
-  User, FileText, ChevronDown, ChevronUp, MessageSquare
+  User, FileText, ChevronDown, ChevronUp, MessageSquare, Download, Printer
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 import { parseLawsuit, type LawsuitPrazo } from "@/lib/prazo-utils";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
+
+const EXPORT_COLUMNS: ExportColumn[] = [
+  { key: "process_number", label: "Nº Processo" },
+  { key: "customers", label: "Cliente" },
+  { key: "responsible", label: "Responsável" },
+  { key: "statusPrazo", label: "Status", format: (v) => ({ pendente: "Pendente", atrasado: "Atrasado", a_cumprir: "A cumprir" }[v] || v) },
+  { key: "stage", label: "Fase" },
+  { key: "step", label: "Etapa" },
+  { key: "process_date", label: "Data do Prazo", format: (v) => v ? new Date(v).toLocaleDateString("pt-BR") : "—" },
+];
 
 const STATUS_LABEL: Record<string, string> = {
   all: "Todos",
@@ -152,10 +163,20 @@ export default function JuridicoPrazos() {
             Prazos jurídicos reais dos processos da ADVBOX
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
-          Atualizar
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => exportToCSV(filtered, EXPORT_COLUMNS, "prazos-processuais")}>
+            <Download className="w-4 h-4 mr-2" />
+            Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => exportToPDF(filtered, EXPORT_COLUMNS, "Prazos Processuais")}>
+            <Printer className="w-4 h-4 mr-2" />
+            PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </div>
       </div>
 
       {/* Metrics */}
