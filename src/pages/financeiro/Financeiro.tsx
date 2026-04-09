@@ -36,7 +36,7 @@ export default function Financeiro() {
   const { data: allTransData, isLoading } = useAdvboxAllTransactions();
   const transactions = allTransData?.data || [];
 
-  const [period, setPeriod] = useState<Period>("mes_atual");
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; client?: any }>({ open: false });
   const [collectionMsg, setCollectionMsg] = useState("");
@@ -46,14 +46,7 @@ export default function Financeiro() {
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
 
-  // Period filter
-  const periodRange = useMemo(() => {
-    if (period === "mes_atual") return { start: startOfMonth(today), end: endOfMonth(today) };
-    if (period === "90_dias") return { start: subDays(today, 90), end: today };
-    if (period === "6_meses") return { start: subMonths(today, 6), end: today };
-    if (period === "personalizado" && customRange.from) return { start: customRange.from, end: customRange.to || today };
-    return { start: startOfMonth(today), end: endOfMonth(today) };
-  }, [period, customRange, today]);
+  const periodRange = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
 
   const filtered = useMemo(() => {
     return transactions.filter((t: any) => {
