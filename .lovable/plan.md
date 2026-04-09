@@ -1,35 +1,57 @@
 
 
-## Plano: Sincronizar KPI "Prazos" da Dashboard com Menu Prazos
+## Plano: Botões de Exportação + Relatório Semanal no WhatsApp (Grupo)
 
-### Problema
-O KPI "Prazos Pendentes" na Dashboard usa uma lógica simplificada que apenas exclui processos concluídos. Já o menu Prazos classifica cada processo em 3 categorias: **pendente**, **atrasado** e **a_cumprir** usando a função `parseLawsuit`. Os números não batem.
+### 1. Adicionar botões Excel e PDF no header das Tarefas
 
-### Solução
-Extrair a função `parseLawsuit` do arquivo `Prazos.tsx` para um utilitário compartilhado e reutilizá-la na Dashboard, garantindo que os números sejam idênticos.
+Arquivo: `src/pages/juridico/Tarefas.tsx`
 
-### Etapas
+- Adicionar botões "Excel" e "PDF" ao lado do botão "Sincronizar" no header principal
+- Usar `exportToCSV` e `exportToPDF` do `@/lib/export-utils` com os dados filtrados
+- Colunas: Tarefa, Cliente, Processo, Responsável, Status, Prazo, Observações
 
-**1. Extrair `parseLawsuit` para arquivo compartilhado**
-- Criar `src/lib/prazo-utils.ts` com a interface `LawsuitPrazo` e a função `parseLawsuit` (exatamente a mesma lógica do Prazos.tsx)
+### 2. Nova aba "Relatório Semanal" nas Configurações
 
-**2. Atualizar `src/pages/juridico/Prazos.tsx`**
-- Importar `parseLawsuit` e `LawsuitPrazo` de `@/lib/prazo-utils` em vez de definir localmente
+Arquivo: `src/pages/juridico/Tarefas.tsx`
 
-**3. Atualizar `src/pages/Dashboard.tsx`**
-- Importar `parseLawsuit` de `@/lib/prazo-utils`
-- Substituir o `useMemo` de `prazosProximos` para usar `parseLawsuit` em cada lawsuit
-- Calcular separadamente: `pendentes`, `atrasados` e `aCumprir`
-- Atualizar o KpiCard para mostrar o total de pendentes + atrasados com subtitle detalhado: ex. "1757 pendentes · 93 atrasados"
+Na aba Configurações, adicionar uma seção "Relatório Semanal via WhatsApp" com:
+- Campo para informar o **ID do grupo** do WhatsApp (Z-API usa o ID do grupo, não número)
+- Botão "Buscar Grupos" que chama a Z-API para listar os grupos disponíveis e permite selecionar
+- Toggle para ativar/desativar o envio automático
+- Botão "Enviar Agora" para teste manual
+- O relatório lista: colaboradores com tarefas atrasadas e tarefas a cumprir na semana
+
+### 3. Tabela para salvar configuração do relatório
+
+Migração SQL: criar tabela `weekly_task_report_config` com:
+- `id`, `user_id`, `group_id`, `group_name`, `enabled`, `day_of_week` (default 1 = segunda), `time` (default '09:00'), `created_at`, `updated_at`
+
+### 4. Edge Function para enviar relatório
+
+Arquivo: `supabase/functions/send-weekly-task-report/index.ts`
+
+- Busca config ativa da tabela
+- Busca tarefas do cache (`advbox_tarefas_cache`) com status pending e deadline próximo/atrasado
+- Agrupa por responsável
+- Monta mensagem formatada com WhatsApp markdown
+- Envia para o grupo via Z-API (`/send-text` para grupo)
+
+### 5. Cron job (pg_cron)
+
+- Agendar execução toda segunda-feira às 09:00 BRT chamando a edge function
+
+### 6. Listar grupos via Z-API
+
+Arquivo: `supabase/functions/zapi-send-message/index.ts`
+
+- Adicionar action `list-groups` que chama `GET /groups` da Z-API e retorna a lista
 
 ### Arquivos
 
 | Arquivo | Mudança |
 |---|---|
-| `src/lib/prazo-utils.ts` | Novo — função `parseLawsuit` + tipo `LawsuitPrazo` |
-| `src/pages/juridico/Prazos.tsx` | Importar de `prazo-utils` em vez de definir local |
-| `src/pages/Dashboard.tsx` | Usar `parseLawsuit` para KPI de prazos |
-
-### Resultado
-Os números de prazos na Dashboard serão idênticos aos do menu Prazos.
+| `src/pages/juridico/Tarefas.tsx` | Botões Excel/PDF no header + seção relatório semanal na aba Config |
+| `supabase/functions/zapi-send-message/index.ts` | Nova action `list-groups` |
+| `supabase/functions/send-weekly-task-report/index.ts` | Novo — monta e envia relatório |
+| Migração SQL | Tabela `weekly_task_report_config` + cron job |
 
