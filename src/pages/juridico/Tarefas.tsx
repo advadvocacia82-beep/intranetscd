@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { CheckSquare, Plus, Search, Pencil, Trash2, Loader2, AlertTriangle, Clock, Globe, Database } from "lucide-react";
+import { CheckSquare, Plus, Search, Pencil, Trash2, Loader2, AlertTriangle, Clock, Globe, Database, MapPin, MessageSquare, User, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import TarefaFormDialog from "@/components/juridico/TarefaFormDialog";
 import { useTarefas } from "@/hooks/useTarefas";
 import { useProcessos } from "@/hooks/useProcessos";
@@ -50,8 +52,9 @@ export default function JuridicoTarefas() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<TarefaProcessual | null>(null);
   const [activeTab, setActiveTab] = useState("advbox");
+  const [selectedAdvboxTask, setSelectedAdvboxTask] = useState<any>(null);
 
-  // ADVBOX history data
+  // ADVBOX history data — all tasks
   const { data: allHistory = [], isLoading: advboxLoading } = useAdvboxAllHistory();
 
   const advboxTarefas = useMemo(() => {
@@ -64,7 +67,8 @@ export default function JuridicoTarefas() {
         return (h.task || "").toLowerCase().includes(text) ||
                (h.process_number || "").toLowerCase().includes(text) ||
                (h.responsible || "").toLowerCase().includes(text) ||
-               (h.author || "").toLowerCase().includes(text);
+               (h.author || "").toLowerCase().includes(text) ||
+               getCustomerNames(h.customers).toLowerCase().includes(text);
       });
   }, [allHistory, search]);
 
@@ -78,11 +82,12 @@ export default function JuridicoTarefas() {
   }, [tarefas, search, filterStatus, filterPrioridade]);
 
   // KPIs
-  const pendentes = tarefas.filter((t) => t.status === "pendente").length;
-  const urgentes = tarefas.filter((t) => {
-    if (!t.prazo || t.status === "concluida" || t.status === "cancelada") return false;
-    return differenceInDays(parseISO(t.prazo), new Date()) <= 3;
+  const advboxWithDeadline = advboxTarefas.filter((t: any) => t.date_deadline).length;
+  const advboxOverdue = advboxTarefas.filter((t: any) => {
+    if (!t.date_deadline) return false;
+    return differenceInDays(parseISO(t.date_deadline), new Date()) < 0;
   }).length;
+  const pendentes = tarefas.filter((t) => t.status === "pendente").length;
   const concluidas = tarefas.filter((t) => t.status === "concluida").length;
 
   const handleCreate = (values: Partial<TarefaProcessual>) => {
@@ -103,20 +108,17 @@ export default function JuridicoTarefas() {
     });
   };
 
-  const getCustomerNames = (customers: any) => {
-    if (!Array.isArray(customers)) return "—";
-    return customers.map((c: any) => c.name || c.nome || "").filter(Boolean).join(", ") || "—";
-  };
-
   return (
     <div className="space-y-6 max-w-[1400px]">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
             <CheckSquare className="w-7 h-7 text-primary" />
-            Tarefas Processuais
+            Tarefas
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Gestão inteligente de tarefas e atribuições</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Todas as tarefas e seus prazos — dados reais da ADVBOX
+          </p>
         </div>
         <Button onClick={() => setFormOpen(true)}>
           <Plus className="w-4 h-4 mr-2" /> Nova Tarefa
@@ -130,12 +132,12 @@ export default function JuridicoTarefas() {
           <div><p className="text-2xl font-bold font-display">{advboxTarefas.length}</p><p className="text-xs text-muted-foreground">Tarefas ADVBOX</p></div>
         </CardContent></Card>
         <Card><CardContent className="p-4 flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-yellow-100 dark:bg-yellow-900/30"><Clock className="w-5 h-5 text-yellow-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{pendentes}</p><p className="text-xs text-muted-foreground">Pendentes Locais</p></div>
+          <div className="p-2 rounded-lg bg-orange-100 dark:bg-orange-900/30"><Calendar className="w-5 h-5 text-orange-600" /></div>
+          <div><p className="text-2xl font-bold font-display">{advboxWithDeadline}</p><p className="text-xs text-muted-foreground">Com Prazo</p></div>
         </CardContent></Card>
         <Card><CardContent className="p-4 flex items-center gap-3">
           <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><AlertTriangle className="w-5 h-5 text-red-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{urgentes}</p><p className="text-xs text-muted-foreground">Urgentes / Atrasadas</p></div>
+          <div><p className="text-2xl font-bold font-display">{advboxOverdue}</p><p className="text-xs text-muted-foreground">Atrasadas ADVBOX</p></div>
         </CardContent></Card>
         <Card><CardContent className="p-4 flex items-center gap-3">
           <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><CheckSquare className="w-5 h-5 text-green-600" /></div>
@@ -147,7 +149,7 @@ export default function JuridicoTarefas() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas..." className="pl-9" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas por nome, processo, responsável, cliente..." className="pl-9" />
         </div>
       </div>
 
@@ -167,17 +169,18 @@ export default function JuridicoTarefas() {
               <p className="text-lg font-medium">Nenhuma tarefa encontrada no ADVBOX</p>
             </div>
           ) : (
-            <Card className="mt-4">
+            <Card className="mt-4 overflow-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Tarefa</TableHead>
+                    <TableHead className="min-w-[200px]">Tarefa</TableHead>
                     <TableHead>Processo</TableHead>
                     <TableHead>Responsável</TableHead>
                     <TableHead>Autor</TableHead>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Início</TableHead>
-                    <TableHead>Deadline</TableHead>
+                    <TableHead>Prazo</TableHead>
+                    <TableHead>Local</TableHead>
                     <TableHead>Observações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -188,8 +191,14 @@ export default function JuridicoTarefas() {
                     const isOverdue = days !== null && days < 0;
                     const isUrgent = days !== null && days >= 0 && days <= 3;
                     return (
-                      <TableRow key={`${h._lawsuit_id}-${h.id || idx}`} className={isOverdue ? "bg-destructive/5" : isUrgent ? "bg-yellow-50 dark:bg-yellow-900/10" : ""}>
-                        <TableCell className="text-sm font-medium max-w-[220px] truncate">{h.task || "—"}</TableCell>
+                      <TableRow
+                        key={`${h._lawsuit_id}-${h.id || idx}`}
+                        className={`cursor-pointer hover:bg-muted/50 ${isOverdue ? "bg-destructive/5" : isUrgent ? "bg-yellow-50 dark:bg-yellow-900/10" : ""}`}
+                        onClick={() => setSelectedAdvboxTask(h)}
+                      >
+                        <TableCell className="text-sm font-medium max-w-[250px]">
+                          <span className="line-clamp-2">{h.task || "—"}</span>
+                        </TableCell>
                         <TableCell className="font-mono text-xs">{h.process_number || "—"}</TableCell>
                         <TableCell className="text-xs">{h.responsible || "—"}</TableCell>
                         <TableCell className="text-xs">{h.author || "—"}</TableCell>
@@ -199,12 +208,20 @@ export default function JuridicoTarefas() {
                         </TableCell>
                         <TableCell className="text-xs whitespace-nowrap">
                           {hasDeadline ? (
-                            <span className={isOverdue ? "text-destructive font-bold" : isUrgent ? "text-orange-600 font-semibold" : ""}>
-                              {format(parseISO(h.date_deadline), "dd/MM/yyyy")}
-                            </span>
-                          ) : "—"}
+                            <div className="flex flex-col">
+                              <span className={isOverdue ? "text-destructive font-bold" : isUrgent ? "text-orange-600 font-semibold" : ""}>
+                                {format(parseISO(h.date_deadline), "dd/MM/yyyy")}
+                              </span>
+                              <span className={`text-[10px] ${isOverdue ? "text-destructive" : isUrgent ? "text-orange-500" : "text-muted-foreground"}`}>
+                                {isOverdue ? `${Math.abs(days!)}d atrasado` : days === 0 ? "Vence hoje!" : `${days}d restantes`}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
                         </TableCell>
-                        <TableCell className="text-xs max-w-[180px] truncate">{h.comments || h.local || "—"}</TableCell>
+                        <TableCell className="text-xs max-w-[120px] truncate">{h.local || "—"}</TableCell>
+                        <TableCell className="text-xs max-w-[180px] truncate">{h.comments || "—"}</TableCell>
                       </TableRow>
                     );
                   })}
@@ -292,8 +309,100 @@ export default function JuridicoTarefas() {
         </TabsContent>
       </Tabs>
 
+      {/* ADVBOX Task Detail Dialog */}
+      <AdvboxTaskDetailDialog task={selectedAdvboxTask} onClose={() => setSelectedAdvboxTask(null)} />
+
       <TarefaFormDialog open={formOpen} onOpenChange={setFormOpen} onSubmit={handleCreate} isLoading={createTarefa.isPending} processos={processos} />
       {editing && <TarefaFormDialog open={!!editing} onOpenChange={() => setEditing(null)} onSubmit={handleUpdate} isLoading={updateTarefa.isPending} initialData={editing} processos={processos} />}
     </div>
+  );
+}
+
+function getCustomerNames(customers: any): string {
+  if (!Array.isArray(customers)) return "—";
+  return customers.map((c: any) => c.name || c.nome || "").filter(Boolean).join(", ") || "—";
+}
+
+function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => void }) {
+  if (!task) return null;
+
+  const hasDeadline = !!task.date_deadline;
+  const days = hasDeadline ? differenceInDays(parseISO(task.date_deadline), new Date()) : null;
+  const isOverdue = days !== null && days < 0;
+
+  return (
+    <Dialog open={!!task} onOpenChange={() => onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-display text-lg">Detalhes da Tarefa ADVBOX</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs text-muted-foreground mb-1">Tarefa</p>
+            <p className="font-medium">{task.task || "—"}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><User className="w-3 h-3" /> Responsável</p>
+              <p className="text-sm">{task.responsible || "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><User className="w-3 h-3" /> Autor</p>
+              <p className="text-sm">{task.author || "—"}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Calendar className="w-3 h-3" /> Início</p>
+              <p className="text-sm">{task.start ? format(parseISO(task.start), "dd/MM/yyyy") : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Clock className="w-3 h-3" /> Prazo</p>
+              <p className={`text-sm font-medium ${isOverdue ? "text-destructive" : ""}`}>
+                {hasDeadline ? format(parseISO(task.date_deadline), "dd/MM/yyyy") : "Sem prazo"}
+                {days !== null && (
+                  <span className={`ml-2 text-xs ${isOverdue ? "text-destructive" : days <= 3 ? "text-orange-600" : "text-muted-foreground"}`}>
+                    ({isOverdue ? `${Math.abs(days)}d atrasado` : days === 0 ? "Vence hoje" : `${days}d restantes`})
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs text-muted-foreground mb-1">Processo</p>
+            <p className="text-sm font-mono">{task.process_number || "—"}</p>
+          </div>
+
+          <div>
+            <p className="text-xs text-muted-foreground mb-1">Cliente</p>
+            <p className="text-sm">{getCustomerNames(task.customers)}</p>
+          </div>
+
+          {task.local && (
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><MapPin className="w-3 h-3" /> Local</p>
+              <p className="text-sm">{task.local}</p>
+            </div>
+          )}
+
+          {task.comments && (
+            <div>
+              <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><MessageSquare className="w-3 h-3" /> Observações</p>
+              <p className="text-sm whitespace-pre-wrap bg-muted/50 rounded-lg p-3">{task.comments}</p>
+            </div>
+          )}
+
+          {task.created_at && (
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Criado em</p>
+              <p className="text-sm">{format(parseISO(task.created_at), "dd/MM/yyyy HH:mm")}</p>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
