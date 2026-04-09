@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckSquare, Clock3, FileText, Loader2, MapPin, MessageSquare, RefreshCw, Search, Send, UserRound } from "lucide-react";
 import { differenceInCalendarDays, format } from "date-fns";
@@ -460,7 +460,7 @@ export default function JuridicoTarefas() {
   );
 }
 
-function MetricCard({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
+function MetricCard({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
   return (
     <Card>
       <CardContent className="flex items-center gap-3 p-4">
