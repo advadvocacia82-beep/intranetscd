@@ -316,12 +316,42 @@ export default function JuridicoTarefas() {
     }
   };
 
+  // Report logs
+  const [reportLogs, setReportLogs] = useState<any[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const fetchReportLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const { data } = await supabase
+        .from("weekly_report_logs" as any)
+        .select("*")
+        .order("sent_at", { ascending: false })
+        .limit(20);
+      setReportLogs(data || []);
+    } catch { /* ignore */ }
+    finally { setLoadingLogs(false); }
+  };
+
+  useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
+
   const sendReportNow = async () => {
+    if (!reportGroupId) { toast.error("Selecione um grupo primeiro"); return; }
     setSendingReport(true);
     try {
-      const { error } = await supabase.functions.invoke("send-weekly-task-report");
+      const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
+        body: { manual: true, groupId: reportGroupId, groupName: reportGroupName },
+      });
       if (error) throw error;
-      toast.success("Relatório enviado!");
+      const res = data as any;
+      if (res?.sent > 0) {
+        toast.success(`Relatório enviado! ${res.total_overdue} atrasadas, ${res.total_upcoming} a cumprir`);
+      } else if (res?.failed > 0) {
+        toast.error("Falha ao enviar relatório. Verifique os logs.");
+      } else {
+        toast.info("Nenhuma tarefa para reportar.");
+      }
+      fetchReportLogs();
     } catch (e: any) {
       toast.error(e.message || "Erro ao enviar");
     } finally {
@@ -562,6 +592,53 @@ export default function JuridicoTarefas() {
                   Enviar agora
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Logs de Envio */}
+          <Card>
+            <CardContent className="p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-foreground flex items-center gap-2"><Clock3 className="h-4 w-4 text-primary" />Logs de Envio</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Histórico dos relatórios enviados</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={fetchReportLogs} disabled={loadingLogs}>
+                  {loadingLogs ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                </Button>
+              </div>
+              {reportLogs.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Nenhum envio registrado</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="text-xs">
+                      <TableHead>Data</TableHead>
+                      <TableHead>Grupo</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Atrasadas</TableHead>
+                      <TableHead>A cumprir</TableHead>
+                      <TableHead>Erro</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reportLogs.map((log: any) => (
+                      <TableRow key={log.id} className="text-sm">
+                        <TableCell className="text-xs">{log.sent_at ? format(new Date(log.sent_at), "dd/MM/yy HH:mm") : "—"}</TableCell>
+                        <TableCell>{log.group_name || "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={log.status === "sent" ? "default" : "destructive"} className="text-xs">
+                            {log.status === "sent" ? "Enviado" : "Falha"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{log.tasks_overdue ?? 0}</TableCell>
+                        <TableCell>{log.tasks_upcoming ?? 0}</TableCell>
+                        <TableCell className="text-xs text-destructive max-w-[200px] truncate">{log.error_message || "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

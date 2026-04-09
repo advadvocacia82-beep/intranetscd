@@ -5524,6 +5524,53 @@ export type Database = {
         }
         Relationships: []
       }
+      weekly_report_logs: {
+        Row: {
+          config_id: string | null
+          error_message: string | null
+          group_id: string | null
+          group_name: string | null
+          id: string
+          message_preview: string | null
+          sent_at: string
+          status: string
+          tasks_overdue: number | null
+          tasks_upcoming: number | null
+        }
+        Insert: {
+          config_id?: string | null
+          error_message?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          message_preview?: string | null
+          sent_at?: string
+          status?: string
+          tasks_overdue?: number | null
+          tasks_upcoming?: number | null
+        }
+        Update: {
+          config_id?: string | null
+          error_message?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          message_preview?: string | null
+          sent_at?: string
+          status?: string
+          tasks_overdue?: number | null
+          tasks_upcoming?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_report_logs_config_id_fkey"
+            columns: ["config_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_task_report_config"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weekly_task_report_config: {
         Row: {
           created_at: string

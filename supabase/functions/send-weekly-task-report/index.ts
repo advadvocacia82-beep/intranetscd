@@ -20,25 +20,51 @@ serve(async (req) => {
     const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
+      console.error("Z-API secrets not configured");
       return new Response(JSON.stringify({ error: "Z-API secrets not configured" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Get all enabled configs
-    const { data: configs, error: cfgErr } = await supabase
-      .from("weekly_task_report_config")
-      .select("*")
-      .eq("enabled", true);
+    // Parse body for manual mode
+    let manual = false;
+    let manualGroupId = "";
+    let manualGroupName = "";
+    try {
+      const body = await req.json();
+      manual = body?.manual === true;
+      manualGroupId = body?.groupId || "";
+      manualGroupName = body?.groupName || "";
+      console.log("Request body:", JSON.stringify(body));
+    } catch { /* no body = cron call */ }
 
-    if (cfgErr) throw cfgErr;
-    if (!configs || configs.length === 0) {
-      return new Response(JSON.stringify({ message: "No active configs" }), {
+    console.log(`Mode: ${manual ? "MANUAL" : "AUTOMATIC"}`);
+
+    // Get configs - for manual mode, don't require enabled=true
+    let configs: any[] = [];
+    if (manual && manualGroupId) {
+      // Manual: use the provided group directly
+      configs = [{ group_id: manualGroupId, group_name: manualGroupName || manualGroupId, id: null }];
+      console.log("Manual mode with group:", manualGroupId);
+    } else {
+      // Automatic: only enabled configs
+      const { data, error: cfgErr } = await supabase
+        .from("weekly_task_report_config")
+        .select("*")
+        .eq("enabled", true);
+      if (cfgErr) throw cfgErr;
+      configs = data || [];
+      console.log(`Found ${configs.length} enabled configs`);
+    }
+
+    if (configs.length === 0) {
+      console.log("No active configs found");
+      return new Response(JSON.stringify({ message: "No active configs", sent: 0 }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Get all pending/overdue tasks from cache
+    // Get all pending tasks from cache
     const { data: tasks, error: taskErr } = await supabase
       .from("advbox_tarefas_cache")
       .select("*")
@@ -46,6 +72,7 @@ serve(async (req) => {
       .limit(5000);
 
     if (taskErr) throw taskErr;
+    console.log(`Found ${(tasks || []).length} pending tasks`);
 
     const now = new Date();
     const overdue: any[] = [];
@@ -61,6 +88,8 @@ serve(async (req) => {
         if (diffDays <= 7) upcoming.push(t);
       }
     }
+
+    console.log(`Overdue: ${overdue.length}, Upcoming (7d): ${upcoming.length}`);
 
     // Group by responsible
     const groupBy = (arr: any[]) => {
@@ -112,21 +141,71 @@ serve(async (req) => {
 
     msg += `\n_Colaboradores monitorados: ${allResps.size}_`;
 
+    console.log("Message preview:", msg.substring(0, 200));
+
     // Send to each configured group
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const results: any[] = [];
 
     for (const cfg of configs) {
-      const res = await fetch(`${BASE_URL}/send-text`, {
-        method: "POST",
-        headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: cfg.group_id, message: msg }),
-      });
-      const data = await res.json();
-      results.push({ group: cfg.group_name || cfg.group_id, ok: res.ok, data });
+      const groupId = cfg.group_id;
+      const groupName = cfg.group_name || groupId;
+
+      console.log(`Sending to group: ${groupName} (${groupId})`);
+
+      try {
+        const res = await fetch(`${BASE_URL}/send-text`, {
+          method: "POST",
+          headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: groupId, message: msg }),
+        });
+        const data = await res.json();
+        const ok = res.ok;
+
+        console.log(`Z-API response for ${groupName}:`, JSON.stringify({ ok, status: res.status, data }));
+
+        // Log to database
+        await supabase.from("weekly_report_logs").insert({
+          config_id: cfg.id || null,
+          group_id: groupId,
+          group_name: groupName,
+          status: ok ? "sent" : "failed",
+          message_preview: msg.substring(0, 500),
+          tasks_overdue: overdue.length,
+          tasks_upcoming: upcoming.length,
+          error_message: ok ? null : JSON.stringify(data),
+        });
+
+        results.push({ group: groupName, ok, data });
+      } catch (sendErr: any) {
+        console.error(`Error sending to ${groupName}:`, sendErr);
+
+        await supabase.from("weekly_report_logs").insert({
+          config_id: cfg.id || null,
+          group_id: groupId,
+          group_name: groupName,
+          status: "failed",
+          message_preview: msg.substring(0, 500),
+          tasks_overdue: overdue.length,
+          tasks_upcoming: upcoming.length,
+          error_message: sendErr.message || String(sendErr),
+        });
+
+        results.push({ group: groupName, ok: false, error: sendErr.message });
+      }
     }
 
-    return new Response(JSON.stringify({ sent: results.length, results }), {
+    const response = {
+      sent: results.filter(r => r.ok).length,
+      failed: results.filter(r => !r.ok).length,
+      total_overdue: overdue.length,
+      total_upcoming: upcoming.length,
+      results,
+    };
+
+    console.log("Final response:", JSON.stringify(response));
+
+    return new Response(JSON.stringify(response), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
