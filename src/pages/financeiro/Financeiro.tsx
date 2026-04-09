@@ -8,25 +8,15 @@ import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { format, parseISO, subDays, subMonths, isAfter, isBefore, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-
-type Period = "mes_atual" | "90_dias" | "6_meses" | "personalizado";
-
-const PERIOD_LABELS: Record<Period, string> = {
-  mes_atual: "Mês Atual",
-  "90_dias": "90 Dias",
-  "6_meses": "6 Meses",
-  personalizado: "Personalizado",
-};
+import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 
 const STATUS_COLORS = {
   Paga: "hsl(160, 60%, 40%)",
@@ -39,7 +29,7 @@ export default function Financeiro() {
   const { data: allTransData, isLoading } = useAdvboxAllTransactions();
   const transactions = allTransData?.data || [];
 
-  const [period, setPeriod] = useState<Period>("mes_atual");
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; client?: any }>({ open: false });
   const [collectionMsg, setCollectionMsg] = useState("");
@@ -49,14 +39,7 @@ export default function Financeiro() {
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
 
-  // Period filter
-  const periodRange = useMemo(() => {
-    if (period === "mes_atual") return { start: startOfMonth(today), end: endOfMonth(today) };
-    if (period === "90_dias") return { start: subDays(today, 90), end: today };
-    if (period === "6_meses") return { start: subMonths(today, 6), end: today };
-    if (period === "personalizado" && customRange.from) return { start: customRange.from, end: customRange.to || today };
-    return { start: startOfMonth(today), end: endOfMonth(today) };
-  }, [period, customRange, today]);
+  const periodRange = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
 
   const filtered = useMemo(() => {
     return transactions.filter((t: any) => {
@@ -210,41 +193,7 @@ export default function Financeiro() {
         </div>
       )}
 
-      {/* Period Filter */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
-          <Button key={p} size="sm" variant={period === p ? "default" : "outline"} onClick={() => setPeriod(p)}>
-            {PERIOD_LABELS[p]}
-          </Button>
-        ))}
-        {period === "personalizado" && (
-          <div className="flex gap-2 items-center">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.from && "text-muted-foreground")}>
-                  <CalendarIcon className="mr-1 h-3 w-3" />
-                  {customRange.from ? format(customRange.from, "dd/MM/yy") : "De"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="single" selected={customRange.from} onSelect={(d) => setCustomRange((r) => ({ ...r, from: d }))} className="p-3 pointer-events-auto" />
-              </PopoverContent>
-            </Popover>
-            <span className="text-muted-foreground text-xs">até</span>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.to && "text-muted-foreground")}>
-                  <CalendarIcon className="mr-1 h-3 w-3" />
-                  {customRange.to ? format(customRange.to, "dd/MM/yy") : "Até"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="single" selected={customRange.to} onSelect={(d) => setCustomRange((r) => ({ ...r, to: d }))} className="p-3 pointer-events-auto" />
-              </PopoverContent>
-            </Popover>
-          </div>
-        )}
-      </div>
+      <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">

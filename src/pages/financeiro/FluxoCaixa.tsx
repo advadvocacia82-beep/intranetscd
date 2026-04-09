@@ -1,113 +1,140 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, Loader2 } from "lucide-react";
-import { startOfMonth, endOfMonth, eachMonthOfInterval, subMonths, parseISO, format } from "date-fns";
+import { DollarSign, Loader2, TrendingUp, TrendingDown, CreditCard } from "lucide-react";
+import { parseISO, format, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAdvboxTransactions } from "@/hooks/useAdvbox";
-import { useContasFinanceiras } from "@/hooks/useFinanceiro";
+import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+
+const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
 export default function FluxoCaixa() {
-  const { data: advboxData, isLoading: advboxLoading } = useAdvboxTransactions();
-  const { data: contas } = useContasFinanceiras();
-  const [periodo, setPeriodo] = useState("6");
+  const { data: allData, isLoading } = useAdvboxAllTransactions();
+  const transactions = allData?.data || [];
 
-  const advboxTransactions = advboxData?.data || [];
-  const hasAdvbox = advboxTransactions.length > 0;
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
 
+  const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+
+  // Filter transactions by period (using date_payment for realized, date_due for pending)
+  const filtered = useMemo(() => {
+    return transactions.filter((t: any) => {
+      const d = t.date_payment || t.date_due;
+      if (!d) return false;
+      const date = parseISO(d);
+      return (isAfter(date, range.start) || date.getTime() === range.start.getTime()) &&
+             (isBefore(date, range.end) || date.getTime() === range.end.getTime());
+    });
+  }, [transactions, range]);
+
+  // KPIs from filtered & paid transactions
+  const stats = useMemo(() => {
+    const paid = filtered.filter((t: any) => !!t.date_payment);
+    const receitas = paid.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    const despesas = paid.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    return { receitas, despesas, saldo: receitas - despesas };
+  }, [filtered]);
+
+  // Chart data grouped by month
   const chartData = useMemo(() => {
-    if (hasAdvbox) {
-      // Build from ADVBOX
-      const monthMap: Record<string, { Receitas: number; Despesas: number; Saldo: number }> = {};
-      advboxTransactions.filter((t: any) => !!t.date_payment).forEach((t: any) => {
-        const month = t.date_payment.substring(0, 7);
-        if (!monthMap[month]) monthMap[month] = { Receitas: 0, Despesas: 0, Saldo: 0 };
-        const amount = Number(t.amount) || 0;
-        if (t.entry_type === "income") monthMap[month].Receitas += amount;
-        else monthMap[month].Despesas += amount;
-      });
-      return Object.entries(monthMap)
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .slice(-parseInt(periodo))
-        .map(([month, vals]) => ({
-          mes: month.split("-").reverse().join("/"),
-          Receitas: vals.Receitas,
-          Despesas: vals.Despesas,
-          Saldo: vals.Receitas - vals.Despesas,
-        }));
-    }
-    // Fallback to local data
-    if (!contas) return [];
-    const end = new Date();
-    const start = subMonths(end, parseInt(periodo) - 1);
-    const months = eachMonthOfInterval({ start: startOfMonth(start), end: endOfMonth(end) });
-    return months.map((month: Date) => {
+    if (!filtered.length) return [];
+    const months = eachMonthOfInterval({ start: startOfMonth(range.start), end: endOfMonth(range.end) });
+    return months.map((month) => {
       const mStart = startOfMonth(month);
       const mEnd = endOfMonth(month);
-      const inMonth = contas.filter((c) => { const d = parseISO(c.data_vencimento); return d >= mStart && d <= mEnd; });
-      const receitas = inMonth.filter((c) => c.tipo === "receita").reduce((s: number, c: any) => s + Number(c.valor), 0);
-      const despesas = inMonth.filter((c) => c.tipo === "despesa").reduce((s: number, c: any) => s + Number(c.valor), 0);
-      return { mes: format(month, "MMM/yy", { locale: ptBR }), Receitas: receitas, Despesas: despesas, Saldo: receitas - despesas };
-    });
-  }, [advboxTransactions, contas, periodo, hasAdvbox]);
+      const inMonth = filtered.filter((t: any) => {
+        const d = t.date_payment || t.date_due;
+        if (!d) return false;
+        const date = parseISO(d);
+        return date >= mStart && date <= mEnd;
+      }).filter((t: any) => !!t.date_payment);
 
-  const paidAdvbox = advboxTransactions.filter((t: any) => !!t.date_payment);
-  const totalReceita = hasAdvbox
-    ? paidAdvbox.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
-    : contas?.filter((c) => c.tipo === "receita").reduce((s, c) => s + Number(c.valor), 0) || 0;
-  const totalDespesa = hasAdvbox
-    ? paidAdvbox.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0)
-    : contas?.filter((c) => c.tipo === "despesa").reduce((s, c) => s + Number(c.valor), 0) || 0;
+      const receitas = inMonth.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+      const despesas = inMonth.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+      return {
+        mes: format(month, "MMM/yy", { locale: ptBR }),
+        Receitas: receitas,
+        Despesas: despesas,
+        Saldo: receitas - despesas,
+      };
+    });
+  }, [filtered, range]);
 
   return (
     <ModulePage title="Fluxo de Caixa" description="Receitas e despesas sincronizados com ADVBOX" icon={DollarSign}>
-      {advboxLoading && (
+      {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando com ADVBOX...
         </div>
       )}
 
+      <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
+
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Total Receitas</p><p className="text-2xl font-bold text-green-600">R$ {totalReceita.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Total Despesas</p><p className="text-2xl font-bold text-destructive">R$ {totalDespesa.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></CardContent></Card>
-        <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">Saldo</p><p className={`text-2xl font-bold ${totalReceita - totalDespesa >= 0 ? "text-green-600" : "text-destructive"}`}>R$ {(totalReceita - totalDespesa).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</p></CardContent></Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Total Receitas</p>
+                <p className="text-2xl font-bold text-green-600">{fmt(stats.receitas)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Total Despesas</p>
+                <p className="text-2xl font-bold text-destructive">{fmt(stats.despesas)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30"><CreditCard className="text-primary" size={20} /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Saldo</p>
+                <p className={`text-2xl font-bold ${stats.saldo >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(stats.saldo)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
-      <Card className="mb-6">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Receitas vs Despesas</CardTitle>
-          <Select value={periodo} onValueChange={setPeriodo}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="3">3 meses</SelectItem>
-              <SelectItem value="6">6 meses</SelectItem>
-              <SelectItem value="12">12 meses</SelectItem>
-            </SelectContent>
-          </Select>
-        </CardHeader>
+      {/* Chart */}
+      <Card className="mb-6 rounded-2xl shadow-sm">
+        <CardHeader><CardTitle>Receitas vs Despesas por Mês</CardTitle></CardHeader>
         <CardContent>
           {chartData.length > 0 ? (
             <ResponsiveContainer width="100%" height={350}>
               <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="mes" />
-                <YAxis />
-                <Tooltip formatter={(v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} />
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="mes" fontSize={12} />
+                <YAxis fontSize={12} />
+                <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
                 <Legend />
                 <Bar dataKey="Receitas" fill="hsl(160, 60%, 40%)" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="Despesas" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <p className="text-muted-foreground text-center py-12">Sem dados disponíveis</p>
+            <p className="text-muted-foreground text-center py-12">Sem dados disponíveis no período selecionado</p>
           )}
         </CardContent>
       </Card>
 
-      <Card>
+      {/* Table */}
+      <Card className="rounded-2xl shadow-sm">
         <CardHeader><CardTitle>Detalhamento Mensal</CardTitle></CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -120,12 +147,14 @@ export default function FluxoCaixa() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {chartData.map((row: any) => (
+              {chartData.length === 0 ? (
+                <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">Sem dados no período</TableCell></TableRow>
+              ) : chartData.map((row) => (
                 <TableRow key={row.mes}>
                   <TableCell className="font-medium">{row.mes}</TableCell>
-                  <TableCell className="text-right text-green-600">R$ {row.Receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
-                  <TableCell className="text-right text-destructive">R$ {row.Despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
-                  <TableCell className={`text-right font-semibold ${row.Saldo >= 0 ? "text-green-600" : "text-destructive"}`}>R$ {row.Saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</TableCell>
+                  <TableCell className="text-right text-green-600">{fmt(row.Receitas)}</TableCell>
+                  <TableCell className="text-right text-destructive">{fmt(row.Despesas)}</TableCell>
+                  <TableCell className={`text-right font-semibold ${row.Saldo >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(row.Saldo)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
