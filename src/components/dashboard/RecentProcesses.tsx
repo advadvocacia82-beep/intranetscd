@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Scale, ArrowRight, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -9,7 +10,15 @@ interface RecentProcessesProps {
 }
 
 export default function RecentProcesses({ lawsuits, isLoading }: RecentProcessesProps) {
-  const recent = lawsuits.slice(0, 5);
+  const recent = useMemo(() => {
+    return [...lawsuits]
+      .sort((a, b) => {
+        const da = a.created_at || "";
+        const db = b.created_at || "";
+        return db.localeCompare(da);
+      })
+      .slice(0, 5);
+  }, [lawsuits]);
 
   return (
     <motion.div
