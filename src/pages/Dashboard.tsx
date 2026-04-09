@@ -55,7 +55,7 @@ export default function Dashboard() {
       const d = t.date_payment || t.date_due;
       if (!d) return false;
       const date = parseISO(d);
-      return isAfter(date, monthStart) && isBefore(date, monthEnd) || date.getTime() === monthStart.getTime() || date.getTime() === monthEnd.getTime();
+      return date >= monthStart && date <= monthEnd;
     });
 
     const paid = monthTransactions.filter((t: any) => !!t.date_payment);

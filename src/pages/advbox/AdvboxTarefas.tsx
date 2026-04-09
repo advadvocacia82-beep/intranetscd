@@ -518,7 +518,7 @@ function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: () => voi
               <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
               <SelectContent>
                 {taskTypes.map((t: any) => <SelectItem key={t.id} value={String(t.id)}>{t.name || t.title}</SelectItem>)}
-                {taskTypes.length === 0 && <SelectItem value="" disabled>Carregando...</SelectItem>}
+                {taskTypes.length === 0 && <SelectItem value="__loading__" disabled>Carregando...</SelectItem>}
               </SelectContent>
             </Select>
           </div>

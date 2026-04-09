@@ -95,7 +95,7 @@ export default function DashboardComercial() {
         const db = b.created_at || b.date_created || "";
         return db.localeCompare(da);
       })
-      .slice(0, 5);
+      .slice(0, 10);
   }, [customers]);
 
   const handleRefresh = () => {

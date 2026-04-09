@@ -46,7 +46,7 @@ export default function Financeiro() {
       const d = t.date_due || t.date_payment;
       if (!d) return false;
       const date = parseISO(d);
-      return isAfter(date, periodRange.start) && isBefore(date, periodRange.end);
+      return date >= periodRange.start && date <= periodRange.end;
     });
   }, [transactions, periodRange]);
 
