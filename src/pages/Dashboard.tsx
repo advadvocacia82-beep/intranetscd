@@ -13,6 +13,7 @@ import { useAdvboxAllLawsuits, useAdvboxAllTransactions, useAdvboxCustomers } fr
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { differenceInDays, parseISO, startOfMonth, endOfMonth, format } from "date-fns";
+import { parseLawsuit } from "@/lib/prazo-utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -58,17 +59,19 @@ export default function Dashboard() {
   const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
 
-  // Prazos pendentes: mesma lógica da página Prazos (pendente + atrasado)
-  const prazosProximos = useMemo(() => {
-    const keywords = ["conclu", "encerrad", "arquivad", "baixad", "trânsito"];
-    return allLawsuits.filter((l: any) => {
-      if (l.status_closure) return false;
-      const stepStage = ((l.step || "") + " " + (l.stage || "")).toLowerCase();
-      // Se contém keywords de conclusão = "a_cumprir", não conta
-      if (keywords.some(k => stepStage.includes(k))) return false;
-      // Os restantes são "pendente" ou "atrasado" (process_date no passado)
-      return true;
-    }).length;
+  // Prazos: mesma lógica exata do menu Prazos (parseLawsuit)
+  const prazosStats = useMemo(() => {
+    const activeLawsuits = allLawsuits.filter((l: any) => !l.status_closure);
+    let pendentes = 0;
+    let atrasados = 0;
+    let aCumprir = 0;
+    activeLawsuits.forEach((l: any) => {
+      const parsed = parseLawsuit(l);
+      if (parsed.statusPrazo === "pendente") pendentes++;
+      else if (parsed.statusPrazo === "atrasado") atrasados++;
+      else if (parsed.statusPrazo === "a_cumprir") aCumprir++;
+    });
+    return { pendentes, atrasados, aCumprir, total: pendentes + atrasados };
   }, [allLawsuits]);
 
   // Tarefas urgentes: com deadline nos próximos 3 dias
@@ -158,7 +161,7 @@ export default function Dashboard() {
             <KpiCard title="Receita do Mês" value={`R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`Despesas: R$ ${financialStats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} • Saldo: R$ ${financialStats.saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} icon={DollarSign} delay={0.05} variant={financialStats.receitas > 0 ? "gold" : undefined} />
             <KpiCard title="Processos Ativos" value={String(processosAtivos)} subtitle={`${processosInativos} inativos • ${totalProcessos} total`} icon={Scale} delay={0.1} variant="navy" />
             <KpiCard title="Clientes Cadastrados" value={String(totalClientes)} subtitle="Total no ADVBOX" icon={Users} delay={0.15} />
-            <KpiCard title="Prazos Pendentes" value={String(prazosProximos)} subtitle={prazosProximos === 0 ? "Nenhum prazo pendente" : "pendentes + atrasados"} icon={Clock} delay={0.2} />
+            <KpiCard title="Prazos Pendentes" value={String(prazosStats.total)} subtitle={prazosStats.total === 0 ? "Nenhum prazo pendente" : `${prazosStats.pendentes} pendentes · ${prazosStats.atrasados} atrasados`} icon={Clock} delay={0.2} />
           </>
         )}
       </div>
