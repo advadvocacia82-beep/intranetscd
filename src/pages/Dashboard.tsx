@@ -58,13 +58,16 @@ export default function Dashboard() {
   const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
 
-  // Prazos: processos ativos pendentes (não concluídos/arquivados)
+  // Prazos pendentes: mesma lógica da página Prazos (pendente + atrasado)
   const prazosProximos = useMemo(() => {
     const keywords = ["conclu", "encerrad", "arquivad", "baixad", "trânsito"];
     return allLawsuits.filter((l: any) => {
       if (l.status_closure) return false;
       const stepStage = ((l.step || "") + " " + (l.stage || "")).toLowerCase();
-      return !keywords.some(k => stepStage.includes(k));
+      // Se contém keywords de conclusão = "a_cumprir", não conta
+      if (keywords.some(k => stepStage.includes(k))) return false;
+      // Os restantes são "pendente" ou "atrasado" (process_date no passado)
+      return true;
     }).length;
   }, [allLawsuits]);
 
@@ -155,7 +158,7 @@ export default function Dashboard() {
             <KpiCard title="Receita do Mês" value={`R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`Despesas: R$ ${financialStats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} • Saldo: R$ ${financialStats.saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} icon={DollarSign} delay={0.05} variant={financialStats.receitas > 0 ? "gold" : undefined} />
             <KpiCard title="Processos Ativos" value={String(processosAtivos)} subtitle={`${processosInativos} inativos • ${totalProcessos} total`} icon={Scale} delay={0.1} variant="navy" />
             <KpiCard title="Clientes Cadastrados" value={String(totalClientes)} subtitle="Total no ADVBOX" icon={Users} delay={0.15} />
-            <KpiCard title="Prazos Pendentes" value={String(prazosProximos)} subtitle={prazosProximos === 0 ? "Nenhum prazo pendente" : "processos ativos pendentes"} icon={Clock} delay={0.2} />
+            <KpiCard title="Prazos Pendentes" value={String(prazosProximos)} subtitle={prazosProximos === 0 ? "Nenhum prazo pendente" : "pendentes + atrasados"} icon={Clock} delay={0.2} />
           </>
         )}
       </div>
