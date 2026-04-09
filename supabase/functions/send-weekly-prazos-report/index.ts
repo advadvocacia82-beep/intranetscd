@@ -174,44 +174,33 @@ serve(async (req) => {
     msg += `├ 🟢 A cumprir: *${aCumprir.length}*\n`;
     msg += `└ 📊 Total: *${allLawsuits.length}*\n\n`;
 
-    // OVERDUE
+    // OVERDUE - only count, no details
     if (atrasados.length > 0) {
-      const grouped = groupBy(atrasados);
-      msg += `🔴 *PRAZOS ATRASADOS (${atrasados.length})*\n`;
-      msg += `─────────────────────\n`;
-      for (const [resp, items] of Object.entries(grouped)) {
-        msg += `\n👤 *${resp}* — ${items.length} prazo${items.length > 1 ? "s" : ""}\n`;
-        for (const p of items.slice(0, 8)) {
-          msg += `  ⚠️ ${p.process_number || "S/N"}\n`;
-          msg += `     👤 ${p.customers || "—"}\n`;
-          msg += `     📌 ${p.stage || "—"} / ${p.step || "—"}\n`;
-          msg += `     📅 ${fmtDate(p.process_date)} _(${fmtDaysLate(p.process_date)})_\n`;
-        }
-        if (items.length > 8) msg += `  _... e mais ${items.length - 8} prazos_\n`;
-      }
-      msg += "\n";
+      msg += `🔴 *PRAZOS ATRASADOS: ${atrasados.length}*\n`;
+      msg += `_Existem ${atrasados.length} processos com prazos vencidos._\n\n`;
     }
 
-    // PENDING
+    // PENDING - only count, no details
     if (pendentes.length > 0) {
-      const grouped = groupBy(pendentes);
-      msg += `🟡 *PRAZOS PENDENTES (${pendentes.length})*\n`;
+      msg += `🟡 *PRAZOS PENDENTES: ${pendentes.length}*\n`;
+      msg += `_Existem ${pendentes.length} processos com prazos pendentes._\n\n`;
+    }
+
+    // A CUMPRIR - full details with CNJ and client name
+    if (aCumprir.length > 0) {
+      msg += `🟢 *PRAZOS A CUMPRIR (${aCumprir.length})*\n`;
       msg += `─────────────────────\n`;
-      for (const [resp, items] of Object.entries(grouped)) {
-        msg += `\n👤 *${resp}* — ${items.length} prazo${items.length > 1 ? "s" : ""}\n`;
-        for (const p of items.slice(0, 8)) {
-          msg += `  📌 ${p.process_number || "S/N"}\n`;
-          msg += `     👤 ${p.customers || "—"}\n`;
-          msg += `     📌 ${p.stage || "—"} / ${p.step || "—"}\n`;
-          msg += `     📅 Prazo: ${fmtDate(p.process_date)}\n`;
-        }
-        if (items.length > 8) msg += `  _... e mais ${items.length - 8} prazos_\n`;
+      for (const p of aCumprir) {
+        const cnj = p.process_number || "S/N";
+        const cliente = p.customers || "—";
+        msg += `  📄 *${cnj}*\n`;
+        msg += `     👤 ${cliente}\n`;
       }
       msg += "\n";
     }
 
-    if (atrasados.length === 0 && pendentes.length === 0) {
-      msg += "✅ *Parabéns!* Nenhum prazo atrasado ou pendente.\n\n";
+    if (atrasados.length === 0 && pendentes.length === 0 && aCumprir.length === 0) {
+      msg += "✅ *Parabéns!* Nenhum prazo pendente.\n\n";
     }
 
     msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
