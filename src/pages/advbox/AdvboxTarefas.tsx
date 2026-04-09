@@ -24,13 +24,21 @@ import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 
 const exportColumns: ExportColumn[] = [
   { key: "title", label: "Tarefa", format: (v, r) => v || r.task_type_name || "Tarefa" },
+  { key: "customers_display", label: "Cliente", format: (v, r) => {
+    if (v) return v;
+    const customers = r.customers || r.customer;
+    if (Array.isArray(customers)) return customers.map((c: any) => c.name || c.customer_name || "").join(", ");
+    return typeof customers === "string" ? customers : "—";
+  }},
   { key: "process_number", label: "Nº Processo" },
   { key: "users", label: "Responsável(eis)", format: (v) => Array.isArray(v) ? v.map((u: any) => u.name || u.user_name).join(", ") : "—" },
-  { key: "date_start", label: "Início" },
+  { key: "done", label: "Status", format: (v, r) => {
+    if (v) return "Concluída";
+    if (r.deadline && new Date(r.deadline) < new Date()) return "Atrasada";
+    return "Pendente";
+  }},
   { key: "deadline", label: "Prazo" },
-  { key: "done", label: "Status", format: (v) => v ? "Concluída" : "Pendente" },
-  { key: "urgent", label: "Urgente", format: (v) => v ? "Sim" : "Não" },
-  { key: "important", label: "Importante", format: (v) => v ? "Sim" : "Não" },
+  { key: "comments", label: "Observações", format: (v) => v || "—" },
 ];
 
 const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--muted-foreground))", "hsl(0 84% 60%)"];
