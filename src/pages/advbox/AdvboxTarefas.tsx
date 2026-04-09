@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X } from "lucide-react";
+import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
