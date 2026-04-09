@@ -594,6 +594,53 @@ export default function JuridicoTarefas() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Logs de Envio */}
+          <Card>
+            <CardContent className="p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-foreground flex items-center gap-2"><Clock3 className="h-4 w-4 text-primary" />Logs de Envio</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Histórico dos relatórios enviados</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={fetchReportLogs} disabled={loadingLogs}>
+                  {loadingLogs ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                </Button>
+              </div>
+              {reportLogs.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">Nenhum envio registrado</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="text-xs">
+                      <TableHead>Data</TableHead>
+                      <TableHead>Grupo</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Atrasadas</TableHead>
+                      <TableHead>A cumprir</TableHead>
+                      <TableHead>Erro</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reportLogs.map((log: any) => (
+                      <TableRow key={log.id} className="text-sm">
+                        <TableCell className="text-xs">{log.sent_at ? format(new Date(log.sent_at), "dd/MM/yy HH:mm") : "—"}</TableCell>
+                        <TableCell>{log.group_name || "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={log.status === "sent" ? "default" : "destructive"} className="text-xs">
+                            {log.status === "sent" ? "Enviado" : "Falha"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{log.tasks_overdue ?? 0}</TableCell>
+                        <TableCell>{log.tasks_upcoming ?? 0}</TableCell>
+                        <TableCell className="text-xs text-destructive max-w-[200px] truncate">{log.error_message || "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
 
