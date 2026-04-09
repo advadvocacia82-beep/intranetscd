@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Calendar, Check, CheckSquare, ChevronLeft, ChevronRight,
   Clock3, Eye, Loader2, MessageSquare, Phone, RefreshCw, Search, Send,
@@ -18,7 +18,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAdvboxAllHistory } from "@/hooks/useAdvbox";
 import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -36,7 +35,7 @@ type Task = {
   created: Date | null;
   start: Date | null;
   deadline: Date | null;
-  raw: Record<string, any>;
+  status: string;
 };
 
 /* ── helpers ── */
@@ -81,6 +80,23 @@ function buildMsg(t: Task) {
   ].join("\n");
 }
 
+/* ── hook: cached tasks from local DB ── */
+function useCachedTasks() {
+  return useQuery({
+    queryKey: ["advbox-cached-tasks"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_tarefas_cache" as any)
+        .select("*")
+        .order("synced_at", { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
 /* ── main component ── */
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
@@ -91,6 +107,7 @@ export default function JuridicoTarefas() {
   const [page, setPage] = useState(0);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [scheduleTask, setScheduleTask] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -102,26 +119,25 @@ export default function JuridicoTarefas() {
   const updateColab = useUpdateColaborador();
   const syncColab = useSyncColaboradoresAdvbox();
 
-  const historyStatus = status === "pending" || status === "completed" ? status : undefined;
-  const { data: allHistory = [], isLoading, isFetching } = useAdvboxAllHistory(historyStatus);
+  const { data: cachedData = [], isLoading } = useCachedTasks();
 
-  /* parse */
+  /* parse cached rows into Task objects */
   const allTasks = useMemo<Task[]>(() =>
-    (allHistory as Record<string, any>[]).map((item, i) => ({
-      id: `${item._lawsuit_id ?? "l"}-${item.created_at ?? item.start ?? i}-${txt(item.task) || i}`,
+    cachedData.map((item: any) => ({
+      id: item.id,
       task: txt(item.task),
       comments: txt(item.comments),
-      customer: txt(item.customers_display) || txt(item.customers),
+      customer: txt(item.customers_display),
       process: txt(item.process_number),
       responsible: txt(item.responsible),
       author: txt(item.author),
       local: txt(item.local),
-      created: toDate(item.created_at),
+      created: toDate(item.created_at_advbox),
       start: toDate(item.start),
       deadline: toDate(item.date_deadline),
-      raw: item,
+      status: txt(item.status),
     })),
-  [allHistory]);
+  [cachedData]);
 
   const responsibles = useMemo(() => {
     const s = new Set<string>();
@@ -134,6 +150,8 @@ export default function JuridicoTarefas() {
     const q = search.trim().toLowerCase();
     return allTasks
       .filter((t) => {
+        if (status === "pending" && t.status !== "pending") return false;
+        if (status === "completed" && t.status !== "completed") return false;
         if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
         if (respFilter !== "all" && norm(t.responsible) !== norm(respFilter)) return false;
         if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
@@ -149,17 +167,23 @@ export default function JuridicoTarefas() {
 
   /* metrics */
   const total = allTasks.length;
-  const pending = allTasks.filter((t) => t.deadline && differenceInCalendarDays(t.deadline, new Date()) >= 0).length;
+  const pending = allTasks.filter((t) => t.status === "pending").length;
   const overdue = allTasks.filter((t) => dlMeta(t.deadline).overdue).length;
-  const commented = allTasks.filter((t) => t.comments).length;
+  const completed = allTasks.filter((t) => t.status === "completed").length;
 
-  /* actions */
-  const refresh = useCallback(async () => {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ["advbox", "all-history"] }),
-      qc.invalidateQueries({ queryKey: ["advbox", "all-lawsuits"] }),
-    ]);
-    toast.success("Sincronizado");
+  /* sync via edge function */
+  const syncFromAdvbox = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const { error } = await supabase.functions.invoke("advbox-sync-history");
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
+      toast.success("Sincronização concluída!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro na sincronização");
+    } finally {
+      setSyncing(false);
+    }
   }, [qc]);
 
   const toggle = (id: string) => setCheckedIds((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -201,8 +225,8 @@ export default function JuridicoTarefas() {
         <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
           <CheckSquare className="h-5 w-5 text-primary" /> Tarefas
         </h1>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={isFetching}>
-          {isFetching ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+        <Button variant="outline" size="sm" onClick={syncFromAdvbox} disabled={syncing}>
+          {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
           Sincronizar
         </Button>
       </div>
@@ -220,14 +244,14 @@ export default function JuridicoTarefas() {
             <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} />
             <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} />
             <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} />
-            <Metric label="Com observações" value={commented} icon={<MessageSquare className="h-4 w-4 text-primary" />} />
+            <Metric label="Concluídas" value={completed} icon={<Check className="h-4 w-4 text-primary" />} />
           </div>
 
           {/* filters */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Buscar..." className="pl-8 h-9 text-sm" />
+              <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Buscar tarefa, cliente, processo..." className="pl-8 h-9 text-sm" />
             </div>
             <Select value={status} onValueChange={(v) => { setStatus(v); setPage(0); }}>
               <SelectTrigger className="w-full sm:w-[150px] h-9 text-sm"><SelectValue /></SelectTrigger>
@@ -239,19 +263,31 @@ export default function JuridicoTarefas() {
               </SelectContent>
             </Select>
             <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
-              <SelectTrigger className="w-full sm:w-[180px] h-9 text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[200px] h-9 text-sm">
+                <SelectValue placeholder="Colaborador" />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="all">Todos os colaboradores</SelectItem>
                 {responsibles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
 
-          {/* table */}
+          {/* empty state or no cache */}
           {isLoading ? (
             <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : total === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center space-y-3">
+                <p className="text-sm text-muted-foreground">Nenhuma tarefa no cache local.</p>
+                <Button variant="outline" size="sm" onClick={syncFromAdvbox} disabled={syncing}>
+                  {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+                  Sincronizar com ADVBOX
+                </Button>
+              </CardContent>
+            </Card>
           ) : filtered.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Nenhuma tarefa encontrada</CardContent></Card>
+            <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Nenhuma tarefa com esses filtros</CardContent></Card>
           ) : (
             <>
               <Card className="overflow-hidden">
@@ -416,13 +452,22 @@ export default function JuridicoTarefas() {
           <DialogHeader><DialogTitle>Editar colaborador</DialogTitle><DialogDescription>Número de WhatsApp</DialogDescription></DialogHeader>
           {editColab && (
             <div className="space-y-3">
-              <div className="space-y-1"><Label className="text-xs">Nome</Label><Input value={editColab.nome} disabled className="h-9" /></div>
-              <div className="space-y-1"><Label className="text-xs">WhatsApp (com DDD)</Label><Input placeholder="5511999999999" className="h-9" value={editColab.whatsapp} onChange={(e) => setEditColab({ ...editColab, whatsapp: e.target.value })} /></div>
+              <p className="text-sm font-medium">{editColab.nome}</p>
+              <div className="space-y-1">
+                <Label className="text-xs">WhatsApp</Label>
+                <Input className="h-9" placeholder="5511999999999" value={editColab.whatsapp} onChange={(e) => setEditColab({ ...editColab, whatsapp: e.target.value })} />
+              </div>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setEditColab(null)}>Cancelar</Button>
-            <Button size="sm" onClick={() => { if (!editColab) return; updateColab.mutate({ id: editColab.id, whatsapp: editColab.whatsapp }, { onSuccess: () => setEditColab(null) }); }} disabled={updateColab.isPending}>Salvar</Button>
+            <Button size="sm" onClick={() => {
+              if (!editColab) return;
+              updateColab.mutate({ id: editColab.id, whatsapp: editColab.whatsapp }, {
+                onSuccess: () => { toast.success("Salvo"); setEditColab(null); },
+                onError: (e) => toast.error(e.message),
+              });
+            }}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -430,13 +475,18 @@ export default function JuridicoTarefas() {
   );
 }
 
-/* ── sub-components ── */
-function Metric({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
+/* ── small sub-components ── */
+function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return (
-    <Card><CardContent className="flex items-center gap-2.5 p-3">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">{icon}</div>
-      <div><p className="text-lg font-bold text-foreground leading-none">{value}</p><p className="text-[11px] text-muted-foreground">{label}</p></div>
-    </CardContent></Card>
+    <Card>
+      <CardContent className="flex items-center gap-3 p-3">
+        {icon}
+        <div>
+          <p className="text-lg font-bold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground">{label}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -444,7 +494,7 @@ function DL({ label, value, bold, mono }: { label: string; value: string; bold?:
   return (
     <div className="flex justify-between gap-4">
       <span className="text-muted-foreground shrink-0">{label}</span>
-      <span className={`text-foreground text-right ${bold ? "font-semibold" : ""} ${mono ? "font-mono text-xs" : ""}`}>{value}</span>
+      <span className={`text-right text-foreground ${bold ? "font-semibold" : ""} ${mono ? "font-mono text-xs" : ""}`}>{value}</span>
     </div>
   );
 }
