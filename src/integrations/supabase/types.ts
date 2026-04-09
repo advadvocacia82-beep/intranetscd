@@ -77,6 +77,63 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_tarefas_cache: {
+        Row: {
+          advbox_task_id: string | null
+          author: string | null
+          comments: string | null
+          created_at: string
+          created_at_advbox: string | null
+          customers_display: string | null
+          date_deadline: string | null
+          id: string
+          lawsuit_id: number
+          local: string | null
+          process_number: string | null
+          responsible: string | null
+          start: string | null
+          status: string | null
+          synced_at: string
+          task: string | null
+        }
+        Insert: {
+          advbox_task_id?: string | null
+          author?: string | null
+          comments?: string | null
+          created_at?: string
+          created_at_advbox?: string | null
+          customers_display?: string | null
+          date_deadline?: string | null
+          id?: string
+          lawsuit_id: number
+          local?: string | null
+          process_number?: string | null
+          responsible?: string | null
+          start?: string | null
+          status?: string | null
+          synced_at?: string
+          task?: string | null
+        }
+        Update: {
+          advbox_task_id?: string | null
+          author?: string | null
+          comments?: string | null
+          created_at?: string
+          created_at_advbox?: string | null
+          customers_display?: string | null
+          date_deadline?: string | null
+          id?: string
+          lawsuit_id?: number
+          local?: string | null
+          process_number?: string | null
+          responsible?: string | null
+          start?: string | null
+          status?: string | null
+          synced_at?: string
+          task?: string | null
+        }
+        Relationships: []
+      }
       agenda_eventos: {
         Row: {
           cor: string | null
