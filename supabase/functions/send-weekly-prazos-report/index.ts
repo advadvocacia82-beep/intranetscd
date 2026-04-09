@@ -64,22 +64,23 @@ serve(async (req) => {
     let allLawsuits: any[] = [];
     
     if (ADVBOX_TOKEN) {
-      // Fetch lawsuits directly from ADVBOX API
-      let pageNum = 1;
+      // Fetch lawsuits from ADVBOX API v1 with limit/offset pagination
+      let offset = 0;
+      const limit = 500;
       let hasMore = true;
-      while (hasMore && pageNum <= 20) {
+      while (hasMore) {
         try {
           const res = await fetch(
-            `https://api.advbox.com.br/v2/lawsuits?page=${pageNum}&per_page=100`,
+            `https://app.advbox.com.br/api/v1/lawsuits?limit=${limit}&offset=${offset}`,
             { headers: { "Authorization": `Bearer ${ADVBOX_TOKEN}`, "Content-Type": "application/json" } }
           );
-          if (!res.ok) { console.log(`ADVBOX API error page ${pageNum}: ${res.status}`); break; }
+          if (!res.ok) { console.log(`ADVBOX API error offset ${offset}: ${res.status}`); break; }
           const json = await res.json();
           const items = json.data || json || [];
           if (!Array.isArray(items) || items.length === 0) { hasMore = false; break; }
           allLawsuits.push(...items);
-          if (items.length < 100) hasMore = false;
-          pageNum++;
+          if (items.length < limit) hasMore = false;
+          else offset += limit;
         } catch (e) { console.error("ADVBOX fetch error:", e); break; }
       }
     }
