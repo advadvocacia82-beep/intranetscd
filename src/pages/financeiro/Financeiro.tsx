@@ -8,24 +8,21 @@ import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { format, parseISO, subDays, subMonths, isAfter, isBefore, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 
-type Period = "mes_atual" | "90_dias" | "6_meses" | "personalizado";
-
-const PERIOD_LABELS: Record<Period, string> = {
-  mes_atual: "Mês Atual",
-  "90_dias": "90 Dias",
-  "6_meses": "6 Meses",
-  personalizado: "Personalizado",
+const STATUS_COLORS = {
+  Paga: "hsl(160, 60%, 40%)",
+  Pendente: "hsl(45, 80%, 50%)",
+  Atrasada: "hsl(25, 90%, 50%)",
+  Cancelada: "hsl(0, 0%, 60%)",
 };
 
 const STATUS_COLORS = {
