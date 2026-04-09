@@ -224,3 +224,45 @@ export function useAdvboxUsers() {
     data: Array.isArray(users) ? users : [],
   };
 }
+
+// Fetch history for ALL lawsuits (iterates /history/{id} with concurrency limit)
+export function useAdvboxAllHistory() {
+  const { data: lawsuitsData, isLoading: lawsuitsLoading } = useAdvboxAllLawsuits();
+  const allLawsuits = lawsuitsData?.data || [];
+
+  return useQuery({
+    queryKey: ["advbox", "all-history", allLawsuits.length],
+    queryFn: async () => {
+      if (allLawsuits.length === 0) return [];
+
+      const CONCURRENCY = 10;
+      const allHistory: any[] = [];
+
+      // Process in batches of CONCURRENCY
+      for (let i = 0; i < allLawsuits.length; i += CONCURRENCY) {
+        const batch = allLawsuits.slice(i, i + CONCURRENCY);
+        const results = await Promise.allSettled(
+          batch.map((l: any) =>
+            advboxFetch(`history/${l.id}`).then((res) => {
+              const items = res?.data || res || [];
+              const arr = Array.isArray(items) ? items : [];
+              return arr.map((item: any) => ({
+                ...item,
+                _lawsuit_id: l.id,
+                process_number: item.process_number || l.process_number || "",
+                customers: item.customers || l.customers || [],
+              }));
+            })
+          )
+        );
+        results.forEach((r) => {
+          if (r.status === "fulfilled") allHistory.push(...r.value);
+        });
+      }
+
+      return allHistory;
+    },
+    enabled: !lawsuitsLoading && allLawsuits.length > 0,
+    staleTime: 1000 * 60 * 15,
+  });
+}
