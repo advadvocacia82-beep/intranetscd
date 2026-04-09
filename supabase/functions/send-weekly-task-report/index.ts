@@ -65,6 +65,7 @@ serve(async (req) => {
     }
 
     // Get all pending tasks from cache
+    // Get ALL pending tasks (overdue + pending)
     const { data: tasks, error: taskErr } = await supabase
       .from("advbox_tarefas_cache")
       .select("*")
@@ -76,20 +77,30 @@ serve(async (req) => {
 
     const now = new Date();
     const overdue: any[] = [];
-    const upcoming: any[] = [];
+    const pendingTasks: any[] = [];
 
     for (const t of tasks || []) {
-      if (!t.date_deadline) continue;
+      if (!t.date_deadline) {
+        pendingTasks.push(t);
+        continue;
+      }
       const dl = new Date(t.date_deadline);
       if (dl < now) {
         overdue.push(t);
       } else {
-        const diffDays = Math.ceil((dl.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-        if (diffDays <= 7) upcoming.push(t);
+        pendingTasks.push(t);
       }
     }
 
-    console.log(`Overdue: ${overdue.length}, Upcoming (7d): ${upcoming.length}`);
+    // Sort by deadline
+    overdue.sort((a, b) => new Date(a.date_deadline).getTime() - new Date(b.date_deadline).getTime());
+    pendingTasks.sort((a, b) => {
+      const da = a.date_deadline ? new Date(a.date_deadline).getTime() : Infinity;
+      const db = b.date_deadline ? new Date(b.date_deadline).getTime() : Infinity;
+      return da - db;
+    });
+
+    console.log(`Overdue: ${overdue.length}, Pending: ${pendingTasks.length}`);
 
     // Group by responsible
     const groupBy = (arr: any[]) => {
@@ -103,43 +114,70 @@ serve(async (req) => {
     };
 
     const overdueByResp = groupBy(overdue);
-    const upcomingByResp = groupBy(upcoming);
-    const allResps = new Set([...Object.keys(overdueByResp), ...Object.keys(upcomingByResp)]);
+    const pendingByResp = groupBy(pendingTasks);
+    const allResps = new Set([...Object.keys(overdueByResp), ...Object.keys(pendingByResp)]);
 
-    // Build message
-    let msg = `📊 *RELATÓRIO SEMANAL DE TAREFAS*\n📅 ${now.toLocaleDateString("pt-BR")}\n\n`;
+    // Build clean formatted message
+    const fmtDate = (d: string | null) => {
+      if (!d) return "sem prazo";
+      return new Date(d).toLocaleDateString("pt-BR");
+    };
 
+    const fmtDaysLate = (d: string) => {
+      const diff = Math.floor((now.getTime() - new Date(d).getTime()) / (1000 * 60 * 60 * 24));
+      return `${diff}d atraso`;
+    };
+
+    let msg = "";
+    msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `📊 *RELATÓRIO DE TAREFAS*\n`;
+    msg += `📅 ${now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+    // Summary
+    msg += `📋 *RESUMO GERAL*\n`;
+    msg += `├ 🔴 Atrasadas: *${overdue.length}*\n`;
+    msg += `├ 🟡 Pendentes: *${pendingTasks.length}*\n`;
+    msg += `└ 👥 Colaboradores: *${allResps.size}*\n\n`;
+
+    // OVERDUE section
     if (overdue.length > 0) {
-      msg += `🔴 *TAREFAS ATRASADAS: ${overdue.length}*\n\n`;
-      for (const [resp, tasks] of Object.entries(overdueByResp)) {
-        msg += `👤 *${resp}* (${tasks.length} atrasada${tasks.length > 1 ? "s" : ""}):\n`;
-        for (const t of tasks.slice(0, 10)) {
-          const dl = t.date_deadline ? new Date(t.date_deadline).toLocaleDateString("pt-BR") : "—";
-          msg += `  • ${t.task || "Tarefa"} — ${t.customers_display || "—"} — Prazo: ${dl}\n`;
+      msg += `🔴 *TAREFAS ATRASADAS (${overdue.length})*\n`;
+      msg += `─────────────────────\n`;
+      for (const [resp, rTasks] of Object.entries(overdueByResp)) {
+        msg += `\n👤 *${resp}* — ${rTasks.length} tarefa${rTasks.length > 1 ? "s" : ""}\n`;
+        for (const t of rTasks.slice(0, 8)) {
+          msg += `  ⚠️ ${t.task || "Tarefa"}\n`;
+          msg += `     📁 ${t.customers_display || "—"}\n`;
+          msg += `     📅 ${fmtDate(t.date_deadline)} _(${fmtDaysLate(t.date_deadline)})_\n`;
         }
-        if (tasks.length > 10) msg += `  ... e mais ${tasks.length - 10}\n`;
-        msg += "\n";
+        if (rTasks.length > 8) msg += `  _... e mais ${rTasks.length - 8} tarefas_\n`;
       }
+      msg += "\n";
     }
 
-    if (upcoming.length > 0) {
-      msg += `🟡 *TAREFAS A CUMPRIR (7 dias): ${upcoming.length}*\n\n`;
-      for (const [resp, tasks] of Object.entries(upcomingByResp)) {
-        msg += `👤 *${resp}* (${tasks.length}):\n`;
-        for (const t of tasks.slice(0, 10)) {
-          const dl = t.date_deadline ? new Date(t.date_deadline).toLocaleDateString("pt-BR") : "—";
-          msg += `  • ${t.task || "Tarefa"} — ${t.customers_display || "—"} — Prazo: ${dl}\n`;
+    // PENDING section
+    if (pendingTasks.length > 0) {
+      msg += `🟡 *TAREFAS PENDENTES (${pendingTasks.length})*\n`;
+      msg += `─────────────────────\n`;
+      for (const [resp, rTasks] of Object.entries(pendingByResp)) {
+        msg += `\n👤 *${resp}* — ${rTasks.length} tarefa${rTasks.length > 1 ? "s" : ""}\n`;
+        for (const t of rTasks.slice(0, 8)) {
+          msg += `  📌 ${t.task || "Tarefa"}\n`;
+          msg += `     📁 ${t.customers_display || "—"}\n`;
+          msg += `     📅 Prazo: ${fmtDate(t.date_deadline)}\n`;
         }
-        if (tasks.length > 10) msg += `  ... e mais ${tasks.length - 10}\n`;
-        msg += "\n";
+        if (rTasks.length > 8) msg += `  _... e mais ${rTasks.length - 8} tarefas_\n`;
       }
+      msg += "\n";
     }
 
-    if (overdue.length === 0 && upcoming.length === 0) {
-      msg += "✅ Nenhuma tarefa atrasada ou próxima do prazo!";
+    if (overdue.length === 0 && pendingTasks.length === 0) {
+      msg += "✅ *Parabéns!* Nenhuma tarefa atrasada ou pendente.\n\n";
     }
 
-    msg += `\n_Colaboradores monitorados: ${allResps.size}_`;
+    msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `_Relatório gerado automaticamente_`;
 
     console.log("Message preview:", msg.substring(0, 200));
 
