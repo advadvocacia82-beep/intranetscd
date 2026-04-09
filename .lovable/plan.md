@@ -1,41 +1,34 @@
+## Plano: Corrigir Dados do Relatório Semanal de Prazos
 
+### Problema
 
-## Plano: Corrigir Envio de Relatório Semanal + Adicionar Logs
+A edge function `send-weekly-prazos-report` usa a URL errada da ADVBOX (`https://api.advbox.com.br/v2/lawsuits`), que não resolve no DNS do edge runtime. A URL correta, usada pelo proxy que funciona, é `https://app.advbox.com.br/api/v1/lawsuits`.
 
-### Problemas Identificados
+Os logs confirmam:
 
-1. **Config salva com `enabled: false`** — o registro no banco está com `enabled: false`, então o "Enviar agora" chama a edge function mas ela retorna "No active configs" e não envia nada.
-2. **"Enviar agora" não deveria depender de `enabled`** — o botão manual deve enviar mesmo se o automático estiver desativado.
-3. **Sem tabela de logs** — não há como rastrear histórico de envios.
-4. **Edge function usa `SUPABASE_SERVICE_ROLE_KEY`** para ler configs mas a config está com RLS — não é o problema pois service role bypassa RLS, porém o `enabled=false` bloqueia.
-5. **Sem feedback detalhado** — o frontend mostra só "Relatório enviado!" sem mostrar o resultado real da Z-API.
+```
+ADVBOX fetch error: TypeError: dns error: failed to lookup address information
+Fetched 0 lawsuits from ADVBOX
+```
 
 ### Solução
 
-#### 1. Nova tabela `weekly_report_logs`
+#### 1. Corrigir URL e paginação na edge function
 
-Migração SQL para criar tabela de logs:
-- `id`, `config_id`, `group_id`, `group_name`, `status` (sent/failed), `message_preview`, `tasks_overdue`, `tasks_upcoming`, `error_message`, `sent_at`
-- RLS para authenticated users visualizarem
+Arquivo: `supabase/functions/send-weekly-prazos-report/index.ts`
 
-#### 2. Atualizar Edge Function `send-weekly-task-report`
+- Trocar `https://api.advbox.com.br/v2/lawsuits` por `https://app.advbox.com.br/api/v1/lawsuits`
+- Ajustar paginação para usar `limit` e `offset` (padrão da API v1), em vez de `page` e `per_page`
+- Usar `limit=500` e iterar com offset, igual ao `useAdvboxAllLawsuits` do frontend
+- Manter a mesma lógica de classificação (atrasado/pendente/a_cumprir) e formatação da mensagem
 
-- Aceitar parâmetro opcional `{ manual: true }` no body — quando manual, buscar configs **independente do `enabled`**, usando o `user_id` do body ou todas as configs
-- Adicionar logs detalhados com `console.log` em cada etapa (busca configs, busca tarefas, monta mensagem, envia Z-API, resposta)
-- Inserir registro na tabela `weekly_report_logs` após cada tentativa de envio (sucesso ou falha)
-- Retornar dados detalhados: quantidade de tarefas, preview da mensagem, resultado Z-API
+#### 2. Redeployar a function
 
-#### 3. Atualizar Frontend `Tarefas.tsx`
-
-- **"Enviar agora"**: passar `{ manual: true, groupId: reportGroupId }` para a edge function, e mostrar resultado detalhado (toast com contagem de tarefas enviadas)
-- **Seção de Logs**: adicionar abaixo da configuração uma lista dos últimos envios (data, grupo, status, qtd tarefas), consultando `weekly_report_logs`
-- **Feedback visual**: após enviar, mostrar badge de sucesso/falha com dados do envio
+- Deploy automático após edição
 
 ### Arquivos
 
-| Arquivo | Mudança |
-|---|---|
-| Migração SQL | Criar tabela `weekly_report_logs` |
-| `supabase/functions/send-weekly-task-report/index.ts` | Suporte a envio manual, logs detalhados, inserção na tabela de logs |
-| `src/pages/juridico/Tarefas.tsx` | Passar dados ao enviar manualmente, exibir histórico de logs |
 
+| Arquivo                                                 | Mudança                                     |
+| ------------------------------------------------------- | ------------------------------------------- |
+| `supabase/functions/send-weekly-prazos-report/index.ts` | Corrigir URL base e parâmetros de paginação |
