@@ -12,7 +12,7 @@ import ActivityFeed from "@/components/dashboard/ActivityFeed";
 import { useAdvboxAllLawsuits, useAdvboxAllTransactions, useAdvboxCustomers } from "@/hooks/useAdvbox";
 import { usePrazos } from "@/hooks/usePrazos";
 import { useTarefas } from "@/hooks/useTarefas";
-import { differenceInDays, parseISO } from "date-fns";
+import { differenceInDays, parseISO, startOfMonth, endOfMonth, format, isAfter, isBefore } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -27,40 +27,45 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
 
-  // Single source of truth: all ADVBOX data fetched once
   const { data: advboxAllLawsuitsData, isLoading: lawsuitsLoading } = useAdvboxAllLawsuits();
   const { data: advboxAllTransData, isLoading: transLoading } = useAdvboxAllTransactions();
   const { data: advboxCustomersData } = useAdvboxCustomers();
 
-  // Local data for deadlines/tasks
   const { data: tarefas = [] } = useTarefas();
   const { data: prazos = [] } = usePrazos();
 
-  // Centralized data arrays — used by KPIs AND passed to children
   const allLawsuits = advboxAllLawsuitsData?.data || [];
   const allTransactions = advboxAllTransData?.data || [];
   const allCustomers = advboxCustomersData?.data || [];
 
   const isLoading = lawsuitsLoading || transLoading;
 
-  console.log("Dashboard Centralizado - Processos:", allLawsuits.length, "Transações:", allTransactions.length, "Clientes:", allCustomers.length);
-
-  // KPIs computed from centralized data
   const processosAtivos = allLawsuits.filter((l: any) => !l.status_closure).length;
   const processosInativos = allLawsuits.filter((l: any) => !!l.status_closure).length;
   const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
 
-  // Financial KPIs from same centralized transactions
+  // Financial KPIs filtered to CURRENT MONTH only
   const financialStats = useMemo(() => {
-    const paid = allTransactions.filter((t: any) => !!t.date_payment);
+    const now = new Date();
+    const monthStart = startOfMonth(now);
+    const monthEnd = endOfMonth(now);
+
+    const monthTransactions = allTransactions.filter((t: any) => {
+      const d = t.date_payment || t.date_due;
+      if (!d) return false;
+      const date = parseISO(d);
+      return isAfter(date, monthStart) && isBefore(date, monthEnd) || date.getTime() === monthStart.getTime() || date.getTime() === monthEnd.getTime();
+    });
+
+    const paid = monthTransactions.filter((t: any) => !!t.date_payment);
     const receitas = paid.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const despesas = paid.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const pendentes = allTransactions.filter((t: any) => !t.date_payment).reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    return { receitas, despesas, pendentes };
+    const saldo = receitas - despesas;
+    const pendentes = monthTransactions.filter((t: any) => !t.date_payment).reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+    return { receitas, despesas, saldo, pendentes };
   }, [allTransactions]);
 
-  // Process distribution by responsible
   const byResponsible = useMemo(() => {
     const map: Record<string, number> = {};
     allLawsuits.forEach((l: any) => {
@@ -70,7 +75,6 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [allLawsuits]);
 
-  // Process distribution by type
   const byType = useMemo(() => {
     const map: Record<string, number> = {};
     allLawsuits.forEach((l: any) => {
@@ -80,7 +84,6 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [allLawsuits]);
 
-  // Local deadlines
   const prazosProximos = prazos.filter(
     (p) => p.status === "pendente" && differenceInDays(parseISO(p.data_prazo), new Date()) <= 7
   ).length;
@@ -95,16 +98,17 @@ export default function Dashboard() {
     queryClient.invalidateQueries({ queryKey: ["advbox"] });
   };
 
+  const mesAtual = format(new Date(), "MMMM/yyyy", { locale: undefined }).replace(/^\w/, (c) => c.toUpperCase());
+
   return (
     <div className="space-y-6 max-w-[1400px]">
-      {/* Header */}
       <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-display font-bold text-foreground">
             {greeting}, {firstName}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Aqui está o resumo do seu escritório hoje
+            Resumo financeiro do mês atual • {format(new Date(), "MM/yyyy")}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2">
@@ -112,7 +116,6 @@ export default function Dashboard() {
         </Button>
       </motion.div>
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
@@ -128,15 +131,14 @@ export default function Dashboard() {
           ))
         ) : (
           <>
-            <KpiCard title="Processos Ativos" value={String(processosAtivos)} subtitle={`${processosInativos} inativos • ${totalProcessos} total`} icon={Scale} delay={0.05} variant="navy" />
-            <KpiCard title="Receita Total" value={`R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`R$ ${financialStats.pendentes.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} pendente`} icon={DollarSign} delay={0.1} variant="gold" />
+            <KpiCard title="Saldo do Mês" value={`R$ ${financialStats.saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`Receita: R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} icon={DollarSign} delay={0.05} variant={financialStats.saldo >= 0 ? "gold" : undefined} />
+            <KpiCard title="Processos Ativos" value={String(processosAtivos)} subtitle={`${processosInativos} inativos • ${totalProcessos} total`} icon={Scale} delay={0.1} variant="navy" />
             <KpiCard title="Clientes Cadastrados" value={String(totalClientes)} subtitle="Total no ADVBOX" icon={Users} delay={0.15} />
             <KpiCard title="Prazos esta Semana" value={String(prazosProximos)} subtitle={prazosProximos === 0 ? "Nenhum prazo pendente" : "próximos 7 dias"} icon={Clock} delay={0.2} />
           </>
         )}
       </div>
 
-      {/* Process Distribution Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.25 }}>
           <Card>
@@ -181,7 +183,6 @@ export default function Dashboard() {
         </motion.div>
       </div>
 
-      {/* Urgent Tasks Widget */}
       {tarefasUrgentes.length > 0 && (
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.35 }}>
           <Card className="border-destructive/30 bg-destructive/5">
@@ -213,10 +214,8 @@ export default function Dashboard() {
         </motion.div>
       )}
 
-      {/* Financial Line Chart — same data as KPIs */}
       <FinancialLineChart transactions={allTransactions} isLoading={transLoading} />
 
-      {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <RecentProcesses lawsuits={allLawsuits} isLoading={lawsuitsLoading} />
@@ -228,7 +227,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Activity Feed */}
       <ActivityFeed />
     </div>
   );
