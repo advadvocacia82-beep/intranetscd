@@ -25,13 +25,6 @@ const STATUS_COLORS = {
   Cancelada: "hsl(0, 0%, 60%)",
 };
 
-const STATUS_COLORS = {
-  Paga: "hsl(160, 60%, 40%)",
-  Pendente: "hsl(45, 80%, 50%)",
-  Atrasada: "hsl(25, 90%, 50%)",
-  Cancelada: "hsl(0, 0%, 60%)",
-};
-
 export default function Financeiro() {
   const { data: allTransData, isLoading } = useAdvboxAllTransactions();
   const transactions = allTransData?.data || [];
