@@ -1,59 +1,35 @@
 
 
-## Plano: Corrigir Dashboard Completa + Bugs do Sistema
+## Plano: Sincronizar KPI "Prazos" da Dashboard com Menu Prazos
 
-### Problemas Identificados
+### Problema
+O KPI "Prazos Pendentes" na Dashboard usa uma lógica simplificada que apenas exclui processos concluídos. Já o menu Prazos classifica cada processo em 3 categorias: **pendente**, **atrasado** e **a_cumprir** usando a função `parseLawsuit`. Os números não batem.
 
-1. **Dashboard Principal — "Prazos esta Semana"**: Usa `usePrazos()` que lê da tabela `prazos_processuais` local (0 registros). Deveria usar dados reais do ADVBOX.
+### Solução
+Extrair a função `parseLawsuit` do arquivo `Prazos.tsx` para um utilitário compartilhado e reutilizá-la na Dashboard, garantindo que os números sejam idênticos.
 
-2. **Dashboard Principal — "Tarefas Urgentes"**: Usa `useTarefas()` que lê da tabela `tarefas_processuais` local (0 registros). Deveria usar `advbox_tarefas_cache` (60 registros).
+### Etapas
 
-3. **ActivityFeed**: Completamente estático — mostra "Nenhuma atividade recente" sempre. Precisa consumir dados reais (últimas movimentações ADVBOX ou tarefas recentes do cache).
+**1. Extrair `parseLawsuit` para arquivo compartilhado**
+- Criar `src/lib/prazo-utils.ts` com a interface `LawsuitPrazo` e a função `parseLawsuit` (exatamente a mesma lógica do Prazos.tsx)
 
-4. **DeadlinesWidget**: Já usa ADVBOX, mas não ordena por urgência real. Funciona razoavelmente.
+**2. Atualizar `src/pages/juridico/Prazos.tsx`**
+- Importar `parseLawsuit` e `LawsuitPrazo` de `@/lib/prazo-utils` em vez de definir localmente
 
-5. **RecentProcesses**: Mostra os 5 primeiros da lista (não ordenados por data). Deveria ordenar por `created_at` para mostrar os mais recentes.
+**3. Atualizar `src/pages/Dashboard.tsx`**
+- Importar `parseLawsuit` de `@/lib/prazo-utils`
+- Substituir o `useMemo` de `prazosProximos` para usar `parseLawsuit` em cada lawsuit
+- Calcular separadamente: `pendentes`, `atrasados` e `aCumprir`
+- Atualizar o KpiCard para mostrar o total de pendentes + atrasados com subtitle detalhado: ex. "1757 pendentes · 93 atrasados"
 
-6. **Dashboard Comercial**: Funciona, mas processos mostram "Sem título" quando deveria mostrar `process_number`. Já corrigido no código atual — verificar se `created_at` vem da API.
-
-7. **AdvboxClientes**: Console error — `Function components cannot be given refs` no Dialog e Badge. Bug de ref forwarding.
-
-8. **Andamentos**: Funciona mas depende da API DataJud externa. Sem bugs estruturais.
-
-### Etapas de Implementação
-
-**1. Dashboard Principal — KPI "Prazos" com dados reais**
-- Remover dependência de `usePrazos()` (tabela vazia)
-- Calcular prazos pendentes a partir dos processos ADVBOX ativos (já carregados via `useAdvboxAllLawsuits`)
-- Usar `process_date` dos processos ativos como referência de prazo
-
-**2. Dashboard Principal — KPI "Tarefas Urgentes" com dados reais**
-- Remover dependência de `useTarefas()` (tabela vazia)
-- Buscar tarefas do `advbox_tarefas_cache` via query Supabase
-- Filtrar tarefas pendentes com deadline nos próximos 3 dias
-
-**3. ActivityFeed — Mostrar atividades reais**
-- Refatorar para receber dados via props (últimas tarefas do cache ou últimas movimentações)
-- Mostrar as 5 tarefas mais recentes do `advbox_tarefas_cache` com autor, tarefa e data
-
-**4. RecentProcesses — Ordenar por data**
-- Ordenar `lawsuits` por `created_at` decrescente antes de fazer `.slice(0, 5)`
-
-**5. Corrigir bug ref no AdvboxClientes**
-- O `Dialog` e `Badge` estão recebendo refs sem `forwardRef`. Ajustar uso dos componentes.
-
-### Arquivos Modificados
+### Arquivos
 
 | Arquivo | Mudança |
 |---|---|
-| `src/pages/Dashboard.tsx` | Remover `usePrazos`/`useTarefas`, usar ADVBOX cache + calcular KPIs reais |
-| `src/components/dashboard/ActivityFeed.tsx` | Refatorar para mostrar últimas tarefas do cache |
-| `src/components/dashboard/RecentProcesses.tsx` | Ordenar por `created_at` decrescente |
-| `src/pages/advbox/AdvboxClientes.tsx` | Corrigir bug de ref no Dialog/Badge |
+| `src/lib/prazo-utils.ts` | Novo — função `parseLawsuit` + tipo `LawsuitPrazo` |
+| `src/pages/juridico/Prazos.tsx` | Importar de `prazo-utils` em vez de definir local |
+| `src/pages/Dashboard.tsx` | Usar `parseLawsuit` para KPI de prazos |
 
 ### Resultado
-- Todos os widgets da Dashboard com dados reais do ADVBOX
-- Atividades recentes funcionando com tarefas do cache
-- KPIs de prazos e tarefas baseados em dados reais
-- Bug de console corrigido no AdvboxClientes
+Os números de prazos na Dashboard serão idênticos aos do menu Prazos.
 
