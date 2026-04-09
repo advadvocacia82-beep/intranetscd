@@ -1,56 +1,59 @@
+## Plano: Revisão Completa do Sistema — Correção de Crashes e Dados
 
+### Problema Principal (Crash)
 
-## Plano: Corrigir Bugs do Menu Aniversariantes
+O erro que derruba o sistema inteiro é:
 
-### Diagnóstico
-
-1. **Status "Falhou" incorreto nos cards**: O Z-API retorna HTTP 200 com `messageId` — os envios estão funcionando. O problema é que a edge function `send-birthday-greetings` marca como `alreadySent` qualquer cliente que tenha QUALQUER log no dia (inclusive "failed"), impedindo o reenvio automático. Além disso, o status nos cards pode não atualizar corretamente após reenvio manual.
-
-2. **Deduplicação errada na edge function**: Linhas 98-106 de `send-birthday-greetings` verificam se existe QUALQUER log para o cliente no dia, sem filtrar por status. Deveria ignorar apenas clientes com status "sent".
-
-3. **Testar Envio sem opção de vídeo customizado**: O botão "Testar Envio" só usa o vídeo do template padrão. Falta opção de enviar um vídeo específico para teste.
-
----
-
-### Correções
-
-#### 1. Edge Function `send-birthday-greetings` — Fix deduplicação
-
-Alterar a query de deduplicação para só pular clientes com status `"sent"`:
-
-```sql
-.eq("status", "sent")
+```
+A <Select.Item /> must have a value prop that is not an empty string.
 ```
 
-Assim, clientes que falharam no automático serão reenviados na próxima execução.
+Radix UI Select não permite `<SelectItem value="">`. Isso está presente em **8 arquivos** e causa crash em cascata pelo ErrorBoundary — quando qualquer página com esse padrão renderiza, todo o app quebra.
 
-#### 2. Frontend — Status dos cards após reenvio
+### Arquivos Afetados pelo Crash
 
-- Alterar `sentClientIds` para processar logs em ordem **descendente** (mais recente primeiro) e usar o status mais recente como definitivo. Se o mais recente for "sent", mostra "Enviado"; se for "failed", mostra "Falhou".
-- Na query `birthday-logs`, ordenar por `created_at desc` e no memo pegar apenas o primeiro registro por `client_id` (o mais recente).
 
-#### 3. Frontend — Invalidação dupla para garantir atualização
+| Arquivo                                         | Ocorrências |
+| ----------------------------------------------- | ----------- |
+| `src/pages/financeiro/TimeSheet.tsx`            | 1           |
+| `src/pages/financeiro/CustasDespesas.tsx`       | 2           |
+| `src/pages/financeiro/Faturamento.tsx`          | 1           |
+| `src/pages/financeiro/LancamentoDespesas.tsx`   | 1           |
+| `src/components/financeiro/ContaFormDialog.tsx` | 2           |
+| `src/pages/rh/Vagas.tsx`                        | 1           |
+| `src/pages/rh/Colaboradores.tsx`                | 1           |
+| `src/pages/advbox/AdvboxTarefas.tsx`            | 1           |
 
-Após `handleSendGreeting` concluir, adicionar `await` nas invalidações para garantir que os dados atualizem antes de limpar o loading.
 
-#### 4. Testar Envio — Adicionar upload de vídeo para teste
+**Correção**: Trocar todos `value=""` por `value="__all__"` ou `value="__none__"` e ajustar a lógica de filtragem para tratar esses valores como "sem filtro".
 
-No `TestSendDialog`:
-- Adicionar input para upload de vídeo temporário (sem salvar no storage como padrão)
-- O vídeo de teste é enviado direto via base64 ou URL temporária
-- Manter toggle "Incluir vídeo" com opção de usar vídeo do template OU vídeo de teste
+### Ajustes Adicionais
 
-#### 5. BirthdayHistoryPanel — Reenvio corrige status
+1. **Prazos (ADVBOX)** — Atualmente `usePrazos.ts` puxa dados da tabela local `prazos_processuais`. Será adicionada uma aba/seção que puxa prazos diretamente do ADVBOX (via `useAdvboxAllLawsuits` ou endpoint de tarefas), mantendo a aba local existente.
+2. **Dashboard Comercial** — Já mostra clientes novos por mês e nomes dos últimos cadastrados. Será garantido que os dados reflitam corretamente os campos `date_created`/`created_at` do ADVBOX e que os 10 últimos clientes (não 5) sejam listados com nome e data.
+3. **Dashboard Principal** — Já filtra KPIs pelo mês atual. Será revisado para garantir que `startOfMonth`/`endOfMonth` inclua corretamente os limites (usando `>=` e `<=` em vez de `isAfter`/`isBefore` estritos).
+4. **Financeiro (dados)** — Revisar filtro de período na Visão Geral para usar comparação inclusiva nas datas de início/fim do período (mesmo padrão do FluxoCaixa).
 
-Após reenvio bem-sucedido no histórico, garantir que o toast e o refetch atualizem corretamente a listagem.
+### Etapas de Implementação
 
----
+1. **Fix SelectItem value=""** em todos os 8 arquivos — substituir por valor sentinela e ajustar lógica
+2. **Fix filtro de datas inclusivo** no Dashboard e Visão Geral do Financeiro
+3. **Expandir Dashboard Comercial** para mostrar 10 últimos clientes
+4. **Adicionar prazos ADVBOX** ao menu Prazos (aba complementar)
 
-### Arquivos
+### Resultado
 
-| Arquivo | Ação |
-|---------|------|
-| `supabase/functions/send-birthday-greetings/index.ts` | Fix deduplicação: filtrar `.eq("status", "sent")` |
-| `src/pages/advbox/AdvboxAniversariantes.tsx` | Fix `sentClientIds` para usar log mais recente; melhorar `TestSendDialog` com upload de vídeo para teste; await nas invalidações |
-| `src/components/advbox/BirthdayHistoryPanel.tsx` | Garantir invalidação correta após reenvio |
+Sistema sem crashes, todas as páginas acessíveis, dados consistentes entre Dashboard/Financeiro/Comercial, prazos puxando do ADVBOX.  
+Ajustar o sistema para usar apenas dados reais da ADVBOX:
 
+- Dashboard principal: corrigir cálculo do saldo do mês atual (deve bater com ADVBOX)
+
+- Mostrar últimos clientes cadastrados (dados reais ADVBOX)
+
+- Mostrar últimos processos criados (dados reais ADVBOX)
+
+- Garantir sincronização correta (sem divergência de dados)
+
+- Ajustar financeiro, prazos e comercial para refletirem exatamente os dados da ADVBOX
+
+Objetivo: sistema 100% sincronizado com a ADVBOX, sem dados inconsistentes.
