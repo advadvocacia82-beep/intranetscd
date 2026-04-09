@@ -127,9 +127,9 @@ export default function TimeSheet() {
         <CardContent>
           <div className="flex gap-4 mb-4 flex-wrap">
             <div><Label className="text-xs">Cliente</Label>
-              <Select value={filtroCliente} onValueChange={setFiltroCliente}>
+              <Select value={filtroCliente || "__all__"} onValueChange={(v) => setFiltroCliente(v === "__all__" ? "" : v)}>
                 <SelectTrigger className="w-[200px]"><SelectValue placeholder="Todos" /></SelectTrigger>
-                <SelectContent><SelectItem value="">Todos</SelectItem>{clientes?.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}</SelectContent>
+                <SelectContent><SelectItem value="__all__">Todos</SelectItem>{clientes?.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div><Label className="text-xs">De</Label><Input type="date" className="w-[160px]" value={filtroPeriodoInicio} onChange={(e) => setFiltroPeriodoInicio(e.target.value)} /></div>

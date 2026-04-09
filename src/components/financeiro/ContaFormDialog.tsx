@@ -141,10 +141,10 @@ export default function ContaFormDialog({ open, onOpenChange, tipoDefault = "des
 
           <div>
             <Label>Cliente / Fornecedor</Label>
-            <Select value={form.cliente_id} onValueChange={(v) => setForm({ ...form, cliente_id: v })}>
+            <Select value={form.cliente_id || "__none__"} onValueChange={(v) => setForm({ ...form, cliente_id: v === "__none__" ? "" : v })}>
               <SelectTrigger><SelectValue placeholder="Selecionar cliente..." /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="">Nenhum</SelectItem>
+                <SelectItem value="__none__">Nenhum</SelectItem>
                 {clientes?.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -157,10 +157,10 @@ export default function ContaFormDialog({ open, onOpenChange, tipoDefault = "des
 
           <div>
             <Label>Centro de Custo</Label>
-            <Select value={form.centro_custo_id} onValueChange={(v) => setForm({ ...form, centro_custo_id: v })}>
+            <Select value={form.centro_custo_id || "__none__"} onValueChange={(v) => setForm({ ...form, centro_custo_id: v === "__none__" ? "" : v })}>
               <SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="">Nenhum</SelectItem>
+                <SelectItem value="__none__">Nenhum</SelectItem>
                 {centros?.filter((c) => c.ativo).map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
               </SelectContent>
             </Select>

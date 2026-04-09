@@ -43,10 +43,10 @@ export default function Faturamento() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>Faturas</CardTitle>
-          <Select value={filtroStatus} onValueChange={setFiltroStatus}>
+          <Select value={filtroStatus || "__all__"} onValueChange={(v) => setFiltroStatus(v === "__all__" ? "" : v)}>
             <SelectTrigger className="w-[160px]"><SelectValue placeholder="Todos os status" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Todos</SelectItem>
+              <SelectItem value="__all__">Todos</SelectItem>
               <SelectItem value="pendente">Pendente</SelectItem>
               <SelectItem value="pago">Pago</SelectItem>
               <SelectItem value="enviado">Enviado</SelectItem>
