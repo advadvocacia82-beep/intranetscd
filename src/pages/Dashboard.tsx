@@ -58,13 +58,16 @@ export default function Dashboard() {
   const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
 
-  // Prazos: processos ativos pendentes (não concluídos/arquivados)
+  // Prazos pendentes: mesma lógica da página Prazos (pendente + atrasado)
   const prazosProximos = useMemo(() => {
     const keywords = ["conclu", "encerrad", "arquivad", "baixad", "trânsito"];
     return allLawsuits.filter((l: any) => {
       if (l.status_closure) return false;
       const stepStage = ((l.step || "") + " " + (l.stage || "")).toLowerCase();
-      return !keywords.some(k => stepStage.includes(k));
+      // Se contém keywords de conclusão = "a_cumprir", não conta
+      if (keywords.some(k => stepStage.includes(k))) return false;
+      // Os restantes são "pendente" ou "atrasado" (process_date no passado)
+      return true;
     }).length;
   }, [allLawsuits]);
 
