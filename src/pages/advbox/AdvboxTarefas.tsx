@@ -16,8 +16,7 @@ import { useAdvboxPosts, useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/
 import { useColaboradoresAdvbox, useSyncColaboradoresAdvbox, useUpdateColaborador } from "@/hooks/useColaboradoresAdvbox";
 import { useEnviarTarefaWhatsapp } from "@/hooks/useTarefaWhatsapp";
 import TarefaDetalheDrawer from "@/components/juridico/TarefaDetalheDrawer";
-import ExportButtons from "@/components/advbox/ExportButtons";
-import type { ExportColumn } from "@/lib/export-utils";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
