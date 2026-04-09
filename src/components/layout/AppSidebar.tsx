@@ -106,6 +106,7 @@ const navSections: NavSection[] = [
       { label: "Relatórios Financeiros", path: "/financeiro/relatorios" },
       { label: "Time Sheet", path: "/financeiro/time-sheet" },
       { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
+      { label: "Lançar Despesas", path: "/financeiro/lancamento-despesas" },
       { label: "Faturamento", path: "/financeiro/faturamento" },
     ],
   },
