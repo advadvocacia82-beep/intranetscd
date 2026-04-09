@@ -1,61 +1,59 @@
 
 
-## Plano: Performance do Menu Tarefas + Filtro por Colaborador
+## Plano: Corrigir Dashboard Completa + Bugs do Sistema
 
-### Problema Central
+### Problemas Identificados
 
-O sistema faz **centenas de chamadas sequenciais** à API ADVBOX (`/history/{lawsuit_id}` para cada processo). Com ~500+ processos, isso leva 2+ minutos. Cada vez que o usuário abre a tela, refaz tudo.
+1. **Dashboard Principal — "Prazos esta Semana"**: Usa `usePrazos()` que lê da tabela `prazos_processuais` local (0 registros). Deveria usar dados reais do ADVBOX.
 
-### Solução: Cache Local + Sync em Background
+2. **Dashboard Principal — "Tarefas Urgentes"**: Usa `useTarefas()` que lê da tabela `tarefas_processuais` local (0 registros). Deveria usar `advbox_tarefas_cache` (60 registros).
 
-Em vez de buscar da API toda vez, armazenar as tarefas num cache local (tabela no banco) e sincronizar em background.
+3. **ActivityFeed**: Completamente estático — mostra "Nenhuma atividade recente" sempre. Precisa consumir dados reais (últimas movimentações ADVBOX ou tarefas recentes do cache).
 
-```text
-Fluxo atual (lento):
-  Abrir tela → Buscar todos processos → Para CADA processo, chamar /history → Montar lista
+4. **DeadlinesWidget**: Já usa ADVBOX, mas não ordena por urgência real. Funciona razoavelmente.
 
-Fluxo novo (rápido):
-  Abrir tela → SELECT da tabela local → Exibir instantaneamente
-  Sync (background) → Edge function busca da ADVBOX → Grava no banco
-```
+5. **RecentProcesses**: Mostra os 5 primeiros da lista (não ordenados por data). Deveria ordenar por `created_at` para mostrar os mais recentes.
 
-### Etapas
+6. **Dashboard Comercial**: Funciona, mas processos mostram "Sem título" quando deveria mostrar `process_number`. Já corrigido no código atual — verificar se `created_at` vem da API.
 
-**1. Criar tabela `advbox_tarefas_cache`**
-- Campos: `id`, `lawsuit_id`, `process_number`, `task`, `comments`, `local`, `start`, `date_deadline`, `created_at_advbox`, `author`, `responsible`, `customers`, `status`, `synced_at`
-- RLS: leitura para autenticados
-- Isso elimina a necessidade de centenas de chamadas à API
+7. **AdvboxClientes**: Console error — `Function components cannot be given refs` no Dialog e Badge. Bug de ref forwarding.
 
-**2. Criar Edge Function `advbox-sync-history`**
-- Busca todos os processos da ADVBOX
-- Para cada um, chama `/history/{id}`
-- Faz upsert na tabela `advbox_tarefas_cache`
-- Retorna imediatamente com status 202 (async)
-- O cliente pode chamar essa function e depois polling ou simplesmente recarregar
+8. **Andamentos**: Funciona mas depende da API DataJud externa. Sem bugs estruturais.
 
-**3. Refatorar `Tarefas.tsx`**
-- Trocar `useAdvboxAllHistory` por query direta na tabela `advbox_tarefas_cache`
-- Carregamento instantâneo (SELECT simples)
-- Botão "Sincronizar" dispara a edge function em background
-- Adicionar **dropdown de colaboradores** no filtro (lista de nomes distintos do campo `responsible`)
-- Manter filtros existentes (status, busca, paginação)
+### Etapas de Implementação
 
-**4. Filtro por Colaborador**
-- Dropdown com nomes extraídos da coluna `responsible` (DISTINCT)
-- Seleção filtra a lista localmente
-- Busca por nome parcial
+**1. Dashboard Principal — KPI "Prazos" com dados reais**
+- Remover dependência de `usePrazos()` (tabela vazia)
+- Calcular prazos pendentes a partir dos processos ADVBOX ativos (já carregados via `useAdvboxAllLawsuits`)
+- Usar `process_date` dos processos ativos como referência de prazo
+
+**2. Dashboard Principal — KPI "Tarefas Urgentes" com dados reais**
+- Remover dependência de `useTarefas()` (tabela vazia)
+- Buscar tarefas do `advbox_tarefas_cache` via query Supabase
+- Filtrar tarefas pendentes com deadline nos próximos 3 dias
+
+**3. ActivityFeed — Mostrar atividades reais**
+- Refatorar para receber dados via props (últimas tarefas do cache ou últimas movimentações)
+- Mostrar as 5 tarefas mais recentes do `advbox_tarefas_cache` com autor, tarefa e data
+
+**4. RecentProcesses — Ordenar por data**
+- Ordenar `lawsuits` por `created_at` decrescente antes de fazer `.slice(0, 5)`
+
+**5. Corrigir bug ref no AdvboxClientes**
+- O `Dialog` e `Badge` estão recebendo refs sem `forwardRef`. Ajustar uso dos componentes.
 
 ### Arquivos Modificados
 
 | Arquivo | Mudança |
 |---|---|
-| Nova migração SQL | Criar `advbox_tarefas_cache` + RLS |
-| `supabase/functions/advbox-sync-history/index.ts` | Nova edge function de sync |
-| `src/pages/juridico/Tarefas.tsx` | Ler do cache local + filtro colaborador |
-| `src/hooks/useAdvbox.ts` | Novo hook `useAdvboxCachedTasks` |
+| `src/pages/Dashboard.tsx` | Remover `usePrazos`/`useTarefas`, usar ADVBOX cache + calcular KPIs reais |
+| `src/components/dashboard/ActivityFeed.tsx` | Refatorar para mostrar últimas tarefas do cache |
+| `src/components/dashboard/RecentProcesses.tsx` | Ordenar por `created_at` decrescente |
+| `src/pages/advbox/AdvboxClientes.tsx` | Corrigir bug de ref no Dialog/Badge |
 
-### Resultado Esperado
-- Abertura da tela: **< 1 segundo** (query local)
-- Sync em background: não bloqueia a interface
-- Filtro por colaborador funcional
+### Resultado
+- Todos os widgets da Dashboard com dados reais do ADVBOX
+- Atividades recentes funcionando com tarefas do cache
+- KPIs de prazos e tarefas baseados em dados reais
+- Bug de console corrigido no AdvboxClientes
 
