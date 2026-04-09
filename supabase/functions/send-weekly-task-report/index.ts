@@ -195,7 +195,7 @@ serve(async (req) => {
         const res = await fetch(`${BASE_URL}/send-text`, {
           method: "POST",
           headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: groupId, message: msg }),
+          body: JSON.stringify({ phone: groupId, message: msg, mentionedList: ["all"] }),
         });
         const data = await res.json();
         const ok = res.ok;
