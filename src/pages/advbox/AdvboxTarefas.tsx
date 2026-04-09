@@ -492,7 +492,10 @@ function ProdutividadeTab() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-sm">Ranking de Produtividade</CardTitle>
-          <ExportButtons data={stats.ranking.map((r) => ({ ...r, pct: "" }))} columns={prodExportCols} filename="produtividade-tarefas" title="Produtividade de Tarefas" />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => exportToCSV(stats.ranking.map((r) => ({ ...r, pct: "" })), prodExportCols, "produtividade-tarefas")}><Download className="w-4 h-4 mr-1" />Excel</Button>
+            <Button size="sm" variant="outline" onClick={() => exportToPDF(stats.ranking.map((r) => ({ ...r, pct: "" })), prodExportCols, "Produtividade de Tarefas")}><Printer className="w-4 h-4 mr-1" />PDF</Button>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
