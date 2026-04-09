@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Calendar, Check, CheckSquare, ChevronLeft, ChevronRight,
-  Clock3, Eye, Loader2, MessageSquare, Phone, RefreshCw, Search, Send,
+  Clock3, Download, Eye, Loader2, MessageSquare, Phone, Printer, RefreshCw, Search, Send,
   Settings, Timer, Users, X
 } from "lucide-react";
-import { differenceInCalendarDays, format } from "date-fns";
+import { differenceInCalendarDays, format, isPast } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -18,9 +18,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
+import { useAuth } from "@/hooks/useAuth";
 
 /* ── types ── */
 type Task = {
@@ -80,6 +83,21 @@ function buildMsg(t: Task) {
   ].join("\n");
 }
 
+/* export columns */
+const exportColumns: ExportColumn[] = [
+  { key: "task", label: "Tarefa" },
+  { key: "customer", label: "Cliente" },
+  { key: "process", label: "Nº Processo" },
+  { key: "responsible", label: "Responsável" },
+  { key: "status", label: "Status", format: (v, r) => {
+    if (v === "completed") return "Concluída";
+    if (r.deadline && isPast(r.deadline)) return "Atrasada";
+    return "Pendente";
+  }},
+  { key: "deadline", label: "Prazo", format: (v) => v ? format(v, "dd/MM/yyyy") : "—" },
+  { key: "comments", label: "Observações" },
+];
+
 /* ── hook: cached tasks from local DB ── */
 function useCachedTasks() {
   return useQuery({
@@ -100,6 +118,7 @@ function useCachedTasks() {
 /* ── main component ── */
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [tab, setTab] = useState("tarefas");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -115,11 +134,40 @@ export default function JuridicoTarefas() {
   const [scheduleMsg, setScheduleMsg] = useState("");
   const [editColab, setEditColab] = useState<{ id: string; nome: string; whatsapp: string } | null>(null);
 
+  // Weekly report state
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [loadingGroups, setLoadingGroups] = useState(false);
+  const [reportGroupId, setReportGroupId] = useState("");
+  const [reportGroupName, setReportGroupName] = useState("");
+  const [reportEnabled, setReportEnabled] = useState(false);
+  const [reportConfigId, setReportConfigId] = useState<string | null>(null);
+  const [sendingReport, setSendingReport] = useState(false);
+  const [savingConfig, setSavingConfig] = useState(false);
+
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
   const updateColab = useUpdateColaborador();
   const syncColab = useSyncColaboradoresAdvbox();
 
   const { data: cachedData = [], isLoading } = useCachedTasks();
+
+  // Load existing report config
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase
+      .from("weekly_task_report_config" as any)
+      .select("*")
+      .eq("user_id", user.id)
+      .limit(1)
+      .then(({ data }) => {
+        if (data && data.length > 0) {
+          const cfg = data[0] as any;
+          setReportConfigId(cfg.id);
+          setReportGroupId(cfg.group_id || "");
+          setReportGroupName(cfg.group_name || "");
+          setReportEnabled(cfg.enabled ?? false);
+        }
+      });
+  }, [user?.id]);
 
   /* parse cached rows into Task objects */
   const allTasks = useMemo<Task[]>(() =>
@@ -148,7 +196,6 @@ export default function JuridicoTarefas() {
   const matchesColab = useCallback((taskResp: string, colabName: string) => {
     if (!colabName || !taskResp) return false;
     const cn = norm(colabName);
-    // responsible can be comma-separated: "SUELI PEREIRA DIAS, HANNY NATHIELLY MATOS DOS REIS"
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
 
@@ -172,7 +219,7 @@ export default function JuridicoTarefas() {
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  /* metrics - update based on collaborator filter */
+  /* metrics */
   const baseForMetrics = useMemo(() =>
     respFilter === "all" ? allTasks : allTasks.filter((t) => matchesColab(t.responsible, respFilter)),
   [allTasks, respFilter, matchesColab]);
@@ -228,17 +275,79 @@ export default function JuridicoTarefas() {
     } catch (e: any) { toast.error(e.message || "Erro"); }
   };
 
+  /* weekly report helpers */
+  const fetchGroups = async () => {
+    setLoadingGroups(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", { body: { action: "list-groups" } });
+      if (error) throw error;
+      setGroups(Array.isArray(data) ? data : []);
+      if (Array.isArray(data) && data.length === 0) toast.info("Nenhum grupo encontrado");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao buscar grupos");
+    } finally {
+      setLoadingGroups(false);
+    }
+  };
+
+  const saveReportConfig = async () => {
+    if (!user?.id) return;
+    if (!reportGroupId) { toast.error("Selecione um grupo"); return; }
+    setSavingConfig(true);
+    try {
+      if (reportConfigId) {
+        const { error } = await supabase.from("weekly_task_report_config" as any)
+          .update({ group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .eq("id", reportConfigId);
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.from("weekly_task_report_config" as any)
+          .insert({ user_id: user.id, group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .select()
+          .single();
+        if (error) throw error;
+        if (data) setReportConfigId((data as any).id);
+      }
+      toast.success("Configuração salva!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao salvar");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const sendReportNow = async () => {
+    setSendingReport(true);
+    try {
+      const { error } = await supabase.functions.invoke("send-weekly-task-report");
+      if (error) throw error;
+      toast.success("Relatório enviado!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao enviar");
+    } finally {
+      setSendingReport(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
           <CheckSquare className="h-5 w-5 text-primary" /> Tarefas
         </h1>
-        <Button variant="outline" size="sm" onClick={syncFromAdvbox} disabled={syncing}>
-          {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-          Sincronizar
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => exportToCSV(filtered, exportColumns, "tarefas")} disabled={filtered.length === 0}>
+            <Download className="mr-1.5 h-3.5 w-3.5" /> Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => exportToPDF(filtered, exportColumns, "Relatório de Tarefas")} disabled={filtered.length === 0}>
+            <Printer className="mr-1.5 h-3.5 w-3.5" /> PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={syncFromAdvbox} disabled={syncing}>
+            {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+            Sincronizar
+          </Button>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -283,7 +392,7 @@ export default function JuridicoTarefas() {
             </Select>
           </div>
 
-          {/* empty state or no cache */}
+          {/* table */}
           {isLoading ? (
             <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
           ) : total === 0 ? (
@@ -365,7 +474,8 @@ export default function JuridicoTarefas() {
         </TabsContent>
 
         {/* ── CONFIG ── */}
-        <TabsContent value="config" className="mt-3">
+        <TabsContent value="config" className="mt-3 space-y-4">
+          {/* Colaboradores */}
           <Card>
             <CardContent className="p-4 space-y-4">
               <div className="flex items-center justify-between">
@@ -396,6 +506,62 @@ export default function JuridicoTarefas() {
                   </TableBody>
                 </Table>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Relatório Semanal */}
+          <Card>
+            <CardContent className="p-4 space-y-4">
+              <div>
+                <p className="font-semibold text-foreground flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Relatório Semanal via WhatsApp</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Envie automaticamente um resumo de tarefas atrasadas e pendentes para um grupo toda segunda-feira</p>
+              </div>
+
+              {/* Group selector */}
+              <div className="space-y-2">
+                <Label className="text-sm">Grupo do WhatsApp</Label>
+                <div className="flex gap-2">
+                  <Select value={reportGroupId} onValueChange={(v) => {
+                    setReportGroupId(v);
+                    const g = groups.find((g) => g.id === v);
+                    setReportGroupName(g?.name || v);
+                  }}>
+                    <SelectTrigger className="flex-1 h-9 text-sm">
+                      <SelectValue placeholder={reportGroupName || "Selecione um grupo"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {groups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button variant="outline" size="sm" onClick={fetchGroups} disabled={loadingGroups}>
+                    {loadingGroups ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
+                {reportGroupName && reportGroupId && (
+                  <p className="text-xs text-muted-foreground">Grupo selecionado: <span className="font-medium text-foreground">{reportGroupName}</span></p>
+                )}
+              </div>
+
+              {/* Toggle + actions */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Switch checked={reportEnabled} onCheckedChange={setReportEnabled} />
+                  <Label className="text-sm">Envio automático toda segunda-feira às 09:00</Label>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveReportConfig} disabled={savingConfig || !reportGroupId}>
+                  {savingConfig ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
+                  Salvar configuração
+                </Button>
+                <Button variant="outline" size="sm" onClick={sendReportNow} disabled={sendingReport || !reportGroupId}>
+                  {sendingReport ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+                  Enviar agora
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
