@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Calendar, Check, CheckSquare, Clock3, FileText, Filter,
-  Loader2, MessageSquare, Phone, RefreshCw, Search, Send, Settings, Timer,
-  UserRound, Users, X
+  AlertTriangle, Calendar, Check, CheckSquare, ChevronLeft, ChevronRight,
+  Clock3, Eye, Loader2, MessageSquare, Phone, RefreshCw, Search, Send,
+  Settings, Timer, Users, X
 } from "lucide-react";
 import { differenceInCalendarDays, format } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -11,54 +11,55 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAdvboxAllHistory } from "@/hooks/useAdvbox";
 import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 /* ── types ── */
-type AdvboxHistoryTask = {
-  rowId: string;
-  taskName: string;
-  commentsText: string;
-  customerName: string;
-  processNumber: string;
-  responsibleName: string;
-  authorName: string;
-  localName: string;
-  createdAtDate: Date | null;
-  startDate: Date | null;
-  deadlineDate: Date | null;
-  checked: boolean;
+type Task = {
+  id: string;
+  task: string;
+  comments: string;
+  customer: string;
+  process: string;
+  responsible: string;
+  author: string;
+  local: string;
+  created: Date | null;
+  start: Date | null;
+  deadline: Date | null;
   raw: Record<string, any>;
 };
 
 /* ── helpers ── */
-function getText(v: unknown) { return typeof v === "string" ? v.trim() : ""; }
-function getDisplay(v: unknown, fb = "Não informado") { return getText(v) || fb; }
-function normalizeAdvboxDate(v: unknown) {
-  const t = getText(v); if (!t) return null;
-  const d = new Date(t.includes("T") ? t : t.replace(" ", "T"));
+const txt = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const show = (v: unknown) => txt(v) || "—";
+const toDate = (v: unknown) => {
+  const s = txt(v); if (!s) return null;
+  const d = new Date(s.includes("T") ? s : s.replace(" ", "T"));
   return Number.isNaN(d.getTime()) ? null : d;
-}
-function fmtDate(v: Date | null, time = true) {
-  if (!v) return "—"; return format(v, time ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
-}
-function norm(v: string) { return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim(); }
+};
+const fmt = (d: Date | null) => d ? format(d, "dd/MM/yy HH:mm") : "—";
+const fmtShort = (d: Date | null) => d ? format(d, "dd/MM/yy") : "—";
+const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-function deadlineMeta(d: Date | null) {
-  if (!d) return { label: "Sem prazo", cls: "border-border bg-muted text-muted-foreground", overdue: false };
+const PAGE_SIZE = 50;
+
+function dlMeta(d: Date | null) {
+  if (!d) return { label: "Sem prazo", cls: "bg-muted text-muted-foreground", overdue: false };
   const diff = differenceInCalendarDays(d, new Date());
-  if (diff < 0) return { label: `${Math.abs(diff)}d atraso`, cls: "border-destructive/20 bg-destructive/10 text-destructive", overdue: true };
-  if (diff === 0) return { label: "Vence hoje", cls: "border-primary/20 bg-primary/10 text-primary", overdue: false };
-  if (diff <= 3) return { label: `${diff}d`, cls: "border-primary/20 bg-primary/10 text-primary", overdue: false };
-  return { label: `${diff}d`, cls: "border-border bg-muted text-muted-foreground", overdue: false };
+  if (diff < 0) return { label: `${Math.abs(diff)}d atraso`, cls: "bg-destructive/10 text-destructive", overdue: true };
+  if (diff === 0) return { label: "Hoje", cls: "bg-primary/10 text-primary", overdue: false };
+  if (diff <= 3) return { label: `${diff}d`, cls: "bg-primary/10 text-primary", overdue: false };
+  return { label: `${diff}d`, cls: "bg-muted text-muted-foreground", overdue: false };
 }
 
 async function sendWpp(phone: string, content: string) {
@@ -66,320 +67,235 @@ async function sendWpp(phone: string, content: string) {
   if (error) throw error;
 }
 
-function buildMessage(t: AdvboxHistoryTask) {
+function buildMsg(t: Task) {
   return [
-    "📋 *Tarefa ADVBOX*",
-    `*Tarefa:* ${getDisplay(t.taskName)}`,
-    `*Cliente:* ${getDisplay(t.customerName)}`,
-    `*Processo:* ${getDisplay(t.processNumber)}`,
-    `*Início:* ${fmtDate(t.startDate)}`,
-    `*Prazo:* ${fmtDate(t.deadlineDate)}`,
-    `*Autor:* ${getDisplay(t.authorName)}`,
-    `*Responsável:* ${getDisplay(t.responsibleName)}`,
-    `*Local:* ${getDisplay(t.localName)}`,
-    `*Observações:* ${getDisplay(t.commentsText)}`,
+    "📋 *Tarefa*",
+    `*Tarefa:* ${show(t.task)}`,
+    `*Cliente:* ${show(t.customer)}`,
+    `*Processo:* ${show(t.process)}`,
+    `*Prazo:* ${fmt(t.deadline)}`,
+    `*Responsável:* ${show(t.responsible)}`,
+    `*Observações:* ${show(t.comments)}`,
     "",
-    "Verifique o processo e execute conforme lançado na ADVBOX.",
+    "Verifique e execute conforme lançado.",
   ].join("\n");
 }
 
-/* ── main ── */
+/* ── main component ── */
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState("tarefas");
+  const [tab, setTab] = useState("tarefas");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [responsibleFilter, setResponsibleFilter] = useState<string>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [sendingId, setSendingId] = useState<string | null>(null);
+  const [status, setStatus] = useState("all");
+  const [respFilter, setRespFilter] = useState("all");
+  const [page, setPage] = useState(0);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
-
-  // Schedule dialog
-  const [scheduleTask, setScheduleTask] = useState<AdvboxHistoryTask | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const [scheduleTask, setScheduleTask] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("09:00");
   const [scheduleMsg, setScheduleMsg] = useState("");
-
-  // Collaborator edit
   const [editColab, setEditColab] = useState<{ id: string; nome: string; whatsapp: string } | null>(null);
 
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
   const updateColab = useUpdateColaborador();
   const syncColab = useSyncColaboradoresAdvbox();
 
-  const historyStatus = statusFilter === "pending" || statusFilter === "completed" ? statusFilter : undefined;
+  const historyStatus = status === "pending" || status === "completed" ? status : undefined;
   const { data: allHistory = [], isLoading, isFetching } = useAdvboxAllHistory(historyStatus);
 
-  /* ── parse tasks ── */
-  const allTasks = useMemo<AdvboxHistoryTask[]>(() => {
-    return (allHistory as Record<string, any>[]).map((item, i) => ({
-      rowId: `${item._lawsuit_id ?? "l"}-${item.created_at ?? item.start ?? i}-${getText(item.task) || i}`,
-      taskName: getText(item.task),
-      commentsText: getText(item.comments),
-      customerName: getText(item.customers_display) || getText(item.customers),
-      processNumber: getText(item.process_number),
-      responsibleName: getText(item.responsible),
-      authorName: getText(item.author),
-      localName: getText(item.local),
-      createdAtDate: normalizeAdvboxDate(item.created_at),
-      startDate: normalizeAdvboxDate(item.start),
-      deadlineDate: normalizeAdvboxDate(item.date_deadline),
-      checked: false,
+  /* parse */
+  const allTasks = useMemo<Task[]>(() =>
+    (allHistory as Record<string, any>[]).map((item, i) => ({
+      id: `${item._lawsuit_id ?? "l"}-${item.created_at ?? item.start ?? i}-${txt(item.task) || i}`,
+      task: txt(item.task),
+      comments: txt(item.comments),
+      customer: txt(item.customers_display) || txt(item.customers),
+      process: txt(item.process_number),
+      responsible: txt(item.responsible),
+      author: txt(item.author),
+      local: txt(item.local),
+      created: toDate(item.created_at),
+      start: toDate(item.start),
+      deadline: toDate(item.date_deadline),
       raw: item,
-    }));
-  }, [allHistory]);
+    })),
+  [allHistory]);
 
-  /* ── unique responsibles ── */
-  const responsibleOptions = useMemo(() => {
-    const set = new Set<string>();
-    allTasks.forEach((t) => { const n = norm(t.responsibleName); if (n) set.add(t.responsibleName); });
-    return Array.from(set).sort();
+  const responsibles = useMemo(() => {
+    const s = new Set<string>();
+    allTasks.forEach((t) => { if (norm(t.responsible)) s.add(t.responsible); });
+    return Array.from(s).sort();
   }, [allTasks]);
 
-  /* ── filtered tasks ── */
-  const filteredTasks = useMemo(() => {
+  /* filter */
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allTasks
       .filter((t) => {
-        // status filter for overdue
-        if (statusFilter === "overdue") {
-          const dm = deadlineMeta(t.deadlineDate);
-          if (!dm.overdue) return false;
-        }
-        // responsible filter
-        if (responsibleFilter !== "all") {
-          if (norm(t.responsibleName) !== norm(responsibleFilter)) return false;
-        }
-        // search
-        if (q) {
-          const s = [t.taskName, t.commentsText, t.customerName, t.processNumber, t.responsibleName, t.authorName, t.localName].join(" ").toLowerCase();
-          if (!s.includes(q)) return false;
-        }
+        if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
+        if (respFilter !== "all" && norm(t.responsible) !== norm(respFilter)) return false;
+        if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
         return true;
       })
-      .sort((a, b) => {
-        const at = a.createdAtDate?.getTime() ?? a.startDate?.getTime() ?? 0;
-        const bt = b.createdAtDate?.getTime() ?? b.startDate?.getTime() ?? 0;
-        return bt - at;
-      });
-  }, [allTasks, search, statusFilter, responsibleFilter]);
+      .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
+  }, [allTasks, search, status, respFilter]);
 
-  useEffect(() => {
-    if (filteredTasks.length === 0) { setSelectedId(null); return; }
-    setSelectedId((c) => (c && filteredTasks.some((t) => t.rowId === c) ? c : filteredTasks[0].rowId));
-  }, [filteredTasks]);
+  /* pagination */
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  const selected = filteredTasks.find((t) => t.rowId === selectedId) ?? null;
+  /* metrics */
+  const total = allTasks.length;
+  const pending = allTasks.filter((t) => t.deadline && differenceInCalendarDays(t.deadline, new Date()) >= 0).length;
+  const overdue = allTasks.filter((t) => dlMeta(t.deadline).overdue).length;
+  const commented = allTasks.filter((t) => t.comments).length;
 
-  /* ── metrics ── */
-  const totalTasks = allTasks.length;
-  const pendingTasks = allTasks.filter((t) => t.deadlineDate && differenceInCalendarDays(t.deadlineDate, new Date()) >= 0).length;
-  const overdueTasks = allTasks.filter((t) => deadlineMeta(t.deadlineDate).overdue).length;
-  const withComments = allTasks.filter((t) => t.commentsText).length;
-
-  /* ── actions ── */
-  const handleRefresh = async () => {
+  /* actions */
+  const refresh = useCallback(async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["advbox", "all-history"] }),
       qc.invalidateQueries({ queryKey: ["advbox", "all-lawsuits"] }),
     ]);
-    toast.success("Sincronizado com a ADVBOX");
+    toast.success("Sincronizado");
+  }, [qc]);
+
+  const toggle = (id: string) => setCheckedIds((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const findColab = (name: string) => {
+    const n = norm(name); if (!n) return null;
+    return colaboradores.find((c) => { const cn = norm(c.nome || ""); return cn && (cn.includes(n) || n.includes(cn)); });
   };
 
-  const toggleCheck = (id: string) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
-
-  const findColabPhone = (responsibleName: string) => {
-    const n = norm(responsibleName);
-    if (!n) return null;
-    return colaboradores.find((c) => {
-      const cn = norm(c.nome || "");
-      return cn && (cn.includes(n) || n.includes(cn));
-    });
-  };
-
-  const handleSend = async (task: AdvboxHistoryTask) => {
-    const colab = findColabPhone(task.responsibleName);
-    if (!colab?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${task.responsibleName}. Cadastre em Configurações.`); return; }
-    setSendingId(task.rowId);
-    try {
-      await sendWpp(colab.whatsapp, buildMessage(task));
-      toast.success(`Enviado para ${colab.nome}`);
-    } catch (e: any) { toast.error(e.message || "Erro ao enviar"); }
+  const send = async (t: Task) => {
+    const c = findColab(t.responsible);
+    if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${t.responsible}`); return; }
+    setSendingId(t.id);
+    try { await sendWpp(c.whatsapp, buildMsg(t)); toast.success(`Enviado para ${c.nome}`); }
+    catch (e: any) { toast.error(e.message || "Erro"); }
     finally { setSendingId(null); }
   };
 
-  const handleSchedule = async () => {
+  const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
-    const colab = findColabPhone(scheduleTask.responsibleName);
-    if (!colab?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${scheduleTask.responsibleName}.`); return; }
-
-    const scheduledAt = new Date(`${scheduleDate}T${scheduleTime}:00`);
-    const msg = scheduleMsg.trim() || buildMessage(scheduleTask);
-
+    const c = findColab(scheduleTask.responsible);
+    if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${scheduleTask.responsible}`); return; }
     try {
       const { error } = await supabase.from("whatsapp_scheduled_messages" as any).insert({
-        phone: colab.whatsapp,
-        content: msg,
-        scheduled_at: scheduledAt.toISOString(),
-        status: "pending",
-        contact_name: colab.nome,
+        phone: c.whatsapp, content: scheduleMsg.trim() || buildMsg(scheduleTask),
+        scheduled_at: new Date(`${scheduleDate}T${scheduleTime}:00`).toISOString(),
+        status: "pending", contact_name: c.nome,
       } as any);
       if (error) throw error;
-      toast.success(`Agendado para ${format(scheduledAt, "dd/MM/yyyy HH:mm")}`);
-      setScheduleTask(null);
-      setScheduleDate("");
-      setScheduleTime("09:00");
-      setScheduleMsg("");
-    } catch (e: any) { toast.error(e.message || "Erro ao agendar"); }
-  };
-
-  const handleSaveColab = () => {
-    if (!editColab) return;
-    updateColab.mutate({ id: editColab.id, whatsapp: editColab.whatsapp }, {
-      onSuccess: () => setEditColab(null),
-    });
+      toast.success("Agendado com sucesso");
+      setScheduleTask(null); setScheduleDate(""); setScheduleTime("09:00"); setScheduleMsg("");
+    } catch (e: any) { toast.error(e.message || "Erro"); }
   };
 
   return (
-    <div className="space-y-6 max-w-[1600px]">
+    <div className="space-y-4">
       {/* header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="flex items-center gap-3 text-2xl font-display font-bold text-foreground">
-            <CheckSquare className="h-7 w-7 text-primary" />
-            Tarefas ADVBOX
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Histórico real via <span className="font-medium text-foreground">/history</span>. Prazos jurídicos ficam no menu Prazos.
-          </p>
-        </div>
-        <Button variant="outline" onClick={handleRefresh} disabled={isFetching}>
-          {isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
+          <CheckSquare className="h-5 w-5 text-primary" /> Tarefas
+        </h1>
+        <Button variant="outline" size="sm" onClick={refresh} disabled={isFetching}>
+          {isFetching ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
           Sincronizar
         </Button>
       </div>
 
-      {/* tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="tarefas" className="gap-2"><CheckSquare className="h-4 w-4" />Tarefas</TabsTrigger>
-          <TabsTrigger value="config" className="gap-2"><Settings className="h-4 w-4" />Configurações</TabsTrigger>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="h-9">
+          <TabsTrigger value="tarefas" className="gap-1.5 text-xs"><CheckSquare className="h-3.5 w-3.5" />Tarefas</TabsTrigger>
+          <TabsTrigger value="config" className="gap-1.5 text-xs"><Settings className="h-3.5 w-3.5" />Configurações</TabsTrigger>
         </TabsList>
 
-        {/* ── TAB: TAREFAS ── */}
-        <TabsContent value="tarefas" className="space-y-6 mt-4">
-          {/* metrics */}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Total" value={totalTasks} icon={<CheckSquare className="h-5 w-5 text-primary" />} />
-            <MetricCard label="Pendentes" value={pendingTasks} icon={<Clock3 className="h-5 w-5 text-primary" />} />
-            <MetricCard label="Atrasadas" value={overdueTasks} icon={<AlertTriangle className="h-5 w-5 text-destructive" />} />
-            <MetricCard label="Com observações" value={withComments} icon={<MessageSquare className="h-5 w-5 text-primary" />} />
+        {/* ── TAREFAS ── */}
+        <TabsContent value="tarefas" className="space-y-4 mt-3">
+          {/* metrics row */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} />
+            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} />
+            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} />
+            <Metric label="Com observações" value={commented} icon={<MessageSquare className="h-4 w-4 text-primary" />} />
           </div>
 
           {/* filters */}
-          <Card>
-            <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefa, cliente, processo, responsável..." className="pl-9" />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full lg:w-[200px]"><SelectValue placeholder="Status" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  <SelectItem value="pending">Pendentes</SelectItem>
-                  <SelectItem value="completed">Concluídas</SelectItem>
-                  <SelectItem value="overdue">Atrasadas</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={responsibleFilter} onValueChange={setResponsibleFilter}>
-                <SelectTrigger className="w-full lg:w-[220px]"><SelectValue placeholder="Responsável" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os responsáveis</SelectItem>
-                  {responsibleOptions.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </CardContent>
-          </Card>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Buscar..." className="pl-8 h-9 text-sm" />
+            </div>
+            <Select value={status} onValueChange={(v) => { setStatus(v); setPage(0); }}>
+              <SelectTrigger className="w-full sm:w-[150px] h-9 text-sm"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="pending">Pendentes</SelectItem>
+                <SelectItem value="completed">Concluídas</SelectItem>
+                <SelectItem value="overdue">Atrasadas</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
+              <SelectTrigger className="w-full sm:w-[180px] h-9 text-sm"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                {responsibles.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
 
-          {/* content */}
+          {/* table */}
           {isLoading ? (
-            <div className="flex items-center justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-          ) : filteredTasks.length === 0 ? (
-            <Card><CardContent className="flex flex-col items-center gap-3 py-20 text-center">
-              <CheckSquare className="h-12 w-12 text-muted-foreground/40" />
-              <p className="text-lg font-semibold text-foreground">Nenhuma tarefa encontrada</p>
-              <p className="text-sm text-muted-foreground">Ajuste os filtros ou sincronize novamente.</p>
-            </CardContent></Card>
+            <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : filtered.length === 0 ? (
+            <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Nenhuma tarefa encontrada</CardContent></Card>
           ) : (
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_400px]">
-              {/* table */}
+            <>
               <Card className="overflow-hidden">
-                <CardHeader className="border-b border-border pb-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base">Histórico de tarefas ({filteredTasks.length})</CardTitle>
-                      <p className="mt-1 text-sm text-muted-foreground">Dados reais da ADVBOX</p>
-                    </div>
-                    {overdueTasks > 0 && <Badge variant="destructive">{overdueTasks} atrasadas</Badge>}
-                  </div>
-                </CardHeader>
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-[50px]">✓</TableHead>
-                        <TableHead className="min-w-[200px]">Tarefa</TableHead>
-                        <TableHead className="min-w-[200px]">Observações</TableHead>
-                        <TableHead className="min-w-[180px]">Cliente / Processo</TableHead>
-                        <TableHead className="min-w-[150px]">Responsável</TableHead>
-                        <TableHead className="min-w-[140px]">Prazo</TableHead>
-                        <TableHead className="w-[120px] text-right">Ações</TableHead>
+                      <TableRow className="text-xs">
+                        <TableHead className="w-10" />
+                        <TableHead>Tarefa</TableHead>
+                        <TableHead>Cliente</TableHead>
+                        <TableHead>Responsável</TableHead>
+                        <TableHead>Prazo</TableHead>
+                        <TableHead className="w-[100px] text-right">Ações</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredTasks.map((task) => {
-                        const dm = deadlineMeta(task.deadlineDate);
-                        const isSel = selectedId === task.rowId;
-                        const isDone = checkedIds.has(task.rowId);
+                      {pageItems.map((t) => {
+                        const dl = dlMeta(t.deadline);
+                        const done = checkedIds.has(t.id);
                         return (
-                          <TableRow key={task.rowId} className={`cursor-pointer align-top transition-colors ${isSel ? "bg-muted/70" : "hover:bg-muted/40"} ${isDone ? "opacity-60" : ""}`} onClick={() => setSelectedId(task.rowId)}>
-                            <TableCell onClick={(e) => e.stopPropagation()}>
-                              <Checkbox checked={isDone} onCheckedChange={() => toggleCheck(task.rowId)} />
+                          <TableRow key={t.id} className={`text-sm ${done ? "opacity-50" : ""}`}>
+                            <TableCell><Checkbox checked={done} onCheckedChange={() => toggle(t.id)} /></TableCell>
+                            <TableCell>
+                              <p className={`font-medium text-foreground ${done ? "line-through" : ""}`}>{show(t.task)}</p>
+                              {t.comments && <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{t.comments}</p>}
                             </TableCell>
                             <TableCell>
-                              <p className={`text-sm font-semibold text-foreground ${isDone ? "line-through" : ""}`}>{getDisplay(task.taskName)}</p>
-                              <p className="text-xs text-muted-foreground mt-1">Criada: {fmtDate(task.createdAtDate)}</p>
+                              <p className="text-foreground">{show(t.customer)}</p>
+                              <p className="text-xs text-muted-foreground font-mono">{show(t.process)}</p>
                             </TableCell>
+                            <TableCell className="text-foreground">{show(t.responsible)}</TableCell>
                             <TableCell>
-                              <p className="line-clamp-3 text-sm text-foreground whitespace-pre-wrap">{getDisplay(task.commentsText)}</p>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-foreground">{fmtShort(t.deadline)}</span>
+                                <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${dl.cls}`}>{dl.label}</Badge>
+                              </div>
                             </TableCell>
-                            <TableCell>
-                              <p className="text-sm font-medium text-foreground">{getDisplay(task.customerName)}</p>
-                              <p className="font-mono text-xs text-muted-foreground mt-1">{getDisplay(task.processNumber)}</p>
-                            </TableCell>
-                            <TableCell>
-                              <p className="text-sm text-foreground">{getDisplay(task.responsibleName)}</p>
-                              <p className="text-xs text-muted-foreground mt-1">Autor: {getDisplay(task.authorName)}</p>
-                            </TableCell>
-                            <TableCell>
-                              <p className="text-sm text-foreground">{fmtDate(task.deadlineDate)}</p>
-                              <Badge variant="outline" className={`mt-1 ${dm.cls}`}>{dm.label}</Badge>
-                            </TableCell>
-                            <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1">
-                                <Button variant="ghost" size="icon" title="Enviar agora" disabled={sendingId === task.rowId} onClick={() => handleSend(task)}>
-                                  {sendingId === task.rowId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            <TableCell className="text-right">
+                              <div className="flex items-center justify-end gap-0.5">
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Detalhes" onClick={() => setDetailTask(t)}><Eye className="h-3.5 w-3.5" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Enviar WhatsApp" disabled={sendingId === t.id} onClick={() => send(t)}>
+                                  {sendingId === t.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                                 </Button>
-                                <Button variant="ghost" size="icon" title="Agendar envio" onClick={() => { setScheduleTask(task); setScheduleMsg(buildMessage(task)); }}>
-                                  <Timer className="h-4 w-4" />
-                                </Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Agendar" onClick={() => { setScheduleTask(t); setScheduleMsg(buildMsg(t)); }}><Timer className="h-3.5 w-3.5" /></Button>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -390,100 +306,45 @@ export default function JuridicoTarefas() {
                 </div>
               </Card>
 
-              {/* detail panel */}
-              <Card className="h-fit xl:sticky xl:top-6">
-                <CardHeader className="border-b border-border pb-4">
-                  <CardTitle className="text-base">Detalhes da tarefa</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 p-4">
-                  {selected ? (
-                    <>
-                      <div className="rounded-2xl border border-border bg-muted/40 p-4">
-                        <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground">Tarefa</p>
-                        <p className="mt-2 text-base font-semibold text-foreground">{getDisplay(selected.taskName)}</p>
-                      </div>
-                      <DetailBlock label="Cliente" value={getDisplay(selected.customerName)} />
-                      <DetailBlock label="Processo" value={getDisplay(selected.processNumber)} />
-                      <DetailBlock label="Responsável" value={getDisplay(selected.responsibleName)} />
-                      <DetailBlock label="Autor" value={getDisplay(selected.authorName)} />
-                      <DetailBlock label="Criação" value={fmtDate(selected.createdAtDate)} />
-                      <DetailBlock label="Início" value={fmtDate(selected.startDate)} />
-                      <DetailBlock label="Prazo" value={fmtDate(selected.deadlineDate)} />
-                      <DetailBlock label="Local" value={getDisplay(selected.localName)} />
-                      <div className="rounded-xl border border-border bg-background p-4">
-                        <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
-                          <MessageSquare className="h-4 w-4 text-primary" />Observações
-                        </div>
-                        <p className="whitespace-pre-wrap break-words text-sm text-foreground">{getDisplay(selected.commentsText)}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button variant="outline" className="flex-1" disabled={sendingId === selected.rowId} onClick={() => handleSend(selected)}>
-                          {sendingId === selected.rowId ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Enviar agora
-                        </Button>
-                        <Button variant="outline" className="flex-1" onClick={() => { setScheduleTask(selected); setScheduleMsg(buildMessage(selected)); }}>
-                          <Timer className="mr-2 h-4 w-4" />Agendar
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center">
-                      <FileText className="h-10 w-10 text-muted-foreground/40" />
-                      <p className="text-sm text-muted-foreground">Selecione uma tarefa</p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+              {/* pagination */}
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
+                <span>{filtered.length} tarefas · Página {safePage + 1}/{totalPages}</span>
+                <div className="flex gap-1">
+                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}><ChevronRight className="h-4 w-4" /></Button>
+                </div>
+              </div>
+            </>
           )}
         </TabsContent>
 
-        {/* ── TAB: CONFIGURAÇÕES ── */}
-        <TabsContent value="config" className="space-y-6 mt-4">
+        {/* ── CONFIG ── */}
+        <TabsContent value="config" className="mt-3">
           <Card>
-            <CardHeader>
+            <CardContent className="p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5 text-primary" />Colaboradores — WhatsApp</CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">Cadastre o número de WhatsApp de cada colaborador para receber tarefas.</p>
+                  <p className="font-semibold text-foreground flex items-center gap-2"><Users className="h-4 w-4 text-primary" />Colaboradores</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">WhatsApp para recebimento de tarefas</p>
                 </div>
-                <Button variant="outline" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
-                  {syncColab.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-                  Sincronizar ADVBOX
+                <Button variant="outline" size="sm" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
+                  {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
                 </Button>
               </div>
-            </CardHeader>
-            <CardContent>
               {colaboradores.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-8 text-center">Nenhum colaborador cadastrado. Sincronize com a ADVBOX primeiro.</p>
+                <p className="text-sm text-muted-foreground py-6 text-center">Sincronize com a ADVBOX para carregar colaboradores.</p>
               ) : (
                 <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Nome</TableHead>
-                      <TableHead>E-mail</TableHead>
-                      <TableHead>WhatsApp</TableHead>
-                      <TableHead>Alertas</TableHead>
-                      <TableHead className="text-right">Ações</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <TableHeader><TableRow className="text-xs">
+                    <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
+                  </TableRow></TableHeader>
                   <TableBody>
                     {colaboradores.map((c) => (
-                      <TableRow key={c.id}>
+                      <TableRow key={c.id} className="text-sm">
                         <TableCell className="font-medium">{c.nome || "—"}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{c.email || "—"}</TableCell>
-                        <TableCell>
-                          {c.whatsapp ? (
-                            <Badge variant="outline" className="gap-1"><Phone className="h-3 w-3" />{c.whatsapp}</Badge>
-                          ) : (
-                            <Badge variant="destructive" className="gap-1"><X className="h-3 w-3" />Não cadastrado</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>{c.receber_alertas ? <Check className="h-4 w-4 text-primary" /> : <X className="h-4 w-4 text-muted-foreground" />}</TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="sm" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>
-                            Editar
-                          </Button>
-                        </TableCell>
+                        <TableCell>{c.whatsapp ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{c.whatsapp}</Badge> : <span className="text-xs text-destructive">Não cadastrado</span>}</TableCell>
+                        <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
+                        <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -494,66 +355,74 @@ export default function JuridicoTarefas() {
         </TabsContent>
       </Tabs>
 
-      {/* ── DIALOG: Agendar envio ── */}
-      <Dialog open={!!scheduleTask} onOpenChange={(o) => !o && setScheduleTask(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Agendar envio por WhatsApp</DialogTitle>
-            <DialogDescription>Programe o envio da tarefa para o colaborador responsável.</DialogDescription>
-          </DialogHeader>
-          {scheduleTask && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-sm font-medium">{getDisplay(scheduleTask.taskName)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Responsável: {getDisplay(scheduleTask.responsibleName)}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Data</Label>
-                  <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} />
+      {/* ── Detail dialog ── */}
+      <Dialog open={!!detailTask} onOpenChange={(o) => !o && setDetailTask(null)}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Detalhes da tarefa</DialogTitle><DialogDescription>Dados da ADVBOX</DialogDescription></DialogHeader>
+          {detailTask && (
+            <div className="space-y-3 text-sm">
+              <DL label="Tarefa" value={show(detailTask.task)} bold />
+              <DL label="Cliente" value={show(detailTask.customer)} />
+              <DL label="Processo" value={show(detailTask.process)} mono />
+              <DL label="Responsável" value={show(detailTask.responsible)} />
+              <DL label="Autor" value={show(detailTask.author)} />
+              <DL label="Criação" value={fmt(detailTask.created)} />
+              <DL label="Início" value={fmt(detailTask.start)} />
+              <DL label="Prazo" value={fmt(detailTask.deadline)} />
+              <DL label="Local" value={show(detailTask.local)} />
+              {detailTask.comments && (
+                <div className="rounded-lg border border-border p-3 bg-muted/30">
+                  <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1"><MessageSquare className="h-3 w-3" />Observações</p>
+                  <p className="whitespace-pre-wrap text-foreground">{detailTask.comments}</p>
                 </div>
-                <div className="space-y-2">
-                  <Label>Hora</Label>
-                  <Input type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>Mensagem (editável)</Label>
-                <Textarea rows={8} value={scheduleMsg} onChange={(e) => setScheduleMsg(e.target.value)} />
-              </div>
+              )}
             </div>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setScheduleTask(null)}>Cancelar</Button>
-            <Button onClick={handleSchedule}><Calendar className="mr-2 h-4 w-4" />Agendar</Button>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" disabled={!detailTask || sendingId === detailTask?.id} onClick={() => detailTask && send(detailTask)}>
+              <Send className="mr-1.5 h-3.5 w-3.5" />Enviar
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => { if (detailTask) { setScheduleTask(detailTask); setScheduleMsg(buildMsg(detailTask)); setDetailTask(null); } }}>
+              <Timer className="mr-1.5 h-3.5 w-3.5" />Agendar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ── DIALOG: Editar colaborador ── */}
-      <Dialog open={!!editColab} onOpenChange={(o) => !o && setEditColab(null)}>
+      {/* ── Schedule dialog ── */}
+      <Dialog open={!!scheduleTask} onOpenChange={(o) => !o && setScheduleTask(null)}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Editar colaborador</DialogTitle>
-            <DialogDescription>Atualize o número de WhatsApp do colaborador.</DialogDescription>
-          </DialogHeader>
-          {editColab && (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Nome</Label>
-                <Input value={editColab.nome} disabled />
+          <DialogHeader><DialogTitle>Agendar envio</DialogTitle><DialogDescription>WhatsApp para o responsável</DialogDescription></DialogHeader>
+          {scheduleTask && (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">{show(scheduleTask.task)} → {show(scheduleTask.responsible)}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1"><Label className="text-xs">Data</Label><Input type="date" className="h-9" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} /></div>
+                <div className="space-y-1"><Label className="text-xs">Hora</Label><Input type="time" className="h-9" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} /></div>
               </div>
-              <div className="space-y-2">
-                <Label>WhatsApp (com DDD)</Label>
-                <Input placeholder="5511999999999" value={editColab.whatsapp} onChange={(e) => setEditColab({ ...editColab, whatsapp: e.target.value })} />
-              </div>
+              <div className="space-y-1"><Label className="text-xs">Mensagem</Label><Textarea rows={5} className="text-sm" value={scheduleMsg} onChange={(e) => setScheduleMsg(e.target.value)} /></div>
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditColab(null)}>Cancelar</Button>
-            <Button onClick={handleSaveColab} disabled={updateColab.isPending}>
-              {updateColab.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Salvar
-            </Button>
+            <Button variant="outline" size="sm" onClick={() => setScheduleTask(null)}>Cancelar</Button>
+            <Button size="sm" onClick={schedule}><Calendar className="mr-1.5 h-3.5 w-3.5" />Agendar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Edit colab dialog ── */}
+      <Dialog open={!!editColab} onOpenChange={(o) => !o && setEditColab(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Editar colaborador</DialogTitle><DialogDescription>Número de WhatsApp</DialogDescription></DialogHeader>
+          {editColab && (
+            <div className="space-y-3">
+              <div className="space-y-1"><Label className="text-xs">Nome</Label><Input value={editColab.nome} disabled className="h-9" /></div>
+              <div className="space-y-1"><Label className="text-xs">WhatsApp (com DDD)</Label><Input placeholder="5511999999999" className="h-9" value={editColab.whatsapp} onChange={(e) => setEditColab({ ...editColab, whatsapp: e.target.value })} /></div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setEditColab(null)}>Cancelar</Button>
+            <Button size="sm" onClick={() => { if (!editColab) return; updateColab.mutate({ id: editColab.id, whatsapp: editColab.whatsapp }, { onSuccess: () => setEditColab(null) }); }} disabled={updateColab.isPending}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -562,25 +431,20 @@ export default function JuridicoTarefas() {
 }
 
 /* ── sub-components ── */
-function DetailBlock({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
   return (
-    <div className="space-y-1 rounded-xl border border-border bg-background p-3">
-      <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground">{label}</p>
-      <p className="text-sm text-foreground whitespace-pre-wrap break-words">{value}</p>
-    </div>
+    <Card><CardContent className="flex items-center gap-2.5 p-3">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">{icon}</div>
+      <div><p className="text-lg font-bold text-foreground leading-none">{value}</p><p className="text-[11px] text-muted-foreground">{label}</p></div>
+    </CardContent></Card>
   );
 }
 
-function MetricCard({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
+function DL({ label, value, bold, mono }: { label: string; value: string; bold?: boolean; mono?: boolean }) {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">{icon}</div>
-        <div>
-          <p className="text-2xl font-display font-bold text-foreground">{value}</p>
-          <p className="text-xs text-muted-foreground">{label}</p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="flex justify-between gap-4">
+      <span className="text-muted-foreground shrink-0">{label}</span>
+      <span className={`text-foreground text-right ${bold ? "font-semibold" : ""} ${mono ? "font-mono text-xs" : ""}`}>{value}</span>
+    </div>
   );
 }
