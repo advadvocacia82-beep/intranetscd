@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Clock, Search, AlertTriangle, Filter, Send, RefreshCw, Loader2,
-  User, FileText, ChevronDown, ChevronUp, MessageSquare
+  User, FileText, ChevronDown, ChevronUp, MessageSquare, Download, Printer
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
