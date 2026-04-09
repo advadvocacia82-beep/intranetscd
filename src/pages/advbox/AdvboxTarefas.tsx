@@ -16,8 +16,7 @@ import { useAdvboxPosts, useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/
 import { useColaboradoresAdvbox, useSyncColaboradoresAdvbox, useUpdateColaborador } from "@/hooks/useColaboradoresAdvbox";
 import { useEnviarTarefaWhatsapp } from "@/hooks/useTarefaWhatsapp";
 import TarefaDetalheDrawer from "@/components/juridico/TarefaDetalheDrawer";
-import ExportButtons from "@/components/advbox/ExportButtons";
-import type { ExportColumn } from "@/lib/export-utils";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -138,7 +137,14 @@ function TarefasTab() {
     <>
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
-        <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => exportToCSV(filtered, exportColumns, "tarefas-advbox")} disabled={filtered.length === 0}>
+            <Download className="w-4 h-4 mr-1.5" /> Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => exportToPDF(filtered, exportColumns, "Tarefas ADVBOX")} disabled={filtered.length === 0}>
+            <Printer className="w-4 h-4 mr-1.5" /> PDF
+          </Button>
+        </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
             <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
@@ -486,7 +492,10 @@ function ProdutividadeTab() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-sm">Ranking de Produtividade</CardTitle>
-          <ExportButtons data={stats.ranking.map((r) => ({ ...r, pct: "" }))} columns={prodExportCols} filename="produtividade-tarefas" title="Produtividade de Tarefas" />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => exportToCSV(stats.ranking.map((r) => ({ ...r, pct: "" })), prodExportCols, "produtividade-tarefas")}><Download className="w-4 h-4 mr-1" />Excel</Button>
+            <Button size="sm" variant="outline" onClick={() => exportToPDF(stats.ranking.map((r) => ({ ...r, pct: "" })), prodExportCols, "Produtividade de Tarefas")}><Printer className="w-4 h-4 mr-1" />PDF</Button>
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
