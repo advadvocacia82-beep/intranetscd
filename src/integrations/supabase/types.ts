@@ -5524,6 +5524,89 @@ export type Database = {
         }
         Relationships: []
       }
+      weekly_prazos_report_config: {
+        Row: {
+          created_at: string
+          day_of_week: number
+          enabled: boolean
+          group_id: string
+          group_name: string | null
+          id: string
+          send_time: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          day_of_week?: number
+          enabled?: boolean
+          group_id: string
+          group_name?: string | null
+          id?: string
+          send_time?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          day_of_week?: number
+          enabled?: boolean
+          group_id?: string
+          group_name?: string | null
+          id?: string
+          send_time?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      weekly_prazos_report_logs: {
+        Row: {
+          config_id: string | null
+          error_message: string | null
+          group_id: string | null
+          group_name: string | null
+          id: string
+          message_preview: string | null
+          prazos_atrasados: number | null
+          prazos_pendentes: number | null
+          sent_at: string
+          status: string
+        }
+        Insert: {
+          config_id?: string | null
+          error_message?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          message_preview?: string | null
+          prazos_atrasados?: number | null
+          prazos_pendentes?: number | null
+          sent_at?: string
+          status?: string
+        }
+        Update: {
+          config_id?: string | null
+          error_message?: string | null
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          message_preview?: string | null
+          prazos_atrasados?: number | null
+          prazos_pendentes?: number | null
+          sent_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_prazos_report_logs_config_id_fkey"
+            columns: ["config_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_prazos_report_config"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weekly_report_logs: {
         Row: {
           config_id: string | null
