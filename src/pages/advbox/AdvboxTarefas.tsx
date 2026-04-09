@@ -136,10 +136,9 @@ function TarefasTab() {
 
   return (
     <>
-      <div className="flex justify-between items-center mt-4">
-        <div className="flex gap-2">
-          <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
-        </div>
+      {/* Toolbar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
+        <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
             <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
@@ -148,12 +147,16 @@ function TarefasTab() {
         </div>
       </div>
 
-      <Card className="mt-4">
-        <CardContent className="p-4">
-          <div className="flex flex-wrap gap-3 items-end">
-            <Input className="flex-1 min-w-[200px]" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+      {/* Filters */}
+      <Card className="mt-3">
+        <CardContent className="p-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+            </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[150px]"><Filter className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas</SelectItem>
                 <SelectItem value="pending">Pendentes</SelectItem>
@@ -161,17 +164,27 @@ function TarefasTab() {
               </SelectContent>
             </Select>
             <Select value={prioFilter} onValueChange={setPrioFilter}>
-              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[150px]"><Star className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Prioridade</SelectItem>
+                <SelectItem value="all">Todas prioridades</SelectItem>
                 <SelectItem value="urgent">Urgentes</SelectItem>
                 <SelectItem value="important">Importantes</SelectItem>
                 <SelectItem value="overdue">Atrasadas</SelectItem>
               </SelectContent>
             </Select>
+            <Select value={colabFilter} onValueChange={setColabFilter}>
+              <SelectTrigger className="w-[180px]"><Users className="w-3.5 h-3.5 mr-1.5" /><SelectValue placeholder="Colaborador" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos colaboradores</SelectItem>
+                {colabNames.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardContent>
       </Card>
+
 
       <Card className="mt-4">
         <CardContent className="p-0">
