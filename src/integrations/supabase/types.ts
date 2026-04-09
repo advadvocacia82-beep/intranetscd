@@ -5524,6 +5524,42 @@ export type Database = {
         }
         Relationships: []
       }
+      weekly_task_report_config: {
+        Row: {
+          created_at: string
+          day_of_week: number
+          enabled: boolean
+          group_id: string
+          group_name: string | null
+          id: string
+          send_time: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          day_of_week?: number
+          enabled?: boolean
+          group_id: string
+          group_name?: string | null
+          id?: string
+          send_time?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          day_of_week?: number
+          enabled?: boolean
+          group_id?: string
+          group_name?: string | null
+          id?: string
+          send_time?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       whatsapp_agents: {
         Row: {
           created_at: string | null
