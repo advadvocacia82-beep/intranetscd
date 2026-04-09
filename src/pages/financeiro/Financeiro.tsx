@@ -200,41 +200,7 @@ export default function Financeiro() {
         </div>
       )}
 
-      {/* Period Filter */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
-          <Button key={p} size="sm" variant={period === p ? "default" : "outline"} onClick={() => setPeriod(p)}>
-            {PERIOD_LABELS[p]}
-          </Button>
-        ))}
-        {period === "personalizado" && (
-          <div className="flex gap-2 items-center">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.from && "text-muted-foreground")}>
-                  <CalendarIcon className="mr-1 h-3 w-3" />
-                  {customRange.from ? format(customRange.from, "dd/MM/yy") : "De"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="single" selected={customRange.from} onSelect={(d) => setCustomRange((r) => ({ ...r, from: d }))} className="p-3 pointer-events-auto" />
-              </PopoverContent>
-            </Popover>
-            <span className="text-muted-foreground text-xs">até</span>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className={cn("justify-start text-left font-normal", !customRange.to && "text-muted-foreground")}>
-                  <CalendarIcon className="mr-1 h-3 w-3" />
-                  {customRange.to ? format(customRange.to, "dd/MM/yy") : "Até"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="single" selected={customRange.to} onSelect={(d) => setCustomRange((r) => ({ ...r, to: d }))} className="p-3 pointer-events-auto" />
-              </PopoverContent>
-            </Popover>
-          </div>
-        )}
-      </div>
+      <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
