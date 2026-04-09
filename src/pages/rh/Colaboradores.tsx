@@ -152,7 +152,7 @@ export default function Colaboradores() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div><Label>Cargo *</Label><Input value={form.cargo} onChange={(e) => setForm({ ...form, cargo: e.target.value })} required /></div>
-              <div><Label>Departamento</Label><Select value={form.departamento_id} onValueChange={(v) => setForm({ ...form, departamento_id: v })}><SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger><SelectContent><SelectItem value="">Nenhum</SelectItem>{departamentos?.map((d) => <SelectItem key={d.id} value={d.id}>{d.nome}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label>Departamento</Label><Select value={form.departamento_id || "__none__"} onValueChange={(v) => setForm({ ...form, departamento_id: v === "__none__" ? "" : v })}><SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger><SelectContent><SelectItem value="__none__">Nenhum</SelectItem>{departamentos?.map((d) => <SelectItem key={d.id} value={d.id}>{d.nome}</SelectItem>)}</SelectContent></Select></div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div><Label>Telefone</Label><Input value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></div>

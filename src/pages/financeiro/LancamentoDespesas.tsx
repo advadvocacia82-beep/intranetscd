@@ -100,10 +100,10 @@ export default function LancamentoDespesas() {
               </div>
               <div>
                 <Label>Centro de Custo</Label>
-                <Select value={form.centro_custo_id} onValueChange={(v) => setForm({ ...form, centro_custo_id: v })}>
+                <Select value={form.centro_custo_id || "__none__"} onValueChange={(v) => setForm({ ...form, centro_custo_id: v === "__none__" ? "" : v })}>
                   <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Nenhum</SelectItem>
+                    <SelectItem value="__none__">Nenhum</SelectItem>
                     {centros?.filter((c) => c.ativo).map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
