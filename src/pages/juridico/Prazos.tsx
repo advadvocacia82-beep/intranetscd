@@ -18,6 +18,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 import { parseLawsuit, type LawsuitPrazo } from "@/lib/prazo-utils";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
+
+const EXPORT_COLUMNS: ExportColumn[] = [
+  { key: "process_number", label: "Nº Processo" },
+  { key: "customers", label: "Cliente" },
+  { key: "responsible", label: "Responsável" },
+  { key: "statusPrazo", label: "Status", format: (v) => ({ pendente: "Pendente", atrasado: "Atrasado", a_cumprir: "A cumprir" }[v] || v) },
+  { key: "stage", label: "Fase" },
+  { key: "step", label: "Etapa" },
+  { key: "process_date", label: "Data do Prazo", format: (v) => v ? new Date(v).toLocaleDateString("pt-BR") : "—" },
+];
 
 const STATUS_LABEL: Record<string, string> = {
   all: "Todos",
