@@ -232,17 +232,23 @@ export default function DashboardComercial() {
             <p className="text-muted-foreground text-sm text-center py-4">Sem dados disponíveis</p>
           ) : (
             <div className="space-y-3">
-              {recentLawsuits.map((l: any) => (
-                <div key={l.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{l.title || l.titulo || "Sem título"}</p>
-                    <p className="text-xs text-muted-foreground font-mono">{l.process_number || l.numero_processo || ""}</p>
+              {recentLawsuits.map((l: any) => {
+                const clientName = Array.isArray(l.customers) && l.customers.length > 0
+                  ? l.customers.map((c: any) => c.name || c.nome || "").filter(Boolean).join(", ")
+                  : "";
+                return (
+                  <div key={l.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{l.process_number || l.numero_processo || "Sem número"}</p>
+                      {clientName && <p className="text-xs text-foreground/70">{clientName}</p>}
+                      <p className="text-xs text-muted-foreground">{l.type || l.tipo || ""}</p>
+                    </div>
+                    <Badge variant="secondary" className="text-xs">
+                      {l.created_at || l.date_created ? format(parseISO(l.created_at || l.date_created), "dd/MM/yyyy") : "—"}
+                    </Badge>
                   </div>
-                  <Badge variant="secondary" className="text-xs">
-                    {l.created_at || l.date_created ? format(parseISO(l.created_at || l.date_created), "dd/MM/yyyy") : "—"}
-                  </Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>

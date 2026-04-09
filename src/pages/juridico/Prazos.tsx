@@ -12,7 +12,7 @@ import PrazoFormDialog from "@/components/juridico/PrazoFormDialog";
 import { usePrazos } from "@/hooks/usePrazos";
 import { useProcessos } from "@/hooks/useProcessos";
 import { useUserRole } from "@/hooks/useUserRole";
-import { useAdvboxPosts } from "@/hooks/useAdvbox";
+import { useAdvboxAllHistory } from "@/hooks/useAdvbox";
 import { differenceInDays, parseISO, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -47,21 +47,22 @@ export default function JuridicoPrazos() {
   const [editing, setEditing] = useState<any>(null);
   const [activeTab, setActiveTab] = useState("advbox");
 
-  // ADVBOX tasks as deadlines
-  const { data: advboxData, isLoading: advboxLoading } = useAdvboxPosts({ done: "false" });
-  const advboxPosts: any[] = advboxData?.data || [];
+  // ADVBOX history-based deadlines
+  const { data: allHistory = [], isLoading: advboxLoading } = useAdvboxAllHistory();
 
   const advboxPrazos = useMemo(() => {
-    return advboxPosts
-      .filter((p: any) => p.deadline)
-      .sort((a: any, b: any) => (a.deadline || "").localeCompare(b.deadline || ""))
-      .filter((p: any) => {
+    return (allHistory as any[])
+      .filter((h: any) => h.date_deadline)
+      .sort((a: any, b: any) => (a.date_deadline || "").localeCompare(b.date_deadline || ""))
+      .filter((h: any) => {
         if (!search) return true;
         const text = search.toLowerCase();
-        return (p.title || p.task_type_name || "").toLowerCase().includes(text) ||
-               (p.process_number || "").toLowerCase().includes(text);
+        return (h.task || "").toLowerCase().includes(text) ||
+               (h.process_number || "").toLowerCase().includes(text) ||
+               (h.responsible || "").toLowerCase().includes(text) ||
+               (Array.isArray(h.customers) ? h.customers.map((c: any) => c.name || "").join(" ") : "").toLowerCase().includes(text);
       });
-  }, [advboxPosts, search]);
+  }, [allHistory, search]);
 
   const filtered = useMemo(() => {
     return prazos.filter((p) => {
@@ -74,7 +75,7 @@ export default function JuridicoPrazos() {
   const pendentes = prazos.filter((p) => p.status === "pendente").length;
   const urgentes = prazos.filter((p) => p.status === "pendente" && differenceInDays(parseISO(p.data_prazo), new Date()) <= 3).length;
   const advboxUrgentes = advboxPrazos.filter((p: any) => {
-    const days = differenceInDays(parseISO(p.deadline), new Date());
+    const days = differenceInDays(parseISO(p.date_deadline), new Date());
     return days <= 3;
   }).length;
 
@@ -85,6 +86,11 @@ export default function JuridicoPrazos() {
   const handleUpdate = (values: any) => {
     if (!editing) return;
     updatePrazo.mutate({ ...values, id: editing.id }, { onSuccess: () => setEditing(null) });
+  };
+
+  const getCustomerNames = (customers: any) => {
+    if (!Array.isArray(customers)) return "—";
+    return customers.map((c: any) => c.name || c.nome || "").filter(Boolean).join(", ") || "—";
   };
 
   return (
@@ -150,30 +156,33 @@ export default function JuridicoPrazos() {
                     <TableHead>Tarefa</TableHead>
                     <TableHead>Processo</TableHead>
                     <TableHead>Responsável</TableHead>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Observações</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {advboxPrazos.map((p: any) => {
-                    const days = differenceInDays(parseISO(p.deadline), new Date());
+                  {advboxPrazos.map((p: any, idx: number) => {
+                    const days = differenceInDays(parseISO(p.date_deadline), new Date());
                     const isOverdue = days < 0;
                     const isUrgent = days >= 0 && days <= 3;
-                    const users = Array.isArray(p.users) ? p.users.map((u: any) => u.name || u.user_name).join(", ") : "—";
                     return (
-                      <TableRow key={p.id} className={isOverdue ? "bg-destructive/5" : isUrgent ? "bg-yellow-50 dark:bg-yellow-900/10" : ""}>
+                      <TableRow key={`${p._lawsuit_id}-${p.id || idx}`} className={isOverdue ? "bg-destructive/5" : isUrgent ? "bg-yellow-50 dark:bg-yellow-900/10" : ""}>
                         <TableCell className="font-mono text-sm whitespace-nowrap">
                           <div className="flex flex-col">
                             <span className={isOverdue ? "text-destructive font-bold" : isUrgent ? "text-orange-600 font-semibold" : ""}>
-                              {format(parseISO(p.deadline), "dd/MM/yyyy")}
+                              {format(parseISO(p.date_deadline), "dd/MM/yyyy")}
                             </span>
                             <span className={`text-xs ${isOverdue ? "text-destructive" : isUrgent ? "text-orange-500" : "text-muted-foreground"}`}>
                               {isOverdue ? `${Math.abs(days)}d atrasado` : days === 0 ? "Vence hoje!" : `${days}d restantes`}
                             </span>
                           </div>
                         </TableCell>
-                        <TableCell className="text-sm font-medium max-w-[250px] truncate">{p.title || p.task_type_name || "Tarefa"}</TableCell>
+                        <TableCell className="text-sm font-medium max-w-[250px] truncate">{p.task || "Tarefa"}</TableCell>
                         <TableCell className="font-mono text-xs">{p.process_number || "—"}</TableCell>
-                        <TableCell className="text-xs">{users}</TableCell>
+                        <TableCell className="text-xs">{p.responsible || "—"}</TableCell>
+                        <TableCell className="text-xs">{getCustomerNames(p.customers)}</TableCell>
+                        <TableCell className="text-xs max-w-[200px] truncate">{p.comments || "—"}</TableCell>
                         <TableCell>
                           {isOverdue ? (
                             <Badge variant="destructive" className="text-xs">Atrasado</Badge>
