@@ -139,11 +139,18 @@ export default function JuridicoTarefas() {
     })),
   [cachedData]);
 
-  const responsibles = useMemo(() => {
-    const s = new Set<string>();
-    allTasks.forEach((t) => { if (norm(t.responsible)) s.add(t.responsible); });
-    return Array.from(s).sort();
-  }, [allTasks]);
+  /* active collaborators from DB for the dropdown */
+  const activeColabs = useMemo(() =>
+    colaboradores.filter((c) => c.ativo).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
+  [colaboradores]);
+
+  /* helper: check if a task's responsible field contains a given collaborator name */
+  const matchesColab = useCallback((taskResp: string, colabName: string) => {
+    if (!colabName || !taskResp) return false;
+    const cn = norm(colabName);
+    // responsible can be comma-separated: "SUELI PEREIRA DIAS, HANNY NATHIELLY MATOS DOS REIS"
+    return taskResp.split(",").some((part) => norm(part) === cn);
+  }, []);
 
   /* filter */
   const filtered = useMemo(() => {
@@ -153,23 +160,26 @@ export default function JuridicoTarefas() {
         if (status === "pending" && t.status !== "pending") return false;
         if (status === "completed" && t.status !== "completed") return false;
         if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
-        if (respFilter !== "all" && norm(t.responsible) !== norm(respFilter)) return false;
+        if (respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
         if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [allTasks, search, status, respFilter]);
+  }, [allTasks, search, status, respFilter, matchesColab]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  /* metrics */
-  const total = allTasks.length;
-  const pending = allTasks.filter((t) => t.status === "pending").length;
-  const overdue = allTasks.filter((t) => dlMeta(t.deadline).overdue).length;
-  const completed = allTasks.filter((t) => t.status === "completed").length;
+  /* metrics - update based on collaborator filter */
+  const baseForMetrics = useMemo(() =>
+    respFilter === "all" ? allTasks : allTasks.filter((t) => matchesColab(t.responsible, respFilter)),
+  [allTasks, respFilter, matchesColab]);
+  const total = baseForMetrics.length;
+  const pending = baseForMetrics.filter((t) => t.status === "pending").length;
+  const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
+  const completed = baseForMetrics.filter((t) => t.status === "completed").length;
 
   /* sync via edge function */
   const syncFromAdvbox = useCallback(async () => {
