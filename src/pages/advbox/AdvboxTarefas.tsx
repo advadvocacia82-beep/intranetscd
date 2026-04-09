@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X } from "lucide-react";
+import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,13 +24,21 @@ import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 
 const exportColumns: ExportColumn[] = [
   { key: "title", label: "Tarefa", format: (v, r) => v || r.task_type_name || "Tarefa" },
+  { key: "customers_display", label: "Cliente", format: (v, r) => {
+    if (v) return v;
+    const customers = r.customers || r.customer;
+    if (Array.isArray(customers)) return customers.map((c: any) => c.name || c.customer_name || "").join(", ");
+    return typeof customers === "string" ? customers : "—";
+  }},
   { key: "process_number", label: "Nº Processo" },
   { key: "users", label: "Responsável(eis)", format: (v) => Array.isArray(v) ? v.map((u: any) => u.name || u.user_name).join(", ") : "—" },
-  { key: "date_start", label: "Início" },
+  { key: "done", label: "Status", format: (v, r) => {
+    if (v) return "Concluída";
+    if (r.deadline && new Date(r.deadline) < new Date()) return "Atrasada";
+    return "Pendente";
+  }},
   { key: "deadline", label: "Prazo" },
-  { key: "done", label: "Status", format: (v) => v ? "Concluída" : "Pendente" },
-  { key: "urgent", label: "Urgente", format: (v) => v ? "Sim" : "Não" },
-  { key: "important", label: "Importante", format: (v) => v ? "Sim" : "Não" },
+  { key: "comments", label: "Observações", format: (v) => v || "—" },
 ];
 
 const PIE_COLORS = ["hsl(var(--primary))", "hsl(var(--muted-foreground))", "hsl(0 84% 60%)"];
@@ -74,6 +82,7 @@ function TarefasTab() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTarefa, setSelectedTarefa] = useState<any>(null);
   const qc = useQueryClient();
+  const [colabFilter, setColabFilter] = useState("all");
   const { data: colabs = [] } = useColaboradoresAdvbox();
   const enviarWpp = useEnviarTarefaWhatsapp();
 
@@ -85,6 +94,15 @@ function TarefasTab() {
   const posts: any[] = data?.data || [];
   const totalCount = data?.totalCount || 0;
 
+  // Unique collaborator names
+  const colabNames = useMemo(() => {
+    const names = new Set<string>();
+    posts.forEach((p: any) => {
+      if (Array.isArray(p.users)) p.users.forEach((u: any) => names.add(u.name || u.user_name || ""));
+    });
+    return Array.from(names).filter(Boolean).sort();
+  }, [posts]);
+
   const filtered = posts.filter((p: any) => {
     if (searchText.trim()) {
       const text = searchText.toLowerCase();
@@ -92,6 +110,10 @@ function TarefasTab() {
       if (!(p.title || p.task_type_name || "").toLowerCase().includes(text) &&
           !(p.process_number || "").toLowerCase().includes(text) &&
           !users.includes(text)) return false;
+    }
+    if (colabFilter !== "all") {
+      const users = Array.isArray(p.users) ? p.users : [];
+      if (!users.some((u: any) => (u.name || u.user_name) === colabFilter)) return false;
     }
     if (prioFilter === "urgent" && !p.urgent) return false;
     if (prioFilter === "important" && !p.important) return false;
@@ -114,10 +136,9 @@ function TarefasTab() {
 
   return (
     <>
-      <div className="flex justify-between items-center mt-4">
-        <div className="flex gap-2">
-          <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
-        </div>
+      {/* Toolbar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
+        <ExportButtons data={filtered} columns={exportColumns} filename="tarefas-advbox" title="Tarefas ADVBOX" />
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
             <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
@@ -126,12 +147,16 @@ function TarefasTab() {
         </div>
       </div>
 
-      <Card className="mt-4">
-        <CardContent className="p-4">
-          <div className="flex flex-wrap gap-3 items-end">
-            <Input className="flex-1 min-w-[200px]" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+      {/* Filters */}
+      <Card className="mt-3">
+        <CardContent className="p-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+            </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[150px]"><Filter className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas</SelectItem>
                 <SelectItem value="pending">Pendentes</SelectItem>
@@ -139,17 +164,27 @@ function TarefasTab() {
               </SelectContent>
             </Select>
             <Select value={prioFilter} onValueChange={setPrioFilter}>
-              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[150px]"><Star className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Prioridade</SelectItem>
+                <SelectItem value="all">Todas prioridades</SelectItem>
                 <SelectItem value="urgent">Urgentes</SelectItem>
                 <SelectItem value="important">Importantes</SelectItem>
                 <SelectItem value="overdue">Atrasadas</SelectItem>
               </SelectContent>
             </Select>
+            <Select value={colabFilter} onValueChange={setColabFilter}>
+              <SelectTrigger className="w-[180px]"><Users className="w-3.5 h-3.5 mr-1.5" /><SelectValue placeholder="Colaborador" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos colaboradores</SelectItem>
+                {colabNames.map((name) => (
+                  <SelectItem key={name} value={name}>{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardContent>
       </Card>
+
 
       <Card className="mt-4">
         <CardContent className="p-0">
