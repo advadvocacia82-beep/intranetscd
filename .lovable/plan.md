@@ -1,59 +1,64 @@
-## Plano: Revisão Completa do Sistema — Correção de Crashes e Dados
+## Plano: Integração ADVBOX — Prazos, Tarefas, Dashboard e Comercial
 
-### Problema Principal (Crash)
+### Diagnóstico
 
-O erro que derruba o sistema inteiro é:
+1. **Prazos** (`Prazos.tsx`): Usa `useAdvboxPosts` (endpoint `/posts`) que retorna tarefas genéricas. O usuário quer dados do endpoint `/history/{lawsuit_id}` que retorna `task`, `start`, `date_deadline`, `responsible`, `customers`, `process_number`, `comments`, `local`. O problema é que `/history` requer um `lawsuit_id` — precisamos iterar sobre todos os processos.
+2. **Tarefas** (`Tarefas.tsx`): Usa apenas dados locais (`useTarefas` do Supabase). Não puxa nenhum dado do ADVBOX. Precisa de uma aba ADVBOX com dados do `/history`.
+3. **Dashboard Principal**: Financeiro já usa `useAdvboxAllTransactions` corretamente. O cálculo do saldo filtra por mês atual com `date >= monthStart && date <= monthEnd` — está correto. Verificar se `entry_type === "income"` é o campo correto.  mais nao e saldo e sim receita que tem que puxar receita do mes atual 
+4. **Dashboard Comercial**: Exibe processos como "Sem título" porque usa `l.title || l.titulo` — o campo correto do ADVBOX é provavelmente `process_number` ou `customers[].name`. Não mostra o nome do cliente vinculado ao processo. tem que ser ajustado para puxa o nome do cliente so mostra os processos nome com nome do cliente
 
-```
-A <Select.Item /> must have a value prop that is not an empty string.
-```
+### Solução
 
-Radix UI Select não permite `<SelectItem value="">`. Isso está presente em **8 arquivos** e causa crash em cascata pelo ErrorBoundary — quando qualquer página com esse padrão renderiza, todo o app quebra.
+**Abordagem para `/history**`: Como o endpoint requer `lawsuit_id`, criar um hook `useAdvboxAllHistory` que busca todos os processos e, em paralelo, busca o histórico de cada um. Porém isso seria N+1 requests. Alternativa mais prática: usar `/posts` (que já funciona sem ID) e enriquecê-lo com dados que já temos de lawsuits. Se o usuário insiste em `/history`, precisamos de uma abordagem em lote.
 
-### Arquivos Afetados pelo Crash
+**Decisão pragmática**: Criar `useAdvboxAllHistory` que:
+
+1. Busca todos os lawsuits via `useAdvboxAllLawsuits`
+2. Para cada lawsuit, busca `/history/{id}` em paralelo (com limite de concorrência)
+3. Consolida tudo em uma lista única com `task`, `date_deadline`, `responsible`, `customers`, `process_number`
+
+### Etapas
+
+#### 1. Novo hook `useAdvboxAllHistory`
+
+- Arquivo: `src/hooks/useAdvbox.ts`
+- Busca todos os lawsuits, depois faz `Promise.all` de `/history/{id}` para cada um (máx 20 em paralelo)
+- Retorna lista consolidada com campos: `task`, `start`, `date_deadline`, `responsible`, `customers`, `process_number`, `comments`, `local`
+
+#### 2. Menu Prazos — Usar `/history` real
+
+- Arquivo: `src/pages/juridico/Prazos.tsx`
+- Substituir `useAdvboxPosts` por `useAdvboxAllHistory`
+- Filtrar apenas itens com `date_deadline` preenchido
+- Exibir colunas: Prazo (`date_deadline`), Tarefa (`task`), Processo (`process_number`), Responsável (`responsible`), Cliente (`customers`), Observações (`comments`)
+
+#### 3. Menu Tarefas — Adicionar aba ADVBOX
+
+- Arquivo: `src/pages/juridico/Tarefas.tsx`
+- Adicionar sistema de Tabs: "ADVBOX" e "Locais"
+- Aba ADVBOX usa `useAdvboxAllHistory` para listar todas as tarefas
+- Exibir: tarefa, responsável, autor, cliente, nº processo, início, deadline, comentários
+
+#### 4. Dashboard Comercial — Mostrar cliente no processo
+
+- Arquivo: `src/pages/dashboard/DashboardComercial.tsx`
+- Na lista "Últimos Processos", trocar `l.title || l.titulo || "Sem título"` por `l.process_number || "Sem número"`
+- Adicionar linha com nome do cliente: `l.customers?.[0]?.name || "Sem cliente"`
+- Garantir ordenação por `created_at` DESC
+
+#### 5. Dashboard Principal — Validar receita
+
+- Arquivo: `src/pages/Dashboard.tsx`
+- Manter lógica atual (já correta para mês atual)
+- Verificar se campo `entry_type` mapeia corretamente receita vs despesa
+
+### Arquivos Modificados
 
 
-| Arquivo                                         | Ocorrências |
-| ----------------------------------------------- | ----------- |
-| `src/pages/financeiro/TimeSheet.tsx`            | 1           |
-| `src/pages/financeiro/CustasDespesas.tsx`       | 2           |
-| `src/pages/financeiro/Faturamento.tsx`          | 1           |
-| `src/pages/financeiro/LancamentoDespesas.tsx`   | 1           |
-| `src/components/financeiro/ContaFormDialog.tsx` | 2           |
-| `src/pages/rh/Vagas.tsx`                        | 1           |
-| `src/pages/rh/Colaboradores.tsx`                | 1           |
-| `src/pages/advbox/AdvboxTarefas.tsx`            | 1           |
-
-
-**Correção**: Trocar todos `value=""` por `value="__all__"` ou `value="__none__"` e ajustar a lógica de filtragem para tratar esses valores como "sem filtro".
-
-### Ajustes Adicionais
-
-1. **Prazos (ADVBOX)** — Atualmente `usePrazos.ts` puxa dados da tabela local `prazos_processuais`. Será adicionada uma aba/seção que puxa prazos diretamente do ADVBOX (via `useAdvboxAllLawsuits` ou endpoint de tarefas), mantendo a aba local existente.
-2. **Dashboard Comercial** — Já mostra clientes novos por mês e nomes dos últimos cadastrados. Será garantido que os dados reflitam corretamente os campos `date_created`/`created_at` do ADVBOX e que os 10 últimos clientes (não 5) sejam listados com nome e data.
-3. **Dashboard Principal** — Já filtra KPIs pelo mês atual. Será revisado para garantir que `startOfMonth`/`endOfMonth` inclua corretamente os limites (usando `>=` e `<=` em vez de `isAfter`/`isBefore` estritos).
-4. **Financeiro (dados)** — Revisar filtro de período na Visão Geral para usar comparação inclusiva nas datas de início/fim do período (mesmo padrão do FluxoCaixa).
-
-### Etapas de Implementação
-
-1. **Fix SelectItem value=""** em todos os 8 arquivos — substituir por valor sentinela e ajustar lógica
-2. **Fix filtro de datas inclusivo** no Dashboard e Visão Geral do Financeiro
-3. **Expandir Dashboard Comercial** para mostrar 10 últimos clientes
-4. **Adicionar prazos ADVBOX** ao menu Prazos (aba complementar)
-
-### Resultado
-
-Sistema sem crashes, todas as páginas acessíveis, dados consistentes entre Dashboard/Financeiro/Comercial, prazos puxando do ADVBOX.  
-Ajustar o sistema para usar apenas dados reais da ADVBOX:
-
-- Dashboard principal: corrigir cálculo do saldo do mês atual (deve bater com ADVBOX)
-
-- Mostrar últimos clientes cadastrados (dados reais ADVBOX)
-
-- Mostrar últimos processos criados (dados reais ADVBOX)
-
-- Garantir sincronização correta (sem divergência de dados)
-
-- Ajustar financeiro, prazos e comercial para refletirem exatamente os dados da ADVBOX
-
-Objetivo: sistema 100% sincronizado com a ADVBOX, sem dados inconsistentes.
+| Arquivo                                      | Alteração                                         |
+| -------------------------------------------- | ------------------------------------------------- |
+| `src/hooks/useAdvbox.ts`                     | Novo hook `useAdvboxAllHistory`                   |
+| `src/pages/juridico/Prazos.tsx`              | Trocar `useAdvboxPosts` por `useAdvboxAllHistory` |
+| `src/pages/juridico/Tarefas.tsx`             | Adicionar aba ADVBOX com dados `/history`         |
+| `src/pages/dashboard/DashboardComercial.tsx` | Exibir `process_number` + `customers[0].name`     |
+| `src/pages/Dashboard.tsx`                    | Ajustes menores se necessário                     |
