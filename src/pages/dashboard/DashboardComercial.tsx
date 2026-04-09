@@ -221,6 +221,32 @@ export default function DashboardComercial() {
           )}
         </CardContent>
       </Card>
+
+      {/* Recent Lawsuits */}
+      <Card className="bg-card border-border">
+        <CardHeader><CardTitle className="text-sm flex items-center gap-2"><Briefcase size={16} />Últimos Processos Cadastrados</CardTitle></CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : recentLawsuits.length === 0 ? (
+            <p className="text-muted-foreground text-sm text-center py-4">Sem dados disponíveis</p>
+          ) : (
+            <div className="space-y-3">
+              {recentLawsuits.map((l: any) => (
+                <div key={l.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{l.title || l.titulo || "Sem título"}</p>
+                    <p className="text-xs text-muted-foreground font-mono">{l.process_number || l.numero_processo || ""}</p>
+                  </div>
+                  <Badge variant="secondary" className="text-xs">
+                    {l.created_at || l.date_created ? format(parseISO(l.created_at || l.date_created), "dd/MM/yyyy") : "—"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
