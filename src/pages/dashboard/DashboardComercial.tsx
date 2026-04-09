@@ -98,6 +98,16 @@ export default function DashboardComercial() {
       .slice(0, 10);
   }, [customers]);
 
+  const recentLawsuits = useMemo(() => {
+    return [...lawsuits]
+      .sort((a: any, b: any) => {
+        const da = a.created_at || a.date_created || "";
+        const db = b.created_at || b.date_created || "";
+        return db.localeCompare(da);
+      })
+      .slice(0, 10);
+  }, [lawsuits]);
+
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["advbox"] });
   };
