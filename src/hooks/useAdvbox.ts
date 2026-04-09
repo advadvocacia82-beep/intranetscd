@@ -226,34 +226,42 @@ export function useAdvboxUsers() {
 }
 
 // Fetch history for ALL lawsuits (iterates /history/{id} with concurrency limit)
-export function useAdvboxAllHistory() {
+// API docs: /history/{lawsuit_id} returns { status, data: [...] }
+// Each item: { process_number, task, start, date_deadline, comments, local, created_at, author, responsible, customers (string!) }
+export function useAdvboxAllHistory(statusFilter?: "pending" | "completed") {
   const { data: lawsuitsData, isLoading: lawsuitsLoading } = useAdvboxAllLawsuits();
   const allLawsuits = lawsuitsData?.data || [];
 
   return useQuery({
-    queryKey: ["advbox", "all-history", allLawsuits.length],
+    queryKey: ["advbox", "all-history", allLawsuits.length, statusFilter],
     queryFn: async () => {
       if (allLawsuits.length === 0) return [];
 
       const CONCURRENCY = 10;
       const allHistory: any[] = [];
 
-      // Process in batches of CONCURRENCY
       for (let i = 0; i < allLawsuits.length; i += CONCURRENCY) {
         const batch = allLawsuits.slice(i, i + CONCURRENCY);
         const results = await Promise.allSettled(
-          batch.map((l: any) =>
-            advboxFetch(`history/${l.id}`).then((res) => {
+          batch.map((l: any) => {
+            const params: Record<string, string> = {};
+            if (statusFilter) params.status = statusFilter;
+            return advboxFetch(`history/${l.id}`, Object.keys(params).length ? params : undefined).then((res) => {
               const items = res?.data || res || [];
               const arr = Array.isArray(items) ? items : [];
               return arr.map((item: any) => ({
                 ...item,
                 _lawsuit_id: l.id,
                 process_number: item.process_number || l.process_number || "",
-                customers: item.customers || l.customers || [],
+                // API returns customers as a string, not array
+                customers_display: typeof item.customers === "string"
+                  ? item.customers
+                  : Array.isArray(item.customers)
+                    ? item.customers.map((c: any) => c.name || c.nome || c).filter(Boolean).join(", ")
+                    : (l.customers?.[0]?.name || l.customers || ""),
               }));
-            })
-          )
+            });
+          })
         );
         results.forEach((r) => {
           if (r.status === "fulfilled") allHistory.push(...r.value);

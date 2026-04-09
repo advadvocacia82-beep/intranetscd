@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { CheckSquare, Plus, Search, Pencil, Trash2, Loader2, AlertTriangle, Clock, Globe, Database, MapPin, MessageSquare, User, Calendar } from "lucide-react";
+import { CheckSquare, Plus, Search, Pencil, Trash2, Loader2, AlertTriangle, Clock, Globe, Database, MapPin, MessageSquare, User, Calendar, Send, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -9,15 +9,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import TarefaFormDialog from "@/components/juridico/TarefaFormDialog";
 import { useTarefas } from "@/hooks/useTarefas";
 import { useProcessos } from "@/hooks/useProcessos";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useAdvboxAllHistory } from "@/hooks/useAdvbox";
+import { useColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
 import { STATUS_TAREFA_LABELS, PRIORIDADE_LABELS } from "@/types/juridico";
 import type { TarefaProcessual, StatusTarefa } from "@/types/juridico";
 import { differenceInDays, parseISO, format } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 const prioridadeColors: Record<string, string> = {
   baixa: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
@@ -42,6 +44,28 @@ function getUrgencyLabel(prazo: string | null): { label: string; className: stri
   return null;
 }
 
+async function sendWhatsAppNotification(phone: string, message: string) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Não autenticado");
+  
+  const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+  const res = await fetch(`https://${projectId}.supabase.co/functions/v1/zapi-send-message`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    },
+    body: JSON.stringify({
+      phone,
+      content: message,
+      messageType: "text",
+    }),
+  });
+  if (!res.ok) throw new Error("Falha ao enviar mensagem");
+  return res.json();
+}
+
 export default function JuridicoTarefas() {
   const { data: tarefas = [], isLoading, createTarefa, updateTarefa, deleteTarefa } = useTarefas();
   const { data: processos = [] } = useProcessos();
@@ -49,13 +73,19 @@ export default function JuridicoTarefas() {
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterPrioridade, setFilterPrioridade] = useState<string>("all");
+  const [advboxStatusFilter, setAdvboxStatusFilter] = useState<string>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<TarefaProcessual | null>(null);
   const [activeTab, setActiveTab] = useState("advbox");
   const [selectedAdvboxTask, setSelectedAdvboxTask] = useState<any>(null);
+  const [sendingNotification, setSendingNotification] = useState(false);
 
-  // ADVBOX history data — all tasks
-  const { data: allHistory = [], isLoading: advboxLoading } = useAdvboxAllHistory();
+  // Colaboradores for WhatsApp notification
+  const { data: colaboradores = [] } = useColaboradoresAdvbox();
+
+  // ADVBOX history — use status filter
+  const statusParam = advboxStatusFilter === "pending" ? "pending" : advboxStatusFilter === "completed" ? "completed" : undefined;
+  const { data: allHistory = [], isLoading: advboxLoading } = useAdvboxAllHistory(statusParam);
 
   const advboxTarefas = useMemo(() => {
     return (allHistory as any[])
@@ -68,7 +98,8 @@ export default function JuridicoTarefas() {
                (h.process_number || "").toLowerCase().includes(text) ||
                (h.responsible || "").toLowerCase().includes(text) ||
                (h.author || "").toLowerCase().includes(text) ||
-               getCustomerNames(h.customers).toLowerCase().includes(text);
+               (h.customers_display || "").toLowerCase().includes(text) ||
+               (h.comments || "").toLowerCase().includes(text);
       });
   }, [allHistory, search]);
 
@@ -108,6 +139,43 @@ export default function JuridicoTarefas() {
     });
   };
 
+  // Send WhatsApp notification to the responsible collaborator
+  const handleNotifyResponsible = async (task: any) => {
+    if (!task.responsible) {
+      toast.error("Tarefa sem responsável definido");
+      return;
+    }
+
+    // Find collaborator by name match
+    const collab = colaboradores.find(
+      (c) => c.nome && task.responsible && c.nome.toLowerCase().includes(task.responsible.toLowerCase())
+    );
+
+    if (!collab?.whatsapp) {
+      toast.error(`Colaborador "${task.responsible}" não encontrado ou sem WhatsApp cadastrado. Cadastre o WhatsApp na aba Colaboradores.`);
+      return;
+    }
+
+    setSendingNotification(true);
+    try {
+      const message = `📋 *Nova Tarefa Atribuída*\n\n` +
+        `*Tarefa:* ${task.task || "Sem título"}\n` +
+        `*Processo:* ${task.process_number || "N/A"}\n` +
+        `*Cliente:* ${task.customers_display || "N/A"}\n` +
+        (task.date_deadline ? `*Prazo:* ${format(parseISO(task.date_deadline), "dd/MM/yyyy")}\n` : "") +
+        (task.comments ? `\n*Observações:*\n${task.comments}\n` : "") +
+        (task.local ? `*Local:* ${task.local}\n` : "") +
+        `\n_Enviado pelo sistema intranet_`;
+
+      await sendWhatsAppNotification(collab.whatsapp, message);
+      toast.success(`Notificação enviada para ${collab.nome} (${collab.whatsapp})`);
+    } catch (err: any) {
+      toast.error(err.message || "Erro ao enviar notificação");
+    } finally {
+      setSendingNotification(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-[1400px]">
       <div className="flex items-center justify-between">
@@ -137,7 +205,7 @@ export default function JuridicoTarefas() {
         </CardContent></Card>
         <Card><CardContent className="p-4 flex items-center gap-3">
           <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><AlertTriangle className="w-5 h-5 text-red-600" /></div>
-          <div><p className="text-2xl font-bold font-display">{advboxOverdue}</p><p className="text-xs text-muted-foreground">Atrasadas ADVBOX</p></div>
+          <div><p className="text-2xl font-bold font-display">{advboxOverdue}</p><p className="text-xs text-muted-foreground">Atrasadas</p></div>
         </CardContent></Card>
         <Card><CardContent className="p-4 flex items-center gap-3">
           <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><CheckSquare className="w-5 h-5 text-green-600" /></div>
@@ -149,7 +217,7 @@ export default function JuridicoTarefas() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar tarefas por nome, processo, responsável, cliente..." className="pl-9" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por tarefa, processo, responsável, cliente..." className="pl-9" />
         </div>
       </div>
 
@@ -161,6 +229,19 @@ export default function JuridicoTarefas() {
 
         {/* ADVBOX Tab */}
         <TabsContent value="advbox">
+          {/* ADVBOX status filter */}
+          <div className="flex items-center gap-3 mb-4 mt-2">
+            <Filter className="w-4 h-4 text-muted-foreground" />
+            <Select value={advboxStatusFilter} onValueChange={setAdvboxStatusFilter}>
+              <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas as tarefas</SelectItem>
+                <SelectItem value="pending">Pendentes</SelectItem>
+                <SelectItem value="completed">Concluídas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           {advboxLoading ? (
             <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
           ) : advboxTarefas.length === 0 ? (
@@ -169,7 +250,7 @@ export default function JuridicoTarefas() {
               <p className="text-lg font-medium">Nenhuma tarefa encontrada no ADVBOX</p>
             </div>
           ) : (
-            <Card className="mt-4 overflow-auto">
+            <Card className="overflow-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -182,6 +263,7 @@ export default function JuridicoTarefas() {
                     <TableHead>Prazo</TableHead>
                     <TableHead>Local</TableHead>
                     <TableHead>Observações</TableHead>
+                    <TableHead className="w-[80px]">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -202,7 +284,7 @@ export default function JuridicoTarefas() {
                         <TableCell className="font-mono text-xs">{h.process_number || "—"}</TableCell>
                         <TableCell className="text-xs">{h.responsible || "—"}</TableCell>
                         <TableCell className="text-xs">{h.author || "—"}</TableCell>
-                        <TableCell className="text-xs">{getCustomerNames(h.customers)}</TableCell>
+                        <TableCell className="text-xs">{h.customers_display || "—"}</TableCell>
                         <TableCell className="text-xs whitespace-nowrap">
                           {h.start ? format(parseISO(h.start), "dd/MM/yyyy") : "—"}
                         </TableCell>
@@ -222,6 +304,21 @@ export default function JuridicoTarefas() {
                         </TableCell>
                         <TableCell className="text-xs max-w-[120px] truncate">{h.local || "—"}</TableCell>
                         <TableCell className="text-xs max-w-[180px] truncate">{h.comments || "—"}</TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-green-600 hover:text-green-700"
+                            title="Notificar responsável via WhatsApp"
+                            disabled={sendingNotification}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleNotifyResponsible(h);
+                            }}
+                          >
+                            <Send className="w-4 h-4" />
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
@@ -310,7 +407,12 @@ export default function JuridicoTarefas() {
       </Tabs>
 
       {/* ADVBOX Task Detail Dialog */}
-      <AdvboxTaskDetailDialog task={selectedAdvboxTask} onClose={() => setSelectedAdvboxTask(null)} />
+      <AdvboxTaskDetailDialog
+        task={selectedAdvboxTask}
+        onClose={() => setSelectedAdvboxTask(null)}
+        onNotify={handleNotifyResponsible}
+        sendingNotification={sendingNotification}
+      />
 
       <TarefaFormDialog open={formOpen} onOpenChange={setFormOpen} onSubmit={handleCreate} isLoading={createTarefa.isPending} processos={processos} />
       {editing && <TarefaFormDialog open={!!editing} onOpenChange={() => setEditing(null)} onSubmit={handleUpdate} isLoading={updateTarefa.isPending} initialData={editing} processos={processos} />}
@@ -318,12 +420,7 @@ export default function JuridicoTarefas() {
   );
 }
 
-function getCustomerNames(customers: any): string {
-  if (!Array.isArray(customers)) return "—";
-  return customers.map((c: any) => c.name || c.nome || "").filter(Boolean).join(", ") || "—";
-}
-
-function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => void }) {
+function AdvboxTaskDetailDialog({ task, onClose, onNotify, sendingNotification }: { task: any; onClose: () => void; onNotify: (task: any) => void; sendingNotification: boolean }) {
   if (!task) return null;
 
   const hasDeadline = !!task.date_deadline;
@@ -332,9 +429,9 @@ function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => v
 
   return (
     <Dialog open={!!task} onOpenChange={() => onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="font-display text-lg">Detalhes da Tarefa ADVBOX</DialogTitle>
+          <DialogTitle className="font-display text-lg">Detalhes da Tarefa</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <div>
@@ -356,12 +453,12 @@ function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => v
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Calendar className="w-3 h-3" /> Início</p>
-              <p className="text-sm">{task.start ? format(parseISO(task.start), "dd/MM/yyyy") : "—"}</p>
+              <p className="text-sm">{task.start ? format(parseISO(task.start), "dd/MM/yyyy HH:mm") : "—"}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Clock className="w-3 h-3" /> Prazo</p>
               <p className={`text-sm font-medium ${isOverdue ? "text-destructive" : ""}`}>
-                {hasDeadline ? format(parseISO(task.date_deadline), "dd/MM/yyyy") : "Sem prazo"}
+                {hasDeadline ? format(parseISO(task.date_deadline), "dd/MM/yyyy HH:mm") : "Sem prazo"}
                 {days !== null && (
                   <span className={`ml-2 text-xs ${isOverdue ? "text-destructive" : days <= 3 ? "text-orange-600" : "text-muted-foreground"}`}>
                     ({isOverdue ? `${Math.abs(days)}d atrasado` : days === 0 ? "Vence hoje" : `${days}d restantes`})
@@ -378,7 +475,7 @@ function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => v
 
           <div>
             <p className="text-xs text-muted-foreground mb-1">Cliente</p>
-            <p className="text-sm">{getCustomerNames(task.customers)}</p>
+            <p className="text-sm">{task.customers_display || "—"}</p>
           </div>
 
           {task.local && (
@@ -400,6 +497,23 @@ function AdvboxTaskDetailDialog({ task, onClose }: { task: any; onClose: () => v
               <p className="text-xs text-muted-foreground mb-1">Criado em</p>
               <p className="text-sm">{format(parseISO(task.created_at), "dd/MM/yyyy HH:mm")}</p>
             </div>
+          )}
+
+          {/* Notify button */}
+          {task.responsible && (
+            <Button
+              className="w-full"
+              variant="outline"
+              disabled={sendingNotification}
+              onClick={() => onNotify(task)}
+            >
+              {sendingNotification ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4 mr-2" />
+              )}
+              Notificar {task.responsible} via WhatsApp
+            </Button>
           )}
         </div>
       </DialogContent>
