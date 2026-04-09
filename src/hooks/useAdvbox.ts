@@ -225,9 +225,7 @@ export function useAdvboxUsers() {
   };
 }
 
-// Fetch history for ALL lawsuits (iterates /history/{id} with concurrency limit)
-// API docs: /history/{lawsuit_id} returns { status, data: [...] }
-// Each item: { process_number, task, start, date_deadline, comments, local, created_at, author, responsible, customers (string!) }
+// Fetch history for ALL lawsuits (iterates /history/{id} with high concurrency)
 export function useAdvboxAllHistory(statusFilter?: "pending" | "completed") {
   const { data: lawsuitsData, isLoading: lawsuitsLoading } = useAdvboxAllLawsuits();
   const allLawsuits = lawsuitsData?.data || [];
@@ -237,7 +235,7 @@ export function useAdvboxAllHistory(statusFilter?: "pending" | "completed") {
     queryFn: async () => {
       if (allLawsuits.length === 0) return [];
 
-      const CONCURRENCY = 10;
+      const CONCURRENCY = 25;
       const allHistory: any[] = [];
 
       for (let i = 0; i < allLawsuits.length; i += CONCURRENCY) {
@@ -253,7 +251,6 @@ export function useAdvboxAllHistory(statusFilter?: "pending" | "completed") {
                 ...item,
                 _lawsuit_id: l.id,
                 process_number: item.process_number || l.process_number || "",
-                // API returns customers as a string, not array
                 customers_display: typeof item.customers === "string"
                   ? item.customers
                   : Array.isArray(item.customers)
@@ -271,6 +268,7 @@ export function useAdvboxAllHistory(statusFilter?: "pending" | "completed") {
       return allHistory;
     },
     enabled: !lawsuitsLoading && allLawsuits.length > 0,
-    staleTime: 1000 * 60 * 15,
+    staleTime: 1000 * 60 * 30,
+    gcTime: 1000 * 60 * 60,
   });
 }
