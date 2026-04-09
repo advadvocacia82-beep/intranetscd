@@ -316,12 +316,42 @@ export default function JuridicoTarefas() {
     }
   };
 
+  // Report logs
+  const [reportLogs, setReportLogs] = useState<any[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const fetchReportLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const { data } = await supabase
+        .from("weekly_report_logs" as any)
+        .select("*")
+        .order("sent_at", { ascending: false })
+        .limit(20);
+      setReportLogs(data || []);
+    } catch { /* ignore */ }
+    finally { setLoadingLogs(false); }
+  };
+
+  useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
+
   const sendReportNow = async () => {
+    if (!reportGroupId) { toast.error("Selecione um grupo primeiro"); return; }
     setSendingReport(true);
     try {
-      const { error } = await supabase.functions.invoke("send-weekly-task-report");
+      const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
+        body: { manual: true, groupId: reportGroupId, groupName: reportGroupName },
+      });
       if (error) throw error;
-      toast.success("Relatório enviado!");
+      const res = data as any;
+      if (res?.sent > 0) {
+        toast.success(`Relatório enviado! ${res.total_overdue} atrasadas, ${res.total_upcoming} a cumprir`);
+      } else if (res?.failed > 0) {
+        toast.error("Falha ao enviar relatório. Verifique os logs.");
+      } else {
+        toast.info("Nenhuma tarefa para reportar.");
+      }
+      fetchReportLogs();
     } catch (e: any) {
       toast.error(e.message || "Erro ao enviar");
     } finally {
