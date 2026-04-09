@@ -210,7 +210,7 @@ serve(async (req) => {
           status: ok ? "sent" : "failed",
           message_preview: msg.substring(0, 500),
           tasks_overdue: overdue.length,
-          tasks_upcoming: upcoming.length,
+          tasks_upcoming: pendingTasks.length,
           error_message: ok ? null : JSON.stringify(data),
         });
 
@@ -225,7 +225,7 @@ serve(async (req) => {
           status: "failed",
           message_preview: msg.substring(0, 500),
           tasks_overdue: overdue.length,
-          tasks_upcoming: upcoming.length,
+          tasks_upcoming: pendingTasks.length,
           error_message: sendErr.message || String(sendErr),
         });
 
@@ -237,7 +237,7 @@ serve(async (req) => {
       sent: results.filter(r => r.ok).length,
       failed: results.filter(r => !r.ok).length,
       total_overdue: overdue.length,
-      total_upcoming: upcoming.length,
+      total_upcoming: pendingTasks.length,
       results,
     };
 
