@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
-import { Scale, DollarSign, Users, Clock, CheckSquare, TrendingUp, Briefcase, RefreshCw } from "lucide-react";
+import { Scale, DollarSign, Users, Clock, CheckSquare, TrendingUp, Briefcase, RefreshCw, AlertTriangle } from "lucide-react";
 import KpiCard from "@/components/dashboard/KpiCard";
 import RecentProcesses from "@/components/dashboard/RecentProcesses";
 import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
@@ -10,9 +10,9 @@ import FinancialChart from "@/components/dashboard/FinancialChart";
 import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
 import { useAdvboxAllLawsuits, useAdvboxAllTransactions, useAdvboxCustomers } from "@/hooks/useAdvbox";
-import { usePrazos } from "@/hooks/usePrazos";
-import { useTarefas } from "@/hooks/useTarefas";
-import { differenceInDays, parseISO, startOfMonth, endOfMonth, format, isAfter, isBefore } from "date-fns";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { differenceInDays, parseISO, startOfMonth, endOfMonth, format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +31,21 @@ export default function Dashboard() {
   const { data: advboxAllTransData, isLoading: transLoading } = useAdvboxAllTransactions();
   const { data: advboxCustomersData } = useAdvboxCustomers();
 
-  const { data: tarefas = [] } = useTarefas();
-  const { data: prazos = [] } = usePrazos();
+  // Tarefas urgentes do cache local (rápido)
+  const { data: cachedTasks = [] } = useQuery({
+    queryKey: ["advbox_tarefas_cache_dashboard"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_tarefas_cache")
+        .select("*")
+        .order("created_at_advbox", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!user,
+    staleTime: 60_000,
+  });
 
   const allLawsuits = advboxAllLawsuitsData?.data || [];
   const allTransactions = advboxAllTransData?.data || [];
@@ -44,6 +57,27 @@ export default function Dashboard() {
   const processosInativos = allLawsuits.filter((l: any) => !!l.status_closure).length;
   const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
   const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
+
+  // Prazos: processos ativos com process_date nos próximos 7 dias
+  const prazosProximos = useMemo(() => {
+    const now = new Date();
+    return allLawsuits.filter((l: any) => {
+      if (l.status_closure) return false;
+      if (!l.process_date) return false;
+      const diff = differenceInDays(parseISO(l.process_date), now);
+      return diff >= 0 && diff <= 7;
+    }).length;
+  }, [allLawsuits]);
+
+  // Tarefas urgentes: com deadline nos próximos 3 dias
+  const tarefasUrgentes = useMemo(() => {
+    const now = new Date();
+    return cachedTasks.filter((t: any) => {
+      if (!t.date_deadline) return false;
+      const diff = differenceInDays(parseISO(t.date_deadline), now);
+      return diff >= -1 && diff <= 3;
+    });
+  }, [cachedTasks]);
 
   // Financial KPIs filtered to CURRENT MONTH only
   const financialStats = useMemo(() => {
@@ -62,8 +96,7 @@ export default function Dashboard() {
     const receitas = paid.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const despesas = paid.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
     const saldo = receitas - despesas;
-    const pendentes = monthTransactions.filter((t: any) => !t.date_payment).reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    return { receitas, despesas, saldo, pendentes };
+    return { receitas, despesas, saldo };
   }, [allTransactions]);
 
   const byResponsible = useMemo(() => {
@@ -84,21 +117,10 @@ export default function Dashboard() {
     return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [allLawsuits]);
 
-  const prazosProximos = prazos.filter(
-    (p) => p.status === "pendente" && differenceInDays(parseISO(p.data_prazo), new Date()) <= 7
-  ).length;
-
-  const tarefasUrgentes = tarefas.filter((t) => {
-    if (t.status === "concluida" || t.status === "cancelada") return false;
-    if (!t.prazo) return false;
-    return differenceInDays(parseISO(t.prazo), new Date()) <= 3;
-  });
-
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["advbox"] });
+    queryClient.invalidateQueries({ queryKey: ["advbox_tarefas_cache_dashboard"] });
   };
-
-  const mesAtual = format(new Date(), "MMMM/yyyy", { locale: undefined }).replace(/^\w/, (c) => c.toUpperCase());
 
   return (
     <div className="space-y-6 max-w-[1400px]">
@@ -188,20 +210,21 @@ export default function Dashboard() {
           <Card className="border-destructive/30 bg-destructive/5">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-display flex items-center gap-2">
-                <CheckSquare className="w-4 h-4 text-destructive" />
+                <AlertTriangle className="w-4 h-4 text-destructive" />
                 Tarefas Urgentes ({tarefasUrgentes.length})
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {tarefasUrgentes.slice(0, 3).map((t) => (
+              {tarefasUrgentes.slice(0, 3).map((t: any) => (
                 <Link key={t.id} to="/juridico/tarefas" className="flex items-center gap-3 p-2 rounded-lg hover:bg-destructive/10 transition-colors">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium">{t.titulo}</p>
+                    <p className="text-sm font-medium truncate">{t.task || "Tarefa"}</p>
                     <p className="text-xs text-muted-foreground">
-                      {t.prazo && `Prazo: ${new Date(t.prazo).toLocaleDateString("pt-BR")}`}
-                      {t.processo && ` • ${t.processo.numero_processo}`}
+                      {t.date_deadline && `Prazo: ${new Date(t.date_deadline).toLocaleDateString("pt-BR")}`}
+                      {t.customers_display && ` • ${t.customers_display}`}
                     </p>
                   </div>
+                  {t.responsible && <Badge variant="secondary" className="text-[10px] shrink-0">{t.responsible}</Badge>}
                 </Link>
               ))}
               {tarefasUrgentes.length > 3 && (
@@ -227,7 +250,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <ActivityFeed />
+      <ActivityFeed tasks={cachedTasks.slice(0, 5)} />
     </div>
   );
 }
