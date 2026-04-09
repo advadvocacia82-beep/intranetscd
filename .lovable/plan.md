@@ -1,57 +1,41 @@
 
 
-## Plano: Botões de Exportação + Relatório Semanal no WhatsApp (Grupo)
+## Plano: Corrigir Envio de Relatório Semanal + Adicionar Logs
 
-### 1. Adicionar botões Excel e PDF no header das Tarefas
+### Problemas Identificados
 
-Arquivo: `src/pages/juridico/Tarefas.tsx`
+1. **Config salva com `enabled: false`** — o registro no banco está com `enabled: false`, então o "Enviar agora" chama a edge function mas ela retorna "No active configs" e não envia nada.
+2. **"Enviar agora" não deveria depender de `enabled`** — o botão manual deve enviar mesmo se o automático estiver desativado.
+3. **Sem tabela de logs** — não há como rastrear histórico de envios.
+4. **Edge function usa `SUPABASE_SERVICE_ROLE_KEY`** para ler configs mas a config está com RLS — não é o problema pois service role bypassa RLS, porém o `enabled=false` bloqueia.
+5. **Sem feedback detalhado** — o frontend mostra só "Relatório enviado!" sem mostrar o resultado real da Z-API.
 
-- Adicionar botões "Excel" e "PDF" ao lado do botão "Sincronizar" no header principal
-- Usar `exportToCSV` e `exportToPDF` do `@/lib/export-utils` com os dados filtrados
-- Colunas: Tarefa, Cliente, Processo, Responsável, Status, Prazo, Observações
+### Solução
 
-### 2. Nova aba "Relatório Semanal" nas Configurações
+#### 1. Nova tabela `weekly_report_logs`
 
-Arquivo: `src/pages/juridico/Tarefas.tsx`
+Migração SQL para criar tabela de logs:
+- `id`, `config_id`, `group_id`, `group_name`, `status` (sent/failed), `message_preview`, `tasks_overdue`, `tasks_upcoming`, `error_message`, `sent_at`
+- RLS para authenticated users visualizarem
 
-Na aba Configurações, adicionar uma seção "Relatório Semanal via WhatsApp" com:
-- Campo para informar o **ID do grupo** do WhatsApp (Z-API usa o ID do grupo, não número)
-- Botão "Buscar Grupos" que chama a Z-API para listar os grupos disponíveis e permite selecionar
-- Toggle para ativar/desativar o envio automático
-- Botão "Enviar Agora" para teste manual
-- O relatório lista: colaboradores com tarefas atrasadas e tarefas a cumprir na semana
+#### 2. Atualizar Edge Function `send-weekly-task-report`
 
-### 3. Tabela para salvar configuração do relatório
+- Aceitar parâmetro opcional `{ manual: true }` no body — quando manual, buscar configs **independente do `enabled`**, usando o `user_id` do body ou todas as configs
+- Adicionar logs detalhados com `console.log` em cada etapa (busca configs, busca tarefas, monta mensagem, envia Z-API, resposta)
+- Inserir registro na tabela `weekly_report_logs` após cada tentativa de envio (sucesso ou falha)
+- Retornar dados detalhados: quantidade de tarefas, preview da mensagem, resultado Z-API
 
-Migração SQL: criar tabela `weekly_task_report_config` com:
-- `id`, `user_id`, `group_id`, `group_name`, `enabled`, `day_of_week` (default 1 = segunda), `time` (default '09:00'), `created_at`, `updated_at`
+#### 3. Atualizar Frontend `Tarefas.tsx`
 
-### 4. Edge Function para enviar relatório
-
-Arquivo: `supabase/functions/send-weekly-task-report/index.ts`
-
-- Busca config ativa da tabela
-- Busca tarefas do cache (`advbox_tarefas_cache`) com status pending e deadline próximo/atrasado
-- Agrupa por responsável
-- Monta mensagem formatada com WhatsApp markdown
-- Envia para o grupo via Z-API (`/send-text` para grupo)
-
-### 5. Cron job (pg_cron)
-
-- Agendar execução toda segunda-feira às 09:00 BRT chamando a edge function
-
-### 6. Listar grupos via Z-API
-
-Arquivo: `supabase/functions/zapi-send-message/index.ts`
-
-- Adicionar action `list-groups` que chama `GET /groups` da Z-API e retorna a lista
+- **"Enviar agora"**: passar `{ manual: true, groupId: reportGroupId }` para a edge function, e mostrar resultado detalhado (toast com contagem de tarefas enviadas)
+- **Seção de Logs**: adicionar abaixo da configuração uma lista dos últimos envios (data, grupo, status, qtd tarefas), consultando `weekly_report_logs`
+- **Feedback visual**: após enviar, mostrar badge de sucesso/falha com dados do envio
 
 ### Arquivos
 
 | Arquivo | Mudança |
 |---|---|
-| `src/pages/juridico/Tarefas.tsx` | Botões Excel/PDF no header + seção relatório semanal na aba Config |
-| `supabase/functions/zapi-send-message/index.ts` | Nova action `list-groups` |
-| `supabase/functions/send-weekly-task-report/index.ts` | Novo — monta e envia relatório |
-| Migração SQL | Tabela `weekly_task_report_config` + cron job |
+| Migração SQL | Criar tabela `weekly_report_logs` |
+| `supabase/functions/send-weekly-task-report/index.ts` | Suporte a envio manual, logs detalhados, inserção na tabela de logs |
+| `src/pages/juridico/Tarefas.tsx` | Passar dados ao enviar manualmente, exibir histórico de logs |
 
