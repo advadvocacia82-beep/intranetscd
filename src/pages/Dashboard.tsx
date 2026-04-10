@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import { Scale, DollarSign, Users, Clock, CheckSquare, TrendingUp, Briefcase, RefreshCw, AlertTriangle } from "lucide-react";
+import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import KpiCard from "@/components/dashboard/KpiCard";
 import RecentProcesses from "@/components/dashboard/RecentProcesses";
 import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
@@ -24,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query";
 export default function Dashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { hasFinancialAccess } = useFinancialAccess();
   const firstName = user?.user_metadata?.full_name?.split(" ")[0] || "Usuário";
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
