@@ -95,7 +95,7 @@ export default function RpvPage() {
   const labelFase = (v: string) => FASES.find((f) => f.value === v)?.label || v;
 
   return (
-    <ModulePage title="RPV — Controle e Acompanhamento">
+    <ModulePage title="RPV" description="Controle e acompanhamento de Requisições de Pequeno Valor" icon={DollarSign}>
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
