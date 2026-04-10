@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useImplantacaoBeneficios, ImplantacaoBeneficio } from "@/hooks/useImplantacaoBeneficios";
 import { format, differenceInDays } from "date-fns";
-import { maskCpf } from "@/lib/masks";
+import { maskCPF } from "@/lib/masks";
 
 const TIPOS_ACAO = [
   { value: "concessao", label: "Concessão de benefício" },
