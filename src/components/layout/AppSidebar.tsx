@@ -71,6 +71,7 @@ const navSections: NavSection[] = [
       { label: "Analytics", path: "/juridico/analytics" },
       { label: "Calculadora", path: "/juridico/calculadora" },
       { label: "INSS Administrativo", path: "/juridico/inss-administrativo" },
+      { label: "Implantação de Benefício", path: "/juridico/implantacao-beneficio" },
     ],
   },
   {

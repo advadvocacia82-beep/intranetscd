@@ -2453,6 +2453,104 @@ export type Database = {
         }
         Relationships: []
       }
+      implantacao_beneficios: {
+        Row: {
+          acoes_realizar: string | null
+          cpf_cliente: string
+          created_at: string
+          created_by: string
+          data_decisao: string | null
+          data_implantacao: string | null
+          data_nascimento: string | null
+          id: string
+          nome_cliente: string
+          numero_beneficio: string | null
+          numero_processo: string
+          orgao_responsavel: string | null
+          prazo_cumprimento: string | null
+          prioridade: string
+          responsavel_interno: string | null
+          situacao_implantacao: string
+          status_processo: string
+          tipo_acao: string
+          updated_at: string
+        }
+        Insert: {
+          acoes_realizar?: string | null
+          cpf_cliente: string
+          created_at?: string
+          created_by: string
+          data_decisao?: string | null
+          data_implantacao?: string | null
+          data_nascimento?: string | null
+          id?: string
+          nome_cliente: string
+          numero_beneficio?: string | null
+          numero_processo: string
+          orgao_responsavel?: string | null
+          prazo_cumprimento?: string | null
+          prioridade?: string
+          responsavel_interno?: string | null
+          situacao_implantacao?: string
+          status_processo?: string
+          tipo_acao?: string
+          updated_at?: string
+        }
+        Update: {
+          acoes_realizar?: string | null
+          cpf_cliente?: string
+          created_at?: string
+          created_by?: string
+          data_decisao?: string | null
+          data_implantacao?: string | null
+          data_nascimento?: string | null
+          id?: string
+          nome_cliente?: string
+          numero_beneficio?: string | null
+          numero_processo?: string
+          orgao_responsavel?: string | null
+          prazo_cumprimento?: string | null
+          prioridade?: string
+          responsavel_interno?: string | null
+          situacao_implantacao?: string
+          status_processo?: string
+          tipo_acao?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      implantacao_observacoes: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          implantacao_id: string
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          implantacao_id: string
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          implantacao_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "implantacao_observacoes_implantacao_id_fkey"
+            columns: ["implantacao_id"]
+            isOneToOne: false
+            referencedRelation: "implantacao_beneficios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inss_admin_pedidos: {
         Row: {
           ativo: boolean
