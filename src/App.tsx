@@ -7,6 +7,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
+import FinancialProtectedRoute from "@/components/auth/FinancialProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
@@ -243,22 +244,22 @@ const App = () => (
                 <Route path="/ia/analise-preditiva" element={<AnalisePreditiva />} />
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
 
-                {/* Financeiro */}
-                <Route path="/financeiro" element={<Financeiro />} />
-                <Route path="/financeiro/pagar" element={<ContasPagar />} />
-                <Route path="/financeiro/receber" element={<ContasReceber />} />
-                <Route path="/financeiro/fluxo-caixa" element={<FluxoCaixa />} />
-                <Route path="/financeiro/centros-custo" element={<CentrosCusto />} />
-                <Route path="/financeiro/cobrancas" element={<GestaoCobrancas />} />
-                <Route path="/financeiro/relatorios" element={<RelatoriosFinanceiros />} />
-                <Route path="/financeiro/time-sheet" element={<TimeSheet />} />
-                <Route path="/financeiro/custas-despesas" element={<CustasDespesas />} />
-                <Route path="/financeiro/faturamento" element={<Faturamento />} />
-                <Route path="/financeiro/faturamento/gerar" element={<FaturaGerar />} />
-                <Route path="/financeiro/faturamento/:id" element={<FaturaDetalhe />} />
-                <Route path="/financeiro/lancamento-despesas" element={<LancamentoDespesas />} />
-                <Route path="/financeiro/rpv" element={<RpvPage />} />
-                <Route path="/financeiro/precatorio" element={<PrecatorioPage />} />
+                {/* Financeiro - Protected */}
+                <Route path="/financeiro" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/pagar" element={<FinancialProtectedRoute><ContasPagar /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/receber" element={<FinancialProtectedRoute><ContasReceber /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/fluxo-caixa" element={<FinancialProtectedRoute><FluxoCaixa /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/centros-custo" element={<FinancialProtectedRoute><CentrosCusto /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/cobrancas" element={<FinancialProtectedRoute><GestaoCobrancas /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/relatorios" element={<FinancialProtectedRoute><RelatoriosFinanceiros /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/time-sheet" element={<FinancialProtectedRoute><TimeSheet /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/custas-despesas" element={<FinancialProtectedRoute><CustasDespesas /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/faturamento" element={<FinancialProtectedRoute><Faturamento /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/faturamento/gerar" element={<FinancialProtectedRoute><FaturaGerar /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/faturamento/:id" element={<FinancialProtectedRoute><FaturaDetalhe /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/lancamento-despesas" element={<FinancialProtectedRoute><LancamentoDespesas /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/rpv" element={<FinancialProtectedRoute><RpvPage /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/precatorio" element={<FinancialProtectedRoute><PrecatorioPage /></FinancialProtectedRoute>} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
