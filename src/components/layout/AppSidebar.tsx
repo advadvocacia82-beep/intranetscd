@@ -108,7 +108,8 @@ const navSections: NavSection[] = [
       { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
       { label: "Lançar Despesas", path: "/financeiro/lancamento-despesas" },
       { label: "Faturamento", path: "/financeiro/faturamento" },
-    ],
+      { label: "RPV", path: "/financeiro/rpv" },
+      { label: "Precatório", path: "/financeiro/precatorio" },
   },
   {
     label: "CRM",
