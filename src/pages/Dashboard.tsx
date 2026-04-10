@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/hooks/useAuth";
 import { Scale, DollarSign, Users, Clock, CheckSquare, TrendingUp, Briefcase, RefreshCw, AlertTriangle } from "lucide-react";
+import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import KpiCard from "@/components/dashboard/KpiCard";
 import RecentProcesses from "@/components/dashboard/RecentProcesses";
 import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
@@ -24,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query";
 export default function Dashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { hasFinancialAccess } = useFinancialAccess();
   const firstName = user?.user_metadata?.full_name?.split(" ")[0] || "Usuário";
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
@@ -158,7 +160,7 @@ export default function Dashboard() {
           ))
         ) : (
           <>
-            <KpiCard title="Receita do Mês" value={`R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`Despesas: R$ ${financialStats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} • Saldo: R$ ${financialStats.saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} icon={DollarSign} delay={0.05} variant={financialStats.receitas > 0 ? "gold" : undefined} />
+            {hasFinancialAccess && <KpiCard title="Receita do Mês" value={`R$ ${financialStats.receitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} subtitle={`Despesas: R$ ${financialStats.despesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} • Saldo: R$ ${financialStats.saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`} icon={DollarSign} delay={0.05} variant={financialStats.receitas > 0 ? "gold" : undefined} />}
             <KpiCard title="Processos Ativos" value={String(processosAtivos)} subtitle={`${processosInativos} inativos • ${totalProcessos} total`} icon={Scale} delay={0.1} variant="navy" />
             <KpiCard title="Clientes Cadastrados" value={String(totalClientes)} subtitle="Total no ADVBOX" icon={Users} delay={0.15} />
             
@@ -242,12 +244,12 @@ export default function Dashboard() {
         </motion.div>
       )}
 
-      <FinancialLineChart transactions={allTransactions} isLoading={transLoading} />
+      {hasFinancialAccess && <FinancialLineChart transactions={allTransactions} isLoading={transLoading} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <RecentProcesses lawsuits={allLawsuits} isLoading={lawsuitsLoading} />
-          <FinancialChart transactions={allTransactions} isLoading={transLoading} />
+          {hasFinancialAccess && <FinancialChart transactions={allTransactions} isLoading={transLoading} />}
         </div>
         <div className="space-y-6">
           <QuickActions />

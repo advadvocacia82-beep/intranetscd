@@ -30,6 +30,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
+import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -259,12 +260,14 @@ export default function AppSidebar() {
   const { isAdmin } = useUserRole();
   const { profile } = useProfile();
   const { enabledModules } = useSystemModules();
+  const { hasFinancialAccess } = useFinancialAccess();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
   const visibleSections = navSections.filter((s) => {
     if (s.adminOnly && !isAdmin) return false;
     if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
+    if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
     return true;
   });
 

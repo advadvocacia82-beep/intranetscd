@@ -2423,6 +2423,36 @@ export type Database = {
           },
         ]
       }
+      financial_permissions: {
+        Row: {
+          created_at: string
+          financial_access: boolean
+          financial_role: string
+          granted_by: string | null
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          financial_access?: boolean
+          financial_role?: string
+          granted_by?: string | null
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          financial_access?: boolean
+          financial_role?: string
+          granted_by?: string | null
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       google_calendar_tokens: {
         Row: {
           access_token: string
@@ -6311,6 +6341,8 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_financial_role: { Args: { _user_id: string }; Returns: string }
+      has_financial_access: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

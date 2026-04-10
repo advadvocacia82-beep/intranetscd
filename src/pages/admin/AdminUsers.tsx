@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -74,6 +75,7 @@ export default function AdminUsers() {
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [roles, setRoles] = useState<UserRole[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [financialPerms, setFinancialPerms] = useState<Record<string, { financial_access: boolean; financial_role: string }>>({});
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "approved">("all");
   const [loading, setLoading] = useState(true);
@@ -84,15 +86,21 @@ export default function AdminUsers() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, rolesRes, logsRes] = await Promise.all([
+    const [profilesRes, rolesRes, logsRes, finRes] = await Promise.all([
       supabase.rpc("get_all_profiles"),
       supabase.from("user_roles").select("user_id, role"),
       supabase.from("activity_logs").select("*").order("created_at", { ascending: false }).limit(50),
+      supabase.from("financial_permissions").select("user_id, financial_access, financial_role"),
     ]);
 
     if (profilesRes.data) setProfiles(profilesRes.data as unknown as UserProfile[]);
     if (rolesRes.data) setRoles(rolesRes.data as unknown as UserRole[]);
     if (logsRes.data) setLogs(logsRes.data as unknown as ActivityLog[]);
+    if (finRes.data) {
+      const map: Record<string, { financial_access: boolean; financial_role: string }> = {};
+      (finRes.data as any[]).forEach((fp) => { map[fp.user_id] = { financial_access: fp.financial_access, financial_role: fp.financial_role }; });
+      setFinancialPerms(map);
+    }
     setLoading(false);
   };
 
@@ -179,6 +187,18 @@ export default function AdminUsers() {
 
   const getUserRole = (userId: string) => {
     return roles.find((r) => r.user_id === userId)?.role || "";
+  };
+
+  const handleFinancialChange = async (profile: UserProfile, access: boolean, role: string) => {
+    const existing = financialPerms[profile.user_id];
+    if (existing) {
+      await supabase.from("financial_permissions").update({ financial_access: access, financial_role: role } as any).eq("user_id", profile.user_id);
+    } else {
+      await supabase.from("financial_permissions").insert({ user_id: profile.user_id, financial_access: access, financial_role: role, granted_by: user!.id } as any);
+    }
+    await logAction(profile.user_id, "financial_access_changed", `${profile.full_name}: Financeiro ${access ? `liberado (${role})` : "bloqueado"}`);
+    toast({ title: "Permissão financeira atualizada!" });
+    fetchData();
   };
 
   const filteredProfiles = profiles.filter((p) => {
@@ -287,8 +307,8 @@ export default function AdminUsers() {
                     <TableRow>
                       <TableHead>Colaborador</TableHead>
                       <TableHead>CPF</TableHead>
-                      <TableHead>Telefone</TableHead>
                       <TableHead>Perfil</TableHead>
+                      <TableHead>Financeiro</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
@@ -316,7 +336,6 @@ export default function AdminUsers() {
                             </div>
                           </TableCell>
                           <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
-                          <TableCell className="text-sm">{profile.phone ? maskPhone(profile.phone) : "—"}</TableCell>
                           <TableCell>
                             <Select value={role} onValueChange={(val) => handleRoleChange(profile, val)}>
                               <SelectTrigger className="w-[160px] h-8 text-xs">
@@ -328,6 +347,30 @@ export default function AdminUsers() {
                                 ))}
                               </SelectContent>
                             </Select>
+                          </TableCell>
+                          <TableCell>
+                            {role === "admin" ? (
+                              <Badge className="bg-primary/15 text-primary text-[10px]">Admin (total)</Badge>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <Switch
+                                  checked={financialPerms[profile.user_id]?.financial_access ?? false}
+                                  onCheckedChange={(checked) => handleFinancialChange(profile, checked, checked ? (financialPerms[profile.user_id]?.financial_role !== 'none' ? financialPerms[profile.user_id]?.financial_role : 'viewer') : 'none')}
+                                />
+                                {financialPerms[profile.user_id]?.financial_access && (
+                                  <Select value={financialPerms[profile.user_id]?.financial_role || "viewer"} onValueChange={(val) => handleFinancialChange(profile, true, val)}>
+                                    <SelectTrigger className="w-[110px] h-7 text-[10px]">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="viewer">Visualizador</SelectItem>
+                                      <SelectItem value="operator">Operador</SelectItem>
+                                      <SelectItem value="manager">Gestor</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             {profile.approved ? (
