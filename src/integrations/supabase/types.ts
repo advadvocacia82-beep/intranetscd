@@ -3184,6 +3184,92 @@ export type Database = {
           },
         ]
       }
+      precatorio_observacoes: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          precatorio_id: string
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          precatorio_id: string
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          precatorio_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "precatorio_observacoes_precatorio_id_fkey"
+            columns: ["precatorio_id"]
+            isOneToOne: false
+            referencedRelation: "precatorios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      precatorios: {
+        Row: {
+          ano_inscricao: number | null
+          created_at: string
+          created_by: string
+          ente_devedor: string | null
+          fase: string
+          id: string
+          nome_cliente: string
+          numero_precatorio: string | null
+          numero_processo: string
+          previsao_pagamento: string | null
+          responsavel_interno: string | null
+          situacao: string
+          tipo_acao: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          ano_inscricao?: number | null
+          created_at?: string
+          created_by: string
+          ente_devedor?: string | null
+          fase?: string
+          id?: string
+          nome_cliente: string
+          numero_precatorio?: string | null
+          numero_processo: string
+          previsao_pagamento?: string | null
+          responsavel_interno?: string | null
+          situacao?: string
+          tipo_acao?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          ano_inscricao?: number | null
+          created_at?: string
+          created_by?: string
+          ente_devedor?: string | null
+          fase?: string
+          id?: string
+          nome_cliente?: string
+          numero_precatorio?: string | null
+          numero_processo?: string
+          previsao_pagamento?: string | null
+          responsavel_interno?: string | null
+          situacao?: string
+          tipo_acao?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       processo_andamentos: {
         Row: {
           complemento: string | null
@@ -4582,6 +4668,86 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      rpv_observacoes: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          rpv_id: string
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          rpv_id: string
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          rpv_id?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rpv_observacoes_rpv_id_fkey"
+            columns: ["rpv_id"]
+            isOneToOne: false
+            referencedRelation: "rpvs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rpvs: {
+        Row: {
+          created_at: string
+          created_by: string
+          data_expedicao: string | null
+          data_prevista_pagamento: string | null
+          fase: string
+          id: string
+          nome_cliente: string
+          numero_processo: string
+          responsavel_interno: string | null
+          situacao: string
+          tipo_acao: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          data_expedicao?: string | null
+          data_prevista_pagamento?: string | null
+          fase?: string
+          id?: string
+          nome_cliente: string
+          numero_processo: string
+          responsavel_interno?: string | null
+          situacao?: string
+          tipo_acao?: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          data_expedicao?: string | null
+          data_prevista_pagamento?: string | null
+          fase?: string
+          id?: string
+          nome_cliente?: string
+          numero_processo?: string
+          responsavel_interno?: string | null
+          situacao?: string
+          tipo_acao?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: []
       }
       salas_reuniao: {
         Row: {
