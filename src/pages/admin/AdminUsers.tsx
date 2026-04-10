@@ -336,7 +336,6 @@ export default function AdminUsers() {
                             </div>
                           </TableCell>
                           <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
-                          <TableCell className="text-sm">{profile.phone ? maskPhone(profile.phone) : "—"}</TableCell>
                           <TableCell>
                             <Select value={role} onValueChange={(val) => handleRoleChange(profile, val)}>
                               <SelectTrigger className="w-[160px] h-8 text-xs">
@@ -348,6 +347,30 @@ export default function AdminUsers() {
                                 ))}
                               </SelectContent>
                             </Select>
+                          </TableCell>
+                          <TableCell>
+                            {role === "admin" ? (
+                              <Badge className="bg-primary/15 text-primary text-[10px]">Admin (total)</Badge>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <Switch
+                                  checked={financialPerms[profile.user_id]?.financial_access ?? false}
+                                  onCheckedChange={(checked) => handleFinancialChange(profile, checked, checked ? (financialPerms[profile.user_id]?.financial_role !== 'none' ? financialPerms[profile.user_id]?.financial_role : 'viewer') : 'none')}
+                                />
+                                {financialPerms[profile.user_id]?.financial_access && (
+                                  <Select value={financialPerms[profile.user_id]?.financial_role || "viewer"} onValueChange={(val) => handleFinancialChange(profile, true, val)}>
+                                    <SelectTrigger className="w-[110px] h-7 text-[10px]">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="viewer">Visualizador</SelectItem>
+                                      <SelectItem value="operator">Operador</SelectItem>
+                                      <SelectItem value="manager">Gestor</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             {profile.approved ? (
