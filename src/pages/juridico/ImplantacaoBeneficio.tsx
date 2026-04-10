@@ -245,7 +245,7 @@ export default function ImplantacaoBeneficioPage() {
                         {i.nome_cliente}
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{maskCpf(i.cpf_cliente)}</TableCell>
+                    <TableCell className="font-mono text-xs">{maskCPF(i.cpf_cliente)}</TableCell>
                     <TableCell className="font-mono text-xs">{i.numero_processo}</TableCell>
                     <TableCell><Badge variant="outline" className={statusColor(i.status_processo)}>{label(STATUS_PROCESSO, i.status_processo)}</Badge></TableCell>
                     <TableCell><Badge variant="outline" className={prioridadeColor(i.prioridade)}>{label(PRIORIDADES, i.prioridade)}</Badge></TableCell>
@@ -342,7 +342,7 @@ export default function ImplantacaoBeneficioPage() {
             <div className="mt-4 space-y-3 text-sm">
               <h4 className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Cliente</h4>
               <div><strong>Nome:</strong> {viewItem.nome_cliente}</div>
-              <div><strong>CPF:</strong> {maskCpf(viewItem.cpf_cliente)}</div>
+              <div><strong>CPF:</strong> {maskCPF(viewItem.cpf_cliente)}</div>
               <div><strong>Nascimento:</strong> {fmtDate(viewItem.data_nascimento)}</div>
               <h4 className="font-semibold text-muted-foreground uppercase text-xs tracking-wider pt-2">Processo</h4>
               <div><strong>Nº Processo:</strong> {viewItem.numero_processo}</div>
