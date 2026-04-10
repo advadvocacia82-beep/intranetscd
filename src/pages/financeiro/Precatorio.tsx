@@ -105,7 +105,7 @@ export default function PrecatorioPage() {
   const labelFase = (v: string) => FASES.find((f) => f.value === v)?.label || v;
 
   return (
-    <ModulePage title="Precatório" subtitle="Controle e acompanhamento de Precatórios">
+    <ModulePage title="Precatório — Controle e Acompanhamento">
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
