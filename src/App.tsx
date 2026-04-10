@@ -54,6 +54,8 @@ import Faturamento from "@/pages/financeiro/Faturamento";
 import FaturaGerar from "@/pages/financeiro/FaturaGerar";
 import FaturaDetalhe from "@/pages/financeiro/FaturaDetalhe";
 import LancamentoDespesas from "@/pages/financeiro/LancamentoDespesas";
+import RpvPage from "@/pages/financeiro/Rpv";
+import PrecatorioPage from "@/pages/financeiro/Precatorio";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -253,6 +255,8 @@ const App = () => (
                 <Route path="/financeiro/faturamento/gerar" element={<FaturaGerar />} />
                 <Route path="/financeiro/faturamento/:id" element={<FaturaDetalhe />} />
                 <Route path="/financeiro/lancamento-despesas" element={<LancamentoDespesas />} />
+                <Route path="/financeiro/rpv" element={<RpvPage />} />
+                <Route path="/financeiro/precatorio" element={<PrecatorioPage />} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
