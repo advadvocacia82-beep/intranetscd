@@ -74,6 +74,7 @@ export default function AdminUsers() {
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [roles, setRoles] = useState<UserRole[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [financialPerms, setFinancialPerms] = useState<Record<string, { financial_access: boolean; financial_role: string }>>({});
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "approved">("all");
   const [loading, setLoading] = useState(true);
@@ -84,15 +85,21 @@ export default function AdminUsers() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, rolesRes, logsRes] = await Promise.all([
+    const [profilesRes, rolesRes, logsRes, finRes] = await Promise.all([
       supabase.rpc("get_all_profiles"),
       supabase.from("user_roles").select("user_id, role"),
       supabase.from("activity_logs").select("*").order("created_at", { ascending: false }).limit(50),
+      supabase.from("financial_permissions").select("user_id, financial_access, financial_role"),
     ]);
 
     if (profilesRes.data) setProfiles(profilesRes.data as unknown as UserProfile[]);
     if (rolesRes.data) setRoles(rolesRes.data as unknown as UserRole[]);
     if (logsRes.data) setLogs(logsRes.data as unknown as ActivityLog[]);
+    if (finRes.data) {
+      const map: Record<string, { financial_access: boolean; financial_role: string }> = {};
+      (finRes.data as any[]).forEach((fp) => { map[fp.user_id] = { financial_access: fp.financial_access, financial_role: fp.financial_role }; });
+      setFinancialPerms(map);
+    }
     setLoading(false);
   };
 
