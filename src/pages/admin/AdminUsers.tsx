@@ -188,6 +188,18 @@ export default function AdminUsers() {
     return roles.find((r) => r.user_id === userId)?.role || "";
   };
 
+  const handleFinancialChange = async (profile: UserProfile, access: boolean, role: string) => {
+    const existing = financialPerms[profile.user_id];
+    if (existing) {
+      await supabase.from("financial_permissions").update({ financial_access: access, financial_role: role } as any).eq("user_id", profile.user_id);
+    } else {
+      await supabase.from("financial_permissions").insert({ user_id: profile.user_id, financial_access: access, financial_role: role, granted_by: user!.id } as any);
+    }
+    await logAction(profile.user_id, "financial_access_changed", `${profile.full_name}: Financeiro ${access ? `liberado (${role})` : "bloqueado"}`);
+    toast({ title: "Permissão financeira atualizada!" });
+    fetchData();
+  };
+
   const filteredProfiles = profiles.filter((p) => {
     const matchesSearch =
       !search ||
