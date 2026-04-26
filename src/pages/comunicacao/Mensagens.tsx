@@ -84,19 +84,33 @@ export default function Mensagens() {
     deleteMessage, addParticipants, removeParticipant,
   } = useMessaging();
 
-  // Open from external nav state
+  // Open from external nav state OU sessionStorage (clique em notificação nativa)
   useEffect(() => {
     const state = location.state as { openConversation?: string } | null;
-    if (state?.openConversation && conversations.length > 0) {
-      const conv = conversations.find((c) => c.id === state.openConversation);
+    const fromSession = sessionStorage.getItem("open_conversation_after_nav");
+    const targetId = state?.openConversation || fromSession;
+
+    if (targetId && conversations.length > 0) {
+      const conv = conversations.find((c) => c.id === targetId);
       if (conv && conv.id !== activeConversation?.id) {
         setActiveConversation(conv);
         setShowMobileChat(true);
       }
-      navigate(location.pathname, { replace: true, state: null });
+      if (fromSession) sessionStorage.removeItem("open_conversation_after_nav");
+      if (state?.openConversation) {
+        navigate(location.pathname, { replace: true, state: null });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, conversations]);
+
+  // Expor conversa ativa para o hook de notificações (suprime notificação da conversa aberta)
+  useEffect(() => {
+    (window as any).__activeConversationId = activeConversation?.id || null;
+    return () => {
+      (window as any).__activeConversationId = null;
+    };
+  }, [activeConversation?.id]);
 
   const [newMessage, setNewMessage] = useState("");
   const [sending, setSending] = useState(false);
