@@ -31,6 +31,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
+import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -261,6 +262,7 @@ export default function AppSidebar() {
   const { profile } = useProfile();
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
+  const { total: unreadInternal } = useUnreadMessages();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
