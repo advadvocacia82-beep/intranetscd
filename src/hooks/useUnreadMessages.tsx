@@ -60,6 +60,50 @@ export function useUnreadMessages() {
     setPerConversation(list);
   }, [user]);
 
+  const markAsRead = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const { error } = await supabase
+        .from("conversation_participants" as any)
+        .update({ last_read_at: new Date().toISOString() })
+        .eq("conversation_id", conversationId)
+        .eq("user_id", user.id);
+      if (error) {
+        console.error("markAsRead error:", error);
+        return;
+      }
+      // Atualização otimista local
+      setPerConversation((prev) => prev.filter((c) => c.conversation_id !== conversationId));
+      setTotal((prev) => {
+        const removed = perConversation.find((c) => c.conversation_id === conversationId)?.count || 0;
+        return Math.max(0, prev - removed);
+      });
+      // Notifica outros listeners (sidebar, mensagens abertas, etc.)
+      window.dispatchEvent(new Event("internal-messages-read"));
+      // Refresh autoritativo
+      refresh();
+    },
+    [user, refresh, perConversation]
+  );
+
+  const markAllAsRead = useCallback(async () => {
+    if (!user || perConversation.length === 0) return;
+    const ids = perConversation.map((c) => c.conversation_id);
+    const { error } = await supabase
+      .from("conversation_participants" as any)
+      .update({ last_read_at: new Date().toISOString() })
+      .in("conversation_id", ids)
+      .eq("user_id", user.id);
+    if (error) {
+      console.error("markAllAsRead error:", error);
+      return;
+    }
+    setPerConversation([]);
+    setTotal(0);
+    window.dispatchEvent(new Event("internal-messages-read"));
+    refresh();
+  }, [user, perConversation, refresh]);
+
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -89,5 +133,5 @@ export function useUnreadMessages() {
     };
   }, [user, refresh]);
 
-  return { total, perConversation, refresh };
+  return { total, perConversation, refresh, markAsRead, markAllAsRead };
 }
