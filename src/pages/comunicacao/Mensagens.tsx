@@ -1135,6 +1135,7 @@ export default function Mensagens() {
                   </PopoverContent>
                 </Popover>
 
+                <Textarea
                   ref={textareaRef}
                   placeholder={isRecording ? "Gravando..." : "Digite uma mensagem..."}
                   value={newMessage}
