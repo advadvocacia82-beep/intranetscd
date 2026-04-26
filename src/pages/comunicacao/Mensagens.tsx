@@ -1073,7 +1073,68 @@ export default function Mensagens() {
                   </PopoverContent>
                 </Popover>
 
-                <Textarea
+                {/* Botão IA — sugerir mensagem */}
+                <Popover open={showAiPopover} onOpenChange={setShowAiPopover}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-9 shrink-0 text-purple-500 hover:text-purple-600 hover:bg-purple-500/10"
+                      disabled={isRecording}
+                      title="Sugerir mensagem com IA"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80 p-3" align="end">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Sparkles className="w-4 h-4 text-purple-500" />
+                      <p className="text-sm font-semibold">Sugestão por IA</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      Descreva o que você quer dizer, escolha o tom e a IA gera a mensagem.
+                    </p>
+                    <Textarea
+                      placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
+                      value={aiContext}
+                      onChange={(e) => setAiContext(e.target.value)}
+                      className="min-h-[70px] text-sm mb-2"
+                      disabled={aiLoading}
+                    />
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setAiTone(t)}
+                          disabled={aiLoading}
+                          className={cn(
+                            "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
+                            aiTone === t
+                              ? "bg-purple-500 text-white border-purple-500"
+                              : "border-border text-muted-foreground hover:bg-accent"
+                          )}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      size="sm"
+                      className="w-full bg-purple-500 hover:bg-purple-600"
+                      onClick={handleAiSuggest}
+                      disabled={aiLoading || !aiContext.trim()}
+                    >
+                      {aiLoading ? (
+                        <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Gerando...</>
+                      ) : newMessage.trim() ? (
+                        <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
+                      ) : (
+                        <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
+                      )}
+                    </Button>
+                  </PopoverContent>
+                </Popover>
+
                   ref={textareaRef}
                   placeholder={isRecording ? "Gravando..." : "Digite uma mensagem..."}
                   value={newMessage}
