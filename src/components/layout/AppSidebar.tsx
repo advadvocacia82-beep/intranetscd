@@ -375,7 +375,7 @@ export default function AppSidebar() {
               <button
                 onClick={() => toggleSection(section.label)}
                 title={collapsed ? section.label : undefined}
-                className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
+                className={`relative flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
                   active
                     ? "bg-sidebar-accent/50 text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/70 hover:bg-sidebar-accent/40 hover:text-sidebar-accent-foreground"
@@ -394,7 +394,7 @@ export default function AppSidebar() {
                   </>
                 )}
                 {collapsed && section.label === "Comunicação" && unreadInternal > 0 && (
-                  <span className="absolute ml-6 -mt-3 min-w-[14px] h-[14px] rounded-full bg-green-500 text-white text-[9px] font-bold flex items-center justify-center px-1 leading-none">
+                  <span className="absolute top-1 right-1 min-w-[14px] h-[14px] rounded-full bg-green-500 text-white text-[9px] font-bold flex items-center justify-center px-1 leading-none">
                     {unreadInternal > 9 ? "9+" : unreadInternal}
                   </span>
                 )}
