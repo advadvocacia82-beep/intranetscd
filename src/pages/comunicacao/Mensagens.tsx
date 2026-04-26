@@ -400,6 +400,50 @@ export default function Mensagens() {
     setTemplates((p) => p.filter((t) => t.id !== id));
   };
 
+  // ============ AI Suggest ============
+  const handleAiSuggest = async () => {
+    if (!aiContext.trim()) {
+      toast.error("Descreva o que você quer dizer.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      // Pega últimas mensagens da conversa atual como contexto
+      const lastMessages = messages.slice(-6).map((m) => {
+        const who = m.sender_id === user?.id ? "Eu" : (m.sender?.full_name || "Outro");
+        return `${who}: ${m.content}`;
+      });
+
+      const { data, error } = await supabase.functions.invoke("ai-suggest-message", {
+        body: { context: aiContext, tone: aiTone, conversationHistory: lastMessages },
+      });
+
+      if (error) {
+        // Tenta extrair erro do contexto
+        const ctx: any = (error as any).context;
+        let msg = error.message || "Falha na sugestão";
+        try {
+          const parsed = ctx && typeof ctx.json === "function" ? await ctx.json() : null;
+          if (parsed?.error) msg = parsed.error;
+        } catch {}
+        toast.error(msg);
+        return;
+      }
+
+      const suggestion = String(data?.suggestion || "").trim();
+      if (!suggestion) {
+        toast.error("Não foi possível gerar a sugestão");
+        return;
+      }
+      setNewMessage(suggestion);
+      toast.success("Sugestão pronta — edite se quiser antes de enviar");
+      setShowAiPopover(false);
+      setTimeout(() => textareaRef.current?.focus(), 100);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   // ============ Favorites ============
   const toggleFavorite = async (messageId: string) => {
     if (!user) return;
