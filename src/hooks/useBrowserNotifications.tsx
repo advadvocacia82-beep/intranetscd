@@ -146,9 +146,8 @@ export function useBrowserNotifications() {
               const n = new Notification(title, {
                 body,
                 tag: `conv-${msg.conversation_id}`,
-                renotify: true,
                 icon: "/favicon.ico",
-              });
+              } as NotificationOptions);
               n.onclick = () => {
                 window.focus();
                 window.location.href = `/comunicacao/mensagens`;
