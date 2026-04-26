@@ -32,7 +32,7 @@ import {
   Loader2, Mic, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
   Paperclip, Download, BookmarkPlus, BookMarked, File as FileIcon,
   Image as ImageIcon, Settings, UserPlus, UserMinus, Star, CheckCheck,
-  LogOut,
+  LogOut, Sparkles, RefreshCw,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInMinutes } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -126,6 +126,10 @@ export default function Mensagens() {
   const [messageSearchTerm, setMessageSearchTerm] = useState("");
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [showAiPopover, setShowAiPopover] = useState(false);
+  const [aiContext, setAiContext] = useState("");
+  const [aiTone, setAiTone] = useState<"formal" | "casual" | "curto" | "detalhado">("casual");
+  const [aiLoading, setAiLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
