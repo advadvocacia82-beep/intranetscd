@@ -1,4 +1,4 @@
-import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users } from "lucide-react";
+import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users, CheckCheck, Check } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export default function TopBar() {
   const [open, setOpen] = useState(false);
   const [unreadConvs, setUnreadConvs] = useState<UnreadConv[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { total: unreadInternal, perConversation: internalConvs } = useUnreadMessages();
+  const { total: unreadInternal, perConversation: internalConvs, markAsRead, markAllAsRead } = useUnreadMessages();
 
   const initials = user?.user_metadata?.full_name
     ? user.user_metadata.full_name
@@ -187,38 +187,72 @@ export default function TopBar() {
                       <p className="text-sm text-muted-foreground">Nenhuma mensagem interna não lida</p>
                     </div>
                   ) : (
-                    <div className="max-h-72 overflow-y-auto divide-y divide-border">
-                      {internalConvs.map((c) => (
-                        <button
-                          key={c.conversation_id}
-                          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors text-left"
-                          onClick={() => handleOpenInternalConv(c.conversation_id)}
+                    <>
+                      {/* Marcar todas como lidas */}
+                      <div className="flex items-center justify-between px-3 py-2 bg-muted/40 border-b border-border">
+                        <span className="text-[11px] text-muted-foreground">
+                          {internalConvs.length} conversa{internalConvs.length > 1 ? "s" : ""} com não lidas
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] text-blue-500 hover:text-blue-600 hover:bg-blue-500/10"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markAllAsRead();
+                          }}
                         >
-                          <div className="w-8 h-8 rounded-full bg-blue-500/15 flex items-center justify-center shrink-0">
-                            {c.is_group ? (
-                              <Users size={14} className="text-blue-500" />
-                            ) : (
-                              <MessageSquare size={14} className="text-blue-500" />
-                            )}
+                          <CheckCheck size={12} className="mr-1" />
+                          Marcar todas
+                        </Button>
+                      </div>
+                      <div className="max-h-72 overflow-y-auto divide-y divide-border">
+                        {internalConvs.map((c) => (
+                          <div
+                            key={c.conversation_id}
+                            className="group w-full flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition-colors"
+                          >
+                            <button
+                              className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                              onClick={() => handleOpenInternalConv(c.conversation_id)}
+                            >
+                              <div className="w-8 h-8 rounded-full bg-blue-500/15 flex items-center justify-center shrink-0">
+                                {c.is_group ? (
+                                  <Users size={14} className="text-blue-500" />
+                                ) : (
+                                  <MessageSquare size={14} className="text-blue-500" />
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium truncate">
+                                  {c.name || (c.is_group ? "Grupo" : "Conversa")}
+                                </p>
+                                <p className="text-xs text-muted-foreground truncate">
+                                  {c.last_message_at &&
+                                    formatDistanceToNow(new Date(c.last_message_at), {
+                                      locale: ptBR,
+                                      addSuffix: true,
+                                    })}
+                                </p>
+                              </div>
+                              <span className="min-w-[20px] h-5 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center px-1.5 shrink-0">
+                                {c.count}
+                              </span>
+                            </button>
+                            <button
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-md hover:bg-blue-500/15 text-muted-foreground hover:text-blue-500 shrink-0"
+                              title="Marcar como lida"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                markAsRead(c.conversation_id);
+                              }}
+                            >
+                              <Check size={14} />
+                            </button>
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">
-                              {c.name || (c.is_group ? "Grupo" : "Conversa")}
-                            </p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {c.last_message_at &&
-                                formatDistanceToNow(new Date(c.last_message_at), {
-                                  locale: ptBR,
-                                  addSuffix: true,
-                                })}
-                            </p>
-                          </div>
-                          <span className="min-w-[20px] h-5 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center px-1.5 shrink-0">
-                            {c.count}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    </>
                   )}
                   <div className="border-t border-border p-2">
                     <Button
