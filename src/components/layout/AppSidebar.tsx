@@ -31,6 +31,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
+import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -261,6 +262,7 @@ export default function AppSidebar() {
   const { profile } = useProfile();
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
+  const { total: unreadInternal } = useUnreadMessages();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -373,7 +375,7 @@ export default function AppSidebar() {
               <button
                 onClick={() => toggleSection(section.label)}
                 title={collapsed ? section.label : undefined}
-                className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
+                className={`relative flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-[13px] font-medium transition-all duration-150 ${
                   active
                     ? "bg-sidebar-accent/50 text-sidebar-accent-foreground"
                     : "text-sidebar-foreground/70 hover:bg-sidebar-accent/40 hover:text-sidebar-accent-foreground"
@@ -383,25 +385,43 @@ export default function AppSidebar() {
                 {!collapsed && (
                   <>
                     <span className="flex-1 text-left">{section.label}</span>
+                    {section.label === "Comunicação" && unreadInternal > 0 && (
+                      <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+                        {unreadInternal > 99 ? "99+" : unreadInternal}
+                      </span>
+                    )}
                     {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </>
+                )}
+                {collapsed && section.label === "Comunicação" && unreadInternal > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[14px] h-[14px] rounded-full bg-green-500 text-white text-[9px] font-bold flex items-center justify-center px-1 leading-none">
+                    {unreadInternal > 9 ? "9+" : unreadInternal}
+                  </span>
                 )}
               </button>
               {!collapsed && expanded && section.children && (
                 <div className="ml-5 pl-4 border-l border-sidebar-border/50 mt-1 space-y-0.5">
-                  {section.children.map((child) => (
-                    <Link
-                      key={child.path}
-                      to={child.path}
-                      className={`block px-3 py-2 rounded-md text-[12px] transition-all duration-150 ${
-                        isActive(child.path)
-                          ? "bg-sidebar-primary/15 text-sidebar-primary font-semibold"
-                          : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
-                      }`}
-                    >
-                      {child.label}
-                    </Link>
-                  ))}
+                  {section.children.map((child) => {
+                    const isMensagens = child.path === "/comunicacao/mensagens";
+                    return (
+                      <Link
+                        key={child.path}
+                        to={child.path}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-md text-[12px] transition-all duration-150 ${
+                          isActive(child.path)
+                            ? "bg-sidebar-primary/15 text-sidebar-primary font-semibold"
+                            : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
+                        }`}
+                      >
+                        <span className="flex-1">{child.label}</span>
+                        {isMensagens && unreadInternal > 0 && (
+                          <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+                            {unreadInternal > 99 ? "99+" : unreadInternal}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </div>

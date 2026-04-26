@@ -32,7 +32,7 @@ import {
   Loader2, Mic, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
   Paperclip, Download, BookmarkPlus, BookMarked, File as FileIcon,
   Image as ImageIcon, Settings, UserPlus, UserMinus, Star, CheckCheck,
-  LogOut,
+  LogOut, Sparkles, RefreshCw,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInMinutes } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -84,19 +84,33 @@ export default function Mensagens() {
     deleteMessage, addParticipants, removeParticipant,
   } = useMessaging();
 
-  // Open from external nav state
+  // Open from external nav state OU sessionStorage (clique em notificação nativa)
   useEffect(() => {
     const state = location.state as { openConversation?: string } | null;
-    if (state?.openConversation && conversations.length > 0) {
-      const conv = conversations.find((c) => c.id === state.openConversation);
+    const fromSession = sessionStorage.getItem("open_conversation_after_nav");
+    const targetId = state?.openConversation || fromSession;
+
+    if (targetId && conversations.length > 0) {
+      const conv = conversations.find((c) => c.id === targetId);
       if (conv && conv.id !== activeConversation?.id) {
         setActiveConversation(conv);
         setShowMobileChat(true);
       }
-      navigate(location.pathname, { replace: true, state: null });
+      if (fromSession) sessionStorage.removeItem("open_conversation_after_nav");
+      if (state?.openConversation) {
+        navigate(location.pathname, { replace: true, state: null });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, conversations]);
+
+  // Expor conversa ativa para o hook de notificações (suprime notificação da conversa aberta)
+  useEffect(() => {
+    (window as any).__activeConversationId = activeConversation?.id || null;
+    return () => {
+      (window as any).__activeConversationId = null;
+    };
+  }, [activeConversation?.id]);
 
   const [newMessage, setNewMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -126,6 +140,10 @@ export default function Mensagens() {
   const [messageSearchTerm, setMessageSearchTerm] = useState("");
   const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [showAiPopover, setShowAiPopover] = useState(false);
+  const [aiContext, setAiContext] = useState("");
+  const [aiTone, setAiTone] = useState<"formal" | "casual" | "curto" | "detalhado">("casual");
+  const [aiLoading, setAiLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -380,6 +398,50 @@ export default function Mensagens() {
   const deleteTemplate = async (id: string) => {
     await supabase.from("internal_message_templates" as any).delete().eq("id", id);
     setTemplates((p) => p.filter((t) => t.id !== id));
+  };
+
+  // ============ AI Suggest ============
+  const handleAiSuggest = async () => {
+    if (!aiContext.trim()) {
+      toast.error("Descreva o que você quer dizer.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      // Pega últimas mensagens da conversa atual como contexto
+      const lastMessages = messages.slice(-6).map((m) => {
+        const who = m.sender_id === user?.id ? "Eu" : (m.sender?.full_name || "Outro");
+        return `${who}: ${m.content}`;
+      });
+
+      const { data, error } = await supabase.functions.invoke("ai-suggest-message", {
+        body: { context: aiContext, tone: aiTone, conversationHistory: lastMessages },
+      });
+
+      if (error) {
+        // Tenta extrair erro do contexto
+        const ctx: any = (error as any).context;
+        let msg = error.message || "Falha na sugestão";
+        try {
+          const parsed = ctx && typeof ctx.json === "function" ? await ctx.json() : null;
+          if (parsed?.error) msg = parsed.error;
+        } catch {}
+        toast.error(msg);
+        return;
+      }
+
+      const suggestion = String(data?.suggestion || "").trim();
+      if (!suggestion) {
+        toast.error("Não foi possível gerar a sugestão");
+        return;
+      }
+      setNewMessage(suggestion);
+      toast.success("Sugestão pronta — edite se quiser antes de enviar");
+      setShowAiPopover(false);
+      setTimeout(() => textareaRef.current?.focus(), 100);
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   // ============ Favorites ============
@@ -1008,6 +1070,68 @@ export default function Mensagens() {
                         </Button>
                       </div>
                     )}
+                  </PopoverContent>
+                </Popover>
+
+                {/* Botão IA — sugerir mensagem */}
+                <Popover open={showAiPopover} onOpenChange={setShowAiPopover}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-9 shrink-0 text-purple-500 hover:text-purple-600 hover:bg-purple-500/10"
+                      disabled={isRecording}
+                      title="Sugerir mensagem com IA"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-80 p-3" align="end">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Sparkles className="w-4 h-4 text-purple-500" />
+                      <p className="text-sm font-semibold">Sugestão por IA</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      Descreva o que você quer dizer, escolha o tom e a IA gera a mensagem.
+                    </p>
+                    <Textarea
+                      placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
+                      value={aiContext}
+                      onChange={(e) => setAiContext(e.target.value)}
+                      className="min-h-[70px] text-sm mb-2"
+                      disabled={aiLoading}
+                    />
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setAiTone(t)}
+                          disabled={aiLoading}
+                          className={cn(
+                            "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
+                            aiTone === t
+                              ? "bg-purple-500 text-white border-purple-500"
+                              : "border-border text-muted-foreground hover:bg-accent"
+                          )}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      size="sm"
+                      className="w-full bg-purple-500 hover:bg-purple-600"
+                      onClick={handleAiSuggest}
+                      disabled={aiLoading || !aiContext.trim()}
+                    >
+                      {aiLoading ? (
+                        <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Gerando...</>
+                      ) : newMessage.trim() ? (
+                        <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
+                      ) : (
+                        <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
+                      )}
+                    </Button>
                   </PopoverContent>
                 </Popover>
 

@@ -3,10 +3,18 @@ import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
 import ChatWidget from "@/components/ia/ChatWidget";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { useUnreadMessages } from "@/hooks/useUnreadMessages";
+import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
+import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
 
 export default function AppLayout() {
   const location = useLocation();
   const isWhatsappPage = location.pathname.startsWith("/whatsapp");
+
+  // Hooks globais de mensagens internas
+  const { total } = useUnreadMessages();
+  useDocumentTitleUnread(total);
+  useBrowserNotifications();
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -23,4 +31,3 @@ export default function AppLayout() {
     </div>
   );
 }
-
