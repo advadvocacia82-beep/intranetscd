@@ -10,6 +10,9 @@ import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
 export default function AppLayout() {
   const location = useLocation();
   const isWhatsappPage = location.pathname.startsWith("/whatsapp");
+  // Esconder widget em páginas onde atrapalha (chat de agente em tela cheia)
+  const isAgentChatPage = /^\/ia\/agentes\/[^/]+/.test(location.pathname);
+  const hideChatWidget = isWhatsappPage || isAgentChatPage;
 
   // Hooks globais de mensagens internas
   const { total } = useUnreadMessages();
