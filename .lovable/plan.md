@@ -1,62 +1,79 @@
-# Correção do menu "Arquivos do Escritório" + nova credencial Google OAuth
 
-## Diagnóstico
+# Integração Asaas — Cobranças Completas (Produção)
 
-Investiguei o sidebar, o banco e o fluxo OAuth. Encontrei **2 problemas reais** e **1 ajuste solicitado**:
+Apenas ambiente de produção. Sem alternância sandbox/produção (simplifica tudo).
 
-### 1. Menu não aparece — causa raiz identificada
-- Sidebar (`AppSidebar.tsx` linha 179) usa `moduleKey: "arquivos_escritorio"` (com **underscore**).
-- Banco `system_modules` tem o registro como `arquivos-escritorio` (com **hífen**).
-- O filtro `enabledModules.has("arquivos_escritorio")` retorna `false` → o item é escondido para todos.
-- A rota `/arquivos-escritorio` está corretamente registrada em `App.tsx` (linha 324) e a página existe — só está inacessível pelo menu.
+## Ordem de execução
 
-### 2. Posição do menu
-Hoje está logo abaixo de "Documentos". Você pediu **abaixo de "Comunicação"** — preciso movê-lo na lista `navSections`.
+### Etapa 1 — Criar infraestrutura (eu faço)
+Crio banco de dados e edge function de webhook **antes** de pedir os secrets. Assim a URL do webhook já existe pronta para você colar no Asaas.
 
-### 3. Novas credenciais Google OAuth
-Você forneceu:
-- Client ID: `875448257619-7hqd170lmqt0hudljq6nv9cptp3c72vm.apps.googleusercontent.com`
-- Client Secret: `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`
+**Banco de dados (migration):**
+- `asaas_charges` — espelho das cobranças
+  - id Asaas, cliente (nome/cpf/email/telefone), valor, vencimento
+  - status (PENDING, RECEIVED, OVERDUE, REFUNDED, etc.)
+  - billing_type (BOLETO, PIX, CREDIT_CARD)
+  - link de pagamento, linha digitável boleto, QR code PIX
+  - vínculo opcional com cliente interno e fatura
+  - data de pagamento, valor pago
+- `asaas_webhook_events` — log de eventos recebidos (idempotência por event_id)
+- RLS: leitura/criação restrita a quem tem `has_financial_access`; webhook escreve via service role
 
-Hoje já existem secrets `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` usados pela função `google-drive-auth`. Vou **atualizar esses dois secrets** com os novos valores. O código da edge function já lê via `Deno.env.get(...)`, então nenhuma URL hard-coded precisa mudar.
+**Edge function pública:**
+- `asaas-webhook` (verify_jwt = false) — apenas o esqueleto que recebe eventos. Vai validar o token quando você me passar.
 
-A página `ArquivosEscritorio.tsx` já trata o estado "não conectado" mostrando o botão **Conectar Google Drive** (validei: hooks usam `enabled: connected`, então não há erro 500 antes do login). Esse comportamento já está correto.
-
-## O que será feito
-
-### Alterações de código
-1. **`src/components/layout/AppSidebar.tsx`**
-   - Trocar `moduleKey: "arquivos_escritorio"` → `"arquivos-escritorio"` (alinhar com o banco).
-   - Mover o item `Arquivos do Escritório` para imediatamente **abaixo da seção "Comunicação"** (acima de "Documentos").
-
-### Banco de dados
-2. Garantir via `INSERT ... ON CONFLICT` que o módulo `arquivos-escritorio` esteja `enabled = true` (já está, mas reforçamos idempotência).
-
-### Secrets (atualizar valores existentes)
-3. Atualizar `GOOGLE_CLIENT_ID` para `875448257619-7hqd170lmqt0hudljq6nv9cptp3c72vm.apps.googleusercontent.com`
-4. Atualizar `GOOGLE_CLIENT_SECRET` para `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`
-
-> Esses secrets também são usados por `google-calendar-auth`. A nova credencial passará a valer para Drive **e** Calendar — confirmado que é o desejado, já que é a credencial OAuth do mesmo projeto Google.
-
-### Configuração obrigatória do seu lado no Google Cloud Console
-No projeto Google que gerou esse Client ID, vá em **APIs & Services → Credentials → seu Client OAuth → Authorized redirect URIs** e adicione **as duas URLs** (preview e produção) — sem isso, o OAuth retorna `redirect_uri_mismatch`:
-
+### Etapa 2 — Você configura no Asaas
+Te entrego a URL pronta:
 ```
-https://intranetscd.lovable.app/auth/google/drive/callback
-https://id-preview--9d6623ef-93ac-42f4-83ea-d0729d983bbe.lovable.app/auth/google/drive/callback
-https://intranetscd.lovable.app/auth/google/callback
-https://id-preview--9d6623ef-93ac-42f4-83ea-d0729d983bbe.lovable.app/auth/google/callback
+https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/asaas-webhook
 ```
 
-Além disso, em **APIs & Services → Library**, habilite:
-- Google Drive API
-- Google Calendar API
+No painel Asaas → Integrações → Webhooks:
+1. Cole a URL acima
+2. Defina um Token de autenticação (string aleatória que você inventa, ex: `scd-asaas-prod-2026-xK9pLm3n`)
+3. Marque os eventos: PAYMENT_CREATED, PAYMENT_RECEIVED, PAYMENT_CONFIRMED, PAYMENT_OVERDUE, PAYMENT_DELETED, PAYMENT_REFUNDED
+4. Ative o webhook
 
-## Validação após implementação
-- Menu "Arquivos do Escritório" visível abaixo de "Comunicação".
-- Clique abre `/arquivos-escritorio` — sem login Google ainda, exibe card "Conectar Google Drive".
-- Clicar em conectar redireciona ao Google, retorna ao callback e salva o token.
-- Listagem de arquivos do Drive carrega após conectar.
+### Etapa 3 — Você me envia 2 valores
+Eu te peço via formulário seguro:
+- `ASAAS_API_KEY` — sua chave de produção (Painel Asaas → Integrações → API)
+- `ASAAS_WEBHOOK_TOKEN` — o token que você definiu na Etapa 2
 
-## Fora do escopo
-Não vou implementar agora a integração Asaas (módulo grande, pendente em paralelo). Se quiser que eu retome o Asaas em seguida, é só me avisar após esta correção.
+### Etapa 4 — Construo o resto (eu faço)
+**Edge functions:**
+- `asaas-create-charge` — cria cobrança (BOLETO/PIX/CREDIT_CARD) com auto-criação de cliente Asaas a partir do CPF
+- `asaas-list-charges` — lista com filtros (status, período, cliente)
+- `asaas-get-charge` — detalhe + resync com Asaas
+- `asaas-webhook` (completo) — valida header `asaas-access-token` contra `ASAAS_WEBHOOK_TOKEN`, atualiza `asaas_charges`, registra em `asaas_webhook_events`
+
+**Frontend (Módulo Financeiro → nova aba "Cobranças Asaas"):**
+- KPIs: a receber (mês), recebido (mês), vencido
+- Filtros: status, período (default Mês Atual), busca por cliente/CPF
+- Tabela: cliente, valor, vencimento, status colorido, método, ações
+- Botão "Nova cobrança": modal com cliente, valor, vencimento, método, descrição
+- Ações por linha: copiar link de pagamento, abrir no Asaas, ressincronizar status, estornar
+- Estilo fintech (rounded-2xl, badges coloridos), respeitando Verde/Amarelo dos status financeiros
+
+**Permissões:**
+- Visualizar: `financial_role` viewer+
+- Criar/estornar: operator+
+- Configuração: admin
+
+**Módulo no sidebar:**
+- Adicionar entrada `cobrancas-asaas` em `system_modules` para ficar togglável no admin
+
+## Detalhes técnicos
+
+- Base URL: `https://api.asaas.com/v3`
+- Auth: header `access_token: {ASAAS_API_KEY}` em todas as chamadas
+- Webhook: validar header `asaas-access-token` igual a `ASAAS_WEBHOOK_TOKEN`; sempre responder HTTP 200 mesmo em duplicidade (Asaas reenvia se receber erro)
+- Idempotência: índice único em `asaas_webhook_events.event_id`
+- Logs detalhados (memory: Debug Guidelines)
+
+## O que NÃO entra agora
+- Disparo automático no WhatsApp (fica para iteração futura)
+- Visibilidade no Portal do Cliente (fica para iteração futura)
+- Conciliação automática com receitas ADVBox (fica para iteração futura)
+
+## Próximo passo após aprovação
+Executo Etapa 1 (migration + esqueleto do webhook). Depois te confirmo que a URL está ativa para você cadastrar no Asaas.

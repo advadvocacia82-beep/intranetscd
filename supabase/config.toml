@@ -62,3 +62,6 @@ verify_jwt = false
 
 [functions.send-weekly-task-report]
 verify_jwt = false
+
+[functions.asaas-webhook]
+verify_jwt = false

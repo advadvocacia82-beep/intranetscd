@@ -620,6 +620,135 @@ export type Database = {
         }
         Relationships: []
       }
+      asaas_charges: {
+        Row: {
+          asaas_customer_id: string | null
+          asaas_id: string
+          bank_slip_barcode: string | null
+          bank_slip_url: string | null
+          billing_type: string
+          client_payment_date: string | null
+          created_at: string
+          created_by: string | null
+          customer_cpf_cnpj: string | null
+          customer_email: string | null
+          customer_name: string
+          customer_phone: string | null
+          description: string | null
+          due_date: string
+          external_reference: string | null
+          id: string
+          internal_customer_id: string | null
+          internal_invoice_ref: string | null
+          invoice_url: string | null
+          net_value: number | null
+          paid_value: number | null
+          payment_date: string | null
+          pix_payload: string | null
+          pix_qr_code: string | null
+          raw_payload: Json | null
+          status: string
+          transaction_receipt_url: string | null
+          updated_at: string
+          value: number
+        }
+        Insert: {
+          asaas_customer_id?: string | null
+          asaas_id: string
+          bank_slip_barcode?: string | null
+          bank_slip_url?: string | null
+          billing_type: string
+          client_payment_date?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_cpf_cnpj?: string | null
+          customer_email?: string | null
+          customer_name: string
+          customer_phone?: string | null
+          description?: string | null
+          due_date: string
+          external_reference?: string | null
+          id?: string
+          internal_customer_id?: string | null
+          internal_invoice_ref?: string | null
+          invoice_url?: string | null
+          net_value?: number | null
+          paid_value?: number | null
+          payment_date?: string | null
+          pix_payload?: string | null
+          pix_qr_code?: string | null
+          raw_payload?: Json | null
+          status?: string
+          transaction_receipt_url?: string | null
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          asaas_customer_id?: string | null
+          asaas_id?: string
+          bank_slip_barcode?: string | null
+          bank_slip_url?: string | null
+          billing_type?: string
+          client_payment_date?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_cpf_cnpj?: string | null
+          customer_email?: string | null
+          customer_name?: string
+          customer_phone?: string | null
+          description?: string | null
+          due_date?: string
+          external_reference?: string | null
+          id?: string
+          internal_customer_id?: string | null
+          internal_invoice_ref?: string | null
+          invoice_url?: string | null
+          net_value?: number | null
+          paid_value?: number | null
+          payment_date?: string | null
+          pix_payload?: string | null
+          pix_qr_code?: string | null
+          raw_payload?: Json | null
+          status?: string
+          transaction_receipt_url?: string | null
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
+      asaas_webhook_events: {
+        Row: {
+          asaas_payment_id: string | null
+          error_message: string | null
+          event_id: string | null
+          event_type: string
+          id: string
+          payload: Json
+          processed: boolean
+          received_at: string
+        }
+        Insert: {
+          asaas_payment_id?: string | null
+          error_message?: string | null
+          event_id?: string | null
+          event_type: string
+          id?: string
+          payload: Json
+          processed?: boolean
+          received_at?: string
+        }
+        Update: {
+          asaas_payment_id?: string | null
+          error_message?: string | null
+          event_id?: string | null
+          event_type?: string
+          id?: string
+          payload?: Json
+          processed?: boolean
+          received_at?: string
+        }
+        Relationships: []
+      }
       assinatura_solicitacoes: {
         Row: {
           created_at: string
