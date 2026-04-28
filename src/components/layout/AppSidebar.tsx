@@ -108,6 +108,7 @@ const navSections: NavSection[] = [
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
       { label: "Centros de Custo", path: "/financeiro/centros-custo" },
       { label: "Cobranças", path: "/financeiro/cobrancas" },
+      { label: "Cobranças Asaas", path: "/financeiro/asaas" },
       { label: "Relatórios Financeiros", path: "/financeiro/relatorios" },
       { label: "Time Sheet", path: "/financeiro/time-sheet" },
       { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
