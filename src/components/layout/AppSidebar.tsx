@@ -33,6 +33,7 @@ import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
+import { useSidebarAgents } from "@/hooks/useSidebarAgents";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -83,7 +84,6 @@ const navSections: NavSection[] = [
     icon: Brain,
     moduleKey: "ia",
     children: [
-      { label: "Assistente de IA", path: "/ia/assistente" },
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "RotaDoc", path: "/ia/rotadoc" },
       { label: "Pesquisa Jurisprudencial", path: "/ia/pesquisa-jurisprudencial" },
@@ -259,15 +259,35 @@ export default function AppSidebar() {
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
   const { total: unreadInternal } = useUnreadMessages();
+  const { agents: sidebarAgents } = useSidebarAgents();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
-  const visibleSections = navSections.filter((s) => {
-    if (s.adminOnly && !isAdmin) return false;
-    if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
-    if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
-    return true;
-  });
+  const visibleSections = navSections
+    .filter((s) => {
+      if (s.adminOnly && !isAdmin) return false;
+      if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
+      if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
+      return true;
+    })
+    .map((s) => {
+      if (s.label !== "Inteligência Artificial" || !s.children) return s;
+      const dynamic = sidebarAgents.map((a) => ({
+        label: a.name,
+        path: `/ia/agentes/${a.id}`,
+      }));
+      // Keep "Agentes de IA" entry first, then dynamic agents, then RotaDoc / Pesquisa
+      const agentesEntry = s.children.find((c) => c.path === "/ia/agentes");
+      const others = s.children.filter((c) => c.path !== "/ia/agentes");
+      return {
+        ...s,
+        children: [
+          ...(agentesEntry ? [agentesEntry] : []),
+          ...dynamic,
+          ...others,
+        ],
+      };
+    });
 
   const getActiveSection = () => {
     for (const section of visibleSections) {

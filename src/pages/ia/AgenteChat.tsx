@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Bot, Send, Plus, Trash2, MessageSquare, Loader2, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { MessageActions } from "@/components/ia/MessageActions";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
@@ -287,21 +288,35 @@ export default function AgenteChat() {
                 <p className="text-xs text-muted-foreground mt-4">Comece sua conversa enviando uma mensagem abaixo.</p>
               </Card>
             )}
-            {messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
-                  m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
-                }`}>
-                  {m.role === "assistant" ? (
-                    <div className="prose prose-sm dark:prose-invert max-w-none">
-                      <ReactMarkdown>{m.content || "..."}</ReactMarkdown>
+            {messages.map((m, i) => {
+              const isLast = i === messages.length - 1;
+              const showActions = m.role === "assistant" && m.content && (!isStreaming || !isLast);
+              return (
+                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <div className={`max-w-[85%] ${m.role === "user" ? "" : "w-full"}`}>
+                    <div className={`rounded-2xl px-4 py-2.5 ${
+                      m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
+                    }`}>
+                      {m.role === "assistant" ? (
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
+                          <ReactMarkdown>{m.content || "..."}</ReactMarkdown>
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap">{m.content}</p>
+                      )}
                     </div>
-                  ) : (
-                    <p className="whitespace-pre-wrap">{m.content}</p>
-                  )}
+                    {showActions && (
+                      <MessageActions
+                        agentId={agentId}
+                        agentName={agent.name}
+                        content={m.content}
+                        conversationTitle={conversations.find((c: any) => c.id === conversationId)?.title}
+                      />
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {isStreaming && messages[messages.length - 1]?.role !== "assistant" && (
               <div className="flex justify-start">
                 <div className="bg-muted rounded-2xl px-4 py-2.5 flex items-center gap-2">
