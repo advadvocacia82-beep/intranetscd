@@ -14,7 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2 } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
@@ -57,8 +58,10 @@ export default function AgentesIA() {
   const { user } = useAuth();
   const { isAdmin } = useUserRole();
   const [search, setSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState<string>("all");
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   const { data: agents = [], isLoading } = useQuery({
     queryKey: ["intranet-agents"],
@@ -110,9 +113,41 @@ export default function AgentesIA() {
 
   const filtered = agents.filter(
     (a) =>
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
-      (a.description ?? "").toLowerCase().includes(search.toLowerCase())
+      (activeCategory === "all" || a.category === activeCategory) &&
+      (a.name.toLowerCase().includes(search.toLowerCase()) ||
+        (a.description ?? "").toLowerCase().includes(search.toLowerCase()))
   );
+
+  const handleGenerate = async () => {
+    if (!editing) return;
+    if (!editing.name.trim() || !editing.description?.trim()) {
+      toast.error("Informe nome e descrição para gerar instruções");
+      return;
+    }
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("generate-agent-instructions", {
+        body: {
+          name: editing.name,
+          description: editing.description,
+          category: editing.category,
+        },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      const prompt = (data as any)?.prompt as string;
+      if (prompt) {
+        setEditing({ ...editing, system_prompt: prompt });
+        toast.success("Instruções geradas pela IA");
+      } else {
+        toast.error("Resposta vazia da IA");
+      }
+    } catch (e: any) {
+      toast.error(e.message || "Falha ao gerar instruções");
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const openNew = () => {
     setEditing({
