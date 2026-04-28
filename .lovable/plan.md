@@ -1,74 +1,64 @@
-# Correção: "Erro ao criar conversa" nas Mensagens Internas
+# Correção: abas do menu lateral não recolhem ao clicar
 
 ## Causa raiz
 
-No hook `src/hooks/useMessaging.tsx`, a função `createConversation` faz:
+Em `src/components/layout/AppSidebar.tsx`, a função `isSectionExpanded` é:
 
 ```ts
-const { data: conv, error } = await supabase
-  .from("conversations")
-  .insert({ ... created_by: user.id })
-  .select()      // ← força um SELECT após o INSERT
-  .single();     // ← exige 1 linha retornada
+const isSectionExpanded = (label: string) =>
+  expandedSections.includes(label) || activeSection === label;
 ```
 
-A política RLS de SELECT em `conversations` é:
-
-```
-USING: is_conversation_participant(auth.uid(), id)
-```
-
-No momento imediatamente após o INSERT da conversa **ainda não existe nenhum participante** (o INSERT em `conversation_participants` só acontece depois). Logo o `SELECT` pós-insert retorna 0 linhas, `.single()` lança erro `PGRST116`, o `catch` dispara `toast.error("Erro ao criar conversa")` e o registro fica órfão (conversa criada sem participantes).
+Ou seja, **a seção que contém a rota atual é considerada expandida à força**, independentemente do que o usuário fez. Quando você clica para recolher, o `toggleSection` apenas remove o label de `expandedSections`, mas o segundo termo (`activeSection === label`) continua `true` e a aba reabre imediatamente. Resultado: a aba da rota atual fica travada aberta.
 
 ## Correção
 
-Gerar o `id` da conversa no cliente com `crypto.randomUUID()` e inserir sem depender de `.select().single()`. Assim:
+Trocar a derivação por estado real:
 
-1. Não precisamos reler a linha (que é bloqueada pelo RLS).
-2. Já temos o `id` para inserir os participantes em seguida.
-3. O fluxo completa e o `fetchConversations()` posterior carrega a conversa normalmente (aí o usuário já é participante e o RLS permite SELECT).
+1. Usar `expandedSections` como única fonte de verdade do estado expandido.
+2. Quando a rota muda e cai dentro de uma seção nova, **adicionar** essa seção a `expandedSections` apenas uma vez (auto-expand inicial), por meio de um `useEffect` com `useRef` rastreando a última seção auto-expandida.
+3. A partir daí o `toggleSection` consegue abrir/recolher livremente, inclusive a seção da rota ativa.
 
-### Alteração em `src/hooks/useMessaging.tsx` (função `createConversation`)
+### Alteração em `src/components/layout/AppSidebar.tsx`
 
-Substituir o bloco de criação por:
-
+**Imports (linha 1):** adicionar `useEffect` e `useRef`:
 ```ts
-const newConvId = crypto.randomUUID();
-
-const { error: convError } = await supabase
-  .from("conversations" as any)
-  .insert({
-    id: newConvId,
-    name: isGroup ? name : null,
-    is_group: isGroup,
-    created_by: user.id,
-  } as any);
-
-if (convError) throw convError;
-
-const allParts = [user.id, ...participantIds];
-const { error: partError } = await supabase
-  .from("conversation_participants" as any)
-  .insert(
-    allParts.map((uid) => ({
-      conversation_id: newConvId,
-      user_id: uid,
-    })) as any
-  );
-
-if (partError) throw partError;
-
-await fetchConversations();
-return { id: newConvId, name: isGroup ? name : null, is_group: isGroup, created_by: user.id } as any;
+import { useState, useEffect, useRef } from "react";
 ```
 
-Também aplicar o mesmo padrão (sem `.select().single()`) ao trecho de busca de conversa 1-1 existente (linhas 304-308) caso necessário — ali o usuário já é participante, então funciona, mas vamos manter `.maybeSingle()` por segurança.
+**Substituir o bloco atual (linhas 288-301):**
+```ts
+const toggleSection = (label: string) => {
+  setExpandedSections((prev) =>
+    prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
+  );
+};
 
-## Verificação posterior
+const isActive = (path?: string) => path === location.pathname;
+const isSectionActive = (section: NavSection) => {
+  if (section.path) return isActive(section.path);
+  return section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"));
+};
 
-Após aplicar:
-1. Abrir Mensagens → "+" → selecionar usuário → Iniciar conversa.
-2. Conferir no console que não há erro `PGRST116`.
-3. Confirmar que a nova conversa aparece na lista lateral e permite envio de mensagens.
+// Auto-expande a seção da rota atual UMA vez por mudança de rota.
+// Depois, o usuário pode recolher/expandir livremente — inclusive a aba ativa.
+const lastAutoExpandedRef = useRef<string | null>(null);
+useEffect(() => {
+  if (activeSection && lastAutoExpandedRef.current !== activeSection) {
+    lastAutoExpandedRef.current = activeSection;
+    setExpandedSections((prev) =>
+      prev.includes(activeSection) ? prev : [...prev, activeSection]
+    );
+  }
+}, [activeSection]);
 
-Nenhuma alteração de RLS, schema ou dados é necessária.
+const isSectionExpanded = (label: string) => expandedSections.includes(label);
+```
+
+## Resultado esperado
+
+- Ao navegar para uma página, a aba que contém ela abre automaticamente (mantendo o comportamento atual).
+- Clicar de novo na aba recolhe normalmente, mesmo sendo a aba da rota ativa.
+- Clicar de novo expande de novo. Sem travamento.
+
+Nenhuma alteração em RLS, schema, rotas ou outros componentes.
