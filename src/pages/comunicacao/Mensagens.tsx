@@ -407,8 +407,9 @@ export default function Mensagens() {
   };
 
   // ============ AI Suggest ============
-  const handleAiSuggest = async () => {
-    if (!aiContext.trim()) {
+  const handleAiSuggest = async (ctxOverride?: string) => {
+    const ctx = (ctxOverride ?? aiContext).trim();
+    if (!ctx) {
       toast.error("Descreva o que você quer dizer.");
       return;
     }
@@ -421,15 +422,14 @@ export default function Mensagens() {
       });
 
       const { data, error } = await supabase.functions.invoke("ai-suggest-message", {
-        body: { context: aiContext, tone: aiTone, conversationHistory: lastMessages },
+        body: { context: ctx, tone: aiTone, conversationHistory: lastMessages },
       });
 
       if (error) {
-        // Tenta extrair erro do contexto
-        const ctx: any = (error as any).context;
+        const errCtx: any = (error as any).context;
         let msg = error.message || "Falha na sugestão";
         try {
-          const parsed = ctx && typeof ctx.json === "function" ? await ctx.json() : null;
+          const parsed = errCtx && typeof errCtx.json === "function" ? await errCtx.json() : null;
           if (parsed?.error) msg = parsed.error;
         } catch {}
         toast.error(msg);
@@ -444,9 +444,128 @@ export default function Mensagens() {
       setNewMessage(suggestion);
       toast.success("Sugestão pronta — edite se quiser antes de enviar");
       setShowAiPopover(false);
+      setAiContext("");
       setTimeout(() => textareaRef.current?.focus(), 100);
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  // ============ AI Voice Recording ============
+  const startAiRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "audio/mp4";
+      const rec = new MediaRecorder(stream, { mimeType });
+      aiMediaRecorderRef.current = rec;
+      aiAudioChunksRef.current = [];
+
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) aiAudioChunksRef.current.push(e.data);
+      };
+
+      rec.onstop = async () => {
+        if (aiRecordingIntervalRef.current) {
+          clearInterval(aiRecordingIntervalRef.current);
+          aiRecordingIntervalRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        if (aiAudioChunksRef.current.length === 0) {
+          setAiTranscribing(false);
+          return;
+        }
+        const blob = new Blob(aiAudioChunksRef.current, { type: mimeType });
+        await transcribeAndSuggest(blob, mimeType);
+      };
+
+      rec.start();
+      setIsRecordingAi(true);
+      setAiRecordingTime(0);
+      aiRecordingIntervalRef.current = setInterval(() => {
+        setAiRecordingTime((p) => p + 1);
+      }, 1000);
+    } catch (err) {
+      console.error("Erro ao acessar microfone:", err);
+      toast.error("Não foi possível acessar o microfone");
+    }
+  };
+
+  const stopAiRecording = () => {
+    const rec = aiMediaRecorderRef.current;
+    if (!rec || !isRecordingAi) return;
+    setIsRecordingAi(false);
+    setAiTranscribing(true);
+    if (rec.state === "recording") {
+      try { rec.requestData(); } catch {}
+      rec.stop();
+    }
+  };
+
+  const cancelAiRecording = () => {
+    const rec = aiMediaRecorderRef.current;
+    if (!rec) return;
+    aiAudioChunksRef.current = [];
+    rec.onstop = null as any;
+    if (rec.state === "recording") {
+      try { rec.stop(); } catch {}
+    }
+    rec.stream?.getTracks().forEach((t) => t.stop());
+    setIsRecordingAi(false);
+    setAiRecordingTime(0);
+    setAiTranscribing(false);
+    if (aiRecordingIntervalRef.current) {
+      clearInterval(aiRecordingIntervalRef.current);
+      aiRecordingIntervalRef.current = null;
+    }
+  };
+
+  const transcribeAndSuggest = async (audioBlob: Blob, mimeType: string) => {
+    try {
+      const arrayBuffer = await audioBlob.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = "";
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(
+          null,
+          Array.from(bytes.subarray(i, i + chunkSize))
+        );
+      }
+      const base64Audio = btoa(binary);
+
+      const { data, error } = await supabase.functions.invoke("voice-to-text", {
+        body: { audio: base64Audio, mimeType },
+      });
+
+      if (error) {
+        const errCtx: any = (error as any).context;
+        let msg = error.message || "Falha na transcrição";
+        try {
+          const parsed = errCtx && typeof errCtx.json === "function" ? await errCtx.json() : null;
+          if (parsed?.error) msg = parsed.error;
+        } catch {}
+        toast.error(msg);
+        setAiTranscribing(false);
+        return;
+      }
+
+      const text = String(data?.text || "").trim();
+      if (!text) {
+        toast.error("Não foi possível transcrever o áudio");
+        setAiTranscribing(false);
+        return;
+      }
+      setAiContext(text);
+      setAiTranscribing(false);
+      await handleAiSuggest(text);
+    } catch (err) {
+      console.error("Erro na transcrição:", err);
+      toast.error("Erro ao processar o áudio");
+      setAiTranscribing(false);
     }
   };
 
