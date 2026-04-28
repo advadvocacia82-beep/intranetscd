@@ -1,108 +1,132 @@
-# Plano — Grupo "Ferramentas & IA" (Replicação Completa Faseada)
+## Reestruturação completa do módulo "Inteligência Artificial"
 
-Como na resposta anterior você optou por **entrega faseada (1 módulo por mensagem)** e a Fase 1 (Assistente de IA simples) já está pronta, este plano agora cobre **todas as fases restantes** do escopo expandido que você acabou de enviar (com upload de arquivo, voz, templates, favoritos, multi-provider etc.).
+Este plano implementa a nova arquitetura do menu IA do ScD Connect, com submenu dinâmico de agentes, design premium fintech, criação assistida por IA, exportações multi-formato (Word/PDF/TXT/MD) e ajustes de modelo padrão.
 
-## Estado atual já implementado
+### 1. Sidebar — Submenu dinâmico de agentes
 
-- `/ia/assistente` — versão básica (chat + histórico + 4 modelos via Lovable AI). Será **expandido** na Fase 2.
-- `/ia/pesquisa-jurisprudencial` — mantido como está.
-- `/integracoes` (CentralIntegracoes) — já existe; será **substituído** pela versão nova da Fase 6.
-- `/utilidades/qrcode` (QRCodeGenerator) — já existe; será **migrado** para `/gerador-qrcode` com realtime + persistência na Fase 7.
+Em `src/components/layout/AppSidebar.tsx`:
 
-## Decisão sobre rotas
+- Remover o item `Assistente de IA` (`/ia/assistente`) do grupo "Inteligência Artificial".
+- Reordenar para: **Agentes de IA** → **Pesquisa Jurisprudencial** (como um agente dentro do menu agentes de IA) → demais agentes dinâmicos → **RotaDoc**.
+- Estender a tipagem `NavSection` para permitir `dynamicChildren?: 'agents'`.
+- No grupo "Inteligência Artificial", quando expandido, carregar `intranet_agents WHERE is_active = true` via React Query + Realtime subscription. Renderizar cada agente como subitem com `emoji + nome` linkando para `/ia/agentes/:id`.
+- Adicionar botão `+` ao lado do header "Agentes de IA" (visível só para admin) que dispara o evento global `open-create-agent` (CustomEvent) — escutado pela página `/ia/agentes` ou abre o dialog inline via Portal.
+- Em `App.tsx`, manter rota `/ia/assistente` apenas como redirect para `/ia/agentes` (compatibilidade) e remover o import direto opcional.
 
-Adoto **as rotas do prompt novo** (`/assistente-ia`, `/agentes-ia`, `/tools/rotadoc`, `/integracoes`, `/corretor-portugues`, `/gerador-qrcode`) e mantenho as antigas como redirects para não quebrar links salvos.
+### 2. Design premium fintech do menu IA
 
-## Decisão sobre providers de IA
+Aplicar ajustes locais (sem trocar tema global):
 
-A maioria dos modelos do prompt (GPT-5.2, Claude, Perplexity, Manus, OpenAI direto) exige API keys que você ainda não configurou. Estratégia:
+- Ícone do grupo "Inteligência Artificial" = `Sparkles` (já temos), com gradiente sutil roxo (`#7c3aed`) no estado ativo.
+- Item ativo do submenu IA: borda esquerda 2px `#7c3aed`, gradiente `from-purple-600/20 to-transparent`.
+- Hover dos cards de agente em `/ia/agentes`: `translateY(-2px)`, `border-purple-500/30`, `shadow-purple-500/15`.
+- Tipografia de seção: `text-[10px] font-bold tracking-[0.08em] uppercase opacity-40`.
+- Animação de expansão de submenu via `framer-motion` (fade + height).
 
-- **Providers ativos imediatamente** (Lovable AI Gateway, sem secret extra): Gemini 2.5 Flash/Pro/Flash-Lite, Gemini 3 Flash/Pro Preview, GPT-5/Mini/Nano, GPT-5.2.
-- **Providers opcionais** (mostrados no seletor mas desabilitados até secret existir): Claude (`ANTHROPIC_API_KEY` ✅ já existe → será ativado), Perplexity, OpenAI direto, Manus.
-- A edge function detecta secret ausente e retorna erro amigável ("Configure ANTHROPIC_API_KEY para usar Claude").
+### 3. Página `/ia/agentes` (refatorar `AgentesIA.tsx`)
 
-## Fases restantes
+- Layout em grid 3/2/1 (já existe), redesenhado com glassmorphism.
+- **Tabs de categoria** acima do grid: `[Todos] [Jurídico] [Trabalhista] [Criminal] [Previdenciário] [Civil] [Outros]` derivadas do campo `category`.
+- Card: emoji 64px com fundo glass, nome, objetivo (2 linhas), badges Público/Privado, botão "💬 Conversar", menu `⋮` (admin) com Editar/Desativar/Excluir.
+- Botão "Novo agente" continua no topo. Escuta também `window.addEventListener('open-create-agent')` para abrir via sidebar.
 
-### Fase 2 — Assistente de IA expandido (`/assistente-ia`)
+### 4. CreateAgentDialog — Geração de instructions com IA
 
-- **Migration**: criar `ai_prompt_templates`, `ai_message_favorites`; renomear/migrar `ai_assistant_conversations`→`ai_conversations`, `ai_assistant_messages`→`ai_messages` (com colunas `attachments jsonb`, `images jsonb`); RLS por `user_id`.
-- **Edge Function `ai-assistant**` (substitui `ai-assistant-chat`): roteamento por provider, suporte a anexos (texto extraído + imagens base64 para modelos de visão), streaming SSE, tratamento 429/402.
-- **Edge Function `voice-to-text**`: já existe — reaproveitar.
-- **Frontend** (`AssistenteIA.tsx` reescrito):
-  - Sidebar de conversas + botão "Nova"
-  - Header: seletor de modelo agrupado por provider, Templates (modal com lista do `ai_prompt_templates`), Favoritos (drawer), Exportar TXT/PDF (`jspdf`)
-  - Input: anexar até 5 arquivos (FileUpload existente), gravar voz (MediaRecorder→base64→`voice-to-text`), enviar/cancelar
-  - Mensagens: bolhas user/assistant, MarkdownRenderer, ações Copiar / Ouvir (Web Speech API `speechSynthesis` pt-BR) / Favoritar
-- **Seed**: 5–8 templates jurídicos iniciais (petição, parecer, contrato, etc.).
+No dialog de criação/edição:
 
-### Fase 3 — Agentes de IA (`/agentes-ia` + `/agentes-ia/:agentId`)
+- Adicionar botão `✨ Gerar instruções com IA` ao lado do textarea `system_prompt`.
+- Requer `name` + `description` (objective) preenchidos.
+- Chama edge function `generate-agent-instructions` que streama via SSE; texto preenche o campo com efeito digitação.
+- Ajustar `MODELS` para incluir `claude-sonnet-4-20250514` (Recomendado), `claude-haiku-4-5-20251001` (Rápido) + Gemini Flash/Pro existentes.
+- Default de novos agentes: `claude-sonnet-4-20250514`.
 
-- **Migration**: `intranet_agents`, `intranet_agent_conversations`, `intranet_agent_messages`, `agent_usage_history`. RLS: leitura pública (autenticada) dos agentes ativos; conversas/mensagens por `user_id`; admin gerencia agentes.
-- **Edge Function `chat-with-agent**`: carrega `agent.instructions` como system prompt, stream SSE via Lovable AI.
-- **Páginas**:
-  - `AgentesIA.tsx`: 3 tabs (Intranet | ChatGPT externos | Histórico). Grid de cards. `CreateAgentDialog` (admin) com campos nome/objetivo/instruções/modelo/emoji.
-  - `AgenteChatPage.tsx`: chat com sidebar de conversas, MarkdownRenderer, botões Baixar PDF/DOCX/TXT, Copiar.
-- **Seed**: 3 agentes exemplo (Pesquisa Jurisprudencial, Redator de Petições, Resumidor de Processos).
+### 5. Página `/ia/agentes/:agentId` (refatorar `AgenteChat.tsx`)
 
-### Fase 4 — RotaDoc (`/tools/rotadoc`)
+- Manter sidebar de conversas + área de chat existentes.
+- **Toolbar de ações por mensagem do assistente** (sempre visível, não só hover):
+`[Copiar] [Word] [PDF] [TXT] [Markdown] [Favoritar]`
+- Implementações client-side:
+  - **Copiar** → `navigator.clipboard.writeText` + toast.
+  - **Word (.docx)** → `docx` lib com cabeçalho ScD Connect, margens ABNT (sup/inf 1440 dxa, esq 1701 dxa, dir 1440 dxa), parser markdown→docx (H1/H2, bold, italic, listas).
+  - **PDF (.pdf)** → `jsPDF` com barra roxa institucional `#7c3aed`, título do agente, data PT-BR, conteúdo paginado.
+  - **TXT (.txt)** e **MD (.md)** → Blob simples com cabeçalho/rodapé.
+  - **Favoritar** → insert em `agent_message_favorites` com `notes` opcional via prompt.
+- Cursor `▋` piscando ao final da resposta em streaming.
+- Botão de input Enviar ↔ ✕ (cancelar) já existe, manter.
 
-- **Dependências**: `heic2any`, `pdf-lib`, `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`.
-- **Edge Functions**:
-  - `auto-crop-document`: Gemini 2.5 Pro Vision detecta bordas/rotação, retorna percentuais.
-  - `process-documents`: corrige orientação + gera PDF por arquivo, retorna data URIs.
-- **Migration**: `usage_history` (genérica).
-- **Frontend** (`RotaDoc.tsx`): upload (HEIC convertido no browser), grid drag-and-drop de cards (`RotaDocFileCard`), botão "Aplicar IA em todos" com progresso, opção juntar/separar, merge client-side com `pdf-lib`, downloads individuais e em lote.
+### 6. Edge Functions
 
-### Fase 5 — Corretor de Português (`/corretor-portugues`)
+**Nova:** `supabase/functions/generate-agent-instructions/index.ts`
 
-- **Edge Function `check-portuguese**`: extrai texto de PDF/DOCX (PDF: `pdf-parse` Deno; DOCX: parser básico ou converte texto via cliente), envia a Gemini 2.5 Pro com tool calling para retornar JSON estruturado `{ erros: [{tipo, trecho_original, sugestao, explicacao}] }`. Trata 429/402.
-- **Frontend**: `CorretorPortugues.tsx` com `CorretorUpload` (dropzone) + `CorretorReport` (resumo por tipo + lista filtrada por badge de tipo).
+- POST `{ name, objective, category }`, exige JWT.
+- Usa `ANTHROPIC_API_KEY` direto (Claude Sonnet 4) com `stream: true`, transformando o stream Anthropic em SSE compatível com nosso parser frontend (delta no formato `choices[0].delta.content`).
 
-### Fase 6 — Integrações (`/integracoes` reescrito)
+**Ajustar:** `supabase/functions/chat-with-agent/index.ts`
 
-- **Migration**: `integration_settings` (id, integration_id unique, is_active, test_status, last_tested_at). RLS: leitura/escrita só admin.
-- **Edge Function `integration-test**`: testa conectividade (chama endpoint conhecido de cada provider configurado).
-- **Frontend**: substitui `CentralIntegracoes` atual. 3 KPIs de resumo, agrupamento por categoria (Jurídico, CRM, Comunicação, IA, Produtividade), card por integração com toggle ativo/inativo + badge status + botão Testar. Mapa fixo das 9 integrações listadas no prompt.
+- Detectar quando `agent.model` começa com `claude-` → rotear para Anthropic API (com `ANTHROPIC_API_KEY`) em vez de Lovable AI Gateway, transformando o stream para o mesmo formato SSE que o frontend já consome.
+- Manter Lovable AI para modelos Gemini.
+- Pesquisa Jurisprudencial: NÃO tocada (rota e edge function dela ficam intactas).
 
-### Fase 7 — Gerador de QR Code (`/gerador-qrcode`)
+### 7. Banco de dados (migration)
 
-- **Dependências**: `qrcode` + `@types/qrcode`.
-- **Migration**: tabela `qr_codes` (url, title, created_by, qr_code_data text, created_at). RLS: usuário vê os seus + todos veem histórico geral autenticado. Admin pode deletar. Habilitar realtime: `ALTER PUBLICATION supabase_realtime ADD TABLE qr_codes`.
-- **Frontend**: `GeradorQRCode.tsx` substituindo o atual `/utilidades/qrcode`. Layout 2 colunas: gerador (input título+url, preview, baixar PNG, copiar) | histórico (subscription realtime, baixar/excluir admin).
+```sql
+-- Adicionar colunas necessárias
+ALTER TABLE intranet_agents
+  ADD COLUMN IF NOT EXISTS category text DEFAULT 'Jurídico';
 
-### Atualizações do menu (todas as fases tocam isto)
+-- Tabela de favoritos por mensagem
+CREATE TABLE IF NOT EXISTS agent_message_favorites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  conversation_id uuid REFERENCES intranet_agent_conversations(id) ON DELETE CASCADE NOT NULL,
+  message_id uuid,
+  agent_id uuid REFERENCES intranet_agents(id) ON DELETE SET NULL,
+  agent_name text,
+  content text NOT NULL,
+  notes text,
+  created_at timestamptz DEFAULT now()
+);
+ALTER TABLE agent_message_favorites ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "users_own_agent_favorites" ON agent_message_favorites
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
-`AppSidebar.tsx` — grupo "Inteligência Artificial" passa a ser **"Ferramentas & IA"** (ícone Sparkles) com:
+-- Realtime para sidebar dinâmico
+ALTER PUBLICATION supabase_realtime ADD TABLE intranet_agents;
+```
 
-1. Assistente de IA → `/assistente-ia`
-2. Agentes de IA → `/agentes-ia`
-3. RotaDoc → `/tools/rotadoc`
-4. Pesquisa Jurisprudencial → `/ia/pesquisa-jurisprudencial` *(mantido)*
-5. Integrações → `/integracoes` *(movido para este grupo)*
-6. Corretor de Português → `/corretor-portugues`
-7. Gerador de QR Code → `/gerador-qrcode`
+Seed dos 5 agentes ScD (TEA, Trabalhista, Previdenciário, Redator de Peças, Civil) com `model = claude-sonnet-4-20250514` será inserido via insert tool, idempotente (`ON CONFLICT (name) DO NOTHING` se houver unique; senão checagem antes do insert).
 
-`App.tsx` — adicionar 7 novas rotas + redirects das antigas (`/ia/assistente` → `/assistente-ia`, `/utilidades/qrcode` → `/gerador-qrcode`).
+### 8. Dependências
 
-## Detalhes técnicos relevantes
+Instalar: `docx`, `jspdf`, `framer-motion` (jspdf e date-fns/react-markdown/remark-gfm já estão no projeto da Fase 2). Confirmar com `package.json` antes.
 
-- Todas edge functions: CORS padrão, autenticação via JWT (`getClaims`) exceto `chat-with-agent` que aceita anon key como pedido.
-- Streaming SSE: padrão já estabelecido em `src/lib/ai-client.ts` — reaproveitar parser linha-a-linha.
-- Markdown: `react-markdown` já instalado.
-- Tabela `usage_history` reaproveitada por RotaDoc, Corretor e QR Code (campo `tool_name` distingue).
-- Limpeza no fim: deletar `QRCodeGenerator.tsx` e `Integracoes.tsx` antigos; deletar edge function antiga `ai-assistant-chat`.
+### 9. Regras críticas respeitadas
 
-## Sequência de entrega proposta
+- **Pesquisa Jurisprudencial intocada** (rota, edge function, modelo, layout).
+- **AssistenteIA.tsx removido do menu** — manter o arquivo no repo por segurança (rota `/ia/assistente` redireciona para `/ia/agentes`) ou deletar; recomendo deletar para ficar limpo.
+- Streaming SSE usa o mesmo parser de `src/lib/ai-client.ts`.
+- Export Word/PDF 100% client-side.
+- `ANTHROPIC_API_KEY` já está configurada.
 
-Cada fase em **uma mensagem separada** (você responde "próxima fase" entre elas):
+### Arquivos afetados
 
-1. **Esta resposta**: aprovar plano + atualizar menu + adicionar rotas placeholder + Fase 2 (Assistente expandido completo).
-2. Fase 3 (Agentes de IA).
-3. Fase 4 (RotaDoc).
-4. Fase 5 (Corretor PT).
-5. Fase 6 (Integrações novas).
-6. Fase 7 (QR Code novo) + limpeza final.
+**Novos:**
 
-## **Providers de IA** — Boa decisão separar os que funcionam imediatamente (Lovable AI Gateway) dos que precisam de API key. O `ANTHROPIC_API_KEY` já existe no Supabase então Claude já ativa na Fase 2.
+- `supabase/functions/generate-agent-instructions/index.ts`
+- `src/components/ia/MessageActions.tsx` (toolbar export)
+- `src/lib/markdown-to-docx.ts` (parser markdown → docx)
+- `src/lib/agent-export.ts` (helpers PDF/TXT/MD)
+- migration SQL
 
-**Fases bem ordenadas** — Faz sentido começar pelo Assistente (Fase 2) pois as outras fases dependem de padrões estabelecidos ali (SSE streaming, edge functions, etc.).
+**Editados:**
+
+- `src/components/layout/AppSidebar.tsx`
+- `src/pages/ia/AgentesIA.tsx`
+- `src/pages/ia/AgenteChat.tsx`
+- `src/App.tsx` (remover/redirecionar rota assistente)
+- `supabase/functions/chat-with-agent/index.ts`
+- `package.json` (deps)
+
+**Removido:**
+
+- `src/pages/ia/AssistenteIA.tsx` (após confirmar redirect funciona)
