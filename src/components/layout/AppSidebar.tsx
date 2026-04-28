@@ -263,12 +263,31 @@ export default function AppSidebar() {
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
-  const visibleSections = navSections.filter((s) => {
-    if (s.adminOnly && !isAdmin) return false;
-    if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
-    if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
-    return true;
-  });
+  const visibleSections = navSections
+    .filter((s) => {
+      if (s.adminOnly && !isAdmin) return false;
+      if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
+      if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
+      return true;
+    })
+    .map((s) => {
+      if (s.label !== "Inteligência Artificial" || !s.children) return s;
+      const dynamic = sidebarAgents.map((a) => ({
+        label: a.name,
+        path: `/ia/agentes/${a.id}`,
+      }));
+      // Keep "Agentes de IA" entry first, then dynamic agents, then RotaDoc / Pesquisa
+      const agentesEntry = s.children.find((c) => c.path === "/ia/agentes");
+      const others = s.children.filter((c) => c.path !== "/ia/agentes");
+      return {
+        ...s,
+        children: [
+          ...(agentesEntry ? [agentesEntry] : []),
+          ...dynamic,
+          ...others,
+        ],
+      };
+    });
 
   const getActiveSection = () => {
     for (const section of visibleSections) {
