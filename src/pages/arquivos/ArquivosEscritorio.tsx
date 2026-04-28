@@ -1,0 +1,757 @@
+import { useState, useMemo } from "react";
+import {
+  FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
+  Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
+  Move, RotateCcw, X, ChevronRight, Home, Clock, FolderTree, Loader2, Plug, Unplug,
+  LayoutGrid, List as ListIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import {
+  useDriveStatus, startDriveAuth, useDriveDisconnect,
+  useDriveList, useDriveRecent, useDriveTrash, useDriveSearch, useDriveFolderTree,
+  useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
+  useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
+  downloadDriveFile, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
+} from "@/hooks/useGoogleDrive";
+import { maskCPF } from "@/lib/masks";
+
+type View = "files" | "recent" | "trash";
+type ViewMode = "grid" | "list";
+
+function fileIcon(mime: string) {
+  if (mime === FOLDER_MIME) return Folder;
+  if (mime === "application/pdf") return FileText;
+  if (mime.startsWith("image/")) return ImageIcon;
+  if (mime.includes("spreadsheet") || mime.includes("excel")) return FileSpreadsheet;
+  if (mime.includes("word") || mime.includes("document")) return FileText;
+  return FileIcon;
+}
+
+function formatSize(bytes?: string) {
+  if (!bytes) return "—";
+  const n = Number(bytes);
+  if (!n) return "—";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export default function ArquivosEscritorio() {
+  const status = useDriveStatus();
+  const disconnect = useDriveDisconnect();
+
+  const [view, setView] = useState<View>("files");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [stack, setStack] = useState<{ id: string; name: string }[]>([{ id: "root", name: "Meu Drive" }]);
+  const currentFolder = stack[stack.length - 1];
+  const [mimeKey, setMimeKey] = useState<MimeFilterKey>("todos");
+  const [search, setSearch] = useState("");
+  const [searchActive, setSearchActive] = useState("");
+
+  const list = useDriveList(currentFolder.id, mimeKey, "");
+  const recent = useDriveRecent();
+  const trash = useDriveTrash();
+  const searched = useDriveSearch(searchActive, mimeKey);
+  const trashMut = useTrashFile();
+  const deleteMut = useDeleteForever();
+  const emptyMut = useEmptyTrash();
+
+  // Diálogos
+  const [openNewFolder, setOpenNewFolder] = useState(false);
+  const [openNewClient, setOpenNewClient] = useState(false);
+  const [openUpload, setOpenUpload] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<DriveFile | null>(null);
+  const [moveTarget, setMoveTarget] = useState<DriveFile | null>(null);
+  const [trashTarget, setTrashTarget] = useState<DriveFile | null>(null);
+  const [deleteForeverTarget, setDeleteForeverTarget] = useState<DriveFile | null>(null);
+  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+
+  // ─── Tela de conectar ─────────────────────────────────
+  if (status.isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!status.data?.connected) {
+    return (
+      <div className="p-6 max-w-3xl mx-auto">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-10 text-center space-y-4">
+            <div className="mx-auto w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+              <FolderOpen className="h-8 w-8 text-primary" />
+            </div>
+            <h1 className="text-2xl font-semibold">Arquivos do Escritório</h1>
+            <p className="text-muted-foreground max-w-md mx-auto">
+              Conecte sua conta do Google Drive para gerenciar contratos, procurações,
+              petições e documentos do escritório direto pela intranet.
+            </p>
+            <Button size="lg" onClick={() => startDriveAuth()} className="mt-2">
+              <Plug className="mr-2 h-4 w-4" /> Conectar Google Drive
+            </Button>
+            <p className="text-xs text-muted-foreground pt-4">
+              A conexão usa OAuth 2.0 oficial do Google. Seus tokens ficam armazenados de forma segura no servidor —
+              o navegador nunca recebe o segredo da aplicação.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const files: DriveFile[] = searchActive
+    ? (searched.data?.files ?? [])
+    : view === "files"
+      ? (list.data?.files ?? [])
+      : view === "recent"
+        ? (recent.data?.files ?? [])
+        : (trash.data?.files ?? []);
+
+  const isLoading = searchActive ? searched.isLoading
+    : view === "files" ? list.isLoading
+    : view === "recent" ? recent.isLoading
+    : trash.isLoading;
+
+  function openFile(f: DriveFile) {
+    if (f.mimeType === FOLDER_MIME) {
+      setStack((s) => [...s, { id: f.id, name: f.name }]);
+      setSearchActive("");
+      setSearch("");
+      setView("files");
+    } else if (f.webViewLink) {
+      window.open(f.webViewLink, "_blank");
+    }
+  }
+
+  function navigateBreadcrumb(idx: number) {
+    setStack((s) => s.slice(0, idx + 1));
+    setSearchActive("");
+    setSearch("");
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)]">
+      {/* Sidebar interna */}
+      <aside className="w-56 border-r bg-card/50 p-3 flex flex-col gap-1 shrink-0">
+        <Button
+          variant={view === "files" && !searchActive ? "secondary" : "ghost"}
+          className="justify-start"
+          onClick={() => { setView("files"); setSearchActive(""); setSearch(""); }}
+        >
+          <Folder className="mr-2 h-4 w-4" /> Arquivos
+        </Button>
+        <Button
+          variant={view === "recent" ? "secondary" : "ghost"}
+          className="justify-start"
+          onClick={() => { setView("recent"); setSearchActive(""); }}
+        >
+          <Clock className="mr-2 h-4 w-4" /> Recentes
+        </Button>
+        <Button
+          variant="ghost"
+          className="justify-start"
+          onClick={() => { setView("files"); setStack([{ id: "root", name: "Meu Drive" }]); setSearchActive(""); }}
+        >
+          <FolderTree className="mr-2 h-4 w-4" /> Pastas (raiz)
+        </Button>
+        <Button
+          variant={view === "trash" ? "secondary" : "ghost"}
+          className="justify-start"
+          onClick={() => { setView("trash"); setSearchActive(""); }}
+        >
+          <Trash2 className="mr-2 h-4 w-4" /> Lixeira
+        </Button>
+
+        <div className="mt-auto pt-4 space-y-2">
+          {view === "trash" && files.length > 0 && (
+            <Button variant="outline" size="sm" className="w-full" onClick={() => setEmptyTrashOpen(true)}>
+              Esvaziar Lixeira
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full text-muted-foreground"
+            onClick={() => disconnect.mutate()}
+            disabled={disconnect.isPending}
+          >
+            <Unplug className="mr-2 h-3 w-3" /> Desconectar Drive
+          </Button>
+        </div>
+      </aside>
+
+      {/* Área central */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Topbar */}
+        <div className="border-b bg-card px-4 py-3 space-y-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar arquivos por nome..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") setSearchActive(search.trim());
+                  if (e.key === "Escape") { setSearch(""); setSearchActive(""); }
+                }}
+                className="pl-9 pr-9"
+              />
+              {searchActive && (
+                <button
+                  onClick={() => { setSearch(""); setSearchActive(""); }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <Select value={mimeKey} onValueChange={(v) => setMimeKey(v as MimeFilterKey)}>
+              <SelectTrigger className="w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os tipos</SelectItem>
+                <SelectItem value="pdf">PDF</SelectItem>
+                <SelectItem value="word">Word</SelectItem>
+                <SelectItem value="imagem">Imagens</SelectItem>
+                <SelectItem value="planilha">Planilhas</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+              <TabsList>
+                <TabsTrigger value="grid"><LayoutGrid className="h-4 w-4" /></TabsTrigger>
+                <TabsTrigger value="list"><ListIcon className="h-4 w-4" /></TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            {view === "files" && !searchActive && (
+              <>
+                <Button variant="outline" onClick={() => setOpenNewFolder(true)}>
+                  <FolderPlus className="mr-2 h-4 w-4" /> Nova pasta
+                </Button>
+                <Button variant="outline" onClick={() => setOpenNewClient(true)}>
+                  <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
+                </Button>
+                <Button onClick={() => setOpenUpload(true)}>
+                  <Upload className="mr-2 h-4 w-4" /> Upload
+                </Button>
+              </>
+            )}
+          </div>
+
+          {/* Breadcrumbs */}
+          {view === "files" && !searchActive && (
+            <div className="flex items-center gap-1 text-sm text-muted-foreground flex-wrap">
+              <Home className="h-3.5 w-3.5" />
+              {stack.map((s, idx) => (
+                <span key={s.id} className="flex items-center gap-1">
+                  <button
+                    onClick={() => navigateBreadcrumb(idx)}
+                    className={cn(
+                      "hover:text-foreground hover:underline",
+                      idx === stack.length - 1 && "text-foreground font-medium",
+                    )}
+                  >
+                    {s.name}
+                  </button>
+                  {idx < stack.length - 1 && <ChevronRight className="h-3 w-3" />}
+                </span>
+              ))}
+            </div>
+          )}
+          {searchActive && (
+            <div className="text-sm text-muted-foreground">
+              Resultados para <span className="font-medium text-foreground">"{searchActive}"</span>
+            </div>
+          )}
+        </div>
+
+        {/* Conteúdo */}
+        <ScrollArea className="flex-1">
+          <div className="p-6">
+            {isLoading ? (
+              <div className="flex items-center justify-center h-40">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : files.length === 0 ? (
+              <div className="text-center text-muted-foreground py-20 text-sm">
+                {view === "trash" ? "Lixeira vazia." : "Nenhum arquivo encontrado nesta pasta."}
+              </div>
+            ) : viewMode === "grid" ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+                {files.map((f) => (
+                  <FileCard
+                    key={f.id}
+                    file={f}
+                    inTrash={view === "trash"}
+                    onOpen={() => openFile(f)}
+                    onRename={() => setRenameTarget(f)}
+                    onMove={() => setMoveTarget(f)}
+                    onTrash={() => setTrashTarget(f)}
+                    onDeleteForever={() => setDeleteForeverTarget(f)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="border rounded-2xl divide-y">
+                {files.map((f) => (
+                  <FileRow
+                    key={f.id}
+                    file={f}
+                    inTrash={view === "trash"}
+                    onOpen={() => openFile(f)}
+                    onRename={() => setRenameTarget(f)}
+                    onMove={() => setMoveTarget(f)}
+                    onTrash={() => setTrashTarget(f)}
+                    onDeleteForever={() => setDeleteForeverTarget(f)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+
+      {/* Diálogos */}
+      <NewFolderDialog open={openNewFolder} onOpenChange={setOpenNewFolder} parentId={currentFolder.id} />
+      <NewClientFolderDialog open={openNewClient} onOpenChange={setOpenNewClient} parentId={currentFolder.id} />
+      <UploadDialog open={openUpload} onOpenChange={setOpenUpload} parentId={currentFolder.id} />
+      {renameTarget && <RenameDialog file={renameTarget} onClose={() => setRenameTarget(null)} />}
+      {moveTarget && <MoveDialog file={moveTarget} onClose={() => setMoveTarget(null)} />}
+      <ConfirmDialog
+        open={!!trashTarget}
+        title="Mover para a Lixeira?"
+        description={`"${trashTarget?.name}" será movido para a Lixeira.`}
+        onConfirm={async () => { if (trashTarget) { await trashMut.mutateAsync(trashTarget.id); setTrashTarget(null); } }}
+        onCancel={() => setTrashTarget(null)}
+      />
+      <ConfirmDialog
+        open={!!deleteForeverTarget}
+        title="Excluir permanentemente?"
+        description="Esta ação não pode ser desfeita."
+        destructive
+        onConfirm={async () => { if (deleteForeverTarget) { await deleteMut.mutateAsync(deleteForeverTarget.id); setDeleteForeverTarget(null); } }}
+        onCancel={() => setDeleteForeverTarget(null)}
+      />
+      <ConfirmDialog
+        open={emptyTrashOpen}
+        title="Esvaziar lixeira?"
+        description="Todos os arquivos da lixeira serão excluídos permanentemente."
+        destructive
+        onConfirm={async () => { await emptyMut.mutateAsync(); setEmptyTrashOpen(false); }}
+        onCancel={() => setEmptyTrashOpen(false)}
+      />
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────
+// Cards/linhas de arquivo
+// ────────────────────────────────────────────────────────
+function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: {
+  file: DriveFile;
+  inTrash: boolean;
+  onOpen: () => void;
+  onRename: () => void;
+  onMove: () => void;
+  onTrash: () => void;
+  onDeleteForever: () => void;
+}) {
+  const Icon = fileIcon(file.mimeType);
+  const isFolder = file.mimeType === FOLDER_MIME;
+  const restore = useRestoreFile();
+
+  return (
+    <Card className="rounded-2xl group cursor-pointer hover:shadow-md transition-shadow relative">
+      <CardContent className="p-3 space-y-2" onClick={onOpen}>
+        <div className="aspect-square rounded-xl bg-muted flex items-center justify-center overflow-hidden">
+          {file.thumbnailLink ? (
+            <img src={file.thumbnailLink} alt={file.name} className="object-cover w-full h-full" />
+          ) : (
+            <Icon className={cn("h-12 w-12", isFolder ? "text-primary" : "text-muted-foreground")} />
+          )}
+        </div>
+        <div className="text-xs font-medium truncate" title={file.name}>{file.name}</div>
+        <div className="text-[10px] text-muted-foreground">
+          {file.modifiedTime ? format(new Date(file.modifiedTime), "dd/MM/yy", { locale: ptBR }) : ""}
+          {!isFolder && file.size && <> · {formatSize(file.size)}</>}
+        </div>
+      </CardContent>
+      <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" variant="secondary" className="h-7 w-7 rounded-full" onClick={(e) => e.stopPropagation()}>
+              <span className="text-xs">⋯</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+            {!inTrash && file.webViewLink && (
+              <DropdownMenuItem onClick={() => window.open(file.webViewLink!, "_blank")}>
+                <ExternalLink className="mr-2 h-4 w-4" /> Abrir no Drive
+              </DropdownMenuItem>
+            )}
+            {!inTrash && !isFolder && (
+              <DropdownMenuItem onClick={() => downloadDriveFile(file)}>
+                <Download className="mr-2 h-4 w-4" /> Baixar
+              </DropdownMenuItem>
+            )}
+            {!inTrash && (
+              <>
+                <DropdownMenuItem onClick={onRename}>
+                  <Pencil className="mr-2 h-4 w-4" /> Renomear
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onMove}>
+                  <Move className="mr-2 h-4 w-4" /> Mover
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onTrash} className="text-destructive">
+                  <Trash2 className="mr-2 h-4 w-4" /> Mover p/ Lixeira
+                </DropdownMenuItem>
+              </>
+            )}
+            {inTrash && (
+              <>
+                <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
+                  <RotateCcw className="mr-2 h-4 w-4" /> Restaurar
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onDeleteForever} className="text-destructive">
+                  <Trash2 className="mr-2 h-4 w-4" /> Excluir permanentemente
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </Card>
+  );
+}
+
+function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: any) {
+  const Icon = fileIcon(file.mimeType);
+  const isFolder = file.mimeType === FOLDER_MIME;
+  const restore = useRestoreFile();
+  return (
+    <div className="flex items-center gap-3 px-3 py-2 hover:bg-muted/50 cursor-pointer" onClick={onOpen}>
+      <Icon className={cn("h-5 w-5 shrink-0", isFolder ? "text-primary" : "text-muted-foreground")} />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-medium truncate">{file.name}</div>
+        <div className="text-xs text-muted-foreground">
+          {file.modifiedTime && format(new Date(file.modifiedTime), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+          {!isFolder && file.size && <> · {formatSize(file.size)}</>}
+        </div>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" onClick={(e) => e.stopPropagation()}>Ações</Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+          {!inTrash && file.webViewLink && (
+            <DropdownMenuItem onClick={() => window.open(file.webViewLink, "_blank")}>
+              <ExternalLink className="mr-2 h-4 w-4" /> Abrir no Drive
+            </DropdownMenuItem>
+          )}
+          {!inTrash && !isFolder && (
+            <DropdownMenuItem onClick={() => downloadDriveFile(file)}>
+              <Download className="mr-2 h-4 w-4" /> Baixar
+            </DropdownMenuItem>
+          )}
+          {!inTrash && <>
+            <DropdownMenuItem onClick={onRename}><Pencil className="mr-2 h-4 w-4" /> Renomear</DropdownMenuItem>
+            <DropdownMenuItem onClick={onMove}><Move className="mr-2 h-4 w-4" /> Mover</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onTrash} className="text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" /> Mover p/ Lixeira
+            </DropdownMenuItem>
+          </>}
+          {inTrash && <>
+            <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
+              <RotateCcw className="mr-2 h-4 w-4" /> Restaurar
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onDeleteForever} className="text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" /> Excluir permanentemente
+            </DropdownMenuItem>
+          </>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────
+// Diálogos
+// ────────────────────────────────────────────────────────
+function NewFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
+  const [name, setName] = useState("");
+  const create = useCreateFolder();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Nova pasta</DialogTitle></DialogHeader>
+        <Input placeholder="Nome da pasta" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button
+            onClick={async () => {
+              if (!name.trim()) return;
+              await create.mutateAsync({ name: name.trim(), parentId });
+              setName(""); onOpenChange(false);
+            }}
+            disabled={create.isPending}
+          >
+            {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Criar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
+  const [name, setName] = useState("");
+  const [cpf, setCpf] = useState("");
+  const create = useCreateClientFolder();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Nova pasta de cliente</DialogTitle>
+          <DialogDescription>
+            Será criada a pasta <code>"Nome - CPF"</code> com 8 subpastas:
+            Contratos, Procuração, Documentos, Processo, Petições, Sentenças, Recursos, Financeiro.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Input placeholder="Nome do cliente" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <Input placeholder="CPF" value={cpf} onChange={(e) => setCpf(maskCPF(e.target.value))} maxLength={14} />
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button
+            onClick={async () => {
+              if (!name.trim() || !cpf.trim()) return;
+              await create.mutateAsync({ clientName: name.trim(), cpf: cpf.trim(), parentId });
+              setName(""); setCpf(""); onOpenChange(false);
+            }}
+            disabled={create.isPending}
+          >
+            {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Criar pasta de cliente
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function UploadDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const upload = useUploadFile();
+  const [progress, setProgress] = useState(0);
+
+  async function handleUpload() {
+    if (!files.length) return;
+    setProgress(0);
+    for (let i = 0; i < files.length; i++) {
+      await upload.mutateAsync({ file: files[i], parentId });
+      setProgress(((i + 1) / files.length) * 100);
+    }
+    setFiles([]); onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Enviar arquivos</DialogTitle></DialogHeader>
+        <label className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors block">
+          <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Clique para selecionar ou arraste os arquivos</p>
+          <input
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => setFiles(Array.from(e.target.files || []))}
+          />
+        </label>
+        {files.length > 0 && (
+          <div className="text-xs text-muted-foreground space-y-1 max-h-40 overflow-auto">
+            {files.map((f, i) => (
+              <div key={i} className="flex items-center justify-between">
+                <span className="truncate">{f.name}</span>
+                <span className="ml-2 shrink-0">{formatSize(String(f.size))}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {upload.isPending && (
+          <div className="text-xs text-muted-foreground">Enviando... {Math.round(progress)}%</div>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button onClick={handleUpload} disabled={!files.length || upload.isPending}>
+            {upload.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Enviar {files.length ? `(${files.length})` : ""}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RenameDialog({ file, onClose }: { file: DriveFile; onClose: () => void }) {
+  const [name, setName] = useState(file.name);
+  const rename = useRenameFile();
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Renomear</DialogTitle></DialogHeader>
+        <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button
+            onClick={async () => { await rename.mutateAsync({ fileId: file.id, name: name.trim() }); onClose(); }}
+            disabled={rename.isPending}
+          >
+            {rename.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Salvar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MoveDialog({ file, onClose }: { file: DriveFile; onClose: () => void }) {
+  const tree = useDriveFolderTree();
+  const move = useMoveFile();
+  const [targetId, setTargetId] = useState<string>("");
+
+  const folders = useMemo(() => {
+    return (tree.data?.files ?? []).filter((f) => f.id !== file.id);
+  }, [tree.data, file.id]);
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Mover "{file.name}"</DialogTitle>
+          <DialogDescription>Selecione a pasta de destino.</DialogDescription>
+        </DialogHeader>
+        {tree.isLoading ? (
+          <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+        ) : (
+          <ScrollArea className="max-h-72 border rounded-md">
+            <div className="p-2 space-y-1">
+              <button
+                className={cn("w-full text-left px-2 py-1.5 rounded text-sm hover:bg-muted",
+                  targetId === "root" && "bg-primary/10 text-primary font-medium")}
+                onClick={() => setTargetId("root")}
+              >
+                <Home className="inline h-3 w-3 mr-1" /> Meu Drive (raiz)
+              </button>
+              {folders.map((f) => (
+                <button
+                  key={f.id}
+                  className={cn("w-full text-left px-2 py-1.5 rounded text-sm hover:bg-muted truncate",
+                    targetId === f.id && "bg-primary/10 text-primary font-medium")}
+                  onClick={() => setTargetId(f.id)}
+                  title={f.name}
+                >
+                  <Folder className="inline h-3 w-3 mr-1" /> {f.name}
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button
+            disabled={!targetId || move.isPending}
+            onClick={async () => {
+              const removeParents = (file.parents || []).join(",") || "root";
+              await move.mutateAsync({ fileId: file.id, addParents: targetId, removeParents });
+              onClose();
+            }}
+          >
+            {move.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Mover
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConfirmDialog({
+  open, title, description, destructive, onConfirm, onCancel,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={(v) => !v && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onCancel}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            className={destructive ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+            onClick={onConfirm}
+          >
+            Confirmar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+// ────────────────────────────────────────────────────────
+// Helpers que precisam dos hooks (executados a partir de dentro do componente)
+// ────────────────────────────────────────────────────────
+let __trash: ReturnType<typeof useTrashFile> | null = null;
+let __delete: ReturnType<typeof useDeleteForever> | null = null;
+let __empty: ReturnType<typeof useEmptyTrash> | null = null;
+
+function HiddenMutations() {
+  __trash = useTrashFile();
+  __delete = useDeleteForever();
+  __empty = useEmptyTrash();
+  return null;
+}
+
+async function trashFileSafe(id: string, done: () => void) { await __trash?.mutateAsync(id); done(); }
+async function deleteForeverSafe(id: string, done: () => void) { await __delete?.mutateAsync(id); done(); }
+async function emptyTrashSafe(done: () => void) { await __empty?.mutateAsync(); done(); }
