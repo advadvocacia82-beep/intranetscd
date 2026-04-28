@@ -738,20 +738,3 @@ function ConfirmDialog({
   );
 }
 
-// ────────────────────────────────────────────────────────
-// Helpers que precisam dos hooks (executados a partir de dentro do componente)
-// ────────────────────────────────────────────────────────
-let __trash: ReturnType<typeof useTrashFile> | null = null;
-let __delete: ReturnType<typeof useDeleteForever> | null = null;
-let __empty: ReturnType<typeof useEmptyTrash> | null = null;
-
-function HiddenMutations() {
-  __trash = useTrashFile();
-  __delete = useDeleteForever();
-  __empty = useEmptyTrash();
-  return null;
-}
-
-async function trashFileSafe(id: string, done: () => void) { await __trash?.mutateAsync(id); done(); }
-async function deleteForeverSafe(id: string, done: () => void) { await __delete?.mutateAsync(id); done(); }
-async function emptyTrashSafe(done: () => void) { await __empty?.mutateAsync(); done(); }
