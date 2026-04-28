@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.asaas-list-charges]
 verify_jwt = false
+
+[functions.ai-assistant]
+verify_jwt = false
