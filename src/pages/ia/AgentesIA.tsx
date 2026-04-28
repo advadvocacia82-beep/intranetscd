@@ -404,13 +404,29 @@ export default function AgentesIA() {
                   />
                 </div>
                 <div className="space-y-1.5 col-span-2">
-                  <Label>Prompt do sistema *</Label>
+                  <div className="flex items-center justify-between">
+                    <Label>Prompt do sistema *</Label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGenerate}
+                      disabled={generating}
+                    >
+                      {generating ? (
+                        <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="h-3.5 w-3.5 mr-1.5" />
+                      )}
+                      Gerar com IA
+                    </Button>
+                  </div>
                   <Textarea
                     required
                     rows={8}
                     value={editing.system_prompt}
                     onChange={(e) => setEditing({ ...editing, system_prompt: e.target.value })}
-                    placeholder="Você é um especialista em..."
+                    placeholder="Descreva nome e descrição do agente acima e clique em 'Gerar com IA' para criar um prompt profissional automaticamente."
                   />
                 </div>
                 <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
