@@ -32,6 +32,7 @@ import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 import AgentesIA from "@/pages/ia/AgentesIA";
 import AgenteChat from "@/pages/ia/AgenteChat";
+import RotaDoc from "@/pages/ia/RotaDoc";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -233,6 +234,7 @@ const App = () => (
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
                 <Route path="/ia/agentes" element={<AgentesIA />} />
                 <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
+                <Route path="/ia/rotadoc" element={<RotaDoc />} />
                 {/* Legacy redirects (kept for backward compatibility) */}
                 <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
 
