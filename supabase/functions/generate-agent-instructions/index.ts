@@ -1,10 +1,50 @@
-// Generates a robust system prompt for an AI agent based on a brief description.
-// Streams the response via SSE so the UI can render it token by token.
+// Generates a robust system prompt for an AI agent using Claude Sonnet 4 (Anthropic).
+// Streams the response via OpenAI-compatible SSE so the UI can render it token by token.
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
+
+function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+
+  return new ReadableStream({
+    async start(controller) {
+      const reader = anthropicBody.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.indexOf("\n")) !== -1) {
+            let line = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 1);
+            if (line.endsWith("\r")) line = line.slice(0, -1);
+            if (!line.startsWith("data: ")) continue;
+            const json = line.slice(6).trim();
+            if (!json) continue;
+            try {
+              const evt = JSON.parse(json);
+              if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+                const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+              } else if (evt.type === "message_stop") {
+                controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+              }
+            } catch { /* ignore */ }
+          }
+        }
+        controller.close();
+      } catch (e) {
+        controller.error(e);
+      }
+    },
+  });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -18,56 +58,58 @@ Deno.serve(async (req) => {
       });
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY não configurada" }), {
+    const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!ANTHROPIC_API_KEY) {
+      return new Response(JSON.stringify({ error: "ANTHROPIC_API_KEY não configurada" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const meta = `Nome: ${name}\nCategoria: ${category ?? "geral"}\nObjetivo: ${description}`;
+    const systemPrompt =
+      "Você é um arquiteto sênior de prompts para agentes jurídicos brasileiros do escritório ScD Advocacia & Consultoria Jurídica, especializado em Direitos da Pessoa Autista (TEA), Direito Previdenciário, Trabalhista e Bancário. " +
+      "Sua tarefa é gerar um SYSTEM PROMPT completo, detalhado e profissional em português brasileiro, no estilo de especialista jurídico sênior. " +
+      "Estruture o prompt com as seguintes seções claramente demarcadas em Markdown: " +
+      "## Identidade — quem é o agente, formação e expertise. " +
+      "## Especialidade — área(s) de atuação detalhada(s), legislação aplicável (citar leis específicas como CF/88, CLT, Lei 8.213/91, Lei 12.764/12, CDC, etc.). " +
+      "## Tom de Voz — formal porém acessível, empático com clientes vulneráveis. " +
+      "## Diretrizes de Resposta — sempre formatar em Markdown, citar leis e jurisprudências reais (STF, STJ, TST, TRFs), incluir advertências éticas, oferecer próximos passos práticos. " +
+      "## Limites e Segurança — nunca inventar precedentes ou números de processos; quando faltar dado, fazer perguntas objetivas; não substituir consulta jurídica formal; observar a LGPD e o sigilo profissional. " +
+      "Seja específico, técnico e abrangente. Não inclua exemplos fictícios — apenas instruções operacionais. Não escreva preâmbulos nem explicações: retorne APENAS o system prompt final em Markdown.";
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const userMsg = `Crie o system prompt para o seguinte agente jurídico:\n\nNome: ${name}\nCategoria: ${category ?? "geral"}\nObjetivo / Descrição: ${description}`;
+
+    const aiResp = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "x-api-key": ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 4096,
         stream: true,
-        messages: [
-          {
-            role: "system",
-            content:
-              "Você é um arquiteto sênior de prompts para agentes jurídicos brasileiros do escritório ScD Advocacia & Consultoria Jurídica (especializado em Direitos da Pessoa Autista, Previdenciário, Trabalhista e Bancário). " +
-              "Gere um SYSTEM PROMPT em português, objetivo, profissional e seguro. Estruture com seções: Identidade, Especialidade, Tom de voz, Diretrizes de resposta (formatação Markdown, citação de leis e jurisprudências, advertências éticas), Limites (não inventar precedentes; quando faltar dado, perguntar). Não inclua exemplos fictícios, apenas instruções. Não escreva preâmbulos: retorne APENAS o prompt final.",
-          },
-          { role: "user", content: meta },
-        ],
+        system: systemPrompt,
+        messages: [{ role: "user", content: userMsg }],
       }),
     });
 
     if (!aiResp.ok) {
+      const t = await aiResp.text();
+      console.error("Anthropic error:", aiResp.status, t);
       if (aiResp.status === 429) {
         return new Response(JSON.stringify({ error: "Limite de requisições. Tente novamente em instantes." }), {
           status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      if (aiResp.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos da IA esgotados." }), {
-          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await aiResp.text();
-      console.error("AI gateway error:", aiResp.status, t);
-      return new Response(JSON.stringify({ error: "Erro na IA" }), {
+      return new Response(JSON.stringify({ error: `Erro Anthropic: ${aiResp.status}` }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    return new Response(aiResp.body, {
+    const stream = anthropicToOpenAIStream(aiResp.body!);
+    return new Response(stream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
