@@ -133,6 +133,7 @@ import OKRsDashboard from "@/pages/projetos/OKRsDashboard";
 
 // Utilidades
 import QRCodeGenerator from "@/pages/utilidades/QRCodeGenerator";
+import CorretorPortugues from "@/pages/ia/CorretorPortugues";
 import GaleriaEventos from "@/pages/utilidades/GaleriaEventos";
 import SobreEscritorio from "@/pages/utilidades/SobreEscritorio";
 import AgendaCalendario from "@/pages/utilidades/AgendaCalendario";
