@@ -1,5 +1,5 @@
 // Edge function: chat-with-agent
-// Streams AI responses tied to a specific intranet_agent (carries its system_prompt + model)
+// Streams AI responses tied to a specific intranet_agent (Lovable AI Gateway, Anthropic, or Perplexity)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 const corsHeaders = {
@@ -7,6 +7,51 @@ const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
+
+// Convert Anthropic SSE stream to OpenAI-compatible SSE stream
+function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+
+  return new ReadableStream({
+    async start(controller) {
+      const reader = anthropicBody.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.indexOf("\n")) !== -1) {
+            let line = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 1);
+            if (line.endsWith("\r")) line = line.slice(0, -1);
+            if (!line.startsWith("data: ")) continue;
+            const json = line.slice(6).trim();
+            if (!json) continue;
+            try {
+              const evt = JSON.parse(json);
+              if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+                const chunk = {
+                  choices: [{ delta: { content: evt.delta.text } }],
+                };
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+              } else if (evt.type === "message_stop") {
+                controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+              }
+            } catch {
+              // ignore parse errors
+            }
+          }
+        }
+        controller.close();
+      } catch (e) {
+        controller.error(e);
+      }
+    },
+  });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -44,7 +89,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Load agent
     const { data: agent, error: agentErr } = await supabase
       .from("intranet_agents")
       .select("*")
@@ -65,6 +109,93 @@ Deno.serve(async (req) => {
       });
     }
 
+    const model: string = agent.model || "claude-sonnet-4-20250514";
+    const temperature = Number(agent.temperature ?? 0.7);
+    console.log("[chat-with-agent] model:", model);
+
+    // ===== ANTHROPIC =====
+    if (model.startsWith("claude-")) {
+      const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
+      if (!ANTHROPIC_API_KEY) {
+        return new Response(JSON.stringify({ error: "ANTHROPIC_API_KEY não configurada" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const aiResp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": ANTHROPIC_API_KEY,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 4096,
+          temperature,
+          stream: true,
+          system: agent.system_prompt,
+          messages: messages.map((m: any) => ({ role: m.role, content: m.content })),
+        }),
+      });
+
+      if (!aiResp.ok) {
+        const t = await aiResp.text();
+        console.error("Anthropic error:", aiResp.status, t);
+        return new Response(JSON.stringify({ error: `Erro Anthropic: ${aiResp.status}` }), {
+          status: aiResp.status === 429 ? 429 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const stream = anthropicToOpenAIStream(aiResp.body!);
+      return new Response(stream, {
+        headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+      });
+    }
+
+    // ===== PERPLEXITY =====
+    if (model.startsWith("perplexity/")) {
+      const PERPLEXITY_API_KEY = Deno.env.get("PERPLEXITY_API_KEY");
+      if (!PERPLEXITY_API_KEY) {
+        return new Response(JSON.stringify({ error: "PERPLEXITY_API_KEY não configurada" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const pplxModel = model.replace(/^perplexity\//, "");
+      const aiResp = await fetch("https://api.perplexity.ai/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${PERPLEXITY_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: pplxModel,
+          temperature,
+          stream: true,
+          messages: [
+            { role: "system", content: agent.system_prompt },
+            ...messages,
+          ],
+        }),
+      });
+
+      if (!aiResp.ok) {
+        const t = await aiResp.text();
+        console.error("Perplexity error:", aiResp.status, t);
+        return new Response(JSON.stringify({ error: `Erro Perplexity: ${aiResp.status}` }), {
+          status: aiResp.status === 429 ? 429 : 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(aiResp.body, {
+        headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+      });
+    }
+
+    // ===== LOVABLE AI GATEWAY (Google / OpenAI) =====
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       return new Response(JSON.stringify({ error: "LOVABLE_API_KEY not configured" }), {
@@ -80,8 +211,8 @@ Deno.serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: agent.model || "google/gemini-2.5-flash",
-        temperature: Number(agent.temperature ?? 0.7),
+        model,
+        temperature,
         stream: true,
         messages: [
           { role: "system", content: agent.system_prompt },
