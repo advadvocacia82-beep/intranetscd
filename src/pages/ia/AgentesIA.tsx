@@ -522,14 +522,14 @@ export default function AgentesIA() {
                       size="sm"
                       variant="outline"
                       onClick={handleGenerate}
-                      disabled={generating}
+                      disabled={generating || !editing.name?.trim() || !editing.description?.trim()}
                     >
                       {generating ? (
                         <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
                       ) : (
-                        <Wand2 className="h-3.5 w-3.5 mr-1.5" />
+                        <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                       )}
-                      Gerar com IA
+                      Gerar instruções com IA
                     </Button>
                   </div>
                   <Textarea
