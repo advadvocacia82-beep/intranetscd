@@ -1,25 +1,102 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Bot, Send, Plus, Trash2, MessageSquare, Loader2, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  Send,
+  Plus,
+  Trash2,
+  MessageSquare,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Heart,
+  Briefcase,
+  Shield,
+  Banknote,
+  FileCheck,
+  Languages,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
-import { MessageActions } from "@/components/ia/MessageActions";
+import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 
-const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
+const ICONS: Record<string, any> = {
+  Bot,
+  Heart,
+  Briefcase,
+  Shield,
+  Banknote,
+  FileCheck,
+  Languages,
+  Sparkles,
+};
 
 interface Msg {
   id?: string;
   role: "user" | "assistant" | "system";
   content: string;
 }
+
+const titleFromMessage = (s: string) => {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length > 40 ? t.slice(0, 40) + "…" : t || "Nova conversa";
+};
+
+// Markdown components com tipografia rica
+const mdComponents = {
+  h1: (p: any) => <h1 className="text-lg font-medium mb-2 mt-1" {...p} />,
+  h2: (p: any) => <h2 className="text-base font-medium mb-2 mt-3" {...p} />,
+  h3: (p: any) => <h3 className="text-sm font-medium mb-1.5 mt-2" {...p} />,
+  p: (p: any) => <p className="mb-2 leading-relaxed last:mb-0" {...p} />,
+  ul: (p: any) => <ul className="list-disc pl-5 mb-2 space-y-0.5" {...p} />,
+  ol: (p: any) => <ol className="list-decimal pl-5 mb-2 space-y-0.5" {...p} />,
+  li: (p: any) => <li className="leading-relaxed" {...p} />,
+  code: ({ inline, className, children, ...rest }: any) =>
+    inline ? (
+      <code
+        className="bg-background/80 border border-border/60 px-1.5 py-0.5 rounded text-[13px] font-mono"
+        {...rest}
+      >
+        {children}
+      </code>
+    ) : (
+      <code className={className} {...rest}>
+        {children}
+      </code>
+    ),
+  pre: (p: any) => (
+    <pre
+      className="bg-background/80 border border-border/60 p-3 rounded-lg overflow-x-auto text-[13px] my-2"
+      {...p}
+    />
+  ),
+  blockquote: (p: any) => (
+    <blockquote
+      className="border-l-2 border-violet-600 pl-3 my-2 text-muted-foreground italic"
+      {...p}
+    />
+  ),
+  table: (p: any) => (
+    <div className="overflow-x-auto my-2">
+      <table className="w-full border-collapse text-[13px]" {...p} />
+    </div>
+  ),
+  th: (p: any) => (
+    <th className="border border-border/60 px-2.5 py-1.5 text-left font-medium bg-muted/60" {...p} />
+  ),
+  td: (p: any) => <td className="border border-border/60 px-2.5 py-1.5 align-top" {...p} />,
+  a: (p: any) => <a className="text-violet-600 underline underline-offset-2" {...p} />,
+};
 
 export default function AgenteChat() {
   const { agentId = "" } = useParams();
@@ -30,8 +107,10 @@ export default function AgenteChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { data: agent, isLoading } = useQuery({
     queryKey: ["agent", agentId],
@@ -62,7 +141,7 @@ export default function AgenteChat() {
     enabled: !!agentId && !!user?.id,
   });
 
-  // Load messages of selected conversation
+  // Carregar mensagens da conversa selecionada
   useEffect(() => {
     if (!conversationId) {
       setMessages([]);
@@ -78,7 +157,9 @@ export default function AgenteChat() {
         toast.error(error.message);
         return;
       }
-      setMessages((data ?? []).map((m: any) => ({ id: m.id, role: m.role, content: m.content })));
+      setMessages(
+        (data ?? []).map((m: any) => ({ id: m.id, role: m.role, content: m.content }))
+      );
     })();
   }, [conversationId]);
 
@@ -86,12 +167,23 @@ export default function AgenteChat() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
-  const ensureConversation = async (): Promise<string> => {
+  // Auto-resize textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
+  }, [input]);
+
+  const ensureConversation = async (firstMessage: string): Promise<string> => {
     if (conversationId) return conversationId;
-    const title = input.slice(0, 60) || "Nova conversa";
     const { data, error } = await supabase
       .from("intranet_agent_conversations")
-      .insert({ user_id: user?.id, agent_id: agentId, title })
+      .insert({
+        user_id: user?.id,
+        agent_id: agentId,
+        title: titleFromMessage(firstMessage),
+      })
       .select()
       .single();
     if (error) throw error;
@@ -107,19 +199,17 @@ export default function AgenteChat() {
     setIsStreaming(true);
 
     try {
-      const convId = await ensureConversation();
+      const convId = await ensureConversation(userText);
       const userMsg: Msg = { role: "user", content: userText };
       const baseMessages = [...messages, userMsg];
       setMessages(baseMessages);
 
-      // Persist user message
       await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "user",
         content: userText,
       });
 
-      // Stream
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
@@ -142,8 +232,8 @@ export default function AgenteChat() {
 
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
-        if (resp.status === 429) toast.error(err.error || "Muitas requisições. Tente em alguns instantes.");
-        else if (resp.status === 402) toast.error(err.error || "Créditos da IA esgotados.");
+        if (resp.status === 429) toast.error(err.error || "Muitas requisições.");
+        else if (resp.status === 402) toast.error(err.error || "Créditos esgotados.");
         else toast.error(err.error || "Falha no chat");
         setIsStreaming(false);
         return;
@@ -167,7 +257,10 @@ export default function AgenteChat() {
           if (line.endsWith("\r")) line = line.slice(0, -1);
           if (!line.startsWith("data: ")) continue;
           const json = line.slice(6).trim();
-          if (json === "[DONE]") { done = true; break; }
+          if (json === "[DONE]") {
+            done = true;
+            break;
+          }
           try {
             const parsed = JSON.parse(json);
             const delta = parsed.choices?.[0]?.delta?.content;
@@ -186,7 +279,6 @@ export default function AgenteChat() {
         }
       }
 
-      // Persist assistant
       await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "assistant",
@@ -196,6 +288,9 @@ export default function AgenteChat() {
         .from("intranet_agent_conversations")
         .update({ updated_at: new Date().toISOString() })
         .eq("id", convId);
+      queryClient.invalidateQueries({
+        queryKey: ["agent-conversations", agentId, user?.id],
+      });
     } catch (e: any) {
       if (e.name !== "AbortError") {
         toast.error(e.message || "Erro");
@@ -207,130 +302,205 @@ export default function AgenteChat() {
   };
 
   const handleNewConversation = () => {
+    if (isStreaming) abortRef.current?.abort();
     setConversationId(null);
     setMessages([]);
   };
 
-  const handleDeleteConversation = async (id: string) => {
-    const { error } = await supabase.from("intranet_agent_conversations").delete().eq("id", id);
+  const handleDeleteConversation = async (id: string, title: string) => {
+    if (!window.confirm(`Excluir conversa "${title}"?`)) return;
+    const { error } = await supabase
+      .from("intranet_agent_conversations")
+      .delete()
+      .eq("id", id);
     if (error) return toast.error(error.message);
     queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
     if (conversationId === id) handleNewConversation();
+    toast.success("Conversa excluída");
   };
 
-  if (isLoading) return <div className="p-6">Carregando agente...</div>;
-  if (!agent) return <div className="p-6">Agente não encontrado. <Link to="/ia/agentes" className="underline">Voltar</Link></div>;
+  const Icon = useMemo(() => (agent ? ICONS[agent.icon] ?? Bot : Bot), [agent]);
 
-  const Icon = ICONS[agent.icon] ?? Bot;
+  if (isLoading) return <div className="p-6">Carregando agente...</div>;
+  if (!agent)
+    return (
+      <div className="p-6">
+        Agente não encontrado.{" "}
+        <Link to="/ia/agentes" className="underline">
+          Voltar
+        </Link>
+      </div>
+    );
 
   return (
-    <div className="flex h-[calc(100vh-4rem)]">
-      {/* Sidebar conversas */}
-      <aside className="w-64 border-r bg-muted/30 flex flex-col">
-        <div className="p-3 border-b">
-          <Button onClick={handleNewConversation} variant="outline" className="w-full justify-start" size="sm">
-            <Plus className="h-4 w-4 mr-2" /> Nova conversa
-          </Button>
-        </div>
-        <ScrollArea className="flex-1">
-          <div className="p-2 space-y-1">
-            {conversations.length === 0 && (
-              <p className="text-xs text-muted-foreground p-3 text-center">Nenhuma conversa ainda</p>
-            )}
-            {conversations.map((c: any) => (
-              <div
-                key={c.id}
-                className={`group flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer text-sm ${
-                  conversationId === c.id ? "bg-accent" : "hover:bg-accent/50"
-                }`}
-                onClick={() => setConversationId(c.id)}
-              >
-                <div className="flex items-center gap-2 truncate flex-1">
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{c.title}</span>
-                </div>
-                <Trash2
-                  className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100"
-                  onClick={(e) => { e.stopPropagation(); handleDeleteConversation(c.id); }}
-                />
-              </div>
-            ))}
+    <div className="flex h-[calc(100vh-4rem)] bg-background">
+      {/* Sidebar de conversas */}
+      {sidebarOpen && (
+        <aside className="w-60 border-r border-border/60 bg-muted/30 flex flex-col shrink-0">
+          <div className="p-3 border-b border-border/60">
+            <Button
+              onClick={handleNewConversation}
+              variant="outline"
+              className="w-full justify-start gap-2"
+              size="sm"
+            >
+              <Plus className="h-4 w-4" /> Nova conversa
+            </Button>
           </div>
-        </ScrollArea>
-      </aside>
+          <ScrollArea className="flex-1">
+            <div className="p-2 space-y-0.5">
+              {conversations.length === 0 && (
+                <p className="text-xs text-muted-foreground p-3 text-center">
+                  Nenhuma conversa ainda
+                </p>
+              )}
+              {conversations.map((c: any) => (
+                <div
+                  key={c.id}
+                  className={`group flex items-center justify-between gap-1 px-2 py-2 rounded-md cursor-pointer text-sm transition-colors ${
+                    conversationId === c.id
+                      ? "bg-accent text-accent-foreground"
+                      : "hover:bg-accent/50"
+                  }`}
+                  onClick={() => setConversationId(c.id)}
+                >
+                  <div className="flex items-center gap-2 truncate flex-1 min-w-0">
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{c.title}</span>
+                  </div>
+                  <button
+                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-destructive/10 transition-opacity"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteConversation(c.id, c.title);
+                    }}
+                    aria-label="Excluir conversa"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+        </aside>
+      )}
 
       {/* Chat */}
-      <div className="flex-1 flex flex-col">
-        <div className="border-b p-4 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/ia/agentes")}>
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Header */}
+        <div className="border-b border-border/60 px-4 py-3 flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate("/ia/agentes")}
+            aria-label="Voltar"
+          >
             <ArrowLeft className="h-4 w-4" />
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Alternar histórico"
+          >
+            {sidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
+          </Button>
           <div
-            className="h-10 w-10 rounded-xl flex items-center justify-center"
+            className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
             style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
           >
             <Icon className="h-5 w-5" />
           </div>
-          <div className="flex-1">
-            <h2 className="font-semibold">{agent.name}</h2>
+          <div className="flex-1 min-w-0">
+            <h2 className="font-semibold text-sm truncate">{agent.name}</h2>
             <p className="text-xs text-muted-foreground line-clamp-1">{agent.description}</p>
           </div>
-          <Badge variant="outline">{agent.model.split("/").pop()}</Badge>
+          <Badge variant="outline" className="text-[10px] hidden sm:inline-flex">
+            {agent.model.split("/").pop()}
+          </Badge>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleNewConversation}
+            className="hidden md:inline-flex gap-1.5"
+          >
+            <Plus className="h-3.5 w-3.5" /> Nova
+          </Button>
         </div>
 
+        {/* Mensagens */}
         <ScrollArea className="flex-1" ref={scrollRef as any}>
-          <div className="max-w-3xl mx-auto p-4 space-y-4">
+          <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col gap-3">
             {messages.length === 0 && (
-              <Card className="p-8 text-center">
-                <Icon className="h-12 w-12 mx-auto mb-3" style={{ color: agent.color }} />
-                <h3 className="font-semibold text-lg">{agent.name}</h3>
-                <p className="text-sm text-muted-foreground mt-2">{agent.description}</p>
-                <p className="text-xs text-muted-foreground mt-4">Comece sua conversa enviando uma mensagem abaixo.</p>
-              </Card>
+              <div className="text-center py-16">
+                <div
+                  className="h-14 w-14 rounded-2xl flex items-center justify-center mx-auto mb-3"
+                  style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
+                >
+                  <Icon className="h-7 w-7" />
+                </div>
+                <h3 className="font-semibold text-base">{agent.name}</h3>
+                <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
+                  {agent.description}
+                </p>
+                <p className="text-xs text-muted-foreground mt-6">
+                  Comece sua conversa enviando uma mensagem abaixo.
+                </p>
+              </div>
             )}
+
             {messages.map((m, i) => {
+              const isUser = m.role === "user";
               const isLast = i === messages.length - 1;
-              const showActions = m.role === "assistant" && m.content && (!isStreaming || !isLast);
+              const isStreamingHere = isStreaming && isLast && !isUser;
+              const showActions = !isUser && m.content && !isStreamingHere;
+
+              if (isUser) {
+                return (
+                  <div key={i} className="flex justify-end">
+                    <div className="bg-violet-600 text-white rounded-[16px_16px_4px_16px] px-3.5 py-2.5 max-w-[75%] text-sm whitespace-pre-wrap break-words shadow-sm">
+                      {m.content}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
-                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[85%] ${m.role === "user" ? "" : "w-full"}`}>
-                    <div className={`rounded-2xl px-4 py-2.5 ${
-                      m.role === "user" ? "bg-primary text-primary-foreground" : "bg-muted"
-                    }`}>
-                      {m.role === "assistant" ? (
-                        <div className="prose prose-sm dark:prose-invert max-w-none">
-                          <ReactMarkdown>{m.content || "..."}</ReactMarkdown>
+                <div key={i} className="flex justify-start">
+                  <div className="max-w-[85%] w-full">
+                    <div className="bg-muted/60 border border-border/60 rounded-[16px_16px_16px_4px] px-3.5 py-3 text-sm shadow-sm">
+                      {m.content ? (
+                        <div className="prose prose-sm dark:prose-invert max-w-none text-foreground">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+                            {m.content}
+                          </ReactMarkdown>
+                          {isStreamingHere && (
+                            <span className="inline-block w-1.5 h-4 bg-current ml-0.5 animate-pulse align-middle" />
+                          )}
                         </div>
                       ) : (
-                        <p className="whitespace-pre-wrap">{m.content}</p>
+                        <span className="inline-block w-1.5 h-4 bg-current animate-pulse align-middle" />
                       )}
                     </div>
                     {showActions && (
-                      <MessageActions
-                        agentId={agentId}
-                        agentName={agent.name}
-                        content={m.content}
-                        conversationTitle={conversations.find((c: any) => c.id === conversationId)?.title}
-                      />
+                      <AgentMessageActions agentName={agent.name} content={m.content} />
                     )}
                   </div>
                 </div>
               );
             })}
-            {isStreaming && messages[messages.length - 1]?.role !== "assistant" && (
-              <div className="flex justify-start">
-                <div className="bg-muted rounded-2xl px-4 py-2.5 flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span className="text-sm">Pensando...</span>
-                </div>
-              </div>
-            )}
           </div>
         </ScrollArea>
 
-        <div className="border-t p-4">
-          <div className="max-w-3xl mx-auto flex gap-2">
+        {/* Input */}
+        <div className="border-t border-border/60 px-4 py-3 bg-background">
+          <div className="max-w-3xl mx-auto flex items-end gap-2">
             <Textarea
+              ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -340,17 +510,27 @@ export default function AgenteChat() {
                 }
               }}
               placeholder={`Pergunte a ${agent.name}...`}
-              className="min-h-[60px] max-h-[200px] resize-none"
+              rows={1}
+              className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
               disabled={isStreaming}
             />
             <Button
               onClick={isStreaming ? () => abortRef.current?.abort() : handleSend}
               disabled={!isStreaming && !input.trim()}
-              size="lg"
+              size="icon"
+              className={`h-11 w-11 shrink-0 rounded-xl ${
+                isStreaming
+                  ? "bg-destructive hover:bg-destructive/90"
+                  : "bg-violet-600 hover:bg-violet-700"
+              } text-white`}
+              aria-label={isStreaming ? "Cancelar" : "Enviar"}
             >
-              {isStreaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {isStreaming ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             </Button>
           </div>
+          <p className="text-[10px] text-muted-foreground text-center mt-1.5">
+            Enter para enviar · Shift+Enter para quebrar linha
+          </p>
         </div>
       </div>
     </div>
