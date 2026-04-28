@@ -212,7 +212,7 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "google/gemini-2.5-flash",
+      model: "openai/gpt-5",
       temperature: 0.7,
       is_active: true,
       is_public: false,
