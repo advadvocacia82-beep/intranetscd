@@ -314,15 +314,20 @@ export const useMessaging = () => {
         }
       }
 
-      const { data: conv, error: convError } = await supabase
+      // Generate id client-side to avoid RLS-blocked SELECT after INSERT
+      // (SELECT policy on conversations requires the user to already be a participant)
+      const newConvId = (typeof crypto !== "undefined" && "randomUUID" in crypto)
+        ? crypto.randomUUID()
+        : URL.createObjectURL(new Blob()).split("/").pop()!;
+
+      const { error: convError } = await supabase
         .from("conversations" as any)
         .insert({
+          id: newConvId,
           name: isGroup ? name : null,
           is_group: isGroup,
           created_by: user.id,
-        } as any)
-        .select()
-        .single();
+        } as any);
 
       if (convError) throw convError;
 
@@ -331,14 +336,19 @@ export const useMessaging = () => {
         .from("conversation_participants" as any)
         .insert(
           allParts.map((uid) => ({
-            conversation_id: (conv as any).id,
+            conversation_id: newConvId,
             user_id: uid,
           })) as any
         );
 
       if (partError) throw partError;
       await fetchConversations();
-      return conv as any;
+      return {
+        id: newConvId,
+        name: isGroup ? name : null,
+        is_group: isGroup,
+        created_by: user.id,
+      } as any;
     } catch (err) {
       console.error("createConversation error:", err);
       toast.error("Erro ao criar conversa");
