@@ -32,7 +32,10 @@ export default function GoogleDriveCallback() {
               apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
               "Content-Type": "application/json",
             },
-            body: JSON.stringify({ code }),
+            body: JSON.stringify({
+              code,
+              redirect_uri: `${window.location.origin}/auth/google/drive/callback`,
+            }),
           }
         );
         const data = await res.json();
