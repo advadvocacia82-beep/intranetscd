@@ -25,6 +25,7 @@ import {
   Target,
   BarChart3,
   MessageCircle,
+  HardDrive,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -173,9 +174,9 @@ const navSections: NavSection[] = [
       { label: "Recibos e Notas", path: "/documentos/recibos-notas" },
       { label: "Cartas e Notificações", path: "/documentos/cartas-notificacoes" },
       { label: "Termos de Acordo", path: "/documentos/termos-acordo" },
-      { label: "Arquivos do Escritório", path: "/arquivos-escritorio" },
     ],
   },
+  { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos_escritorio" },
   {
     label: "Projetos e Tarefas",
     icon: FolderKanban,

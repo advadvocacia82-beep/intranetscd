@@ -58,6 +58,7 @@ function formatSize(bytes?: string) {
 
 export default function ArquivosEscritorio() {
   const status = useDriveStatus();
+  const connected = !!status.data?.connected;
   const disconnect = useDriveDisconnect();
 
   const [view, setView] = useState<View>("files");
@@ -68,10 +69,10 @@ export default function ArquivosEscritorio() {
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState("");
 
-  const list = useDriveList(currentFolder.id, mimeKey, "");
-  const recent = useDriveRecent();
-  const trash = useDriveTrash();
-  const searched = useDriveSearch(searchActive, mimeKey);
+  const list = useDriveList(currentFolder.id, mimeKey, "", connected);
+  const recent = useDriveRecent(connected);
+  const trash = useDriveTrash(connected);
+  const searched = useDriveSearch(searchActive, mimeKey, connected);
   const trashMut = useTrashFile();
   const deleteMut = useDeleteForever();
   const emptyMut = useEmptyTrash();

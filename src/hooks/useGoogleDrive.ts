@@ -57,22 +57,31 @@ export function useDriveStatus() {
   });
 }
 
+function getRedirectUri() {
+  return `${window.location.origin}/auth/google/drive/callback`;
+}
+
 export async function startDriveAuth() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Faça login para conectar");
   const res = await fetch(
     `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=authorize`,
     {
+      method: "POST",
       headers: {
         Authorization: `Bearer ${session.access_token}`,
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json",
       },
+      body: JSON.stringify({ redirect_uri: getRedirectUri() }),
     }
   );
   const data = await res.json();
-  if (!data.url) throw new Error("Falha ao obter URL de autorização");
+  if (!res.ok || !data.url) throw new Error(data.error || "Falha ao obter URL de autorização");
   window.location.href = data.url;
 }
+
+export { getRedirectUri };
 
 export function useDriveDisconnect() {
   const qc = useQueryClient();
@@ -100,7 +109,7 @@ export function useDriveDisconnect() {
   });
 }
 
-export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos", search = "") {
+export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos", search = "", enabled = true) {
   return useQuery({
     queryKey: ["drive", "list", folderId, mimeKey, search],
     queryFn: () => callProxy("list", {
@@ -109,39 +118,43 @@ export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos",
       q: search || undefined,
     }) as Promise<{ files: DriveFile[]; nextPageToken?: string }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos") {
+export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos", enabled = true) {
   return useQuery({
     queryKey: ["drive", "search", query, mimeKey],
     queryFn: () => callProxy("search", { query, mimeType: MIME_FILTERS[mimeKey] || undefined }) as Promise<{ files: DriveFile[] }>,
-    enabled: !!query,
+    enabled: !!query && enabled,
     staleTime: 1000 * 30,
   });
 }
 
-export function useDriveRecent() {
+export function useDriveRecent(enabled = true) {
   return useQuery({
     queryKey: ["drive", "recent"],
     queryFn: () => callProxy("recent") as Promise<{ files: DriveFile[] }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveTrash() {
+export function useDriveTrash(enabled = true) {
   return useQuery({
     queryKey: ["drive", "trash"],
     queryFn: () => callProxy("trash") as Promise<{ files: DriveFile[] }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveFolderTree() {
+export function useDriveFolderTree(enabled = true) {
   return useQuery({
     queryKey: ["drive", "folder-tree"],
     queryFn: () => callProxy("getFolderTree") as Promise<{ files: { id: string; name: string; parents?: string[] }[] }>,
     staleTime: 1000 * 60 * 2,
+    enabled,
   });
 }
 
