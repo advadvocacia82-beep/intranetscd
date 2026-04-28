@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -297,8 +297,19 @@ export default function AppSidebar() {
     return section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"));
   };
 
-  const isSectionExpanded = (label: string) =>
-    expandedSections.includes(label) || activeSection === label;
+  // Auto-expande a seção da rota atual UMA vez por mudança de rota.
+  // Depois, o usuário pode recolher/expandir livremente — inclusive a aba ativa.
+  const lastAutoExpandedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeSection && lastAutoExpandedRef.current !== activeSection) {
+      lastAutoExpandedRef.current = activeSection;
+      setExpandedSections((prev) =>
+        prev.includes(activeSection) ? prev : [...prev, activeSection]
+      );
+    }
+  }, [activeSection]);
+
+  const isSectionExpanded = (label: string) => expandedSections.includes(label);
 
   const userName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
   const initials = userName
