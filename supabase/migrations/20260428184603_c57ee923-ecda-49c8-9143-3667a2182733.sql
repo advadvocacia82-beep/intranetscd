@@ -1,0 +1,1 @@
+ALTER TABLE public.asaas_charges ADD COLUMN IF NOT EXISTS pix_qr_image TEXT;

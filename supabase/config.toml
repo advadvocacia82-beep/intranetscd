@@ -65,3 +65,9 @@ verify_jwt = false
 
 [functions.asaas-webhook]
 verify_jwt = false
+
+[functions.asaas-create-charge]
+verify_jwt = false
+
+[functions.asaas-list-charges]
+verify_jwt = false

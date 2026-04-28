@@ -1,0 +1,55 @@
+// Lista cobranças locais (com sync opcional do status atualizado no Asaas).
+// Requer JWT.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader?.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } }
+  );
+  const token = authHeader.replace("Bearer ", "");
+  const { data: claims, error } = await supabase.auth.getClaims(token);
+  if (error || !claims?.claims) return json({ error: "Unauthorized" }, 401);
+
+  const url = new URL(req.url);
+  const status = url.searchParams.get("status");
+  const search = url.searchParams.get("search");
+  const limit = Math.min(Number(url.searchParams.get("limit") || "200"), 500);
+
+  let q = supabase
+    .from("asaas_charges")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (status && status !== "ALL") q = q.eq("status", status);
+  if (search) q = q.ilike("customer_name", `%${search}%`);
+
+  const { data, error: qErr } = await q;
+  if (qErr) {
+    console.error("[asaas-list-charges] query error", qErr);
+    return json({ error: qErr.message }, 500);
+  }
+
+  return json({ ok: true, charges: data || [] });
+});

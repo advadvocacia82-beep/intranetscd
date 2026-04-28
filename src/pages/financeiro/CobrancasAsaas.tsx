@@ -1,0 +1,443 @@
+import { useEffect, useMemo, useState } from "react";
+import ModulePage from "@/components/layout/ModulePage";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { format, parseISO } from "date-fns";
+
+type Charge = {
+  id: string;
+  asaas_id: string;
+  customer_name: string;
+  customer_cpf_cnpj: string | null;
+  customer_email: string | null;
+  customer_phone: string | null;
+  billing_type: string;
+  value: number;
+  net_value: number | null;
+  due_date: string;
+  description: string | null;
+  status: string;
+  payment_date: string | null;
+  invoice_url: string | null;
+  bank_slip_url: string | null;
+  pix_qr_code: string | null;
+  pix_qr_image: string | null;
+  created_at: string;
+};
+
+const STATUS_LABEL: Record<string, { label: string; className: string }> = {
+  PENDING:    { label: "Pendente",    className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
+  CONFIRMED:  { label: "Confirmada",  className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
+  RECEIVED:   { label: "Recebida",    className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  OVERDUE:    { label: "Em atraso",   className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
+  REFUNDED:   { label: "Estornada",   className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300" },
+  DELETED:    { label: "Excluída",    className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+  CHARGEBACK: { label: "Chargeback",  className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+};
+
+const fmtMoney = (v: number | null | undefined) =>
+  `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+
+export default function CobrancasAsaas() {
+  const [charges, setCharges] = useState<Charge[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [openCreate, setOpenCreate] = useState(false);
+  const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const params = new URLSearchParams();
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (search.trim()) params.set("search", search.trim());
+
+      const res = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
+        {
+          headers: {
+            Authorization: `Bearer ${session?.access_token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          },
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Erro ao carregar");
+      setCharges(data.charges || []);
+    } catch (e: any) {
+      toast.error("Erro: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter]);
+
+  const stats = useMemo(() => {
+    let received = 0, pending = 0, overdue = 0;
+    charges.forEach((c) => {
+      const v = Number(c.value) || 0;
+      if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
+      else if (c.status === "OVERDUE") overdue += v;
+      else if (c.status === "PENDING") pending += v;
+    });
+    return { received, pending, overdue, total: charges.length };
+  }, [charges]);
+
+  return (
+    <ModulePage
+      title="Cobranças Asaas"
+      description="Geração e acompanhamento de boletos, PIX e cartão via Asaas"
+      icon={Banknote}
+    >
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Recebido</p>
+            <p className="text-xl font-bold text-green-600">{fmtMoney(stats.received)}</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Pendente</p>
+            <p className="text-xl font-bold text-yellow-600">{fmtMoney(stats.pending)}</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Em atraso</p>
+            <p className="text-xl font-bold text-red-600">{fmtMoney(stats.overdue)}</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground">Total cobranças</p>
+            <p className="text-xl font-bold">{stats.total}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-col md:flex-row gap-2 mb-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && load()}
+            placeholder="Buscar por nome do cliente..."
+            className="pl-9"
+          />
+        </div>
+        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+          <TabsList>
+            <TabsTrigger value="ALL">Todas</TabsTrigger>
+            <TabsTrigger value="PENDING">Pendentes</TabsTrigger>
+            <TabsTrigger value="RECEIVED">Recebidas</TabsTrigger>
+            <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Button variant="outline" onClick={load} disabled={loading} className="gap-2">
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+          Atualizar
+        </Button>
+        <Button onClick={() => setOpenCreate(true)} className="gap-2">
+          <Plus className="w-4 h-4" /> Nova cobrança
+        </Button>
+      </div>
+
+      <Card className="rounded-2xl shadow-sm">
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Vencimento</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Pago em</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {charges.length === 0 && !loading && (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                    Nenhuma cobrança encontrada. Clique em "Nova cobrança" para começar.
+                  </TableCell>
+                </TableRow>
+              )}
+              {charges.map((c) => {
+                const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
+                return (
+                  <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
+                    <TableCell>
+                      <p className="font-medium text-sm">{c.customer_name}</p>
+                      {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
+                    </TableCell>
+                    <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
+                    <TableCell className="text-sm">
+                      {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
+                    <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
+                    <TableCell className="text-sm">
+                      {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {c.invoice_url && (
+                        <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); window.open(c.invoice_url!, "_blank"); }}>
+                          <ExternalLink className="w-3 h-3" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <NewChargeDialog open={openCreate} onOpenChange={setOpenCreate} onCreated={load} />
+      <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
+    </ModulePage>
+  );
+}
+
+// -----------------------------------------------------------------------------
+function NewChargeDialog({
+  open, onOpenChange, onCreated,
+}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    customer_name: "",
+    customer_cpf_cnpj: "",
+    customer_email: "",
+    customer_phone: "",
+    billing_type: "UNDEFINED",
+    value: "",
+    due_date: "",
+    description: "",
+    interest_percent: "",
+    fine_percent: "",
+  });
+
+  async function submit() {
+    if (!form.customer_name || !form.value || !form.due_date) {
+      toast.error("Preencha cliente, valor e vencimento");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const res = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/asaas-create-charge`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session?.access_token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            customer_name: form.customer_name,
+            customer_cpf_cnpj: form.customer_cpf_cnpj || undefined,
+            customer_email: form.customer_email || undefined,
+            customer_phone: form.customer_phone || undefined,
+            billing_type: form.billing_type,
+            value: parseFloat(form.value),
+            due_date: form.due_date,
+            description: form.description || undefined,
+            interest_percent: form.interest_percent ? parseFloat(form.interest_percent) : undefined,
+            fine_percent: form.fine_percent ? parseFloat(form.fine_percent) : undefined,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data?.error || "Erro ao criar cobrança");
+      toast.success("Cobrança criada no Asaas!");
+      onOpenChange(false);
+      onCreated();
+      setForm({
+        customer_name: "", customer_cpf_cnpj: "", customer_email: "", customer_phone: "",
+        billing_type: "UNDEFINED", value: "", due_date: "", description: "",
+        interest_percent: "", fine_percent: "",
+      });
+    } catch (e: any) {
+      toast.error("Falha: " + e.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Nova cobrança Asaas</DialogTitle>
+          <DialogDescription>Cria a cobrança em produção e gera link de pagamento.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div>
+            <Label>Cliente *</Label>
+            <Input value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>CPF / CNPJ</Label>
+              <Input value={form.customer_cpf_cnpj} onChange={(e) => setForm({ ...form, customer_cpf_cnpj: e.target.value })} />
+            </div>
+            <div>
+              <Label>Telefone</Label>
+              <Input value={form.customer_phone} onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <Label>E-mail</Label>
+            <Input type="email" value={form.customer_email} onChange={(e) => setForm({ ...form, customer_email: e.target.value })} />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Forma</Label>
+              <Select value={form.billing_type} onValueChange={(v) => setForm({ ...form, billing_type: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UNDEFINED">Cliente escolhe</SelectItem>
+                  <SelectItem value="BOLETO">Boleto</SelectItem>
+                  <SelectItem value="PIX">PIX</SelectItem>
+                  <SelectItem value="CREDIT_CARD">Cartão</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Valor (R$) *</Label>
+              <Input type="number" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+            </div>
+            <div>
+              <Label>Vencimento *</Label>
+              <Input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <Label>Descrição</Label>
+            <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Juros (% ao mês)</Label>
+              <Input type="number" step="0.01" value={form.interest_percent} onChange={(e) => setForm({ ...form, interest_percent: e.target.value })} />
+            </div>
+            <div>
+              <Label>Multa (%)</Label>
+              <Input type="number" step="0.01" value={form.fine_percent} onChange={(e) => setForm({ ...form, fine_percent: e.target.value })} />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancelar</Button>
+          <Button onClick={submit} disabled={submitting}>
+            {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            Criar cobrança
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// -----------------------------------------------------------------------------
+function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; onOpenChange: () => void }) {
+  if (!charge) return null;
+  const st = STATUS_LABEL[charge.status] || { label: charge.status, className: "" };
+
+  return (
+    <Dialog open={!!charge} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Cobrança • {charge.customer_name}</DialogTitle>
+          <DialogDescription>ID Asaas: {charge.asaas_id}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center justify-between">
+            <Badge className={st.className}>{st.label}</Badge>
+            <span className="font-mono font-bold text-lg">{fmtMoney(charge.value)}</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div><span className="text-muted-foreground">Forma:</span> {charge.billing_type}</div>
+            <div><span className="text-muted-foreground">Vencimento:</span> {charge.due_date && format(parseISO(charge.due_date), "dd/MM/yyyy")}</div>
+            {charge.payment_date && <div><span className="text-muted-foreground">Pago em:</span> {format(parseISO(charge.payment_date), "dd/MM/yyyy")}</div>}
+            {charge.net_value && <div><span className="text-muted-foreground">Valor líquido:</span> {fmtMoney(charge.net_value)}</div>}
+          </div>
+
+          {charge.description && (
+            <div className="text-xs text-muted-foreground border-l-2 border-muted pl-2">{charge.description}</div>
+          )}
+
+          {charge.invoice_url && (
+            <Button variant="outline" className="w-full gap-2" onClick={() => window.open(charge.invoice_url!, "_blank")}>
+              <ExternalLink className="w-4 h-4" /> Abrir fatura no Asaas
+            </Button>
+          )}
+
+          {charge.bank_slip_url && (
+            <Button variant="outline" className="w-full gap-2" onClick={() => window.open(charge.bank_slip_url!, "_blank")}>
+              <ExternalLink className="w-4 h-4" /> Baixar boleto (PDF)
+            </Button>
+          )}
+
+          {charge.pix_qr_image && (
+            <div className="border rounded-lg p-3 flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <QrCode className="w-3 h-3" /> QR Code PIX
+              </div>
+              <img
+                src={`data:image/png;base64,${charge.pix_qr_image}`}
+                alt="QR Code PIX"
+                className="w-44 h-44"
+              />
+              {charge.pix_qr_code && (
+                <Button
+                  variant="ghost" size="sm" className="gap-2 text-xs"
+                  onClick={() => {
+                    navigator.clipboard.writeText(charge.pix_qr_code!);
+                    toast.success("Código PIX copiado!");
+                  }}
+                >
+                  <Copy className="w-3 h-3" /> Copiar código copia-e-cola
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
