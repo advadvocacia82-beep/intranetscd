@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/popover";
 import {
   MessageSquare, Send, Plus, Users, User as UserIcon, Search, ArrowLeft,
-  Loader2, Mic, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
+  Loader2, Mic, MicOff, Square, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
   Paperclip, Download, BookmarkPlus, BookMarked, File as FileIcon,
   Image as ImageIcon, Settings, UserPlus, UserMinus, Star, CheckCheck,
   LogOut, Sparkles, RefreshCw,
@@ -144,6 +144,9 @@ export default function Mensagens() {
   const [aiContext, setAiContext] = useState("");
   const [aiTone, setAiTone] = useState<"formal" | "casual" | "curto" | "detalhado">("casual");
   const [aiLoading, setAiLoading] = useState(false);
+  const [isRecordingAi, setIsRecordingAi] = useState(false);
+  const [aiRecordingTime, setAiRecordingTime] = useState(0);
+  const [aiTranscribing, setAiTranscribing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -152,6 +155,9 @@ export default function Mensagens() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const aiMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const aiAudioChunksRef = useRef<Blob[]>([]);
+  const aiRecordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Load templates
   useEffect(() => {
