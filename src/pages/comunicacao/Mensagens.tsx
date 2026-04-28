@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/popover";
 import {
   MessageSquare, Send, Plus, Users, User as UserIcon, Search, ArrowLeft,
-  Loader2, Mic, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
+  Loader2, Mic, MicOff, Square, MoreVertical, Pencil, Trash2, X, Check, Reply, Volume2,
   Paperclip, Download, BookmarkPlus, BookMarked, File as FileIcon,
   Image as ImageIcon, Settings, UserPlus, UserMinus, Star, CheckCheck,
   LogOut, Sparkles, RefreshCw,
@@ -144,6 +144,9 @@ export default function Mensagens() {
   const [aiContext, setAiContext] = useState("");
   const [aiTone, setAiTone] = useState<"formal" | "casual" | "curto" | "detalhado">("casual");
   const [aiLoading, setAiLoading] = useState(false);
+  const [isRecordingAi, setIsRecordingAi] = useState(false);
+  const [aiRecordingTime, setAiRecordingTime] = useState(0);
+  const [aiTranscribing, setAiTranscribing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -152,6 +155,9 @@ export default function Mensagens() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const aiMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const aiAudioChunksRef = useRef<Blob[]>([]);
+  const aiRecordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Load templates
   useEffect(() => {
@@ -401,8 +407,9 @@ export default function Mensagens() {
   };
 
   // ============ AI Suggest ============
-  const handleAiSuggest = async () => {
-    if (!aiContext.trim()) {
+  const handleAiSuggest = async (ctxOverride?: string) => {
+    const ctx = (ctxOverride ?? aiContext).trim();
+    if (!ctx) {
       toast.error("Descreva o que você quer dizer.");
       return;
     }
@@ -415,15 +422,14 @@ export default function Mensagens() {
       });
 
       const { data, error } = await supabase.functions.invoke("ai-suggest-message", {
-        body: { context: aiContext, tone: aiTone, conversationHistory: lastMessages },
+        body: { context: ctx, tone: aiTone, conversationHistory: lastMessages },
       });
 
       if (error) {
-        // Tenta extrair erro do contexto
-        const ctx: any = (error as any).context;
+        const errCtx: any = (error as any).context;
         let msg = error.message || "Falha na sugestão";
         try {
-          const parsed = ctx && typeof ctx.json === "function" ? await ctx.json() : null;
+          const parsed = errCtx && typeof errCtx.json === "function" ? await errCtx.json() : null;
           if (parsed?.error) msg = parsed.error;
         } catch {}
         toast.error(msg);
@@ -438,9 +444,128 @@ export default function Mensagens() {
       setNewMessage(suggestion);
       toast.success("Sugestão pronta — edite se quiser antes de enviar");
       setShowAiPopover(false);
+      setAiContext("");
       setTimeout(() => textareaRef.current?.focus(), 100);
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  // ============ AI Voice Recording ============
+  const startAiRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "audio/mp4";
+      const rec = new MediaRecorder(stream, { mimeType });
+      aiMediaRecorderRef.current = rec;
+      aiAudioChunksRef.current = [];
+
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) aiAudioChunksRef.current.push(e.data);
+      };
+
+      rec.onstop = async () => {
+        if (aiRecordingIntervalRef.current) {
+          clearInterval(aiRecordingIntervalRef.current);
+          aiRecordingIntervalRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        if (aiAudioChunksRef.current.length === 0) {
+          setAiTranscribing(false);
+          return;
+        }
+        const blob = new Blob(aiAudioChunksRef.current, { type: mimeType });
+        await transcribeAndSuggest(blob, mimeType);
+      };
+
+      rec.start();
+      setIsRecordingAi(true);
+      setAiRecordingTime(0);
+      aiRecordingIntervalRef.current = setInterval(() => {
+        setAiRecordingTime((p) => p + 1);
+      }, 1000);
+    } catch (err) {
+      console.error("Erro ao acessar microfone:", err);
+      toast.error("Não foi possível acessar o microfone");
+    }
+  };
+
+  const stopAiRecording = () => {
+    const rec = aiMediaRecorderRef.current;
+    if (!rec || !isRecordingAi) return;
+    setIsRecordingAi(false);
+    setAiTranscribing(true);
+    if (rec.state === "recording") {
+      try { rec.requestData(); } catch {}
+      rec.stop();
+    }
+  };
+
+  const cancelAiRecording = () => {
+    const rec = aiMediaRecorderRef.current;
+    if (!rec) return;
+    aiAudioChunksRef.current = [];
+    rec.onstop = null as any;
+    if (rec.state === "recording") {
+      try { rec.stop(); } catch {}
+    }
+    rec.stream?.getTracks().forEach((t) => t.stop());
+    setIsRecordingAi(false);
+    setAiRecordingTime(0);
+    setAiTranscribing(false);
+    if (aiRecordingIntervalRef.current) {
+      clearInterval(aiRecordingIntervalRef.current);
+      aiRecordingIntervalRef.current = null;
+    }
+  };
+
+  const transcribeAndSuggest = async (audioBlob: Blob, mimeType: string) => {
+    try {
+      const arrayBuffer = await audioBlob.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = "";
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(
+          null,
+          Array.from(bytes.subarray(i, i + chunkSize))
+        );
+      }
+      const base64Audio = btoa(binary);
+
+      const { data, error } = await supabase.functions.invoke("voice-to-text", {
+        body: { audio: base64Audio, mimeType },
+      });
+
+      if (error) {
+        const errCtx: any = (error as any).context;
+        let msg = error.message || "Falha na transcrição";
+        try {
+          const parsed = errCtx && typeof errCtx.json === "function" ? await errCtx.json() : null;
+          if (parsed?.error) msg = parsed.error;
+        } catch {}
+        toast.error(msg);
+        setAiTranscribing(false);
+        return;
+      }
+
+      const text = String(data?.text || "").trim();
+      if (!text) {
+        toast.error("Não foi possível transcrever o áudio");
+        setAiTranscribing(false);
+        return;
+      }
+      setAiContext(text);
+      setAiTranscribing(false);
+      await handleAiSuggest(text);
+    } catch (err) {
+      console.error("Erro na transcrição:", err);
+      toast.error("Erro ao processar o áudio");
+      setAiTranscribing(false);
     }
   };
 
@@ -1091,47 +1216,99 @@ export default function Mensagens() {
                       <Sparkles className="w-4 h-4 text-purple-500" />
                       <p className="text-sm font-semibold">Sugestão por IA</p>
                     </div>
-                    <p className="text-xs text-muted-foreground mb-3">
-                      Descreva o que você quer dizer, escolha o tom e a IA gera a mensagem.
-                    </p>
-                    <Textarea
-                      placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
-                      value={aiContext}
-                      onChange={(e) => setAiContext(e.target.value)}
-                      className="min-h-[70px] text-sm mb-2"
-                      disabled={aiLoading}
-                    />
-                    <div className="flex flex-wrap gap-1.5 mb-3">
-                      {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
-                        <button
-                          key={t}
-                          onClick={() => setAiTone(t)}
+
+                    {isRecordingAi ? (
+                      <div className="flex flex-col items-center gap-3 py-4">
+                        <div className="flex items-center gap-2 text-red-500">
+                          <span className="relative flex h-3 w-3">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                          </span>
+                          <span className="text-sm font-medium">
+                            Gravando... {String(Math.floor(aiRecordingTime / 60)).padStart(2, "0")}:
+                            {String(aiRecordingTime % 60).padStart(2, "0")}
+                          </span>
+                        </div>
+                        <div className="flex gap-2 w-full">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={cancelAiRecording}
+                          >
+                            <X className="w-3.5 h-3.5 mr-1.5" /> Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="flex-1 bg-red-500 hover:bg-red-600"
+                            onClick={stopAiRecording}
+                          >
+                            <Square className="w-3.5 h-3.5 mr-1.5" /> Parar e transcrever
+                          </Button>
+                        </div>
+                      </div>
+                    ) : aiTranscribing ? (
+                      <div className="flex flex-col items-center gap-2 py-6">
+                        <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                        <p className="text-xs text-muted-foreground">Transcrevendo áudio...</p>
+                      </div>
+                    ) : aiLoading ? (
+                      <div className="flex flex-col items-center gap-2 py-6">
+                        <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                        <p className="text-xs text-muted-foreground">Gerando mensagem...</p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-muted-foreground mb-3">
+                          Descreva o que você quer dizer (texto ou áudio), escolha o tom e a IA gera a mensagem.
+                        </p>
+                        <Textarea
+                          placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
+                          value={aiContext}
+                          onChange={(e) => setAiContext(e.target.value)}
+                          className="min-h-[70px] text-sm mb-2"
                           disabled={aiLoading}
-                          className={cn(
-                            "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
-                            aiTone === t
-                              ? "bg-purple-500 text-white border-purple-500"
-                              : "border-border text-muted-foreground hover:bg-accent"
-                          )}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="w-full mb-2 border-purple-500/30 text-purple-600 hover:bg-purple-500/10 hover:text-purple-700"
+                          onClick={startAiRecording}
                         >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                    <Button
-                      size="sm"
-                      className="w-full bg-purple-500 hover:bg-purple-600"
-                      onClick={handleAiSuggest}
-                      disabled={aiLoading || !aiContext.trim()}
-                    >
-                      {aiLoading ? (
-                        <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Gerando...</>
-                      ) : newMessage.trim() ? (
-                        <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
-                      ) : (
-                        <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
-                      )}
-                    </Button>
+                          <Mic className="w-3.5 h-3.5 mr-1.5" /> Gravar áudio
+                        </Button>
+                        <div className="flex flex-wrap gap-1.5 mb-3">
+                          {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
+                            <button
+                              key={t}
+                              onClick={() => setAiTone(t)}
+                              disabled={aiLoading}
+                              className={cn(
+                                "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
+                                aiTone === t
+                                  ? "bg-purple-500 text-white border-purple-500"
+                                  : "border-border text-muted-foreground hover:bg-accent"
+                              )}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                        <Button
+                          size="sm"
+                          className="w-full bg-purple-500 hover:bg-purple-600"
+                          onClick={() => handleAiSuggest()}
+                          disabled={aiLoading || !aiContext.trim()}
+                        >
+                          {newMessage.trim() ? (
+                            <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
+                          ) : (
+                            <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
+                          )}
+                        </Button>
+                      </>
+                    )}
                   </PopoverContent>
                 </Popover>
 

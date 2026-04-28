@@ -1,64 +1,58 @@
-# Correção: abas do menu lateral não recolhem ao clicar
+# Áudio + transcrição na Sugestão por IA das Mensagens Internas
 
-## Causa raiz
+## Situação atual
 
-Em `src/components/layout/AppSidebar.tsx`, a função `isSectionExpanded` é:
+Em `src/pages/comunicacao/Mensagens.tsx`, o popover "Sugerir mensagem com IA" (linhas 1076-1136) só permite **digitar** o contexto e gerar. Não há gravação de áudio nem transcrição.
 
+A infraestrutura backend **já existe**:
+- `voice-to-text` edge function (transcreve via Lovable AI / Gemini multimodal) → retorna `{ text }`.
+- `ai-suggest-message` edge function → recebe `{ context, tone, conversationHistory }` e retorna `{ suggestion }`.
+
+Falta apenas a **UI de gravação** dentro do popover de IA (idêntica ao projeto de referência), reaproveitando essas duas funções.
+
+## Mudanças (todas em `src/pages/comunicacao/Mensagens.tsx`)
+
+### 1. Imports
+- Adicionar ícones do lucide-react: `MicOff`, `Square`.
+
+### 2. Estado novo
 ```ts
-const isSectionExpanded = (label: string) =>
-  expandedSections.includes(label) || activeSection === label;
+const [isRecordingAi, setIsRecordingAi] = useState(false);
+const [aiRecordingTime, setAiRecordingTime] = useState(0);
+const [aiTranscribing, setAiTranscribing] = useState(false);
+
+const aiMediaRecorderRef = useRef<MediaRecorder | null>(null);
+const aiAudioChunksRef = useRef<Blob[]>([]);
+const aiRecordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 ```
 
-Ou seja, **a seção que contém a rota atual é considerada expandida à força**, independentemente do que o usuário fez. Quando você clica para recolher, o `toggleSection` apenas remove o label de `expandedSections`, mas o segundo termo (`activeSection === label`) continua `true` e a aba reabre imediatamente. Resultado: a aba da rota atual fica travada aberta.
+### 3. Funções novas (próximo a `handleAiSuggest`)
+- `startAiRecording()`: pede microfone, escolhe MIME suportado (mesma lógica do `startRecording` existente), inicia MediaRecorder dedicado para IA, dispara timer.
+- `stopAiRecording()`: chama `requestData()` + `stop()`. No `onstop`, monta o Blob, faz `arrayBuffer → base64`, invoca `voice-to-text`, preenche `aiContext` com o texto retornado e dispara `handleAiSuggest()` automaticamente para já gerar a mensagem.
+- `cancelAiRecording()`: limpa chunks, remove handler `onstop`, para o recorder e o stream, zera estado/timer.
+- Cleanup de timers em `useEffect` quando o popover fechar.
 
-## Correção
+### 4. UI do popover (substituir o bloco entre linhas 1097-1134)
 
-Trocar a derivação por estado real:
+Adicionar antes do `Textarea`/dos botões de tom:
 
-1. Usar `expandedSections` como única fonte de verdade do estado expandido.
-2. Quando a rota muda e cai dentro de uma seção nova, **adicionar** essa seção a `expandedSections` apenas uma vez (auto-expand inicial), por meio de um `useEffect` com `useRef` rastreando a última seção auto-expandida.
-3. A partir daí o `toggleSection` consegue abrir/recolher livremente, inclusive a seção da rota ativa.
+- **Quando NÃO está gravando nem transcrevendo:** mostrar o textarea + chips de tom + botão "Gerar" (atual) **e** um botão extra "Gravar áudio" (ícone `Mic`) acima ou ao lado do textarea, com legenda "ou descreva por áudio".
+- **Quando gravando:** ocultar textarea/chips/Gerar; mostrar barra com ícone `Mic` pulsando, contador `mm:ss`, botão vermelho "Parar e transcrever" (ícone `Square`) e botão "Cancelar" (ícone `X`).
+- **Quando transcrevendo / gerando:** mostrar `Loader2` + texto "Transcrevendo áudio..." ou "Gerando mensagem...".
 
-### Alteração em `src/components/layout/AppSidebar.tsx`
+O fluxo é: gravar → parar → transcrever (preenche `aiContext`) → automaticamente chama `handleAiSuggest()` → joga a sugestão no `newMessage` (comportamento atual já preserva isso e fecha o popover).
 
-**Imports (linha 1):** adicionar `useEffect` e `useRef`:
-```ts
-import { useState, useEffect, useRef } from "react";
-```
+### 5. Pequeno ajuste em `handleAiSuggest`
+Aceitar receber o contexto opcionalmente como argumento (`handleAiSuggest(ctxOverride?: string)`) para permitir o disparo automático após a transcrição sem depender de re-render assíncrono do `setAiContext`.
 
-**Substituir o bloco atual (linhas 288-301):**
-```ts
-const toggleSection = (label: string) => {
-  setExpandedSections((prev) =>
-    prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
-  );
-};
+## Backend
 
-const isActive = (path?: string) => path === location.pathname;
-const isSectionActive = (section: NavSection) => {
-  if (section.path) return isActive(section.path);
-  return section.children?.some((c) => location.pathname === c.path || location.pathname.startsWith(c.path + "/"));
-};
-
-// Auto-expande a seção da rota atual UMA vez por mudança de rota.
-// Depois, o usuário pode recolher/expandir livremente — inclusive a aba ativa.
-const lastAutoExpandedRef = useRef<string | null>(null);
-useEffect(() => {
-  if (activeSection && lastAutoExpandedRef.current !== activeSection) {
-    lastAutoExpandedRef.current = activeSection;
-    setExpandedSections((prev) =>
-      prev.includes(activeSection) ? prev : [...prev, activeSection]
-    );
-  }
-}, [activeSection]);
-
-const isSectionExpanded = (label: string) => expandedSections.includes(label);
-```
+Nenhuma alteração — `voice-to-text` e `ai-suggest-message` já estão prontos e usam a estratégia Claude-first / Lovable AI já configurada no projeto.
 
 ## Resultado esperado
 
-- Ao navegar para uma página, a aba que contém ela abre automaticamente (mantendo o comportamento atual).
-- Clicar de novo na aba recolhe normalmente, mesmo sendo a aba da rota ativa.
-- Clicar de novo expande de novo. Sem travamento.
+No popover roxo de IA das mensagens internas, o usuário poderá:
+1. Digitar a descrição do que quer dizer **ou**
+2. Clicar em "Gravar áudio", falar, parar — a IA transcreve automaticamente e já gera a mensagem sugerida no campo de envio, pronta para editar/enviar.
 
-Nenhuma alteração em RLS, schema, rotas ou outros componentes.
+Equivalente ao comportamento do projeto de referência.
