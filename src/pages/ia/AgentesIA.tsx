@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2 } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2, Map, Scale, SpellCheck, QrCode, Plug } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
@@ -258,6 +258,32 @@ export default function AgentesIA() {
         <Button onClick={openNew}>
           <Plus className="h-4 w-4 mr-2" /> Novo agente
         </Button>
+      </div>
+
+      {/* Ferramentas de IA - acessos rápidos */}
+      <div>
+        <h2 className="text-lg font-semibold mb-3">Ferramentas de IA</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[
+            { label: "RotaDoc", desc: "Roteiro de documentos", icon: Map, path: "/tools/rotadoc", color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20" },
+            { label: "Pesquisa Jurisprudencial", desc: "Busca em tribunais", icon: Scale, path: "/ia/pesquisa-jurisprudencial", color: "text-amber-400", bg: "bg-amber-500/10 border-amber-500/20" },
+            { label: "Corretor de Português", desc: "Revisão profissional", icon: SpellCheck, path: "/corretor-portugues", color: "text-pink-400", bg: "bg-pink-500/10 border-pink-500/20" },
+            { label: "Gerador de QR Code", desc: "Crie QR codes", icon: QrCode, path: "/gerador-qrcode", color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
+            { label: "Integrações", desc: "APIs e webhooks", icon: Plug, path: "/integracoes", color: "text-violet-400", bg: "bg-violet-500/10 border-violet-500/20" },
+          ].map((t) => (
+            <button
+              key={t.path}
+              onClick={() => navigate(t.path)}
+              className={`group text-left rounded-2xl border p-4 transition-all hover:shadow-lg hover:-translate-y-0.5 ${t.bg}`}
+            >
+              <div className={`h-10 w-10 rounded-xl flex items-center justify-center bg-background/40 ${t.color} mb-3`}>
+                <t.icon className="h-5 w-5" />
+              </div>
+              <div className="font-semibold text-sm">{t.label}</div>
+              <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{t.desc}</div>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex flex-col md:flex-row md:items-center gap-3">

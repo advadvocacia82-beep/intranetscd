@@ -84,11 +84,6 @@ const navSections: NavSection[] = [
     moduleKey: "ia",
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
-      { label: "RotaDoc", path: "/tools/rotadoc" },
-      { label: "Pesquisa Jurisprudencial", path: "/ia/pesquisa-jurisprudencial" },
-      { label: "Corretor de Português", path: "/corretor-portugues" },
-      { label: "Gerador de QR Code", path: "/gerador-qrcode" },
-      { label: "Integrações", path: "/integracoes" },
     ],
   },
   {
