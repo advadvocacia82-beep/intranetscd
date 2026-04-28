@@ -109,7 +109,7 @@ export function useDriveDisconnect() {
   });
 }
 
-export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos", search = "") {
+export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos", search = "", enabled = true) {
   return useQuery({
     queryKey: ["drive", "list", folderId, mimeKey, search],
     queryFn: () => callProxy("list", {
@@ -118,39 +118,43 @@ export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos",
       q: search || undefined,
     }) as Promise<{ files: DriveFile[]; nextPageToken?: string }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos") {
+export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos", enabled = true) {
   return useQuery({
     queryKey: ["drive", "search", query, mimeKey],
     queryFn: () => callProxy("search", { query, mimeType: MIME_FILTERS[mimeKey] || undefined }) as Promise<{ files: DriveFile[] }>,
-    enabled: !!query,
+    enabled: !!query && enabled,
     staleTime: 1000 * 30,
   });
 }
 
-export function useDriveRecent() {
+export function useDriveRecent(enabled = true) {
   return useQuery({
     queryKey: ["drive", "recent"],
     queryFn: () => callProxy("recent") as Promise<{ files: DriveFile[] }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveTrash() {
+export function useDriveTrash(enabled = true) {
   return useQuery({
     queryKey: ["drive", "trash"],
     queryFn: () => callProxy("trash") as Promise<{ files: DriveFile[] }>,
     staleTime: 1000 * 30,
+    enabled,
   });
 }
 
-export function useDriveFolderTree() {
+export function useDriveFolderTree(enabled = true) {
   return useQuery({
     queryKey: ["drive", "folder-tree"],
     queryFn: () => callProxy("getFolderTree") as Promise<{ files: { id: string; name: string; parents?: string[] }[] }>,
     staleTime: 1000 * 60 * 2,
+    enabled,
   });
 }
 
