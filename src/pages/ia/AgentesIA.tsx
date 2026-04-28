@@ -14,18 +14,37 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2, Map, Scale, SpellCheck, QrCode, Plug } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
 const MODELS = [
-  { value: "openai/gpt-5", label: "Claude Sonnet 4 (padrão)" },
-  { value: "openai/gpt-5-mini", label: "Claude Haiku 4" },
-  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", badge: "Rápido" },
+  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Recomendado" },
+  { value: "openai/gpt-5", label: "GPT-5", badge: "" },
 ];
+
+const CATEGORY_CIRCLE: Record<string, string> = {
+  geral: "bg-slate-100 dark:bg-slate-800",
+  tea: "bg-violet-100 dark:bg-violet-900/40",
+  trabalhista: "bg-amber-100 dark:bg-amber-900/40",
+  previdenciario: "bg-blue-100 dark:bg-blue-900/40",
+  bancario: "bg-emerald-100 dark:bg-emerald-900/40",
+  revisao: "bg-pink-100 dark:bg-pink-900/40",
+  comunicacao: "bg-cyan-100 dark:bg-cyan-900/40",
+};
+
+const CATEGORY_PILL: Record<string, string> = {
+  geral: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  tea: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-200",
+  trabalhista: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+  previdenciario: "bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200",
+  bancario: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
+  revisao: "bg-pink-100 text-pink-900 dark:bg-pink-900/40 dark:text-pink-200",
+  comunicacao: "bg-cyan-100 text-cyan-900 dark:bg-cyan-900/40 dark:text-cyan-200",
+};
 
 const CATEGORIES = [
   { value: "geral", label: "Geral" },
@@ -121,12 +140,14 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
   });
 
-  const filtered = agents.filter(
-    (a) =>
-      (activeCategory === "all" || a.category === activeCategory) &&
-      (a.name.toLowerCase().includes(search.toLowerCase()) ||
-        (a.description ?? "").toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = agents.filter((a) => {
+    const matchesSearch =
+      a.name.toLowerCase().includes(search.toLowerCase()) ||
+      (a.description ?? "").toLowerCase().includes(search.toLowerCase());
+    const matchesCat = activeCategory === "all" || a.category === activeCategory;
+    const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
+    return matchesSearch && matchesCat && canSee;
+  });
 
   const handleGenerate = async () => {
     if (!editing) return;
@@ -212,7 +233,7 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "openai/gpt-5",
+      model: "google/gemini-2.5-flash",
       temperature: 0.7,
       is_active: true,
       is_public: false,
@@ -260,31 +281,6 @@ export default function AgentesIA() {
         </Button>
       </div>
 
-      {/* Ferramentas de IA - acessos rápidos */}
-      <div>
-        <h2 className="text-lg font-semibold mb-3">Ferramentas de IA</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {[
-            { label: "RotaDoc", desc: "Roteiro de documentos", icon: Map, path: "/tools/rotadoc", color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20" },
-            { label: "Pesquisa Jurisprudencial", desc: "Busca em tribunais", icon: Scale, path: "/ia/pesquisa-jurisprudencial", color: "text-amber-400", bg: "bg-amber-500/10 border-amber-500/20" },
-            { label: "Corretor de Português", desc: "Revisão profissional", icon: SpellCheck, path: "/corretor-portugues", color: "text-pink-400", bg: "bg-pink-500/10 border-pink-500/20" },
-            { label: "Gerador de QR Code", desc: "Crie QR codes", icon: QrCode, path: "/gerador-qrcode", color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
-            { label: "Integrações", desc: "APIs e webhooks", icon: Plug, path: "/integracoes", color: "text-violet-400", bg: "bg-violet-500/10 border-violet-500/20" },
-          ].map((t) => (
-            <button
-              key={t.path}
-              onClick={() => navigate(t.path)}
-              className={`group text-left rounded-2xl border p-4 transition-all hover:shadow-lg hover:-translate-y-0.5 ${t.bg}`}
-            >
-              <div className={`h-10 w-10 rounded-xl flex items-center justify-center bg-background/40 ${t.color} mb-3`}>
-                <t.icon className="h-5 w-5" />
-              </div>
-              <div className="font-semibold text-sm">{t.label}</div>
-              <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{t.desc}</div>
-            </button>
-          ))}
-        </div>
-      </div>
 
       <div className="flex flex-col md:flex-row md:items-center gap-3">
         <div className="relative flex-1 max-w-md">
@@ -322,55 +318,80 @@ export default function AgentesIA() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {filtered.map((agent) => {
             const Icon = ICONS[agent.icon] ?? Bot;
             const isOwner = agent.owner_id === user?.id;
             const canEdit = isOwner || isAdmin;
+            const circleClass = CATEGORY_CIRCLE[agent.category] ?? CATEGORY_CIRCLE.geral;
+            const pillClass = CATEGORY_PILL[agent.category] ?? CATEGORY_PILL.geral;
+            const catLabel = CATEGORIES.find((c) => c.value === agent.category)?.label ?? agent.category;
             return (
-              <Card key={agent.id} className="hover:shadow-md transition-shadow flex flex-col">
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-2">
-                    <div
-                      className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
-                    >
-                      <Icon className="h-6 w-6" />
-                    </div>
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      {agent.is_public && <Badge variant="secondary">Público</Badge>}
-                      {!agent.is_active && <Badge variant="outline">Inativo</Badge>}
-                    </div>
-                  </div>
-                  <CardTitle className="text-lg mt-3">{agent.name}</CardTitle>
-                  <CardDescription className="line-clamp-3">{agent.description}</CardDescription>
-                </CardHeader>
-                <CardContent className="mt-auto space-y-2">
-                  <Button
-                    className="w-full"
+              <div
+                key={agent.id}
+                className="flex flex-col items-center text-center gap-1 rounded-xl border border-border bg-card px-3.5 py-3 transition-all hover:border-violet-500 hover:-translate-y-0.5"
+                style={{ maxHeight: 220 }}
+              >
+                {/* Badge Público/Privado */}
+                <span
+                  className={`self-end text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
+                    agent.is_public
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                      : "bg-pink-100 text-pink-900 dark:bg-pink-900/40 dark:text-pink-300"
+                  }`}
+                >
+                  {agent.is_public ? "Público" : "Privado"}
+                </span>
+
+                {/* Ícone */}
+                <div
+                  className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
+                  style={{ color: agent.color }}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+
+                {/* Nome */}
+                <div className="text-[13px] font-medium leading-snug text-foreground line-clamp-1">
+                  {agent.name}
+                </div>
+
+                {/* Descrição */}
+                <div className="text-[11px] text-muted-foreground leading-snug line-clamp-1">
+                  {agent.description || "—"}
+                </div>
+
+                {/* Categoria */}
+                <span className={`text-[10px] px-2 py-0.5 rounded-full mt-0.5 mb-2 ${pillClass}`}>
+                  {catLabel}
+                </span>
+
+                {/* Botões */}
+                <div className="flex gap-1.5 w-full mt-auto">
+                  <button
                     onClick={() => navigate(`/ia/agentes/${agent.id}`)}
                     disabled={!agent.is_active}
+                    className="flex-1 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <MessageSquare className="h-4 w-4 mr-2" /> Conversar
-                  </Button>
+                    Conversar
+                  </button>
                   {canEdit && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setEditing(agent);
-                          setOpen(true);
-                        }}
+                    <>
+                      <button
+                        onClick={() => { setEditing(agent); setOpen(true); }}
+                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors"
+                        title="Editar"
                       >
-                        <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
-                      </Button>
+                        <Pencil className="h-3 w-3" />
+                      </button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="outline" size="sm">
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
+                          <button
+                            className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-destructive text-[11px] transition-colors"
+                            title="Excluir"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
@@ -387,10 +408,10 @@ export default function AgentesIA() {
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
-                    </div>
+                    </>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             );
           })}
         </div>
@@ -468,7 +489,16 @@ export default function AgentesIA() {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {MODELS.map((m) => (
-                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                        <SelectItem key={m.value} value={m.value}>
+                          <span className="inline-flex items-center gap-2">
+                            {m.label}
+                            {m.badge && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300">
+                                {m.badge}
+                              </span>
+                            )}
+                          </span>
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -492,14 +522,14 @@ export default function AgentesIA() {
                       size="sm"
                       variant="outline"
                       onClick={handleGenerate}
-                      disabled={generating}
+                      disabled={generating || !editing.name?.trim() || !editing.description?.trim()}
                     >
                       {generating ? (
                         <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
                       ) : (
-                        <Wand2 className="h-3.5 w-3.5 mr-1.5" />
+                        <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                       )}
-                      Gerar com IA
+                      Gerar instruções com IA
                     </Button>
                   </div>
                   <Textarea

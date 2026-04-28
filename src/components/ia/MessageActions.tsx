@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Copy, Heart, FileText, FileCode, FileDown, FileType, Loader2, MoreHorizontal } from "lucide-react";
+import { Copy, Check, Heart, FileText, FileDown, FileType, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { exportAsWord, exportAsPdf, exportAsText, exportAsMarkdown } from "@/lib/agentExports";
+import { exportAsWord, exportAsPdf, exportAsText } from "@/lib/agentExports";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -26,12 +25,14 @@ export function MessageActions({
 }: Props) {
   const { user } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const title = conversationTitle?.trim() || `Resposta - ${agentName}`;
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(content);
-      toast.success("Copiado");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.error("Não foi possível copiar");
     }
@@ -69,55 +70,46 @@ export function MessageActions({
     }
   };
 
+  const baseBtn =
+    "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] border border-border bg-muted/40 text-muted-foreground hover:text-foreground transition-colors";
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-      <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs gap-1.5" onClick={handleCopy}>
-        <Copy className="h-3.5 w-3.5" /> Copiar
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-8 px-2.5 text-xs gap-1.5"
+    <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-border/60">
+      <button
+        onClick={handleCopy}
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] bg-violet-600 hover:bg-violet-700 text-white border border-violet-600 transition-colors"
+      >
+        {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+        {copied ? "Copiado" : "Copiar"}
+      </button>
+      <button
         onClick={() => wrap("pdf", () => exportAsPdf({ title, agentName, content }))}
         disabled={busy === "pdf"}
+        className={baseBtn}
       >
-        {busy === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+        {busy === "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
         Exportar PDF
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-8 px-2.5 text-xs gap-1.5"
+      </button>
+      <button
         onClick={() => wrap("docx", () => exportAsWord({ title, agentName, content }))}
         disabled={busy === "docx"}
+        className={baseBtn}
       >
-        {busy === "docx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileType className="h-3.5 w-3.5" />}
+        {busy === "docx" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileType className="h-3 w-3" />}
         Exportar Word
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-8 px-2 text-xs"
-        onClick={handleFavorite}
-        title={isFavorite ? "Remover dos favoritos" : "Favoritar"}
+      </button>
+      <button
+        onClick={() => wrap("txt", () => exportAsText({ title, agentName, content }))}
+        disabled={busy === "txt"}
+        className={baseBtn}
       >
-        <Heart className={`h-3.5 w-3.5 ${isFavorite ? "fill-destructive text-destructive" : ""}`} />
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" title="Mais opções">
-            <MoreHorizontal className="h-3.5 w-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => wrap("md", () => exportAsMarkdown({ title, agentName, content }))}>
-            <FileCode className="h-4 w-4 mr-2" /> Markdown (.md)
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => wrap("txt", () => exportAsText({ title, agentName, content }))}>
-            <FileText className="h-4 w-4 mr-2" /> Texto (.txt)
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        {busy === "txt" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileText className="h-3 w-3" />}
+        Exportar TXT
+      </button>
+      <button onClick={handleFavorite} className={baseBtn} title={isFavorite ? "Remover" : "Favoritar"}>
+        <Heart className={`h-3 w-3 ${isFavorite ? "fill-destructive text-destructive" : ""}`} />
+        Favoritar
+      </button>
     </div>
   );
 }

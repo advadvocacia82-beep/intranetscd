@@ -77,6 +77,7 @@ function mdToDocxParagraphs(md: string): Paragraph[] {
 }
 
 export async function exportAsWord({ title, agentName, content }: ExportPayload) {
+  const today = new Date().toLocaleDateString("pt-BR");
   const doc = new Document({
     creator: "ScD Connect",
     title,
@@ -95,11 +96,12 @@ export async function exportAsWord({ title, agentName, content }: ExportPayload)
       {
         properties: {
           page: {
+            // ABNT margins: top 25mm, bottom 25mm, left 30mm, right 20mm
             margin: {
-              top: convertInchesToTwip(1.18),
-              bottom: convertInchesToTwip(0.79),
-              left: convertInchesToTwip(1.18),
-              right: convertInchesToTwip(0.79),
+              top: 1440,    // ~25mm
+              bottom: 1440, // ~25mm
+              left: 1701,   // ~30mm
+              right: 1134,  // ~20mm
             },
           },
         },
@@ -111,6 +113,10 @@ export async function exportAsWord({ title, agentName, content }: ExportPayload)
           new Paragraph({
             alignment: AlignmentType.CENTER,
             children: [new TextRun({ text: agentName, italics: true, size: 22 })],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [new TextRun({ text: today, size: 20, color: "666666" })],
           }),
           new Paragraph({ children: [new TextRun({ text: "" })] }),
           ...mdToDocxParagraphs(content),
@@ -128,20 +134,25 @@ export function exportAsPdf({ title, agentName, content }: ExportPayload) {
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const marginX = 56;
-  let y = 64;
+  const today = new Date().toLocaleDateString("pt-BR");
 
+  // Purple header bar #7c3aed
+  const headerH = 64;
+  doc.setFillColor(124, 58, 237);
+  doc.rect(0, 0, pageW, headerH, "F");
+
+  doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text("ScD Advocacia & Consultoria Jurídica", pageW / 2, y, { align: "center" });
-  y += 22;
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(11);
-  doc.text(agentName, pageW / 2, y, { align: "center" });
-  y += 14;
-  doc.setDrawColor(200);
-  doc.line(marginX, y, pageW - marginX, y);
-  y += 18;
+  doc.setFontSize(13);
+  doc.text("ScD Advocacia & Consultoria Jurídica", marginX, 26);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.text(agentName, marginX, 44);
+  doc.text(today, pageW - marginX, 44, { align: "right" });
 
+  // Body
+  let y = headerH + 32;
+  doc.setTextColor(20, 20, 20);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
 
@@ -150,7 +161,13 @@ export function exportAsPdf({ title, agentName, content }: ExportPayload) {
   for (const line of lines) {
     if (y > pageH - 56) {
       doc.addPage();
-      y = 64;
+      // Repeat thin top bar on subsequent pages
+      doc.setFillColor(124, 58, 237);
+      doc.rect(0, 0, pageW, 8, "F");
+      doc.setTextColor(20, 20, 20);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(11);
+      y = 48;
     }
     doc.text(line, marginX, y);
     y += 15;
@@ -162,7 +179,7 @@ export function exportAsPdf({ title, agentName, content }: ExportPayload) {
     doc.setPage(i);
     doc.setFontSize(9);
     doc.setTextColor(140);
-    doc.text(`ScD Connect • ${new Date().toLocaleDateString("pt-BR")} • página ${i}/${pages}`, pageW / 2, pageH - 24, {
+    doc.text(`ScD Connect • ${today} • página ${i}/${pages}`, pageW / 2, pageH - 24, {
       align: "center",
     });
   }
@@ -170,8 +187,10 @@ export function exportAsPdf({ title, agentName, content }: ExportPayload) {
   doc.save(`${sanitize(title) || "resposta"}.pdf`);
 }
 
-export function exportAsText({ title, content }: ExportPayload) {
-  const blob = new Blob([stripMd(content)], { type: "text/plain;charset=utf-8" });
+export function exportAsText({ title, agentName, content }: ExportPayload) {
+  const today = new Date().toLocaleDateString("pt-BR");
+  const header = `${agentName}\n${today}\n${"=".repeat(40)}\n\n`;
+  const blob = new Blob([header + stripMd(content)], { type: "text/plain;charset=utf-8" });
   saveAs(blob, `${sanitize(title) || "resposta"}.txt`);
 }
 
