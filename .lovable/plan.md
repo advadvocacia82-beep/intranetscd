@@ -1,58 +1,45 @@
-# Áudio + transcrição na Sugestão por IA das Mensagens Internas
+# Corrigir erro `supabase.auth.getClaims is not a function`
 
-## Situação atual
+## Causa
 
-Em `src/pages/comunicacao/Mensagens.tsx`, o popover "Sugerir mensagem com IA" (linhas 1076-1136) só permite **digitar** o contexto e gerar. Não há gravação de áudio nem transcrição.
+As edge functions criadas/editadas no fluxo recente importam `@supabase/supabase-js@2.45.0`, versão que **não possui** o método `auth.getClaims()`. Quando o frontend chama `voice-to-text` (transcrição) ou `ai-suggest-message` (geração), a função quebra com:
 
-A infraestrutura backend **já existe**:
-- `voice-to-text` edge function (transcreve via Lovable AI / Gemini multimodal) → retorna `{ text }`.
-- `ai-suggest-message` edge function → recebe `{ context, tone, conversationHistory }` e retorna `{ suggestion }`.
-
-Falta apenas a **UI de gravação** dentro do popover de IA (idêntica ao projeto de referência), reaproveitando essas duas funções.
-
-## Mudanças (todas em `src/pages/comunicacao/Mensagens.tsx`)
-
-### 1. Imports
-- Adicionar ícones do lucide-react: `MicOff`, `Square`.
-
-### 2. Estado novo
-```ts
-const [isRecordingAi, setIsRecordingAi] = useState(false);
-const [aiRecordingTime, setAiRecordingTime] = useState(0);
-const [aiTranscribing, setAiTranscribing] = useState(false);
-
-const aiMediaRecorderRef = useRef<MediaRecorder | null>(null);
-const aiAudioChunksRef = useRef<Blob[]>([]);
-const aiRecordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+```
+supabase.auth.getClaims is not a function
 ```
 
-### 3. Funções novas (próximo a `handleAiSuggest`)
-- `startAiRecording()`: pede microfone, escolhe MIME suportado (mesma lógica do `startRecording` existente), inicia MediaRecorder dedicado para IA, dispara timer.
-- `stopAiRecording()`: chama `requestData()` + `stop()`. No `onstop`, monta o Blob, faz `arrayBuffer → base64`, invoca `voice-to-text`, preenche `aiContext` com o texto retornado e dispara `handleAiSuggest()` automaticamente para já gerar a mensagem.
-- `cancelAiRecording()`: limpa chunks, remove handler `onstop`, para o recorder e o stream, zera estado/timer.
-- Cleanup de timers em `useEffect` quando o popover fechar.
+Por isso o popover "Sugestão por IA" exibe esse erro ao tentar gerar.
 
-### 4. UI do popover (substituir o bloco entre linhas 1097-1134)
+## Funções afetadas (todas com o mesmo padrão)
 
-Adicionar antes do `Textarea`/dos botões de tom:
+- `supabase/functions/voice-to-text/index.ts` (linha 26)
+- `supabase/functions/ai-suggest-message/index.ts` (linha 32)
+- `supabase/functions/analyze-viability/index.ts` (linha 123)
 
-- **Quando NÃO está gravando nem transcrevendo:** mostrar o textarea + chips de tom + botão "Gerar" (atual) **e** um botão extra "Gravar áudio" (ícone `Mic`) acima ou ao lado do textarea, com legenda "ou descreva por áudio".
-- **Quando gravando:** ocultar textarea/chips/Gerar; mostrar barra com ícone `Mic` pulsando, contador `mm:ss`, botão vermelho "Parar e transcrever" (ícone `Square`) e botão "Cancelar" (ícone `X`).
-- **Quando transcrevendo / gerando:** mostrar `Loader2` + texto "Transcrevendo áudio..." ou "Gerando mensagem...".
+## Correção
 
-O fluxo é: gravar → parar → transcrever (preenche `aiContext`) → automaticamente chama `handleAiSuggest()` → joga a sugestão no `newMessage` (comportamento atual já preserva isso e fecha o popover).
+Em cada arquivo, substituir:
 
-### 5. Pequeno ajuste em `handleAiSuggest`
-Aceitar receber o contexto opcionalmente como argumento (`handleAiSuggest(ctxOverride?: string)`) para permitir o disparo automático após a transcrição sem depender de re-render assíncrono do `setAiContext`.
+```ts
+const { data: claims, error: authErr } = await supabase.auth.getClaims(
+  authHeader.replace("Bearer ", "")
+);
+if (authErr || !claims?.claims) { /* 401 */ }
+```
 
-## Backend
+por:
 
-Nenhuma alteração — `voice-to-text` e `ai-suggest-message` já estão prontos e usam a estratégia Claude-first / Lovable AI já configurada no projeto.
+```ts
+const { data: userData, error: authErr } = await supabase.auth.getUser(
+  authHeader.replace("Bearer ", "")
+);
+if (authErr || !userData?.user) { /* 401 */ }
+```
 
-## Resultado esperado
+`getUser` está disponível na versão usada e cumpre o mesmo papel: validar o JWT do chamador.
 
-No popover roxo de IA das mensagens internas, o usuário poderá:
-1. Digitar a descrição do que quer dizer **ou**
-2. Clicar em "Gravar áudio", falar, parar — a IA transcreve automaticamente e já gera a mensagem sugerida no campo de envio, pronta para editar/enviar.
+Onde o `claims` for usado depois (ex.: `analyze-viability` referencia `claims.claims.sub`), trocar para `userData.user.id`.
 
-Equivalente ao comportamento do projeto de referência.
+## Resultado
+
+Após o redeploy automático das edge functions, o botão "Gerar" do popover de Sugestão por IA das mensagens internas (e a transcrição via áudio) voltará a funcionar normalmente. A análise de viabilidade também fica consertada de quebra.
