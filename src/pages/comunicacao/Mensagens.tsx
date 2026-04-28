@@ -1216,47 +1216,99 @@ export default function Mensagens() {
                       <Sparkles className="w-4 h-4 text-purple-500" />
                       <p className="text-sm font-semibold">Sugestão por IA</p>
                     </div>
-                    <p className="text-xs text-muted-foreground mb-3">
-                      Descreva o que você quer dizer, escolha o tom e a IA gera a mensagem.
-                    </p>
-                    <Textarea
-                      placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
-                      value={aiContext}
-                      onChange={(e) => setAiContext(e.target.value)}
-                      className="min-h-[70px] text-sm mb-2"
-                      disabled={aiLoading}
-                    />
-                    <div className="flex flex-wrap gap-1.5 mb-3">
-                      {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
-                        <button
-                          key={t}
-                          onClick={() => setAiTone(t)}
+
+                    {isRecordingAi ? (
+                      <div className="flex flex-col items-center gap-3 py-4">
+                        <div className="flex items-center gap-2 text-red-500">
+                          <span className="relative flex h-3 w-3">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                          </span>
+                          <span className="text-sm font-medium">
+                            Gravando... {String(Math.floor(aiRecordingTime / 60)).padStart(2, "0")}:
+                            {String(aiRecordingTime % 60).padStart(2, "0")}
+                          </span>
+                        </div>
+                        <div className="flex gap-2 w-full">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={cancelAiRecording}
+                          >
+                            <X className="w-3.5 h-3.5 mr-1.5" /> Cancelar
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="flex-1 bg-red-500 hover:bg-red-600"
+                            onClick={stopAiRecording}
+                          >
+                            <Square className="w-3.5 h-3.5 mr-1.5" /> Parar e transcrever
+                          </Button>
+                        </div>
+                      </div>
+                    ) : aiTranscribing ? (
+                      <div className="flex flex-col items-center gap-2 py-6">
+                        <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                        <p className="text-xs text-muted-foreground">Transcrevendo áudio...</p>
+                      </div>
+                    ) : aiLoading ? (
+                      <div className="flex flex-col items-center gap-2 py-6">
+                        <Loader2 className="w-6 h-6 animate-spin text-purple-500" />
+                        <p className="text-xs text-muted-foreground">Gerando mensagem...</p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-muted-foreground mb-3">
+                          Descreva o que você quer dizer (texto ou áudio), escolha o tom e a IA gera a mensagem.
+                        </p>
+                        <Textarea
+                          placeholder="Ex: avisar que vou atrasar 15 min na reunião..."
+                          value={aiContext}
+                          onChange={(e) => setAiContext(e.target.value)}
+                          className="min-h-[70px] text-sm mb-2"
                           disabled={aiLoading}
-                          className={cn(
-                            "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
-                            aiTone === t
-                              ? "bg-purple-500 text-white border-purple-500"
-                              : "border-border text-muted-foreground hover:bg-accent"
-                          )}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="w-full mb-2 border-purple-500/30 text-purple-600 hover:bg-purple-500/10 hover:text-purple-700"
+                          onClick={startAiRecording}
                         >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                    <Button
-                      size="sm"
-                      className="w-full bg-purple-500 hover:bg-purple-600"
-                      onClick={handleAiSuggest}
-                      disabled={aiLoading || !aiContext.trim()}
-                    >
-                      {aiLoading ? (
-                        <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Gerando...</>
-                      ) : newMessage.trim() ? (
-                        <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
-                      ) : (
-                        <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
-                      )}
-                    </Button>
+                          <Mic className="w-3.5 h-3.5 mr-1.5" /> Gravar áudio
+                        </Button>
+                        <div className="flex flex-wrap gap-1.5 mb-3">
+                          {(["formal", "casual", "curto", "detalhado"] as const).map((t) => (
+                            <button
+                              key={t}
+                              onClick={() => setAiTone(t)}
+                              disabled={aiLoading}
+                              className={cn(
+                                "px-2.5 py-1 text-[11px] rounded-full border transition-colors capitalize",
+                                aiTone === t
+                                  ? "bg-purple-500 text-white border-purple-500"
+                                  : "border-border text-muted-foreground hover:bg-accent"
+                              )}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                        <Button
+                          size="sm"
+                          className="w-full bg-purple-500 hover:bg-purple-600"
+                          onClick={() => handleAiSuggest()}
+                          disabled={aiLoading || !aiContext.trim()}
+                        >
+                          {newMessage.trim() ? (
+                            <><RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refazer</>
+                          ) : (
+                            <><Sparkles className="w-3.5 h-3.5 mr-1.5" /> Gerar</>
+                          )}
+                        </Button>
+                      </>
+                    )}
                   </PopoverContent>
                 </Popover>
 
