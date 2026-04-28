@@ -451,10 +451,11 @@ export type Database = {
           },
         ]
       }
-      ai_assistant_conversations: {
+      ai_conversations: {
         Row: {
           created_at: string
           id: string
+          last_message_at: string
           model: string
           pinned: boolean
           title: string
@@ -464,6 +465,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          last_message_at?: string
           model?: string
           pinned?: boolean
           title?: string
@@ -473,6 +475,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          last_message_at?: string
           model?: string
           pinned?: boolean
           title?: string
@@ -480,38 +483,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
-      }
-      ai_assistant_messages: {
-        Row: {
-          content: string
-          conversation_id: string
-          created_at: string
-          id: string
-          role: string
-        }
-        Insert: {
-          content: string
-          conversation_id: string
-          created_at?: string
-          id?: string
-          role: string
-        }
-        Update: {
-          content?: string
-          conversation_id?: string
-          created_at?: string
-          id?: string
-          role?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "ai_assistant_messages_conversation_id_fkey"
-            columns: ["conversation_id"]
-            isOneToOne: false
-            referencedRelation: "ai_assistant_conversations"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       ai_intents: {
         Row: {
@@ -559,6 +530,118 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ai_message_favorites: {
+        Row: {
+          content: string
+          conversation_id: string | null
+          created_at: string
+          id: string
+          message_id: string | null
+          model: string | null
+          notes: string | null
+          user_id: string
+        }
+        Insert: {
+          content: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          model?: string | null
+          notes?: string | null
+          user_id: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          model?: string | null
+          notes?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_message_favorites_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_messages: {
+        Row: {
+          attachments: Json
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          images: Json
+          role: string
+        }
+        Insert: {
+          attachments?: Json
+          content?: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          images?: Json
+          role: string
+        }
+        Update: {
+          attachments?: Json
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          images?: Json
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_prompt_templates: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          prompt: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          prompt: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          prompt?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       ai_training_documents: {
         Row: {
