@@ -6007,6 +6007,93 @@ export type Database = {
         }
         Relationships: []
       }
+      viabilidade_clientes: {
+        Row: {
+          advbox_customer_id: string | null
+          analise_realizada_em: string | null
+          como_conheceu: string | null
+          cpf: string
+          created_at: string
+          created_by: string
+          data_nascimento: string | null
+          descricao_caso: string | null
+          documentos: string[] | null
+          email: string | null
+          endereco: string | null
+          estado_civil: string | null
+          id: string
+          modelo_usado: string | null
+          nome: string
+          observacoes: string | null
+          parecer_viabilidade: string | null
+          profissao: string | null
+          recomendacao: string | null
+          rg: string | null
+          status: string
+          telefone: string | null
+          tipo_acao: string | null
+          tipo_pessoa: string | null
+          titulo: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_customer_id?: string | null
+          analise_realizada_em?: string | null
+          como_conheceu?: string | null
+          cpf: string
+          created_at?: string
+          created_by: string
+          data_nascimento?: string | null
+          descricao_caso?: string | null
+          documentos?: string[] | null
+          email?: string | null
+          endereco?: string | null
+          estado_civil?: string | null
+          id?: string
+          modelo_usado?: string | null
+          nome: string
+          observacoes?: string | null
+          parecer_viabilidade?: string | null
+          profissao?: string | null
+          recomendacao?: string | null
+          rg?: string | null
+          status?: string
+          telefone?: string | null
+          tipo_acao?: string | null
+          tipo_pessoa?: string | null
+          titulo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_customer_id?: string | null
+          analise_realizada_em?: string | null
+          como_conheceu?: string | null
+          cpf?: string
+          created_at?: string
+          created_by?: string
+          data_nascimento?: string | null
+          descricao_caso?: string | null
+          documentos?: string[] | null
+          email?: string | null
+          endereco?: string | null
+          estado_civil?: string | null
+          id?: string
+          modelo_usado?: string | null
+          nome?: string
+          observacoes?: string | null
+          parecer_viabilidade?: string | null
+          profissao?: string | null
+          recomendacao?: string | null
+          rg?: string | null
+          status?: string
+          telefone?: string | null
+          tipo_acao?: string | null
+          tipo_pessoa?: string | null
+          titulo?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       weekly_prazos_report_config: {
         Row: {
           created_at: string

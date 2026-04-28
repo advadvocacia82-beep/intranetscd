@@ -97,6 +97,10 @@ import Mensagens from "@/pages/comunicacao/Mensagens";
 import Mural from "@/pages/comunicacao/Mural";
 import Portal from "@/pages/comunicacao/Portal";
 
+// Viabilidade Jurídica
+import Viabilidade from "@/pages/viabilidade/Viabilidade";
+import ViabilidadeNovo from "@/pages/viabilidade/ViabilidadeNovo";
+
 // Solicitações Administrativas
 import SolicitacoesAdmin from "@/pages/utilidades/SolicitacoesAdmin";
 import CopaCozinha from "@/pages/utilidades/CopaCozinha";
@@ -296,6 +300,8 @@ const App = () => (
 
                 {/* Comunicação */}
                 <Route path="/comunicacao/mensagens" element={<Mensagens />} />
+                <Route path="/viabilidade" element={<Viabilidade />} />
+                <Route path="/viabilidade/novo" element={<ViabilidadeNovo />} />
                 <Route path="/comunicacao/mural" element={<Mural />} />
                 <Route path="/comunicacao/portal" element={<Portal />} />
 

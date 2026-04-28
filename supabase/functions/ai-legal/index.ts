@@ -269,56 +269,72 @@ serve(async (req) => {
 
     const isStreaming = type === "chat";
 
-    const response = await fetch(
-      "https://ai.gateway.lovable.dev/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: type === "resumo-estrategico" ? "google/gemini-2.5-pro" : "google/gemini-3-flash-preview",
-          messages: aiMessages,
-          stream: isStreaming,
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em alguns minutos." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Créditos insuficientes. Adicione créditos ao seu workspace." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "Erro no gateway de IA" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
+    // Streaming chat continues to use Lovable AI Gemini directly (Claude streaming
+    // would require a separate SSE bridge). Non-streaming uses Claude→Gemini fallback.
     if (isStreaming) {
+      const response = await fetch(
+        "https://ai.gateway.lovable.dev/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${LOVABLE_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "google/gemini-3-flash-preview",
+            messages: aiMessages,
+            stream: true,
+          }),
+        }
+      );
+      if (!response.ok) {
+        if (response.status === 429) {
+          return new Response(
+            JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em alguns minutos." }),
+            { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        if (response.status === 402) {
+          return new Response(
+            JSON.stringify({ error: "Créditos insuficientes. Adicione créditos ao seu workspace." }),
+            { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        const errorText = await response.text();
+        console.error("AI gateway error:", response.status, errorText);
+        return new Response(
+          JSON.stringify({ error: "Erro no gateway de IA" }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
       return new Response(response.body, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
       });
     }
 
-    const data = await response.json();
-    const result = data.choices?.[0]?.message?.content || "";
-
-    return new Response(
-      JSON.stringify({ result }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    // Non-streaming: Claude (primary) → Gemini (fallback)
+    const { callAI, aiErrorStatus } = await import("../_shared/ai-client.ts");
+    try {
+      const aiResult = await callAI({
+        system: systemPrompt,
+        messages: aiMessages.slice(1) as any,
+        maxTokens: 8192,
+        fallbackModel: type === "resumo-estrategico" ? "google/gemini-2.5-pro" : "google/gemini-3-flash-preview",
+      });
+      return new Response(
+        JSON.stringify({ result: aiResult.text, provider: aiResult.provider, model: aiResult.model }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    } catch (err: any) {
+      const msg = err?.message || "Erro desconhecido";
+      const errorMsg = msg === "RATE_LIMIT" ? "Limite de requisições excedido. Tente novamente em alguns minutos."
+        : msg === "PAYMENT_REQUIRED" ? "Créditos insuficientes. Adicione créditos ao seu workspace."
+        : "Erro no gateway de IA";
+      return new Response(JSON.stringify({ error: errorMsg }), {
+        status: aiErrorStatus(msg),
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
   } catch (e) {
     console.error("ai-legal error:", e);
     return new Response(

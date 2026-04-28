@@ -73,58 +73,28 @@ Regras:
       `\nGere a mensagem agora:`,
     ].filter(Boolean).join("\n");
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY não configurada" }), {
-        status: 500,
+    const { callAI, aiErrorStatus } = await import("../_shared/ai-client.ts");
+    try {
+      const result = await callAI({
+        system: systemPrompt,
+        prompt: userPrompt,
+        maxTokens: 500,
+        fallbackModel: "google/gemini-2.5-flash",
+      });
+      const suggestion = result.text.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+      return new Response(JSON.stringify({ suggestion, provider: result.provider }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    } catch (err: any) {
+      const msg = err?.message || "Erro desconhecido";
+      const errorMsg = msg === "RATE_LIMIT" ? "Muitas solicitações. Tente novamente em alguns segundos."
+        : msg === "PAYMENT_REQUIRED" ? "Créditos de IA esgotados."
+        : "Erro no gateway de IA";
+      return new Response(JSON.stringify({ error: errorMsg }), {
+        status: aiErrorStatus(msg),
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-    });
-
-    if (aiResp.status === 429) {
-      return new Response(
-        JSON.stringify({ error: "Muitas solicitações. Tente novamente em alguns segundos." }),
-        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-    if (aiResp.status === 402) {
-      return new Response(
-        JSON.stringify({ error: "Créditos de IA esgotados. Adicione créditos no workspace." }),
-        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-    if (!aiResp.ok) {
-      const t = await aiResp.text();
-      console.error("AI error:", aiResp.status, t);
-      return new Response(JSON.stringify({ error: "Erro no gateway de IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const data = await aiResp.json();
-    let suggestion = String(data?.choices?.[0]?.message?.content || "").trim();
-    // Remove eventuais aspas envolvendo a resposta
-    suggestion = suggestion.replace(/^["'`]+|["'`]+$/g, "").trim();
-
-    return new Response(JSON.stringify({ suggestion }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
   } catch (e) {
     console.error("ai-suggest-message error:", e);
     return new Response(
