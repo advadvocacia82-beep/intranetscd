@@ -7,8 +7,25 @@ const corsHeaders = {
 
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-const REDIRECT_URI = "https://intranetscd.lovable.app/auth/google/drive/callback";
 const SCOPES = ["https://www.googleapis.com/auth/drive"].join(" ");
+const CALLBACK_PATH = "/auth/google/drive/callback";
+
+// Allowlist: apenas domínios *.lovable.app são aceitos como redirect_uri
+function validateRedirectUri(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== "https:") return null;
+    if (u.pathname !== CALLBACK_PATH) return null;
+    const host = u.hostname;
+    if (host.endsWith(".lovable.app") || host.endsWith(".lovableproject.com")) {
+      return `${u.protocol}//${u.host}${u.pathname}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 async function getUserId(req: Request): Promise<string | null> {
   const authHeader = req.headers.get("Authorization");
@@ -31,13 +48,28 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "authorize") {
+      // redirect_uri vem do client (preview, prod ou custom)
+      let redirectUri: string | null = null;
+      if (req.method === "POST") {
+        const body = await req.json().catch(() => ({}));
+        redirectUri = validateRedirectUri(body.redirect_uri);
+      } else {
+        redirectUri = validateRedirectUri(url.searchParams.get("redirect_uri"));
+      }
+      if (!redirectUri) {
+        return new Response(JSON.stringify({ error: "redirect_uri inválido. Domínio precisa ser *.lovable.app." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      console.log("[drive-auth] authorize redirect_uri:", redirectUri);
       const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authUrl.searchParams.set("client_id", GOOGLE_CLIENT_ID);
-      authUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
       authUrl.searchParams.set("response_type", "code");
       authUrl.searchParams.set("scope", SCOPES);
       authUrl.searchParams.set("access_type", "offline");
       authUrl.searchParams.set("prompt", "consent");
+      authUrl.searchParams.set("include_granted_scopes", "true");
       return new Response(JSON.stringify({ url: authUrl.toString() }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -52,11 +84,18 @@ Deno.serve(async (req) => {
       }
       const body = await req.json();
       const code = body.code;
+      const redirectUri = validateRedirectUri(body.redirect_uri);
       if (!code) {
         return new Response(JSON.stringify({ error: "Missing code" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      if (!redirectUri) {
+        return new Response(JSON.stringify({ error: "redirect_uri inválido no callback" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      console.log("[drive-auth] callback redirect_uri:", redirectUri);
 
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -65,7 +104,7 @@ Deno.serve(async (req) => {
           code,
           client_id: GOOGLE_CLIENT_ID,
           client_secret: GOOGLE_CLIENT_SECRET,
-          redirect_uri: REDIRECT_URI,
+          redirect_uri: redirectUri,
           grant_type: "authorization_code",
         }),
       });
@@ -79,7 +118,7 @@ Deno.serve(async (req) => {
         });
       }
       if (!tokenData.refresh_token) {
-        console.error("[drive-auth] missing refresh_token, user precisa reconectar com prompt=consent");
+        console.warn("[drive-auth] missing refresh_token; tentaremos manter o existente");
       }
 
       const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000).toISOString();
@@ -88,7 +127,6 @@ Deno.serve(async (req) => {
         Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       );
 
-      // Mantém refresh_token existente caso o Google não devolva um novo
       let refreshToken = tokenData.refresh_token;
       if (!refreshToken) {
         const { data: existing } = await adminClient
@@ -164,7 +202,6 @@ Deno.serve(async (req) => {
         .eq("user_id", userId)
         .maybeSingle();
       if (row?.access_token) {
-        // best-effort revoke
         try {
           await fetch(`https://oauth2.googleapis.com/revoke?token=${row.access_token}`, { method: "POST" });
         } catch (_) { /* noop */ }
