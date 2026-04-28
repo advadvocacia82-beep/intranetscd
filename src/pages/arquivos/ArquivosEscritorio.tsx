@@ -347,7 +347,7 @@ export default function ArquivosEscritorio() {
         open={!!trashTarget}
         title="Mover para a Lixeira?"
         description={`"${trashTarget?.name}" será movido para a Lixeira.`}
-        onConfirm={() => trashTarget && trashFileSafe(trashTarget.id, () => setTrashTarget(null))}
+        onConfirm={async () => { if (trashTarget) { await trashMut.mutateAsync(trashTarget.id); setTrashTarget(null); } }}
         onCancel={() => setTrashTarget(null)}
       />
       <ConfirmDialog
@@ -355,7 +355,7 @@ export default function ArquivosEscritorio() {
         title="Excluir permanentemente?"
         description="Esta ação não pode ser desfeita."
         destructive
-        onConfirm={() => deleteForeverTarget && deleteForeverSafe(deleteForeverTarget.id, () => setDeleteForeverTarget(null))}
+        onConfirm={async () => { if (deleteForeverTarget) { await deleteMut.mutateAsync(deleteForeverTarget.id); setDeleteForeverTarget(null); } }}
         onCancel={() => setDeleteForeverTarget(null)}
       />
       <ConfirmDialog
@@ -363,7 +363,7 @@ export default function ArquivosEscritorio() {
         title="Esvaziar lixeira?"
         description="Todos os arquivos da lixeira serão excluídos permanentemente."
         destructive
-        onConfirm={() => emptyTrashSafe(() => setEmptyTrashOpen(false))}
+        onConfirm={async () => { await emptyMut.mutateAsync(); setEmptyTrashOpen(false); }}
         onCancel={() => setEmptyTrashOpen(false)}
       />
     </div>
