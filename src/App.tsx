@@ -28,18 +28,7 @@ import InssAdministrativo from "@/pages/juridico/InssAdministrativo";
 import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
 
 // IA
-import Agentes from "@/pages/ia/Agentes";
-import AnaliseContratosLista from "@/pages/ia/AnaliseContratosLista";
-import AnaliseContratosDetalhes from "@/pages/ia/AnaliseContratosDetalhes";
 import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
-import ElaboracaoPareceres from "@/pages/ia/ElaboracaoPareceres";
-import RevisaoPecas from "@/pages/ia/RevisaoPecas";
-import Pecas from "@/pages/ia/Pecas";
-import Chatbot from "@/pages/ia/Chatbot";
-import Sumarizacao from "@/pages/ia/Sumarizacao";
-import Transcricao from "@/pages/ia/Transcricao";
-import ProcessamentoDocumentos from "@/pages/ia/ProcessamentoDocumentos";
-import AnalisePreditiva from "@/pages/ia/AnalisePreditiva";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 
 // Financeiro
@@ -238,19 +227,10 @@ const App = () => (
                 <Route path="/juridico/implantacao-beneficio" element={<ImplantacaoBeneficio />} />
 
                 {/* IA */}
-                <Route path="/ia/agentes" element={<Agentes />} />
-                <Route path="/ia/agentes/analise-contratos" element={<AnaliseContratosLista />} />
-                <Route path="/ia/agentes/analise-contratos/:id" element={<AnaliseContratosDetalhes />} />
-                <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
-                <Route path="/ia/agentes/elaboracao-pareceres" element={<ElaboracaoPareceres />} />
-                <Route path="/ia/agentes/revisao-pecas" element={<RevisaoPecas />} />
-                <Route path="/ia/pecas" element={<Pecas />} />
-                <Route path="/ia/chatbot" element={<Chatbot />} />
-                <Route path="/ia/sumarizacao" element={<Sumarizacao />} />
-                <Route path="/ia/transcricao" element={<Transcricao />} />
-                <Route path="/ia/processamento-documentos" element={<ProcessamentoDocumentos />} />
-                <Route path="/ia/analise-preditiva" element={<AnalisePreditiva />} />
+                <Route path="/ia/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
+                {/* Legacy redirects (kept for backward compatibility) */}
+                <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
 
                 {/* Financeiro - Protected */}
                 <Route path="/financeiro" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />

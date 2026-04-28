@@ -3,8 +3,8 @@ import { FileText, Brain, Calculator, UserPlus, MessageSquare, FolderPlus } from
 import { Link } from "react-router-dom";
 
 const actions = [
-  { label: "Nova Peça", icon: FileText, path: "/ia/pecas", color: "bg-primary/10 text-primary" },
-  { label: "Agente IA", icon: Brain, path: "/ia/agentes", color: "bg-accent/15 text-accent" },
+  { label: "Assistente IA", icon: Brain, path: "/ia/assistente", color: "bg-primary/10 text-primary" },
+  { label: "Pesquisa Juris.", icon: FileText, path: "/ia/pesquisa-jurisprudencial", color: "bg-accent/15 text-accent" },
   { label: "Calculadora", icon: Calculator, path: "/juridico/calculadora", color: "bg-success/15 text-success" },
   { label: "Novo Cliente", icon: UserPlus, path: "/crm/clientes", color: "bg-info/15 text-info" },
   { label: "Mensagens", icon: MessageSquare, path: "/comunicacao/mensagens", color: "bg-warning/15 text-warning" },
