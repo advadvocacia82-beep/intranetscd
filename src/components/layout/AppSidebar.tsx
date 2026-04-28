@@ -85,6 +85,7 @@ const navSections: NavSection[] = [
     children: [
       { label: "Assistente de IA", path: "/ia/assistente" },
       { label: "Agentes de IA", path: "/ia/agentes" },
+      { label: "RotaDoc", path: "/ia/rotadoc" },
       { label: "Pesquisa Jurisprudencial", path: "/ia/pesquisa-jurisprudencial" },
     ],
   },
