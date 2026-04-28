@@ -30,6 +30,8 @@ import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
 // IA
 import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
+import AgentesIA from "@/pages/ia/AgentesIA";
+import AgenteChat from "@/pages/ia/AgenteChat";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -229,6 +231,8 @@ const App = () => (
                 {/* IA */}
                 <Route path="/ia/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
+                <Route path="/ia/agentes" element={<AgentesIA />} />
+                <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
                 {/* Legacy redirects (kept for backward compatibility) */}
                 <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
 

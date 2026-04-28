@@ -84,6 +84,7 @@ const navSections: NavSection[] = [
     moduleKey: "ia",
     children: [
       { label: "Assistente de IA", path: "/ia/assistente" },
+      { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "Pesquisa Jurisprudencial", path: "/ia/pesquisa-jurisprudencial" },
     ],
   },
