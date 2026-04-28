@@ -489,7 +489,16 @@ export default function AgentesIA() {
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {MODELS.map((m) => (
-                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                        <SelectItem key={m.value} value={m.value}>
+                          <span className="inline-flex items-center gap-2">
+                            {m.label}
+                            {m.badge && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300">
+                                {m.badge}
+                              </span>
+                            )}
+                          </span>
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
