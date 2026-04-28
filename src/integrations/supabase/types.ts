@@ -646,6 +646,7 @@ export type Database = {
           payment_date: string | null
           pix_payload: string | null
           pix_qr_code: string | null
+          pix_qr_image: string | null
           raw_payload: Json | null
           status: string
           transaction_receipt_url: string | null
@@ -677,6 +678,7 @@ export type Database = {
           payment_date?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
+          pix_qr_image?: string | null
           raw_payload?: Json | null
           status?: string
           transaction_receipt_url?: string | null
@@ -708,6 +710,7 @@ export type Database = {
           payment_date?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
+          pix_qr_image?: string | null
           raw_payload?: Json | null
           status?: string
           transaction_receipt_url?: string | null
