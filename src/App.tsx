@@ -30,6 +30,8 @@ import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
 // IA
 import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
+import AgentesIA from "@/pages/ia/AgentesIA";
+import AgenteChat from "@/pages/ia/AgenteChat";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -55,7 +57,7 @@ import ClienteDetalhes from "@/pages/crm/ClienteDetalhes";
 import Oportunidades from "@/pages/crm/Oportunidades";
 import Leads from "@/pages/crm/Leads";
 import Pipeline from "@/pages/crm/Pipeline";
-import AgentesIA from "@/pages/crm/AgentesIA";
+import AgentesCrmIA from "@/pages/crm/AgentesIA";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
@@ -229,6 +231,8 @@ const App = () => (
                 {/* IA */}
                 <Route path="/ia/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
+                <Route path="/ia/agentes" element={<AgentesIA />} />
+                <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
                 {/* Legacy redirects (kept for backward compatibility) */}
                 <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
 
@@ -256,7 +260,7 @@ const App = () => (
                 <Route path="/crm/oportunidades" element={<Oportunidades />} />
                 <Route path="/crm/leads" element={<Leads />} />
                 <Route path="/crm/pipeline" element={<Pipeline />} />
-                <Route path="/crm/agentes-ia" element={<AgentesIA />} />
+                <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />
