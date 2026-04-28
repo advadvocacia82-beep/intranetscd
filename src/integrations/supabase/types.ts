@@ -323,6 +323,36 @@ export type Database = {
           },
         ]
       }
+      agent_message_favorites: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          message_content: string
+          message_role: string
+          metadata: Json | null
+          user_id: string
+        }
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          message_content: string
+          message_role?: string
+          metadata?: Json | null
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          message_content?: string
+          message_role?: string
+          metadata?: Json | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
@@ -3272,6 +3302,7 @@ export type Database = {
           system_prompt: string
           temperature: number | null
           updated_at: string
+          visibility: string
         }
         Insert: {
           category?: string | null
@@ -3288,6 +3319,7 @@ export type Database = {
           system_prompt: string
           temperature?: number | null
           updated_at?: string
+          visibility?: string
         }
         Update: {
           category?: string | null
@@ -3304,6 +3336,7 @@ export type Database = {
           system_prompt?: string
           temperature?: number | null
           updated_at?: string
+          visibility?: string
         }
         Relationships: []
       }
