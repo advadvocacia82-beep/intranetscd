@@ -30,7 +30,7 @@ export default function AppLayout() {
           </ErrorBoundary>
         </main>
       </div>
-      {!isWhatsappPage && <ChatWidget />}
+      {!hideChatWidget && <ChatWidget />}
     </div>
   );
 }
