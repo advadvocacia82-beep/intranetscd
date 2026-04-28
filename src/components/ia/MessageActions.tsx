@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { Copy, Download, Heart, FileText, FileType, FileCode, FileDown, Loader2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Copy, Heart, FileText, FileCode, FileDown, FileType, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { exportAsWord, exportAsPdf, exportAsText, exportAsMarkdown } from "@/lib/agentExports";
 import { useState } from "react";
@@ -70,14 +70,34 @@ export function MessageActions({
   };
 
   return (
-    <div className="flex items-center gap-1 mt-2 opacity-60 hover:opacity-100 transition-opacity">
-      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={handleCopy} title="Copiar">
-        <Copy className="h-3.5 w-3.5" />
+    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+      <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs gap-1.5" onClick={handleCopy}>
+        <Copy className="h-3.5 w-3.5" /> Copiar
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 px-2.5 text-xs gap-1.5"
+        onClick={() => wrap("pdf", () => exportAsPdf({ title, agentName, content }))}
+        disabled={busy === "pdf"}
+      >
+        {busy === "pdf" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+        Exportar PDF
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 px-2.5 text-xs gap-1.5"
+        onClick={() => wrap("docx", () => exportAsWord({ title, agentName, content }))}
+        disabled={busy === "docx"}
+      >
+        {busy === "docx" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileType className="h-3.5 w-3.5" />}
+        Exportar Word
       </Button>
       <Button
         size="sm"
         variant="ghost"
-        className="h-7 px-2"
+        className="h-8 px-2 text-xs"
         onClick={handleFavorite}
         title={isFavorite ? "Remover dos favoritos" : "Favoritar"}
       >
@@ -85,19 +105,11 @@ export function MessageActions({
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-7 px-2" title="Exportar">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" title="Mais opções">
+            <MoreHorizontal className="h-3.5 w-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuLabel>Exportar resposta</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => wrap("docx", () => exportAsWord({ title, agentName, content }))}>
-            <FileType className="h-4 w-4 mr-2" /> Word (.docx) — ABNT
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => wrap("pdf", () => exportAsPdf({ title, agentName, content }))}>
-            <FileDown className="h-4 w-4 mr-2" /> PDF
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => wrap("md", () => exportAsMarkdown({ title, agentName, content }))}>
             <FileCode className="h-4 w-4 mr-2" /> Markdown (.md)
           </DropdownMenuItem>

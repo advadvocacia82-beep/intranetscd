@@ -1,4 +1,5 @@
-// Generates a robust system prompt for an AI agent based on a brief description
+// Generates a robust system prompt for an AI agent based on a brief description.
+// Streams the response via SSE so the UI can render it token by token.
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -35,6 +36,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: "google/gemini-2.5-pro",
+        stream: true,
         messages: [
           {
             role: "system",
@@ -50,28 +52,23 @@ Deno.serve(async (req) => {
     if (!aiResp.ok) {
       if (aiResp.status === 429) {
         return new Response(JSON.stringify({ error: "Limite de requisições. Tente novamente em instantes." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       if (aiResp.status === 402) {
         return new Response(JSON.stringify({ error: "Créditos da IA esgotados." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
       const t = await aiResp.text();
       console.error("AI gateway error:", aiResp.status, t);
       return new Response(JSON.stringify({ error: "Erro na IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const data = await aiResp.json();
-    const prompt = data?.choices?.[0]?.message?.content?.trim() ?? "";
-    return new Response(JSON.stringify({ prompt }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(aiResp.body, {
+      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
     console.error("generate-agent-instructions error", e);
