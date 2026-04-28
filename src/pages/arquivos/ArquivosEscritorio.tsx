@@ -72,6 +72,9 @@ export default function ArquivosEscritorio() {
   const recent = useDriveRecent();
   const trash = useDriveTrash();
   const searched = useDriveSearch(searchActive, mimeKey);
+  const trashMut = useTrashFile();
+  const deleteMut = useDeleteForever();
+  const emptyMut = useEmptyTrash();
 
   // Diálogos
   const [openNewFolder, setOpenNewFolder] = useState(false);
