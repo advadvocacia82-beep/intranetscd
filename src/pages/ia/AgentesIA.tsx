@@ -205,15 +205,32 @@ export default function AgentesIA() {
         </Button>
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Buscar agente..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-10"
-        />
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar agente..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-10"
+          />
+        </div>
       </div>
+
+      <Tabs value={activeCategory} onValueChange={setActiveCategory}>
+        <TabsList className="flex-wrap h-auto">
+          <TabsTrigger value="all">Todos ({agents.length})</TabsTrigger>
+          {CATEGORIES.map((c) => {
+            const count = agents.filter((a) => a.category === c.value).length;
+            if (count === 0) return null;
+            return (
+              <TabsTrigger key={c.value} value={c.value}>
+                {c.label} ({count})
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       {isLoading ? (
         <p className="text-muted-foreground">Carregando...</p>
