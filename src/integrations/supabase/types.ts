@@ -3183,6 +3183,130 @@ export type Database = {
         }
         Relationships: []
       }
+      intranet_agent_conversations: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          pinned: boolean
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intranet_agent_conversations_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "intranet_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      intranet_agent_messages: {
+        Row: {
+          attachments: Json | null
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          role: string
+        }
+        Insert: {
+          attachments?: Json | null
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          role: string
+        }
+        Update: {
+          attachments?: Json | null
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intranet_agent_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "intranet_agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      intranet_agents: {
+        Row: {
+          category: string | null
+          color: string | null
+          created_at: string
+          description: string | null
+          icon: string | null
+          id: string
+          is_active: boolean
+          is_public: boolean
+          model: string
+          name: string
+          owner_id: string | null
+          system_prompt: string
+          temperature: number | null
+          updated_at: string
+        }
+        Insert: {
+          category?: string | null
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_public?: boolean
+          model?: string
+          name: string
+          owner_id?: string | null
+          system_prompt: string
+          temperature?: number | null
+          updated_at?: string
+        }
+        Update: {
+          category?: string | null
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_public?: boolean
+          model?: string
+          name?: string
+          owner_id?: string | null
+          system_prompt?: string
+          temperature?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       lgpd_anonimizacoes: {
         Row: {
           admin_user_id: string
