@@ -159,6 +159,7 @@ const navSections: NavSection[] = [
       { label: "Portal do Cliente", path: "/comunicacao/portal" },
     ],
   },
+  { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos-escritorio" },
   {
     label: "Documentos",
     icon: FolderOpen,
@@ -176,7 +177,6 @@ const navSections: NavSection[] = [
       { label: "Termos de Acordo", path: "/documentos/termos-acordo" },
     ],
   },
-  { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos_escritorio" },
   {
     label: "Projetos e Tarefas",
     icon: FolderKanban,
