@@ -133,6 +133,7 @@ import OKRsDashboard from "@/pages/projetos/OKRsDashboard";
 
 // Utilidades
 import QRCodeGenerator from "@/pages/utilidades/QRCodeGenerator";
+import CorretorPortugues from "@/pages/ia/CorretorPortugues";
 import GaleriaEventos from "@/pages/utilidades/GaleriaEventos";
 import SobreEscritorio from "@/pages/utilidades/SobreEscritorio";
 import AgendaCalendario from "@/pages/utilidades/AgendaCalendario";
@@ -352,6 +353,8 @@ const App = () => (
                 <Route path="/autenticador" element={<Autenticador />} />
                 <Route path="/whatsapp" element={<CentralAtendimento />} />
                 <Route path="/utilidades/qrcode" element={<QRCodeGenerator />} />
+                <Route path="/gerador-qrcode" element={<QRCodeGenerator />} />
+                <Route path="/corretor-portugues" element={<CorretorPortugues />} />
                 <Route path="/utilidades/galeria" element={<GaleriaEventos />} />
                 <Route path="/utilidades/agenda" element={<AgendaCalendario />} />
                 <Route path="/utilidades/sobre" element={<SobreEscritorio />} />
