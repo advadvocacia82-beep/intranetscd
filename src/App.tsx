@@ -157,6 +157,8 @@ import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 import CentralAtendimento from "@/pages/whatsapp/CentralAtendimento";
 import GoogleCallback from "@/pages/auth/GoogleCallback";
+import GoogleDriveCallback from "@/pages/auth/GoogleDriveCallback";
+import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
 
 // ADVBOX
 import AdvboxClientes from "@/pages/advbox/AdvboxClientes";
@@ -201,6 +203,7 @@ const App = () => (
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/auth/google/callback" element={<GoogleCallback />} />
+              <Route path="/auth/google/drive/callback" element={<GoogleDriveCallback />} />
 
               {/* Protected */}
               <Route
@@ -316,6 +319,9 @@ const App = () => (
                 <Route path="/documentos/recibos-notas" element={<RecibosNotas />} />
                 <Route path="/documentos/cartas-notificacoes" element={<CartasNotificacoes />} />
                 <Route path="/documentos/termos-acordo" element={<TermosAcordo />} />
+
+                {/* Arquivos do Escritório */}
+                <Route path="/arquivos-escritorio" element={<ArquivosEscritorio />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
