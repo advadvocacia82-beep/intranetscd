@@ -33,6 +33,7 @@ import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
+import { useSidebarAgents } from "@/hooks/useSidebarAgents";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -83,7 +84,6 @@ const navSections: NavSection[] = [
     icon: Brain,
     moduleKey: "ia",
     children: [
-      { label: "Assistente de IA", path: "/ia/assistente" },
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "RotaDoc", path: "/ia/rotadoc" },
       { label: "Pesquisa Jurisprudencial", path: "/ia/pesquisa-jurisprudencial" },
@@ -259,6 +259,7 @@ export default function AppSidebar() {
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
   const { total: unreadInternal } = useUnreadMessages();
+  const { agents: sidebarAgents } = useSidebarAgents();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
 
