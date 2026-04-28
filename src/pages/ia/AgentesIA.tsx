@@ -318,55 +318,80 @@ export default function AgentesIA() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {filtered.map((agent) => {
             const Icon = ICONS[agent.icon] ?? Bot;
             const isOwner = agent.owner_id === user?.id;
             const canEdit = isOwner || isAdmin;
+            const circleClass = CATEGORY_CIRCLE[agent.category] ?? CATEGORY_CIRCLE.geral;
+            const pillClass = CATEGORY_PILL[agent.category] ?? CATEGORY_PILL.geral;
+            const catLabel = CATEGORIES.find((c) => c.value === agent.category)?.label ?? agent.category;
             return (
-              <Card key={agent.id} className="hover:shadow-md transition-shadow flex flex-col">
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-2">
-                    <div
-                      className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
-                    >
-                      <Icon className="h-6 w-6" />
-                    </div>
-                    <div className="flex gap-1 flex-wrap justify-end">
-                      {agent.is_public && <Badge variant="secondary">Público</Badge>}
-                      {!agent.is_active && <Badge variant="outline">Inativo</Badge>}
-                    </div>
-                  </div>
-                  <CardTitle className="text-lg mt-3">{agent.name}</CardTitle>
-                  <CardDescription className="line-clamp-3">{agent.description}</CardDescription>
-                </CardHeader>
-                <CardContent className="mt-auto space-y-2">
-                  <Button
-                    className="w-full"
+              <div
+                key={agent.id}
+                className="flex flex-col items-center text-center gap-1 rounded-xl border border-border bg-card px-3.5 py-3 transition-all hover:border-violet-500 hover:-translate-y-0.5"
+                style={{ maxHeight: 220 }}
+              >
+                {/* Badge Público/Privado */}
+                <span
+                  className={`self-end text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
+                    agent.is_public
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+                      : "bg-pink-100 text-pink-900 dark:bg-pink-900/40 dark:text-pink-300"
+                  }`}
+                >
+                  {agent.is_public ? "Público" : "Privado"}
+                </span>
+
+                {/* Ícone */}
+                <div
+                  className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
+                  style={{ color: agent.color }}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+
+                {/* Nome */}
+                <div className="text-[13px] font-medium leading-snug text-foreground line-clamp-1">
+                  {agent.name}
+                </div>
+
+                {/* Descrição */}
+                <div className="text-[11px] text-muted-foreground leading-snug line-clamp-1">
+                  {agent.description || "—"}
+                </div>
+
+                {/* Categoria */}
+                <span className={`text-[10px] px-2 py-0.5 rounded-full mt-0.5 mb-2 ${pillClass}`}>
+                  {catLabel}
+                </span>
+
+                {/* Botões */}
+                <div className="flex gap-1.5 w-full mt-auto">
+                  <button
                     onClick={() => navigate(`/ia/agentes/${agent.id}`)}
                     disabled={!agent.is_active}
+                    className="flex-1 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <MessageSquare className="h-4 w-4 mr-2" /> Conversar
-                  </Button>
+                    Conversar
+                  </button>
                   {canEdit && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setEditing(agent);
-                          setOpen(true);
-                        }}
+                    <>
+                      <button
+                        onClick={() => { setEditing(agent); setOpen(true); }}
+                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors"
+                        title="Editar"
                       >
-                        <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
-                      </Button>
+                        <Pencil className="h-3 w-3" />
+                      </button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button variant="outline" size="sm">
-                            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                          </Button>
+                          <button
+                            className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-destructive text-[11px] transition-colors"
+                            title="Excluir"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
@@ -383,10 +408,10 @@ export default function AgentesIA() {
                           </AlertDialogFooter>
                         </AlertDialogContent>
                       </AlertDialog>
-                    </div>
+                    </>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             );
           })}
         </div>
