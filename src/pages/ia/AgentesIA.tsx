@@ -21,10 +21,10 @@ import { toast } from "sonner";
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
 const MODELS = [
-  { value: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (rápido)" },
-  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash (equilibrado)" },
-  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro (avançado)" },
-  { value: "google/gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+  { value: "openai/gpt-5", label: "Claude Sonnet 4 (padrão)" },
+  { value: "openai/gpt-5-mini", label: "Claude Haiku 4" },
+  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro" },
 ];
 
 const CATEGORIES = [
@@ -36,6 +36,16 @@ const CATEGORIES = [
   { value: "revisao", label: "Revisão" },
   { value: "comunicacao", label: "Comunicação" },
 ];
+
+const CATEGORY_BADGE: Record<string, string> = {
+  geral: "bg-slate-500/15 text-slate-300 border-slate-500/30",
+  tea: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+  trabalhista: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  previdenciario: "bg-blue-500/15 text-blue-300 border-blue-500/30",
+  bancario: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  revisao: "bg-pink-500/15 text-pink-300 border-pink-500/30",
+  comunicacao: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
+};
 
 interface Agent {
   id: string;
@@ -125,23 +135,68 @@ export default function AgentesIA() {
       return;
     }
     setGenerating(true);
+    setEditing({ ...editing, system_prompt: "" });
+
     try {
-      const { data, error } = await supabase.functions.invoke("generate-agent-instructions", {
-        body: {
-          name: editing.name,
-          description: editing.description,
-          category: editing.category,
-        },
-      });
-      if (error) throw error;
-      if ((data as any)?.error) throw new Error((data as any).error);
-      const prompt = (data as any)?.prompt as string;
-      if (prompt) {
-        setEditing({ ...editing, system_prompt: prompt });
-        toast.success("Instruções geradas pela IA");
-      } else {
-        toast.error("Resposta vazia da IA");
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
+      const resp = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generate-agent-instructions`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: editing.name,
+            description: editing.description,
+            category: editing.category,
+          }),
+        }
+      );
+
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        if (resp.status === 429) toast.error("Muitas requisições. Tente em instantes.");
+        else if (resp.status === 402) toast.error("Créditos da IA esgotados.");
+        else toast.error(err.error || "Falha ao gerar instruções");
+        setGenerating(false);
+        return;
       }
+
+      const reader = resp.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let acc = "";
+      let done = false;
+      while (!done) {
+        const { value, done: d } = await reader.read();
+        if (d) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = buffer.indexOf("\n")) !== -1) {
+          let line = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          if (line.endsWith("\r")) line = line.slice(0, -1);
+          if (!line.startsWith("data: ")) continue;
+          const json = line.slice(6).trim();
+          if (json === "[DONE]") { done = true; break; }
+          try {
+            const parsed = JSON.parse(json);
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              acc += delta;
+              setEditing((prev) => prev ? { ...prev, system_prompt: acc } : prev);
+            }
+          } catch {
+            buffer = line + "\n" + buffer;
+            break;
+          }
+        }
+      }
+      toast.success("Instruções geradas pela IA");
     } catch (e: any) {
       toast.error(e.message || "Falha ao gerar instruções");
     } finally {
