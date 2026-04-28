@@ -1,0 +1,169 @@
+// Edge function pública que recebe os webhooks do Asaas.
+// Endpoint: https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/asaas-webhook
+//
+// O Asaas envia eventos com header `asaas-access-token`. Validamos contra
+// ASAAS_WEBHOOK_TOKEN. Se bater, registramos o evento e atualizamos a cobrança.
+// Sempre respondemos 200 para o Asaas não reenfileirar.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, asaas-access-token",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const WEBHOOK_TOKEN = Deno.env.get("ASAAS_WEBHOOK_TOKEN");
+
+const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
+  auth: { persistSession: false },
+});
+
+function ok(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function mapEventToStatus(eventType: string): string | null {
+  switch (eventType) {
+    case "PAYMENT_CREATED":
+      return "PENDING";
+    case "PAYMENT_AWAITING_RISK_ANALYSIS":
+      return "AWAITING_RISK_ANALYSIS";
+    case "PAYMENT_APPROVED_BY_RISK_ANALYSIS":
+    case "PAYMENT_CONFIRMED":
+      return "CONFIRMED";
+    case "PAYMENT_RECEIVED":
+    case "PAYMENT_RECEIVED_IN_CASH":
+      return "RECEIVED";
+    case "PAYMENT_OVERDUE":
+      return "OVERDUE";
+    case "PAYMENT_DELETED":
+      return "DELETED";
+    case "PAYMENT_REFUNDED":
+    case "PAYMENT_REFUND_IN_PROGRESS":
+      return "REFUNDED";
+    case "PAYMENT_CHARGEBACK_REQUESTED":
+    case "PAYMENT_CHARGEBACK_DISPUTE":
+    case "PAYMENT_AWAITING_CHARGEBACK_REVERSAL":
+      return "CHARGEBACK";
+    case "PAYMENT_REPROVED_BY_RISK_ANALYSIS":
+      return "REPROVED";
+    default:
+      return null;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  console.log("[asaas-webhook] received", req.method, req.url);
+
+  if (req.method !== "POST") {
+    return ok({ error: "Method not allowed" }, 405);
+  }
+
+  // Validação do token (só ativa quando ASAAS_WEBHOOK_TOKEN estiver definido)
+  const incomingToken = req.headers.get("asaas-access-token");
+  if (WEBHOOK_TOKEN) {
+    if (incomingToken !== WEBHOOK_TOKEN) {
+      console.warn("[asaas-webhook] invalid token", { incomingToken });
+      return ok({ error: "Invalid token" }, 401);
+    }
+  } else {
+    console.warn(
+      "[asaas-webhook] ASAAS_WEBHOOK_TOKEN not configured yet — accepting request without validation"
+    );
+  }
+
+  let payload: any;
+  try {
+    payload = await req.json();
+  } catch (e) {
+    console.error("[asaas-webhook] invalid JSON", e);
+    return ok({ error: "Invalid JSON" }, 400);
+  }
+
+  const eventType: string = payload?.event ?? "UNKNOWN";
+  const eventId: string | null = payload?.id ?? null;
+  const payment = payload?.payment ?? {};
+  const asaasPaymentId: string | null = payment?.id ?? null;
+
+  console.log("[asaas-webhook] event", { eventType, eventId, asaasPaymentId });
+
+  // Registra o evento (idempotência via event_id único)
+  try {
+    const { error: insertEventError } = await supabase
+      .from("asaas_webhook_events")
+      .insert({
+        event_id: eventId,
+        event_type: eventType,
+        asaas_payment_id: asaasPaymentId,
+        payload,
+        processed: false,
+      });
+
+    if (insertEventError) {
+      // Conflito de event_id = evento duplicado, OK
+      if (insertEventError.code === "23505") {
+        console.log("[asaas-webhook] duplicate event, ignoring", eventId);
+        return ok({ ok: true, duplicate: true });
+      }
+      console.error("[asaas-webhook] failed to log event", insertEventError);
+    }
+  } catch (e) {
+    console.error("[asaas-webhook] log error", e);
+  }
+
+  // Atualiza a cobrança (upsert por asaas_id)
+  if (asaasPaymentId) {
+    const newStatus = mapEventToStatus(eventType) ?? payment.status ?? "PENDING";
+
+    const update = {
+      asaas_id: asaasPaymentId,
+      asaas_customer_id: payment.customer ?? null,
+      customer_name: payment.customerName ?? "—",
+      billing_type: payment.billingType ?? "UNDEFINED",
+      value: payment.value ?? 0,
+      net_value: payment.netValue ?? null,
+      due_date: payment.dueDate ?? new Date().toISOString().slice(0, 10),
+      description: payment.description ?? null,
+      external_reference: payment.externalReference ?? null,
+      status: newStatus,
+      payment_date: payment.paymentDate ?? null,
+      client_payment_date: payment.clientPaymentDate ?? null,
+      paid_value:
+        payment.netValue ?? payment.value ?? null,
+      invoice_url: payment.invoiceUrl ?? null,
+      bank_slip_url: payment.bankSlipUrl ?? null,
+      transaction_receipt_url: payment.transactionReceiptUrl ?? null,
+      raw_payload: payment,
+    };
+
+    try {
+      const { error: upsertErr } = await supabase
+        .from("asaas_charges")
+        .upsert(update, { onConflict: "asaas_id" });
+
+      if (upsertErr) {
+        console.error("[asaas-webhook] upsert error", upsertErr);
+      } else {
+        await supabase
+          .from("asaas_webhook_events")
+          .update({ processed: true })
+          .eq("event_id", eventId);
+      }
+    } catch (e) {
+      console.error("[asaas-webhook] upsert exception", e);
+    }
+  }
+
+  // Sempre 200 para evitar reenfileiramento
+  return ok({ ok: true });
+});
