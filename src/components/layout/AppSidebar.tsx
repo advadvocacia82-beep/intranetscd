@@ -33,7 +33,6 @@ import { useProfile } from "@/hooks/useProfile";
 import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
-import { useSidebarAgents } from "@/hooks/useSidebarAgents";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
