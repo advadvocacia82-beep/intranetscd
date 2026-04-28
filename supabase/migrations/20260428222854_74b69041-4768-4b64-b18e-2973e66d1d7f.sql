@@ -1,0 +1,1 @@
+UPDATE public.intranet_agents SET is_active = false WHERE name IN ('Especialista Bancário', 'Revisor de Petições');
