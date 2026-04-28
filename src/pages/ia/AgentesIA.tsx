@@ -140,12 +140,14 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
   });
 
-  const filtered = agents.filter(
-    (a) =>
-      (activeCategory === "all" || a.category === activeCategory) &&
-      (a.name.toLowerCase().includes(search.toLowerCase()) ||
-        (a.description ?? "").toLowerCase().includes(search.toLowerCase()))
-  );
+  const filtered = agents.filter((a) => {
+    const matchesSearch =
+      a.name.toLowerCase().includes(search.toLowerCase()) ||
+      (a.description ?? "").toLowerCase().includes(search.toLowerCase());
+    const matchesCat = activeCategory === "all" || a.category === activeCategory;
+    const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
+    return matchesSearch && matchesCat && canSee;
+  });
 
   const handleGenerate = async () => {
     if (!editing) return;
