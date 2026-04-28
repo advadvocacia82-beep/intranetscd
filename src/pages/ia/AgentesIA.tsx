@@ -14,18 +14,37 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2, Map, Scale, SpellCheck, QrCode, Plug } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Wand2, Loader2 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
 const MODELS = [
-  { value: "openai/gpt-5", label: "Claude Sonnet 4 (padrão)" },
-  { value: "openai/gpt-5-mini", label: "Claude Haiku 4" },
-  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+  { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", badge: "Rápido" },
+  { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Recomendado" },
+  { value: "openai/gpt-5", label: "GPT-5", badge: "" },
 ];
+
+const CATEGORY_CIRCLE: Record<string, string> = {
+  geral: "bg-slate-100 dark:bg-slate-800",
+  tea: "bg-violet-100 dark:bg-violet-900/40",
+  trabalhista: "bg-amber-100 dark:bg-amber-900/40",
+  previdenciario: "bg-blue-100 dark:bg-blue-900/40",
+  bancario: "bg-emerald-100 dark:bg-emerald-900/40",
+  revisao: "bg-pink-100 dark:bg-pink-900/40",
+  comunicacao: "bg-cyan-100 dark:bg-cyan-900/40",
+};
+
+const CATEGORY_PILL: Record<string, string> = {
+  geral: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  tea: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-200",
+  trabalhista: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+  previdenciario: "bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200",
+  bancario: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
+  revisao: "bg-pink-100 text-pink-900 dark:bg-pink-900/40 dark:text-pink-200",
+  comunicacao: "bg-cyan-100 text-cyan-900 dark:bg-cyan-900/40 dark:text-cyan-200",
+};
 
 const CATEGORIES = [
   { value: "geral", label: "Geral" },
@@ -212,7 +231,7 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "openai/gpt-5",
+      model: "google/gemini-2.5-flash",
       temperature: 0.7,
       is_active: true,
       is_public: false,
