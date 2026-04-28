@@ -173,6 +173,7 @@ const navSections: NavSection[] = [
       { label: "Recibos e Notas", path: "/documentos/recibos-notas" },
       { label: "Cartas e Notificações", path: "/documentos/cartas-notificacoes" },
       { label: "Termos de Acordo", path: "/documentos/termos-acordo" },
+      { label: "Arquivos do Escritório", path: "/arquivos-escritorio" },
     ],
   },
   {
