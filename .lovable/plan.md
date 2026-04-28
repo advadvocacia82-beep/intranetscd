@@ -1,131 +1,62 @@
-## Módulo Asaas — Gestão Financeira Completa
+# Correção do menu "Arquivos do Escritório" + nova credencial Google OAuth
 
-Vou replicar o módulo Asaas do projeto de referência ("Remix of Intranet Egg Nunes (83)"), adaptado à arquitetura desta intranet (sidebar com `system_modules`, RLS, padrão fintech rounded-2xl).
+## Diagnóstico
 
----
+Investiguei o sidebar, o banco e o fluxo OAuth. Encontrei **2 problemas reais** e **1 ajuste solicitado**:
 
-### 1. Backend — Supabase
+### 1. Menu não aparece — causa raiz identificada
+- Sidebar (`AppSidebar.tsx` linha 179) usa `moduleKey: "arquivos_escritorio"` (com **underscore**).
+- Banco `system_modules` tem o registro como `arquivos-escritorio` (com **hífen**).
+- O filtro `enabledModules.has("arquivos_escritorio")` retorna `false` → o item é escondido para todos.
+- A rota `/arquivos-escritorio` está corretamente registrada em `App.tsx` (linha 324) e a página existe — só está inacessível pelo menu.
 
-**Secret necessário:**
-- `ASAAS_API_KEY` — você disse que já tem; vou solicitar via `add_secret` no início da execução.
+### 2. Posição do menu
+Hoje está logo abaixo de "Documentos". Você pediu **abaixo de "Comunicação"** — preciso movê-lo na lista `navSections`.
 
-**Edge Functions (3):**
+### 3. Novas credenciais Google OAuth
+Você forneceu:
+- Client ID: `875448257619-7hqd170lmqt0hudljq6nv9cptp3c72vm.apps.googleusercontent.com`
+- Client Secret: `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`
 
-1. **`asaas-integration`** — proxy autenticado para a API REST `https://api.asaas.com/v3` com as ações:
-   - `get_balance` → saldo disponível (`/finance/balance`)
-   - `get_statistics` → contagem de pendentes / recebidos / vencidos
-   - `list_customers`, `get_customer`, `create_customer`, `update_customer`
-   - `list_payments`, `get_payment`, `create_payment`, `delete_payment`
-   - `get_payment_boleto` (linha digitável), `get_payment_pix` (QR Code)
-   - `create_payment_link` → link de pagamento por cartão (`/paymentLinks`)
-   - `get_installment`, `get_installment_payments`, `get_installment_book` (carnê)
-   - `list_webhooks`, `create_webhook`
-   - `import_advbox_customer` → busca cliente do ADVBox por CPF/CNPJ e cria no Asaas
-   - Suporte a `installmentCount`/`installmentValue` (parcelamento), `discount`, `fine` (multa), `interest` (juros).
+Hoje já existem secrets `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` usados pela função `google-drive-auth`. Vou **atualizar esses dois secrets** com os novos valores. O código da edge function já lê via `Deno.env.get(...)`, então nenhuma URL hard-coded precisa mudar.
 
-2. **`asaas-webhook`** — recebe eventos do Asaas (PAYMENT_CREATED, PAYMENT_RECEIVED, PAYMENT_OVERDUE, PAYMENT_DELETED, INVOICE_*, TRANSFER_*) e grava em tabelas locais para histórico/cache. Sem `verify_jwt` (webhook público).
+A página `ArquivosEscritorio.tsx` já trata o estado "não conectado" mostrando o botão **Conectar Google Drive** (validei: hooks usam `enabled: connected`, então não há erro 500 antes do login). Esse comportamento já está correto.
 
-3. **`asaas-boleto-reminders`** — cron diário que lê boletos pendentes/vencidos e dispara mensagem via Z-API ao cliente. Agendado via `pg_cron` (9h).
+## O que será feito
 
-**Tabelas novas (migration):**
-- `asaas_customers_cache` (id, asaas_id, name, cpf_cnpj, email, phone, advbox_client_id, created_at)
-- `asaas_payments_cache` (id, asaas_id, customer_id, value, net_value, billing_type, status, due_date, payment_date, invoice_url, bank_slip_url, installment_id, created_at, updated_at)
-- `asaas_invoices` (notas fiscais recebidas via webhook)
-- `asaas_webhook_events` (audit log de eventos recebidos)
-- `asaas_api_key_alerts` (alertas de chave inválida/expirada)
+### Alterações de código
+1. **`src/components/layout/AppSidebar.tsx`**
+   - Trocar `moduleKey: "arquivos_escritorio"` → `"arquivos-escritorio"` (alinhar com o banco).
+   - Mover o item `Arquivos do Escritório` para imediatamente **abaixo da seção "Comunicação"** (acima de "Documentos").
 
-Todas com RLS: leitura para usuários com `has_financial_access`, escrita apenas pelo service role (edge functions).
+### Banco de dados
+2. Garantir via `INSERT ... ON CONFLICT` que o módulo `arquivos-escritorio` esteja `enabled = true` (já está, mas reforçamos idempotência).
 
----
+### Secrets (atualizar valores existentes)
+3. Atualizar `GOOGLE_CLIENT_ID` para `875448257619-7hqd170lmqt0hudljq6nv9cptp3c72vm.apps.googleusercontent.com`
+4. Atualizar `GOOGLE_CLIENT_SECRET` para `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`
 
-### 2. Frontend
+> Esses secrets também são usados por `google-calendar-auth`. A nova credencial passará a valer para Drive **e** Calendar — confirmado que é o desejado, já que é a credencial OAuth do mesmo projeto Google.
 
-**Nova rota top-level no sidebar:** `/asaas` — ícone `Wallet`, `moduleKey: "asaas"` (registrável no painel admin de módulos).
-
-**Página `src/pages/Asaas.tsx`** — 5 cards de KPI no topo (Saldo, Pendentes, Recebidas, Vencidas, Alertas API) + 5 abas:
+### Configuração obrigatória do seu lado no Google Cloud Console
+No projeto Google que gerou esse Client ID, vá em **APIs & Services → Credentials → seu Client OAuth → Authorized redirect URIs** e adicione **as duas URLs** (preview e produção) — sem isso, o OAuth retorna `redirect_uri_mismatch`:
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│ Asaas — Gestão de cobranças                  [Atualizar] [+ Nova] │
-├────────────────────────────────────────────────────────────┤
-│ [Saldo R$ X] [Pend Y] [Receb Z] [Vencidas W] [Alertas N] │
-├────────────────────────────────────────────────────────────┤
-│ [Cobranças] [Clientes] [Notas] [Transferências] [Config] │
-└────────────────────────────────────────────────────────────┘
+https://intranetscd.lovable.app/auth/google/drive/callback
+https://id-preview--9d6623ef-93ac-42f4-83ea-d0729d983bbe.lovable.app/auth/google/drive/callback
+https://intranetscd.lovable.app/auth/google/callback
+https://id-preview--9d6623ef-93ac-42f4-83ea-d0729d983bbe.lovable.app/auth/google/callback
 ```
 
-**Componentes (`src/components/asaas/`):**
-- `AsaasDashboard.tsx` — listagem de cobranças com filtros (status, cliente, período), ações por linha: ver boleto, copiar PIX, copiar linha digitável, excluir.
-- `AsaasClientes.tsx` — lista de clientes Asaas + busca + botão **"Importar do ADVBox"** (chama `useColaboradoresAdvbox`/clientes ADVBox e cria via `import_advbox_customer`).
-- `AsaasNovaCobranca.tsx` — modal com:
-  - Seletor de cliente (Asaas ou importar do ADVBox por CPF)
-  - Tipo: Boleto / PIX / Cartão / Link de Pagamento
-  - Valor + vencimento + descrição
-  - Toggle **Parcelado** (quantidade + valor da parcela)
-  - Seções colapsáveis: **Multa** (% após vencimento), **Juros** (% ao mês), **Desconto** (valor + dias antes do vencimento)
-- `AsaasInvoices.tsx` — notas fiscais (do cache via webhook).
-- `AsaasTransfers.tsx` — extrato de transferências.
-- `AsaasWebhookConfig.tsx` — exibe a URL do webhook para colar no painel Asaas + botão de teste.
-- `AsaasApiKeyAlerts.tsx` — painel de alertas de chave API.
+Além disso, em **APIs & Services → Library**, habilite:
+- Google Drive API
+- Google Calendar API
 
-**Hook `src/hooks/useAsaas.ts`** — wrappers React Query para cada `action` (com gating via `enabled` quando faltar `ASAAS_API_KEY`).
+## Validação após implementação
+- Menu "Arquivos do Escritório" visível abaixo de "Comunicação".
+- Clique abre `/arquivos-escritorio` — sem login Google ainda, exibe card "Conectar Google Drive".
+- Clicar em conectar redireciona ao Google, retorna ao callback e salva o token.
+- Listagem de arquivos do Drive carrega após conectar.
 
----
-
-### 3. URL do Webhook (resposta direta à sua pergunta)
-
-Após o deploy, a URL para colar no painel do Asaas (Configurações → Integrações → Webhooks) será:
-
-```
-https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/asaas-webhook
-```
-
-Eventos a marcar no Asaas: `PAYMENT_CREATED`, `PAYMENT_RECEIVED`, `PAYMENT_CONFIRMED`, `PAYMENT_OVERDUE`, `PAYMENT_DELETED`, `PAYMENT_REFUNDED`, `INVOICE_CREATED`, `INVOICE_UPDATED`, `TRANSFER_CREATED`, `TRANSFER_DONE`. A tela de Configurações dentro do módulo vai mostrar essa URL com botão "Copiar" para facilitar.
-
----
-
-### 4. Detalhes técnicos
-
-- API base: `https://api.asaas.com/v3` (produção). Header de auth: `access_token: <ASAAS_API_KEY>`.
-- Para sandbox, basta o usuário trocar a chave por uma de sandbox; sem mudança de código (Asaas usa a mesma URL).
-- Parcelamento: enviar `installmentCount` + `installmentValue` em vez de `value`.
-- Link de pagamento por cartão: endpoint `/paymentLinks` com `chargeType: "DETACHED"` e `billingType: "CREDIT_CARD"`.
-- Multa/juros: payload aninhado `{fine: {value, type: "PERCENTAGE"}, interest: {value, type: "PERCENTAGE"}}`.
-- Importação ADVBox → Asaas: lê CPF/CNPJ do `advbox_customers_cache` e mapeia campos (`name`, `cpfCnpj`, `email`, `mobilePhone`, endereço).
-- Memória atualizada: vou registrar `mem://features/financeiro/asaas-integration` descrevendo o módulo.
-
----
-
-### Arquivos a criar/editar
-
-**Criar:**
-- `supabase/functions/asaas-integration/index.ts`
-- `supabase/functions/asaas-webhook/index.ts`
-- `supabase/functions/asaas-boleto-reminders/index.ts`
-- `supabase/migrations/<timestamp>_asaas_module.sql`
-- `src/pages/Asaas.tsx`
-- `src/hooks/useAsaas.ts`
-- `src/components/asaas/AsaasDashboard.tsx`
-- `src/components/asaas/AsaasClientes.tsx`
-- `src/components/asaas/AsaasNovaCobranca.tsx`
-- `src/components/asaas/AsaasInvoices.tsx`
-- `src/components/asaas/AsaasTransfers.tsx`
-- `src/components/asaas/AsaasWebhookConfig.tsx`
-- `src/components/asaas/AsaasApiKeyAlerts.tsx`
-
-**Editar:**
-- `src/App.tsx` — registrar rota `/asaas`
-- `src/components/layout/AppSidebar.tsx` — item top-level "Asaas" (ícone `Wallet`)
-- `mem://index.md` + nova memória do módulo
-
----
-
-### Fluxo de execução após aprovação
-
-1. Solicitar `ASAAS_API_KEY` via `add_secret` (aguardar você colar).
-2. Criar migration das tabelas + RLS.
-3. Criar as 3 edge functions (deploy automático).
-4. Criar hook + páginas + componentes.
-5. Registrar rota e item no sidebar.
-6. Configurar `pg_cron` para `asaas-boleto-reminders` (diário 9h).
-7. Entregar a URL do webhook para você colar no painel Asaas.
+## Fora do escopo
+Não vou implementar agora a integração Asaas (módulo grande, pendente em paralelo). Se quiser que eu retome o Asaas em seguida, é só me avisar após esta correção.
