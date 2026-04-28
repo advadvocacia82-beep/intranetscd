@@ -163,7 +163,12 @@ Deno.serve(async (req) => {
         });
       }
 
-      const pplxModel = model.replace(/^perplexity\//, "");
+      let pplxModel = model.replace(/^perplexity\//, "");
+      // Normalize legacy model IDs (Perplexity descontinued llama-3.1-sonar-* in 2025)
+      if (/^llama-3\.1-sonar-large/.test(pplxModel)) pplxModel = "sonar-pro";
+      else if (/^llama-3\.1-sonar-small/.test(pplxModel)) pplxModel = "sonar";
+      console.log("[chat-with-agent] perplexity model resolved:", pplxModel);
+
       const aiResp = await fetch("https://api.perplexity.ai/chat/completions", {
         method: "POST",
         headers: {
@@ -174,6 +179,7 @@ Deno.serve(async (req) => {
           model: pplxModel,
           temperature,
           stream: true,
+          max_tokens: 2048,
           messages: [
             { role: "system", content: agent.system_prompt },
             ...messages,
@@ -184,7 +190,7 @@ Deno.serve(async (req) => {
       if (!aiResp.ok) {
         const t = await aiResp.text();
         console.error("Perplexity error:", aiResp.status, t);
-        return new Response(JSON.stringify({ error: `Erro Perplexity: ${aiResp.status}` }), {
+        return new Response(JSON.stringify({ error: `Erro Perplexity (${aiResp.status}): ${t.slice(0, 200)}` }), {
           status: aiResp.status === 429 ? 429 : 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });

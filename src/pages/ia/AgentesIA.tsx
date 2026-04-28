@@ -25,7 +25,8 @@ const MODELS = [
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Poderoso" },
   { value: "claude-sonnet-4-20250514", label: "Claude Sonnet 4", badge: "Recomendado" },
   { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4", badge: "Econômico" },
-  { value: "perplexity/llama-3.1-sonar-large-128k-online", label: "Perplexity Large", badge: "Com busca web" },
+  { value: "perplexity/sonar-pro", label: "Perplexity Sonar Pro", badge: "Com busca web" },
+  { value: "perplexity/sonar", label: "Perplexity Sonar", badge: "Busca web rápida" },
   { value: "openai/gpt-5", label: "GPT-5", badge: "OpenAI" },
 ];
 
