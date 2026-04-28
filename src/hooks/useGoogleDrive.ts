@@ -57,22 +57,31 @@ export function useDriveStatus() {
   });
 }
 
+function getRedirectUri() {
+  return `${window.location.origin}/auth/google/drive/callback`;
+}
+
 export async function startDriveAuth() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Faça login para conectar");
   const res = await fetch(
     `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=authorize`,
     {
+      method: "POST",
       headers: {
         Authorization: `Bearer ${session.access_token}`,
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        "Content-Type": "application/json",
       },
+      body: JSON.stringify({ redirect_uri: getRedirectUri() }),
     }
   );
   const data = await res.json();
-  if (!data.url) throw new Error("Falha ao obter URL de autorização");
+  if (!res.ok || !data.url) throw new Error(data.error || "Falha ao obter URL de autorização");
   window.location.href = data.url;
 }
+
+export { getRedirectUri };
 
 export function useDriveDisconnect() {
   const qc = useQueryClient();
