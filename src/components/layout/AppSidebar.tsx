@@ -101,7 +101,7 @@ const navSections: NavSection[] = [
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
       { label: "Clientes ADVBox", path: "/advbox/clientes", badge: "via ADVBox" },
       { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
-      { label: "Transações ADVBox", path: "/advbox/transacoes" },
+      
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
       { label: "Contas a Receber", path: "/financeiro/receber" },
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
