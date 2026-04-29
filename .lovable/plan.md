@@ -1,99 +1,85 @@
-## Goals
-1. Corrigir erro 400 da Pesquisa Jurisprudencial (Perplexity)
-2. Redesign completo do chat de agentes (`AgenteChat.tsx`) com sidebar colapsável, bolhas estilizadas, markdown rico e cursor de streaming
-3. Componente global `AgentMessageActions` (Copiar / PDF / Word) reutilizado por TODOS os agentes
-4. Garantir que novos agentes herdam ações automaticamente
+## Objetivo
 
-## Diagnóstico do erro 400 (Perplexity)
+Habilitar em **todos os agentes** (existentes e futuros) na rota `/ia/agentes/:id`:
+1. **Anexar arquivos** (PDF, imagens, TXT/MD/DOCX)
+2. **Gravar áudio pelo microfone** ou anexar arquivo de áudio para o agente "ouvir"
 
-O modelo salvo no banco é `perplexity/llama-3.1-sonar-large-128k-online`. **A Perplexity descontinuou esse ID em 2025.** Os modelos válidos hoje são: `sonar`, `sonar-pro`, `sonar-reasoning`, `sonar-reasoning-pro`, `sonar-deep-research`. Por isso o endpoint retorna 400.
+Como é tudo no componente único `AgenteChat.tsx`, qualquer agente novo herda automaticamente.
 
-Correção: mapear na edge function qualquer `llama-3.1-sonar-*` (legacy) → `sonar-pro`, e atualizar o seletor de modelos em `AgentesIA.tsx` + atualizar agentes existentes via SQL.
+---
+
+## Arquitetura
+
+```text
+Usuário ─► [📎 Anexo] [🎤 Áudio] [Textarea]
+            │           │
+            │           └─► MediaRecorder (webm/opus) ─► Edge: transcribe-audio (Lovable AI Whisper-equivalente OU OpenAI)
+            │                                            └─► retorna texto transcrito
+            │
+            └─► PDF/DOCX/TXT ─► extrai texto client-side (pdfjs-dist, mammoth)
+                Imagem ─► converte para base64 e envia como `image_url` content part
+                
+        ▼
+Mensagem enviada ao agente:
+  - Texto digitado + [Transcrição: "..."] + [Anexo: nome.pdf — conteúdo extraído]
+  - Para imagens (modelos multimodais): content multimodal `[{type:"text"}, {type:"image_url"}]`
+```
+
+---
 
 ## Mudanças
 
-### 1. Edge function `chat-with-agent`
-- No bloco Perplexity, normalizar o model: se começar com `llama-3.1-sonar-large` → `sonar-pro`, se `llama-3.1-sonar-small` → `sonar`. Qualquer outro nome é repassado.
-- Adicionar `max_tokens: 2048` no body.
-- Logar o model final enviado e o status/body em caso de erro (já existe — só completar com mensagem mais clara).
-- Manter SSE direto (Perplexity já é OpenAI-compatible, não precisa de conversor).
+### 1. `src/pages/ia/AgenteChat.tsx`
+- Adicionar estado: `attachedFiles: {name, type, textContent?, dataUrl?}[]`, `isRecording`, `isTranscribing`.
+- Acima/à esquerda do botão Enviar, dois novos botões ícone:
+  - **Paperclip** (📎) → abre `<input type="file" hidden>` aceitando `.pdf,.txt,.md,.docx,image/*`.
+  - **Mic** (🎤) → toggle gravação via `MediaRecorder`. Pulsa vermelho quando gravando. Ao parar, envia blob para edge function `transcribe-audio` e mostra spinner "Transcrevendo…".
+- Mostrar chips dos anexos pendentes acima do textarea (com X pra remover).
+- No `handleSend`:
+  - Extrair texto do PDF/DOCX/TXT no client (libs: `pdfjs-dist` para PDF, `mammoth` para DOCX, `FileReader` para TXT/MD).
+  - Concatenar à mensagem do usuário: `texto + "\n\n[Anexo: nome.pdf]\n${textoExtraido}"`.
+  - Se houver imagem **e** o modelo for multimodal (claude-*, gemini-*, gpt-5*), enviar como content array multimodal; caso contrário, avisar via toast que o modelo não suporta imagens.
+  - Áudio transcrito vira parte do texto: `[Áudio transcrito]: "..."`.
 
-### 2. Atualizar `MODELS` em `src/pages/ia/AgentesIA.tsx`
-Substituir os IDs Perplexity por:
-- `perplexity/sonar-pro` — "Perplexity Sonar Pro (busca web)"
-- `perplexity/sonar` — "Perplexity Sonar (rápido)"
+### 2. Nova edge function: `supabase/functions/transcribe-audio/index.ts`
+- Recebe `multipart/form-data` com `audio` (blob webm/ogg/mp3).
+- Usa **OpenAI Whisper** via `OPENAI_API_KEY` (já comum) — endpoint `https://api.openai.com/v1/audio/transcriptions`, modelo `whisper-1`. Se não houver, fallback para Lovable AI (não suporta áudio nativo) — então requeremos `OPENAI_API_KEY`.
+- Retorna `{ text: "..." }`.
+- CORS habilitado, autenticação via JWT do usuário.
+- Adicionar entrada em `supabase/config.toml` com `verify_jwt = true`.
 
-### 3. Migration SQL
-```sql
-UPDATE intranet_agents
-SET model = 'perplexity/sonar-pro'
-WHERE model LIKE 'perplexity/llama%';
-```
+### 3. `supabase/functions/chat-with-agent/index.ts`
+- Aceitar `messages` cujo `content` seja **string OU array de content parts** (`{type:"text"|"image_url"}`).
+- Roteamento Anthropic: converter `image_url` → `{type:"image", source:{type:"base64", media_type, data}}`.
+- Roteamento Lovable AI Gateway / Perplexity: passar como está (formato OpenAI).
+- Sem mudança no streaming.
 
-### 4. Novo componente global `src/components/ia/AgentMessageActions.tsx`
-Substitui o atual `MessageActions` (que mistura favorito + exports). O novo é minimalista — só **Copiar / PDF / Word** — sempre visível, herdado por qualquer chat de agente.
+### 4. Dependências (instalar)
+- `pdfjs-dist` — extrair texto de PDF no browser
+- `mammoth` — extrair texto de DOCX no browser
 
-```
-[Copiar] [Exportar PDF] [Exportar Word]
-```
-- Copiar: clipboard + ícone vira ✓ por 2s
-- PDF: client-side com `jspdf` — cabeçalho roxo `#7c3aed`, nome do agente, data pt-BR, rodapé ScD Connect
-- Word: client-side com `docx` — margens ABNT (sup/inf 25mm = 1418 twips, esq 30mm = 1701, dir 20mm = 1134), título roxo, parser markdown linha-a-linha (H1/H2/H3 + parágrafo)
+### 5. Persistência
+- Salvar a mensagem completa (texto + anexos extraídos) em `intranet_agent_messages.content` como já é feito.
+- **Não** vamos guardar o blob original do áudio nem do PDF nesta versão (apenas o texto), para manter simples e dentro do escopo.
 
-Estilo da barra: `border-top` 0.5px, `gap-1.5`, botões `text-[11px]`, `bg-muted/60`, `border` sutil, sempre visível.
+---
 
-Manter o componente antigo `MessageActions` apenas se for usado em outros lugares — o `AgenteChat` passa a usar **só** o novo.
+## Secret necessário
 
-### 5. Redesign de `src/pages/ia/AgenteChat.tsx`
+`OPENAI_API_KEY` — para transcrição de áudio com Whisper. Se já estiver configurado, segue. Se não, vou pedir via `add_secret`.
 
-**Header** (topo do chat):
-```
-[← voltar] [emoji-bg colorido] Nome do agente · descrição     [Badge modelo] [+ Nova] [☰ Histórico]
-```
-Botão ☰ alterna a sidebar (colapsa/expande).
+> Alternativa se preferir: pular Whisper e gravar áudio apenas como anexo de arquivo (sem transcrição). Recomendo Whisper porque o pedido é "agente escutar o áudio".
 
-**Sidebar (240px, colapsável)**:
-- `bg-muted/30`, `border-r`
-- Botão "+ Nova conversa" fixo no topo
-- Lista de conversas ordenada por `updated_at DESC`
-- Título = primeiros 40 chars da primeira mensagem do usuário (calcular ao salvar; já existe lógica em `ensureConversation` — ajustar para 40 chars)
-- Hover revela 🗑️ com confirmação (`window.confirm`)
-- Botão de colapsar embaixo do header
+---
 
-**Mensagens**:
-- Container `flex flex-col gap-3 max-w-3xl mx-auto`
-- Bolha user: `self-end bg-violet-600 text-white rounded-[16px_16px_4px_16px] px-3.5 py-2.5 max-w-[75%] text-sm`
-- Bolha agente: `self-start bg-muted border border-border/60 rounded-[16px_16px_16px_4px] px-3.5 py-3 max-w-[80%] text-sm`
-- Markdown via `react-markdown` + `remark-gfm` com componentes customizados:
-  - `h1/h2/h3` — font-medium, mb-2
-  - `p` — mb-2 leading-relaxed
-  - `ul/ol` — pl-5 mb-2
-  - `code` inline — `bg-background px-1.5 py-0.5 rounded text-[13px]`
-  - `pre` — `bg-background p-3 rounded-lg overflow-x-auto`
-  - `table` / `th` / `td` — bordas 0.5px
-  - `blockquote` — `border-l-2 border-violet-600 pl-3 text-muted-foreground`
-- Cursor piscando durante streaming na última bolha do agente: `<span className="inline-block w-1.5 h-4 bg-current ml-0.5 animate-pulse" />`
-- Barra `<AgentMessageActions />` aparece **sempre** abaixo de cada resposta do agente (inclusive depois do streaming terminar)
+## Fora de escopo (não mexer)
 
-**Input** (rodapé):
-- Textarea autoresize 44px → 160px, `rounded-xl border-border/60 px-3.5 py-2.5 text-sm`
-- Enter envia, Shift+Enter quebra linha
-- Botão à direita: ícone `Send` quando idle, `X` (cancelar) quando `isStreaming`
-- Disabled quando `!input.trim() && !isStreaming`
+- `Pesquisa Jurisprudencial` (rota separada, não usa `AgenteChat`).
+- Modelo/edge function dos agentes existentes.
+- Visual do card e sidebar (já redesenhados).
 
-### 6. Dependências
-Verificar `package.json`. `jspdf`, `docx`, `react-markdown` já existem. Adicionar:
-- `remark-gfm`
-- `date-fns` (já existe no projeto)
+---
 
-## Arquivos afetados
-- `supabase/functions/chat-with-agent/index.ts` — fix Perplexity
-- `src/pages/ia/AgentesIA.tsx` — atualizar MODELS
-- Migration SQL — atualizar `intranet_agents.model` legados
-- `src/components/ia/AgentMessageActions.tsx` — **novo**, global
-- `src/pages/ia/AgenteChat.tsx` — redesign completo, usa o novo componente
-- `package.json` — adicionar `remark-gfm`
+## Resultado
 
-## Notas
-- A edge function da **Pesquisa Jurisprudencial** tem rota separada (`/ia/jurisprudencia`) — esse arquivo NÃO é alterado, conforme regra. A correção do Perplexity beneficia agentes que usam o modelo via `chat-with-agent`.
-- `AgentMessageActions` é o **único** local onde se implementa export — qualquer agente futuro herda sem código extra.
+Todo agente novo criado em `/ia/agentes` já vem com 📎 e 🎤 funcionando — zero configuração extra.
