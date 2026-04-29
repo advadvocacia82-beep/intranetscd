@@ -113,6 +113,42 @@ Deno.serve(async (req) => {
     const temperature = Number(agent.temperature ?? 0.7);
     console.log("[chat-with-agent] model:", model);
 
+    // Helper: convert OpenAI-style content parts to Anthropic format
+    const toAnthropicContent = (content: any) => {
+      if (typeof content === "string") return content;
+      if (!Array.isArray(content)) return String(content ?? "");
+      return content.map((part: any) => {
+        if (part.type === "text") return { type: "text", text: part.text };
+        if (part.type === "image_url") {
+          const url: string = part.image_url?.url ?? "";
+          const m = /^data:(.+?);base64,(.*)$/.exec(url);
+          if (m) {
+            return {
+              type: "image",
+              source: { type: "base64", media_type: m[1], data: m[2] },
+            };
+          }
+          return { type: "image", source: { type: "url", url } };
+        }
+        return { type: "text", text: String(part.text ?? "") };
+      });
+    };
+
+    // For non-multimodal providers (Perplexity), flatten content parts to plain string
+    const flattenToString = (content: any) => {
+      if (typeof content === "string") return content;
+      if (!Array.isArray(content)) return String(content ?? "");
+      return content
+        .map((p: any) =>
+          p.type === "text"
+            ? p.text
+            : p.type === "image_url"
+            ? "[imagem anexada]"
+            : ""
+        )
+        .join("\n");
+    };
+
     // ===== ANTHROPIC =====
     if (model.startsWith("claude-")) {
       const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -135,7 +171,10 @@ Deno.serve(async (req) => {
           temperature,
           stream: true,
           system: agent.system_prompt,
-          messages: messages.map((m: any) => ({ role: m.role, content: m.content })),
+          messages: messages.map((m: any) => ({
+            role: m.role,
+            content: toAnthropicContent(m.content),
+          })),
         }),
       });
 
