@@ -323,12 +323,32 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Recupera as publicações DataJud persistidas (já existentes + recém inseridas)
+      // dentro da janela consultada para o tribunal solicitado.
+      const dataInicioISO = (limiteData instanceof Date && !isNaN(limiteData.getTime()))
+        ? limiteData.toISOString().slice(0, 10)
+        : new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+
+      let queryPersist = supabase
+        .from("publicacoes_dje")
+        .select("*")
+        .eq("meio", "DataJud")
+        .gte("data_disponibilizacao", dataInicioISO)
+        .order("data_disponibilizacao", { ascending: false })
+        .limit(1000);
+      if (filters?.tribunal) queryPersist = queryPersist.eq("siglatribunal", filters.tribunal);
+      const { data: persistidas, error: selErr } = await queryPersist;
+      if (selErr) console.error("Erro select DataJud persistidas:", selErr.message);
+
       return new Response(
         JSON.stringify({
           success: true,
+          data: persistidas ?? [],
+          totalCount: (persistidas ?? []).length,
           total: toInsert.length,
           cached: novasPublicacoes,
           novas: novasPublicacoes,
+          processosTotal: numerosUnicos.length,
           processos_consultados: processosConsultados,
           processos_total: numerosUnicos.length,
           verificacao,
