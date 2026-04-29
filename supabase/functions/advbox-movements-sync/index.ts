@@ -33,9 +33,12 @@ Deno.serve(async (req) => {
     const CHUNK = 500;
     for (let i = 0; i < items.length; i += CHUNK) {
       const chunk = items.slice(i, i + CHUNK);
-      const rows = chunk.map((m: any) => {
+      // Deduplica por advbox_id dentro do chunk (último vence) — evita
+      // erro "ON CONFLICT DO UPDATE command cannot affect row a second time"
+      const seen = new Map<string, any>();
+      for (const m of chunk) {
         const advboxId = m.id ? String(m.id) : `lm-${m.lawsuit_id}-${m.date}-${(m.description || '').slice(0, 32)}`;
-        return {
+        seen.set(advboxId, {
           advbox_id: advboxId,
           lawsuit_id: m.lawsuit_id ?? m.process_id ?? null,
           date: m.date ?? m.created_at ?? null,
@@ -45,8 +48,9 @@ Deno.serve(async (req) => {
           user_name: m.user ?? m.user_name ?? null,
           source: 'last_movements',
           raw: m,
-        };
-      });
+        });
+      }
+      const rows = Array.from(seen.values());
       const { error } = await supabase.from('advbox_movements').upsert(rows, { onConflict: 'advbox_id' });
       if (error) {
         console.error('[movements-sync] upsert', error);
