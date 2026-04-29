@@ -139,10 +139,14 @@ export default function PublicacoesDJE() {
       const { data, error } = await invocar("search-api", { filters: mountFilters() });
       if (error) throw error;
       mergeResults(data?.data ?? []);
-      toast.success(`${data?.processosTotal ?? 0} processos consultados · ${data?.novas ?? 0} novas · ${data?.cached ?? 0} em cache`);
-      if (data?.errors?.length) toast.warning(`Erros parciais: ${data.errors.slice(0,3).join(" | ")}`);
+      const errs: string[] = data?.errors ?? [];
+      if (errs.length) {
+        toast.warning(`DataJud: ${errs.slice(0, 2).join(" | ")}`);
+      } else {
+        toast.success(`${data?.processosTotal ?? 0} processos · ${data?.novas ?? 0} novas · ${data?.cached ?? 0} em cache`);
+      }
     } catch (e: any) {
-      toast.error(`DataJud: ${e.message}`);
+      toast.error(`DataJud: ${e?.message ?? "Falha ao chamar a função"}`);
     } finally { setLoading(false); }
   }
 
