@@ -1,0 +1,370 @@
+import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+const ADVBOX_API_BASE = "https://app.advbox.com.br/api/v1";
+const MAX_EXECUTION_TIME = 50_000;
+const PAGE_SIZE = 500;
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+interface AdvboxTransaction {
+  id?: number | string;
+  name?: string;
+  description?: string;
+  identification?: string;
+  amount?: number;
+  date_due?: string;
+  date_payment?: string;
+  status?: string;
+  paid?: boolean;
+  category?: string;
+  type?: string;
+  entry_type?: string;
+  lawsuit_id?: number;
+  bank_account?: string;
+  bank_account_id?: number | string;
+  bank_id?: number | string;
+  account_id?: number | string;
+  debit_bank?: { id?: number | string; name?: string } | string;
+  credit_bank?: { id?: number | string; name?: string } | string;
+}
+
+function getValidTransactionId(tx: AdvboxTransaction): string | null {
+  if (typeof tx.id === "number" && tx.id > 0) return String(tx.id);
+  if (typeof tx.id === "string" && tx.id.trim() !== "" && tx.id !== "0") return tx.id;
+  const identification = tx.identification || tx.name || "unknown";
+  const dateDue = tx.date_due || "nodate";
+  const amount = tx.amount !== undefined ? String(tx.amount) : "0";
+  const category = tx.category || "nocategory";
+  const description = (tx.description || "").substring(0, 50).trim() || "nodesc";
+  const lawsuitId = tx.lawsuit_id ? String(tx.lawsuit_id) : "";
+  const compositeKey = `${identification}|${dateDue}|${amount}|${category}|${description}|${lawsuitId}`;
+  let hash = 0;
+  for (let i = 0; i < compositeKey.length; i++) {
+    hash = ((hash << 5) - hash) + compositeKey.charCodeAt(i);
+    hash = hash & hash;
+  }
+  return `adv_${Math.abs(hash).toString(36)}_${identification.replace(/[^a-zA-Z0-9]/g, "").substring(0, 10)}`;
+}
+
+function isInternalTransfer(categoryName: string): boolean {
+  const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const patterns = [
+    "transferencia entre contas",
+    "transferencia interna",
+    "movimentacao interna",
+    "aplicacoes financeiras",
+    "aplicacao financeira",
+    "resgate aplicacao",
+  ];
+  return patterns.some((p) => c.includes(p));
+}
+
+function determineTransactionType(categoryName: string, fallbackEntryType?: string): "receita" | "despesa" {
+  const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const revenue = [
+    "honorarios iniciais", "honorarios finais", "honorarios de sucumbencia", "honorarios sucumbencia",
+    "honorarios consultorias", "honorarios extrajudiciais", "honorarios mensais", "honorarios de parceiros",
+    "honorarios / indicacao", "honorarios de clientes", "honorarios de exito", "honorarios exito", "honorario",
+    "receita operacional bruta", "receita operacional", "receita",
+    "reembolso de custo por clientes", "reembolso de custos por clientes", "reembolso cliente",
+    "reembolso de custos", "alvaras",
+  ];
+  const expense = [
+    "gastos com clientes", "gastos com o escritorio", "gastos com escritorio", "gastos escritorio", "gastos",
+    "custas processuais", "custas judiciais", "guia de custas pagas", "guia de custas", "custas",
+    "taxas processuais", "taxas judiciais", "taxas bancarias", "taxas",
+    "repasses a terceiros", "repasses",
+    "salarios", "salario", "ferias", "fgts", "inss", "vale alimentacao", "vale transporte", "vale refeicao",
+    "13o salario", "distribuicao de lucros", "distribuicao do lucro", "distribuicao",
+    "aluguel", "condominio", "energia eletrica", "contador", "anuidade oab", "marketing",
+    "anuncios", "propaganda", "simples nacional", "tributos", "impostos", "iptu", "hotel",
+    "materiais", "confraternizacoes", "informatica",
+    "investimentos", "despesas operacionais", "despesas financeiras", "despesas tributarias",
+    "despesas bancarias", "despesas", "pagamentos", "adiantamentos",
+  ];
+  for (const p of revenue) if (c.includes(p)) return "receita";
+  for (const p of expense) if (c.includes(p)) return "despesa";
+  if (fallbackEntryType === "income") return "receita";
+  return "despesa";
+}
+
+function extractBankInfo(tx: AdvboxTransaction): { bankId: number | null; bankName: string | null } {
+  let bankId: number | null = null;
+  let bankName: string | null = null;
+  for (const c of [tx.bank_account_id, tx.bank_id, tx.account_id]) {
+    if (c !== undefined && c !== null && c !== "") {
+      const n = Number(c);
+      if (Number.isFinite(n) && n > 0) { bankId = n; break; }
+    }
+  }
+  if (typeof tx.debit_bank === "object" && tx.debit_bank) {
+    if (!bankId && tx.debit_bank.id) {
+      const n = Number(tx.debit_bank.id);
+      if (Number.isFinite(n) && n > 0) bankId = n;
+    }
+    if (tx.debit_bank.name) bankName = tx.debit_bank.name;
+  } else if (typeof tx.debit_bank === "string") bankName = tx.debit_bank;
+  if (!bankName && typeof tx.credit_bank === "object" && tx.credit_bank?.name) bankName = tx.credit_bank.name;
+  if (!bankName && tx.bank_account) bankName = tx.bank_account;
+  return { bankId, bankName };
+}
+
+async function resolveContaId(
+  supabase: SupabaseClient,
+  bankId: number | null,
+  bankName: string | null,
+): Promise<string | null> {
+  if (bankId) {
+    const { data } = await supabase.from("fin_contas").select("id").eq("advbox_account_id", bankId).maybeSingle();
+    if (data?.id) return data.id;
+  }
+  if (bankName?.trim()) {
+    const { data: norm } = await supabase.rpc("fin_normalize_bank_name", { p_name: bankName });
+    const normalized = norm as string | null;
+    if (normalized) {
+      const { data: contas } = await supabase.from("fin_contas").select("id, nome, advbox_account_id");
+      for (const c of contas || []) {
+        const { data: cn } = await supabase.rpc("fin_normalize_bank_name", { p_name: c.nome });
+        if (cn === normalized) {
+          if (bankId && c.advbox_account_id == null) {
+            await supabase.from("fin_contas").update({ advbox_account_id: bankId }).eq("id", c.id);
+          }
+          return c.id;
+        }
+      }
+      // auto-create conta
+      const { data: created } = await supabase
+        .from("fin_contas")
+        .insert({ nome: bankName, advbox_account_id: bankId })
+        .select("id")
+        .single();
+      if (created?.id) return created.id;
+    }
+  }
+  return null;
+}
+
+async function fetchBatch(token: string, startDate: string, endDate: string, offset: number) {
+  const url = `${ADVBOX_API_BASE}/transactions?limit=${PAGE_SIZE}&offset=${offset}&date_due_start=${startDate}&date_due_end=${endDate}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+  if (!res.ok) {
+    if (res.status === 429) { await sleep(5000); return fetchBatch(token, startDate, endDate, offset); }
+    throw new Error(`ADVBox API ${res.status}: ${await res.text().catch(() => "")}`);
+  }
+  const data = await res.json();
+  const items: AdvboxTransaction[] = data.data || data || [];
+  return { items: Array.isArray(items) ? items : [], hasMore: Array.isArray(items) && items.length >= PAGE_SIZE };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const startTime = Date.now();
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  try {
+    const advboxToken = Deno.env.get("ADVBOX_API_TOKEN");
+    if (!advboxToken) throw new Error("ADVBOX_API_TOKEN não configurado");
+
+    const body = await req.json().catch(() => ({} as any));
+    const months = Number(body.months) || 12;
+    const forceRestart = body.force_restart === true;
+    const cron = body.cron === true;
+
+    // Period
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setMonth(startDate.getMonth() - months);
+    const startStr = startDate.toISOString().split("T")[0];
+    const endStr = endDate.toISOString().split("T")[0];
+
+    // Fetch or create status row (single row pattern: most recent)
+    let { data: status } = await supabase
+      .from("advbox_sync_status")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!status || forceRestart || status.status === "completed" || status.status === "error") {
+      const { data: newStatus } = await supabase
+        .from("advbox_sync_status")
+        .insert({
+          status: "running",
+          last_offset: 0,
+          months,
+          start_date: startStr,
+          end_date: endStr,
+          last_run_at: new Date().toISOString(),
+          total_processed: 0, total_created: 0, total_updated: 0, total_skipped: 0,
+          error_message: null, completed_at: null,
+        })
+        .select()
+        .single();
+      status = newStatus!;
+    } else {
+      await supabase.from("advbox_sync_status").update({ status: "running", last_run_at: new Date().toISOString() }).eq("id", status.id);
+    }
+
+    let offset = status.last_offset || 0;
+    let created = status.total_created || 0;
+    let updated = status.total_updated || 0;
+    let skipped = status.total_skipped || 0;
+    let processed = status.total_processed || 0;
+    let hasMore = true;
+
+    while (hasMore && Date.now() - startTime < MAX_EXECUTION_TIME) {
+      const { items, hasMore: more } = await fetchBatch(advboxToken, startStr, endStr, offset);
+      hasMore = more;
+      if (items.length === 0) break;
+
+      for (const tx of items) {
+        const advId = getValidTransactionId(tx);
+        if (!advId) { skipped++; continue; }
+
+        if (isInternalTransfer(tx.category || "")) {
+          await supabase.from("advbox_financial_sync").upsert({
+            advbox_transaction_id: advId,
+            advbox_data: { ...tx, _ignored: true, _reason: "transferencia_interna" },
+            lancamento_id: null,
+            last_updated: new Date().toISOString(),
+          }, { onConflict: "advbox_transaction_id" });
+          skipped++;
+          continue;
+        }
+
+        const advStatus = String(tx.status || "").toLowerCase();
+        const isPaid = !!(tx.date_payment && tx.date_payment.trim() !== "")
+          || tx.paid === true || advStatus === "paid" || advStatus === "pago";
+        const newStatus = isPaid ? "pago" : "pendente";
+        const newPaymentDate = tx.date_payment?.split("T")[0] || null;
+        const newDueDate = tx.date_due?.split("T")[0] || null;
+        const newAmount = Math.abs(Number(tx.amount) || 0);
+        const tipo = determineTransactionType(tx.category || "", tx.entry_type || tx.type);
+        const { bankId, bankName } = extractBankInfo(tx);
+        const contaId = await resolveContaId(supabase, bankId, bankName);
+
+        const { data: existing } = await supabase
+          .from("fin_lancamentos")
+          .select("id, status, data_pagamento, valor")
+          .eq("advbox_transaction_id", advId)
+          .maybeSingle();
+
+        if (existing) {
+          const needsUpdate = existing.status !== newStatus
+            || existing.data_pagamento !== newPaymentDate
+            || Number(existing.valor) !== newAmount;
+          if (needsUpdate) {
+            await supabase.from("fin_lancamentos").update({
+              status: newStatus,
+              data_pagamento: newPaymentDate,
+              data_vencimento: newDueDate,
+              valor: newAmount,
+              tipo,
+              categoria: tx.category || null,
+              cliente_nome: tx.name || tx.identification || null,
+              descricao: tx.description || null,
+              conta_origem_id: contaId,
+              updated_at: new Date().toISOString(),
+            }).eq("id", existing.id);
+            updated++;
+          } else {
+            skipped++;
+          }
+          await supabase.from("advbox_financial_sync").upsert({
+            advbox_transaction_id: advId,
+            advbox_data: tx,
+            lancamento_id: existing.id,
+            last_updated: new Date().toISOString(),
+          }, { onConflict: "advbox_transaction_id" });
+        } else {
+          const { data: ins, error: insErr } = await supabase.from("fin_lancamentos").insert({
+            tipo,
+            valor: newAmount,
+            data_vencimento: newDueDate,
+            data_pagamento: newPaymentDate,
+            status: newStatus,
+            categoria: tx.category || null,
+            cliente_nome: tx.name || tx.identification || null,
+            processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
+            conta_origem_id: contaId,
+            advbox_transaction_id: advId,
+            descricao: tx.description || null,
+            origem: "advbox",
+          }).select("id").single();
+          if (insErr) {
+            console.error(`Insert error ${advId}:`, insErr.message);
+            skipped++;
+          } else {
+            created++;
+            await supabase.from("advbox_financial_sync").upsert({
+              advbox_transaction_id: advId,
+              advbox_data: tx,
+              lancamento_id: ins!.id,
+              last_updated: new Date().toISOString(),
+            }, { onConflict: "advbox_transaction_id" });
+          }
+        }
+        processed++;
+      }
+
+      offset += items.length;
+
+      await supabase.from("advbox_sync_status").update({
+        last_offset: offset,
+        total_processed: processed,
+        total_created: created,
+        total_updated: updated,
+        total_skipped: skipped,
+      }).eq("id", status.id);
+    }
+
+    const finalStatus = hasMore ? "running" : "completed";
+    await supabase.from("advbox_sync_status").update({
+      status: finalStatus,
+      completed_at: hasMore ? null : new Date().toISOString(),
+    }).eq("id", status.id);
+
+    // Self-resume when called by cron and there's still data
+    if (hasMore && cron) {
+      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/sync-advbox-financial`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ months, cron: true }),
+      }).catch(() => {});
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      status: finalStatus,
+      hasMore,
+      lastOffset: offset,
+      totals: { processed, created, updated, skipped },
+      period: { start: startStr, end: endStr, months },
+    }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  } catch (error: any) {
+    console.error("sync-advbox-financial error:", error);
+    await supabase
+      .from("advbox_sync_status")
+      .update({ status: "error", error_message: error.message })
+      .eq("status", "running");
+    return new Response(JSON.stringify({ success: false, error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
