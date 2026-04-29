@@ -26,9 +26,16 @@ import {
   FileCheck,
   Languages,
   Sparkles,
+  Paperclip,
+  Mic,
+  Square,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
+import { processFile, type Attachment } from "@/lib/fileExtract";
 
 const ICONS: Record<string, any> = {
   Bot,
