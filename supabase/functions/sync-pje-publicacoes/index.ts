@@ -64,6 +64,36 @@ async function searchDataJud(url: string, query: any): Promise<any> {
   }
 }
 
+async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3): Promise<any> {
+  let lastStatus: number | null = null;
+  let lastText = "";
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (response.ok) {
+        return { ok: true, data: await response.json() };
+      }
+
+      lastStatus = response.status;
+      lastText = (await response.text()).substring(0, 200);
+      const shouldRetry = [429, 502, 503, 504].includes(response.status) && attempt < attempts;
+      if (!shouldRetry) {
+        return { ok: false, status: response.status, error: lastText };
+      }
+    } catch (err: any) {
+      lastText = err?.message ?? "Falha de rede";
+      if (attempt === attempts) {
+        return { ok: false, status: lastStatus, error: lastText };
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, attempt * 800));
+  }
+
+  return { ok: false, status: lastStatus, error: lastText || "Falha ao consultar serviço externo" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -214,13 +244,24 @@ Deno.serve(async (req) => {
           dataDisponibilizacaoFim: dataFim, itensPorPagina: "100", pagina: String(pagina),
         });
         try {
-          const r = await fetch(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params}`, {
+          const result = await fetchJsonWithRetry(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params}`, {
             headers: { "User-Agent": BROWSER_UA },
-          });
-          if (!r.ok) { cpjeErrors++; break; }
-          const result = await r.json();
-          const items = result.items || [];
-          totalPages = Math.ceil((result.count || 0) / 100);
+          }, 3);
+          if (!result.ok) {
+            cpjeErrors++;
+            tribunaisResumo.push({
+              sigla: `ComunicaPJe:${adv.display}`,
+              status: "error",
+              erro: `HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 120)}`,
+              processos: 0,
+              novas: 0,
+            });
+            break;
+          }
+
+          const payload = result.data || {};
+          const items = payload.items || [];
+          totalPages = Math.ceil((payload.count || 0) / 100);
           for (const item of items) {
             const numProc = item.numeroprocessocommascara || "";
             const dDisp = (item.data_disponibilizacao || "").substring(0, 10);
