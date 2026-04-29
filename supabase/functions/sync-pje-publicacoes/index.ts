@@ -10,6 +10,15 @@ const DATAJUD_API_KEY = Deno.env.get("DATAJUD_API_KEY") ?? "";
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+function normalizeTipoComunicacao(raw?: string | null): "CI" | "IN" | "NT" {
+  if (!raw) return "NT";
+  const s = String(raw).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (s === "CI" || s.startsWith("CITA")) return "CI";
+  if (s === "IN" || s.startsWith("INTIMA")) return "IN";
+  if (s === "NT" || s.startsWith("NOTIFICA") || s.startsWith("COMUNICA")) return "NT";
+  return "NT";
+}
+
 function getEndpointForProcess(numProcesso: string): { sigla: string; url: string } | null {
   const match = numProcesso.match(/\d{7}-\d{2}\.\d{4}\.(\d)\.(\d{2})\.\d{4}/);
   if (!match) return null;
@@ -145,7 +154,7 @@ Deno.serve(async (req) => {
               numero_processo: numFormatado,
               tribunal: proc.orgaoJulgador?.nome ? `${endpoint.sigla} - ${proc.orgaoJulgador.nome}` : endpoint.sigla,
               siglatribunal: endpoint.sigla,
-              tipo_comunicacao: tipo,
+              tipo_comunicacao: normalizeTipoComunicacao(tipo),
               data_disponibilizacao: mov.dataHora.substring(0, 10),
               data_publicacao: mov.dataHora.substring(0, 10),
               conteudo: `${nome}${compl ? ` | ${compl}` : ""}${proc.classe?.nome ? ` | ${proc.classe.nome}` : ""}`,
@@ -220,7 +229,7 @@ Deno.serve(async (req) => {
               numero_processo: numProc,
               tribunal: item.nomeOrgao ? `${item.siglaTribunal} - ${item.nomeOrgao}` : (item.siglaTribunal || ""),
               siglatribunal: item.siglaTribunal || "",
-              tipo_comunicacao: item.tipoComunicacao || "NT",
+              tipo_comunicacao: normalizeTipoComunicacao(item.tipoComunicacao),
               data_disponibilizacao: dDisp || null,
               data_publicacao: dDisp || null,
               conteudo: item.texto || "",
