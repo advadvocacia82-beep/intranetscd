@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileText, Search, RefreshCw, Download, Sparkles, Circle, CheckCircle2, Eye } from "lucide-react";
+import { FileText, Search, RefreshCw, Download, Sparkles, Circle, CheckCircle2, Eye, AlertTriangle, Loader2, XCircle } from "lucide-react";
 
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -101,6 +101,17 @@ export default function PublicacoesDJE() {
   // Detail dialog
   const [detail, setDetail] = useState<PublicacaoDJE | null>(null);
 
+  // Verificação por tribunal após "Buscar no DataJud"
+  type StatusTribunal = {
+    tribunal: string;
+    status: "pending" | "success" | "warning" | "error";
+    novas?: number;
+    cached?: number;
+    processosTotal?: number;
+    mensagem?: string;
+  };
+  const [verificacao, setVerificacao] = useState<StatusTribunal[] | null>(null);
+
   // Carrega cache + cache local revalida
   useEffect(() => {
     try {
@@ -134,20 +145,83 @@ export default function PublicacoesDJE() {
 
   async function buscarDataJud() {
     setLoading(true);
-    try {
-      const { data, error } = await invocar("search-api", { filters: mountFilters() });
-      if (error) throw error;
-      mergeResults(data?.data ?? []);
-      const errs: string[] = data?.errors ?? [];
-      if (errs.length) {
-        toast.warning(`DataJud: ${errs.slice(0, 2).join(" | ")}`);
-      } else {
-        toast.success(`${data?.processosTotal ?? 0} processos · ${data?.novas ?? 0} novas · ${data?.cached ?? 0} em cache`);
+    // Define lista de tribunais a verificar
+    let tribunais: string[] = [];
+    if (tribunal) {
+      tribunais = [tribunal];
+    } else {
+      // Busca tribunais ativos dos advogados monitorados
+      try {
+        const { data: advs } = await (supabase as any)
+          .from("dje_advogados_monitorados")
+          .select("courts")
+          .eq("active", true);
+        const set = new Set<string>();
+        (advs ?? []).forEach((a: any) => (a.courts ?? []).forEach((c: string) => set.add(c)));
+        tribunais = Array.from(set);
+      } catch {}
+      if (!tribunais.length) tribunais = ["TJMA", "TRF1", "TRT16"];
+    }
+
+    // Inicializa painel com status "pending"
+    setVerificacao(tribunais.map((t) => ({ tribunal: t, status: "pending" })));
+
+    const baseFilters = mountFilters();
+    const resultados: StatusTribunal[] = [];
+    let totalNovas = 0;
+    let totalErros = 0;
+
+    for (const t of tribunais) {
+      try {
+        const { data, error } = await invocar("search-api", {
+          filters: { ...baseFilters, tribunal: t },
+        });
+        if (error) {
+          resultados.push({ tribunal: t, status: "error", mensagem: error.message ?? "Falha na chamada" });
+          totalErros++;
+        } else {
+          mergeResults(data?.data ?? []);
+          const errs: string[] = data?.errors ?? [];
+          const novas = data?.novas ?? 0;
+          const cached = data?.cached ?? 0;
+          const processosTotal = data?.processosTotal ?? 0;
+          totalNovas += novas;
+          if (errs.length) {
+            resultados.push({
+              tribunal: t,
+              status: "warning",
+              novas, cached, processosTotal,
+              mensagem: errs.slice(0, 1).join(" | "),
+            });
+          } else {
+            resultados.push({
+              tribunal: t,
+              status: "success",
+              novas, cached, processosTotal,
+            });
+          }
+        }
+      } catch (e: any) {
+        resultados.push({ tribunal: t, status: "error", mensagem: e?.message ?? "Falha ao chamar a função" });
+        totalErros++;
       }
-    } catch (e: any) {
-      toast.error(`DataJud: ${e?.message ?? "Falha ao chamar a função"}`);
-    } finally { setLoading(false); }
+      // Atualização incremental do painel
+      setVerificacao([
+        ...resultados,
+        ...tribunais.slice(resultados.length).map((tt) => ({ tribunal: tt, status: "pending" as const })),
+      ]);
+    }
+
+    if (totalErros && totalErros === tribunais.length) {
+      toast.error(`DataJud: nenhum tribunal respondeu corretamente (${totalErros}/${tribunais.length})`);
+    } else if (totalErros) {
+      toast.warning(`DataJud: ${tribunais.length - totalErros}/${tribunais.length} tribunais OK · ${totalNovas} novas`);
+    } else {
+      toast.success(`DataJud: ${tribunais.length} tribunais verificados · ${totalNovas} novas publicações`);
+    }
+    setLoading(false);
   }
+
 
   async function buscarPJe() {
     setLoading(true);
