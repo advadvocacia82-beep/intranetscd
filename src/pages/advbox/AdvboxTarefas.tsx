@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer } from "lucide-react";
+import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer, Database } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAdvboxPosts, useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/useAdvbox";
+// useAdvboxPosts mantido só para criação (POST). Leitura agora vem do local persistido.
+import { useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/useAdvbox";
+import { useAdvboxTasksLocal, useAdvboxSync } from "@/hooks/useAdvboxLocal";
+import { mapAdvboxTask } from "@/lib/advboxLocalAdapter";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
+import { KPICard } from "@/components/advbox/KPICard";
+import { ProcessoStatusBadge } from "@/components/advbox/ProcessoStatusBadge";
+import { TableSkeleton, KPISkeleton } from "@/components/advbox/AdvboxSkeletons";
+import { EmptyState } from "@/components/advbox/EmptyState";
 import { useColaboradoresAdvbox, useSyncColaboradoresAdvbox, useUpdateColaborador } from "@/hooks/useColaboradoresAdvbox";
 import { useEnviarTarefaWhatsapp } from "@/hooks/useTarefaWhatsapp";
 import TarefaDetalheDrawer from "@/components/juridico/TarefaDetalheDrawer";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { isPastSaoPaulo } from "@/lib/dateUtils";
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from "recharts";
+import { BIChartTooltip } from "@/components/advbox/BIChartTooltip";
 
 const exportColumns: ExportColumn[] = [
   { key: "title", label: "Tarefa", format: (v, r) => v || r.task_type_name || "Tarefa" },
