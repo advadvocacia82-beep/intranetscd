@@ -69,9 +69,16 @@ Deno.serve(async (req) => {
     });
   }
 
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const t0 = Date.now();
+  const tribunaisResumo: Array<{ sigla: string; status: string; novas?: number; processos?: number; erro?: string }> = [];
+  let triggerType = "cron";
   try {
-    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    console.log("=== SYNC DJE iniciado ===", new Date().toISOString());
+    try {
+      const body = await req.clone().json().catch(() => ({}));
+      if (body && body.trigger) triggerType = String(body.trigger);
+    } catch { /* ignore */ }
+    console.log("=== SYNC DJE iniciado ===", new Date().toISOString(), "trigger:", triggerType);
 
     // === 1. DataJud (orientado a processos do escritório) ===
     const { data: processos } = await supabase
@@ -101,8 +108,12 @@ Deno.serve(async (req) => {
 
     const dataJudInserts: any[] = [];
     let dataJudErrors = 0;
+    const tribStat = new Map<string, { processos: number; novas: number; erro?: string }>();
 
     for (const [url, { endpoint, numeros }] of porEndpoint) {
+      const sigla = endpoint.sigla;
+      if (!tribStat.has(sigla)) tribStat.set(sigla, { processos: numeros.length, novas: 0 });
+      let tribErro: string | undefined;
       for (let i = 0; i < numeros.length; i += 20) {
         const batch = numeros.slice(i, i + 20);
         const result = await searchDataJud(url, {
@@ -110,7 +121,7 @@ Deno.serve(async (req) => {
           query: { terms: { numeroProcesso: batch } },
           _source: ["numeroProcesso", "classe", "orgaoJulgador", "movimentos"],
         });
-        if (!result.ok) { dataJudErrors++; continue; }
+        if (!result.ok) { dataJudErrors++; tribErro = result.error; continue; }
         const hits = result.data?.hits?.hits || [];
         for (const hit of hits) {
           const proc = hit._source;
@@ -145,9 +156,21 @@ Deno.serve(async (req) => {
               hash: `dj-${proc.numeroProcesso}-${mov.dataHora}-${nome.substring(0, 40)}`,
               raw_data: { processo: { numeroProcesso: numFormatado, classe: proc.classe, orgaoJulgador: proc.orgaoJulgador }, movimento: mov, cliente },
             });
+            tribStat.get(sigla)!.novas += 1;
           }
         }
       }
+      if (tribErro) tribStat.get(sigla)!.erro = tribErro;
+    }
+
+    for (const [sigla, st] of tribStat) {
+      tribunaisResumo.push({
+        sigla,
+        status: st.erro ? (st.novas > 0 ? "partial" : "error") : "success",
+        processos: st.processos,
+        novas: st.novas,
+        erro: st.erro,
+      });
     }
 
     let dataJudNovas = 0;
@@ -224,6 +247,14 @@ Deno.serve(async (req) => {
     }
     console.log(`ComunicaPJe: ${cpjeInserts.length} pubs, ${cpjeErrors} erros`);
 
+    tribunaisResumo.push({
+      sigla: "ComunicaPJe",
+      status: cpjeErrors > 0 ? (cpjeInserts.length > 0 ? "partial" : "error") : "success",
+      processos: cpjeInserts.length,
+      novas: cpjeNovas,
+      erro: cpjeErrors > 0 ? `${cpjeErrors} falha(s) na API ComunicaPJe` : undefined,
+    });
+
     // === 3. Enriquecimento ===
     const { data: pubsSemCliente } = await supabase
       .from("publicacoes_dje").select("id, numero_processo")
@@ -244,6 +275,11 @@ Deno.serve(async (req) => {
       }
     }
 
+    const totalInserts = dataJudInserts.length + cpjeInserts.length;
+    const totalNovas = dataJudNovas + cpjeNovas;
+    const totalErros = dataJudErrors + cpjeErrors;
+    const overallStatus = totalErros === 0 ? "success" : (totalNovas > 0 || totalInserts > 0 ? "partial" : "error");
+
     const summary = {
       success: true,
       datajud: { inserts: dataJudInserts.length, novas: dataJudNovas, tribunais: porEndpoint.size, erros: dataJudErrors },
@@ -252,11 +288,37 @@ Deno.serve(async (req) => {
       timestamp: new Date().toISOString(),
     };
     console.log("=== SYNC DJE finalizado ===", JSON.stringify(summary));
+
+    await supabase.from("dje_sync_historico").insert({
+      origem: "datajud+comunicapje",
+      trigger_type: triggerType,
+      status: overallStatus,
+      tribunais_resumo: tribunaisResumo,
+      total_inserts: totalInserts,
+      total_novas: totalNovas,
+      total_erros: totalErros,
+      duracao_ms: Date.now() - t0,
+      detalhes: summary,
+    });
+
     return new Response(JSON.stringify(summary), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
     console.error("Erro fatal sync:", e);
+    try {
+      await supabase.from("dje_sync_historico").insert({
+        origem: "datajud+comunicapje",
+        trigger_type: triggerType,
+        status: "error",
+        tribunais_resumo: tribunaisResumo,
+        total_inserts: 0,
+        total_novas: 0,
+        total_erros: 1,
+        duracao_ms: Date.now() - t0,
+        erro_mensagem: String(e?.message || e),
+      });
+    } catch { /* ignore */ }
     return new Response(JSON.stringify({ error: e.message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

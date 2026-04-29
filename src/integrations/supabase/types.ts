@@ -2403,6 +2403,51 @@ export type Database = {
         }
         Relationships: []
       }
+      dje_sync_historico: {
+        Row: {
+          detalhes: Json | null
+          duracao_ms: number | null
+          erro_mensagem: string | null
+          executado_em: string
+          id: string
+          origem: string
+          status: string
+          total_erros: number
+          total_inserts: number
+          total_novas: number
+          tribunais_resumo: Json
+          trigger_type: string
+        }
+        Insert: {
+          detalhes?: Json | null
+          duracao_ms?: number | null
+          erro_mensagem?: string | null
+          executado_em?: string
+          id?: string
+          origem: string
+          status: string
+          total_erros?: number
+          total_inserts?: number
+          total_novas?: number
+          tribunais_resumo?: Json
+          trigger_type?: string
+        }
+        Update: {
+          detalhes?: Json | null
+          duracao_ms?: number | null
+          erro_mensagem?: string | null
+          executado_em?: string
+          id?: string
+          origem?: string
+          status?: string
+          total_erros?: number
+          total_inserts?: number
+          total_novas?: number
+          tribunais_resumo?: Json
+          trigger_type?: string
+        }
+        Relationships: []
+      }
       doc_arquivos: {
         Row: {
           conteudo: string | null
