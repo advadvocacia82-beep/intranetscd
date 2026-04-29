@@ -511,7 +511,7 @@ function ProdutividadeTab() {
                 <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={90} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
                   {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                 </Pie>
-                <Tooltip />
+                <RechartsTooltip content={<BIChartTooltip />} />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
@@ -525,7 +525,7 @@ function ProdutividadeTab() {
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis type="number" />
                 <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <RechartsTooltip content={<BIChartTooltip />} />
                 <Legend />
                 <Bar dataKey="Concluídas" fill="hsl(var(--primary))" stackId="a" />
                 <Bar dataKey="Pendentes" fill="hsl(var(--muted-foreground))" stackId="a" />
