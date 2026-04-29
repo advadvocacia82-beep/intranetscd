@@ -289,15 +289,23 @@ export default function PublicacoesDJE() {
       const salvas = data?.salvas ?? data?.total ?? 0;
       const novas = data?.novas ?? 0;
       const erros = data?.errors?.length ?? 0;
+      const historicoLocal = recebidos.length;
 
-      if (encontradas === 0) {
+      if (encontradas === 0 && historicoLocal === 0) {
         toast.info("Comunica PJe: nenhuma publicação encontrada para os filtros informados.");
-      } else if (recebidos.length === 0) {
-        toast.warning(`Comunica PJe: encontradas ${encontradas}, mas nenhuma exibível. Verifique o histórico.`);
+      } else if (encontradas > 0 && historicoLocal === 0) {
+        toast.warning(`Comunica PJe: encontradas ${encontradas}, mas não houve retorno legível agora. Verifique o histórico abaixo.`);
       } else {
-        toast.success(`Comunica PJe: ${encontradas} encontradas · ${novas} novas · ${recebidos.length} carregadas`);
+        toast.success(`Comunica PJe: ${encontradas} encontradas · ${novas} novas · ${historicoLocal} em tela`);
       }
-      if (erros) toast.warning(`Erros parciais: ${data.errors.slice(0, 3).join(" | ")}`);
+      if (erros) {
+        const resumoErro = data.errors.slice(0, 2).join(" | ");
+        if (historicoLocal > 0) {
+          toast.warning(`Comunica PJe com falha parcial. Mantive ${historicoLocal} publicação(ões) salvas. ${resumoErro}`);
+        } else {
+          toast.warning(`Erros parciais: ${resumoErro}`);
+        }
+      }
 
       // Garante que tudo aparece (recarrega do cache local após upsert)
       void buscarLocal(true);
@@ -328,7 +336,7 @@ export default function PublicacoesDJE() {
   async function buscarLocal(silent = false) {
     setLoading(true);
     try {
-      const { data, error } = await invocar("search-local", { filters: mountFilters(), page: 1, pageSize: 500 });
+      const { data, error } = await invocar("search-local", { page: 1, pageSize: 500, filters: mountFilters() });
       if (error) throw error;
       setItems(data?.data ?? []);
       setPage(1);
@@ -342,7 +350,7 @@ export default function PublicacoesDJE() {
     const next = page + 1;
     setLoading(true);
     try {
-      const { data, error } = await invocar("search-local", { filters: mountFilters(), page: next, pageSize: 500 });
+      const { data, error } = await invocar("search-local", { page: next, pageSize: 500, filters: mountFilters() });
       if (error) throw error;
       setItems((prev) => [...prev, ...(data?.data ?? [])]);
       setPage(next);
