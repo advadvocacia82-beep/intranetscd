@@ -247,6 +247,14 @@ Deno.serve(async (req) => {
     }
     console.log(`ComunicaPJe: ${cpjeInserts.length} pubs, ${cpjeErrors} erros`);
 
+    tribunaisResumo.push({
+      sigla: "ComunicaPJe",
+      status: cpjeErrors > 0 ? (cpjeInserts.length > 0 ? "partial" : "error") : "success",
+      processos: cpjeInserts.length,
+      novas: cpjeNovas,
+      erro: cpjeErrors > 0 ? `${cpjeErrors} falha(s) na API ComunicaPJe` : undefined,
+    });
+
     // === 3. Enriquecimento ===
     const { data: pubsSemCliente } = await supabase
       .from("publicacoes_dje").select("id, numero_processo")
@@ -267,6 +275,11 @@ Deno.serve(async (req) => {
       }
     }
 
+    const totalInserts = dataJudInserts.length + cpjeInserts.length;
+    const totalNovas = dataJudNovas + cpjeNovas;
+    const totalErros = dataJudErrors + cpjeErrors;
+    const overallStatus = totalErros === 0 ? "success" : (totalNovas > 0 || totalInserts > 0 ? "partial" : "error");
+
     const summary = {
       success: true,
       datajud: { inserts: dataJudInserts.length, novas: dataJudNovas, tribunais: porEndpoint.size, erros: dataJudErrors },
@@ -275,11 +288,37 @@ Deno.serve(async (req) => {
       timestamp: new Date().toISOString(),
     };
     console.log("=== SYNC DJE finalizado ===", JSON.stringify(summary));
+
+    await supabase.from("dje_sync_historico").insert({
+      origem: "datajud+comunicapje",
+      trigger_type: triggerType,
+      status: overallStatus,
+      tribunais_resumo: tribunaisResumo,
+      total_inserts: totalInserts,
+      total_novas: totalNovas,
+      total_erros: totalErros,
+      duracao_ms: Date.now() - t0,
+      detalhes: summary,
+    });
+
     return new Response(JSON.stringify(summary), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
     console.error("Erro fatal sync:", e);
+    try {
+      await supabase.from("dje_sync_historico").insert({
+        origem: "datajud+comunicapje",
+        trigger_type: triggerType,
+        status: "error",
+        tribunais_resumo: tribunaisResumo,
+        total_inserts: 0,
+        total_novas: 0,
+        total_erros: 1,
+        duracao_ms: Date.now() - t0,
+        erro_mensagem: String(e?.message || e),
+      });
+    } catch { /* ignore */ }
     return new Response(JSON.stringify({ error: e.message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
