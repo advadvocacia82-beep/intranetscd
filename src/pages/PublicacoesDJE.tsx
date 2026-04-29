@@ -14,6 +14,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { exportToCSV } from "@/lib/export-utils";
 import AdvogadosMonitoradosDialog from "@/components/dje/AdvogadosMonitoradosDialog";
+import HistoricoSyncPanel from "@/components/dje/HistoricoSyncPanel";
 
 interface PublicacaoDJE {
   id: string;
