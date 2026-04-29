@@ -18,7 +18,7 @@ import Perfil from "@/pages/Perfil";
 import Prazos from "@/pages/juridico/Prazos";
 import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
-import JuridicoAnalytics from "@/pages/juridico/Analytics";
+// JuridicoAnalytics aposentado: rota /juridico/analytics agora redireciona para Business Intelligence
 import BusinessIntelligence from "@/pages/juridico/BusinessIntelligence";
 import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
 import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
