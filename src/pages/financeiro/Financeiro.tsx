@@ -206,12 +206,45 @@ export default function Financeiro() {
   };
 
   return (
-    <ModulePage title="Financeiro" description={`Sincronizado com ADVBOX • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
+    <ModulePage title="Financeiro" description={`${hasLocalData ? "Base local sincronizada" : "Direto do ADVBOX"} • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados do ADVBOX...
+          <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
         </div>
       )}
+
+      {/* Sync Status Banner */}
+      <Card className="mb-4 rounded-2xl border-primary/20 bg-primary/5">
+        <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-sm">
+            {syncStatus?.status === "completed" ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            ) : syncStatus?.status === "running" ? (
+              <Loader2 className="w-5 h-5 text-primary animate-spin" />
+            ) : (
+              <RefreshCw className="w-5 h-5 text-muted-foreground" />
+            )}
+            <div>
+              <div className="font-medium">
+                {syncStatus?.status === "completed" && "Sincronização ADVBox concluída"}
+                {syncStatus?.status === "running" && "Sincronização em andamento..."}
+                {syncStatus?.status === "error" && "Erro na última sincronização"}
+                {!syncStatus && "Nenhuma sincronização realizada ainda"}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {syncStatus?.last_run_at && `Última execução: ${format(parseISO(syncStatus.last_run_at), "dd/MM/yyyy HH:mm", { locale: ptBR })} · `}
+                {hasLocalData ? `${localLanc.length} lançamentos na base local` : "Usando dados ao vivo da API"}
+              </div>
+            </div>
+          </div>
+          <Link to="/financeiro/sync-advbox">
+            <Button size="sm" variant="outline" className="gap-2">
+              <RefreshCw className="w-3 h-3" /> Gerenciar Sincronização
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+
 
       <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
 
