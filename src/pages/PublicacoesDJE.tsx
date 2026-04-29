@@ -272,6 +272,8 @@ export default function PublicacoesDJE() {
       console.warn("Falha ao registrar histórico:", e);
     }
 
+    // Recarrega do cache local para garantir consistência das duas abas
+    void buscarLocal(true);
     setLoading(false);
   }
 
