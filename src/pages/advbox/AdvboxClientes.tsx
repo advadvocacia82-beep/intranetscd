@@ -1,14 +1,19 @@
 import { useState } from "react";
-import { Users, Search, Loader2, Eye, Phone, Mail, MapPin } from "lucide-react";
+import { Users, Search, Eye, Phone, Mail, MapPin, XCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { useAdvboxCustomers, useAdvboxCustomerById } from "@/hooks/useAdvbox";
+import { useAdvboxClientsLocal, useAdvboxDashboardCache } from "@/hooks/useAdvboxLocal";
+import { mapAdvboxClient } from "@/lib/advboxLocalAdapter";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
+import { KPICard } from "@/components/advbox/KPICard";
+import { EmptyState } from "@/components/advbox/EmptyState";
+import { TableSkeleton, KPISkeleton } from "@/components/advbox/AdvboxSkeletons";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 
 const exportColumns: ExportColumn[] = [
   { key: "name", label: "Nome" },
@@ -19,47 +24,61 @@ const exportColumns: ExportColumn[] = [
   { key: "state", label: "UF" },
 ];
 
+const PAGE_SIZE = 50;
+
 export default function AdvboxClientes() {
-  const [filters, setFilters] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+  const cache = useAdvboxDashboardCache();
+  const { filters, setFilters } = usePersistedFilters("advbox-clientes", {
+    search: "",
+    page: 0,
+  });
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const params: Record<string, string> = { offset: String(offset) };
-  if (search.trim()) params.name = search.trim();
-  Object.entries(filters).forEach(([k, v]) => { if (v) params[k] = v; });
+  const { data, isLoading, error, refetch } = useAdvboxClientsLocal({
+    search: filters.search || undefined,
+    page: filters.page,
+    pageSize: PAGE_SIZE,
+  });
 
-  const { data, isLoading, error } = useAdvboxCustomers(params);
-  const { data: detail, isLoading: detailLoading } = useAdvboxCustomerById(selectedId ?? undefined);
+  const customers = (data?.data ?? []).map(mapAdvboxClient);
+  const totalCount = data?.total ?? 0;
+  const totalGlobal = cache.data?.clients_count ?? 0;
 
-  const customers = data?.data || [];
-  const totalCount = data?.totalCount || 0;
-
-  const handleSearch = () => setOffset(0);
+  const detail = customers.find((c) => c.id === selectedId);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
             <Users className="w-7 h-7 text-primary" />
-            Clientes ADVBOX
+            Clientes
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5 ml-2">via ADVBox</span>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Consulte os contatos cadastrados no ADVBOX</p>
+          <p className="text-sm text-muted-foreground mt-1">Contatos sincronizados localmente · 50/pág.</p>
         </div>
         <ExportButtons data={customers} columns={exportColumns} filename="clientes-advbox" title="Clientes ADVBOX" />
       </div>
 
+      {isLoading && !data ? (
+        <KPISkeleton count={2} />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <KPICard label="Total Sincronizado" value={totalGlobal.toLocaleString("pt-BR")} icon={<Users className="w-4 h-4 text-muted-foreground" />} />
+          <KPICard label="Resultados (filtro)" value={totalCount.toLocaleString("pt-BR")} icon={<Search className="w-4 h-4 text-muted-foreground" />} />
+        </div>
+      )}
+
       <Card>
         <CardContent className="p-4">
           <div className="flex flex-wrap gap-3 items-end">
-            <div className="flex-1 min-w-[200px]">
-              <Input placeholder="Buscar por nome..." value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSearch()} />
-            </div>
-            <Input className="w-40" placeholder="E-mail" onChange={(e) => setFilters((f) => ({ ...f, email: e.target.value }))} />
-            <Input className="w-40" placeholder="CPF/CNPJ" onChange={(e) => setFilters((f) => ({ ...f, identification: e.target.value }))} />
-            <Input className="w-36" placeholder="Telefone" onChange={(e) => setFilters((f) => ({ ...f, phone: e.target.value }))} />
-            <Button onClick={handleSearch}><Search className="w-4 h-4 mr-2" />Buscar</Button>
+            <Input
+              className="flex-1 min-w-[260px]"
+              placeholder="Buscar por nome, CPF/CNPJ ou e-mail..."
+              value={filters.search}
+              onChange={(e) => setFilters({ search: e.target.value, page: 0 })}
+            />
+            <Button onClick={() => refetch()}><Search className="w-4 h-4 mr-2" />Atualizar</Button>
           </div>
         </CardContent>
       </Card>
@@ -67,9 +86,11 @@ export default function AdvboxClientes() {
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            <div className="p-4"><TableSkeleton rows={8} cols={7} /></div>
           ) : error ? (
-            <div className="text-center py-12 text-destructive text-sm">{(error as Error).message}</div>
+            <EmptyState icon={XCircle} title="Erro ao carregar clientes" subtitle={(error as Error).message} onRetry={() => refetch()} />
+          ) : customers.length === 0 ? (
+            <EmptyState icon={Users} title="Nenhum cliente encontrado" subtitle="Ajuste o filtro ou rode uma sincronização em Integrações → ADVBox." />
           ) : (
             <>
               <Table>
@@ -85,9 +106,7 @@ export default function AdvboxClientes() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {customers.length === 0 ? (
-                    <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nenhum cliente encontrado</TableCell></TableRow>
-                  ) : customers.map((c: any) => (
+                  {customers.map((c) => (
                     <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedId(c.id)}>
                       <TableCell className="font-medium">{c.name}</TableCell>
                       <TableCell className="text-xs font-mono">{c.identification || "—"}</TableCell>
@@ -103,10 +122,12 @@ export default function AdvboxClientes() {
                 </TableBody>
               </Table>
               <div className="flex items-center justify-between px-4 py-3 border-t">
-                <span className="text-xs text-muted-foreground">{totalCount} cliente(s) encontrado(s)</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  Página {filters.page + 1} · {customers.length} de {totalCount.toLocaleString("pt-BR")}
+                </span>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Anterior</Button>
-                  <Button size="sm" variant="outline" disabled={offset + 50 >= totalCount} onClick={() => setOffset(offset + 50)}>Próximo</Button>
+                  <Button size="sm" variant="outline" disabled={filters.page === 0} onClick={() => setFilters({ page: Math.max(0, filters.page - 1) })}>Anterior</Button>
+                  <Button size="sm" variant="outline" disabled={(filters.page + 1) * PAGE_SIZE >= totalCount} onClick={() => setFilters({ page: filters.page + 1 })}>Próximo</Button>
                 </div>
               </div>
             </>
@@ -117,9 +138,7 @@ export default function AdvboxClientes() {
       <Dialog open={!!selectedId} onOpenChange={(o) => !o && setSelectedId(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Detalhes do Cliente</DialogTitle></DialogHeader>
-          {detailLoading ? (
-            <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
-          ) : detail ? (
+          {detail ? (
             <div className="space-y-4">
               <h3 className="font-semibold text-lg">{detail.name}</h3>
               <div className="grid grid-cols-2 gap-3 text-sm">
@@ -141,7 +160,7 @@ export default function AdvboxClientes() {
               {detail.notes && (
                 <div className="text-sm"><span className="text-muted-foreground">Observações:</span><p className="mt-1">{detail.notes}</p></div>
               )}
-              {detail.lawsuits?.length > 0 && (
+              {Array.isArray(detail.lawsuits) && detail.lawsuits.length > 0 && (
                 <div>
                   <span className="text-sm text-muted-foreground">Processos vinculados:</span>
                   <div className="mt-1 space-y-1">
