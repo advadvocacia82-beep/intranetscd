@@ -11,6 +11,16 @@ const DATAJUD_API_KEY = Deno.env.get("DATAJUD_API_KEY") ?? "";
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+// Normaliza qualquer formato externo (CITAÇÃO, INTIMACAO, intimacao, etc) para CI/IN/NT
+function normalizeTipoComunicacao(raw?: string | null): "CI" | "IN" | "NT" {
+  if (!raw) return "NT";
+  const s = String(raw).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (s === "CI" || s.startsWith("CITA")) return "CI";
+  if (s === "IN" || s.startsWith("INTIMA")) return "IN";
+  if (s === "NT" || s.startsWith("NOTIFICA") || s.startsWith("COMUNICA")) return "NT";
+  return "NT";
+}
+
 // Roteamento por número CNJ → endpoint DataJud
 function getEndpointForProcess(numProcesso: string): { sigla: string; url: string } | null {
   const match = numProcesso.match(/\d{7}-\d{2}\.\d{4}\.(\d)\.(\d{2})\.\d{4}/);
