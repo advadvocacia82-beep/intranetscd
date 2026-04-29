@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FileText, Search, RefreshCw, Download, Sparkles, Circle, CheckCircle2, Eye } from "lucide-react";
-import { FunctionRegion } from "@supabase/supabase-js";
+
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import ModulePage from "@/components/layout/ModulePage";
@@ -118,7 +118,6 @@ export default function PublicacoesDJE() {
   async function invocar(action: string, body: any) {
     return supabase.functions.invoke("pje-publicacoes", {
       body: { action, ...body },
-      region: FunctionRegion.SaEast1,
     });
   }
 
