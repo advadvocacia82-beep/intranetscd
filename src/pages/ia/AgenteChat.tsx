@@ -126,8 +126,7 @@ export default function AgenteChat() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recorderStreamRef = useRef<MediaStream | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
 
   const { data: agent, isLoading } = useQuery({
     queryKey: ["agent", agentId],
