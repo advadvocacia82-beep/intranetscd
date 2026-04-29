@@ -482,6 +482,10 @@ export default function PublicacoesDJE() {
         </div>
       </Card>
 
+      <div className="mb-4">
+        <HistoricoSyncPanel />
+      </div>
+
       {/* Verificação por tribunal — feedback do "Buscar no DataJud" */}
       {verificacao && (
         <Card className="p-3 rounded-2xl mb-4 border-primary/20">
