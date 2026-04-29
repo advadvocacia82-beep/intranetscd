@@ -1,39 +1,76 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2, Scale, FileText, Clock, Newspaper } from "lucide-react";
+import { ArrowLeft, Scale, FileText, Clock, XCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAdvboxLawsuitById, useAdvboxHistory, useAdvboxMovements, useAdvboxPublications } from "@/hooks/useAdvbox";
+import { mapAdvboxLawsuit, mapAdvboxMovement } from "@/lib/advboxLocalAdapter";
+import { ProcessoStatusBadge } from "@/components/advbox/ProcessoStatusBadge";
+import { ChartSkeleton, TableSkeleton } from "@/components/advbox/AdvboxSkeletons";
+import { EmptyState } from "@/components/advbox/EmptyState";
+import { formatRelativeTime } from "@/lib/dateUtils";
 
 export default function AdvboxProcessoDetalhes() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const lawsuitId = id ? Number(id) : null;
 
-  const { data: lawsuit, isLoading } = useAdvboxLawsuitById(id);
-  const { data: historyData, isLoading: histLoading } = useAdvboxHistory(id);
-  const { data: movementsData, isLoading: movLoading } = useAdvboxMovements(id);
-  const { data: pubsData, isLoading: pubLoading } = useAdvboxPublications(id);
+  // Processo (local)
+  const lawsuitQ = useQuery({
+    queryKey: ["advbox_local", "lawsuit", lawsuitId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_lawsuits")
+        .select("*")
+        .eq("advbox_id", lawsuitId)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? mapAdvboxLawsuit(data) : null;
+    },
+    enabled: !!lawsuitId,
+  });
 
-  const history = historyData?.data || historyData || [];
-  const movements = movementsData?.data || movementsData || [];
-  const publications = pubsData?.data || pubsData || [];
+  // Movimentações deste processo (local)
+  const movementsQ = useQuery({
+    queryKey: ["advbox_local", "movements_by_lawsuit", lawsuitId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_movements")
+        .select("*")
+        .eq("lawsuit_id", lawsuitId)
+        .order("date", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return (data ?? []).map(mapAdvboxMovement);
+    },
+    enabled: !!lawsuitId,
+  });
 
-  if (isLoading) {
-    return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
+  if (lawsuitQ.isLoading) {
+    return <div className="p-4"><ChartSkeleton height={120} /></div>;
   }
 
+  if (lawsuitQ.error) {
+    return <EmptyState icon={XCircle} title="Erro ao carregar processo" subtitle={(lawsuitQ.error as Error).message} onRetry={() => lawsuitQ.refetch()} />;
+  }
+
+  const lawsuit = lawsuitQ.data;
   if (!lawsuit) {
-    return <div className="text-center py-20 text-muted-foreground">Processo não encontrado</div>;
+    return <EmptyState icon={Scale} title="Processo não encontrado" subtitle="Este processo pode não estar sincronizado localmente. Rode uma nova sincronização em Integrações → ADVBox." />;
   }
+
+  const history = lawsuit.__raw?.history ?? [];
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/advbox/processos")}><ArrowLeft className="w-4 h-4 mr-1" />Voltar</Button>
+      <div className="flex items-center gap-3 flex-wrap">
+        <Button variant="ghost" size="sm" onClick={() => navigate("/juridico/processos")}><ArrowLeft className="w-4 h-4 mr-1" />Voltar</Button>
         <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
           <Scale className="w-7 h-7 text-primary" />
           Processo {lawsuit.process_number || `#${id}`}
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5">via ADVBox</span>
         </h1>
       </div>
 
@@ -41,7 +78,7 @@ export default function AdvboxProcessoDetalhes() {
       <Card>
         <CardContent className="p-6">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-            <div><span className="text-muted-foreground block text-xs">Tipo</span><Badge variant="outline">{lawsuit.type || "—"}</Badge></div>
+            <div><span className="text-muted-foreground block text-xs">Tipo</span><ProcessoStatusBadge status={lawsuit.type} /></div>
             <div><span className="text-muted-foreground block text-xs">Grupo</span>{lawsuit.group || "—"}</div>
             <div><span className="text-muted-foreground block text-xs">Fase</span>{lawsuit.stage || "—"}</div>
             <div><span className="text-muted-foreground block text-xs">Passo</span>{lawsuit.step || "—"}</div>
@@ -51,13 +88,14 @@ export default function AdvboxProcessoDetalhes() {
             <div><span className="text-muted-foreground block text-xs">Pasta</span>{lawsuit.folder || "—"}</div>
             <div><span className="text-muted-foreground block text-xs">Honorários (Esperado)</span>R$ {lawsuit.fees_expec?.toLocaleString("pt-BR") || "0"}</div>
             <div><span className="text-muted-foreground block text-xs">Honorários (Recebido)</span>R$ {lawsuit.fees_money?.toLocaleString("pt-BR") || "0"}</div>
+            <div><span className="text-muted-foreground block text-xs">Status</span><ProcessoStatusBadge status={lawsuit.status_closure ? "Encerrado" : "Ativo"} /></div>
           </div>
-          {lawsuit.customers?.length > 0 && (
+          {Array.isArray(lawsuit.customers) && lawsuit.customers.length > 0 && (
             <div className="mt-4">
               <span className="text-xs text-muted-foreground">Clientes:</span>
               <div className="flex flex-wrap gap-1 mt-1">
                 {lawsuit.customers.map((c: any) => (
-                  <Badge key={c.customer_id} variant="secondary">{c.name} {c.identification ? `(${c.identification})` : ""}</Badge>
+                  <Badge key={c.customer_id || c.name} variant="secondary">{c.name} {c.identification ? `(${c.identification})` : ""}</Badge>
                 ))}
               </div>
             </div>
@@ -67,69 +105,54 @@ export default function AdvboxProcessoDetalhes() {
       </Card>
 
       {/* Tabs */}
-      <Tabs defaultValue="history">
+      <Tabs defaultValue="movements">
         <TabsList>
-          <TabsTrigger value="history" className="flex items-center gap-1"><Clock className="w-4 h-4" />Histórico</TabsTrigger>
-          <TabsTrigger value="movements" className="flex items-center gap-1"><FileText className="w-4 h-4" />Movimentações</TabsTrigger>
-          <TabsTrigger value="publications" className="flex items-center gap-1"><Newspaper className="w-4 h-4" />Publicações</TabsTrigger>
+          <TabsTrigger value="movements" className="flex items-center gap-1"><FileText className="w-4 h-4" />Movimentações ({movementsQ.data?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="history" className="flex items-center gap-1"><Clock className="w-4 h-4" />Histórico (raw)</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="history">
-          <Card>
-            <CardHeader><CardTitle className="text-sm">Histórico</CardTitle></CardHeader>
-            <CardContent>
-              {histLoading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : (
-                Array.isArray(history) && history.length > 0 ? (
-                  <div className="space-y-3">
-                    {history.map((h: any, i: number) => (
-                      <div key={i} className="border-l-2 border-primary/30 pl-4 py-1">
-                        <p className="text-sm">{h.description || h.text || JSON.stringify(h)}</p>
-                        {h.created_at && <p className="text-xs text-muted-foreground mt-1">{h.created_at}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="text-sm text-muted-foreground text-center py-4">Nenhum registro encontrado</p>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
 
         <TabsContent value="movements">
           <Card>
-            <CardHeader><CardTitle className="text-sm">Movimentações</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-sm">Movimentações Locais</CardTitle></CardHeader>
             <CardContent>
-              {movLoading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : (
-                Array.isArray(movements) && movements.length > 0 ? (
-                  <div className="space-y-3">
-                    {movements.map((m: any, i: number) => (
-                      <div key={i} className="border-l-2 border-amber-500/30 pl-4 py-1">
-                        <p className="text-sm font-medium">{m.title || m.description || m.text || "Movimentação"}</p>
-                        <p className="text-xs text-muted-foreground">{m.content || m.details || ""}</p>
-                        {m.date && <p className="text-xs text-muted-foreground mt-1">{m.date}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="text-sm text-muted-foreground text-center py-4">Nenhuma movimentação encontrada</p>
+              {movementsQ.isLoading ? (
+                <TableSkeleton rows={6} cols={3} />
+              ) : (movementsQ.data?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={FileText}
+                  title="Sem movimentações sincronizadas para este processo"
+                  subtitle="Rode o backfill em Integrações → ADVBox para puxar o histórico completo (além do hard-block 9.900)."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {movementsQ.data!.map((m) => (
+                    <div key={m.id} className="border-l-2 border-amber-500/30 pl-4 py-1">
+                      <p className="text-sm font-medium">{m.title || m.description || m.text || "Movimentação"}</p>
+                      {m.content && <p className="text-xs text-muted-foreground mt-0.5">{m.content}</p>}
+                      <p className="text-xs text-muted-foreground mt-1 tabular-nums">{formatRelativeTime(m.date)}</p>
+                    </div>
+                  ))}
+                </div>
               )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="publications">
+        <TabsContent value="history">
           <Card>
-            <CardHeader><CardTitle className="text-sm">Publicações</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-sm">Histórico (do payload ADVBox)</CardTitle></CardHeader>
             <CardContent>
-              {pubLoading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : (
-                Array.isArray(publications) && publications.length > 0 ? (
-                  <div className="space-y-3">
-                    {publications.map((p: any, i: number) => (
-                      <div key={i} className="border-l-2 border-blue-500/30 pl-4 py-1">
-                        <p className="text-sm">{p.content || p.text || p.description || JSON.stringify(p)}</p>
-                        {p.date && <p className="text-xs text-muted-foreground mt-1">{p.date}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="text-sm text-muted-foreground text-center py-4">Nenhuma publicação encontrada</p>
+              {Array.isArray(history) && history.length > 0 ? (
+                <div className="space-y-3">
+                  {history.map((h: any, i: number) => (
+                    <div key={i} className="border-l-2 border-primary/30 pl-4 py-1">
+                      <p className="text-sm">{h.description || h.text || JSON.stringify(h)}</p>
+                      {h.created_at && <p className="text-xs text-muted-foreground mt-1 tabular-nums">{formatRelativeTime(h.created_at)}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState icon={Clock} title="Sem histórico embutido" subtitle="Apenas o snapshot atual do processo está disponível." />
               )}
             </CardContent>
           </Card>
