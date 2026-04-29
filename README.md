@@ -71,3 +71,30 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+
+---
+
+## Integração ADVBox — Agendamento Automático (Scheduled Functions)
+
+O `pg_cron` está bloqueado neste projeto (permission denied no schema `cron`). Para automatizar a sincronização ADVBox, configure manualmente no painel Supabase:
+
+1. Acesse **Edge Functions** → `advbox-orchestrator-tick` → **Schedule**.
+2. Cron sugerido: `*/15 * * * *` (a cada 15 minutos).
+3. O orquestrador decide internamente o que rodar:
+   - **Toda chamada (~15min)**: `advbox-movements-sync` (incremental).
+   - **A cada 1h** (minuto < 15): `advbox-lawsuits-sync`, `advbox-tasks-sync`, `advbox-clients-sync`.
+   - **A cada 6h** (00, 06, 12, 18 UTC): `advbox-backfill-movements` (1 janela de 150 processos).
+
+### Sincronização manual
+Acesse **Configurações → Integrações** na intranet e use os botões de "Sincronizar Agora".
+
+### Testar Conexão
+Mesma tela tem o botão **Testar Conexão** que consulta `/lawsuits?limit=1` (não usa `/users` porque retorna 401) e mostra latência + total de processos.
+
+### Tabelas locais espelhadas
+- `advbox_lawsuits` · `advbox_movements` · `advbox_tasks` · `advbox_clients`
+- `advbox_dashboard_cache` (singleton com contadores e progresso de backfill)
+- `advbox_sync_runs` (auditoria de cada execução)
+
+### Hard-block 9.900 do `/last_movements`
+A API ADVBox limita o offset máximo em ~9.900. A função `advbox-backfill-movements` itera por processos individuais (`?lawsuit_id=`) para cobrir o histórico completo, em janelas de 150 processos por execução, com sleep(2s) entre cada batch (rate limit ~30 GETs/min).
