@@ -162,24 +162,67 @@ export function useAdvboxSync() {
 }
 
 /* ============================================================
- * BI agregado (inicial — vai ser expandido na Rodada B)
+ * BI agregado — junta lawsuits + tasks + movements + fin_lancamentos
+ * Mantém payload enxuto; agregações pesadas ocorrem no front.
  * ============================================================ */
 
-export function useAdvboxBI(_params: { dateStart?: string; dateEnd?: string; area?: string; responsibleId?: number } = {}) {
+export interface BIFilters {
+  dateStart?: string;
+  dateEnd?: string;
+  area?: string;
+  responsibleName?: string;
+  phase?: string;
+}
+
+export function useAdvboxBI(filters: BIFilters = {}) {
   return useQuery({
-    queryKey: ["advbox_local", "bi", _params],
+    queryKey: ["advbox_local", "bi", filters],
     queryFn: async () => {
-      const [lawsuits, tasks, movements] = await Promise.all([
-        supabase.from("advbox_lawsuits").select("status,phase,area,responsible_name,value,distribuicao_at,encerrado_at"),
-        supabase.from("advbox_tasks").select("done,date_deadline,responsible_name,priority"),
-        supabase.from("advbox_movements").select("date,type"),
-      ]);
+      // Lawsuits (com raw para drill-down completo)
+      let lq = supabase
+        .from("advbox_lawsuits")
+        .select("advbox_id,number,name,status,phase,area,responsible_id,responsible_name,customer_name,value,distribuicao_at,encerrado_at,raw");
+      if (filters.area) lq = lq.eq("area", filters.area);
+      if (filters.phase) lq = lq.eq("phase", filters.phase);
+      if (filters.responsibleName) lq = lq.eq("responsible_name", filters.responsibleName);
+      if (filters.dateStart) lq = lq.gte("distribuicao_at", filters.dateStart);
+      if (filters.dateEnd) lq = lq.lte("distribuicao_at", filters.dateEnd);
+
+      // Tasks
+      let tq = supabase
+        .from("advbox_tasks")
+        .select("advbox_id,title,done,date_deadline,start_date,responsible_id,responsible_name,priority,raw");
+      if (filters.responsibleName) tq = tq.eq("responsible_name", filters.responsibleName);
+      if (filters.dateStart) tq = tq.gte("date_deadline", filters.dateStart);
+      if (filters.dateEnd) tq = tq.lte("date_deadline", filters.dateEnd);
+
+      // Movements
+      let mq = supabase
+        .from("advbox_movements")
+        .select("advbox_id,date,type,description,lawsuit_id,user_name,raw");
+      if (filters.dateStart) mq = mq.gte("date", filters.dateStart);
+      if (filters.dateEnd) mq = mq.lte("date", filters.dateEnd);
+
+      // Lançamentos financeiros (DRE/honorários/custos)
+      let fq = supabase
+        .from("fin_lancamentos")
+        .select("id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,processo_id,descricao,origem");
+      if (filters.dateStart) fq = fq.gte("data_vencimento", filters.dateStart);
+      if (filters.dateEnd) fq = fq.lte("data_vencimento", filters.dateEnd);
+
+      const [lawsuits, tasks, movements, financeiro] = await Promise.all([lq, tq, mq, fq]);
+      if (lawsuits.error) throw lawsuits.error;
+      if (tasks.error) throw tasks.error;
+      if (movements.error) throw movements.error;
+      // fin_lancamentos pode falhar por RLS — não derruba o BI
       return {
         lawsuits: lawsuits.data ?? [],
         tasks: tasks.data ?? [],
         movements: movements.data ?? [],
+        financeiro: financeiro.data ?? [],
       };
     },
     staleTime: 1000 * 60 * 5,
   });
 }
+
