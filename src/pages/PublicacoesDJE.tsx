@@ -352,6 +352,7 @@ export default function PublicacoesDJE() {
           <Button onClick={exportar} disabled={!filtered.length} variant="outline">
             <Download className="w-4 h-4" /> Exportar CSV
           </Button>
+          <AdvogadosMonitoradosDialog />
         </div>
       </Card>
 
