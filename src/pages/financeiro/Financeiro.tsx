@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, CalendarIcon } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
+import { useFinLancamentos, useAdvboxSyncStatus } from "@/hooks/useFinanceiroLocal";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,8 +27,27 @@ const STATUS_COLORS = {
 };
 
 export default function Financeiro() {
-  const { data: allTransData, isLoading } = useAdvboxAllTransactions();
-  const transactions = allTransData?.data || [];
+  const { data: localLanc = [], isLoading: localLoading } = useFinLancamentos();
+  const { data: syncStatus } = useAdvboxSyncStatus();
+  const hasLocalData = localLanc.length > 0;
+  const { data: allTransData, isLoading: liveLoading } = useAdvboxAllTransactions();
+  const isLoading = hasLocalData ? localLoading : liveLoading;
+  const transactions = useMemo(() => {
+    if (hasLocalData) {
+      return localLanc.map((l) => ({
+        id: l.id,
+        name: l.cliente_nome,
+        description: l.descricao,
+        category: l.categoria,
+        amount: l.valor,
+        date_due: l.data_vencimento,
+        date_payment: l.data_pagamento,
+        entry_type: l.tipo === "receita" ? "income" : "expense",
+        status: l.status === "cancelado" ? "canceled" : l.status === "pago" ? "paid" : "pending",
+      }));
+    }
+    return allTransData?.data || [];
+  }, [hasLocalData, localLanc, allTransData]);
 
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
