@@ -429,6 +429,56 @@ export default function PublicacoesDJE() {
         </div>
       </Card>
 
+      {/* Verificação por tribunal — feedback do "Buscar no DataJud" */}
+      {verificacao && (
+        <Card className="p-3 rounded-2xl mb-4 border-primary/20">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary" />
+              Verificação da consulta DataJud
+            </h3>
+            <button
+              onClick={() => setVerificacao(null)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Limpar
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {verificacao.map((v) => {
+              const cfg = {
+                pending: { Icon: Loader2, cls: "text-muted-foreground border-muted", label: "Consultando…", spin: true },
+                success: { Icon: CheckCircle2, cls: "text-emerald-600 border-emerald-500/30 bg-emerald-500/5", label: "OK", spin: false },
+                warning: { Icon: AlertTriangle, cls: "text-amber-600 border-amber-500/30 bg-amber-500/5", label: "Parcial", spin: false },
+                error: { Icon: XCircle, cls: "text-red-600 border-red-500/30 bg-red-500/5", label: "Falhou", spin: false },
+              }[v.status];
+              const Icon = cfg.Icon;
+              return (
+                <div key={v.tribunal} className={`flex items-start gap-2 rounded-lg border p-2 ${cfg.cls}`}>
+                  <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${cfg.spin ? "animate-spin" : ""}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm">{v.tribunal}</span>
+                      <span className="text-[10px] uppercase tracking-wider opacity-80">{cfg.label}</span>
+                    </div>
+                    {(v.status === "success" || v.status === "warning") && (
+                      <div className="text-xs opacity-90 mt-0.5">
+                        {v.processosTotal ?? 0} processos · {v.novas ?? 0} novas · {v.cached ?? 0} cache
+                      </div>
+                    )}
+                    {v.mensagem && (
+                      <div className="text-[11px] mt-1 opacity-80 line-clamp-2" title={v.mensagem}>
+                        {v.mensagem}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       {/* Filtros client-side */}
       <Card className="p-3 rounded-2xl mb-4">
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
