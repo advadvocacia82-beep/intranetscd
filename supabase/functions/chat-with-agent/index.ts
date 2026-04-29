@@ -221,7 +221,10 @@ Deno.serve(async (req) => {
           max_tokens: 2048,
           messages: [
             { role: "system", content: agent.system_prompt },
-            ...messages,
+            ...messages.map((m: any) => ({
+              role: m.role,
+              content: flattenToString(m.content),
+            })),
           ],
         }),
       });
