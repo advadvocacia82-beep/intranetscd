@@ -56,17 +56,23 @@ Deno.serve(async (req) => {
             const res = await advboxFetch(`last_movements?lawsuit_id=${lid}&limit=500`, token!);
             const items = res?.data ?? [];
             if (items.length === 0) return { lid, count: 0 };
-            const rows = items.map((m: any) => ({
-              advbox_id: m.id ? String(m.id) : `bf-${lid}-${m.date}-${(m.description || '').slice(0, 32)}`,
-              lawsuit_id: lid,
-              date: m.date ?? m.created_at ?? null,
-              type: m.type ?? null,
-              description: m.description ?? m.text ?? null,
-              user_id: m.user_id ?? null,
-              user_name: m.user ?? m.user_name ?? null,
-              source: 'backfill',
-              raw: m,
-            }));
+            // Deduplica por advbox_id (evita duplicatas dentro do mesmo lawsuit)
+            const seen = new Map<string, any>();
+            for (const m of items) {
+              const aid = m.id ? String(m.id) : `bf-${lid}-${m.date}-${(m.description || '').slice(0, 32)}`;
+              seen.set(aid, {
+                advbox_id: aid,
+                lawsuit_id: lid,
+                date: m.date ?? m.created_at ?? null,
+                type: m.type ?? null,
+                description: m.description ?? m.text ?? null,
+                user_id: m.user_id ?? null,
+                user_name: m.user ?? m.user_name ?? null,
+                source: 'backfill',
+                raw: m,
+              });
+            }
+            const rows = Array.from(seen.values());
             const { error } = await supabase.from('advbox_movements').upsert(rows, { onConflict: 'advbox_id' });
             if (error) throw error;
             return { lid, count: rows.length };
