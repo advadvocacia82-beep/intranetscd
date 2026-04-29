@@ -64,6 +64,7 @@ const navSections: NavSection[] = [
       { label: "Clientes", path: "/juridico/clientes" },
       { label: "Processos", path: "/juridico/processos" },
       { label: "Andamentos", path: "/juridico/andamentos" },
+      { label: "Publicações DJE", path: "/publicacoes-dje" },
       { label: "Prazos", path: "/juridico/prazos" },
       { label: "Tarefas", path: "/juridico/tarefas" },
       { label: "Movimentações", path: "/juridico/movimentacoes" },
