@@ -72,6 +72,36 @@ function fmtDate(s?: string | null) {
   return d.toLocaleDateString("pt-BR");
 }
 
+// Decodifica HTML do ComunicaPJe → texto legível
+function decodeHtml(html?: string | null): string {
+  if (!html) return "-";
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<\/tr>/gi, "\n")
+    .replace(/<\/td>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&Iacute;/gi, "Í").replace(/&iacute;/gi, "í")
+    .replace(/&Aacute;/gi, "Á").replace(/&aacute;/gi, "á")
+    .replace(/&Eacute;/gi, "É").replace(/&eacute;/gi, "é")
+    .replace(/&Oacute;/gi, "Ó").replace(/&oacute;/gi, "ó")
+    .replace(/&Uacute;/gi, "Ú").replace(/&uacute;/gi, "ú")
+    .replace(/&Atilde;/gi, "Ã").replace(/&atilde;/gi, "ã")
+    .replace(/&Otilde;/gi, "Õ").replace(/&otilde;/gi, "õ")
+    .replace(/&Ccedil;/gi, "Ç").replace(/&ccedil;/gi, "ç")
+    .replace(/&ordm;/gi, "º").replace(/&ordf;/gi, "ª")
+    .replace(/&#\d+;/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 export default function PublicacoesDJE() {
   // Form state — defaults: Sueli Pereira Dias, OAB MA 6834, TJMA
   const [oab, setOab] = useState("6834");
@@ -154,10 +184,10 @@ export default function PublicacoesDJE() {
       try {
         const { data: advs } = await (supabase as any)
           .from("dje_advogados_monitorados")
-          .select("courts")
-          .eq("active", true);
+          .select("tribunais")
+          .eq("ativo", true);
         const set = new Set<string>();
-        (advs ?? []).forEach((a: any) => (a.courts ?? []).forEach((c: string) => set.add(c)));
+        (advs ?? []).forEach((a: any) => (a.tribunais ?? []).forEach((c: string) => set.add(c)));
         tribunais = Array.from(set);
       } catch {}
       if (!tribunais.length) tribunais = ["TJMA", "TRF1", "TRT16"];
@@ -553,7 +583,7 @@ export default function PublicacoesDJE() {
                       {" · "}
                       <span>{fmtDate(p.data_disponibilizacao)}</span>
                     </div>
-                    <p className="text-sm line-clamp-2">{(p.conteudo ?? "").slice(0, 250)}</p>
+                    <p className="text-sm line-clamp-2 whitespace-pre-wrap">{decodeHtml(p.conteudo).slice(0, 250)}</p>
                   </div>
                   <div className="flex flex-col gap-1">
                     <Button size="sm" variant="ghost" onClick={() => toggleLido(p)}>
@@ -600,7 +630,7 @@ export default function PublicacoesDJE() {
               </div>
               <div>
                 <Label>Conteúdo integral</Label>
-                <div className="mt-1 p-3 bg-muted rounded-lg whitespace-pre-wrap">{detail.conteudo ?? "-"}</div>
+                <div className="mt-1 p-3 bg-muted rounded-lg whitespace-pre-wrap text-sm">{decodeHtml(detail.conteudo)}</div>
               </div>
               <details className="text-xs">
                 <summary className="cursor-pointer text-muted-foreground">Raw data (JSON)</summary>
