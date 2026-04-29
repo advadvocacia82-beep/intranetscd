@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileText, Search, RefreshCw, Download, Sparkles, Circle, CheckCircle2, Eye } from "lucide-react";
+import { FileText, Search, RefreshCw, Download, Sparkles, Circle, CheckCircle2, Eye, AlertTriangle, Loader2, XCircle } from "lucide-react";
 
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -101,6 +101,17 @@ export default function PublicacoesDJE() {
   // Detail dialog
   const [detail, setDetail] = useState<PublicacaoDJE | null>(null);
 
+  // Verificação por tribunal após "Buscar no DataJud"
+  type StatusTribunal = {
+    tribunal: string;
+    status: "pending" | "success" | "warning" | "error";
+    novas?: number;
+    cached?: number;
+    processosTotal?: number;
+    mensagem?: string;
+  };
+  const [verificacao, setVerificacao] = useState<StatusTribunal[] | null>(null);
+
   // Carrega cache + cache local revalida
   useEffect(() => {
     try {
@@ -134,20 +145,83 @@ export default function PublicacoesDJE() {
 
   async function buscarDataJud() {
     setLoading(true);
-    try {
-      const { data, error } = await invocar("search-api", { filters: mountFilters() });
-      if (error) throw error;
-      mergeResults(data?.data ?? []);
-      const errs: string[] = data?.errors ?? [];
-      if (errs.length) {
-        toast.warning(`DataJud: ${errs.slice(0, 2).join(" | ")}`);
-      } else {
-        toast.success(`${data?.processosTotal ?? 0} processos · ${data?.novas ?? 0} novas · ${data?.cached ?? 0} em cache`);
+    // Define lista de tribunais a verificar
+    let tribunais: string[] = [];
+    if (tribunal) {
+      tribunais = [tribunal];
+    } else {
+      // Busca tribunais ativos dos advogados monitorados
+      try {
+        const { data: advs } = await (supabase as any)
+          .from("dje_advogados_monitorados")
+          .select("courts")
+          .eq("active", true);
+        const set = new Set<string>();
+        (advs ?? []).forEach((a: any) => (a.courts ?? []).forEach((c: string) => set.add(c)));
+        tribunais = Array.from(set);
+      } catch {}
+      if (!tribunais.length) tribunais = ["TJMA", "TRF1", "TRT16"];
+    }
+
+    // Inicializa painel com status "pending"
+    setVerificacao(tribunais.map((t) => ({ tribunal: t, status: "pending" })));
+
+    const baseFilters = mountFilters();
+    const resultados: StatusTribunal[] = [];
+    let totalNovas = 0;
+    let totalErros = 0;
+
+    for (const t of tribunais) {
+      try {
+        const { data, error } = await invocar("search-api", {
+          filters: { ...baseFilters, tribunal: t },
+        });
+        if (error) {
+          resultados.push({ tribunal: t, status: "error", mensagem: error.message ?? "Falha na chamada" });
+          totalErros++;
+        } else {
+          mergeResults(data?.data ?? []);
+          const errs: string[] = data?.errors ?? [];
+          const novas = data?.novas ?? 0;
+          const cached = data?.cached ?? 0;
+          const processosTotal = data?.processosTotal ?? 0;
+          totalNovas += novas;
+          if (errs.length) {
+            resultados.push({
+              tribunal: t,
+              status: "warning",
+              novas, cached, processosTotal,
+              mensagem: errs.slice(0, 1).join(" | "),
+            });
+          } else {
+            resultados.push({
+              tribunal: t,
+              status: "success",
+              novas, cached, processosTotal,
+            });
+          }
+        }
+      } catch (e: any) {
+        resultados.push({ tribunal: t, status: "error", mensagem: e?.message ?? "Falha ao chamar a função" });
+        totalErros++;
       }
-    } catch (e: any) {
-      toast.error(`DataJud: ${e?.message ?? "Falha ao chamar a função"}`);
-    } finally { setLoading(false); }
+      // Atualização incremental do painel
+      setVerificacao([
+        ...resultados,
+        ...tribunais.slice(resultados.length).map((tt) => ({ tribunal: tt, status: "pending" as const })),
+      ]);
+    }
+
+    if (totalErros && totalErros === tribunais.length) {
+      toast.error(`DataJud: nenhum tribunal respondeu corretamente (${totalErros}/${tribunais.length})`);
+    } else if (totalErros) {
+      toast.warning(`DataJud: ${tribunais.length - totalErros}/${tribunais.length} tribunais OK · ${totalNovas} novas`);
+    } else {
+      toast.success(`DataJud: ${tribunais.length} tribunais verificados · ${totalNovas} novas publicações`);
+    }
+    setLoading(false);
   }
+
 
   async function buscarPJe() {
     setLoading(true);
@@ -354,6 +428,56 @@ export default function PublicacoesDJE() {
           <AdvogadosMonitoradosDialog />
         </div>
       </Card>
+
+      {/* Verificação por tribunal — feedback do "Buscar no DataJud" */}
+      {verificacao && (
+        <Card className="p-3 rounded-2xl mb-4 border-primary/20">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary" />
+              Verificação da consulta DataJud
+            </h3>
+            <button
+              onClick={() => setVerificacao(null)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Limpar
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {verificacao.map((v) => {
+              const cfg = {
+                pending: { Icon: Loader2, cls: "text-muted-foreground border-muted", label: "Consultando…", spin: true },
+                success: { Icon: CheckCircle2, cls: "text-emerald-600 border-emerald-500/30 bg-emerald-500/5", label: "OK", spin: false },
+                warning: { Icon: AlertTriangle, cls: "text-amber-600 border-amber-500/30 bg-amber-500/5", label: "Parcial", spin: false },
+                error: { Icon: XCircle, cls: "text-red-600 border-red-500/30 bg-red-500/5", label: "Falhou", spin: false },
+              }[v.status];
+              const Icon = cfg.Icon;
+              return (
+                <div key={v.tribunal} className={`flex items-start gap-2 rounded-lg border p-2 ${cfg.cls}`}>
+                  <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${cfg.spin ? "animate-spin" : ""}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm">{v.tribunal}</span>
+                      <span className="text-[10px] uppercase tracking-wider opacity-80">{cfg.label}</span>
+                    </div>
+                    {(v.status === "success" || v.status === "warning") && (
+                      <div className="text-xs opacity-90 mt-0.5">
+                        {v.processosTotal ?? 0} processos · {v.novas ?? 0} novas · {v.cached ?? 0} cache
+                      </div>
+                    )}
+                    {v.mensagem && (
+                      <div className="text-[11px] mt-1 opacity-80 line-clamp-2" title={v.mensagem}>
+                        {v.mensagem}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {/* Filtros client-side */}
       <Card className="p-3 rounded-2xl mb-4">
