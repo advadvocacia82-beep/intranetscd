@@ -97,9 +97,10 @@ const navSections: NavSection[] = [
     moduleKey: "financeiro",
     children: [
       { label: "Visão Geral", path: "/financeiro" },
-      { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox" },
+      { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox", badge: "via ADVBox" },
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
-      { label: "Clientes ADVBox", path: "/advbox/clientes" },
+      { label: "Clientes ADVBox", path: "/advbox/clientes", badge: "via ADVBox" },
+      { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
       { label: "Transações ADVBox", path: "/advbox/transacoes" },
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
       { label: "Contas a Receber", path: "/financeiro/receber" },
