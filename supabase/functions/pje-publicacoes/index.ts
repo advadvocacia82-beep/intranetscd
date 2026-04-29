@@ -442,10 +442,24 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Recupera as publicações ComunicaPJe persistidas (incluindo as recém-inseridas)
+      // dentro do intervalo da busca para devolver ao frontend.
+      const { data: persistidas, error: selErr } = await supabase
+        .from("publicacoes_dje")
+        .select("*")
+        .eq("meio", "ComunicaPJe")
+        .gte("data_disponibilizacao", dataInicioBusca)
+        .lte("data_disponibilizacao", dataFimBusca)
+        .order("data_disponibilizacao", { ascending: false })
+        .limit(1000);
+      if (selErr) console.error("Erro select ComunicaPJe persistidas:", selErr.message);
+
       return new Response(
         JSON.stringify({
           success: true,
+          data: persistidas ?? [],
           total: toInsert.length,
+          totalCount: (persistidas ?? []).length,
           novas,
           totalEncontrados,
           errors: errors.length > 0 ? errors : undefined,
