@@ -1,395 +1,534 @@
-// Edge function: pje-publicacoes
-// Actions: search-local | search-api (DataJud) | search-comunicapje | enrich-existing | mark-read | mark-unread
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const DATAJUD_API_KEY = Deno.env.get("DATAJUD_API_KEY") ?? "";
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-const RELEVANT_REGEX =
-  /intima[cç][aã]o|cita[cç][aã]o|notifica[cç][aã]o|despacho|senten[cç]a|julgamento|ac[oó]rd[aã]o|decis[aã]o|audi[eê]ncia|peri[cç]ia/i;
+// Roteamento por número CNJ → endpoint DataJud
+function getEndpointForProcess(numProcesso: string): { sigla: string; url: string } | null {
+  const match = numProcesso.match(/\d{7}-\d{2}\.\d{4}\.(\d)\.(\d{2})\.\d{4}/);
+  if (!match) return null;
+  const justica = match[1];
+  const tribunal = match[2];
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
-async function sha256(input: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function mapTipoFromText(t: string | undefined | null): "CI" | "IN" | "NT" {
-  const s = (t ?? "").toLowerCase();
-  if (s.includes("cita")) return "CI";
-  if (s.includes("notifi")) return "NT";
-  return "IN";
-}
-
-// ----------- search-local -----------
-async function searchLocal(admin: any, userId: string | null, body: any) {
-  const filters = body.filters ?? {};
-  const page = Math.max(1, body.page ?? 1);
-  const pageSize = Math.min(1000, body.pageSize ?? 500);
-  const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
-
-  let q = admin.from("publicacoes_dje").select("*", { count: "exact" });
-  if (filters.meio) q = q.eq("meio", filters.meio);
-  if (filters.tribunal) q = q.eq("tribunal", filters.tribunal);
-  if (filters.tipoComunicacao) q = q.eq("tipo_comunicacao", filters.tipoComunicacao);
-  if (filters.numeroProcesso) q = q.ilike("numero_processo", `%${filters.numeroProcesso}%`);
-  if (filters.nomeAdvogado) q = q.ilike("nome_advogado", `%${filters.nomeAdvogado}%`);
-  if (filters.dataInicio) q = q.gte("data_disponibilizacao", filters.dataInicio);
-  if (filters.dataFim) q = q.lte("data_disponibilizacao", filters.dataFim);
-  if (filters.texto) q = q.ilike("conteudo", `%${filters.texto}%`);
-  q = q.order("data_disponibilizacao", { ascending: false, nullsFirst: false }).range(from, to);
-
-  const { data, error, count } = await q;
-  if (error) return json({ error: error.message }, 500);
-
-  let reads = new Set<string>();
-  if (userId && data?.length) {
-    const ids = data.map((d: any) => d.id);
-    const { data: rs } = await admin
-      .from("publicacoes_dje_reads")
-      .select("publicacao_id")
-      .eq("user_id", userId)
-      .in("publicacao_id", ids);
-    reads = new Set((rs ?? []).map((r: any) => r.publicacao_id));
-  }
-  const enriched = (data ?? []).map((d: any) => ({ ...d, isRead: reads.has(d.id) }));
-
-  return json({
-    data: enriched,
-    totalCount: count ?? 0,
-    novas: 0,
-    cached: enriched.length,
-    errors: [],
-    processosTotal: 0,
-  });
-}
-
-// ----------- search-comunicapje -----------
-async function searchComunicaPJe(admin: any, body: any) {
-  const filters = body.filters ?? {};
-  const nome = (filters.nomeAdvogado ?? "").trim();
-  if (!nome) return json({ error: "nomeAdvogado obrigatório" }, 400);
-
-  const errors: string[] = [];
-  const collected: any[] = [];
-  let pagina = 1;
-  let totalPaginas = 1;
-  const itensPorPagina = 100;
-
-  try {
-    while (pagina <= totalPaginas && pagina <= 50) {
-      const url = new URL("https://comunicaapi.pje.jus.br/api/v1/comunicacao");
-      url.searchParams.set("nomeAdvogado", nome);
-      url.searchParams.set("itensPorPagina", String(itensPorPagina));
-      url.searchParams.set("pagina", String(pagina));
-      if (filters.dataInicio) url.searchParams.set("dataDisponibilizacaoInicio", filters.dataInicio);
-      if (filters.dataFim) url.searchParams.set("dataDisponibilizacaoFim", filters.dataFim);
-
-      console.log(`[ComunicaPJe] GET ${url.toString()}`);
-      const res = await fetch(url.toString());
-      if (!res.ok) {
-        errors.push(`ComunicaPJe pag ${pagina} HTTP ${res.status}`);
-        break;
-      }
-      const json2 = await res.json();
-      const items = json2?.items ?? json2?.data ?? [];
-      collected.push(...items);
-      const meta = json2?.meta ?? {};
-      totalPaginas = meta.totalPaginas ?? meta.pages ?? (items.length < itensPorPagina ? pagina : pagina + 1);
-      if (items.length < itensPorPagina) break;
-      pagina++;
-    }
-  } catch (e: any) {
-    errors.push(`ComunicaPJe fetch: ${e?.message ?? e}`);
-  }
-
-  // Upsert
-  let novas = 0;
-  let cached = 0;
-  for (const it of collected) {
-    const numeroComunicacao = String(it.numero_comunicacao ?? it.id ?? it.numero ?? "");
-    const numeroProcesso = String(it.numero_processo ?? it.numeroprocessocommascara ?? it.numeroProcesso ?? "");
-    const hashKey = await sha256(`pje|${numeroComunicacao}|${numeroProcesso}|${it.data_disponibilizacao ?? ""}`);
-    const tipoLetra = (it.tipoComunicacao ?? it.tipocomunicacao ?? "").toString().toUpperCase().slice(0, 2);
-    const tipo = ["CI", "IN", "NT"].includes(tipoLetra) ? tipoLetra : mapTipoFromText(it.tipoComunicacao ?? "");
-
-    const row = {
-      numero_processo: numeroProcesso || null,
-      tribunal: it.nomeOrgao ?? it.orgao ?? it.tribunal ?? null,
-      siglatribunal: it.siglaTribunal ?? it.siglatribunal ?? null,
-      tipo_comunicacao: tipo,
-      data_disponibilizacao: it.data_disponibilizacao ?? null,
-      data_publicacao: it.datadisponibilizacao ?? it.data_publicacao ?? null,
-      conteudo: it.texto ?? it.conteudo ?? null,
-      destinatario:
-        Array.isArray(it.destinatarios) && it.destinatarios.length
-          ? it.destinatarios.map((d: any) => d.nome).filter(Boolean).join("; ")
-          : it.destinatario ?? null,
-      meio: "ComunicaPJe",
-      nome_advogado: nome,
-      numero_comunicacao: numeroComunicacao || null,
-      hash: hashKey,
-      raw_data: it,
+  if (justica === "8") {
+    const tjMap: Record<string, string> = {
+      "01": "tjac", "02": "tjal", "03": "tjap", "04": "tjam", "05": "tjba",
+      "06": "tjce", "07": "tjdf", "08": "tjes", "09": "tjgo", "10": "tjma",
+      "11": "tjmt", "12": "tjms", "13": "tjmg", "14": "tjpa", "15": "tjpb",
+      "16": "tjpr", "17": "tjpe", "18": "tjpi", "19": "tjrj", "20": "tjrn",
+      "21": "tjrs", "22": "tjro", "23": "tjrr", "24": "tjsc", "25": "tjsp",
+      "26": "tjse", "27": "tjto",
     };
-
-    const { error, data: ins } = await admin
-      .from("publicacoes_dje")
-      .upsert(row, { onConflict: "hash", ignoreDuplicates: true })
-      .select("id");
-    if (error) {
-      errors.push(`upsert: ${error.message}`);
-      continue;
-    }
-    if (ins && ins.length) novas++;
-    else cached++;
+    const alias = tjMap[tribunal];
+    if (!alias) return null;
+    return { sigla: alias.toUpperCase(), url: `https://api-publica.datajud.cnj.jus.br/api_publica_${alias}/_search` };
   }
-
-  // Retorna do banco para resposta
-  const { data: latest } = await admin
-    .from("publicacoes_dje")
-    .select("*")
-    .eq("meio", "ComunicaPJe")
-    .ilike("nome_advogado", nome)
-    .order("data_disponibilizacao", { ascending: false, nullsFirst: false })
-    .limit(500);
-
-  return json({
-    data: latest ?? [],
-    totalCount: collected.length,
-    novas,
-    cached,
-    errors,
-    processosTotal: collected.length,
-  });
+  if (justica === "4") {
+    const trfMap: Record<string, string> = {
+      "01": "trf1", "02": "trf2", "03": "trf3", "04": "trf4", "05": "trf5", "06": "trf6",
+    };
+    const alias = trfMap[tribunal];
+    if (!alias) return null;
+    return { sigla: alias.toUpperCase(), url: `https://api-publica.datajud.cnj.jus.br/api_publica_${alias}/_search` };
+  }
+  if (justica === "5") {
+    const trtMap: Record<string, string> = {};
+    for (let i = 1; i <= 24; i++) {
+      const key = i.toString().padStart(2, "0");
+      trtMap[key] = `trt${i}`;
+    }
+    const alias = trtMap[tribunal];
+    if (!alias) return null;
+    return { sigla: alias.toUpperCase(), url: `https://api-publica.datajud.cnj.jus.br/api_publica_${alias}/_search` };
+  }
+  return null;
 }
 
-// ----------- search-api (DataJud) -----------
-async function searchDatajud(admin: any, body: any) {
-  const filters = body.filters ?? {};
-  const tribunalSigla = (filters.tribunal ?? "").toLowerCase();
-  if (!tribunalSigla) {
-    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: ["tribunal obrigatório"], processosTotal: 0 });
-  }
-  if (!DATAJUD_API_KEY) {
-    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: ["DATAJUD_API_KEY não configurada"], processosTotal: 0 });
-  }
-
-  const errors: string[] = [];
-  let processosTotal = 0;
-  let novas = 0;
-  let cached = 0;
-  const collectedIds: string[] = [];
-
-  // Monta query: por número de processo se vier, senão últimas atualizações.
-  // DataJud rejeita match_all sem filtro adicional — usamos range em @timestamp dos últimos 30 dias.
-  const numeroLimpo = (filters.numeroProcesso ?? "").replace(/\D/g, "");
-  const queryBody: any = {
-    size: 50,
-    sort: [{ "@timestamp": { order: "desc" } }],
-  };
-  if (numeroLimpo) {
-    queryBody.query = { match: { numeroProcesso: numeroLimpo } };
-  } else {
-    const dataInicio = filters.dataInicio || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-    queryBody.query = {
-      range: { "@timestamp": { gte: dataInicio } },
-    };
-  }
-
-  let res: Response;
+async function searchDataJud(url: string, query: any): Promise<any> {
   try {
-    const url = `https://api-publica.datajud.cnj.jus.br/api_publica_${tribunalSigla}/_search`;
-    console.log(`[DataJud] POST ${url} body=${JSON.stringify(queryBody)}`);
-    res = await fetch(url, {
+    const response = await fetch(url, {
       method: "POST",
       headers: {
-        "Authorization": `APIKey ${DATAJUD_API_KEY}`,
         "Content-Type": "application/json",
+        Authorization: `APIKey ${DATAJUD_API_KEY}`,
+        "User-Agent": BROWSER_UA,
       },
-      body: JSON.stringify(queryBody),
+      body: JSON.stringify(query),
     });
-  } catch (e: any) {
-    console.error(`[DataJud] fetch error:`, e?.message ?? e);
-    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: [`DataJud fetch: ${e?.message ?? e}`], processosTotal: 0 });
-  }
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    console.error(`[DataJud] ${tribunalSigla} HTTP ${res.status}: ${txt.slice(0, 300)}`);
-    errors.push(`DataJud ${tribunalSigla.toUpperCase()} HTTP ${res.status}: ${txt.slice(0, 200)}`);
-    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors, processosTotal: 0 });
-  }
-
-  try {
-    const j = await res.json();
-    const hits = j?.hits?.hits ?? [];
-    processosTotal = hits.length;
-
-    for (const h of hits) {
-      const src = h._source ?? {};
-      const numeroProcesso: string = src.numeroProcesso ?? src.numero_processo ?? "";
-      const movimentos = Array.isArray(src.movimentos) ? src.movimentos : [];
-      for (const mov of movimentos) {
-        const nomeMov: string = mov.nome ?? "";
-        if (!RELEVANT_REGEX.test(nomeMov)) continue;
-        const codigo = mov.codigo ?? "";
-        const dataHora = mov.dataHora ?? "";
-        const hashKey = await sha256(`datajud|${numeroProcesso}|${codigo}|${dataHora}`);
-
-        const row = {
-          numero_processo: numeroProcesso || null,
-          tribunal: src.tribunal ?? tribunalSigla.toUpperCase(),
-          siglatribunal: tribunalSigla.toUpperCase(),
-          tipo_comunicacao: mapTipoFromText(nomeMov),
-          data_disponibilizacao: dataHora ? dataHora.slice(0, 10) : null,
-          data_publicacao: dataHora ? dataHora.slice(0, 10) : null,
-          conteudo: nomeMov,
-          destinatario: null,
-          meio: "DataJud",
-          nome_advogado: filters.nomeAdvogado ?? null,
-          numero_comunicacao: String(codigo ?? "") || null,
-          hash: hashKey,
-          raw_data: { processo: src, movimento: mov },
-        };
-
-        const { error, data: ins } = await admin
-          .from("publicacoes_dje")
-          .upsert(row, { onConflict: "hash", ignoreDuplicates: true })
-          .select("id");
-        if (error) {
-          errors.push(`upsert: ${error.message}`);
-          continue;
-        }
-        if (ins && ins.length) {
-          novas++;
-          collectedIds.push(ins[0].id);
-        } else cached++;
-      }
+    if (!response.ok) {
+      const text = await response.text();
+      return { ok: false, status: response.status, error: text.substring(0, 200) };
     }
-  } catch (e: any) {
-    errors.push(`DataJud fetch: ${e?.message ?? e}`);
+    return { ok: true, data: await response.json() };
+  } catch (err: any) {
+    return { ok: false, error: err.message };
   }
-
-  const { data: latest } = await admin
-    .from("publicacoes_dje")
-    .select("*")
-    .eq("meio", "DataJud")
-    .eq("siglatribunal", tribunalSigla.toUpperCase())
-    .order("data_disponibilizacao", { ascending: false, nullsFirst: false })
-    .limit(500);
-
-  return json({
-    data: latest ?? [],
-    totalCount: (latest ?? []).length,
-    novas,
-    cached,
-    errors,
-    processosTotal,
-  });
-}
-
-// ----------- enrich-existing -----------
-async function enrichExisting(admin: any) {
-  const { data, error } = await admin
-    .from("publicacoes_dje")
-    .select("id, numero_processo, destinatario")
-    .is("destinatario", null)
-    .limit(500);
-  if (error) return json({ error: error.message }, 500);
-  let enriched = 0;
-  for (const p of data ?? []) {
-    if (!p.numero_processo) continue;
-    const { data: cli } = await admin
-      .from("clients")
-      .select("name")
-      .ilike("process_number", `%${p.numero_processo}%`)
-      .limit(1)
-      .maybeSingle();
-    if (cli?.name) {
-      await admin.from("publicacoes_dje").update({ destinatario: cli.name }).eq("id", p.id);
-      enriched++;
-    }
-  }
-  return json({ enriched, total: data?.length ?? 0 });
-}
-
-// ----------- mark-read / mark-unread -----------
-async function markRead(admin: any, userId: string, publicacaoId: string) {
-  if (!userId) return json({ error: "auth required" }, 401);
-  const { error } = await admin
-    .from("publicacoes_dje_reads")
-    .upsert({ publicacao_id: publicacaoId, user_id: userId }, { onConflict: "publicacao_id,user_id" });
-  if (error) return json({ error: error.message }, 500);
-  return json({ ok: true });
-}
-async function markUnread(admin: any, userId: string, publicacaoId: string) {
-  if (!userId) return json({ error: "auth required" }, 401);
-  const { error } = await admin
-    .from("publicacoes_dje_reads")
-    .delete()
-    .eq("publicacao_id", publicacaoId)
-    .eq("user_id", userId);
-  if (error) return json({ error: error.message }, 500);
-  return json({ ok: true });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const admin = createClient(SUPABASE_URL, SERVICE_KEY);
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Identifica usuário (opcional)
-    let userId: string | null = null;
-    const auth = req.headers.get("Authorization");
-    if (auth?.startsWith("Bearer ")) {
-      const userClient = createClient(SUPABASE_URL, ANON_KEY, {
-        global: { headers: { Authorization: auth } },
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Não autorizado" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-      const { data } = await userClient.auth.getUser();
-      userId = data?.user?.id ?? null;
+    }
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    if (authError || !user) {
+      return new Response(JSON.stringify({ error: "Não autorizado" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const action = body.action;
+    const body = await req.json();
+    const { action, filters } = body;
 
-    switch (action) {
-      case "search-local":
-        return await searchLocal(admin, userId, body);
-      case "search-api":
-        return await searchDatajud(admin, body);
-      case "search-comunicapje":
-        return await searchComunicaPJe(admin, body);
-      case "enrich-existing":
-        return await enrichExisting(admin);
-      case "mark-read":
-        return await markRead(admin, userId!, body.publicacaoId);
-      case "mark-unread":
-        return await markUnread(admin, userId!, body.publicacaoId);
-      default:
-        return json({ error: `unknown action: ${action}` }, 400);
+    // === CHECK CREDENTIALS ===
+    if (action === "check-credentials") {
+      const testUrl = "https://api-publica.datajud.cnj.jus.br/api_publica_tjmg/_search";
+      const result = await searchDataJud(testUrl, { size: 1, query: { match_all: {} } });
+      return new Response(JSON.stringify({ configured: !!DATAJUD_API_KEY, accessible: result.ok }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
-  } catch (e: any) {
-    console.error("[pje-publicacoes] error:", e);
-    return json({ error: e?.message ?? String(e) }, 500);
+
+    // === SEARCH LOCAL ===
+    if (action === "search-local") {
+      const page = filters?.page || 1;
+      const pageSize = filters?.pageSize || 500;
+      let query = supabase
+        .from("publicacoes_dje")
+        .select("*", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range((page - 1) * pageSize, page * pageSize - 1);
+
+      if (filters?.numeroProcesso) query = query.ilike("numero_processo", `%${filters.numeroProcesso}%`);
+      if (filters?.tribunal) query = query.ilike("tribunal", `%${filters.tribunal}%`);
+      if (filters?.dataInicio) query = query.gte("data_disponibilizacao", filters.dataInicio);
+      if (filters?.dataFim) query = query.lte("data_disponibilizacao", filters.dataFim);
+      if (filters?.tipoComunicacao) query = query.eq("tipo_comunicacao", filters.tipoComunicacao);
+      if (filters?.nomeAdvogado) query = query.ilike("nome_advogado", `%${filters.nomeAdvogado}%`);
+
+      const { data, error, count } = await query;
+      if (error) throw error;
+
+      const pubIds = (data || []).map((p: any) => p.id);
+      let reads: any[] = [];
+      if (pubIds.length > 0) {
+        const { data: readsData } = await supabase
+          .from("publicacoes_dje_reads")
+          .select("publicacao_id")
+          .eq("user_id", user.id)
+          .in("publicacao_id", pubIds);
+        reads = readsData || [];
+      }
+      const readIds = new Set(reads.map((r: any) => r.publicacao_id));
+      const enriched = (data || []).map((p: any) => ({ ...p, isRead: readIds.has(p.id) }));
+
+      return new Response(
+        JSON.stringify({ data: enriched, totalCount: count || enriched.length, page, pageSize }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // === SEARCH API (DataJud) ===
+    if (action === "search-api") {
+      console.log("=== Busca DataJud (orientada a processos do escritório) ===");
+
+      const { data: processos, error: procError } = await supabase
+        .from("advbox_tarefas_cache")
+        .select("process_number, customers_display")
+        .not("process_number", "is", null)
+        .neq("process_number", "");
+
+      if (procError) throw procError;
+
+      const numerosUnicos = [...new Set((processos || []).map((p: any) => p.process_number))];
+      console.log(`Processos únicos: ${numerosUnicos.length}`);
+
+      if (numerosUnicos.length === 0) {
+        return new Response(
+          JSON.stringify({
+            data: [],
+            total: 0,
+            cached: 0,
+            processos_total: 0,
+            message: "Nenhum processo cadastrado. Sincronize com o ADVBox primeiro.",
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+
+      // Mapa processo → cliente
+      const clientesPorProcesso = new Map<string, string>();
+      for (const p of processos || []) {
+        if (p.customers_display && !clientesPorProcesso.has(p.process_number)) {
+          clientesPorProcesso.set(p.process_number, p.customers_display);
+        }
+      }
+
+      // Agrupar por endpoint/tribunal
+      const porEndpoint = new Map<string, { endpoint: { sigla: string; url: string }; numeros: string[] }>();
+      for (const num of numerosUnicos) {
+        const ep = getEndpointForProcess(num);
+        if (!ep) continue;
+        if (filters?.tribunal && ep.sigla !== filters.tribunal) continue;
+        if (!porEndpoint.has(ep.url)) porEndpoint.set(ep.url, { endpoint: ep, numeros: [] });
+        porEndpoint.get(ep.url)!.numeros.push(num.replace(/[.-]/g, ""));
+      }
+
+      const limiteData = filters?.dataInicio
+        ? new Date(filters.dataInicio)
+        : (() => {
+            const d = new Date();
+            d.setDate(d.getDate() - 30);
+            return d;
+          })();
+
+      const toInsert: any[] = [];
+      const errors: string[] = [];
+      const verificacao: Array<{ tribunal: string; processos: number; movimentos: number; status: string; erro?: string }> = [];
+      let processosConsultados = 0;
+
+      const advogadoNome = filters?.nomeAdvogado || "Sueli Pereira Dias";
+
+      for (const [url, { endpoint, numeros }] of porEndpoint) {
+        let trMov = 0;
+        let trErr: string | undefined;
+        for (let i = 0; i < numeros.length; i += 20) {
+          const batch = numeros.slice(i, i + 20);
+          const query = {
+            size: 100,
+            query: { terms: { numeroProcesso: batch } },
+            _source: ["numeroProcesso", "classe", "orgaoJulgador", "dataAjuizamento", "movimentos", "assuntos", "tribunal"],
+          };
+
+          const result = await searchDataJud(url, query);
+          if (!result.ok) {
+            trErr = (result.error || "").substring(0, 100);
+            errors.push(`${endpoint.sigla}: ${trErr}`);
+            continue;
+          }
+
+          const hits = result.data?.hits?.hits || [];
+          processosConsultados += hits.length;
+
+          for (const hit of hits) {
+            const proc = hit._source;
+            const numFormatado =
+              numerosUnicos.find((n) => n.replace(/[.-]/g, "") === proc.numeroProcesso) || proc.numeroProcesso;
+            const movimentos = proc.movimentos || [];
+            const clienteNome = clientesPorProcesso.get(numFormatado) || "";
+
+            for (const mov of movimentos) {
+              const dataHora = mov.dataHora ? new Date(mov.dataHora) : null;
+              if (!dataHora || dataHora < limiteData) continue;
+              if (filters?.dataFim && dataHora > new Date(filters.dataFim + "T23:59:59")) continue;
+
+              const nomeMovimento = mov.nome || "";
+              const isRelevante =
+                /intima|cita|notifica|publica|expedi|despacho|decisão|sentença|julgamento|acórdão|audiência|petiç/i.test(
+                  nomeMovimento,
+                );
+              if (!isRelevante) continue;
+
+              if (filters?.tipoComunicacao) {
+                if (filters.tipoComunicacao === "IN" && !/intima/i.test(nomeMovimento)) continue;
+                if (filters.tipoComunicacao === "CI" && !/cita/i.test(nomeMovimento)) continue;
+                if (filters.tipoComunicacao === "NT" && !/notifica/i.test(nomeMovimento)) continue;
+              }
+
+              const complementos = (mov.complementosTabelados || [])
+                .map((c: any) => {
+                  const label = (c.descricao || "").replace(/_/g, " ").trim();
+                  const valor = (c.nome || "").trim();
+                  if (label && valor) return `${label}: ${valor}`;
+                  return label || valor || "";
+                })
+                .filter(Boolean)
+                .join("; ");
+
+              const hash = `dj-${proc.numeroProcesso}-${mov.dataHora}-${nomeMovimento.substring(0, 40)}`;
+              let tipoCom = "NT";
+              if (/intima/i.test(nomeMovimento)) tipoCom = "IN";
+              else if (/cita/i.test(nomeMovimento)) tipoCom = "CI";
+
+              toInsert.push({
+                numero_processo: numFormatado,
+                tribunal: proc.orgaoJulgador?.nome ? `${endpoint.sigla} - ${proc.orgaoJulgador.nome}` : endpoint.sigla,
+                siglatribunal: endpoint.sigla,
+                tipo_comunicacao: tipoCom,
+                data_disponibilizacao: mov.dataHora.substring(0, 10),
+                data_publicacao: mov.dataHora.substring(0, 10),
+                conteudo: `${nomeMovimento}${complementos ? ` | ${complementos}` : ""}${proc.classe?.nome ? ` | ${proc.classe.nome}` : ""}`,
+                destinatario: clienteNome,
+                meio: "DataJud",
+                nome_advogado: advogadoNome,
+                numero_comunicacao: "",
+                hash,
+                raw_data: {
+                  processo: { numeroProcesso: numFormatado, classe: proc.classe, orgaoJulgador: proc.orgaoJulgador, assuntos: proc.assuntos },
+                  movimento: mov,
+                  cliente: clienteNome,
+                },
+              });
+              trMov++;
+            }
+          }
+        }
+        verificacao.push({
+          tribunal: endpoint.sigla,
+          processos: numeros.length,
+          movimentos: trMov,
+          status: trErr ? "error" : "success",
+          erro: trErr,
+        });
+        console.log(`${endpoint.sigla}: ${numeros.length} processos, ${trMov} movimentações`);
+      }
+
+      let novasPublicacoes = 0;
+      if (toInsert.length > 0) {
+        const existingHashes = new Set<string>();
+        const hashes = toInsert.map((r: any) => r.hash);
+        for (let i = 0; i < hashes.length; i += 100) {
+          const batch = hashes.slice(i, i + 100);
+          const { data: rows } = await supabase.from("publicacoes_dje").select("hash").in("hash", batch);
+          for (const row of rows || []) existingHashes.add(row.hash);
+        }
+        novasPublicacoes = toInsert.filter((r: any) => !existingHashes.has(r.hash)).length;
+
+        for (let i = 0; i < toInsert.length; i += 50) {
+          const batch = toInsert.slice(i, i + 50);
+          const { error: upsertError } = await supabase
+            .from("publicacoes_dje")
+            .upsert(batch, { onConflict: "hash", ignoreDuplicates: true });
+          if (upsertError) console.error("Erro upsert:", upsertError.message);
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          total: toInsert.length,
+          cached: novasPublicacoes,
+          novas: novasPublicacoes,
+          processos_consultados: processosConsultados,
+          processos_total: numerosUnicos.length,
+          verificacao,
+          errors: errors.length > 0 ? errors : undefined,
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // === SEARCH COMUNICA PJE ===
+    if (action === "search-comunicapje") {
+      console.log("=== Busca Comunica PJe ===");
+
+      const { data: advogados } = await supabase
+        .from("dje_advogados_monitorados")
+        .select("nome")
+        .eq("ativo", true);
+
+      const ADVOGADOS = (advogados && advogados.length > 0)
+        ? advogados.map((a: any) => ({ nome: a.nome.toUpperCase(), display: a.nome }))
+        : [{ nome: "SUELI PEREIRA DIAS", display: "Sueli Pereira Dias" }];
+
+      const hoje = new Date();
+      const dataInicioDefault = new Date(hoje);
+      dataInicioDefault.setDate(dataInicioDefault.getDate() - 7);
+      const dataInicioBusca = filters?.dataInicio || dataInicioDefault.toISOString().split("T")[0];
+      const dataFimBusca = filters?.dataFim || hoje.toISOString().split("T")[0];
+
+      const toInsert: any[] = [];
+      const errors: string[] = [];
+      let totalEncontrados = 0;
+
+      for (const advogado of ADVOGADOS) {
+        let pagina = 1;
+        let totalPages = 1;
+
+        while (pagina <= totalPages && pagina <= 20) {
+          const params = new URLSearchParams({
+            nomeAdvogado: advogado.nome,
+            dataDisponibilizacaoInicio: dataInicioBusca,
+            dataDisponibilizacaoFim: dataFimBusca,
+            itensPorPagina: "100",
+            pagina: String(pagina),
+          });
+
+          const url = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
+          console.log(`ComunicaPJe: ${advogado.display} pág ${pagina}`);
+
+          try {
+            const response = await fetch(url, { method: "GET", headers: { "User-Agent": BROWSER_UA } });
+            if (!response.ok) {
+              const errText = await response.text();
+              errors.push(`${advogado.display}: HTTP ${response.status} - ${errText.substring(0, 100)}`);
+              break;
+            }
+            const result = await response.json();
+            const items = result.items || [];
+            const count = result.count || 0;
+            totalEncontrados += items.length;
+            totalPages = Math.ceil(count / 100);
+
+            for (const item of items) {
+              const numProcesso = item.numeroprocessocommascara || "";
+              const numProcessoLimpo = numProcesso.replace(/[.-]/g, "");
+              const texto = item.texto || "";
+              const dataDisp = (item.data_disponibilizacao || "").substring(0, 10);
+              const hashTexto = texto.substring(0, 30).replace(/[^a-zA-Z0-9]/g, "");
+              const hash = `cpje-${numProcessoLimpo}-${dataDisp}-${hashTexto}`;
+
+              toInsert.push({
+                numero_processo: numProcesso,
+                tribunal: item.nomeOrgao ? `${item.siglaTribunal} - ${item.nomeOrgao}` : (item.siglaTribunal || ""),
+                siglatribunal: item.siglaTribunal || "",
+                tipo_comunicacao: item.tipoComunicacao || "NT",
+                data_disponibilizacao: dataDisp || null,
+                data_publicacao: dataDisp || null,
+                conteudo: texto,
+                destinatario: item.nomeDestinatario || "",
+                meio: "ComunicaPJe",
+                nome_advogado: advogado.display,
+                numero_comunicacao: item.numeroComunicacao || "",
+                hash,
+                raw_data: item,
+              });
+            }
+          } catch (err: any) {
+            errors.push(`${advogado.display}: ${err.message}`);
+            break;
+          }
+          pagina++;
+        }
+      }
+
+      let novas = 0;
+      if (toInsert.length > 0) {
+        const existingHashes = new Set<string>();
+        const hashes = toInsert.map((r: any) => r.hash);
+        for (let i = 0; i < hashes.length; i += 100) {
+          const batch = hashes.slice(i, i + 100);
+          const { data: rows } = await supabase.from("publicacoes_dje").select("hash").in("hash", batch);
+          for (const row of rows || []) existingHashes.add(row.hash);
+        }
+        novas = toInsert.filter((r: any) => !existingHashes.has(r.hash)).length;
+
+        for (let i = 0; i < toInsert.length; i += 50) {
+          const batch = toInsert.slice(i, i + 50);
+          const { error: upsertError } = await supabase
+            .from("publicacoes_dje")
+            .upsert(batch, { onConflict: "hash", ignoreDuplicates: true });
+          if (upsertError) console.error("Erro upsert ComunicaPJe:", upsertError.message);
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          total: toInsert.length,
+          novas,
+          totalEncontrados,
+          errors: errors.length > 0 ? errors : undefined,
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // === ENRICH EXISTING ===
+    if (action === "enrich-existing") {
+      const { data: pubsSemCliente } = await supabase
+        .from("publicacoes_dje")
+        .select("id, numero_processo")
+        .or("destinatario.is.null,destinatario.eq.")
+        .limit(2000);
+
+      if (!pubsSemCliente || pubsSemCliente.length === 0) {
+        return new Response(JSON.stringify({ success: true, updated: 0 }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const processNumbers = [...new Set(pubsSemCliente.map((p: any) => p.numero_processo))];
+      const { data: advboxData } = await supabase
+        .from("advbox_tarefas_cache")
+        .select("process_number, customers_display")
+        .in("process_number", processNumbers);
+
+      const clienteMap = new Map<string, string>();
+      for (const item of advboxData || []) {
+        if (item.customers_display) clienteMap.set(item.process_number, item.customers_display);
+      }
+
+      let updated = 0;
+      for (const pub of pubsSemCliente) {
+        const cliente = clienteMap.get(pub.numero_processo);
+        if (cliente) {
+          const { error } = await supabase
+            .from("publicacoes_dje")
+            .update({ destinatario: cliente })
+            .eq("id", pub.id);
+          if (!error) updated++;
+        }
+      }
+
+      return new Response(JSON.stringify({ success: true, updated, total: pubsSemCliente.length }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // === MARK READ / UNREAD ===
+    if (action === "mark-read") {
+      const { publicacaoId } = body;
+      const { error } = await supabase
+        .from("publicacoes_dje_reads")
+        .upsert({ publicacao_id: publicacaoId, user_id: user.id }, { onConflict: "publicacao_id,user_id" });
+      if (error) throw error;
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (action === "mark-unread") {
+      const { publicacaoId } = body;
+      const { error } = await supabase
+        .from("publicacoes_dje_reads")
+        .delete()
+        .eq("publicacao_id", publicacaoId)
+        .eq("user_id", user.id);
+      if (error) throw error;
+      return new Response(JSON.stringify({ success: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Ação inválida" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error: any) {
+    console.error("Error:", error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 });
