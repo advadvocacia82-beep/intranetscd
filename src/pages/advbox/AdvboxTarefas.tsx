@@ -430,8 +430,10 @@ function ColaboradoresTab() {
 
 /* ==================== PRODUTIVIDADE TAB ==================== */
 function ProdutividadeTab() {
-  const { data: postsData, isLoading } = useAdvboxPosts({ limit: "500" });
-  const posts: any[] = postsData?.data || [];
+  // Lê do banco local (paginação grande para amostragem)
+  const { data: postsData, isLoading } = useAdvboxTasksLocal({ pageSize: 500, page: 0 });
+  const rawRows = postsData?.data ?? [];
+  const posts: any[] = useMemo(() => rawRows.map(mapAdvboxTask), [rawRows]);
   const { data: colabs = [] } = useColaboradoresAdvbox();
 
   const stats = useMemo(() => {
