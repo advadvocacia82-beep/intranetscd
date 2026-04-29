@@ -185,7 +185,12 @@ async function searchComunicaPJe(admin: any, body: any) {
 async function searchDatajud(admin: any, body: any) {
   const filters = body.filters ?? {};
   const tribunalSigla = (filters.tribunal ?? "").toLowerCase();
-  if (!tribunalSigla) return json({ error: "tribunal obrigatório" }, 400);
+  if (!tribunalSigla) {
+    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: ["tribunal obrigatório"], processosTotal: 0 });
+  }
+  if (!DATAJUD_API_KEY) {
+    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: ["DATAJUD_API_KEY não configurada"], processosTotal: 0 });
+  }
 
   const errors: string[] = [];
   let processosTotal = 0;
@@ -193,22 +198,27 @@ async function searchDatajud(admin: any, body: any) {
   let cached = 0;
   const collectedIds: string[] = [];
 
-  // monta query: por número de processo se vier, senão últimos N
+  // Monta query: por número de processo se vier, senão últimas atualizações.
+  // DataJud rejeita match_all sem filtro adicional — usamos range em @timestamp dos últimos 30 dias.
   const numeroLimpo = (filters.numeroProcesso ?? "").replace(/\D/g, "");
   const queryBody: any = {
-    size: 100,
+    size: 50,
     sort: [{ "@timestamp": { order: "desc" } }],
   };
   if (numeroLimpo) {
     queryBody.query = { match: { numeroProcesso: numeroLimpo } };
   } else {
-    queryBody.query = { match_all: {} };
+    const dataInicio = filters.dataInicio || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    queryBody.query = {
+      range: { "@timestamp": { gte: dataInicio } },
+    };
   }
 
+  let res: Response;
   try {
     const url = `https://api-publica.datajud.cnj.jus.br/api_publica_${tribunalSigla}/_search`;
-    console.log(`[DataJud] POST ${url}`);
-    const res = await fetch(url, {
+    console.log(`[DataJud] POST ${url} body=${JSON.stringify(queryBody)}`);
+    res = await fetch(url, {
       method: "POST",
       headers: {
         "Authorization": `APIKey ${DATAJUD_API_KEY}`,
@@ -216,11 +226,19 @@ async function searchDatajud(admin: any, body: any) {
       },
       body: JSON.stringify(queryBody),
     });
-    if (!res.ok) {
-      const txt = await res.text();
-      errors.push(`DataJud ${tribunalSigla} HTTP ${res.status}: ${txt.slice(0, 200)}`);
-      return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors, processosTotal: 0 });
-    }
+  } catch (e: any) {
+    console.error(`[DataJud] fetch error:`, e?.message ?? e);
+    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors: [`DataJud fetch: ${e?.message ?? e}`], processosTotal: 0 });
+  }
+
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    console.error(`[DataJud] ${tribunalSigla} HTTP ${res.status}: ${txt.slice(0, 300)}`);
+    errors.push(`DataJud ${tribunalSigla.toUpperCase()} HTTP ${res.status}: ${txt.slice(0, 200)}`);
+    return json({ data: [], totalCount: 0, novas: 0, cached: 0, errors, processosTotal: 0 });
+  }
+
+  try {
     const j = await res.json();
     const hits = j?.hits?.hits ?? [];
     processosTotal = hits.length;

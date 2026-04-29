@@ -2370,6 +2370,39 @@ export type Database = {
           },
         ]
       }
+      dje_advogados_monitorados: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          nome: string
+          oab: string | null
+          tribunais: string[]
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nome: string
+          oab?: string | null
+          tribunais?: string[]
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nome?: string
+          oab?: string | null
+          tribunais?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       doc_arquivos: {
         Row: {
           conteudo: string | null
