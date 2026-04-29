@@ -61,6 +61,9 @@ export default function AdvboxTarefas() {
           <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
             <ClipboardList className="w-7 h-7 text-primary" />
             Tarefas ADVBOX
+            <Badge variant="outline" className="text-[10px] gap-1 font-normal text-muted-foreground border-muted-foreground/30">
+              <Database className="w-3 h-3" /> via ADVBox
+            </Badge>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Gerencie tarefas, colaboradores e produtividade</p>
         </div>
