@@ -69,9 +69,16 @@ Deno.serve(async (req) => {
     });
   }
 
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const t0 = Date.now();
+  const tribunaisResumo: Array<{ sigla: string; status: string; novas?: number; processos?: number; erro?: string }> = [];
+  let triggerType = "cron";
   try {
-    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    console.log("=== SYNC DJE iniciado ===", new Date().toISOString());
+    try {
+      const body = await req.clone().json().catch(() => ({}));
+      if (body && body.trigger) triggerType = String(body.trigger);
+    } catch { /* ignore */ }
+    console.log("=== SYNC DJE iniciado ===", new Date().toISOString(), "trigger:", triggerType);
 
     // === 1. DataJud (orientado a processos do escritório) ===
     const { data: processos } = await supabase
