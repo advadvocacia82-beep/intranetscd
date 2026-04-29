@@ -26,6 +26,7 @@ import {
   BarChart3,
   MessageCircle,
   HardDrive,
+  Database,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
