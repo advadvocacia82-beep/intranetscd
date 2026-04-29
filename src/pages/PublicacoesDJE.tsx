@@ -249,6 +249,28 @@ export default function PublicacoesDJE() {
     } else {
       toast.success(`DataJud: ${tribunais.length} tribunais verificados · ${totalNovas} novas publicações`);
     }
+
+    try {
+      const overall = totalErros === 0 ? "success" : (totalErros === tribunais.length ? "error" : "partial");
+      await (supabase as any).from("dje_sync_historico").insert({
+        origem: "datajud",
+        trigger_type: "manual",
+        status: overall,
+        tribunais_resumo: resultados.map((r) => ({
+          sigla: r.tribunal,
+          status: r.status,
+          novas: r.novas ?? 0,
+          processos: r.processosTotal ?? 0,
+          erro: r.mensagem,
+        })),
+        total_inserts: resultados.reduce((s, r) => s + (r.processosTotal ?? 0), 0),
+        total_novas: totalNovas,
+        total_erros: totalErros,
+      });
+    } catch (e) {
+      console.warn("Falha ao registrar histórico:", e);
+    }
+
     setLoading(false);
   }
 
