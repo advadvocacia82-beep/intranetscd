@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, CalendarIcon } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
+import { useFinLancamentos, useAdvboxSyncStatus } from "@/hooks/useFinanceiroLocal";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,8 +27,27 @@ const STATUS_COLORS = {
 };
 
 export default function Financeiro() {
-  const { data: allTransData, isLoading } = useAdvboxAllTransactions();
-  const transactions = allTransData?.data || [];
+  const { data: localLanc = [], isLoading: localLoading } = useFinLancamentos();
+  const { data: syncStatus } = useAdvboxSyncStatus();
+  const hasLocalData = localLanc.length > 0;
+  const { data: allTransData, isLoading: liveLoading } = useAdvboxAllTransactions();
+  const isLoading = hasLocalData ? localLoading : liveLoading;
+  const transactions = useMemo(() => {
+    if (hasLocalData) {
+      return localLanc.map((l) => ({
+        id: l.id,
+        name: l.cliente_nome,
+        description: l.descricao,
+        category: l.categoria,
+        amount: l.valor,
+        date_due: l.data_vencimento,
+        date_payment: l.data_pagamento,
+        entry_type: l.tipo === "receita" ? "income" : "expense",
+        status: l.status === "cancelado" ? "canceled" : l.status === "pago" ? "paid" : "pending",
+      }));
+    }
+    return allTransData?.data || [];
+  }, [hasLocalData, localLanc, allTransData]);
 
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
@@ -186,12 +206,45 @@ export default function Financeiro() {
   };
 
   return (
-    <ModulePage title="Financeiro" description={`Sincronizado com ADVBOX • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
+    <ModulePage title="Financeiro" description={`${hasLocalData ? "Base local sincronizada" : "Direto do ADVBOX"} • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados do ADVBOX...
+          <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
         </div>
       )}
+
+      {/* Sync Status Banner */}
+      <Card className="mb-4 rounded-2xl border-primary/20 bg-primary/5">
+        <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-sm">
+            {syncStatus?.status === "completed" ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            ) : syncStatus?.status === "running" ? (
+              <Loader2 className="w-5 h-5 text-primary animate-spin" />
+            ) : (
+              <RefreshCw className="w-5 h-5 text-muted-foreground" />
+            )}
+            <div>
+              <div className="font-medium">
+                {syncStatus?.status === "completed" && "Sincronização ADVBox concluída"}
+                {syncStatus?.status === "running" && "Sincronização em andamento..."}
+                {syncStatus?.status === "error" && "Erro na última sincronização"}
+                {!syncStatus && "Nenhuma sincronização realizada ainda"}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {syncStatus?.last_run_at && `Última execução: ${format(parseISO(syncStatus.last_run_at), "dd/MM/yyyy HH:mm", { locale: ptBR })} · `}
+                {hasLocalData ? `${localLanc.length} lançamentos na base local` : "Usando dados ao vivo da API"}
+              </div>
+            </div>
+          </div>
+          <Link to="/financeiro/sync-advbox">
+            <Button size="sm" variant="outline" className="gap-2">
+              <RefreshCw className="w-3 h-3" /> Gerenciar Sincronização
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+
 
       <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
 

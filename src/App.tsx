@@ -52,6 +52,8 @@ import LancamentoDespesas from "@/pages/financeiro/LancamentoDespesas";
 import RpvPage from "@/pages/financeiro/Rpv";
 import PrecatorioPage from "@/pages/financeiro/Precatorio";
 import CobrancasAsaas from "@/pages/financeiro/CobrancasAsaas";
+import SyncAdvbox from "@/pages/financeiro/SyncAdvbox";
+import LancamentosFinanceiros from "@/pages/financeiro/LancamentosFinanceiros";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -259,6 +261,8 @@ const App = () => (
                 <Route path="/financeiro/rpv" element={<FinancialProtectedRoute><RpvPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorio" element={<FinancialProtectedRoute><PrecatorioPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/asaas" element={<FinancialProtectedRoute><CobrancasAsaas /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/sync-advbox" element={<FinancialProtectedRoute><SyncAdvbox /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/lancamentos" element={<FinancialProtectedRoute><LancamentosFinanceiros /></FinancialProtectedRoute>} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />

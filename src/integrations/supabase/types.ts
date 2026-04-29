@@ -77,6 +77,92 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_financial_sync: {
+        Row: {
+          advbox_data: Json
+          advbox_transaction_id: string
+          id: string
+          lancamento_id: string | null
+          last_updated: string
+        }
+        Insert: {
+          advbox_data: Json
+          advbox_transaction_id: string
+          id?: string
+          lancamento_id?: string | null
+          last_updated?: string
+        }
+        Update: {
+          advbox_data?: Json
+          advbox_transaction_id?: string
+          id?: string
+          lancamento_id?: string | null
+          last_updated?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "advbox_financial_sync_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      advbox_sync_status: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          end_date: string | null
+          error_message: string | null
+          id: string
+          last_offset: number
+          last_run_at: string | null
+          months: number
+          start_date: string | null
+          status: string
+          total_created: number
+          total_processed: number
+          total_skipped: number
+          total_updated: number
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          end_date?: string | null
+          error_message?: string | null
+          id?: string
+          last_offset?: number
+          last_run_at?: string | null
+          months?: number
+          start_date?: string | null
+          status?: string
+          total_created?: number
+          total_processed?: number
+          total_skipped?: number
+          total_updated?: number
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          end_date?: string | null
+          error_message?: string | null
+          id?: string
+          last_offset?: number
+          last_run_at?: string | null
+          months?: number
+          start_date?: string | null
+          status?: string
+          total_created?: number
+          total_processed?: number
+          total_skipped?: number
+          total_updated?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       advbox_tarefas_cache: {
         Row: {
           advbox_task_id: string | null
@@ -2863,6 +2949,122 @@ export type Database = {
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fin_categorias: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          tipo?: string
+        }
+        Relationships: []
+      }
+      fin_contas: {
+        Row: {
+          advbox_account_id: number | null
+          ativo: boolean
+          created_at: string
+          id: string
+          nome: string
+          saldo_inicial: number
+          updated_at: string
+        }
+        Insert: {
+          advbox_account_id?: number | null
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome: string
+          saldo_inicial?: number
+          updated_at?: string
+        }
+        Update: {
+          advbox_account_id?: number | null
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          nome?: string
+          saldo_inicial?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      fin_lancamentos: {
+        Row: {
+          advbox_transaction_id: string | null
+          categoria: string | null
+          cliente_nome: string | null
+          conta_origem_id: string | null
+          created_at: string
+          created_by: string | null
+          data_pagamento: string | null
+          data_vencimento: string | null
+          descricao: string | null
+          id: string
+          origem: string
+          processo_id: string | null
+          status: string
+          tipo: string
+          updated_at: string
+          valor: number
+        }
+        Insert: {
+          advbox_transaction_id?: string | null
+          categoria?: string | null
+          cliente_nome?: string | null
+          conta_origem_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          data_pagamento?: string | null
+          data_vencimento?: string | null
+          descricao?: string | null
+          id?: string
+          origem?: string
+          processo_id?: string | null
+          status?: string
+          tipo: string
+          updated_at?: string
+          valor?: number
+        }
+        Update: {
+          advbox_transaction_id?: string | null
+          categoria?: string | null
+          cliente_nome?: string | null
+          conta_origem_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          data_pagamento?: string | null
+          data_vencimento?: string | null
+          descricao?: string | null
+          id?: string
+          origem?: string
+          processo_id?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_lancamentos_conta_origem_id_fkey"
+            columns: ["conta_origem_id"]
+            isOneToOne: false
+            referencedRelation: "fin_contas"
             referencedColumns: ["id"]
           },
         ]
@@ -7219,6 +7421,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       get_all_profiles: {
         Args: never
         Returns: {
