@@ -272,6 +272,8 @@ export default function PublicacoesDJE() {
       console.warn("Falha ao registrar histórico:", e);
     }
 
+    // Recarrega do cache local para garantir consistência das duas abas
+    void buscarLocal(true);
     setLoading(false);
   }
 
@@ -281,9 +283,34 @@ export default function PublicacoesDJE() {
     try {
       const { data, error } = await invocar("search-comunicapje", { filters: mountFilters() });
       if (error) throw error;
-      mergeResults(data?.data ?? []);
-      toast.success(`${data?.totalCount ?? 0} comunicações encontradas · ${data?.novas ?? 0} novas`);
+      const recebidos = data?.data ?? [];
+      mergeResults(recebidos);
+      const totalCount = data?.totalCount ?? recebidos.length;
+      const novas = data?.novas ?? 0;
+      toast.success(`Comunica PJe: ${totalCount} publicações · ${novas} novas`);
       if (data?.errors?.length) toast.warning(`Erros parciais: ${data.errors.slice(0,3).join(" | ")}`);
+
+      // Garante que tudo aparece (recarrega do cache local após upsert)
+      void buscarLocal(true);
+
+      // Histórico
+      try {
+        await (supabase as any).from("dje_sync_historico").insert({
+          origem: "comunicapje",
+          trigger_type: "manual",
+          status: data?.errors?.length ? (totalCount > 0 ? "partial" : "error") : "success",
+          tribunais_resumo: [{
+            sigla: "ComunicaPJe",
+            status: data?.errors?.length ? "warning" : "success",
+            novas,
+            processos: totalCount,
+            erro: data?.errors?.[0],
+          }],
+          total_inserts: totalCount,
+          total_novas: novas,
+          total_erros: data?.errors?.length ?? 0,
+        });
+      } catch (e) { console.warn("Falha ao registrar histórico PJe:", e); }
     } catch (e: any) {
       toast.error(`Comunica PJe: ${e.message}`);
     } finally { setLoading(false); }
