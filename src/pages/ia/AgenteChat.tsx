@@ -656,39 +656,120 @@ export default function AgenteChat() {
 
         {/* Input */}
         <div className="border-t border-border/60 px-4 py-3 bg-background">
-          <div className="max-w-3xl mx-auto flex items-end gap-2">
-            <Textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
+          <div className="max-w-3xl mx-auto">
+            {/* Chips de anexos */}
+            {(attachments.length > 0 || isProcessingFile) && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {attachments.map((a, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-1.5 bg-muted border border-border/60 rounded-lg pl-2 pr-1 py-1 text-xs"
+                  >
+                    {a.kind === "image" ? (
+                      <ImageIcon className="h-3.5 w-3.5 text-violet-600" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 text-violet-600" />
+                    )}
+                    <span className="max-w-[180px] truncate">{a.name}</span>
+                    <button
+                      onClick={() => removeAttachment(i)}
+                      className="p-0.5 rounded hover:bg-destructive/10"
+                      aria-label="Remover anexo"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                {isProcessingFile && (
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-2 py-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Processando arquivo...
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isTranscribing && (
+              <div className="flex items-center gap-1.5 mb-2 text-xs text-violet-600">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Transcrevendo áudio...
+              </div>
+            )}
+
+            <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                accept=".pdf,.txt,.md,.csv,.json,.docx,image/*"
+                onChange={handleFilesSelected}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-11 w-11 shrink-0 rounded-xl"
+                onClick={handlePickFiles}
+                disabled={isStreaming || isProcessingFile}
+                aria-label="Anexar arquivo"
+                title="Anexar arquivo (PDF, imagem, texto, DOCX)"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant={isRecording ? "destructive" : "outline"}
+                size="icon"
+                className={`h-11 w-11 shrink-0 rounded-xl ${
+                  isRecording ? "animate-pulse" : ""
+                }`}
+                onClick={isRecording ? stopRecording : startRecording}
+                disabled={isStreaming || isTranscribing}
+                aria-label={isRecording ? "Parar gravação" : "Gravar áudio"}
+                title={isRecording ? "Parar e enviar para transcrição" : "Gravar áudio"}
+              >
+                {isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </Button>
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                placeholder={
+                  isRecording
+                    ? "Gravando... clique no quadrado para parar"
+                    : `Pergunte a ${agent.name}...`
                 }
-              }}
-              placeholder={`Pergunte a ${agent.name}...`}
-              rows={1}
-              className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
-              disabled={isStreaming}
-            />
-            <Button
-              onClick={isStreaming ? () => abortRef.current?.abort() : handleSend}
-              disabled={!isStreaming && !input.trim()}
-              size="icon"
-              className={`h-11 w-11 shrink-0 rounded-xl ${
-                isStreaming
-                  ? "bg-destructive hover:bg-destructive/90"
-                  : "bg-violet-600 hover:bg-violet-700"
-              } text-white`}
-              aria-label={isStreaming ? "Cancelar" : "Enviar"}
-            >
-              {isStreaming ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            </Button>
+                rows={1}
+                className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
+                disabled={isStreaming || isRecording}
+              />
+              <Button
+                onClick={isStreaming ? () => abortRef.current?.abort() : handleSend}
+                disabled={
+                  !isStreaming && !input.trim() && attachments.length === 0
+                }
+                size="icon"
+                className={`h-11 w-11 shrink-0 rounded-xl ${
+                  isStreaming
+                    ? "bg-destructive hover:bg-destructive/90"
+                    : "bg-violet-600 hover:bg-violet-700"
+                } text-white`}
+                aria-label={isStreaming ? "Cancelar" : "Enviar"}
+              >
+                {isStreaming ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </div>
+            <p className="text-[10px] text-muted-foreground text-center mt-1.5">
+              Enter para enviar · Shift+Enter para quebrar linha · 📎 anexar · 🎤 áudio
+            </p>
           </div>
-          <p className="text-[10px] text-muted-foreground text-center mt-1.5">
-            Enter para enviar · Shift+Enter para quebrar linha
-          </p>
         </div>
       </div>
     </div>
