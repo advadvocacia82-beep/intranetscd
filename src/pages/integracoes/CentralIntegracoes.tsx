@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useIntegracoes } from "@/hooks/useIntegracoes";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { AdvboxIntegrationPanel } from "@/components/advbox/AdvboxIntegrationPanel";
 
 const statusConfig: Record<string, { icon: React.ReactNode; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   ativo: { icon: <CheckCircle2 className="w-4 h-4" />, variant: "default" },
@@ -80,11 +81,16 @@ export default function CentralIntegracoes() {
         <Button onClick={openNew}><Plus className="w-4 h-4 mr-2" />Nova Integração</Button>
       </div>
 
-      <Tabs defaultValue="integracoes">
+      <Tabs defaultValue="advbox">
         <TabsList>
+          <TabsTrigger value="advbox">ADVBox</TabsTrigger>
           <TabsTrigger value="integracoes">Integrações</TabsTrigger>
           <TabsTrigger value="logs">Logs de Sincronização</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="advbox" className="space-y-4">
+          <AdvboxIntegrationPanel />
+        </TabsContent>
 
         <TabsContent value="integracoes" className="space-y-4">
           {integracoes.isLoading ? (
