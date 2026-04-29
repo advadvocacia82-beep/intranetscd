@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
@@ -18,7 +18,8 @@ import Perfil from "@/pages/Perfil";
 import Prazos from "@/pages/juridico/Prazos";
 import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
-import JuridicoAnalytics from "@/pages/juridico/Analytics";
+// JuridicoAnalytics aposentado: rota /juridico/analytics agora redireciona para Business Intelligence
+import BusinessIntelligence from "@/pages/juridico/BusinessIntelligence";
 import DecisoesFavoraveis from "@/pages/juridico/DecisoesFavoraveis";
 import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
 import DecisaoForm from "@/pages/juridico/DecisaoForm";
@@ -225,7 +226,9 @@ const App = () => (
                 <Route path="/juridico/aniversariantes" element={<AdvboxAniversariantes />} />
                 <Route path="/juridico/transacoes" element={<AdvboxTransacoes />} />
                 <Route path="/juridico/calculadora" element={<Calculadora />} />
-                <Route path="/juridico/analytics" element={<JuridicoAnalytics />} />
+                <Route path="/juridico/business-intelligence" element={<BusinessIntelligence />} />
+                {/* Alias legado: /juridico/analytics → BI */}
+                <Route path="/juridico/analytics" element={<Navigate to="/juridico/business-intelligence" replace />} />
                 <Route path="/juridico/resumo" element={<ResumoTecnico />} />
                 <Route path="/juridico/decisoes-favoraveis" element={<DecisoesFavoraveis />} />
                 <Route path="/juridico/decisoes-favoraveis/nova" element={<DecisaoForm />} />

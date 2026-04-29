@@ -26,6 +26,7 @@ import {
   BarChart3,
   MessageCircle,
   HardDrive,
+  Database,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -36,11 +37,18 @@ import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
+interface NavChild {
+  label: string;
+  path: string;
+  // Badge sutil exibido após o label (ex.: "via ADVBox" para itens jurídicos consumindo dados ADVBox)
+  badge?: string;
+}
+
 interface NavSection {
   label: string;
   icon: React.ElementType;
   path?: string;
-  children?: { label: string; path: string }[];
+  children?: NavChild[];
   adminOnly?: boolean;
   moduleKey?: string;
 }
@@ -52,7 +60,7 @@ const navSections: NavSection[] = [
     moduleKey: "dashboards",
     children: [
       { label: "Principal", path: "/" },
-      { label: "Aniversariantes", path: "/juridico/aniversariantes" },
+      { label: "Aniversariantes", path: "/juridico/aniversariantes", badge: "via ADVBox" },
       { label: "Comercial", path: "/dashboard/comercial" },
       { label: "Executivo", path: "/dashboard/executivo" },
     ],
@@ -62,13 +70,14 @@ const navSections: NavSection[] = [
     icon: Scale,
     moduleKey: "juridico",
     children: [
-      { label: "Clientes", path: "/juridico/clientes" },
-      { label: "Processos", path: "/juridico/processos" },
+      { label: "Clientes", path: "/juridico/clientes", badge: "via ADVBox" },
+      { label: "Processos", path: "/juridico/processos", badge: "via ADVBox" },
       { label: "Andamentos", path: "/juridico/andamentos" },
       { label: "Publicações DJE", path: "/publicacoes-dje" },
       { label: "Prazos", path: "/juridico/prazos" },
-      { label: "Tarefas", path: "/juridico/tarefas" },
-      { label: "Movimentações", path: "/juridico/movimentacoes" },
+      { label: "Tarefas", path: "/juridico/tarefas", badge: "via ADVBox" },
+      { label: "Movimentações", path: "/juridico/movimentacoes", badge: "via ADVBox" },
+      { label: "Business Intelligence", path: "/juridico/business-intelligence", badge: "via ADVBox" },
       { label: "INSS Administrativo", path: "/juridico/inss-administrativo" },
       { label: "Implantação de Benefício", path: "/juridico/implantacao-beneficio" },
       { label: "Viabilidade Jurídica", path: "/viabilidade" },
@@ -88,10 +97,11 @@ const navSections: NavSection[] = [
     moduleKey: "financeiro",
     children: [
       { label: "Visão Geral", path: "/financeiro" },
-      { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox" },
+      { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox", badge: "via ADVBox" },
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
-      { label: "Clientes ADVBox", path: "/advbox/clientes" },
-      { label: "Transações ADVBox", path: "/advbox/transacoes" },
+      { label: "Clientes ADVBox", path: "/advbox/clientes", badge: "via ADVBox" },
+      { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
+      
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
       { label: "Contas a Receber", path: "/financeiro/receber" },
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
@@ -417,7 +427,17 @@ export default function AppSidebar() {
                             : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
                         }`}
                       >
-                        <span className="flex-1">{child.label}</span>
+                        <span className="flex-1 truncate" title={child.label}>{child.label}</span>
+                        {/* Badge sutil "via ADVBox" para itens jurídicos/financeiros que consomem ADVBox (V16) */}
+                        {child.badge && (
+                          <span
+                            title="Dados oriundos da integração ADVBox"
+                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-sidebar-accent/40 text-sidebar-foreground/55 border border-sidebar-border/60"
+                          >
+                            <Database className="w-2.5 h-2.5" />
+                            {child.badge}
+                          </span>
+                        )}
                         {isMensagens && unreadInternal > 0 && (
                           <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
                             {unreadInternal > 99 ? "99+" : unreadInternal}

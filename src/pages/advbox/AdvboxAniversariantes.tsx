@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
+// Migrado para hook local persistido (advbox_clients). Mantém shape { data: [...] }.
+import { useAdvboxBirthdaysLocal as useAdvboxBirthdays } from "@/hooks/useAdvboxBirthdaysLocal";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -697,7 +698,7 @@ export default function AdvboxAniversariantes() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useAdvboxBirthdays();
-  const allBirthdays: any[] = data?.data || data || [];
+  const allBirthdays: any[] = (data as any)?.data || (Array.isArray(data) ? (data as any) : []);
   const { templates, defaultTemplate, createTemplate, updateTemplate, deleteTemplate } = useTemplates();
 
   // Track video URL for the config tab (use default template's video or local state)

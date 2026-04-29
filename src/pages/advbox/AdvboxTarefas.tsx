@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer } from "lucide-react";
+import { ClipboardList, Loader2, Search, Plus, CheckCircle2, Circle, AlertTriangle, Star, RefreshCw, Send, Users, BarChart3, Phone, Edit2, Save, X, Filter, Download, Printer, Database } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAdvboxPosts, useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/useAdvbox";
+// useAdvboxPosts mantido só para criação (POST). Leitura agora vem do local persistido.
+import { useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/useAdvbox";
+import { useAdvboxTasksLocal, useAdvboxSync } from "@/hooks/useAdvboxLocal";
+import { mapAdvboxTask } from "@/lib/advboxLocalAdapter";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
+import { KPICard } from "@/components/advbox/KPICard";
+import { ProcessoStatusBadge } from "@/components/advbox/ProcessoStatusBadge";
+import { TableSkeleton, KPISkeleton } from "@/components/advbox/AdvboxSkeletons";
+import { EmptyState } from "@/components/advbox/EmptyState";
 import { useColaboradoresAdvbox, useSyncColaboradoresAdvbox, useUpdateColaborador } from "@/hooks/useColaboradoresAdvbox";
 import { useEnviarTarefaWhatsapp } from "@/hooks/useTarefaWhatsapp";
 import TarefaDetalheDrawer from "@/components/juridico/TarefaDetalheDrawer";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { isPastSaoPaulo } from "@/lib/dateUtils";
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend, Tooltip as RechartsTooltip } from "recharts";
+import { BIChartTooltip } from "@/components/advbox/BIChartTooltip";
 
 const exportColumns: ExportColumn[] = [
   { key: "title", label: "Tarefa", format: (v, r) => v || r.task_type_name || "Tarefa" },
@@ -52,6 +61,9 @@ export default function AdvboxTarefas() {
           <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
             <ClipboardList className="w-7 h-7 text-primary" />
             Tarefas ADVBOX
+            <Badge variant="outline" className="text-[10px] gap-1 font-normal text-muted-foreground border-muted-foreground/30">
+              <Database className="w-3 h-3" /> via ADVBox
+            </Badge>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Gerencie tarefas, colaboradores e produtividade</p>
         </div>
@@ -74,26 +86,42 @@ export default function AdvboxTarefas() {
 
 /* ==================== TAREFAS TAB ==================== */
 function TarefasTab() {
-  const [offset, setOffset] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [prioFilter, setPrioFilter] = useState("all");
-  const [searchText, setSearchText] = useState("");
+  // Filtros persistidos por tela (V16)
+  const { filters, setFilters } = usePersistedFilters("advbox-tarefas", {
+    page: 0,
+    statusFilter: "all" as "all" | "done" | "pending",
+    prioFilter: "all" as "all" | "urgent" | "important" | "overdue",
+    searchText: "",
+    colabFilter: "all",
+  });
+  const { page, statusFilter, prioFilter, searchText, colabFilter } = filters;
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTarefa, setSelectedTarefa] = useState<any>(null);
-  const qc = useQueryClient();
-  const [colabFilter, setColabFilter] = useState("all");
   const { data: colabs = [] } = useColaboradoresAdvbox();
   const enviarWpp = useEnviarTarefaWhatsapp();
+  const sync = useAdvboxSync();
 
-  const params: Record<string, string> = { offset: String(offset) };
-  if (statusFilter === "done") params.done = "true";
-  if (statusFilter === "pending") params.done = "false";
+  // Lê tarefas do banco local (sincronizado pela edge function)
+  const taskParams: any = { page, pageSize: 50 };
+  if (statusFilter === "done") taskParams.done = true;
+  if (statusFilter === "pending") taskParams.done = false;
 
-  const { data, isLoading, error } = useAdvboxPosts(params);
-  const posts: any[] = data?.data || [];
-  const totalCount = data?.totalCount || 0;
+  const { data, isLoading, error, refetch } = useAdvboxTasksLocal(taskParams);
+  const rawRows = data?.data ?? [];
+  const totalCount = data?.total ?? 0;
+  // Normaliza para o shape antigo (legado) usando o adapter
+  const posts: any[] = useMemo(() => rawRows.map(mapAdvboxTask), [rawRows]);
 
-  // Unique collaborator names
+  // KPIs (sobre a página corrente — paginação 50/pg, V16)
+  const kpis = useMemo(() => {
+    const total = posts.length;
+    const concluidas = posts.filter((p) => p.done).length;
+    const atrasadas = posts.filter((p) => !p.done && isPastSaoPaulo(p.deadline)).length;
+    const urgentes = posts.filter((p) => p.urgent && !p.done).length;
+    return { total, concluidas, atrasadas, urgentes };
+  }, [posts]);
+
+  // Lista de colaboradores observada nas tarefas atuais
   const colabNames = useMemo(() => {
     const names = new Set<string>();
     posts.forEach((p: any) => {
@@ -116,7 +144,7 @@ function TarefasTab() {
     }
     if (prioFilter === "urgent" && !p.urgent) return false;
     if (prioFilter === "important" && !p.important) return false;
-    if (prioFilter === "overdue" && !(p.deadline && !p.done && new Date(p.deadline) < new Date())) return false;
+    if (prioFilter === "overdue" && !(p.deadline && !p.done && isPastSaoPaulo(p.deadline))) return false;
     return true;
   });
 
@@ -135,6 +163,18 @@ function TarefasTab() {
 
   return (
     <>
+      {/* KPIs (V16) */}
+      {isLoading ? (
+        <div className="mt-4"><KPISkeleton count={4} /></div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+          <KPICard label="Total (página)" value={kpis.total} />
+          <KPICard label="Concluídas" value={kpis.concluidas} />
+          <KPICard label="Atrasadas" value={kpis.atrasadas} />
+          <KPICard label="Urgentes pendentes" value={kpis.urgentes} />
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
         <div className="flex gap-2">
@@ -146,22 +186,22 @@ function TarefasTab() {
           </Button>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
-            <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
+          <Button variant="outline" size="sm" onClick={() => { sync.mutate("advbox-tasks-sync"); toast.info("Sincronizando tarefas com ADVBox..."); }} disabled={sync.isPending}>
+            <RefreshCw className={`w-4 h-4 mr-1 ${sync.isPending ? "animate-spin" : ""}`} /> Sincronizar
           </Button>
           <Button size="sm" onClick={() => setShowCreate(true)}><Plus className="w-4 h-4 mr-1" />Nova Tarefa</Button>
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters (persistidos via usePersistedFilters) */}
       <Card className="mt-3">
         <CardContent className="p-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setFilters({ searchText: e.target.value })} />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(v) => setFilters({ statusFilter: v as any, page: 0 })}>
               <SelectTrigger className="w-[150px]"><Filter className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas</SelectItem>
@@ -169,7 +209,7 @@ function TarefasTab() {
                 <SelectItem value="done">Concluídas</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={prioFilter} onValueChange={setPrioFilter}>
+            <Select value={prioFilter} onValueChange={(v) => setFilters({ prioFilter: v as any })}>
               <SelectTrigger className="w-[150px]"><Star className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas prioridades</SelectItem>
@@ -178,7 +218,7 @@ function TarefasTab() {
                 <SelectItem value="overdue">Atrasadas</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={colabFilter} onValueChange={setColabFilter}>
+            <Select value={colabFilter} onValueChange={(v) => setFilters({ colabFilter: v })}>
               <SelectTrigger className="w-[180px]"><Users className="w-3.5 h-3.5 mr-1.5" /><SelectValue placeholder="Colaborador" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos colaboradores</SelectItem>
@@ -195,9 +235,11 @@ function TarefasTab() {
       <Card className="mt-4">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            <div className="p-4"><TableSkeleton rows={8} cols={8} /></div>
           ) : error ? (
-            <div className="text-center py-12 text-destructive text-sm">{(error as Error).message}</div>
+            <EmptyState icon={AlertTriangle} title="Erro ao carregar tarefas" subtitle={(error as Error).message} onRetry={() => refetch()} />
+          ) : filtered.length === 0 ? (
+            <EmptyState icon={ClipboardList} title="Nenhuma tarefa encontrada" subtitle="Ajuste os filtros ou rode uma sincronização com o ADVBox." />
           ) : (
             <>
               <Table>
@@ -214,11 +256,9 @@ function TarefasTab() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.length === 0 ? (
-                    <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Nenhuma tarefa encontrada</TableCell></TableRow>
-                  ) : filtered.map((p: any) => {
+                  {filtered.map((p: any) => {
                     const users = Array.isArray(p.users) ? p.users : [];
-                    const isOverdue = p.deadline && !p.done && new Date(p.deadline) < new Date();
+                    const isOverdue = p.deadline && !p.done && isPastSaoPaulo(p.deadline);
                     return (
                       <TableRow key={p.id} className={isOverdue ? "bg-destructive/5" : ""}>
                         <TableCell>
@@ -244,7 +284,9 @@ function TarefasTab() {
                           {p.deadline || p.date_end || "—"}{isOverdue && " ⚠️"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex gap-1">
+                          <div className="flex items-center gap-1.5">
+                            {/* Badge de status (V16) */}
+                            <ProcessoStatusBadge status={p.done ? "Concluída" : isOverdue ? "Atrasada" : "Em andamento"} />
                             {p.urgent && <AlertTriangle className="w-3.5 h-3.5 text-red-500" />}
                             {p.important && <Star className="w-3.5 h-3.5 text-amber-500" />}
                           </div>
@@ -264,11 +306,14 @@ function TarefasTab() {
                   })}
                 </TableBody>
               </Table>
+              {/* Paginação 50/pg server-side */}
               <div className="flex items-center justify-between px-4 py-3 border-t">
-                <span className="text-xs text-muted-foreground">{totalCount} tarefa(s)</span>
+                <span className="text-xs text-muted-foreground">
+                  {totalCount} tarefa(s) — página {page + 1} de {Math.max(1, Math.ceil(totalCount / 50))}
+                </span>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Anterior</Button>
-                  <Button size="sm" variant="outline" disabled={offset + 50 >= totalCount} onClick={() => setOffset(offset + 50)}>Próximo</Button>
+                  <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setFilters({ page: Math.max(0, page - 1) })}>Anterior</Button>
+                  <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= totalCount} onClick={() => setFilters({ page: page + 1 })}>Próximo</Button>
                 </div>
               </div>
             </>
@@ -385,8 +430,10 @@ function ColaboradoresTab() {
 
 /* ==================== PRODUTIVIDADE TAB ==================== */
 function ProdutividadeTab() {
-  const { data: postsData, isLoading } = useAdvboxPosts({ limit: "500" });
-  const posts: any[] = postsData?.data || [];
+  // Lê do banco local (paginação grande para amostragem)
+  const { data: postsData, isLoading } = useAdvboxTasksLocal({ pageSize: 500, page: 0 });
+  const rawRows = postsData?.data ?? [];
+  const posts: any[] = useMemo(() => rawRows.map(mapAdvboxTask), [rawRows]);
   const { data: colabs = [] } = useColaboradoresAdvbox();
 
   const stats = useMemo(() => {
@@ -464,7 +511,7 @@ function ProdutividadeTab() {
                 <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={90} dataKey="value" label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
                   {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                 </Pie>
-                <Tooltip />
+                <RechartsTooltip content={<BIChartTooltip />} />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
@@ -478,7 +525,7 @@ function ProdutividadeTab() {
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis type="number" />
                 <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <RechartsTooltip content={<BIChartTooltip />} />
                 <Legend />
                 <Bar dataKey="Concluídas" fill="hsl(var(--primary))" stackId="a" />
                 <Bar dataKey="Pendentes" fill="hsl(var(--muted-foreground))" stackId="a" />
