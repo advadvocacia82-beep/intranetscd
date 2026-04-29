@@ -86,26 +86,42 @@ export default function AdvboxTarefas() {
 
 /* ==================== TAREFAS TAB ==================== */
 function TarefasTab() {
-  const [offset, setOffset] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [prioFilter, setPrioFilter] = useState("all");
-  const [searchText, setSearchText] = useState("");
+  // Filtros persistidos por tela (V16)
+  const { filters, setFilters } = usePersistedFilters("advbox-tarefas", {
+    page: 0,
+    statusFilter: "all" as "all" | "done" | "pending",
+    prioFilter: "all" as "all" | "urgent" | "important" | "overdue",
+    searchText: "",
+    colabFilter: "all",
+  });
+  const { page, statusFilter, prioFilter, searchText, colabFilter } = filters;
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTarefa, setSelectedTarefa] = useState<any>(null);
-  const qc = useQueryClient();
-  const [colabFilter, setColabFilter] = useState("all");
   const { data: colabs = [] } = useColaboradoresAdvbox();
   const enviarWpp = useEnviarTarefaWhatsapp();
+  const sync = useAdvboxSync();
 
-  const params: Record<string, string> = { offset: String(offset) };
-  if (statusFilter === "done") params.done = "true";
-  if (statusFilter === "pending") params.done = "false";
+  // Lê tarefas do banco local (sincronizado pela edge function)
+  const taskParams: any = { page, pageSize: 50 };
+  if (statusFilter === "done") taskParams.done = true;
+  if (statusFilter === "pending") taskParams.done = false;
 
-  const { data, isLoading, error } = useAdvboxPosts(params);
-  const posts: any[] = data?.data || [];
-  const totalCount = data?.totalCount || 0;
+  const { data, isLoading, error, refetch } = useAdvboxTasksLocal(taskParams);
+  const rawRows = data?.data ?? [];
+  const totalCount = data?.total ?? 0;
+  // Normaliza para o shape antigo (legado) usando o adapter
+  const posts: any[] = useMemo(() => rawRows.map(mapAdvboxTask), [rawRows]);
 
-  // Unique collaborator names
+  // KPIs (sobre a página corrente — paginação 50/pg, V16)
+  const kpis = useMemo(() => {
+    const total = posts.length;
+    const concluidas = posts.filter((p) => p.done).length;
+    const atrasadas = posts.filter((p) => !p.done && isPastSaoPaulo(p.deadline)).length;
+    const urgentes = posts.filter((p) => p.urgent && !p.done).length;
+    return { total, concluidas, atrasadas, urgentes };
+  }, [posts]);
+
+  // Lista de colaboradores observada nas tarefas atuais
   const colabNames = useMemo(() => {
     const names = new Set<string>();
     posts.forEach((p: any) => {
@@ -128,7 +144,7 @@ function TarefasTab() {
     }
     if (prioFilter === "urgent" && !p.urgent) return false;
     if (prioFilter === "important" && !p.important) return false;
-    if (prioFilter === "overdue" && !(p.deadline && !p.done && new Date(p.deadline) < new Date())) return false;
+    if (prioFilter === "overdue" && !(p.deadline && !p.done && isPastSaoPaulo(p.deadline))) return false;
     return true;
   });
 
