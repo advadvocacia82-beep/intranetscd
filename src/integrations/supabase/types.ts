@@ -77,6 +77,78 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_clients: {
+        Row: {
+          advbox_id: number
+          created_at: string
+          document: string | null
+          email: string | null
+          name: string | null
+          phone: string | null
+          raw: Json | null
+          type: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: number
+          created_at?: string
+          document?: string | null
+          email?: string | null
+          name?: string | null
+          phone?: string | null
+          raw?: Json | null
+          type?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: number
+          created_at?: string
+          document?: string | null
+          email?: string | null
+          name?: string | null
+          phone?: string | null
+          raw?: Json | null
+          type?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_dashboard_cache: {
+        Row: {
+          backfill_progress: Json | null
+          clients_count: number | null
+          id: string
+          last_full_sync_at: string | null
+          lawsuits_count: number | null
+          movements_count: number | null
+          next_movements_offset: number | null
+          tasks_count: number | null
+          updated_at: string
+        }
+        Insert: {
+          backfill_progress?: Json | null
+          clients_count?: number | null
+          id?: string
+          last_full_sync_at?: string | null
+          lawsuits_count?: number | null
+          movements_count?: number | null
+          next_movements_offset?: number | null
+          tasks_count?: number | null
+          updated_at?: string
+        }
+        Update: {
+          backfill_progress?: Json | null
+          clients_count?: number | null
+          id?: string
+          last_full_sync_at?: string | null
+          lawsuits_count?: number | null
+          movements_count?: number | null
+          next_movements_offset?: number | null
+          tasks_count?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       advbox_financial_sync: {
         Row: {
           advbox_data: Json
@@ -108,6 +180,150 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      advbox_lawsuits: {
+        Row: {
+          advbox_id: number
+          area: string | null
+          court: string | null
+          created_at: string
+          customer_id: number | null
+          customer_name: string | null
+          distribuicao_at: string | null
+          encerrado_at: string | null
+          last_movement_at: string | null
+          name: string | null
+          number: string | null
+          phase: string | null
+          phase_id: number | null
+          raw: Json | null
+          responsible_id: number | null
+          responsible_name: string | null
+          status: string | null
+          status_id: number | null
+          updated_at: string
+          value: number | null
+        }
+        Insert: {
+          advbox_id: number
+          area?: string | null
+          court?: string | null
+          created_at?: string
+          customer_id?: number | null
+          customer_name?: string | null
+          distribuicao_at?: string | null
+          encerrado_at?: string | null
+          last_movement_at?: string | null
+          name?: string | null
+          number?: string | null
+          phase?: string | null
+          phase_id?: number | null
+          raw?: Json | null
+          responsible_id?: number | null
+          responsible_name?: string | null
+          status?: string | null
+          status_id?: number | null
+          updated_at?: string
+          value?: number | null
+        }
+        Update: {
+          advbox_id?: number
+          area?: string | null
+          court?: string | null
+          created_at?: string
+          customer_id?: number | null
+          customer_name?: string | null
+          distribuicao_at?: string | null
+          encerrado_at?: string | null
+          last_movement_at?: string | null
+          name?: string | null
+          number?: string | null
+          phase?: string | null
+          phase_id?: number | null
+          raw?: Json | null
+          responsible_id?: number | null
+          responsible_name?: string | null
+          status?: string | null
+          status_id?: number | null
+          updated_at?: string
+          value?: number | null
+        }
+        Relationships: []
+      }
+      advbox_movements: {
+        Row: {
+          advbox_id: string
+          created_at: string
+          date: string | null
+          description: string | null
+          id: string
+          lawsuit_id: number | null
+          raw: Json | null
+          source: string
+          type: string | null
+          user_id: number | null
+          user_name: string | null
+        }
+        Insert: {
+          advbox_id: string
+          created_at?: string
+          date?: string | null
+          description?: string | null
+          id?: string
+          lawsuit_id?: number | null
+          raw?: Json | null
+          source?: string
+          type?: string | null
+          user_id?: number | null
+          user_name?: string | null
+        }
+        Update: {
+          advbox_id?: string
+          created_at?: string
+          date?: string | null
+          description?: string | null
+          id?: string
+          lawsuit_id?: number | null
+          raw?: Json | null
+          source?: string
+          type?: string | null
+          user_id?: number | null
+          user_name?: string | null
+        }
+        Relationships: []
+      }
+      advbox_sync_runs: {
+        Row: {
+          error_message: string | null
+          finished_at: string | null
+          function_name: string
+          id: string
+          payload: Json | null
+          records_synced: number | null
+          started_at: string
+          status: string
+        }
+        Insert: {
+          error_message?: string | null
+          finished_at?: string | null
+          function_name: string
+          id?: string
+          payload?: Json | null
+          records_synced?: number | null
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          error_message?: string | null
+          finished_at?: string | null
+          function_name?: string
+          id?: string
+          payload?: Json | null
+          records_synced?: number | null
+          started_at?: string
+          status?: string
+        }
+        Relationships: []
       }
       advbox_sync_status: {
         Row: {
@@ -217,6 +433,57 @@ export type Database = {
           status?: string | null
           synced_at?: string
           task?: string | null
+        }
+        Relationships: []
+      }
+      advbox_tasks: {
+        Row: {
+          advbox_id: number
+          created_at: string
+          customer_id: number | null
+          date_deadline: string | null
+          done: boolean
+          lawsuit_id: number | null
+          priority: string | null
+          raw: Json | null
+          responsible_id: number | null
+          responsible_name: string | null
+          start_date: string | null
+          status: string | null
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: number
+          created_at?: string
+          customer_id?: number | null
+          date_deadline?: string | null
+          done?: boolean
+          lawsuit_id?: number | null
+          priority?: string | null
+          raw?: Json | null
+          responsible_id?: number | null
+          responsible_name?: string | null
+          start_date?: string | null
+          status?: string | null
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: number
+          created_at?: string
+          customer_id?: number | null
+          date_deadline?: string | null
+          done?: boolean
+          lawsuit_id?: number | null
+          priority?: string | null
+          raw?: Json | null
+          responsible_id?: number | null
+          responsible_name?: string | null
+          start_date?: string | null
+          status?: string | null
+          title?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
