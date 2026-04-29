@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useAdvboxBirthdays } from "@/hooks/useAdvbox";
+// Migrado para hook local persistido (advbox_clients). Mantém shape { data: [...] }.
+import { useAdvboxBirthdaysLocal as useAdvboxBirthdays } from "@/hooks/useAdvboxBirthdaysLocal";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
