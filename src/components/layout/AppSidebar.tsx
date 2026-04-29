@@ -37,11 +37,18 @@ import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
+interface NavChild {
+  label: string;
+  path: string;
+  // Badge sutil exibido após o label (ex.: "via ADVBox" para itens jurídicos consumindo dados ADVBox)
+  badge?: string;
+}
+
 interface NavSection {
   label: string;
   icon: React.ElementType;
   path?: string;
-  children?: { label: string; path: string }[];
+  children?: NavChild[];
   adminOnly?: boolean;
   moduleKey?: string;
 }
