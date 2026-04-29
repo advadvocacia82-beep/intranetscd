@@ -427,7 +427,17 @@ export default function AppSidebar() {
                             : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
                         }`}
                       >
-                        <span className="flex-1">{child.label}</span>
+                        <span className="flex-1 truncate" title={child.label}>{child.label}</span>
+                        {/* Badge sutil "via ADVBox" para itens jurídicos/financeiros que consomem ADVBox (V16) */}
+                        {child.badge && (
+                          <span
+                            title="Dados oriundos da integração ADVBox"
+                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-sidebar-accent/40 text-sidebar-foreground/55 border border-sidebar-border/60"
+                          >
+                            <Database className="w-2.5 h-2.5" />
+                            {child.badge}
+                          </span>
+                        )}
                         {isMensagens && unreadInternal > 0 && (
                           <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
                             {unreadInternal > 99 ? "99+" : unreadInternal}
