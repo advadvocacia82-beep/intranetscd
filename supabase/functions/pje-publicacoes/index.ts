@@ -83,6 +83,36 @@ async function searchDataJud(url: string, query: any): Promise<any> {
   }
 }
 
+async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3): Promise<any> {
+  let lastStatus: number | null = null;
+  let lastText = "";
+
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (response.ok) {
+        return { ok: true, data: await response.json() };
+      }
+
+      lastStatus = response.status;
+      lastText = (await response.text()).substring(0, 200);
+      const shouldRetry = [429, 502, 503, 504].includes(response.status) && attempt < attempts;
+      if (!shouldRetry) {
+        return { ok: false, status: response.status, error: lastText };
+      }
+    } catch (err: any) {
+      lastText = err?.message ?? "Falha de rede";
+      if (attempt === attempts) {
+        return { ok: false, status: lastStatus, error: lastText };
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, attempt * 800));
+  }
+
+  return { ok: false, status: lastStatus, error: lastText || "Falha ao consultar serviço externo" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -121,8 +151,8 @@ Deno.serve(async (req) => {
 
     // === SEARCH LOCAL ===
     if (action === "search-local") {
-      const page = filters?.page || 1;
-      const pageSize = filters?.pageSize || 500;
+      const page = Number(body?.page ?? filters?.page ?? 1);
+      const pageSize = Number(body?.pageSize ?? filters?.pageSize ?? 500);
       let query = supabase
         .from("publicacoes_dje")
         .select("*", { count: "exact" })
@@ -130,7 +160,7 @@ Deno.serve(async (req) => {
         .range((page - 1) * pageSize, page * pageSize - 1);
 
       if (filters?.numeroProcesso) query = query.ilike("numero_processo", `%${filters.numeroProcesso}%`);
-      if (filters?.tribunal) query = query.ilike("tribunal", `%${filters.tribunal}%`);
+      if (filters?.tribunal) query = query.or(`siglatribunal.eq.${filters.tribunal},tribunal.ilike.%${filters.tribunal}%`);
       if (filters?.dataInicio) query = query.gte("data_disponibilizacao", filters.dataInicio);
       if (filters?.dataFim) query = query.lte("data_disponibilizacao", filters.dataFim);
       if (filters?.tipoComunicacao) query = query.eq("tipo_comunicacao", filters.tipoComunicacao);
@@ -408,15 +438,15 @@ Deno.serve(async (req) => {
           console.log(`ComunicaPJe: ${advogado.display} pág ${pagina}`);
 
           try {
-            const response = await fetch(url, { method: "GET", headers: { "User-Agent": BROWSER_UA } });
-            if (!response.ok) {
-              const errText = await response.text();
-              errors.push(`${advogado.display}: HTTP ${response.status} - ${errText.substring(0, 100)}`);
+            const result = await fetchJsonWithRetry(url, { method: "GET", headers: { "User-Agent": BROWSER_UA } }, 3);
+            if (!result.ok) {
+              errors.push(`${advogado.display}: HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 100)}`);
               break;
             }
-            const result = await response.json();
-            const items = result.items || [];
-            const count = result.count || 0;
+
+            const payload = result.data || {};
+            const items = payload.items || [];
+            const count = payload.count || 0;
             totalEncontrados += items.length;
             totalPages = Math.ceil(count / 100);
 
