@@ -163,6 +163,18 @@ function TarefasTab() {
 
   return (
     <>
+      {/* KPIs (V16) */}
+      {isLoading ? (
+        <div className="mt-4"><KPISkeleton count={4} /></div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+          <KPICard label="Total (página)" value={kpis.total} />
+          <KPICard label="Concluídas" value={kpis.concluidas} />
+          <KPICard label="Atrasadas" value={kpis.atrasadas} />
+          <KPICard label="Urgentes pendentes" value={kpis.urgentes} />
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-4">
         <div className="flex gap-2">
@@ -174,22 +186,22 @@ function TarefasTab() {
           </Button>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => { qc.invalidateQueries({ queryKey: ["advbox", "posts"] }); toast.info("Sincronizando..."); }}>
-            <RefreshCw className="w-4 h-4 mr-1" /> Sincronizar
+          <Button variant="outline" size="sm" onClick={() => { sync.mutate("advbox-tasks-sync"); toast.info("Sincronizando tarefas com ADVBox..."); }} disabled={sync.isPending}>
+            <RefreshCw className={`w-4 h-4 mr-1 ${sync.isPending ? "animate-spin" : ""}`} /> Sincronizar
           </Button>
           <Button size="sm" onClick={() => setShowCreate(true)}><Plus className="w-4 h-4 mr-1" />Nova Tarefa</Button>
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters (persistidos via usePersistedFilters) */}
       <Card className="mt-3">
         <CardContent className="p-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+              <Input className="pl-9" placeholder="Buscar tarefa, processo ou responsável..." value={searchText} onChange={(e) => setFilters({ searchText: e.target.value })} />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={(v) => setFilters({ statusFilter: v as any, page: 0 })}>
               <SelectTrigger className="w-[150px]"><Filter className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas</SelectItem>
@@ -197,7 +209,7 @@ function TarefasTab() {
                 <SelectItem value="done">Concluídas</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={prioFilter} onValueChange={setPrioFilter}>
+            <Select value={prioFilter} onValueChange={(v) => setFilters({ prioFilter: v as any })}>
               <SelectTrigger className="w-[150px]"><Star className="w-3.5 h-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas prioridades</SelectItem>
@@ -206,7 +218,7 @@ function TarefasTab() {
                 <SelectItem value="overdue">Atrasadas</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={colabFilter} onValueChange={setColabFilter}>
+            <Select value={colabFilter} onValueChange={(v) => setFilters({ colabFilter: v })}>
               <SelectTrigger className="w-[180px]"><Users className="w-3.5 h-3.5 mr-1.5" /><SelectValue placeholder="Colaborador" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos colaboradores</SelectItem>
@@ -223,9 +235,11 @@ function TarefasTab() {
       <Card className="mt-4">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+            <div className="p-4"><TableSkeleton rows={8} cols={8} /></div>
           ) : error ? (
-            <div className="text-center py-12 text-destructive text-sm">{(error as Error).message}</div>
+            <EmptyState icon={AlertTriangle} title="Erro ao carregar tarefas" subtitle={(error as Error).message} onRetry={() => refetch()} />
+          ) : filtered.length === 0 ? (
+            <EmptyState icon={ClipboardList} title="Nenhuma tarefa encontrada" subtitle="Ajuste os filtros ou rode uma sincronização com o ADVBox." />
           ) : (
             <>
               <Table>
@@ -242,11 +256,9 @@ function TarefasTab() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.length === 0 ? (
-                    <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">Nenhuma tarefa encontrada</TableCell></TableRow>
-                  ) : filtered.map((p: any) => {
+                  {filtered.map((p: any) => {
                     const users = Array.isArray(p.users) ? p.users : [];
-                    const isOverdue = p.deadline && !p.done && new Date(p.deadline) < new Date();
+                    const isOverdue = p.deadline && !p.done && isPastSaoPaulo(p.deadline);
                     return (
                       <TableRow key={p.id} className={isOverdue ? "bg-destructive/5" : ""}>
                         <TableCell>
@@ -272,7 +284,9 @@ function TarefasTab() {
                           {p.deadline || p.date_end || "—"}{isOverdue && " ⚠️"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex gap-1">
+                          <div className="flex items-center gap-1.5">
+                            {/* Badge de status (V16) */}
+                            <ProcessoStatusBadge status={p.done ? "Concluída" : isOverdue ? "Atrasada" : "Em andamento"} />
                             {p.urgent && <AlertTriangle className="w-3.5 h-3.5 text-red-500" />}
                             {p.important && <Star className="w-3.5 h-3.5 text-amber-500" />}
                           </div>
@@ -292,11 +306,14 @@ function TarefasTab() {
                   })}
                 </TableBody>
               </Table>
+              {/* Paginação 50/pg server-side */}
               <div className="flex items-center justify-between px-4 py-3 border-t">
-                <span className="text-xs text-muted-foreground">{totalCount} tarefa(s)</span>
+                <span className="text-xs text-muted-foreground">
+                  {totalCount} tarefa(s) — página {page + 1} de {Math.max(1, Math.ceil(totalCount / 50))}
+                </span>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Anterior</Button>
-                  <Button size="sm" variant="outline" disabled={offset + 50 >= totalCount} onClick={() => setOffset(offset + 50)}>Próximo</Button>
+                  <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setFilters({ page: Math.max(0, page - 1) })}>Anterior</Button>
+                  <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= totalCount} onClick={() => setFilters({ page: page + 1 })}>Próximo</Button>
                 </div>
               </div>
             </>
