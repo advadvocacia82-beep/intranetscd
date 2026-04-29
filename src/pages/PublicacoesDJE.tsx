@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { exportToCSV } from "@/lib/export-utils";
+import AdvogadosMonitoradosDialog from "@/components/dje/AdvogadosMonitoradosDialog";
 
 interface PublicacaoDJE {
   id: string;
