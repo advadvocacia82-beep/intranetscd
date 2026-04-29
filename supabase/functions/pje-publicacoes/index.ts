@@ -11,6 +11,16 @@ const DATAJUD_API_KEY = Deno.env.get("DATAJUD_API_KEY") ?? "";
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+// Normaliza qualquer formato externo (CITAÇÃO, INTIMACAO, intimacao, etc) para CI/IN/NT
+function normalizeTipoComunicacao(raw?: string | null): "CI" | "IN" | "NT" {
+  if (!raw) return "NT";
+  const s = String(raw).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (s === "CI" || s.startsWith("CITA")) return "CI";
+  if (s === "IN" || s.startsWith("INTIMA")) return "IN";
+  if (s === "NT" || s.startsWith("NOTIFICA") || s.startsWith("COMUNICA")) return "NT";
+  return "NT";
+}
+
 // Roteamento por número CNJ → endpoint DataJud
 function getEndpointForProcess(numProcesso: string): { sigla: string; url: string } | null {
   const match = numProcesso.match(/\d{7}-\d{2}\.\d{4}\.(\d)\.(\d{2})\.\d{4}/);
@@ -274,7 +284,7 @@ Deno.serve(async (req) => {
                 numero_processo: numFormatado,
                 tribunal: proc.orgaoJulgador?.nome ? `${endpoint.sigla} - ${proc.orgaoJulgador.nome}` : endpoint.sigla,
                 siglatribunal: endpoint.sigla,
-                tipo_comunicacao: tipoCom,
+                tipo_comunicacao: normalizeTipoComunicacao(tipoCom),
                 data_disponibilizacao: mov.dataHora.substring(0, 10),
                 data_publicacao: mov.dataHora.substring(0, 10),
                 conteudo: `${nomeMovimento}${complementos ? ` | ${complementos}` : ""}${proc.classe?.nome ? ` | ${proc.classe.nome}` : ""}`,
@@ -422,7 +432,7 @@ Deno.serve(async (req) => {
                 numero_processo: numProcesso,
                 tribunal: item.nomeOrgao ? `${item.siglaTribunal} - ${item.nomeOrgao}` : (item.siglaTribunal || ""),
                 siglatribunal: item.siglaTribunal || "",
-                tipo_comunicacao: item.tipoComunicacao || "NT",
+                tipo_comunicacao: normalizeTipoComunicacao(item.tipoComunicacao),
                 data_disponibilizacao: dataDisp || null,
                 data_publicacao: dataDisp || null,
                 conteudo: texto,
@@ -462,15 +472,15 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Recupera as publicações ComunicaPJe persistidas (incluindo as recém-inseridas)
-      // dentro do intervalo da busca para devolver ao frontend.
+      // Recupera TODAS as publicações ComunicaPJe persistidas (mais recentes primeiro).
+      // Não filtra por janela aqui para não esconder itens válidos com data nula
+      // ou ligeiramente fora do intervalo solicitado.
       const { data: persistidas, error: selErr } = await supabase
         .from("publicacoes_dje")
         .select("*")
         .eq("meio", "ComunicaPJe")
-        .gte("data_disponibilizacao", dataInicioBusca)
-        .lte("data_disponibilizacao", dataFimBusca)
-        .order("data_disponibilizacao", { ascending: false })
+        .order("data_disponibilizacao", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false })
         .limit(1000);
       if (selErr) console.error("Erro select ComunicaPJe persistidas:", selErr.message);
 
@@ -482,6 +492,8 @@ Deno.serve(async (req) => {
           totalCount: (persistidas ?? []).length,
           novas,
           totalEncontrados,
+          encontradas: totalEncontrados,
+          salvas: toInsert.length,
           errors: errors.length > 0 ? errors : undefined,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },

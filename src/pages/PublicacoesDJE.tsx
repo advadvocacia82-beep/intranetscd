@@ -285,10 +285,19 @@ export default function PublicacoesDJE() {
       if (error) throw error;
       const recebidos = data?.data ?? [];
       mergeResults(recebidos);
-      const totalCount = data?.totalCount ?? recebidos.length;
+      const encontradas = data?.encontradas ?? data?.totalEncontrados ?? recebidos.length;
+      const salvas = data?.salvas ?? data?.total ?? 0;
       const novas = data?.novas ?? 0;
-      toast.success(`Comunica PJe: ${totalCount} publicações · ${novas} novas`);
-      if (data?.errors?.length) toast.warning(`Erros parciais: ${data.errors.slice(0,3).join(" | ")}`);
+      const erros = data?.errors?.length ?? 0;
+
+      if (encontradas === 0) {
+        toast.info("Comunica PJe: nenhuma publicação encontrada para os filtros informados.");
+      } else if (recebidos.length === 0) {
+        toast.warning(`Comunica PJe: encontradas ${encontradas}, mas nenhuma exibível. Verifique o histórico.`);
+      } else {
+        toast.success(`Comunica PJe: ${encontradas} encontradas · ${novas} novas · ${recebidos.length} carregadas`);
+      }
+      if (erros) toast.warning(`Erros parciais: ${data.errors.slice(0, 3).join(" | ")}`);
 
       // Garante que tudo aparece (recarrega do cache local após upsert)
       void buscarLocal(true);
@@ -298,17 +307,17 @@ export default function PublicacoesDJE() {
         await (supabase as any).from("dje_sync_historico").insert({
           origem: "comunicapje",
           trigger_type: "manual",
-          status: data?.errors?.length ? (totalCount > 0 ? "partial" : "error") : "success",
+          status: erros ? (recebidos.length > 0 ? "partial" : "error") : "success",
           tribunais_resumo: [{
             sigla: "ComunicaPJe",
-            status: data?.errors?.length ? "warning" : "success",
+            status: erros ? "warning" : "success",
             novas,
-            processos: totalCount,
+            processos: encontradas,
             erro: data?.errors?.[0],
           }],
-          total_inserts: totalCount,
+          total_inserts: salvas,
           total_novas: novas,
-          total_erros: data?.errors?.length ?? 0,
+          total_erros: erros,
         });
       } catch (e) { console.warn("Falha ao registrar histórico PJe:", e); }
     } catch (e: any) {

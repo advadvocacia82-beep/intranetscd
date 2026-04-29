@@ -1,114 +1,81 @@
-# Reescrita completa do menu Publicações DJE — modelo Egg Nunes
+## Plano para corrigir por completo o menu Publicações DJE
 
-Baseado no [projeto referência](/projects/6458ef5d-35e7-45c8-8fec-404e1aeaa6af). A abordagem deles é tecnicamente superior: ao invés de mandar `match_all` ou `range` no DataJud (que retorna processos aleatórios), eles **listam os processos do escritório** (via `advbox_tarefas_cache`) e perguntam ao DataJud `terms.numeroProcesso=[lote_de_20]` por endpoint correto. Isso retorna apenas processos do escritório com movimentações REAIS, e funciona em qualquer tribunal sem precisar saber qual usar.
+### Diagnóstico encontrado
+- A busca no Comunica PJe está retornando sucesso na API, mas não está persistindo os registros corretamente.
+- O snapshot de rede mostra exatamente o problema: a chamada `search-comunicapje` respondeu `total: 40`, `novas: 40`, porém `data: []` e `totalCount: 0`.
+- Os logs da função mostram a causa principal: falha de upsert por violação do check `publicacoes_dje_tipo_comunicacao_check`.
+- Hoje a tabela aceita apenas `CI`, `IN` e `NT`, mas o Comunica PJe está enviando valores fora desse padrão; por isso encontra publicações, mas não salva.
+- A tela depois recarrega do cache local e acaba mostrando só DataJud, porque o banco não recebeu os itens do PJe.
+- O histórico manual também está inconsistente: a tabela `dje_sync_historico` só aceita insert via `service_role`, mas a página tenta gravar histórico direto do frontend.
+- Há ainda um ajuste estrutural na função local: a paginação está sendo lida do lugar errado no payload (`filters.page` em vez de `body.page`/`body.pageSize`).
 
-## O que muda na arquitetura
+### O que vou implementar
+1. Corrigir a persistência do Comunica PJe
+- Normalizar `tipoComunicacao` do retorno externo para os códigos válidos do sistema (`CI`, `IN`, `NT`) antes do upsert.
+- Aplicar a mesma normalização tanto na busca manual quanto na sincronização automática do cron.
+- Garantir logs mais claros quando algum item vier com tipo inesperado.
 
-### 1. Edge Function `pje-publicacoes` — reescrita completa
+2. Corrigir a carga e exibição das publicações
+- Ajustar `search-local` para usar paginação corretamente.
+- Garantir que a resposta local reflita todas as publicações persistidas da fonte correta.
+- Reforçar o reload após busca manual para não depender de estado em memória inconsistente.
+- Revisar contadores das abas e filtros para que o total exibido bata com o que foi salvo.
 
-Substituir a versão atual (que faz `range` cego no DataJud) por uma orientada a processos do escritório:
+3. Reorganizar a tela para ficar legível e fácil de entender
+- Aproximar a experiência do projeto de referência no que funciona bem: fluxo claro de busca, feedback visível e leitura mais direta dos resultados.
+- Melhorar o bloco de status no topo com resumo por fonte e quantidade encontrada/carregada.
+- Ajustar mensagens de vazio para diferenciar claramente:
+  - nada encontrado na API
+  - encontrado mas não salvo
+  - salvo mas filtrado
+  - cache local vazio
 
-- **Roteamento por número CNJ**: função `getEndpointForProcess(num)` usa o segmento do número CNJ (`J.TR`) para descobrir o tribunal correto (TJ-XX, TRF-N, TRT-NN). Suporta os 27 TJs, 6 TRFs, 24 TRTs.
-- **Fonte de processos**: lê `advbox_tarefas_cache.process_number` distintos (já temos 6 hoje, vai crescer com a sincronização ADVBox).
-- **Mapa de clientes**: usa `advbox_tarefas_cache.customers_display` para preencher o `destinatario` (cliente) automaticamente.
-- **Ações suportadas** (todas com CORS e sem `region`):
-  - `search-local` — paginado, junta `publicacoes_dje_reads` para marcar lidas.
-  - `search-api` — varre DataJud por lotes de 20 processos por endpoint, extrai movimentações relevantes (regex `/intima|cita|notifica|publica|expedi|despacho|decisão|sentença|julgamento|acórdão|audiência|petiç/i`), classifica em CI/IN/NT, deduplica por `hash`, salva.
-  - `search-comunicapje` — varre `https://comunicaapi.pje.jus.br/api/v1/comunicacao` por advogado monitorado (Sueli Pereira Dias), pagina até esgotar.
-  - `enrich-existing` — preenche `destinatario` retroativamente a partir do `customers_display`, e extrai partes (REQUERENTE/AUTOR/RECLAMANTE) do HTML quando ADVBox não conhece o processo.
-  - `mark-read` / `mark-unread` — usa `publicacoes_dje_reads`.
-  - `check-credentials` — testa conectividade com DataJud (`api_publica_tjmg` com `size:1`).
-- **Conteúdo legível**: o conteúdo da movimentação vira `nome | complementos formatados (descricao: nome) | classe processual` em vez de códigos numéricos.
+4. Consertar histórico de execuções
+- Mover o registro de histórico para o backend quando necessário, em vez de depender do frontend para inserir em tabela protegida.
+- Garantir que cada execução manual e cada cron grave:
+  - origem
+  - status geral
+  - tribunais com sucesso/falha
+  - total encontrado
+  - total salvo
+  - erros
+  - duração
+- Fazer o painel mostrar corretamente a última execução e o detalhamento por tribunal.
 
-### 2. Edge Function `sync-pje-publicacoes` — cron
+5. Revisar o cron diário
+- Validar o fluxo do `sync-pje-publicacoes` com a mesma regra de normalização e persistência.
+- Garantir que o cron não marque sucesso se encontrou itens mas falhou ao salvar.
+- Garantir que o histórico do cron reflita erro parcial/total de forma confiável.
 
-Substituir a versão atual por uma que:
-- Roda **2x ao dia** (08:00 e 18:00 BRT) via `pg_cron`.
-- Janela móvel: últimas 24h para DataJud, últimos 7 dias para ComunicaPJe (cobre fim de semana).
-- Lê `dje_advogados_monitorados` para pegar os nomes (Sueli Pereira Dias).
-- Roda DataJud (todos os processos do escritório) → ComunicaPJe (por advogado) → enriquecimento de clientes.
-- Exige `Authorization: Bearer SUPABASE_SERVICE_ROLE_KEY`.
+6. Ajustes extras de robustez
+- Deduplicação e consistência dos hashes quando houver variações mínimas do mesmo evento.
+- Melhor tratamento de encoding/HTML no conteúdo para leitura humana.
+- Mensagens de toast mais precisas, separando “encontrado”, “salvo”, “já existia” e “falhou”.
 
-### 3. Página `PublicacoesDJE.tsx` — UI legível
+### Arquivos que devem ser revisados
+- `src/pages/PublicacoesDJE.tsx`
+- `src/components/dje/HistoricoSyncPanel.tsx`
+- `supabase/functions/pje-publicacoes/index.ts`
+- `supabase/functions/sync-pje-publicacoes/index.ts`
+- nova migration para ajuste de histórico e, se necessário, endurecimento/normalização da regra de tipos
 
-Reescrever para o formato do projeto referência, mais limpo e organizado:
+### Detalhes técnicos
+- Criar função utilitária de normalização de tipo de comunicação:
+  - exemplos esperados: `INTIMACAO`, `INTIMAÇÃO`, `IN` → `IN`
+  - `CITACAO`, `CITAÇÃO`, `CI` → `CI`
+  - `NOTIFICACAO`, `NOTIFICAÇÃO`, `NT`, demais genéricos → `NT`
+- Corrigir leitura de paginação em `search-local`.
+- Registrar histórico no backend para evitar conflito com RLS.
+- Revisar se a resposta do backend deve retornar:
+  - `encontradas`
+  - `salvas_novas`
+  - `ja_existentes`
+  - `falhas`
+  para a UI conseguir explicar o resultado com clareza.
 
-```text
-┌──────────────────────────────────────────────────────────────────┐
-│ 📑 Publicações DJE                                                │
-│ Monitoramento automatizado · DataJud (CNJ) + Comunica PJe        │
-├──────────────────────────────────────────────────────────────────┤
-│ ┌─ Filtros de busca ─────────────────────────────────────────┐   │
-│ │ OAB  UF  Advogado  Nº Processo  Tribunal  De  Até  Tipo    │   │
-│ │ [🔍 Buscar DataJud] [🔍 Comunica PJe] [↻ Cache] [👥 Adv]    │   │
-│ └────────────────────────────────────────────────────────────┘   │
-│ ┌─ Verificação por tribunal (após DataJud) ──────────────────┐   │
-│ │ TJMA ✓ 12 novas · TRF1 ✓ 3 · TRT16 ⚠ 1 (timeout)            │   │
-│ └────────────────────────────────────────────────────────────┘   │
-│ ┌─ Filtros de resultado ─────────────────────────────────────┐   │
-│ │ Texto  Lidas  Período (Hoje/7d/30d/Mês)  Advogado  Ordem   │   │
-│ └────────────────────────────────────────────────────────────┘   │
-│ ┌─ Tabs ─────────────────────────────────────────────────────┐   │
-│ │ [Comunica PJe (124)] [DataJud (89)]                         │   │
-│ ├────────────────────────────────────────────────────────────┤   │
-│ │ Card por publicação:                                       │   │
-│ │  ┌─────────────────────────────────────────────────────┐   │   │
-│ │  │ 🔴 não lida   [Intimação]   24/03/2026               │   │   │
-│ │  │ 0801546-78.2025.8.10.0082 · TJMA · 1ª Vara Cível    │   │   │
-│ │  │ Cliente: IVALDO FERREIRA VINHAS                      │   │   │
-│ │  │ Advogada: Sueli Pereira Dias                         │   │   │
-│ │  │ Réplica/Impugnação à Contestação | Prazo: 15 dias   │   │   │
-│ │  │ [👁 Detalhes]  [✓ Marcar como lida]                  │   │   │
-│ │  └─────────────────────────────────────────────────────┘   │   │
-│ └────────────────────────────────────────────────────────────┘   │
-│ [Carregar mais (89/247)]                          [⬇ CSV]        │
-└──────────────────────────────────────────────────────────────────┘
-```
-
-Detalhes da UI:
-- **Cards** ao invés de tabela densa — muito mais legível em mobile/tablet.
-- **HTML do ComunicaPJe** decodificado: `<br>`, `&Aacute;`, `&nbsp;` etc. são convertidos para texto limpo.
-- **Conteúdo DataJud** reconstruído a partir do `raw_data.movimento` (sem códigos numéricos).
-- **Diálogo de detalhes** com conteúdo completo, partes envolvidas, link para o processo.
-- **Cache local** persistido em `localStorage` para abertura instantânea (revalida em background).
-- **Skeleton** durante o primeiro carregamento.
-- **Badges coloridas** por tipo: Citação (vermelho), Intimação (azul), Notificação (cinza).
-- **Indicador "atualizando em segundo plano"** no canto superior.
-
-### 4. Cron — agendamento via `pg_cron`
-
-Em vez de criar via migração, gerar SQL para insert que o usuário aprova:
-```sql
-SELECT cron.schedule(
-  'sync-publicacoes-dje-manha', '0 11 * * *',  -- 08:00 BRT
-  $$ SELECT net.http_post(
-    url:='https://txopfbocqaznnirfvbvh.supabase.co/functions/v1/sync-pje-publicacoes',
-    headers:='{"Authorization":"Bearer <SERVICE_ROLE>","Content-Type":"application/json"}'::jsonb
-  ) $$);
-SELECT cron.schedule(
-  'sync-publicacoes-dje-tarde', '0 21 * * *',  -- 18:00 BRT
-  $$ ... $$);
-```
-
-Habilitar `pg_cron` e `pg_net` se não estiverem ativos.
-
-## Arquivos afetados
-
-- **Reescrever**: `supabase/functions/pje-publicacoes/index.ts` (~600 linhas)
-- **Reescrever**: `supabase/functions/sync-pje-publicacoes/index.ts` (~400 linhas)
-- **Reescrever**: `src/pages/PublicacoesDJE.tsx` (UI cards + tabs + skeleton)
-- **Migration**: habilitar `pg_cron`/`pg_net` + agendar 2 jobs
-- **Manter**: `src/components/dje/AdvogadosMonitoradosDialog.tsx` e tabela `dje_advogados_monitorados` (já existem).
-
-## Particularidades do nosso projeto
-
-- Fonte de processos: `advbox_tarefas_cache.process_number` + `customers_display` (já é string formatada, mais simples que o `raw_data.lawsuit.customers` deles).
-- Advogado padrão: Sueli Pereira Dias (lido de `dje_advogados_monitorados`, não hardcoded como o Rafael Egg Nunes deles).
-- DATAJUD_API_KEY já configurada como secret.
-
-## Resultado esperado
-
-- Hoje: DataJud retorna 0 publicações porque a query é cega.
-- Pós-implementação: para cada um dos 6 processos do escritório (e crescente conforme ADVBox sincroniza mais), o sistema vai buscar **as movimentações reais** no tribunal correto, classificar e exibir como cards legíveis.
-- Cron diário 2x ao dia mantém a base atualizada sem intervenção manual.
-- Cliente preenchido automaticamente em ~100% das publicações cujos processos estão no ADVBox.
+### Resultado esperado após a implementação
+- Ao buscar no Comunica PJe, as publicações encontradas passam a aparecer na aba corretamente.
+- A aba DataJud e a aba Comunica PJe exibem contagens reais e coerentes.
+- O histórico passa a mostrar execuções manuais e do cron com status por tribunal.
+- O cron diário volta a rodar com persistência confiável e diagnóstico legível quando houver falha.
+- O menu fica mais claro, mais confiável e mais próximo do comportamento bom do projeto de referência.
