@@ -26,9 +26,16 @@ import {
   FileCheck,
   Languages,
   Sparkles,
+  Paperclip,
+  Mic,
+  Square,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
+import { processFile, type Attachment } from "@/lib/fileExtract";
 
 const ICONS: Record<string, any> = {
   Bot,
@@ -108,9 +115,18 @@ export default function AgenteChat() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recorderStreamRef = useRef<MediaStream | null>(null);
+
 
   const { data: agent, isLoading } = useQuery({
     queryKey: ["agent", agentId],
@@ -192,23 +208,168 @@ export default function AgenteChat() {
     return data.id;
   };
 
+  // ---- Anexos ----
+  const handlePickFiles = () => fileInputRef.current?.click();
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (!files.length) return;
+    setIsProcessingFile(true);
+    try {
+      const processed: Attachment[] = [];
+      for (const f of files) {
+        if (f.size > 20 * 1024 * 1024) {
+          toast.error(`${f.name}: máximo 20MB`);
+          continue;
+        }
+        try {
+          processed.push(await processFile(f));
+        } catch (err: any) {
+          toast.error(`Falha ao ler ${f.name}: ${err?.message ?? "erro"}`);
+        }
+      }
+      setAttachments((prev) => [...prev, ...processed]);
+    } finally {
+      setIsProcessingFile(false);
+    }
+  };
+
+  const removeAttachment = (idx: number) =>
+    setAttachments((prev) => prev.filter((_, i) => i !== idx));
+
+  // ---- Áudio ----
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorderStreamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      recordedChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        const blob = new Blob(recordedChunksRef.current, { type: mime });
+        recorderStreamRef.current?.getTracks().forEach((t) => t.stop());
+        recorderStreamRef.current = null;
+        await transcribeBlob(blob);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      setIsRecording(true);
+    } catch (e: any) {
+      toast.error("Não foi possível acessar o microfone");
+      console.error(e);
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    setIsRecording(false);
+  };
+
+  const transcribeBlob = async (blob: Blob) => {
+    setIsTranscribing(true);
+    try {
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+      const fd = new FormData();
+      fd.append("audio", new File([blob], "audio.webm", { type: blob.type }));
+      const resp = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/transcribe-audio`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: fd,
+        }
+      );
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        toast.error(data.error || "Falha ao transcrever áudio");
+        return;
+      }
+      const text = (data.text || "").trim();
+      if (!text) {
+        toast.warning("Nenhum áudio detectado");
+        return;
+      }
+      setInput((prev) => (prev ? prev + " " + text : text));
+      toast.success("Áudio transcrito");
+    } catch (e: any) {
+      toast.error(e?.message || "Erro na transcrição");
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
   const handleSend = async () => {
-    if (!input.trim() || isStreaming || !agent) return;
     const userText = input.trim();
+    const hasAttachments = attachments.length > 0;
+    if ((!userText && !hasAttachments) || isStreaming || !agent) return;
     setInput("");
+    const sentAttachments = attachments;
+    setAttachments([]);
     setIsStreaming(true);
 
     try {
-      const convId = await ensureConversation(userText);
-      const userMsg: Msg = { role: "user", content: userText };
+      // Texto consolidado para histórico/persistência
+      const textParts: string[] = [];
+      if (userText) textParts.push(userText);
+      const imageAttachments = sentAttachments.filter((a) => a.kind === "image");
+      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
+      for (const a of textAttachments) {
+        const trimmed = (a as any).text?.slice(0, 50000) ?? "";
+        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
+      }
+      for (const a of imageAttachments) {
+        textParts.push(`\n\n[Imagem anexada: ${a.name}]`);
+      }
+      const consolidatedText = textParts.join("");
+
+      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
+
+      const userMsg: Msg = { role: "user", content: consolidatedText };
       const baseMessages = [...messages, userMsg];
       setMessages(baseMessages);
 
       await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "user",
-        content: userText,
+        content: consolidatedText,
       });
+
+      // Para o gateway, enviamos a última mensagem como multimodal se houver imagem,
+      // anexando textos no campo de texto e imagens como image_url base64.
+      const supportsImages =
+        agent.model?.startsWith("claude-") ||
+        agent.model?.startsWith("google/gemini") ||
+        agent.model?.startsWith("openai/gpt");
+      if (imageAttachments.length && !supportsImages) {
+        toast.warning(
+          "Este modelo não suporta imagens. Apenas o texto será enviado."
+        );
+      }
+
+      const lastUserContent: any =
+        imageAttachments.length && supportsImages
+          ? [
+              { type: "text", text: consolidatedText || "(ver imagens em anexo)" },
+              ...imageAttachments.map((a: any) => ({
+                type: "image_url",
+                image_url: { url: a.dataUrl },
+              })),
+            ]
+          : consolidatedText;
+
+      const apiMessages = baseMessages.map((m, idx) =>
+        idx === baseMessages.length - 1 && m.role === "user"
+          ? { role: m.role, content: lastUserContent }
+          : { role: m.role, content: m.content }
+      );
 
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
@@ -223,10 +384,7 @@ export default function AgenteChat() {
             Authorization: `Bearer ${token}`,
           },
           signal: abortRef.current.signal,
-          body: JSON.stringify({
-            agentId,
-            messages: baseMessages.map((m) => ({ role: m.role, content: m.content })),
-          }),
+          body: JSON.stringify({ agentId, messages: apiMessages }),
         }
       );
 
@@ -498,39 +656,120 @@ export default function AgenteChat() {
 
         {/* Input */}
         <div className="border-t border-border/60 px-4 py-3 bg-background">
-          <div className="max-w-3xl mx-auto flex items-end gap-2">
-            <Textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
+          <div className="max-w-3xl mx-auto">
+            {/* Chips de anexos */}
+            {(attachments.length > 0 || isProcessingFile) && (
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {attachments.map((a, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center gap-1.5 bg-muted border border-border/60 rounded-lg pl-2 pr-1 py-1 text-xs"
+                  >
+                    {a.kind === "image" ? (
+                      <ImageIcon className="h-3.5 w-3.5 text-violet-600" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 text-violet-600" />
+                    )}
+                    <span className="max-w-[180px] truncate">{a.name}</span>
+                    <button
+                      onClick={() => removeAttachment(i)}
+                      className="p-0.5 rounded hover:bg-destructive/10"
+                      aria-label="Remover anexo"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                {isProcessingFile && (
+                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-2 py-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Processando arquivo...
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isTranscribing && (
+              <div className="flex items-center gap-1.5 mb-2 text-xs text-violet-600">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Transcrevendo áudio...
+              </div>
+            )}
+
+            <div className="flex items-end gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                accept=".pdf,.txt,.md,.csv,.json,.docx,image/*"
+                onChange={handleFilesSelected}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-11 w-11 shrink-0 rounded-xl"
+                onClick={handlePickFiles}
+                disabled={isStreaming || isProcessingFile}
+                aria-label="Anexar arquivo"
+                title="Anexar arquivo (PDF, imagem, texto, DOCX)"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant={isRecording ? "destructive" : "outline"}
+                size="icon"
+                className={`h-11 w-11 shrink-0 rounded-xl ${
+                  isRecording ? "animate-pulse" : ""
+                }`}
+                onClick={isRecording ? stopRecording : startRecording}
+                disabled={isStreaming || isTranscribing}
+                aria-label={isRecording ? "Parar gravação" : "Gravar áudio"}
+                title={isRecording ? "Parar e enviar para transcrição" : "Gravar áudio"}
+              >
+                {isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </Button>
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                placeholder={
+                  isRecording
+                    ? "Gravando... clique no quadrado para parar"
+                    : `Pergunte a ${agent.name}...`
                 }
-              }}
-              placeholder={`Pergunte a ${agent.name}...`}
-              rows={1}
-              className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
-              disabled={isStreaming}
-            />
-            <Button
-              onClick={isStreaming ? () => abortRef.current?.abort() : handleSend}
-              disabled={!isStreaming && !input.trim()}
-              size="icon"
-              className={`h-11 w-11 shrink-0 rounded-xl ${
-                isStreaming
-                  ? "bg-destructive hover:bg-destructive/90"
-                  : "bg-violet-600 hover:bg-violet-700"
-              } text-white`}
-              aria-label={isStreaming ? "Cancelar" : "Enviar"}
-            >
-              {isStreaming ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            </Button>
+                rows={1}
+                className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
+                disabled={isStreaming || isRecording}
+              />
+              <Button
+                onClick={isStreaming ? () => abortRef.current?.abort() : handleSend}
+                disabled={
+                  !isStreaming && !input.trim() && attachments.length === 0
+                }
+                size="icon"
+                className={`h-11 w-11 shrink-0 rounded-xl ${
+                  isStreaming
+                    ? "bg-destructive hover:bg-destructive/90"
+                    : "bg-violet-600 hover:bg-violet-700"
+                } text-white`}
+                aria-label={isStreaming ? "Cancelar" : "Enviar"}
+              >
+                {isStreaming ? <X className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              </Button>
+            </div>
+            <p className="text-[10px] text-muted-foreground text-center mt-1.5">
+              Enter para enviar · Shift+Enter para quebrar linha · 📎 anexar · 🎤 áudio
+            </p>
           </div>
-          <p className="text-[10px] text-muted-foreground text-center mt-1.5">
-            Enter para enviar · Shift+Enter para quebrar linha
-          </p>
         </div>
       </div>
     </div>
