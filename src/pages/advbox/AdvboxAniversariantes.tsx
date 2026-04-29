@@ -698,7 +698,7 @@ export default function AdvboxAniversariantes() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useAdvboxBirthdays();
-  const allBirthdays: any[] = data?.data || data || [];
+  const allBirthdays: any[] = (data as any)?.data || (Array.isArray(data) ? (data as any) : []);
   const { templates, defaultTemplate, createTemplate, updateTemplate, deleteTemplate } = useTemplates();
 
   // Track video URL for the config tab (use default template's video or local state)
