@@ -27,7 +27,7 @@ import TarefaDetalheDrawer from "@/components/juridico/TarefaDetalheDrawer";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { toast } from "sonner";
 import { isPastSaoPaulo } from "@/lib/dateUtils";
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from "recharts";
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend, Tooltip as RechartsTooltip } from "recharts";
 import { BIChartTooltip } from "@/components/advbox/BIChartTooltip";
 
 const exportColumns: ExportColumn[] = [
