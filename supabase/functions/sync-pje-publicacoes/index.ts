@@ -108,8 +108,12 @@ Deno.serve(async (req) => {
 
     const dataJudInserts: any[] = [];
     let dataJudErrors = 0;
+    const tribStat = new Map<string, { processos: number; novas: number; erro?: string }>();
 
     for (const [url, { endpoint, numeros }] of porEndpoint) {
+      const sigla = endpoint.sigla;
+      if (!tribStat.has(sigla)) tribStat.set(sigla, { processos: numeros.length, novas: 0 });
+      let tribErro: string | undefined;
       for (let i = 0; i < numeros.length; i += 20) {
         const batch = numeros.slice(i, i + 20);
         const result = await searchDataJud(url, {
@@ -117,7 +121,7 @@ Deno.serve(async (req) => {
           query: { terms: { numeroProcesso: batch } },
           _source: ["numeroProcesso", "classe", "orgaoJulgador", "movimentos"],
         });
-        if (!result.ok) { dataJudErrors++; continue; }
+        if (!result.ok) { dataJudErrors++; tribErro = result.error; continue; }
         const hits = result.data?.hits?.hits || [];
         for (const hit of hits) {
           const proc = hit._source;
@@ -152,9 +156,21 @@ Deno.serve(async (req) => {
               hash: `dj-${proc.numeroProcesso}-${mov.dataHora}-${nome.substring(0, 40)}`,
               raw_data: { processo: { numeroProcesso: numFormatado, classe: proc.classe, orgaoJulgador: proc.orgaoJulgador }, movimento: mov, cliente },
             });
+            tribStat.get(sigla)!.novas += 1;
           }
         }
       }
+      if (tribErro) tribStat.get(sigla)!.erro = tribErro;
+    }
+
+    for (const [sigla, st] of tribStat) {
+      tribunaisResumo.push({
+        sigla,
+        status: st.erro ? (st.novas > 0 ? "partial" : "error") : "success",
+        processos: st.processos,
+        novas: st.novas,
+        erro: st.erro,
+      });
     }
 
     let dataJudNovas = 0;
