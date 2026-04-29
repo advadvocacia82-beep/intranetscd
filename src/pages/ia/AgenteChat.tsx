@@ -208,23 +208,168 @@ export default function AgenteChat() {
     return data.id;
   };
 
+  // ---- Anexos ----
+  const handlePickFiles = () => fileInputRef.current?.click();
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (!files.length) return;
+    setIsProcessingFile(true);
+    try {
+      const processed: Attachment[] = [];
+      for (const f of files) {
+        if (f.size > 20 * 1024 * 1024) {
+          toast.error(`${f.name}: máximo 20MB`);
+          continue;
+        }
+        try {
+          processed.push(await processFile(f));
+        } catch (err: any) {
+          toast.error(`Falha ao ler ${f.name}: ${err?.message ?? "erro"}`);
+        }
+      }
+      setAttachments((prev) => [...prev, ...processed]);
+    } finally {
+      setIsProcessingFile(false);
+    }
+  };
+
+  const removeAttachment = (idx: number) =>
+    setAttachments((prev) => prev.filter((_, i) => i !== idx));
+
+  // ---- Áudio ----
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorderStreamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      recordedChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        const blob = new Blob(recordedChunksRef.current, { type: mime });
+        recorderStreamRef.current?.getTracks().forEach((t) => t.stop());
+        recorderStreamRef.current = null;
+        await transcribeBlob(blob);
+      };
+      rec.start();
+      recorderRef.current = rec;
+      setIsRecording(true);
+    } catch (e: any) {
+      toast.error("Não foi possível acessar o microfone");
+      console.error(e);
+    }
+  };
+
+  const stopRecording = () => {
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    setIsRecording(false);
+  };
+
+  const transcribeBlob = async (blob: Blob) => {
+    setIsTranscribing(true);
+    try {
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+      const fd = new FormData();
+      fd.append("audio", new File([blob], "audio.webm", { type: blob.type }));
+      const resp = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/transcribe-audio`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: fd,
+        }
+      );
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        toast.error(data.error || "Falha ao transcrever áudio");
+        return;
+      }
+      const text = (data.text || "").trim();
+      if (!text) {
+        toast.warning("Nenhum áudio detectado");
+        return;
+      }
+      setInput((prev) => (prev ? prev + " " + text : text));
+      toast.success("Áudio transcrito");
+    } catch (e: any) {
+      toast.error(e?.message || "Erro na transcrição");
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
   const handleSend = async () => {
-    if (!input.trim() || isStreaming || !agent) return;
     const userText = input.trim();
+    const hasAttachments = attachments.length > 0;
+    if ((!userText && !hasAttachments) || isStreaming || !agent) return;
     setInput("");
+    const sentAttachments = attachments;
+    setAttachments([]);
     setIsStreaming(true);
 
     try {
-      const convId = await ensureConversation(userText);
-      const userMsg: Msg = { role: "user", content: userText };
+      // Texto consolidado para histórico/persistência
+      const textParts: string[] = [];
+      if (userText) textParts.push(userText);
+      const imageAttachments = sentAttachments.filter((a) => a.kind === "image");
+      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
+      for (const a of textAttachments) {
+        const trimmed = (a as any).text?.slice(0, 50000) ?? "";
+        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
+      }
+      for (const a of imageAttachments) {
+        textParts.push(`\n\n[Imagem anexada: ${a.name}]`);
+      }
+      const consolidatedText = textParts.join("");
+
+      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
+
+      const userMsg: Msg = { role: "user", content: consolidatedText };
       const baseMessages = [...messages, userMsg];
       setMessages(baseMessages);
 
       await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "user",
-        content: userText,
+        content: consolidatedText,
       });
+
+      // Para o gateway, enviamos a última mensagem como multimodal se houver imagem,
+      // anexando textos no campo de texto e imagens como image_url base64.
+      const supportsImages =
+        agent.model?.startsWith("claude-") ||
+        agent.model?.startsWith("google/gemini") ||
+        agent.model?.startsWith("openai/gpt");
+      if (imageAttachments.length && !supportsImages) {
+        toast.warning(
+          "Este modelo não suporta imagens. Apenas o texto será enviado."
+        );
+      }
+
+      const lastUserContent: any =
+        imageAttachments.length && supportsImages
+          ? [
+              { type: "text", text: consolidatedText || "(ver imagens em anexo)" },
+              ...imageAttachments.map((a: any) => ({
+                type: "image_url",
+                image_url: { url: a.dataUrl },
+              })),
+            ]
+          : consolidatedText;
+
+      const apiMessages = baseMessages.map((m, idx) =>
+        idx === baseMessages.length - 1 && m.role === "user"
+          ? { role: m.role, content: lastUserContent }
+          : { role: m.role, content: m.content }
+      );
 
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
@@ -239,10 +384,7 @@ export default function AgenteChat() {
             Authorization: `Bearer ${token}`,
           },
           signal: abortRef.current.signal,
-          body: JSON.stringify({
-            agentId,
-            messages: baseMessages.map((m) => ({ role: m.role, content: m.content })),
-          }),
+          body: JSON.stringify({ agentId, messages: apiMessages }),
         }
       );
 
