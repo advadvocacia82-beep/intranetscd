@@ -8,8 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
+import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search, Check, ChevronsUpDown, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -20,7 +23,7 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
-type ReceitaSubtipo = "a_receber" | "a_pagar";
+
 
 interface SelectedClient {
   name: string;
@@ -38,7 +41,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const qc = useQueryClient();
 
   const [tipo, setTipo] = useState<Tipo>(defaultTipo);
-  const [receitaSubtipo, setReceitaSubtipo] = useState<ReceitaSubtipo>("a_receber");
+  const [aReceber, setAReceber] = useState(false); // exclusivo de receita
+  const [aPagar, setAPagar] = useState(false);     // exclusivo de despesa
   const [conta, setConta] = useState<Conta>("asaas");
   const [centroCustoNome, setCentroCustoNome] = useState<string>("__none__"); // value: nome (string) or "__none__"/"__new__"
   const [categoria, setCategoria] = useState<string>("");
@@ -68,6 +72,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [showNewCategoria, setShowNewCategoria] = useState(false);
   const [newCategoriaNome, setNewCategoriaNome] = useState("");
   const [creatingCategoria, setCreatingCategoria] = useState(false);
+  const [centroOpen, setCentroOpen] = useState(false);
+  const [categoriaOpen, setCategoriaOpen] = useState(false);
+  const [processoOpen, setProcessoOpen] = useState(false);
 
   // Reset on close
   useEffect(() => {
@@ -85,7 +92,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setSubmitting(false);
         setShowNewCentro(false); setShowNewCategoria(false);
         setNewCentroNome(""); setNewCategoriaNome("");
-        setReceitaSubtipo("a_receber");
+        setAReceber(false); setAPagar(false);
       }, 200);
       return () => clearTimeout(t);
     }
@@ -199,7 +206,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const precisaCobrancaAsaas =
     tipo === "receita" &&
-    receitaSubtipo === "a_receber" &&
+    aReceber &&
     conta === "asaas" &&
     (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") &&
     gerarCobrancaAsaas;
@@ -276,9 +283,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         ? Number((valorComJuros.total / totalParcelas).toFixed(2))
         : valorComJuros.total;
 
-      // status inicial baseado em data_pagamento (despesa) ou subtipo (receita)
+      // status inicial: despesa pago se "a pagar" + data de pagamento; receita pago se "a receber" desligado e quitada manualmente (mantido pendente por padrão)
       const baseStatus: "pago" | "pendente" =
-        tipo === "despesa" && dataPagamentoDespesa ? "pago" : "pendente";
+        tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
 
       const baseRow: any = {
         tipo,
@@ -287,7 +294,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
         multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
         data_vencimento: vencimento,
-        data_pagamento: tipo === "despesa" ? (dataPagamentoDespesa || null) : null,
+        data_pagamento: tipo === "despesa" && aPagar ? (dataPagamentoDespesa || null) : null,
         competencia,
         status: baseStatus,
         categoria: categoria || null,
@@ -390,24 +397,33 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </TabsList>
         </Tabs>
 
-        {/* Receita: a pagar / a receber */}
+        {/* Receita: opção "A receber" (desmarcada por padrão, exclusiva de receita) */}
         {tipo === "receita" && (
-          <div className="border rounded-lg p-3 bg-muted/30">
-            <Label className="text-sm mb-2 block">Tipo de receita</Label>
-            <RadioGroup
-              value={receitaSubtipo}
-              onValueChange={(v) => setReceitaSubtipo(v as ReceitaSubtipo)}
-              className="flex gap-6"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="a_receber" id="rec-receber" />
-                <Label htmlFor="rec-receber" className="cursor-pointer font-normal">A receber (gerar cobrança)</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="a_pagar" id="rec-pagar" />
-                <Label htmlFor="rec-pagar" className="cursor-pointer font-normal">A pagar (apenas registro)</Label>
-              </div>
-            </RadioGroup>
+          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+            <Checkbox
+              id="chk-a-receber"
+              checked={aReceber}
+              onCheckedChange={(v) => setAReceber(v === true)}
+            />
+            <Label htmlFor="chk-a-receber" className="cursor-pointer font-normal text-sm">
+              <span className="font-medium">A receber</span>
+              <span className="text-muted-foreground"> — marcar para gerar cobrança no Asaas (PIX, Boleto ou Carnê)</span>
+            </Label>
+          </div>
+        )}
+
+        {/* Despesa: opção "A pagar" (desmarcada por padrão, exclusiva de despesa) */}
+        {tipo === "despesa" && (
+          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+            <Checkbox
+              id="chk-a-pagar"
+              checked={aPagar}
+              onCheckedChange={(v) => setAPagar(v === true)}
+            />
+            <Label htmlFor="chk-a-pagar" className="cursor-pointer font-normal text-sm">
+              <span className="font-medium">A pagar</span>
+              <span className="text-muted-foreground"> — marcar para informar a data de pagamento (lançamento será marcado como Pago)</span>
+            </Label>
           </div>
         )}
 
@@ -425,7 +441,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Select>
           </div>
 
-          {/* Centro de Custo (ADVBox + local) */}
+          {/* Centro de Custo (ADVBox + local) — Combobox com busca */}
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
               Centro de custo
@@ -446,25 +462,46 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <Button size="sm" variant="ghost" onClick={() => { setShowNewCentro(false); setNewCentroNome(""); }}>×</Button>
               </div>
             ) : (
-              <Select
-                value={centroCustoNome}
-                onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoNome(v)}
-              >
-                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  <SelectItem value="__none__">— Nenhum —</SelectItem>
-                  {centrosOptions.map((nome) => (
-                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                  ))}
-                  <SelectItem value="__new__" className="text-primary font-medium">
-                    + Novo centro de custo...
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <Popover open={centroOpen} onOpenChange={setCentroOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className={cn("w-full justify-between font-normal", centroCustoNome === "__none__" && "text-muted-foreground")}
+                  >
+                    {centroCustoNome === "__none__" ? "Selecione ou digite para buscar..." : centroCustoNome}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Digite para buscar centro de custo..." />
+                    <CommandList>
+                      <CommandEmpty>Nenhum centro encontrado.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem value="__none__" onSelect={() => { setCentroCustoNome("__none__"); setCentroOpen(false); }}>
+                          <Check className={cn("mr-2 h-4 w-4", centroCustoNome === "__none__" ? "opacity-100" : "opacity-0")} />
+                          — Nenhum —
+                        </CommandItem>
+                        {centrosOptions.map((nome) => (
+                          <CommandItem key={nome} value={nome} onSelect={() => { setCentroCustoNome(nome); setCentroOpen(false); }}>
+                            <Check className={cn("mr-2 h-4 w-4", centroCustoNome === nome ? "opacity-100" : "opacity-0")} />
+                            {nome}
+                          </CommandItem>
+                        ))}
+                        <CommandItem value="__new__" onSelect={() => { setCentroOpen(false); setShowNewCentro(true); }} className="text-primary font-medium">
+                          <Plus className="mr-2 h-4 w-4" />
+                          Novo centro de custo...
+                        </CommandItem>
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             )}
           </div>
 
-          {/* Categoria (ADVBox + local) */}
+          {/* Categoria (ADVBox + local) — Combobox com busca */}
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
               Categoria *
@@ -485,20 +522,38 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <Button size="sm" variant="ghost" onClick={() => { setShowNewCategoria(false); setNewCategoriaNome(""); }}>×</Button>
               </div>
             ) : (
-              <Select
-                value={categoria || undefined}
-                onValueChange={(v) => v === "__new__" ? setShowNewCategoria(true) : setCategoria(v)}
-              >
-                <SelectTrigger><SelectValue placeholder="Selecione a categoria" /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {categoriasOptions.map((nome) => (
-                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                  ))}
-                  <SelectItem value="__new__" className="text-primary font-medium">
-                    + Nova categoria...
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <Popover open={categoriaOpen} onOpenChange={setCategoriaOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className={cn("w-full justify-between font-normal", !categoria && "text-muted-foreground")}
+                  >
+                    {categoria || "Selecione ou digite para buscar..."}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Digite para buscar categoria..." />
+                    <CommandList>
+                      <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
+                      <CommandGroup>
+                        {categoriasOptions.map((nome) => (
+                          <CommandItem key={nome} value={nome} onSelect={() => { setCategoria(nome); setCategoriaOpen(false); }}>
+                            <Check className={cn("mr-2 h-4 w-4", categoria === nome ? "opacity-100" : "opacity-0")} />
+                            {nome}
+                          </CommandItem>
+                        ))}
+                        <CommandItem value="__new__" onSelect={() => { setCategoriaOpen(false); setShowNewCategoria(true); }} className="text-primary font-medium">
+                          <Plus className="mr-2 h-4 w-4" />
+                          Nova categoria...
+                        </CommandItem>
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             )}
           </div>
 
@@ -545,7 +600,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Processo com busca + visual de cliente · ação */}
+          {/* Processo — Combobox com busca por CNJ/cliente/ação */}
           <div className="space-y-2 md:col-span-2">
             <Label className="flex items-center gap-2">
               Processo
@@ -555,46 +610,70 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 </Badge>
               )}
             </Label>
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-8"
-                placeholder="Buscar por CNJ, cliente ou tipo de ação..."
-                value={processoSearch}
-                onChange={(e) => setProcessoSearch(e.target.value)}
-              />
-            </div>
-            <Select value={processoId} onValueChange={setProcessoId}>
-              <SelectTrigger>
-                <SelectValue placeholder={selectedClient ? "Selecione um processo do cliente" : "Selecione um processo"} />
-              </SelectTrigger>
-              <SelectContent className="max-h-80">
-                <SelectItem value="__none__">— Nenhum —</SelectItem>
-                {filteredLawsuits.map((l: any) => {
-                  const cnj = l.number || `#${l.advbox_id}`;
-                  const cliente = l.customer_name || selectedClient?.name || "";
-                  const acao = l.area || l.name || "";
-                  const status = l.status || "";
-                  return (
-                    <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
-                      <span className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs text-muted-foreground">{cnj}</span>
-                        {cliente && <span className="font-medium">{cliente}</span>}
-                        {acao && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide">
-                            {acao}
-                          </span>
-                        )}
-                        {status && <span className="text-xs text-muted-foreground">· {status}</span>}
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-            {filteredLawsuits.length === 0 && (
-              <p className="text-xs text-muted-foreground">Nenhum processo encontrado.</p>
-            )}
+            <Popover open={processoOpen} onOpenChange={setProcessoOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  className={cn("w-full justify-between font-normal", processoId === "__none__" && "text-muted-foreground")}
+                >
+                  {processoId === "__none__"
+                    ? "— Nenhum — (clique e digite o nome do cliente)"
+                    : (() => {
+                        const sel = (lawsuits?.data ?? []).find((l: any) => String(l.advbox_id) === processoId);
+                        if (!sel) return processoId;
+                        const cnj = sel.number || `#${sel.advbox_id}`;
+                        const cli = sel.customer_name || "";
+                        return `${cnj}${cli ? ` — ${cli}` : ""}`;
+                      })()}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <Command shouldFilter={false}>
+                  <CommandInput
+                    placeholder="Digite o nome do cliente, CNJ ou tipo de ação..."
+                    value={processoSearch}
+                    onValueChange={setProcessoSearch}
+                  />
+                  <CommandList className="max-h-80">
+                    <CommandEmpty>Nenhum processo encontrado.</CommandEmpty>
+                    <CommandGroup>
+                      <CommandItem value="__none__" onSelect={() => { setProcessoId("__none__"); setProcessoOpen(false); }}>
+                        <Check className={cn("mr-2 h-4 w-4", processoId === "__none__" ? "opacity-100" : "opacity-0")} />
+                        — Nenhum —
+                      </CommandItem>
+                      {filteredLawsuits.map((l: any) => {
+                        const cnj = l.number || `#${l.advbox_id}`;
+                        const cliente = l.customer_name || selectedClient?.name || "";
+                        const acao = l.area || l.name || "";
+                        const status = l.status || "";
+                        const id = String(l.advbox_id);
+                        return (
+                          <CommandItem
+                            key={l.advbox_id}
+                            value={`${cnj} ${cliente} ${acao} ${status}`}
+                            onSelect={() => { setProcessoId(id); setProcessoOpen(false); }}
+                          >
+                            <Check className={cn("mr-2 h-4 w-4", processoId === id ? "opacity-100" : "opacity-0")} />
+                            <span className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs text-muted-foreground">{cnj}</span>
+                              {cliente && <span className="font-medium">{cliente}</span>}
+                              {acao && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide">
+                                  {acao}
+                                </span>
+                              )}
+                              {status && <span className="text-xs text-muted-foreground">· {status}</span>}
+                            </span>
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Valor */}
@@ -623,7 +702,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   {numParcelas}x de <span className="font-semibold text-foreground">
                     R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-                  {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" && (
+                  {tipo === "receita" && aReceber && conta === "asaas" && (
                     <> · gera <span className="font-semibold text-foreground">carnê no Asaas</span></>
                   )}
                 </p>
@@ -642,17 +721,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
-          {/* Data de pagamento — apenas despesas */}
-          {tipo === "despesa" && (
+          {/* Data de pagamento — apenas despesas com "A pagar" marcado */}
+          {tipo === "despesa" && aPagar && (
             <div className="space-y-2 md:col-span-2">
-              <Label>Data de pagamento (opcional)</Label>
+              <Label>Data de pagamento *</Label>
               <Input
                 type="date"
                 value={dataPagamentoDespesa}
                 onChange={(e) => setDataPagamentoDespesa(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Preencha se a despesa já foi paga. O lançamento será marcado como <strong>Pago</strong>.
+                A despesa será marcada como <strong>Pago</strong> nessa data.
               </p>
             </div>
           )}
@@ -703,7 +782,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
 
           {/* Bloco destacado: cobrança Asaas — somente Receita "a receber" */}
-          {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" &&
+          {tipo === "receita" && aReceber && conta === "asaas" &&
             (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne" || parcelar) && (
             <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
               <div className="flex items-start justify-between gap-3">
