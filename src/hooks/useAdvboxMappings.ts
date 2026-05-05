@@ -23,7 +23,7 @@ export function useAdvboxMappings(table: MapTable) {
         .select("*")
         .order("nome", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as MapRow[];
+      return ((data ?? []) as unknown) as MapRow[];
     },
     staleTime: 1000 * 60 * 2,
   });
