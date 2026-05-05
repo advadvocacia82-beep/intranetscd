@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useDriveStatus, useDriveFiles } from "@/hooks/useGoogleDrive";
+import { useDriveStatus, useDriveRecent } from "@/hooks/useGoogleDrive";
 
 // Onda 4 — Google Workspace com dados REAIS (gmail-list, google-drive-proxy, google-calendar-sync, google-meet-create)
 export default function GoogleWorkspace() {
@@ -41,7 +41,7 @@ export default function GoogleWorkspace() {
   });
 
   // Drive real (reaproveita hook existente)
-  const driveFiles = useDriveFiles({ filterKey: "todos", search: "", parentId: null });
+  const driveFiles = useDriveRecent(connected);
 
   // Calendário real
   const events = useQuery({
