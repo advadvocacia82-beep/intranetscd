@@ -65,30 +65,41 @@ function MappingTable({ table, help }: { table: MapTable; help: string }) {
                     )}
                   </td>
                   <td className="p-2">
-                    {changed && (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          const val = draft.trim() === "" ? null : Number(draft);
-                          update.mutate(
-                            { id: row.id, advbox_id: val },
-                            {
-                              onSuccess: () => {
-                                toast.success("Salvo");
-                                setDrafts((d) => {
-                                  const c = { ...d };
-                                  delete c[row.id];
-                                  return c;
-                                });
+                    {changed && (() => {
+                      const trimmed = draft.trim();
+                      const numVal = Number(trimmed);
+                      const invalid =
+                        trimmed === "" || !/^\d+$/.test(trimmed) || !Number.isInteger(numVal) || numVal <= 0;
+                      return (
+                        <Button
+                          size="sm"
+                          disabled={invalid || update.isPending}
+                          title={invalid ? "Informe um ADVBox ID numérico maior que zero" : "Salvar"}
+                          onClick={() => {
+                            if (invalid) {
+                              toast.error("ADVBox ID obrigatório: informe um número inteiro maior que zero.");
+                              return;
+                            }
+                            update.mutate(
+                              { id: row.id, advbox_id: numVal },
+                              {
+                                onSuccess: () => {
+                                  toast.success("Salvo");
+                                  setDrafts((d) => {
+                                    const c = { ...d };
+                                    delete c[row.id];
+                                    return c;
+                                  });
+                                },
+                                onError: (e: any) => toast.error(e.message),
                               },
-                              onError: (e: any) => toast.error(e.message),
-                            },
-                          );
-                        }}
-                      >
-                        Salvar
-                      </Button>
-                    )}
+                            );
+                          }}
+                        >
+                          Salvar
+                        </Button>
+                      );
+                    })()}
                   </td>
                 </tr>
               );
