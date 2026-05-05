@@ -1,125 +1,61 @@
-# Sincronização Intranet → ADVBox (Controle Interno)
 
-## Objetivo
+# Lançamentos: corrigir sync ADVBox e adicionar Editar/Excluir
 
-Toda receita ou despesa lançada no Intranet deve ser **replicada automaticamente no ADVBox para controle interno**, mantendo a geração de boletos/carnês/PIX **exclusivamente no Intranet via Asaas** (Asaas foi desconectado do ADVBox).
+## Diagnóstico (verificado agora no banco)
 
-## Diagnóstico técnico (já validado)
+Você criou um teste parcelado para **LEONARDO RIBEIRO DE ARAUJO** (2x R$ 1.030,00). Estado atual no banco:
 
-Testei a API do ADVBox diretamente:
+- Os 2 registros foram criados em `fin_lancamentos` corretamente.
+- `pendente_sync_advbox = true`, `advbox_transaction_id = null`, `sync_error = null`, `sync_attempted_at = null`.
+- **A Edge Function `push-advbox-transaction` nunca chegou a rodar** (sem logs, sem `sync_attempted_at`).
+- Mapeamentos no banco: 52 categorias, 23 responsáveis, **0 centros de custo, 0 contas bancárias** — e **nenhum** com `advbox_id` preenchido (filled=0/0).
 
-- ✅ `POST /api/v1/transactions` **funciona** (não está restrito a leitura)
-- ⚠️ Exige campos como **IDs numéricos**, não nomes:
-  - `users_id` (responsável)
-  - `categories_id` (categoria)
-  - `cost_centers_id` (centro de custo)
-  - `debit_account` (conta bancária)
-- ❌ Endpoints públicos para listar categorias/centros/usuários **não existem** na API v1 (`/categories`, `/cost-centers`, `/users` retornam 401)
-- ❌ Enviar por **nome** não funciona — ADVBox ignora e exige os `*_id`
+Conclusão: a chamada de sync no `NovoLancamentoDialog` está falhando silenciosamente (provavelmente porque a invocação em background é disparada e a UI fecha antes; ou erro de invoke não logado). Além disso, mesmo se tivesse rodado, **não havia mapeamentos preenchidos**, então tudo cairia em "pending".
 
-**Implicação:** precisamos manter no Intranet uma tabela de mapeamento `nome → id_advbox` para cada um desses 4 catálogos. Esses IDs serão coletados pelo próprio admin via tela de configuração (digitando o ID que aparece na URL do ADVBox ao editar o item) ou descobertos por engenharia reversa nos próximos lotes de sync já existentes.
+E o segundo problema: **a tela `/financeiro/lancamentos` não tem botão de editar nem excluir** — só lista.
 
-## Escopo
+## O que vou fazer
 
-### 1. Tabelas de mapeamento (catálogos ADVBox)
+### 1. Garantir que a sync ADVBox dispare e seja visível
 
-Criar 4 tabelas para guardar a correspondência nome → ID interno do ADVBox:
+- Em `NovoLancamentoDialog.tsx`:
+  - Aguardar `await` na invocação `push-advbox-transaction` (em vez de fire-and-forget) para capturar erros e mostrar toast com motivo real.
+  - Adicionar `console.log` antes/depois com os IDs e a resposta.
+  - Manter `pendente_sync_advbox: true` no insert inicial (já está) — a função flipa para `false` quando o POST ao ADVBox retorna 2xx.
 
-- `advbox_categories_map` (nome, advbox_id, tipo: receita/despesa)
-- `advbox_cost_centers_map` (nome, advbox_id)
-- `advbox_users_map` (nome, advbox_id, user_id local opcional)
-- `advbox_bank_accounts_map` (nome, advbox_id, fin_conta_id local)
+- Em `push-advbox-transaction/index.ts`:
+  - Logar payload enviado e resposta crua do ADVBox (status + body) para todo lançamento.
+  - Quando faltarem mapeamentos, retornar a lista de `missing` no JSON da resposta para o dialog mostrar exatamente o que falta.
 
-Inicialmente, popular com os nomes únicos já presentes em `advbox_lawsuits`/`advbox_transactions` raw (que vêm da sync atual). O `advbox_id` fica `NULL` até o admin preencher.
+- Adicionar botão **"Reenviar para ADVBox"** por linha na tabela de Lançamentos quando `pendente_sync_advbox = true` (chama a mesma Edge Function só com aquele id).
 
-### 2. Tela de configuração de mapeamento
+### 2. Adicionar Editar e Excluir na tela de Lançamentos
 
-Em **Financeiro → Sync ADVBox** (página já existente `SyncAdvbox.tsx`), adicionar uma aba "Mapeamento ADVBox" listando os 4 catálogos. Cada linha mostra o nome e um campo input para o admin colar o ID numérico do ADVBox.
+Em `src/pages/financeiro/Lancamentos.tsx`, adicionar coluna **"Ações"** na tabela com:
 
-Como descobrir o ID: o admin abre o item no ADVBox web e copia o número da URL (ex: `/categories/edit/123`).
+- **Editar** (ícone lápis): abre um novo `EditarLancamentoDialog` (criado novo, mais simples que o "Novo") com os campos: tipo, valor, data_vencimento, data_pagamento, status, categoria, cliente_nome, descrição, observações, forma_pagamento.
+  - Ao salvar: `UPDATE fin_lancamentos`. Se `advbox_transaction_id` existir, marcar `pendente_sync_advbox = true` e re-disparar `push-advbox-transaction` para refletir no ADVBox (a função já trata update vs create; vou ajustar para fazer `PUT /transactions/{id}` quando `advbox_transaction_id` existir).
+- **Excluir** (ícone lixeira): `AlertDialog` de confirmação. Ao confirmar:
+  - Soft-delete: `UPDATE fin_lancamentos SET status='cancelado'` (mantém histórico e auditoria).
+  - Opção "Excluir definitivamente" (apenas para admin): `DELETE FROM fin_lancamentos WHERE id=...`.
+  - Se tiver `advbox_transaction_id`, avisar no toast: "Cancelado no Intranet — exclua manualmente no ADVBox" (ADVBox API de DELETE pode não estar habilitada; faço isso conservador).
 
-### 3. Edge Function `push-advbox-transaction`
+### 3. Avisos de UX
 
-Nova função que recebe um `lancamento_id` (ou objeto completo) e faz `POST` para `https://app.advbox.com.br/api/v1/transactions` com:
+- KPI "Pendentes sync ADVBox" (já existe) continua mostrando o número.
+- Quando `sync_error` existir, mostrar tooltip no badge "Pendente" da coluna Sync com a mensagem do erro.
 
-```json
-{
-  "name": "<cliente_nome>",
-  "amount": <valor>,
-  "date_due": "<data_vencimento>",
-  "date_payment": "<data_pagamento ou null>",
-  "entry_type": "income|expense",
-  "description": "<descricao>",
-  "users_id": <lookup>,
-  "categories_id": <lookup>,
-  "cost_centers_id": <lookup>,
-  "debit_account": <lookup>,
-  "lawsuit_id": <opcional>
-}
-```
+## Arquivos afetados
 
-Tratamento:
-- Se algum mapeamento estiver faltando → marca o lançamento como `pendente_sync_advbox = true` com `sync_error = "categoria/centro/usuario X não mapeado"` e não bloqueia o usuário
-- Em sucesso, salva o ID retornado em `fin_lancamentos.advbox_transaction_id` e marca `origem = "intranet+advbox"`
-- Em parcelamento (carnê N parcelas), faz N POSTs (1 por parcela) — replica fielmente
-- Inclui User-Agent (sem ele ADVBox bloqueia com 403 Cloudflare)
+- `src/components/financeiro/NovoLancamentoDialog.tsx` — await + logs no push
+- `src/components/financeiro/EditarLancamentoDialog.tsx` — **novo**
+- `src/pages/financeiro/Lancamentos.tsx` — coluna Ações (editar, excluir, reenviar) + tooltip de erro
+- `supabase/functions/push-advbox-transaction/index.ts` — logs + suporte a UPDATE quando `advbox_transaction_id` já existe + retornar `missing` no JSON
+- (sem migrations: tabela `fin_lancamentos` já tem todas as colunas necessárias)
 
-### 4. Integração no fluxo de criação
+## Como você vai testar depois
 
-No `NovoLancamentoDialog.tsx`, após inserir os registros em `fin_lancamentos`, chamar a nova função de forma assíncrona (não bloqueia o toast de sucesso). Vale para:
-- Receitas (com ou sem Asaas)
-- Despesas
-- Cada parcela individual de carnê
-
-A geração do boleto/carnê/PIX continua **só no Asaas pelo Intranet** — o POST para ADVBox NÃO inclui dados de boleto, é puro registro contábil.
-
-### 5. Job de retry
-
-Cron diário que busca `fin_lancamentos` com `pendente_sync_advbox = true` e tenta reenviar (útil quando admin completa o mapeamento depois).
-
-### 6. Indicador visual
-
-Na lista de lançamentos, adicionar badge:
-- 🟢 "Sincronizado ADVBox" (tem `advbox_transaction_id`)
-- 🟡 "Pendente sync" (`pendente_sync_advbox = true`)
-- ⚪ "Apenas Intranet" (sem flag)
-
-## Detalhes técnicos
-
-**Arquivos novos:**
-- `supabase/functions/push-advbox-transaction/index.ts`
-- `src/components/financeiro/AdvboxMappingPanel.tsx` (UI dos 4 catálogos)
-- `src/hooks/useAdvboxMappings.ts`
-
-**Arquivos editados:**
-- `src/components/financeiro/NovoLancamentoDialog.tsx` (chamar push após insert)
-- `src/pages/financeiro/SyncAdvbox.tsx` (nova aba de mapeamento)
-- `src/pages/financeiro/Lancamentos.tsx` (badges de status)
-
-**Migrações SQL:**
-- 4 tabelas de mapeamento + RLS (admin/financeiro_manager only)
-- Coluna `pendente_sync_advbox boolean default false` em `fin_lancamentos`
-- Coluna `sync_error text` em `fin_lancamentos`
-- Cron pg_cron para retry diário (08:00 SP)
-
-**Headers obrigatórios no POST ADVBox** (descobertos no teste):
-```
-Authorization: Bearer ADVBOX_API_TOKEN
-User-Agent: Mozilla/5.0
-Accept: application/json
-Content-Type: application/json
-```
-
-## Limitação importante a comunicar
-
-A **primeira vez** que você lançar uma categoria/centro/conta/responsável novo, ele aparecerá como "pendente". Você abre **Sync ADVBox → Mapeamento**, cola o ID numérico do item correspondente no ADVBox, e o retry automático sincroniza. A partir daí, novos lançamentos com o mesmo nome vão direto.
-
-Se quiser evitar essa fricção inicial, posso pré-popular os mapeamentos lendo os nomes únicos já existentes em `advbox_transactions` (você só preenche os IDs uma vez para cada item).
-
-## Próximo passo
-
-Aprovando este plano, eu:
-1. Crio as migrações e edge function
-2. Construo a UI de mapeamento
-3. Plugo no fluxo do NovoLancamentoDialog
-4. Faço um lançamento de teste com Leonardo Ribeiro Araújo para validar a sync
+1. Vá em **Financeiro › Sync ADVBox › Mapeamento** e preencha pelo menos: a categoria que você usou, o responsável, e crie/preencha um centro de custo e uma conta bancária com os IDs do ADVBox.
+2. Clique em **"Reenviar pendentes"** — o teste do Leonardo deve ir para o ADVBox e o badge virar "OK" verde.
+3. Faça novo lançamento — deve aparecer "OK" imediatamente (ou erro detalhado no toast se algum mapeamento ainda faltar).
+4. Edite e exclua um lançamento de teste para validar os botões.
