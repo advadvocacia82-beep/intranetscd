@@ -12,6 +12,11 @@ import { Loader2, Pencil, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 
+interface AdvboxMappedOption {
+  nome: string;
+  advbox_id: number | null;
+}
+
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -29,11 +34,13 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
   const [dataPag, setDataPag] = useState("");
   const [status, setStatus] = useState<"pago" | "pendente" | "atrasado" | "cancelado">("pendente");
   const [categoria, setCategoria] = useState("");
+  const [categoriaAdvboxId, setCategoriaAdvboxId] = useState<number | null>(null);
   const [clienteNome, setClienteNome] = useState("");
   const [descricao, setDescricao] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [formaPagamento, setFormaPagamento] = useState<string>("pix");
   const [centroCustoId, setCentroCustoId] = useState<string>("__none__");
+  const [centroCustoAdvboxId, setCentroCustoAdvboxId] = useState<number | null>(null);
   const [contaOrigemId, setContaOrigemId] = useState<string>("__none__");
 
   // Inline create
@@ -43,6 +50,22 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
   const [newContaNome, setNewContaNome] = useState("");
 
   const { data: centros = [] } = useCentrosCusto();
+
+  const { data: centrosAdvbox = [] } = useQuery<AdvboxMappedOption[]>({
+    queryKey: ["advbox_cc_edit_map"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_cost_centers_map")
+        .select("nome, advbox_id")
+        .order("nome", { ascending: true });
+      if (error) throw error;
+      return (data ?? [])
+        .map((r: any) => ({ nome: (r.nome ?? "").trim(), advbox_id: r.advbox_id ?? null }))
+        .filter((r: AdvboxMappedOption) => Boolean(r.nome));
+    },
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const { data: contas = [] } = useQuery({
     queryKey: ["fin_contas_ativas"],
@@ -80,6 +103,13 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
     staleTime: 5 * 60 * 1000,
   });
 
+  const centrosOptions = Array.from(
+    new Set<string>([
+      ...centrosAdvbox.map((c) => c.nome),
+      ...centros.map((c: any) => c.nome),
+    ]),
+  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
   useEffect(() => {
     if (!lancamento) return;
     setTipo(lancamento.tipo);
@@ -88,15 +118,40 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
     setDataPag(lancamento.data_pagamento ?? "");
     setStatus(lancamento.status);
     setCategoria(lancamento.categoria ?? "");
+    setCategoriaAdvboxId(lancamento.advbox_category_id ?? null);
     setClienteNome(lancamento.cliente_nome ?? "");
     setDescricao(lancamento.descricao ?? "");
     setObservacoes(lancamento.observacoes ?? "");
     setFormaPagamento(lancamento.forma_pagamento ?? "pix");
     setCentroCustoId(lancamento.centro_custo_id ?? "__none__");
+    setCentroCustoAdvboxId(lancamento.advbox_cost_center_id ?? null);
     setContaOrigemId(lancamento.conta_origem_id ?? "__none__");
     setShowNewCentro(false); setNewCentroNome("");
     setShowNewConta(false); setNewContaNome("");
   }, [lancamento]);
+
+  useEffect(() => {
+    const match = centrosAdvbox.find((item) => item.advbox_id === centroCustoAdvboxId);
+    if (!match || centroCustoId !== "__none__") return;
+    const local = centros.find((item: any) => item.nome === match.nome);
+    if (local?.id) setCentroCustoId(local.id);
+  }, [centroCustoAdvboxId, centrosAdvbox, centros, centroCustoId]);
+
+  useEffect(() => {
+    const match = centrosAdvbox.find((item) => item.nome === centros.find((c: any) => c.id === centroCustoId)?.nome);
+    if (match) setCentroCustoAdvboxId(match.advbox_id ?? null);
+  }, [centroCustoId, centros, centrosAdvbox]);
+
+  useEffect(() => {
+    const match = categoria ? categoriasOptions.find((item) => item === categoria) : null;
+    if (!match) return;
+    supabase
+      .from("advbox_categories_map")
+      .select("advbox_id")
+      .eq("nome", categoria)
+      .maybeSingle()
+      .then(({ data }) => setCategoriaAdvboxId(data?.advbox_id ?? null));
+  }, [categoria, categoriasOptions]);
 
   async function createCentroInline() {
     if (!newCentroNome.trim() || !user) return;
