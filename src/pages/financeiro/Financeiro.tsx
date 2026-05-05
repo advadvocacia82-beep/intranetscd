@@ -328,6 +328,11 @@ export default function Financeiro() {
         </Card>
       </div>
 
+      {/* Evolução Financeira — gráfico com seletor próprio (1 mês / 6 meses / 1 ano) */}
+      <div className="mb-6">
+        <FinancialLineChart transactions={transactions} isLoading={isLoading} />
+      </div>
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <Card className="rounded-2xl shadow-sm">
