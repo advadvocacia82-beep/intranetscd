@@ -636,7 +636,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   {numParcelas}x de <span className="font-semibold text-foreground">
                     R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-                  {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" && (
+                  {tipo === "receita" && aReceber && conta === "asaas" && (
                     <> · gera <span className="font-semibold text-foreground">carnê no Asaas</span></>
                   )}
                 </p>
