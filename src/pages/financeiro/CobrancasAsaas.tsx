@@ -59,12 +59,21 @@ const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
 export default function CobrancasAsaas() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [charges, setCharges] = useState<Charge[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+
+  // Abre o dialog automaticamente quando vier ?preset=pix|boleto|boleto-juros do menu
+  const presetKey = searchParams.get("preset");
+  const preset = presetKey ? PRESETS[presetKey] ?? null : null;
+  useEffect(() => {
+    if (preset && !openCreate) setOpenCreate(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetKey]);
 
   async function load() {
     setLoading(true);
