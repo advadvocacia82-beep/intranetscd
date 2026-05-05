@@ -9,6 +9,26 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // ── Onda 2 SHADOW MODE — apenas LOGA, não rejeita ────────────────────────
+  try {
+    const SHADOW_TOKEN_LOG = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
+    const _shadowUrl = new URL(req.url);
+    const incomingToken = _shadowUrl.searchParams.get("token");
+    console.log(JSON.stringify({
+      source: "zapi-webhook-shadow",
+      fn: "zapi-setup-webhook",
+      shadow_mode: true,
+      has_secret_configured: !!SHADOW_TOKEN_LOG,
+      has_incoming_token: !!incomingToken,
+      token_match: !!SHADOW_TOKEN_LOG && incomingToken === SHADOW_TOKEN_LOG,
+      url_path: _shadowUrl.pathname,
+      url_search: _shadowUrl.search,
+      ts: new Date().toISOString(),
+    }));
+  } catch (_shadowErr) {
+    console.error("[zapi-webhook-shadow] log failure", _shadowErr);
+  }
+
   // Onda 1 — guardião de autenticação centralizado
   try {
     await requireApprovedUser(req);
@@ -22,6 +42,7 @@ serve(async (req) => {
     const TOKEN = Deno.env.get("ZAPI_TOKEN");
     const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+    const SHADOW_TOKEN = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN || !SUPABASE_URL) {
       return new Response(JSON.stringify({ error: "Z-API secrets not configured", instanceId: INSTANCE_ID }), {
@@ -31,7 +52,12 @@ serve(async (req) => {
     }
 
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
-    const webhookUrl = `${SUPABASE_URL}/functions/v1/zapi-webhook`;
+    // Onda 2 — anexa ?token=<SHADOW_TOKEN> na URL configurada na Z-API.
+    // Em shadow mode, o webhook ainda aceita chamadas sem token; após validação,
+    // será promovido a fail-closed.
+    const webhookUrl = SHADOW_TOKEN
+      ? `${SUPABASE_URL}/functions/v1/zapi-webhook?token=${encodeURIComponent(SHADOW_TOKEN)}`
+      : `${SUPABASE_URL}/functions/v1/zapi-webhook`;
 
     const ZAPI_HEADERS = {
       "Client-Token": CLIENT_TOKEN,
