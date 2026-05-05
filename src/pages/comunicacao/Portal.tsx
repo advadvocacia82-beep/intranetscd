@@ -13,25 +13,27 @@ export default function PortalCliente() {
   const { data, isLoading } = useQuery({
     queryKey: ["portal-metrics"],
     queryFn: async () => {
-      const [clientes, msgs, docs] = await Promise.all([
-        supabase.from("crm_clientes").select("id,nome,email,last_seen_at,created_at").order("last_seen_at", { ascending: false, nullsFirst: false }).limit(50),
-        supabase.from("messages").select("id", { count: "exact", head: true }).eq("read", false),
-        supabase.from("client_documents" as any).select("id", { count: "exact", head: true }),
-      ]);
+      const clientes = await supabase
+        .from("crm_clientes")
+        .select("id,nome,email,created_at")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      const msgs = await supabase.from("messages").select("id", { count: "exact", head: true });
+      const docs = await supabase.from("client_documents").select("id", { count: "exact", head: true });
       return {
         clientes: clientes.data ?? [],
         totalClientes: clientes.data?.length ?? 0,
         msgsPendentes: msgs.count ?? 0,
-        totalDocs: (docs as any).count ?? 0,
+        totalDocs: docs.count ?? 0,
       };
     },
   });
 
   const kpis = [
     { icon: Users, label: "Clientes ativos", value: data?.totalClientes ?? 0 },
-    { icon: MessageSquare, label: "Mensagens pendentes", value: data?.msgsPendentes ?? 0 },
+    { icon: MessageSquare, label: "Mensagens", value: data?.msgsPendentes ?? 0 },
     { icon: FileText, label: "Documentos compartilhados", value: data?.totalDocs ?? 0 },
-    { icon: Clock, label: "Sessões recentes", value: data?.clientes.filter((c: any) => c.last_seen_at).length ?? 0 },
+    { icon: Clock, label: "Últimos cadastros", value: data?.clientes.length ?? 0 },
   ];
 
   return (
@@ -48,19 +50,19 @@ export default function PortalCliente() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Últimos acessos</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Clientes mais recentes</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? <Skeleton className="h-48 w-full" /> : !data?.clientes.length ? (
             <p className="text-sm text-muted-foreground py-8 text-center">Sem clientes registrados.</p>
           ) : (
             <Table>
-              <TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>Email</TableHead><TableHead>Último acesso</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>Email</TableHead><TableHead>Cadastrado em</TableHead></TableRow></TableHeader>
               <TableBody>
                 {data.clientes.map((c: any) => (
                   <TableRow key={c.id}>
                     <TableCell>{c.nome}</TableCell>
                     <TableCell className="text-muted-foreground">{c.email}</TableCell>
-                    <TableCell>{c.last_seen_at ? format(new Date(c.last_seen_at), "dd/MM/yyyy HH:mm", { locale: ptBR }) : "—"}</TableCell>
+                    <TableCell>{c.created_at ? format(new Date(c.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR }) : "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

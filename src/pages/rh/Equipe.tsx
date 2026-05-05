@@ -14,12 +14,9 @@ export default function RHEquipe() {
   const { data, isLoading } = useQuery({
     queryKey: ["rh-equipe-overview"],
     queryFn: async () => {
-      const [colab, avals, treinos] = await Promise.all([
-        supabase.from("profiles").select("id,full_name,birth_date,join_date,avatar_url,approved").eq("approved", true),
-        supabase.from("avaliacao_desempenho_ciclos" as any).select("id,nome,status,created_at").order("created_at", { ascending: false }).limit(5),
-        supabase.from("treinamentos" as any).select("id,titulo,status").eq("status", "em_andamento").limit(10),
-      ]);
-      return { colab: colab.data ?? [], avals: (avals as any).data ?? [], treinos: (treinos as any).data ?? [] };
+      const colab = await supabase.from("profiles").select("id,full_name,birth_date,join_date,avatar_url,approved").eq("approved", true);
+      const avals: any = await (supabase as any).from("avaliacao_ciclos").select("id,nome,status,created_at").order("created_at", { ascending: false }).limit(5);
+      return { colab: colab.data ?? [], avals: avals.data ?? [], treinos: [] as any[] };
     },
   });
 
