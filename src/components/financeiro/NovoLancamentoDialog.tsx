@@ -331,6 +331,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         status: baseStatus,
         categoria: categoria || null,
         cliente_nome: selectedClient?.name || null,
+        advbox_customer_id: selectedClient?.advbox_id ?? null,
         processo_id: processoId === "__none__" ? null : processoId,
         centro_custo_id: centroId,
         conta_origem_id: contaOrigemId,
