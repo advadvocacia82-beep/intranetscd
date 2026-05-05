@@ -14,15 +14,14 @@ Deno.serve(async (req) => {
   try {
     const ctx = await requireApprovedUser(req);
 
+    if (!ctx.isAdmin) {
+      return new Response(JSON.stringify({ error: "admin_required" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-
-    // Verificar se é admin
-    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", ctx.userId);
-    const isAdmin = roles?.some((r: any) => r.role === "admin");
-    if (!isAdmin) {
       return new Response(JSON.stringify({ error: "admin_required" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
