@@ -96,25 +96,36 @@ const navSections: NavSection[] = [
     icon: DollarSign,
     moduleKey: "financeiro",
     children: [
+      // Visão Geral
       { label: "Visão Geral", path: "/financeiro" },
       { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox", badge: "via ADVBox" },
-      { label: "Lançamentos", path: "/financeiro/lancamentos" },
-      { label: "Clientes ADVBox", path: "/advbox/clientes", badge: "via ADVBox" },
-      { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
-      
+
+      // Lançamentos (consolidados — todos integrados ao Asaas via Cobranças Asaas)
+      { label: "Lançar Despesa", path: "/financeiro/lancamento-despesas" },
+      { label: "Lançar Receita", path: "/financeiro/lancamentos" },
+      { label: "Lançar Boleto", path: "/financeiro/asaas?preset=boleto" },
+      { label: "Lançamento com Juros", path: "/financeiro/asaas?preset=boleto-juros" },
+      { label: "Pagamento com PIX (Asaas)", path: "/financeiro/asaas?preset=pix" },
       { label: "Contas a Pagar", path: "/financeiro/pagar" },
       { label: "Contas a Receber", path: "/financeiro/receber" },
-      { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
-      { label: "Centros de Custo", path: "/financeiro/centros-custo" },
-      { label: "Cobranças", path: "/financeiro/cobrancas" },
       { label: "Cobranças Asaas", path: "/financeiro/asaas" },
-      { label: "Relatórios Financeiros", path: "/financeiro/relatorios" },
-      { label: "Time Sheet", path: "/financeiro/time-sheet" },
-      { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
-      { label: "Lançar Despesas", path: "/financeiro/lancamento-despesas" },
+      { label: "Cobranças", path: "/financeiro/cobrancas" },
+
+      // Operacional
+      { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
       { label: "Faturamento", path: "/financeiro/faturamento" },
+      { label: "Time Sheet", path: "/financeiro/time-sheet" },
       { label: "RPV", path: "/financeiro/rpv" },
       { label: "Precatório", path: "/financeiro/precatorio" },
+
+      // ADVBox (referências cruzadas)
+      { label: "Clientes ADVBox", path: "/advbox/clientes", badge: "via ADVBox" },
+      { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
+
+      // Relatórios (Centros de Custo + Custas + Relatórios)
+      { label: "Centros de Custo", path: "/financeiro/centros-custo" },
+      { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
+      { label: "Relatórios Financeiros", path: "/financeiro/relatorios" },
     ],
   },
   {

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2 } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2, Wallet, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import { useFinLancamentos, useAdvboxSyncStatus } from "@/hooks/useFinanceiroLocal";
@@ -55,6 +55,38 @@ export default function Financeiro() {
   const [collectionMsg, setCollectionMsg] = useState("");
   const [sendingCollection, setSendingCollection] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
+
+  // Saldo da conta Asaas (chamada ao /v3/finance/balance via edge function)
+  const [asaasBalance, setAsaasBalance] = useState<number | null>(null);
+  const [asaasBalanceLoading, setAsaasBalanceLoading] = useState(false);
+  const [asaasBalanceError, setAsaasBalanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      setAsaasBalanceLoading(true);
+      setAsaasBalanceError(null);
+      try {
+        const { data, error } = await supabase.functions.invoke("asaas-get-balance");
+        if (cancel) return;
+        if (error) throw error;
+        if (data?.balance == null) {
+          setAsaasBalanceError(data?.error || "Indisponível");
+          setAsaasBalance(null);
+        } else {
+          setAsaasBalance(Number(data.balance));
+        }
+      } catch (e: any) {
+        if (!cancel) {
+          console.warn("[Financeiro] saldo Asaas indisponível", e);
+          setAsaasBalanceError(e?.message || "Indisponível");
+        }
+      } finally {
+        if (!cancel) setAsaasBalanceLoading(false);
+      }
+    })();
+    return () => { cancel = true; };
+  }, []);
 
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
@@ -247,6 +279,53 @@ export default function Financeiro() {
 
 
       <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
+
+      {/* Cards de Saldos (Asaas + ADVBox) — Visão Geral */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <Card className="rounded-2xl shadow-sm border-emerald-200 dark:border-emerald-900/40 bg-gradient-to-br from-emerald-50/50 to-transparent dark:from-emerald-900/10">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-900/30">
+                <Wallet className="text-emerald-600" size={20} />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm text-muted-foreground">Saldo Asaas</p>
+                {asaasBalanceLoading ? (
+                  <p className="text-xl font-bold flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
+                  </p>
+                ) : asaasBalance != null ? (
+                  <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{fmt(asaasBalance)}</p>
+                ) : (
+                  <p className="text-sm font-medium text-muted-foreground" title={asaasBalanceError ?? ""}>
+                    Indisponível
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground mt-1">Saldo bancário em conta Asaas</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm border-blue-200 dark:border-blue-900/40 bg-gradient-to-br from-blue-50/50 to-transparent dark:from-blue-900/10">
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
+                <Building2 className="text-blue-600" size={20} />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm text-muted-foreground">Saldo ADVBox (período)</p>
+                <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-blue-700 dark:text-blue-400" : "text-destructive"}`}>
+                  {fmt(stats.saldo)}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Realizado · {filtered.filter((t: any) => !!t.date_payment).length} transações
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">

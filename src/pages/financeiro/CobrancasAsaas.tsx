@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +15,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
+
+// Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
+type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
+const PRESETS: Record<string, Preset> = {
+  pix: { billing_type: "PIX", title: "Pagamento com PIX (Asaas)" },
+  boleto: { billing_type: "BOLETO", title: "Lançar Boleto" },
+  "boleto-juros": { billing_type: "BOLETO", interest_percent: "1", fine_percent: "2", title: "Lançamento com Juros" },
+};
 
 type Charge = {
   id: string;
@@ -50,12 +59,21 @@ const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
 export default function CobrancasAsaas() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [charges, setCharges] = useState<Charge[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+
+  // Abre o dialog automaticamente quando vier ?preset=pix|boleto|boleto-juros do menu
+  const presetKey = searchParams.get("preset");
+  const preset = presetKey ? PRESETS[presetKey] ?? null : null;
+  useEffect(() => {
+    if (preset && !openCreate) setOpenCreate(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetKey]);
 
   async function load() {
     setLoading(true);
@@ -218,7 +236,19 @@ export default function CobrancasAsaas() {
         </CardContent>
       </Card>
 
-      <NewChargeDialog open={openCreate} onOpenChange={setOpenCreate} onCreated={load} />
+      <NewChargeDialog
+        open={openCreate}
+        onOpenChange={(v) => {
+          setOpenCreate(v);
+          // Limpa o ?preset= da URL ao fechar para evitar reabrir em refresh
+          if (!v && presetKey) {
+            searchParams.delete("preset");
+            setSearchParams(searchParams, { replace: true });
+          }
+        }}
+        onCreated={load}
+        preset={preset}
+      />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
     </ModulePage>
   );
@@ -226,8 +256,8 @@ export default function CobrancasAsaas() {
 
 // -----------------------------------------------------------------------------
 function NewChargeDialog({
-  open, onOpenChange, onCreated,
-}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void }) {
+  open, onOpenChange, onCreated, preset,
+}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void; preset?: Preset | null }) {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     customer_name: "",
@@ -241,6 +271,18 @@ function NewChargeDialog({
     interest_percent: "",
     fine_percent: "",
   });
+
+  // Aplica o preset (PIX / Boleto / Boleto+Juros) ao abrir o dialog
+  useEffect(() => {
+    if (open && preset) {
+      setForm((f) => ({
+        ...f,
+        billing_type: preset.billing_type ?? f.billing_type,
+        interest_percent: preset.interest_percent ?? f.interest_percent,
+        fine_percent: preset.fine_percent ?? f.fine_percent,
+      }));
+    }
+  }, [open, preset]);
 
   async function submit() {
     if (!form.customer_name || !form.value || !form.due_date) {
@@ -295,7 +337,7 @@ function NewChargeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Nova cobrança Asaas</DialogTitle>
+          <DialogTitle>{preset?.title ?? "Nova cobrança Asaas"}</DialogTitle>
           <DialogDescription>Cria a cobrança em produção e gera link de pagamento.</DialogDescription>
         </DialogHeader>
 
