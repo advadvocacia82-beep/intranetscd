@@ -41,7 +41,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const qc = useQueryClient();
 
   const [tipo, setTipo] = useState<Tipo>(defaultTipo);
-  const [receitaSubtipo, setReceitaSubtipo] = useState<ReceitaSubtipo>("a_receber");
+  const [aReceber, setAReceber] = useState(false); // exclusivo de receita
+  const [aPagar, setAPagar] = useState(false);     // exclusivo de despesa
   const [conta, setConta] = useState<Conta>("asaas");
   const [centroCustoNome, setCentroCustoNome] = useState<string>("__none__"); // value: nome (string) or "__none__"/"__new__"
   const [categoria, setCategoria] = useState<string>("");
