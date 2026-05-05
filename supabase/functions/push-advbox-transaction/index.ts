@@ -18,19 +18,90 @@ async function lookupId(
   nome: string | null | undefined,
 ): Promise<{ id: number | null; missing: string | null }> {
   const trimmed = (nome ?? "").trim();
-  if (!trimmed) return { id: null, missing: `${table}: nome vazio (preencha categoria/centro/conta/responsável no lançamento)` };
+  if (!trimmed) {
+    return {
+      id: null,
+      missing: `${table}: nome vazio (preencha categoria/centro/conta/responsável no lançamento)`,
+    };
+  }
   const { data } = await supabase
     .from(table)
     .select("advbox_id")
-    .eq("nome", trimmed)
+    .ilike("nome", trimmed)
     .maybeSingle();
   if (!data) {
     // auto-create stub for admin to fill later
     await supabase.from(table).insert({ nome: trimmed }).select().maybeSingle();
-    return { id: null, missing: `${table}:${trimmed}` };
+    return { id: null, missing: `${table}:${trimmed} (mapeie em Sync ADVBox › Mapeamento)` };
   }
-  if (!data.advbox_id) return { id: null, missing: `${table}:${trimmed}` };
+  if (!data.advbox_id) {
+    return { id: null, missing: `${table}:${trimmed} (preencha o ID em Sync ADVBox › Mapeamento)` };
+  }
   return { id: Number(data.advbox_id), missing: null };
+}
+
+/**
+ * Resolve a conta bancária do lançamento:
+ * 1) Se conta_origem_id existir, busca a conta local.
+ *    a) Se a conta tem advbox_account_id, usa direto.
+ *    b) Senão, usa o nome da conta para lookup no advbox_bank_accounts_map.
+ * 2) Se não houver conta no lançamento, usa a conta padrão (is_default=true).
+ * 3) Se nada disso, retorna missing claro.
+ */
+async function resolveBankId(
+  supabase: any,
+  contaOrigemId: string | null,
+): Promise<{ id: number | null; missing: string | null; usedDefault: boolean; contaId: string | null }> {
+  // 1) conta direta no lançamento
+  if (contaOrigemId) {
+    const { data: conta } = await supabase
+      .from("fin_contas")
+      .select("id, nome, advbox_account_id")
+      .eq("id", contaOrigemId)
+      .maybeSingle();
+    if (conta) {
+      if (conta.advbox_account_id) {
+        return { id: Number(conta.advbox_account_id), missing: null, usedDefault: false, contaId: conta.id };
+      }
+      const map = await lookupId(supabase, "advbox_bank_accounts_map", conta.nome);
+      if (map.id) {
+        // grava no fin_contas para acelerar próximas chamadas
+        await supabase.from("fin_contas").update({ advbox_account_id: map.id }).eq("id", conta.id);
+        return { id: map.id, missing: null, usedDefault: false, contaId: conta.id };
+      }
+      return { id: null, missing: map.missing, usedDefault: false, contaId: conta.id };
+    }
+  }
+
+  // 2) conta padrão
+  const { data: def } = await supabase
+    .from("fin_contas")
+    .select("id, nome, advbox_account_id")
+    .eq("is_default", true)
+    .maybeSingle();
+  if (def) {
+    if (def.advbox_account_id) {
+      return { id: Number(def.advbox_account_id), missing: null, usedDefault: true, contaId: def.id };
+    }
+    const map = await lookupId(supabase, "advbox_bank_accounts_map", def.nome);
+    if (map.id) {
+      await supabase.from("fin_contas").update({ advbox_account_id: map.id }).eq("id", def.id);
+      return { id: map.id, missing: null, usedDefault: true, contaId: def.id };
+    }
+    return {
+      id: null,
+      missing: `conta padrão "${def.nome}" sem ADVBox ID — preencha em Sync ADVBox › Mapeamento › Contas Bancárias`,
+      usedDefault: true,
+      contaId: def.id,
+    };
+  }
+
+  return {
+    id: null,
+    missing: "nenhuma conta bancária definida no lançamento e nenhuma conta padrão configurada",
+    usedDefault: false,
+    contaId: null,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -49,9 +120,10 @@ Deno.serve(async (req) => {
     const ids = Array.isArray(body.lancamento_ids) ? body.lancamento_ids : [];
     console.log("[push-advbox] received ids:", ids);
     if (ids.length === 0) {
-      return new Response(JSON.stringify({ success: true, processed: 0, pushed: 0, pending: 0, missing_summary: [] }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ success: true, processed: 0, pushed: 0, pending: 0, missing_summary: [] }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     const { data: lancs, error: lErr } = await supabase
@@ -69,21 +141,15 @@ Deno.serve(async (req) => {
     for (const l of lancs || []) {
       const isUpdate = !!l.advbox_transaction_id;
 
-      // Buscar nome do centro de custo (a partir do FK) e da conta bancária
+      // Centro de custo (FK -> nome)
       let centroNome: string | null = null;
       if (l.centro_custo_id) {
         const { data: cc } = await supabase
           .from("centros_custo").select("nome").eq("id", l.centro_custo_id).maybeSingle();
         centroNome = cc?.nome ?? null;
       }
-      let bankName: string | null = null;
-      if (l.conta_origem_id) {
-        const { data: conta } = await supabase
-          .from("fin_contas").select("nome").eq("id", l.conta_origem_id).maybeSingle();
-        bankName = conta?.nome ?? null;
-      }
 
-      // Responsável: tenta buscar pelo created_by (profile.full_name) com fallback no cliente_nome
+      // Responsável: profile.full_name pelo created_by, fallback cliente_nome
       let responsavelNome: string | null = null;
       if (l.created_by) {
         const { data: prof } = await supabase
@@ -92,14 +158,31 @@ Deno.serve(async (req) => {
       }
       if (!responsavelNome) responsavelNome = l.cliente_nome ?? null;
 
-      console.log(`[push-advbox] lanc=${l.id} cat=${l.categoria} cc=${centroNome} bank=${bankName} resp=${responsavelNome}`);
+      // Conta: resolução automática (lançamento -> default)
+      const bankRes = await resolveBankId(supabase, l.conta_origem_id);
+
+      // Se usou conta padrão, atualiza o lançamento para refletir
+      if (bankRes.usedDefault && bankRes.contaId && !l.conta_origem_id) {
+        await supabase.from("fin_lancamentos")
+          .update({ conta_origem_id: bankRes.contaId })
+          .eq("id", l.id);
+      }
+
+      console.log(
+        `[push-advbox] lanc=${l.id} cat=${l.categoria} cc=${centroNome} bank.id=${bankRes.id} (default=${bankRes.usedDefault}) resp=${responsavelNome}`,
+      );
 
       const cat = await lookupId(supabase, "advbox_categories_map", l.categoria);
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
       const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
-      const bank = await lookupId(supabase, "advbox_bank_accounts_map", bankName);
 
-      const missing = [cat.missing, user.missing, cc.missing, bank.missing].filter(Boolean) as string[];
+      const missing = [
+        cat.missing,
+        user.missing,
+        cc.missing,
+        bankRes.missing,
+      ].filter(Boolean) as string[];
+
       if (missing.length > 0) {
         missing.forEach((m) => missingAll.add(m));
         await supabase.from("fin_lancamentos").update({
@@ -121,7 +204,7 @@ Deno.serve(async (req) => {
         users_id: user.id,
         categories_id: cat.id,
         cost_centers_id: cc.id,
-        debit_account: bank.id,
+        debit_account: bankRes.id,
         ...(l.processo_id && /^\d+$/.test(String(l.processo_id))
           ? { lawsuit_id: Number(l.processo_id) }
           : {}),
