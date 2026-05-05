@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,28 +11,52 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  // Onda 1 — exige JWT válido (cliente não precisa estar 'approved' no staff flow)
+  let ctx;
+  try {
+    ctx = await requireUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    // Verify the calling user
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
+    const userId = ctx.userId;
+
+    // Onda 1 — só aceita auto-promoção a cliente se já existir vínculo em crm_clientes (por e-mail)
+    // (a tabela crm_clientes ainda não tem coluna user_id; matching por e-mail evita auto-promoção)
+    const email = ctx.email?.toLowerCase();
+    if (!email) {
+      return new Response(JSON.stringify({ error: "Forbidden: e-mail ausente no token" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    const anonClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
-      global: { headers: { Authorization: authHeader } },
-    });
+    const { data: clienteVinculo, error: vincErr } = await supabase
+      .from("crm_clientes")
+      .select("id")
+      .ilike("email", email)
+      .maybeSingle();
 
-    const token = authHeader.replace("Bearer ", "");
-    const { data: claims, error: claimsError } = await anonClient.auth.getClaims(token);
-    if (claimsError || !claims?.claims) {
-      return new Response(JSON.stringify({ error: "Invalid token" }), { status: 401, headers: corsHeaders });
+    if (vincErr) {
+      console.error("crm_clientes lookup error:", vincErr);
+      return new Response(JSON.stringify({ error: "Erro ao validar vínculo de cliente" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    const userId = claims.claims.sub as string;
+    if (!clienteVinculo) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: usuário não está vinculado a um cliente cadastrado" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // Check if user already has cliente role
     const { data: existingRole } = await supabase

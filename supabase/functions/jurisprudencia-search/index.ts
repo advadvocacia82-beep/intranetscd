@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -64,6 +65,14 @@ Formate em markdown com seções claras. Use tabelas quando apropriado. Responda
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  // Onda 1 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
   }
 
   try {

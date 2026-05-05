@@ -1,63 +1,74 @@
 project_id = "txopfbocqaznnirfvbvh"
 
+# Onda 1 — funções com verify_jwt=true (validação extra em código via _shared/auth.ts)
 [functions.ai-legal]
-verify_jwt = false
+verify_jwt = true
+
+[functions.ai-assistant]
+verify_jwt = true
+
+[functions.ai-suggest-message]
+verify_jwt = true
 
 [functions.elevenlabs-transcribe]
-verify_jwt = false
-
-[functions.check-deadlines]
-verify_jwt = false
-
-[functions.assign-client-role]
-verify_jwt = false
+verify_jwt = true
 
 [functions.advbox-proxy]
+verify_jwt = true
+
+[functions.zapi-send-message]
+verify_jwt = true
+
+[functions.zapi-ai-respond]
+verify_jwt = true
+
+[functions.zapi-setup-webhook]
+verify_jwt = true
+
+[functions.zapi-sync-history]
+verify_jwt = true
+
+[functions.scrape-training-url]
+verify_jwt = true
+
+[functions.zapi-agent-setup]
+verify_jwt = true
+
+[functions.zapi-diagnostics]
+verify_jwt = true
+
+[functions.jurisprudencia-search]
+verify_jwt = true
+
+[functions.consulta-tribunal]
+verify_jwt = true
+
+[functions.asaas-create-charge]
+verify_jwt = true
+
+[functions.asaas-list-charges]
+verify_jwt = true
+
+[functions.google-calendar-sync]
+verify_jwt = true
+
+[functions.assign-client-role]
+verify_jwt = true
+
+# Webhooks externos / crons / OAuth callback — Onda 2 (mantidos públicos por ora)
+[functions.check-deadlines]
 verify_jwt = false
 
 [functions.zapi-webhook]
 verify_jwt = false
 
-[functions.zapi-send-message]
-verify_jwt = false
-
-[functions.zapi-ai-respond]
-verify_jwt = false
-
-[functions.zapi-setup-webhook]
-verify_jwt = false
-
-[functions.zapi-sync-history]
+[functions.zapi-multi-webhook]
 verify_jwt = false
 
 [functions.send-scheduled-messages]
 verify_jwt = false
 
-[functions.scrape-training-url]
-verify_jwt = false
-
-[functions.zapi-multi-webhook]
-verify_jwt = false
-
-[functions.zapi-agent-setup]
-verify_jwt = false
-
-[functions.zapi-diagnostics]
-verify_jwt = false
-
-[functions.google-calendar-auth]
-verify_jwt = false
-
-[functions.google-calendar-sync]
-verify_jwt = false
-
-[functions.jurisprudencia-search]
-verify_jwt = false
-
 [functions.send-collection-message]
-verify_jwt = false
-
-[functions.consulta-tribunal]
 verify_jwt = false
 
 [functions.send-weekly-task-report]
@@ -66,11 +77,5 @@ verify_jwt = false
 [functions.asaas-webhook]
 verify_jwt = false
 
-[functions.asaas-create-charge]
-verify_jwt = false
-
-[functions.asaas-list-charges]
-verify_jwt = false
-
-[functions.ai-assistant]
+[functions.google-calendar-auth]
 verify_jwt = false
