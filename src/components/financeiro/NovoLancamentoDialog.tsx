@@ -102,41 +102,41 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   // ---- LISTAS ADVBox + locais ----
   const { data: centrosLocais = [] } = useCentrosCusto();
 
-  // Centros vindos do ADVBox (distinct)
+  // Centros vindos do MAPEAMENTO OFICIAL ADVBox (advbox_cost_centers_map)
   const { data: centrosAdvbox = [] } = useQuery({
-    queryKey: ["advbox_centros_custo_distinct"],
+    queryKey: ["advbox_centros_custo_map"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("advbox_financial_sync")
-        .select("advbox_data")
-        .limit(2000);
+        .from("advbox_cost_centers_map")
+        .select("nome, advbox_id")
+        .order("nome", { ascending: true });
       if (error) throw error;
-      const set = new Set<string>();
-      (data ?? []).forEach((r: any) => {
-        const cc = r?.advbox_data?.cost_center;
-        if (cc && typeof cc === "string") set.add(cc.trim());
-      });
-      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
+      return (data ?? [])
+        .map((r: any) => (r.nome ?? "").trim())
+        .filter(Boolean);
     },
     enabled: open,
     staleTime: 5 * 60 * 1000,
   });
 
-  // Categorias vindas do ADVBox (distinct)
+  // Categorias vindas do MAPEAMENTO OFICIAL ADVBox, filtradas pelo tipo
+  // (CRÉDITO = receita, DÉBITO = despesa)
   const { data: categoriasAdvbox = [] } = useQuery({
-    queryKey: ["advbox_categorias_distinct"],
+    queryKey: ["advbox_categorias_map", tipo],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("advbox_financial_sync")
-        .select("advbox_data")
-        .limit(2000);
+        .from("advbox_categories_map")
+        .select("nome, advbox_id, advbox_type")
+        .order("nome", { ascending: true });
       if (error) throw error;
-      const set = new Set<string>();
-      (data ?? []).forEach((r: any) => {
-        const c = r?.advbox_data?.category;
-        if (c && typeof c === "string") set.add(c.trim());
-      });
-      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
+      const expected = tipo === "receita" ? "CRÉDITO" : "DÉBITO";
+      return (data ?? [])
+        .filter((r: any) => {
+          if (!r.advbox_type) return true; // sem tipo conhecido, mostra
+          return String(r.advbox_type).toUpperCase() === expected;
+        })
+        .map((r: any) => (r.nome ?? "").trim())
+        .filter(Boolean);
     },
     enabled: open,
     staleTime: 5 * 60 * 1000,
