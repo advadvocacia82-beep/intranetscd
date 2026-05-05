@@ -1,69 +1,70 @@
-Vou ajustar o fluxo financeiro para que a conta bancária seja resolvida automaticamente, a sincronização com o ADVBox funcione no cadastro/edição, e a importação do ADVBox passe a preencher as contas corretamente.
 
-1. Corrigir a lógica de conta bancária no menu de lançamentos
+## O que muda
 
-- Fazer o cadastro de lançamento usar uma conta bancária real em `conta_origem_id`, em vez de deixar a escolha “Asaas / ADVBox / Dinheiro / Cartão” só como rótulo visual.
-- Definir prioridade automática para a conta do lançamento:
-  1. conta local chamada “Asaas” já vinculada ao ADVBox,
-  2. conta local com vínculo ativo ao ADVBox (`advbox_account_id` ou mapeamento preenchido),
-  3. fallback controlado para uma conta já integrada,
-  4. se nada existir, manter pendente com erro claro.
-- Aplicar a mesma regra no diálogo de edição, para que editar e reenviar funcione sem recriar o registro.
-- Exibir melhor no formulário qual conta foi assumida automaticamente.
+Você descobriu o endpoint `GET /api/v1/settings` que retorna **TODOS os IDs** que faltavam. Confirmei que funciona:
 
-2. Ajustar a sincronização automática Intranet → ADVBox
+- **91 categorias** (com `id`, `category`, `type` CRÉDITO/DÉBITO)
+- **5 contas bancárias** (incluindo ASAAS = `120239`)
+- **10 centros de custo**
+- **11 usuários**
 
-- Revisar `NovoLancamentoDialog` para que novos lançamentos já saiam com `conta_origem_id` correto quando a origem for Asaas/ADVBox.
-- Garantir que o lançamento continue sincronizando automaticamente ao salvar, mas com os campos mínimos corretamente preparados para evitar pendências desnecessárias.
-- Revisar a edge function `push-advbox-transaction` para resolver a conta bancária com mais inteligência:
-  - primeiro pelo vínculo direto da conta local,
-  - depois pelo mapeamento de nome,
-  - depois pelo fallback configurado.
-- Melhorar a mensagem de erro de pendência para separar claramente:
-  - falta no lançamento,
-  - falta no mapeamento,
-  - falta de conta integrada disponível.
+Com isso, o sistema deixa de exigir mapeamento manual: a Intranet baixa essa tabela do ADVBox, casa por nome, e preenche todos os 78 IDs sozinha.
 
-3. Corrigir a importação “puxa tudo do ADVBox”
+## Etapas
 
-- Ajustar `sync-advbox-financial` para aproveitar melhor os identificadores de conta vindos do ADVBox (`bank_account_id`, `bank_id`, `account_id`, `debit_bank`, `credit_bank`).
-- Quando o ADVBox enviar ID numérico da conta mas não enviar nome legível, criar/atualizar a conta local e o mapeamento com um nome técnico temporário, em vez de deixar `conta_origem_id` nulo.
-- Preencher/atualizar `advbox_bank_accounts_map` com os dados descobertos durante a importação.
-- Preparar um reparo para os lançamentos já importados do ADVBox que hoje estão sem `conta_origem_id`, reaproveitando os dados já guardados em `advbox_financial_sync`.
+### 1. Nova edge function `advbox-sync-settings`
+- Faz `GET /api/v1/settings`
+- Para cada item dos 4 grupos:
+  - **Categorias** → `advbox_categories_map` (match por nome normalizado)
+  - **Centros de custo** → `advbox_cost_centers_map`
+  - **Contas bancárias** → `advbox_bank_accounts_map` + atualiza `fin_contas.advbox_account_id`
+  - **Usuários** → `advbox_users_map` (match por nome OU email com `profiles`)
+- Se o nome existe na Intranet → preenche o `advbox_id`
+- Se não existe → cria a linha já com nome+ID do ADVBox
+- Retorna resumo: `{categorias: {atualizadas, criadas}, ...}`
 
-4. Ajustar UX do menu para reduzir erro operacional
+### 2. Validação extra (campo novo)
+Adicionar em `advbox_categories_map` a coluna `advbox_type` (CRÉDITO/DÉBITO) para que o `push-advbox-transaction` valide automaticamente se a categoria escolhida bate com `entry_type` (regra do ADVBox que retorna 422).
 
-- Melhorar o menu de lançamentos para deixar visível quando a conta foi atribuída automaticamente.
-- Ajustar os tooltips/status de pendência para orientar a ação correta: editar lançamento, preencher mapeamento ou revisar conta integrada.
-- Se necessário, incluir a conta bancária na listagem ou em detalhes rápidos da linha para facilitar conferência.
+### 3. Botão "Sincronizar do ADVBox" no painel de Mapeamento
+- Topo do `AdvboxMappingPanel.tsx` ganha botão azul **"Atualizar IDs do ADVBox"**
+- Roda automaticamente uma vez por dia via cron (pg_cron)
+- Toast mostra: "47 categorias atualizadas, 5 contas, 10 centros, 11 usuários"
 
-5. Normalizar dados e mapeamentos existentes
+### 4. Push tolerante (já preparado)
+Mantém a melhoria já feita: `push-advbox-transaction` envia mesmo sem categoria/centro/usuário (omite campos), só bloqueia se faltar conta bancária. Combinado com a auto-sync, na prática **nada bloqueia mais**.
 
-- Criar/ajustar as contas locais necessárias para o fluxo novo funcionar de forma consistente.
-- Sincronizar melhor a relação entre `fin_contas`, `advbox_bank_accounts_map` e os IDs reais do ADVBox.
-- Corrigir o caso atual do Leonardo e dos demais pendentes usando a lógica nova.
+### 5. Validação de tipo no dialog
+Em `EditarLancamentoDialog` e `NovoLancamentoDialog`:
+- Filtrar categorias mostradas conforme tipo Receita (CRÉDITO) ou Despesa (DÉBITO)
+- Evita erro 422 do ADVBox por categoria incompatível
 
-6. Validar ponta a ponta
+### 6. Cron diário
+`pg_cron` chama `advbox-sync-settings` todo dia 6h da manhã para pegar categorias/usuários novos criados no ADVBox.
 
-- Testar um lançamento novo com conta Asaas.
-- Testar edição + reenviar em um lançamento pendente.
-- Testar a importação do ADVBox e verificar se as contas passam a ser associadas corretamente.
-- Confirmar no banco e nos logs se os pendentes diminuíram e se o ADVBox passou a receber os dados completos.
+## Arquivos
 
-Detalhes técnicos
+- **Criar:** `supabase/functions/advbox-sync-settings/index.ts`
+- **Migration:** add `advbox_type` em `advbox_categories_map` + cron job
+- **Editar:** `src/components/financeiro/AdvboxMappingPanel.tsx` (botão sync + indicador "última sync")
+- **Editar:** `src/components/financeiro/NovoLancamentoDialog.tsx` (filtra cat por tipo)
+- **Editar:** `src/components/financeiro/EditarLancamentoDialog.tsx` (idem)
+- **Editar:** `supabase/functions/push-advbox-transaction/index.ts` (revalidar `entry_type` ↔ `category.type`)
 
-- Frontend principal: `src/components/financeiro/NovoLancamentoDialog.tsx`, `src/components/financeiro/EditarLancamentoDialog.tsx`, `src/pages/financeiro/Lancamentos.tsx`.
-- Hooks/painéis: `src/hooks/useAdvboxMappings.ts`, `src/hooks/useFinanceiroLocal.ts`, `src/components/financeiro/AdvboxMappingPanel.tsx`.
-- Backend: `supabase/functions/push-advbox-transaction/index.ts`, `supabase/functions/sync-advbox-financial/index.ts`.
-- Se eu precisar estruturar melhor a consistência dos dados, incluo uma migration para apoiar o vínculo automático entre conta local e conta do ADVBox.
+## Resposta à sua pergunta sobre IDs
 
-O que já confirmei na base
+Sim, esses são exatamente os IDs necessários:
 
-- Hoje a sync automática já existe, mas quebra por falta de conta/mapeamento.
-- A escolha “Asaas” no formulário novo não garante `conta_origem_id`.
-- Existe conta local `sueli`, mas ela não está vinculada ao ID real do ADVBox. uusar alguma conta do advbox 
-- O mapa de contas do ADVBox está sem IDs preenchidos.
-- Os lançamentos importados do ADVBox estão entrando sem conta bancária associada.
+| Campo no payload | De onde vem | Como ficará |
+|---|---|---|
+| `users_id` | `/settings` → `users[].id` | Auto |
+| `debit_account` | `/settings` → `financial.banks[].id` | Auto (ASAAS = 120239) |
+| `categories_id` | `/settings` → `financial.categories[].id` | Auto |
+| `cost_centers_id` | `/settings` → `financial.cost_centers[].id` | Auto |
+| `lawsuits_id` | já temos no `processo_id` | Auto (quando numérico) |
+| `customers_id` | opcional, podemos ignorar por ora | — |
 
-Assim que você aprovar, eu implemento os ajustes e faço a validação completa do fluxo.  
-faz o menu todo agora sem erros ajusta tudo de uma vez 
+## Resultado esperado
+Depois de rodar `advbox-sync-settings` uma vez, **o caso "Leonardo" sobe sozinho** sem você preencher nenhum ID. Cliques de "Reenviar" passam a funcionar para todos os pendentes históricos também.
+
+Aprove para eu implementar.

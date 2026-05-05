@@ -16,7 +16,7 @@ async function lookupId(
   supabase: any,
   table: string,
   nome: string | null | undefined,
-): Promise<{ id: number | null; missing: string | null }> {
+): Promise<{ id: number | null; missing: string | null; row?: any }> {
   const trimmed = (nome ?? "").trim();
   if (!trimmed) {
     return {
@@ -26,18 +26,17 @@ async function lookupId(
   }
   const { data } = await supabase
     .from(table)
-    .select("advbox_id")
+    .select("*")
     .ilike("nome", trimmed)
     .maybeSingle();
   if (!data) {
-    // auto-create stub for admin to fill later
     await supabase.from(table).insert({ nome: trimmed }).select().maybeSingle();
-    return { id: null, missing: `${table}:${trimmed} (mapeie em Sync ADVBox › Mapeamento)` };
+    return { id: null, missing: `${table}:${trimmed} (rode "Atualizar IDs do ADVBox" em Sync ADVBox › Mapeamento)` };
   }
   if (!data.advbox_id) {
-    return { id: null, missing: `${table}:${trimmed} (preencha o ID em Sync ADVBox › Mapeamento)` };
+    return { id: null, missing: `${table}:${trimmed} (sem ID — rode "Atualizar IDs do ADVBox")`, row: data };
   }
-  return { id: Number(data.advbox_id), missing: null };
+  return { id: Number(data.advbox_id), missing: null, row: data };
 }
 
 /**
@@ -176,10 +175,21 @@ Deno.serve(async (req) => {
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
       const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
 
-      // TOLERANTE: só bloqueia se faltar a conta bancária (campo obrigatório no ADVBox).
-      // Categoria/centro/usuário ficam como aviso (warning) e o lançamento sobe sem eles.
+      // Validação tipo categoria ↔ entry_type (regra do ADVBox que retorna 422)
+      const entryType = l.tipo === "receita" ? "income" : "expense";
+      const expectedType = entryType === "income" ? "CRÉDITO" : "DÉBITO";
+      let categoryTypeMismatch: string | null = null;
+      if (cat.id && cat.row?.advbox_type) {
+        const got = String(cat.row.advbox_type).toUpperCase();
+        const exp = expectedType.toUpperCase();
+        if (got !== exp) {
+          categoryTypeMismatch = `categoria "${l.categoria}" é ${got} mas o lançamento é ${exp} (${l.tipo}). Escolha categoria compatível.`;
+        }
+      }
+
+      // TOLERANTE: só bloqueia se faltar a conta bancária OU se o tipo da categoria não bater.
       const warnings = [cat.missing, user.missing, cc.missing].filter(Boolean) as string[];
-      const blockers = [bankRes.missing].filter(Boolean) as string[];
+      const blockers = [bankRes.missing, categoryTypeMismatch].filter(Boolean) as string[];
 
       warnings.forEach((w) => missingAll.add(w));
 
@@ -194,15 +204,20 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // ADVBox rejeita date_payment no futuro — só envia se for hoje ou anterior
+      const today = new Date().toISOString().substring(0, 10);
+      const datePayment = l.data_pagamento && l.data_pagamento <= today ? l.data_pagamento : null;
+
       const payload: Record<string, any> = {
         name: l.cliente_nome || l.descricao || "Lançamento Intranet",
         amount: Number(l.valor),
         date_due: l.data_vencimento,
-        date_payment: l.data_pagamento || null,
-        entry_type: l.tipo === "receita" ? "income" : "expense",
+        entry_type: entryType,
         description: l.descricao || "",
         debit_account: bankRes.id,
       };
+      // só inclui date_payment se houver data válida (não no futuro)
+      if (datePayment) payload.date_payment = datePayment;
       if (user.id) payload.users_id = user.id;
       if (cat.id) payload.categories_id = cat.id;
       if (cc.id) payload.cost_centers_id = cc.id;

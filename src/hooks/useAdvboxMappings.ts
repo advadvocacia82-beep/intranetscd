@@ -65,3 +65,38 @@ export function useRetryAdvboxSync() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),
   });
 }
+
+export function useSyncAdvboxSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("advbox-sync-settings", {
+        body: {},
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Falha ao sincronizar settings");
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["advbox_mapping"] });
+      qc.invalidateQueries({ queryKey: ["advbox_settings_log"] });
+    },
+  });
+}
+
+export function useLastSettingsSync() {
+  return useQuery({
+    queryKey: ["advbox_settings_log"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("advbox_settings_sync_log" as any)
+        .select("ran_at, success, categories_count, cost_centers_count, bank_accounts_count, users_count")
+        .order("ran_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return data as any;
+    },
+    staleTime: 60_000,
+  });
+}
+

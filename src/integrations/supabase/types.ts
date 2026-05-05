@@ -107,6 +107,7 @@ export type Database = {
       advbox_categories_map: {
         Row: {
           advbox_id: number | null
+          advbox_type: string | null
           created_at: string
           id: string
           nome: string
@@ -115,6 +116,7 @@ export type Database = {
         }
         Insert: {
           advbox_id?: number | null
+          advbox_type?: string | null
           created_at?: string
           id?: string
           nome: string
@@ -123,6 +125,7 @@ export type Database = {
         }
         Update: {
           advbox_id?: number | null
+          advbox_type?: string | null
           created_at?: string
           id?: string
           nome?: string
@@ -367,6 +370,42 @@ export type Database = {
           type?: string | null
           user_id?: number | null
           user_name?: string | null
+        }
+        Relationships: []
+      }
+      advbox_settings_sync_log: {
+        Row: {
+          bank_accounts_count: number | null
+          categories_count: number | null
+          cost_centers_count: number | null
+          details: Json | null
+          error: string | null
+          id: string
+          ran_at: string
+          success: boolean | null
+          users_count: number | null
+        }
+        Insert: {
+          bank_accounts_count?: number | null
+          categories_count?: number | null
+          cost_centers_count?: number | null
+          details?: Json | null
+          error?: string | null
+          id?: string
+          ran_at?: string
+          success?: boolean | null
+          users_count?: number | null
+        }
+        Update: {
+          bank_accounts_count?: number | null
+          categories_count?: number | null
+          cost_centers_count?: number | null
+          details?: Json | null
+          error?: string | null
+          id?: string
+          ran_at?: string
+          success?: boolean | null
+          users_count?: number | null
         }
         Relationships: []
       }
