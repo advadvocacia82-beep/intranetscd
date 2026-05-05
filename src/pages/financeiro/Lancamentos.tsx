@@ -70,13 +70,13 @@ export default function Lancamentos() {
       title="Lançamentos"
       description="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
     >
-      {/* Ações primárias */}
-      <div className="flex flex-wrap gap-2 mb-4">
-        <Button onClick={() => handleNew("receita")} className="gap-2">
-          <ArrowUpCircle className="h-4 w-4" /> Lançar Receita
-        </Button>
+      {/* Ações primárias — alinhadas à direita */}
+      <div className="flex flex-wrap justify-end gap-2 mb-4">
         <Button onClick={() => handleNew("despesa")} variant="outline" className="gap-2">
-          <ArrowDownCircle className="h-4 w-4" /> Lançar Despesa
+          <ArrowDownCircle className="h-4 w-4" /> Nova Despesa
+        </Button>
+        <Button onClick={() => handleNew("receita")} className="gap-2">
+          <ArrowUpCircle className="h-4 w-4" /> Nova Receita
         </Button>
       </div>
 
