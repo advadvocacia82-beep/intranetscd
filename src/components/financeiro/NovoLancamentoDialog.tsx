@@ -17,7 +17,7 @@ import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
 
 type Tipo = "receita" | "despesa";
-type FormaPagamento = "pix" | "boleto" | "cartao_credito" | "dinheiro" | "transferencia";
+type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
 
 interface SelectedClient {
@@ -53,6 +53,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>("pix");
   const [repetir, setRepetir] = useState(false);
   const [repetirMeses, setRepetirMeses] = useState("3");
+  const [carneParcelas, setCarneParcelas] = useState("3");
   const [submitting, setSubmitting] = useState(false);
   const [gerarCobrancaAsaas, setGerarCobrancaAsaas] = useState(true);
 
@@ -129,7 +130,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   }, [valor, adicionarJuros, jurosPct, multaPct]);
 
   const precisaCobrancaAsaas =
-    tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto") && gerarCobrancaAsaas;
+    tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") && gerarCobrancaAsaas;
 
   async function createCentroInline() {
     if (!newCentroNome.trim() || !user) return;
@@ -234,6 +235,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       if (precisaCobrancaAsaas && inserted && inserted.length > 0) {
         const billingType = formaPagamento === "pix" ? "PIX" : "BOLETO";
+        const parcelas = formaPagamento === "carne" ? Math.max(2, parseInt(carneParcelas) || 2) : undefined;
         const { data: charge, error: chErr } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
             customer_name: selectedClient?.name || "Cliente",
@@ -243,6 +245,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             description: descricao,
             interest_percent: adicionarJuros ? parseFloat(jurosPct) : undefined,
             fine_percent: adicionarJuros ? parseFloat(multaPct) : undefined,
+            installment_count: parcelas,
+            installment_value: parcelas ? Number((valorComJuros.total / parcelas).toFixed(2)) : undefined,
           },
         });
         if (chErr) {
@@ -252,7 +256,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             .from("fin_lancamentos")
             .update({ asaas_charge_id: charge.charge.asaas_id, origem: "asaas" })
             .eq("id", inserted[0].id);
-          toast.success("Lançamento criado e cobrança Asaas gerada!");
+          toast.success(parcelas ? `Carnê de ${parcelas}x gerado no Asaas!` : "Lançamento criado e cobrança Asaas gerada!");
         }
       } else {
         toast.success(`Lançamento de ${tipo} criado${repetirN > 1 ? ` (${repetirN}x)` : ""}!`);
@@ -476,12 +480,29 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               <SelectContent>
                 <SelectItem value="pix">PIX</SelectItem>
                 <SelectItem value="boleto">Boleto</SelectItem>
+                {tipo === "receita" && <SelectItem value="carne">Carnê (parcelado via Asaas)</SelectItem>}
                 <SelectItem value="cartao_credito">Cartão de Crédito</SelectItem>
                 <SelectItem value="dinheiro">Dinheiro</SelectItem>
                 <SelectItem value="transferencia">Transferência</SelectItem>
               </SelectContent>
             </Select>
           </div>
+
+          {tipo === "receita" && conta === "asaas" && formaPagamento === "carne" && (
+            <div className="space-y-2">
+              <Label>Parcelas do carnê *</Label>
+              <Input
+                type="number"
+                min="2"
+                max="24"
+                value={carneParcelas}
+                onChange={(e) => setCarneParcelas(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {carneParcelas}x de R$ {(valorComJuros.total / Math.max(2, parseInt(carneParcelas) || 2)).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-2 md:col-span-2">
             <Label>Descrição *</Label>
