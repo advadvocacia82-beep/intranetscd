@@ -89,7 +89,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setSubmitting(false);
         setShowNewCentro(false); setShowNewCategoria(false);
         setNewCentroNome(""); setNewCategoriaNome("");
-        setReceitaSubtipo("a_receber");
+        setAReceber(false); setAPagar(false);
       }, 200);
       return () => clearTimeout(t);
     }
