@@ -4,9 +4,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useAdvboxMappings, useUpdateMapping, useRetryAdvboxSync, type MapTable } from "@/hooks/useAdvboxMappings";
-import { Loader2, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  useAdvboxMappings,
+  useUpdateMapping,
+  useRetryAdvboxSync,
+  useSyncAdvboxSettings,
+  useLastSettingsSync,
+  type MapTable,
+} from "@/hooks/useAdvboxMappings";
+import { Loader2, RefreshCw, CheckCircle2, AlertCircle, Download } from "lucide-react";
 import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 const TABS: { value: MapTable; label: string; help: string }[] = [
   { value: "advbox_categories_map", label: "Categorias", help: "Cole o ID da categoria que aparece na URL do ADVBox ao editá-la." },
