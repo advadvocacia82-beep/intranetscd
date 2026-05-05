@@ -1,64 +1,101 @@
-# Ajustes do Menu de Lançamentos + Visão Geral Financeira
+# Unificação de Lançamentos + Integração ADVBox/Asaas
 
-## O que está OK hoje (manter)
-- Página `/financeiro/lancamentos` já existe com KPIs (Receita/Despesa/Pendentes sync), tabela e filtros.
-- `NovoLancamentoDialog` já: puxa **clientes** e **processos** do ADVBox local, **categorias** do `fin_categorias`, **centros de custo** do `fin_centros_custo`, gera **cobrança Asaas** (PIX/Boleto) e marca `pendente_sync_advbox=true`.
-- Página `/financeiro` (Visão Geral) já mostra **Saldo Asaas** (via `asaas-get-balance`), **Saldo ADVBox do período**, KPIs e filtro de período.
+## Resumo do que muda para você
 
-## O que falta (escopo desta onda)
+1. **Menu Financeiro fica mais enxuto**: somem "Contas a Pagar" e "Contas a Receber". Tudo passa a ser feito em **Lançamentos**, com a chave "A Receber" / "A Pagar" dentro do próprio formulário.
+2. **Tela de Novo Lançamento ajustada**:
+  - O seletor de conta passa a mostrar só **ADVBox** (e Dinheiro/Cartão) — sem mais "DV Box" duplicado.
+  - **Processo** aparece como `Nome do Cliente — nº CNJ formatado`, e quando você escolhe um cliente só lista os processos daquele cliente.
+  - **Categorias** e **Centros de Custo** vêm do ADVBox (com cache local). Você pode criar novos direto no formulário (ficam marcados para sincronizar com ADVBox depois).
+  - Em **Receita** aparece bem destacado o bloco "Gerar boleto/carnê via Asaas" (com escolha PIX, Boleto único ou Carnê parcelado).
+  - Em **Despesa** o bloco de cobrança Asaas é escondido — despesa só registra, nunca gera boleto.
+3. **Visão Geral (`/financeiro`)**: o gráfico Receita vs Despesa já existe mas fica mais óbvio o seletor **Mês Atual / 6 Meses / Ano**, e os cards de Saldo Asaas + Saldo ADVBox + Receita + Despesa ficam agrupados no topo.
 
-### 1. NovoLancamentoDialog — melhorias
-- **Processos filtrados por pessoa selecionada**: quando o usuário escolher uma pessoa (cliente ADVBox), o dropdown de processos deve listar apenas os `advbox_lawsuits` cujo `customer_id` bate com o cliente selecionado. Sem cliente selecionado, manter "todos (até 100)".
-- **Criar Centro de Custo inline**: adicionar item "+ Novo centro de custo..." no Select; abre mini-prompt (Input + botão Salvar) que insere em `fin_centros_custo` e seleciona automaticamente.
-- **Criar Categoria inline**: idem, item "+ Nova categoria..."; insere em `fin_categorias` com o `tipo` atual (receita/despesa).
-- **Destacar geração de boleto/PIX**: o card "Gerar cobrança no Asaas" hoje só aparece para `conta=asaas`. Tornar mais visível com badge "PIX" / "Boleto" e mensagem clara do que será gerado. Sem mudar a lógica.
-- **Bug do prefill `defaultTipo`**: hoje o `useEffect` reseta `tipo` para `defaultTipo` toda vez que `open` muda — corrigir para ler o `defaultTipo` apenas na abertura, evitando loops/flicker.
-
-### 2. Página Lançamentos — reposicionamento e nomes
-- Mover os botões **"Lançar Receita"** e **"Lançar Despesa"** para a **direita** (header da página, alinhados ao lado direito do título).
-- Renomear para **"Nova Receita"** e **"Nova Despesa"**.
-
-### 3. Visão Geral (`/financeiro`) — gráfico Receita vs Despesa com período
-- O gráfico de área já existe, mas usa o filtro de período global da página (que tem "Mês Atual", customizado, etc).
-- Adicionar um **toggle local** acima do gráfico: **Mês Atual · 6 Meses · Ano**, independente do filtro global do topo, para permitir ver a curva longa sem perder os KPIs filtrados.
-- Reusar o componente `FinancialLineChart` que já existe em `src/components/dashboard/FinancialLineChart.tsx` (já tem 1m/6m/1y) ou inline esse padrão dentro do `Financeiro.tsx`.
-
-### 4. Não escopado (já funciona / fora desta onda)
-- Sync ADVBox real dos lançamentos manuais: continua marcado `pendente_sync_advbox=true` para sync futura (estratégia confirmada).
-- Webhook Asaas e card Saldo Asaas: já entregues nas ondas anteriores.
-
-## Arquivos a editar
-
-| Arquivo | Mudança |
-|---|---|
-| `src/components/financeiro/NovoLancamentoDialog.tsx` | Filtro de processos por cliente; criar centro/categoria inline; melhorar bloco de cobrança Asaas; corrigir reset do `tipo` |
-| `src/pages/financeiro/Lancamentos.tsx` | Header com botões à direita renomeados |
-| `src/pages/financeiro/Financeiro.tsx` | Inserir bloco com `FinancialLineChart` (ou equivalente) e seletor 1m/6m/1y |
+---
 
 ## Detalhes técnicos
 
-**Filtro de processos por cliente** (em `NovoLancamentoDialog`):
-- O state `pessoaNome` será trocado por `{ id, name, advbox_id }` quando o usuário seleciona da lista de `useAdvboxClientsLocal`.
-- Filtrar `(lawsuits?.data ?? []).filter(l => !selectedClient || l.customer_id === selectedClient.advbox_id)`.
+### 1. `src/components/layout/AppSidebar.tsx`
 
-**Criar centro/categoria inline**:
-- Reusar mutações existentes: `useCreateCentroCusto` (já existe em `useFinanceiro.ts`) e um insert direto em `fin_categorias` (`{ nome, tipo }`).
-- UI: opção `__new__` no Select abre um pequeno popover com Input + botão "Criar", e ao salvar seleciona o novo registro.
+Remover do bloco Financeiro:
 
-**Reposicionar botões em `Lancamentos.tsx`**:
-- O componente `ModulePage` recebe título/descrição. Hoje os botões ficam acima dos KPIs. Mover para um header flex `justify-between`: título à esquerda (já vem do ModulePage), botões em um `<div className="flex justify-end gap-2 mb-4">`.
+- `{ label: "Contas a Pagar", path: "/financeiro/pagar" }`
+- `{ label: "Contas a Receber", path: "/financeiro/receber" }`
 
-**Gráfico no `Financeiro.tsx`**:
-- O componente `FinancialLineChart` já espera `transactions: any[]` no formato ADVBox (`date_payment`, `entry_type`, `amount`). O `Financeiro.tsx` já normaliza para esse formato em `transactions`. Basta importar e usar:
-  ```tsx
-  <FinancialLineChart transactions={transactions} isLoading={isLoading} />
-  ```
-- O componente já tem botões 1m/6m/1y internos, então atende ao requisito sem trabalho adicional.
+Manter as rotas em `App.tsx` (para não quebrar links externos), mas tirar do menu.
+
+### 2. `src/components/financeiro/NovoLancamentoDialog.tsx`
+
+**Conta/Cartão**: remover label "DV Box" — ficar só `ASAAS`, `ADVBox`, `Dinheiro`, `Cartão`. O label do item `advbox` passa a ser apenas "ADVBox".
+
+**Toggle "A Receber / A Pagar"**: já existe via `tipo` (Receita/Despesa). Renomear visualmente para deixar claro:
+
+- Receita = "A Receber" (gera boleto/carnê opcionalmente)
+- Despesa = "A Pagar" (registro local + sync ADVBox, sem cobrança)
+
+**Bloco Asaas condicional**: a variável `precisaCobrancaAsaas` já só ativa quando `tipo === "receita"`. Confirmar que para despesa o card "Gerar cobrança Asaas" some completamente. Adicionar a opção **"Carnê parcelado"** ao lado de PIX/Boleto, controlada por `installment_count` (já suportada pela edge `asaas-create-charge`).
+
+**Processo com nome+CNJ**: hoje o `<SelectItem>` mostra só `l.title || l.advbox_id`. Mudar para:
+
+```tsx
+{l.customer_name ?? selectedClient?.name} — {formatCNJ(l.cnj_number) ?? l.title ?? `#${l.advbox_id}`}
+```
+
+usando `formatCNJ` de `src/lib/cnj-parser.ts` (já existe). Filtro por `customer_id` já está implementado.
+
+**Categorias e Centros de Custo do ADVBox**:
+
+- Criar hooks `useAdvboxCategoriesLocal()` e `useAdvboxCostCentersLocal()` que leem das tabelas `advbox_categories` / `advbox_cost_centers` se existirem; senão, fallback nas tabelas locais `fin_categorias` / `centros_custo` atuais.
+- Verificar via `supabase--read_query` se essas tabelas ADVBox existem; se não, precisamos migration nova para criá-las + edge function `advbox-sync-categories` (similar aos demais sync). Caso o usuário prefira pular ADVBox sync por ora, mantém o hook local atual e marca categoria/centro novos como `pendente_sync_advbox=true`.
+- Inline-create já implementado — só ajustar para também marcar `pendente_sync_advbox=true` no insert.
+
+**Reset de form**: já corrigido (useEffect só lê `defaultTipo` na abertura). Manter.
+
+### 3. `src/App.tsx`
+
+Manter as rotas `/financeiro/pagar` e `/financeiro/receber` apontando para os componentes existentes (compatibilidade), mas elas saem do menu. Adicionar um redirect opcional para `/financeiro/lancamentos?tipo=despesa` e `?tipo=receita` se preferirmos remover de vez — confirmar com você antes.
+
+### 4. `src/pages/financeiro/Financeiro.tsx`
+
+- Reordenar: cards de Saldo (Asaas + ADVBox) → cards KPI (Receita/Despesa/Saldo/Em atraso) → **gráfico Receita vs Despesa** com toggle 1m/6m/1y (componente `FinancialLineChart` já tem isso embutido).
+- Garantir que o gráfico use **todos os dados** (`transactions`), independente do filtro de período do topo, para a curva longa fazer sentido.
+
+### 5. Edge function (sem alteração obrigatória)
+
+A `asaas-create-charge` já aceita `installment_count` + `installment_value`. Só precisamos passar esses campos do dialog quando o usuário escolher "Carnê".
+
+---
+
+## Pergunta antes de implementar
+
+**Categorias e Centros de Custo do ADVBox**: hoje não existe sync dessas duas entidades (só clientes, processos, tarefas, movimentos, transações). Para puxar do ADVBox precisaríamos:
+
+- (A) criar 2 tabelas + 2 edge functions de sync (trabalho médio, ~1h);
+- (B) manter o que já existe (tabelas `fin_categorias` / `centros_custo` locais) e só marcar `pendente_sync_advbox=true` para envio futuro.
+
+A opção (B) é o que está implementado hoje e é mais rápida. A (A) é o ideal de longo prazo. Posso seguir com (B) agora e deixar (A) para próxima onda — se preferir (A) já me avise.
+
+---
+
+## Arquivos a editar
+
+
+| Arquivo                                              | Mudança                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `src/components/layout/AppSidebar.tsx`               | Remover "Contas a Pagar" e "Contas a Receber" do menu                                                                    |
+| `src/components/financeiro/NovoLancamentoDialog.tsx` | Conta sem "DV Box"; processo `cliente — CNJ`; opção Carnê; despesa esconde Asaas; flag pendente_sync nas criações inline |
+| `src/pages/financeiro/Financeiro.tsx`                | Reordenar cards + gráfico em destaque                                                                                    |
+
 
 ## Critérios de aceite
-- Botões aparecem à direita em `/financeiro/lancamentos` com os nomes "Nova Receita" e "Nova Despesa".
-- Ao selecionar um cliente no dialog, o dropdown "Processo" mostra somente processos daquele cliente.
-- Selecionar "+ Novo centro de custo..." cria o registro e já o deixa selecionado.
-- Selecionar "+ Nova categoria..." cria e seleciona, respeitando o tipo (receita/despesa) ativo.
-- Em `/financeiro`, abaixo dos cards de saldo, aparece o gráfico "Evolução Financeira" com toggle 1 mês / 6 meses / 1 ano.
-- Receita PIX/Boleto via Asaas continua gerando cobrança e gravando `asaas_charge_id`.
+
+- Menu Financeiro não mostra mais "Contas a Pagar" nem "Contas a Receber".
+- Novo Lançamento: campo Conta lista só ASAAS / ADVBox / Dinheiro / Cartão.
+- Selecionar cliente filtra processos; cada processo aparece como "exibido deve mostrar:  
+ - **Número do processo**: Como **0800008-76.2022.8.10.0079**.  
+ - **Nome do cliente**: Como  **CARLIANE DA SILVA VALE**.  
+ - **Tipo de ação**: Como **AÇÃO DE ALIMENTOS** (se aplicável).  
+ - **Status do processo**: Como **Sentença** ou outro status relevante.
+- Aba Receita mostra bloco Asaas com PIX / Boleto / Carnê; aba Despesa não mostra esse bloco.
+- Visão Geral mostra cards Asaas+ADVBox no topo, gráfico Receita vs Despesa logo abaixo com toggle 1m/6m/1y.   
+ajusta para aparecer saldo do assas em visao geral 
