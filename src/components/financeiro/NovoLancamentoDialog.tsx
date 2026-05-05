@@ -263,6 +263,37 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     } finally { setCreatingCategoria(false); }
   }
 
+  // Resolve a conta_origem_id automaticamente baseado na escolha de "Conta/cartão"
+  async function resolveContaOrigemId(): Promise<string | null> {
+    const targetMap: Record<string, string> = {
+      asaas: "ASAAS",
+      advbox: "ADVBOX",
+      dinheiro: "DINHEIRO",
+      cartao: "CARTÃO",
+    };
+    const target = targetMap[conta] ?? "ASAAS";
+    const { data: existing } = await supabase
+      .from("fin_contas")
+      .select("id")
+      .ilike("nome", target)
+      .maybeSingle();
+    if (existing?.id) return existing.id;
+    // fallback: conta default
+    const { data: def } = await supabase
+      .from("fin_contas")
+      .select("id")
+      .eq("is_default", true)
+      .maybeSingle();
+    if (def?.id) return def.id;
+    // cria sob demanda
+    const { data: created } = await supabase
+      .from("fin_contas")
+      .insert({ nome: target, ativo: true } as any)
+      .select("id")
+      .single();
+    return created?.id ?? null;
+  }
+
   async function submit() {
     if (!user) return;
     if (!valor || parseFloat(valor.replace(",", ".")) <= 0) {
@@ -277,6 +308,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const centroId = await ensureCentroCustoId(
         centroCustoNome === "__none__" || centroCustoNome === "__new__" ? null : centroCustoNome
       );
+      const contaOrigemId = await resolveContaOrigemId();
 
       const totalParcelas = numParcelas;
       const valorPorParcela = totalParcelas > 1
@@ -301,12 +333,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         cliente_nome: selectedClient?.name || null,
         processo_id: processoId === "__none__" ? null : processoId,
         centro_custo_id: centroId,
+        conta_origem_id: contaOrigemId,
         descricao,
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         origem: "manual" as const,
-        // Asaas foi desconectado do ADVBox: lançamentos ficam apenas no Intranet+Asaas
-        pendente_sync_advbox: false,
+        // Sincroniza para ADVBox automaticamente após inserir
+        pendente_sync_advbox: true,
         repetir_meses: totalParcelas,
         created_by: user.id,
       };
