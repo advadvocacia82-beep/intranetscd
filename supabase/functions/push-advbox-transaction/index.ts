@@ -8,6 +8,15 @@ const corsHeaders = {
 
 const ADVBOX_URL = "https://app.advbox.com.br/api/v1/transactions";
 
+function norm(value: string | null | undefined): string {
+  return (value ?? "")
+    .toString()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 interface PushBody {
   lancamento_ids: string[];
 }
@@ -24,11 +33,10 @@ async function lookupId(
       missing: `${table}: nome vazio (preencha categoria/centro/conta/responsável no lançamento)`,
     };
   }
-  const { data } = await supabase
+  const { data: rows } = await supabase
     .from(table)
-    .select("*")
-    .ilike("nome", trimmed)
-    .maybeSingle();
+    .select("*");
+  const data = (rows ?? []).find((row: any) => norm(row.nome) === norm(trimmed));
   if (!data) {
     await supabase.from(table).insert({ nome: trimmed }).select().maybeSingle();
     return { id: null, missing: `${table}:${trimmed} (rode "Atualizar IDs do ADVBox" em Sync ADVBox › Mapeamento)` };
@@ -37,6 +45,24 @@ async function lookupId(
     return { id: null, missing: `${table}:${trimmed} (sem ID — rode "Atualizar IDs do ADVBox")`, row: data };
   }
   return { id: Number(data.advbox_id), missing: null, row: data };
+}
+
+async function resolveMappedId(
+  supabase: any,
+  table: string,
+  explicitId: number | string | null | undefined,
+  nome: string | null | undefined,
+): Promise<{ id: number | null; missing: string | null; row?: any }> {
+  const parsed = Number(explicitId);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    const { data } = await supabase
+      .from(table)
+      .select("*")
+      .eq("advbox_id", parsed)
+      .maybeSingle();
+    return { id: parsed, missing: null, row: data ?? undefined };
+  }
+  return lookupId(supabase, table, nome);
 }
 
 /**
