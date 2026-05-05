@@ -3570,6 +3570,9 @@ export type Database = {
       }
       fin_lancamentos: {
         Row: {
+          advbox_category_id: number | null
+          advbox_cost_center_id: number | null
+          advbox_customer_id: number | null
           advbox_transaction_id: string | null
           asaas_charge_id: string | null
           categoria: string | null
@@ -3601,6 +3604,9 @@ export type Database = {
           valor_juros: number | null
         }
         Insert: {
+          advbox_category_id?: number | null
+          advbox_cost_center_id?: number | null
+          advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
           asaas_charge_id?: string | null
           categoria?: string | null
@@ -3632,6 +3638,9 @@ export type Database = {
           valor_juros?: number | null
         }
         Update: {
+          advbox_category_id?: number | null
+          advbox_cost_center_id?: number | null
+          advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
           asaas_charge_id?: string | null
           categoria?: string | null
