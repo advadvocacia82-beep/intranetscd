@@ -280,9 +280,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         ? Number((valorComJuros.total / totalParcelas).toFixed(2))
         : valorComJuros.total;
 
-      // status inicial baseado em data_pagamento (despesa) ou subtipo (receita)
+      // status inicial: despesa pago se "a pagar" + data de pagamento; receita pago se "a receber" desligado e quitada manualmente (mantido pendente por padrão)
       const baseStatus: "pago" | "pendente" =
-        tipo === "despesa" && dataPagamentoDespesa ? "pago" : "pendente";
+        tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
 
       const baseRow: any = {
         tipo,
