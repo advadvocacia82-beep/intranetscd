@@ -351,11 +351,6 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
                     {centros.map((c: any) => (
                       <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
                     ))}
-                    {centrosOptions
-                      .filter((nome) => !centros.some((c: any) => c.nome === nome))
-                      .map((nome) => (
-                        <SelectItem key={nome} value="__none__">{nome} (map.)</SelectItem>
-                      ))}
                     <SelectItem value="__new__"><span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Criar novo...</span></SelectItem>
                   </SelectContent>
                 </Select>
