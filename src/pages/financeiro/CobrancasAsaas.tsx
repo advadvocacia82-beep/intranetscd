@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +15,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
+
+// Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
+type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
+const PRESETS: Record<string, Preset> = {
+  pix: { billing_type: "PIX", title: "Pagamento com PIX (Asaas)" },
+  boleto: { billing_type: "BOLETO", title: "Lançar Boleto" },
+  "boleto-juros": { billing_type: "BOLETO", interest_percent: "1", fine_percent: "2", title: "Lançamento com Juros" },
+};
 
 type Charge = {
   id: string;
