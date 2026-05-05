@@ -305,7 +305,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         origem: "manual" as const,
-        pendente_sync_advbox: true,
+        // Asaas foi desconectado do ADVBox: lançamentos ficam apenas no Intranet+Asaas
+        pendente_sync_advbox: false,
         repetir_meses: totalParcelas,
         created_by: user.id,
       };
