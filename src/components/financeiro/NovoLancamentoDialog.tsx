@@ -394,24 +394,33 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </TabsList>
         </Tabs>
 
-        {/* Receita: a pagar / a receber */}
+        {/* Receita: opção "A receber" (desmarcada por padrão, exclusiva de receita) */}
         {tipo === "receita" && (
-          <div className="border rounded-lg p-3 bg-muted/30">
-            <Label className="text-sm mb-2 block">Tipo de receita</Label>
-            <RadioGroup
-              value={receitaSubtipo}
-              onValueChange={(v) => setReceitaSubtipo(v as ReceitaSubtipo)}
-              className="flex gap-6"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="a_receber" id="rec-receber" />
-                <Label htmlFor="rec-receber" className="cursor-pointer font-normal">A receber (gerar cobrança)</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="a_pagar" id="rec-pagar" />
-                <Label htmlFor="rec-pagar" className="cursor-pointer font-normal">A pagar (apenas registro)</Label>
-              </div>
-            </RadioGroup>
+          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+            <Checkbox
+              id="chk-a-receber"
+              checked={aReceber}
+              onCheckedChange={(v) => setAReceber(v === true)}
+            />
+            <Label htmlFor="chk-a-receber" className="cursor-pointer font-normal text-sm">
+              <span className="font-medium">A receber</span>
+              <span className="text-muted-foreground"> — marcar para gerar cobrança no Asaas (PIX, Boleto ou Carnê)</span>
+            </Label>
+          </div>
+        )}
+
+        {/* Despesa: opção "A pagar" (desmarcada por padrão, exclusiva de despesa) */}
+        {tipo === "despesa" && (
+          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+            <Checkbox
+              id="chk-a-pagar"
+              checked={aPagar}
+              onCheckedChange={(v) => setAPagar(v === true)}
+            />
+            <Label htmlFor="chk-a-pagar" className="cursor-pointer font-normal text-sm">
+              <span className="font-medium">A pagar</span>
+              <span className="text-muted-foreground"> — marcar para informar a data de pagamento (lançamento será marcado como Pago)</span>
+            </Label>
           </div>
         )}
 
