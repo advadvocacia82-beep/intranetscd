@@ -133,6 +133,14 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
 
     setSaving(true);
     try {
+      // Resolve conta: se não escolheu, usa a default (Asaas)
+      let contaIdFinal: string | null = contaOrigemId === "__none__" ? null : contaOrigemId;
+      if (!contaIdFinal) {
+        const { data: def } = await supabase
+          .from("fin_contas").select("id").eq("is_default", true).maybeSingle();
+        contaIdFinal = def?.id ?? null;
+      }
+
       const updates: any = {
         tipo,
         valor: v,
@@ -145,7 +153,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
-        conta_origem_id: contaOrigemId === "__none__" ? null : contaOrigemId,
+        conta_origem_id: contaIdFinal,
         // sempre marca pendente para re-sync (cria ou atualiza no ADVBox)
         pendente_sync_advbox: true,
       };

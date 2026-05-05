@@ -11,7 +11,7 @@ import { toast } from "sonner";
 const TABS: { value: MapTable; label: string; help: string }[] = [
   { value: "advbox_categories_map", label: "Categorias", help: "Cole o ID da categoria que aparece na URL do ADVBox ao editá-la." },
   { value: "advbox_cost_centers_map", label: "Centros de Custo", help: "ID do centro de custo no ADVBox." },
-  { value: "advbox_bank_accounts_map", label: "Contas Bancárias", help: "ID da conta/banco no ADVBox." },
+  { value: "advbox_bank_accounts_map", label: "Contas Bancárias", help: "ID da conta/banco no ADVBox. A conta ASAAS é a padrão usada quando o lançamento não tem conta específica." },
   { value: "advbox_users_map", label: "Responsáveis", help: "ID do usuário responsável no ADVBox." },
 ];
 

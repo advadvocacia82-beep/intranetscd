@@ -140,16 +140,24 @@ async function resolveContaId(
           return c.id;
         }
       }
-      // auto-create conta
+      // auto-create conta + mapping stub
       const { data: created } = await supabase
         .from("fin_contas")
         .insert({ nome: bankName, advbox_account_id: bankId })
         .select("id")
         .single();
+      // garante linha de mapeamento p/ admin preencher ADVBox ID
+      await supabase.from("advbox_bank_accounts_map")
+        .upsert({ nome: bankName }, { onConflict: "nome" })
+        .select()
+        .maybeSingle();
       if (created?.id) return created.id;
     }
   }
-  return null;
+  // Fallback: conta padrão
+  const { data: def } = await supabase
+    .from("fin_contas").select("id").eq("is_default", true).maybeSingle();
+  return def?.id ?? null;
 }
 
 async function fetchBatch(token: string, startDate: string, endDate: string, offset: number) {
