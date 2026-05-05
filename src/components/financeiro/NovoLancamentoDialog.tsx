@@ -366,21 +366,31 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
       }
 
-      // Sincroniza com ADVBox em background (controle interno, sem boleto/carnê)
+      // Sincroniza com ADVBox (controle interno, sem boleto/carnê)
       if (inserted && inserted.length > 0) {
         const ids = inserted.map((r: any) => r.id);
-        supabase.functions
-          .invoke("push-advbox-transaction", { body: { lancamento_ids: ids } })
-          .then(({ data, error }) => {
-            if (error) console.warn("[ADVBox sync] erro:", error.message);
-            else console.log("[ADVBox sync]", data);
-            if (data?.pending > 0) {
-              toast.warning(
-                `${data.pending} lançamento(s) aguardando mapeamento ADVBox. Configure em Sync ADVBox › Mapeamento.`,
-              );
-            }
-          })
-          .catch((err) => console.warn("[ADVBox sync] falha:", err));
+        console.log("[ADVBox sync] invoking push-advbox-transaction with ids:", ids);
+        try {
+          const { data: syncData, error: syncErr } = await supabase.functions.invoke(
+            "push-advbox-transaction",
+            { body: { lancamento_ids: ids } },
+          );
+          console.log("[ADVBox sync] result:", syncData, "err:", syncErr);
+          if (syncErr) {
+            toast.warning(`ADVBox: falha ao sincronizar — ${syncErr.message}`);
+          } else if (syncData?.pending > 0) {
+            const summary = (syncData?.missing_summary ?? []).slice(0, 3).join(" • ");
+            toast.warning(
+              `${syncData.pending} lançamento(s) pendente(s) no ADVBox. ${summary ? "Faltando: " + summary : ""} Configure em Sync ADVBox › Mapeamento.`,
+              { duration: 8000 },
+            );
+          } else if (syncData?.pushed > 0) {
+            toast.success(`Sincronizado com ADVBox (${syncData.pushed} lançamento(s)).`);
+          }
+        } catch (err: any) {
+          console.warn("[ADVBox sync] exceção:", err);
+          toast.warning(`ADVBox: ${err?.message || "erro inesperado"}`);
+        }
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });

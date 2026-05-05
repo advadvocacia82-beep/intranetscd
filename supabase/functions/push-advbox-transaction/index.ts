@@ -17,18 +17,19 @@ async function lookupId(
   table: string,
   nome: string | null | undefined,
 ): Promise<{ id: number | null; missing: string | null }> {
-  if (!nome) return { id: null, missing: `${table}: nome vazio` };
+  const trimmed = (nome ?? "").trim();
+  if (!trimmed) return { id: null, missing: `${table}: nome vazio (preencha categoria/centro/conta/responsável no lançamento)` };
   const { data } = await supabase
     .from(table)
     .select("advbox_id")
-    .eq("nome", nome)
+    .eq("nome", trimmed)
     .maybeSingle();
   if (!data) {
     // auto-create stub for admin to fill later
-    await supabase.from(table).insert({ nome }).select().maybeSingle();
-    return { id: null, missing: `${table}:${nome}` };
+    await supabase.from(table).insert({ nome: trimmed }).select().maybeSingle();
+    return { id: null, missing: `${table}:${trimmed}` };
   }
-  if (!data.advbox_id) return { id: null, missing: `${table}:${nome}` };
+  if (!data.advbox_id) return { id: null, missing: `${table}:${trimmed}` };
   return { id: Number(data.advbox_id), missing: null };
 }
 
@@ -46,8 +47,9 @@ Deno.serve(async (req) => {
 
     const body = (await req.json().catch(() => ({}))) as Partial<PushBody>;
     const ids = Array.isArray(body.lancamento_ids) ? body.lancamento_ids : [];
+    console.log("[push-advbox] received ids:", ids);
     if (ids.length === 0) {
-      return new Response(JSON.stringify({ success: true, processed: 0 }), {
+      return new Response(JSON.stringify({ success: true, processed: 0, pushed: 0, pending: 0, missing_summary: [] }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -59,30 +61,47 @@ Deno.serve(async (req) => {
     if (lErr) throw lErr;
 
     let pushed = 0;
+    let updated = 0;
     let pending = 0;
     const errors: any[] = [];
+    const missingAll = new Set<string>();
 
     for (const l of lancs || []) {
-      // Skip if already synced to advbox
-      if (l.advbox_transaction_id) {
-        continue;
-      }
+      const isUpdate = !!l.advbox_transaction_id;
 
-      const cat = await lookupId(supabase, "advbox_categories_map", l.categoria);
-      const user = await lookupId(supabase, "advbox_users_map", l.responsavel_nome || l.cliente_nome);
-      // cost center: try from raw or fallback to a default field if exists
-      const cc = await lookupId(supabase, "advbox_cost_centers_map", l.centro_custo);
-      // bank account: from fin_contas
+      // Buscar nome do centro de custo (a partir do FK) e da conta bancária
+      let centroNome: string | null = null;
+      if (l.centro_custo_id) {
+        const { data: cc } = await supabase
+          .from("centros_custo").select("nome").eq("id", l.centro_custo_id).maybeSingle();
+        centroNome = cc?.nome ?? null;
+      }
       let bankName: string | null = null;
       if (l.conta_origem_id) {
         const { data: conta } = await supabase
           .from("fin_contas").select("nome").eq("id", l.conta_origem_id).maybeSingle();
         bankName = conta?.nome ?? null;
       }
+
+      // Responsável: tenta buscar pelo created_by (profile.full_name) com fallback no cliente_nome
+      let responsavelNome: string | null = null;
+      if (l.created_by) {
+        const { data: prof } = await supabase
+          .from("profiles").select("full_name").eq("user_id", l.created_by).maybeSingle();
+        responsavelNome = prof?.full_name ?? null;
+      }
+      if (!responsavelNome) responsavelNome = l.cliente_nome ?? null;
+
+      console.log(`[push-advbox] lanc=${l.id} cat=${l.categoria} cc=${centroNome} bank=${bankName} resp=${responsavelNome}`);
+
+      const cat = await lookupId(supabase, "advbox_categories_map", l.categoria);
+      const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
+      const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
       const bank = await lookupId(supabase, "advbox_bank_accounts_map", bankName);
 
-      const missing = [cat.missing, user.missing, cc.missing, bank.missing].filter(Boolean);
+      const missing = [cat.missing, user.missing, cc.missing, bank.missing].filter(Boolean) as string[];
       if (missing.length > 0) {
+        missing.forEach((m) => missingAll.add(m));
         await supabase.from("fin_lancamentos").update({
           pendente_sync_advbox: true,
           sync_error: `Mapeamento faltando: ${missing.join(" | ")}`,
@@ -108,8 +127,13 @@ Deno.serve(async (req) => {
           : {}),
       };
 
-      const resp = await fetch(ADVBOX_URL, {
-        method: "POST",
+      const url = isUpdate ? `${ADVBOX_URL}/${l.advbox_transaction_id}` : ADVBOX_URL;
+      const method = isUpdate ? "PUT" : "POST";
+
+      console.log(`[push-advbox] ${method} ${url} payload=`, JSON.stringify(payload));
+
+      const resp = await fetch(url, {
+        method,
         headers: {
           Authorization: `Bearer ${token}`,
           "User-Agent": "Mozilla/5.0 LovableIntranet",
@@ -122,6 +146,8 @@ Deno.serve(async (req) => {
       let respJson: any = null;
       try { respJson = JSON.parse(respText); } catch {}
 
+      console.log(`[push-advbox] response ${resp.status}:`, respText.substring(0, 500));
+
       if (!resp.ok) {
         await supabase.from("fin_lancamentos").update({
           pendente_sync_advbox: true,
@@ -133,20 +159,29 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const advboxId = respJson?.id || respJson?.data?.id || null;
+      const advboxId = respJson?.id || respJson?.data?.id || l.advbox_transaction_id || null;
       await supabase.from("fin_lancamentos").update({
         pendente_sync_advbox: false,
         sync_error: null,
         sync_attempted_at: new Date().toISOString(),
         advbox_transaction_id: advboxId ? String(advboxId) : l.advbox_transaction_id,
-        origem: l.origem === "asaas" ? "asaas+advbox" : "intranet+advbox",
+        origem: l.origem === "asaas" ? "asaas+advbox" : (isUpdate ? l.origem : "intranet+advbox"),
       }).eq("id", l.id);
-      pushed++;
+
+      if (isUpdate) updated++; else pushed++;
     }
 
-    return new Response(JSON.stringify({ success: true, pushed, pending, errors }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        pushed,
+        updated,
+        pending,
+        errors,
+        missing_summary: Array.from(missingAll),
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
   } catch (e: any) {
     console.error("push-advbox-transaction error:", e);
     return new Response(JSON.stringify({ success: false, error: e.message }), {

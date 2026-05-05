@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Receipt, Plus, Loader2, Search, ArrowUpCircle, ArrowDownCircle, AlertCircle } from "lucide-react";
+import { Receipt, Plus, Loader2, Search, ArrowUpCircle, ArrowDownCircle, AlertCircle, Pencil, Trash2, RefreshCw } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,10 +8,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useFinLancamentos } from "@/hooks/useFinanceiroLocal";
 import { format, parseISO } from "date-fns";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
+import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pago: "default",
@@ -28,6 +34,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function Lancamentos() {
+  const qc = useQueryClient();
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [tipoTab, setTipoTab] = useState<"todos" | "receita" | "despesa">("todos");
@@ -35,6 +42,11 @@ export default function Lancamentos() {
   const [busca, setBusca] = useState("");
   const [openNew, setOpenNew] = useState(false);
   const [defaultTipoNew, setDefaultTipoNew] = useState<"receita" | "despesa">("despesa");
+
+  const [editing, setEditing] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState<any | null>(null);
+  const [resending, setResending] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState(false);
 
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
   const { data: rows = [], isLoading } = useFinLancamentos({
@@ -62,6 +74,53 @@ export default function Lancamentos() {
   function handleNew(tipo: "receita" | "despesa") {
     setDefaultTipoNew(tipo);
     setOpenNew(true);
+  }
+
+  async function handleResend(id: string) {
+    setResending(id);
+    try {
+      const { data, error } = await supabase.functions.invoke("push-advbox-transaction", {
+        body: { lancamento_ids: [id] },
+      });
+      if (error) throw error;
+      if (data?.pending > 0) {
+        const m = (data?.missing_summary ?? []).slice(0, 2).join(" • ");
+        toast.warning(`Pendente no ADVBox. ${m ? "Faltando: " + m : ""}`, { duration: 7000 });
+      } else if (data?.pushed > 0 || data?.updated > 0) {
+        toast.success("Sincronizado com ADVBox.");
+      } else {
+        toast.info("Sem ação.");
+      }
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+    } catch (e: any) {
+      toast.error(e.message || "Falha ao reenviar");
+    } finally {
+      setResending(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleting) return;
+    try {
+      // Soft-delete: marca como cancelado (preserva histórico financeiro)
+      const { error } = await supabase
+        .from("fin_lancamentos")
+        .update({ status: "cancelado" })
+        .eq("id", deleting.id);
+      if (error) throw error;
+
+      if (deleting.advbox_transaction_id) {
+        toast.success("Cancelado no Intranet. Exclua manualmente no ADVBox se necessário.");
+      } else {
+        toast.success("Lançamento cancelado.");
+      }
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao excluir");
+    } finally {
+      setConfirmDel(false);
+      setDeleting(null);
+    }
   }
 
   return (
@@ -147,66 +206,140 @@ export default function Lancamentos() {
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              Nenhum lançamento no período. Clique em "Lançar Receita" ou "Lançar Despesa".
+              Nenhum lançamento no período. Clique em "Nova Receita" ou "Nova Despesa".
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Vencimento</TableHead>
-                    <TableHead>Pessoa</TableHead>
-                    <TableHead>Categoria</TableHead>
-                    <TableHead>Descrição</TableHead>
-                    <TableHead className="text-right">Valor</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Sync</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((r: any) => (
-                    <TableRow key={r.id}>
-                      <TableCell>
-                        {r.tipo === "receita" ? (
-                          <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">Receita</Badge>
-                        ) : (
-                          <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Despesa</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {r.data_vencimento ? format(parseISO(r.data_vencimento), "dd/MM/yyyy") : "—"}
-                      </TableCell>
-                      <TableCell>{r.cliente_nome || "—"}</TableCell>
-                      <TableCell>{r.categoria || "—"}</TableCell>
-                      <TableCell className="max-w-xs truncate">{r.descricao || "—"}</TableCell>
-                      <TableCell className="text-right font-medium">
-                        R$ {Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={STATUS_VARIANT[r.status] || "outline"}>
-                          {STATUS_LABEL[r.status] || r.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {r.pendente_sync_advbox ? (
-                          <Badge variant="outline" className="text-amber-600 border-amber-300">Pendente</Badge>
-                        ) : r.advbox_transaction_id ? (
-                          <Badge variant="outline" className="text-green-600 border-green-300">OK</Badge>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
+              <TooltipProvider>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Vencimento</TableHead>
+                      <TableHead>Pessoa</TableHead>
+                      <TableHead>Categoria</TableHead>
+                      <TableHead>Descrição</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Sync</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((r: any) => (
+                      <TableRow key={r.id}>
+                        <TableCell>
+                          {r.tipo === "receita" ? (
+                            <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">Receita</Badge>
+                          ) : (
+                            <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Despesa</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {r.data_vencimento ? format(parseISO(r.data_vencimento), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell>{r.cliente_nome || "—"}</TableCell>
+                        <TableCell>{r.categoria || "—"}</TableCell>
+                        <TableCell className="max-w-xs truncate">{r.descricao || "—"}</TableCell>
+                        <TableCell className="text-right font-medium">
+                          R$ {Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={STATUS_VARIANT[r.status] || "outline"}>
+                            {STATUS_LABEL[r.status] || r.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {r.pendente_sync_advbox ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Badge variant="outline" className="text-amber-600 border-amber-300 cursor-help">Pendente</Badge>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                <p className="text-xs">{r.sync_error || "Aguardando sincronização"}</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : r.advbox_transaction_id ? (
+                            <Badge variant="outline" className="text-green-600 border-green-300">OK</Badge>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {r.pendente_sync_advbox && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => handleResend(r.id)}
+                                    disabled={resending === r.id}
+                                    className="h-8 w-8"
+                                  >
+                                    {resending === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p className="text-xs">Reenviar para ADVBox</p></TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button variant="ghost" size="icon" onClick={() => setEditing(r)} className="h-8 w-8">
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent><p className="text-xs">Editar</p></TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => { setDeleting(r); setConfirmDel(true); }}
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent><p className="text-xs">Cancelar/Excluir</p></TooltipContent>
+                            </Tooltip>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TooltipProvider>
             </div>
           )}
         </CardContent>
       </Card>
 
       <NovoLancamentoDialog open={openNew} onOpenChange={setOpenNew} defaultTipo={defaultTipoNew} />
+      <EditarLancamentoDialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)} lancamento={editing} />
+
+      <AlertDialog open={confirmDel} onOpenChange={setConfirmDel}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar este lançamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O lançamento será marcado como <strong>cancelado</strong> (mantém histórico para auditoria).
+              {deleting?.advbox_transaction_id && (
+                <span className="block mt-2 text-amber-600">
+                  ⚠️ Este lançamento já existe no ADVBox. Cancelá-lo aqui não remove de lá — exclua manualmente no ADVBox se necessário.
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setDeleting(null)}>Voltar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </ModulePage>
   );
 }
