@@ -55,6 +55,7 @@ import PrecatorioPage from "@/pages/financeiro/Precatorio";
 import CobrancasAsaas from "@/pages/financeiro/CobrancasAsaas";
 import SyncAdvbox from "@/pages/financeiro/SyncAdvbox";
 import LancamentosFinanceiros from "@/pages/financeiro/LancamentosFinanceiros";
+import Lancamentos from "@/pages/financeiro/Lancamentos";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
