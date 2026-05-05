@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 
 const STATUS_COLORS = {
   Paga: "hsl(160, 60%, 40%)",
