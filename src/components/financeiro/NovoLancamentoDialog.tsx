@@ -298,8 +298,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             <Select value={conta} onValueChange={(v) => setConta(v as Conta)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="asaas">ASAAS</SelectItem>
-                <SelectItem value="advbox">DV Box (ADVBox)</SelectItem>
+                <SelectItem value="asaas">Asaas</SelectItem>
+                <SelectItem value="advbox">ADVBox</SelectItem>
                 <SelectItem value="dinheiro">Dinheiro</SelectItem>
                 <SelectItem value="cartao">Cartão</SelectItem>
               </SelectContent>
@@ -436,11 +436,19 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">— Nenhum —</SelectItem>
-                {filteredLawsuits.map((l: any) => (
-                  <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
-                    {l.number || l.name || `Processo ${l.advbox_id}`}
-                  </SelectItem>
-                ))}
+                {filteredLawsuits.map((l: any) => {
+                  const cnj = l.number || `#${l.advbox_id}`;
+                  const cliente = l.customer_name || selectedClient?.name || "";
+                  const acao = l.name ? ` · ${l.name}` : "";
+                  const status = l.status ? ` · ${l.status}` : "";
+                  return (
+                    <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
+                      <span className="truncate">
+                        {cnj}{cliente ? ` — ${cliente}` : ""}{acao}{status}
+                      </span>
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
             {selectedClient?.advbox_id && filteredLawsuits.length === 0 && (
