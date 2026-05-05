@@ -204,12 +204,16 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // ADVBox rejeita date_payment no futuro — só envia se for hoje ou anterior
+      const today = new Date().toISOString().substring(0, 10);
+      const datePayment = l.data_pagamento && l.data_pagamento <= today ? l.data_pagamento : null;
+
       const payload: Record<string, any> = {
         name: l.cliente_nome || l.descricao || "Lançamento Intranet",
         amount: Number(l.valor),
         date_due: l.data_vencimento,
-        date_payment: l.data_pagamento || null,
-        entry_type: l.tipo === "receita" ? "income" : "expense",
+        date_payment: datePayment,
+        entry_type: entryType,
         description: l.descricao || "",
         debit_account: bankRes.id,
       };
