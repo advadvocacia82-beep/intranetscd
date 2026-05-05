@@ -1,6 +1,21 @@
+// Cliente para edge function ai-legal.
+// IMPORTANTE: usa o JWT do usuário logado (session.access_token), não a anon key.
+// A função ai-legal agora exige verify_jwt + requireApprovedUser (Onda 1 de segurança).
+
+import { supabase } from "@/integrations/supabase/client";
+
 const AI_LEGAL_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-legal`;
 
 type Message = { role: "user" | "assistant"; content: string };
+
+async function getUserAccessToken(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) {
+    throw new Error("Sessão expirada. Faça login novamente.");
+  }
+  return token;
+}
 
 export async function callAI({
   type,
@@ -9,28 +24,25 @@ export async function callAI({
   type: string;
   content: string;
 }): Promise<string> {
-  const resp = await fetch(AI_LEGAL_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-    },
-    body: JSON.stringify({ type, content }),
+  // Chamada não-streaming: usa supabase.functions.invoke para enviar JWT automaticamente.
+  const { data, error } = await supabase.functions.invoke("ai-legal", {
+    body: { type, content },
   });
 
-  if (resp.status === 429) {
-    throw new Error("Limite de requisições excedido. Tente novamente em alguns minutos.");
-  }
-  if (resp.status === 402) {
-    throw new Error("Créditos insuficientes. Adicione créditos ao workspace.");
-  }
-  if (!resp.ok) {
-    const data = await resp.json().catch(() => ({}));
-    throw new Error(data.error || "Erro ao processar requisição de IA");
+  if (error) {
+    // Tenta extrair status para mapear mensagens amigáveis
+    const ctx: any = (error as any).context;
+    const status: number | undefined = ctx?.status;
+    if (status === 429) {
+      throw new Error("Limite de requisições excedido. Tente novamente em alguns minutos.");
+    }
+    if (status === 402) {
+      throw new Error("Créditos insuficientes. Adicione créditos ao workspace.");
+    }
+    throw new Error(error.message || "Erro ao processar requisição de IA");
   }
 
-  const data = await resp.json();
-  return data.result;
+  return (data as any)?.result;
 }
 
 export async function streamChat({
@@ -42,11 +54,16 @@ export async function streamChat({
   onDelta: (deltaText: string) => void;
   onDone: () => void;
 }) {
+  // Streaming SSE: invoke não suporta stream, então mantemos fetch nativo,
+  // mas agora com o JWT real do usuário (e não a publishable/anon key).
+  const accessToken = await getUserAccessToken();
+
   const resp = await fetch(AI_LEGAL_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      Authorization: `Bearer ${accessToken}`,
+      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     },
     body: JSON.stringify({ type: "chat", messages }),
   });
