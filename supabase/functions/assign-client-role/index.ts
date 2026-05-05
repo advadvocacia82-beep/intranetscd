@@ -27,11 +27,20 @@ Deno.serve(async (req) => {
 
     const userId = ctx.userId;
 
-    // Onda 1 — só aceita auto-promoção a cliente se já existir vínculo em crm_clientes
+    // Onda 1 — só aceita auto-promoção a cliente se já existir vínculo em crm_clientes (por e-mail)
+    // (a tabela crm_clientes ainda não tem coluna user_id; matching por e-mail evita auto-promoção)
+    const email = ctx.email?.toLowerCase();
+    if (!email) {
+      return new Response(JSON.stringify({ error: "Forbidden: e-mail ausente no token" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { data: clienteVinculo, error: vincErr } = await supabase
       .from("crm_clientes")
       .select("id")
-      .eq("user_id", userId)
+      .ilike("email", email)
       .maybeSingle();
 
     if (vincErr) {
