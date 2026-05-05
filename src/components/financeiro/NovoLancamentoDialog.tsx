@@ -203,7 +203,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const precisaCobrancaAsaas =
     tipo === "receita" &&
-    receitaSubtipo === "a_receber" &&
+    aReceber &&
     conta === "asaas" &&
     (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") &&
     gerarCobrancaAsaas;
