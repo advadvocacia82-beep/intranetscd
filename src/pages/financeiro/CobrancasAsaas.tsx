@@ -236,7 +236,19 @@ export default function CobrancasAsaas() {
         </CardContent>
       </Card>
 
-      <NewChargeDialog open={openCreate} onOpenChange={setOpenCreate} onCreated={load} />
+      <NewChargeDialog
+        open={openCreate}
+        onOpenChange={(v) => {
+          setOpenCreate(v);
+          // Limpa o ?preset= da URL ao fechar para evitar reabrir em refresh
+          if (!v && presetKey) {
+            searchParams.delete("preset");
+            setSearchParams(searchParams, { replace: true });
+          }
+        }}
+        onCreated={load}
+        preset={preset}
+      />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
     </ModulePage>
   );
