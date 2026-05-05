@@ -16,7 +16,7 @@ async function lookupId(
   supabase: any,
   table: string,
   nome: string | null | undefined,
-): Promise<{ id: number | null; missing: string | null }> {
+): Promise<{ id: number | null; missing: string | null; row?: any }> {
   const trimmed = (nome ?? "").trim();
   if (!trimmed) {
     return {
@@ -26,18 +26,17 @@ async function lookupId(
   }
   const { data } = await supabase
     .from(table)
-    .select("advbox_id")
+    .select("*")
     .ilike("nome", trimmed)
     .maybeSingle();
   if (!data) {
-    // auto-create stub for admin to fill later
     await supabase.from(table).insert({ nome: trimmed }).select().maybeSingle();
-    return { id: null, missing: `${table}:${trimmed} (mapeie em Sync ADVBox › Mapeamento)` };
+    return { id: null, missing: `${table}:${trimmed} (rode "Atualizar IDs do ADVBox" em Sync ADVBox › Mapeamento)` };
   }
   if (!data.advbox_id) {
-    return { id: null, missing: `${table}:${trimmed} (preencha o ID em Sync ADVBox › Mapeamento)` };
+    return { id: null, missing: `${table}:${trimmed} (sem ID — rode "Atualizar IDs do ADVBox")`, row: data };
   }
-  return { id: Number(data.advbox_id), missing: null };
+  return { id: Number(data.advbox_id), missing: null, row: data };
 }
 
 /**
