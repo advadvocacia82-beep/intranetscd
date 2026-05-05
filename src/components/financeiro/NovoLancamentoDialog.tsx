@@ -600,7 +600,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Processo com busca + visual de cliente · ação */}
+          {/* Processo — Combobox com busca por CNJ/cliente/ação */}
           <div className="space-y-2 md:col-span-2">
             <Label className="flex items-center gap-2">
               Processo
@@ -610,46 +610,70 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 </Badge>
               )}
             </Label>
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-8"
-                placeholder="Buscar por CNJ, cliente ou tipo de ação..."
-                value={processoSearch}
-                onChange={(e) => setProcessoSearch(e.target.value)}
-              />
-            </div>
-            <Select value={processoId} onValueChange={setProcessoId}>
-              <SelectTrigger>
-                <SelectValue placeholder={selectedClient ? "Selecione um processo do cliente" : "Selecione um processo"} />
-              </SelectTrigger>
-              <SelectContent className="max-h-80">
-                <SelectItem value="__none__">— Nenhum —</SelectItem>
-                {filteredLawsuits.map((l: any) => {
-                  const cnj = l.number || `#${l.advbox_id}`;
-                  const cliente = l.customer_name || selectedClient?.name || "";
-                  const acao = l.area || l.name || "";
-                  const status = l.status || "";
-                  return (
-                    <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
-                      <span className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs text-muted-foreground">{cnj}</span>
-                        {cliente && <span className="font-medium">{cliente}</span>}
-                        {acao && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide">
-                            {acao}
-                          </span>
-                        )}
-                        {status && <span className="text-xs text-muted-foreground">· {status}</span>}
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-            {filteredLawsuits.length === 0 && (
-              <p className="text-xs text-muted-foreground">Nenhum processo encontrado.</p>
-            )}
+            <Popover open={processoOpen} onOpenChange={setProcessoOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  className={cn("w-full justify-between font-normal", processoId === "__none__" && "text-muted-foreground")}
+                >
+                  {processoId === "__none__"
+                    ? "— Nenhum — (clique e digite o nome do cliente)"
+                    : (() => {
+                        const sel = (lawsuits?.data ?? []).find((l: any) => String(l.advbox_id) === processoId);
+                        if (!sel) return processoId;
+                        const cnj = sel.number || `#${sel.advbox_id}`;
+                        const cli = sel.customer_name || "";
+                        return `${cnj}${cli ? ` — ${cli}` : ""}`;
+                      })()}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                <Command shouldFilter={false}>
+                  <CommandInput
+                    placeholder="Digite o nome do cliente, CNJ ou tipo de ação..."
+                    value={processoSearch}
+                    onValueChange={setProcessoSearch}
+                  />
+                  <CommandList className="max-h-80">
+                    <CommandEmpty>Nenhum processo encontrado.</CommandEmpty>
+                    <CommandGroup>
+                      <CommandItem value="__none__" onSelect={() => { setProcessoId("__none__"); setProcessoOpen(false); }}>
+                        <Check className={cn("mr-2 h-4 w-4", processoId === "__none__" ? "opacity-100" : "opacity-0")} />
+                        — Nenhum —
+                      </CommandItem>
+                      {filteredLawsuits.map((l: any) => {
+                        const cnj = l.number || `#${l.advbox_id}`;
+                        const cliente = l.customer_name || selectedClient?.name || "";
+                        const acao = l.area || l.name || "";
+                        const status = l.status || "";
+                        const id = String(l.advbox_id);
+                        return (
+                          <CommandItem
+                            key={l.advbox_id}
+                            value={`${cnj} ${cliente} ${acao} ${status}`}
+                            onSelect={() => { setProcessoId(id); setProcessoOpen(false); }}
+                          >
+                            <Check className={cn("mr-2 h-4 w-4", processoId === id ? "opacity-100" : "opacity-0")} />
+                            <span className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs text-muted-foreground">{cnj}</span>
+                              {cliente && <span className="font-medium">{cliente}</span>}
+                              {acao && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide">
+                                  {acao}
+                                </span>
+                              )}
+                              {status && <span className="text-xs text-muted-foreground">· {status}</span>}
+                            </span>
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Valor */}
