@@ -25,6 +25,10 @@ interface AdvboxTransaction {
   status?: string;
   paid?: boolean;
   category?: string;
+  categories_id?: number | string;
+  cost_center?: string;
+  cost_centers_id?: number | string;
+  customers_id?: number | string;
   type?: string;
   entry_type?: string;
   lawsuit_id?: number;
@@ -34,6 +38,26 @@ interface AdvboxTransaction {
   account_id?: number | string;
   debit_bank?: { id?: number | string; name?: string } | string;
   credit_bank?: { id?: number | string; name?: string } | string;
+}
+
+async function resolveCostCenterId(
+  supabase: SupabaseClient,
+  costCenterName: string | null | undefined,
+): Promise<string | null> {
+  const trimmed = (costCenterName ?? "").trim();
+  if (!trimmed) return null;
+  const { data } = await supabase
+    .from("centros_custo")
+    .select("id")
+    .ilike("nome", trimmed)
+    .maybeSingle();
+  if (data?.id) return data.id;
+  const { data: created } = await supabase
+    .from("centros_custo")
+    .insert({ nome: trimmed, ativo: true } as any)
+    .select("id")
+    .maybeSingle();
+  return created?.id ?? null;
 }
 
 function getValidTransactionId(tx: AdvboxTransaction): string | null {
