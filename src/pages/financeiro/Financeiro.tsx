@@ -56,6 +56,38 @@ export default function Financeiro() {
   const [sendingCollection, setSendingCollection] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
 
+  // Saldo da conta Asaas (chamada ao /v3/finance/balance via edge function)
+  const [asaasBalance, setAsaasBalance] = useState<number | null>(null);
+  const [asaasBalanceLoading, setAsaasBalanceLoading] = useState(false);
+  const [asaasBalanceError, setAsaasBalanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      setAsaasBalanceLoading(true);
+      setAsaasBalanceError(null);
+      try {
+        const { data, error } = await supabase.functions.invoke("asaas-get-balance");
+        if (cancel) return;
+        if (error) throw error;
+        if (data?.balance == null) {
+          setAsaasBalanceError(data?.error || "Indisponível");
+          setAsaasBalance(null);
+        } else {
+          setAsaasBalance(Number(data.balance));
+        }
+      } catch (e: any) {
+        if (!cancel) {
+          console.warn("[Financeiro] saldo Asaas indisponível", e);
+          setAsaasBalanceError(e?.message || "Indisponível");
+        }
+      } finally {
+        if (!cancel) setAsaasBalanceLoading(false);
+      }
+    })();
+    return () => { cancel = true; };
+  }, []);
+
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
 
