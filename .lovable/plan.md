@@ -1,61 +1,69 @@
+Vou ajustar o fluxo financeiro para que a conta bancária seja resolvida automaticamente, a sincronização com o ADVBox funcione no cadastro/edição, e a importação do ADVBox passe a preencher as contas corretamente.
 
-# Lançamentos: corrigir sync ADVBox e adicionar Editar/Excluir
+1. Corrigir a lógica de conta bancária no menu de lançamentos
 
-## Diagnóstico (verificado agora no banco)
+- Fazer o cadastro de lançamento usar uma conta bancária real em `conta_origem_id`, em vez de deixar a escolha “Asaas / ADVBox / Dinheiro / Cartão” só como rótulo visual.
+- Definir prioridade automática para a conta do lançamento:
+  1. conta local chamada “Asaas” já vinculada ao ADVBox,
+  2. conta local com vínculo ativo ao ADVBox (`advbox_account_id` ou mapeamento preenchido),
+  3. fallback controlado para uma conta já integrada,
+  4. se nada existir, manter pendente com erro claro.
+- Aplicar a mesma regra no diálogo de edição, para que editar e reenviar funcione sem recriar o registro.
+- Exibir melhor no formulário qual conta foi assumida automaticamente.
 
-Você criou um teste parcelado para **LEONARDO RIBEIRO DE ARAUJO** (2x R$ 1.030,00). Estado atual no banco:
+2. Ajustar a sincronização automática Intranet → ADVBox
 
-- Os 2 registros foram criados em `fin_lancamentos` corretamente.
-- `pendente_sync_advbox = true`, `advbox_transaction_id = null`, `sync_error = null`, `sync_attempted_at = null`.
-- **A Edge Function `push-advbox-transaction` nunca chegou a rodar** (sem logs, sem `sync_attempted_at`).
-- Mapeamentos no banco: 52 categorias, 23 responsáveis, **0 centros de custo, 0 contas bancárias** — e **nenhum** com `advbox_id` preenchido (filled=0/0).
+- Revisar `NovoLancamentoDialog` para que novos lançamentos já saiam com `conta_origem_id` correto quando a origem for Asaas/ADVBox.
+- Garantir que o lançamento continue sincronizando automaticamente ao salvar, mas com os campos mínimos corretamente preparados para evitar pendências desnecessárias.
+- Revisar a edge function `push-advbox-transaction` para resolver a conta bancária com mais inteligência:
+  - primeiro pelo vínculo direto da conta local,
+  - depois pelo mapeamento de nome,
+  - depois pelo fallback configurado.
+- Melhorar a mensagem de erro de pendência para separar claramente:
+  - falta no lançamento,
+  - falta no mapeamento,
+  - falta de conta integrada disponível.
 
-Conclusão: a chamada de sync no `NovoLancamentoDialog` está falhando silenciosamente (provavelmente porque a invocação em background é disparada e a UI fecha antes; ou erro de invoke não logado). Além disso, mesmo se tivesse rodado, **não havia mapeamentos preenchidos**, então tudo cairia em "pending".
+3. Corrigir a importação “puxa tudo do ADVBox”
 
-E o segundo problema: **a tela `/financeiro/lancamentos` não tem botão de editar nem excluir** — só lista.
+- Ajustar `sync-advbox-financial` para aproveitar melhor os identificadores de conta vindos do ADVBox (`bank_account_id`, `bank_id`, `account_id`, `debit_bank`, `credit_bank`).
+- Quando o ADVBox enviar ID numérico da conta mas não enviar nome legível, criar/atualizar a conta local e o mapeamento com um nome técnico temporário, em vez de deixar `conta_origem_id` nulo.
+- Preencher/atualizar `advbox_bank_accounts_map` com os dados descobertos durante a importação.
+- Preparar um reparo para os lançamentos já importados do ADVBox que hoje estão sem `conta_origem_id`, reaproveitando os dados já guardados em `advbox_financial_sync`.
 
-## O que vou fazer
+4. Ajustar UX do menu para reduzir erro operacional
 
-### 1. Garantir que a sync ADVBox dispare e seja visível
+- Melhorar o menu de lançamentos para deixar visível quando a conta foi atribuída automaticamente.
+- Ajustar os tooltips/status de pendência para orientar a ação correta: editar lançamento, preencher mapeamento ou revisar conta integrada.
+- Se necessário, incluir a conta bancária na listagem ou em detalhes rápidos da linha para facilitar conferência.
 
-- Em `NovoLancamentoDialog.tsx`:
-  - Aguardar `await` na invocação `push-advbox-transaction` (em vez de fire-and-forget) para capturar erros e mostrar toast com motivo real.
-  - Adicionar `console.log` antes/depois com os IDs e a resposta.
-  - Manter `pendente_sync_advbox: true` no insert inicial (já está) — a função flipa para `false` quando o POST ao ADVBox retorna 2xx.
+5. Normalizar dados e mapeamentos existentes
 
-- Em `push-advbox-transaction/index.ts`:
-  - Logar payload enviado e resposta crua do ADVBox (status + body) para todo lançamento.
-  - Quando faltarem mapeamentos, retornar a lista de `missing` no JSON da resposta para o dialog mostrar exatamente o que falta.
+- Criar/ajustar as contas locais necessárias para o fluxo novo funcionar de forma consistente.
+- Sincronizar melhor a relação entre `fin_contas`, `advbox_bank_accounts_map` e os IDs reais do ADVBox.
+- Corrigir o caso atual do Leonardo e dos demais pendentes usando a lógica nova.
 
-- Adicionar botão **"Reenviar para ADVBox"** por linha na tabela de Lançamentos quando `pendente_sync_advbox = true` (chama a mesma Edge Function só com aquele id).
+6. Validar ponta a ponta
 
-### 2. Adicionar Editar e Excluir na tela de Lançamentos
+- Testar um lançamento novo com conta Asaas.
+- Testar edição + reenviar em um lançamento pendente.
+- Testar a importação do ADVBox e verificar se as contas passam a ser associadas corretamente.
+- Confirmar no banco e nos logs se os pendentes diminuíram e se o ADVBox passou a receber os dados completos.
 
-Em `src/pages/financeiro/Lancamentos.tsx`, adicionar coluna **"Ações"** na tabela com:
+Detalhes técnicos
 
-- **Editar** (ícone lápis): abre um novo `EditarLancamentoDialog` (criado novo, mais simples que o "Novo") com os campos: tipo, valor, data_vencimento, data_pagamento, status, categoria, cliente_nome, descrição, observações, forma_pagamento.
-  - Ao salvar: `UPDATE fin_lancamentos`. Se `advbox_transaction_id` existir, marcar `pendente_sync_advbox = true` e re-disparar `push-advbox-transaction` para refletir no ADVBox (a função já trata update vs create; vou ajustar para fazer `PUT /transactions/{id}` quando `advbox_transaction_id` existir).
-- **Excluir** (ícone lixeira): `AlertDialog` de confirmação. Ao confirmar:
-  - Soft-delete: `UPDATE fin_lancamentos SET status='cancelado'` (mantém histórico e auditoria).
-  - Opção "Excluir definitivamente" (apenas para admin): `DELETE FROM fin_lancamentos WHERE id=...`.
-  - Se tiver `advbox_transaction_id`, avisar no toast: "Cancelado no Intranet — exclua manualmente no ADVBox" (ADVBox API de DELETE pode não estar habilitada; faço isso conservador).
+- Frontend principal: `src/components/financeiro/NovoLancamentoDialog.tsx`, `src/components/financeiro/EditarLancamentoDialog.tsx`, `src/pages/financeiro/Lancamentos.tsx`.
+- Hooks/painéis: `src/hooks/useAdvboxMappings.ts`, `src/hooks/useFinanceiroLocal.ts`, `src/components/financeiro/AdvboxMappingPanel.tsx`.
+- Backend: `supabase/functions/push-advbox-transaction/index.ts`, `supabase/functions/sync-advbox-financial/index.ts`.
+- Se eu precisar estruturar melhor a consistência dos dados, incluo uma migration para apoiar o vínculo automático entre conta local e conta do ADVBox.
 
-### 3. Avisos de UX
+O que já confirmei na base
 
-- KPI "Pendentes sync ADVBox" (já existe) continua mostrando o número.
-- Quando `sync_error` existir, mostrar tooltip no badge "Pendente" da coluna Sync com a mensagem do erro.
+- Hoje a sync automática já existe, mas quebra por falta de conta/mapeamento.
+- A escolha “Asaas” no formulário novo não garante `conta_origem_id`.
+- Existe conta local `sueli`, mas ela não está vinculada ao ID real do ADVBox. uusar alguma conta do advbox 
+- O mapa de contas do ADVBox está sem IDs preenchidos.
+- Os lançamentos importados do ADVBox estão entrando sem conta bancária associada.
 
-## Arquivos afetados
-
-- `src/components/financeiro/NovoLancamentoDialog.tsx` — await + logs no push
-- `src/components/financeiro/EditarLancamentoDialog.tsx` — **novo**
-- `src/pages/financeiro/Lancamentos.tsx` — coluna Ações (editar, excluir, reenviar) + tooltip de erro
-- `supabase/functions/push-advbox-transaction/index.ts` — logs + suporte a UPDATE quando `advbox_transaction_id` já existe + retornar `missing` no JSON
-- (sem migrations: tabela `fin_lancamentos` já tem todas as colunas necessárias)
-
-## Como você vai testar depois
-
-1. Vá em **Financeiro › Sync ADVBox › Mapeamento** e preencha pelo menos: a categoria que você usou, o responsável, e crie/preencha um centro de custo e uma conta bancária com os IDs do ADVBox.
-2. Clique em **"Reenviar pendentes"** — o teste do Leonardo deve ir para o ADVBox e o badge virar "OK" verde.
-3. Faça novo lançamento — deve aparecer "OK" imediatamente (ou erro detalhado no toast se algum mapeamento ainda faltar).
-4. Edite e exclua um lançamento de teste para validar os botões.
+Assim que você aprovar, eu implemento os ajustes e faço a validação completa do fluxo.  
+faz o menu todo agora sem erros ajusta tudo de uma vez 
