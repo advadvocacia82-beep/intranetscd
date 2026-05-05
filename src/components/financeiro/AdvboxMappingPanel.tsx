@@ -128,10 +128,12 @@ function MappingTable({ table, help }: { table: MapTable; help: string }) {
                 </tr>
               );
             })}
-            {total === 0 && (
+            {rows.length === 0 && (
               <tr>
                 <td colSpan={4} className="text-center p-6 text-muted-foreground">
-                  Nenhum item disponível ainda — itens aparecem aqui conforme você usa o sistema.
+                  {total === 0
+                    ? "Nenhum item disponível ainda — itens aparecem aqui conforme você usa o sistema."
+                    : "Nenhum item corresponde ao filtro."}
                 </td>
               </tr>
             )}
