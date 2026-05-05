@@ -441,7 +441,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Select>
           </div>
 
-          {/* Centro de Custo (ADVBox + local) */}
+          {/* Centro de Custo (ADVBox + local) — Combobox com busca */}
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
               Centro de custo
@@ -462,25 +462,46 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <Button size="sm" variant="ghost" onClick={() => { setShowNewCentro(false); setNewCentroNome(""); }}>×</Button>
               </div>
             ) : (
-              <Select
-                value={centroCustoNome}
-                onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoNome(v)}
-              >
-                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  <SelectItem value="__none__">— Nenhum —</SelectItem>
-                  {centrosOptions.map((nome) => (
-                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                  ))}
-                  <SelectItem value="__new__" className="text-primary font-medium">
-                    + Novo centro de custo...
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <Popover open={centroOpen} onOpenChange={setCentroOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className={cn("w-full justify-between font-normal", centroCustoNome === "__none__" && "text-muted-foreground")}
+                  >
+                    {centroCustoNome === "__none__" ? "Selecione ou digite para buscar..." : centroCustoNome}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Digite para buscar centro de custo..." />
+                    <CommandList>
+                      <CommandEmpty>Nenhum centro encontrado.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem value="__none__" onSelect={() => { setCentroCustoNome("__none__"); setCentroOpen(false); }}>
+                          <Check className={cn("mr-2 h-4 w-4", centroCustoNome === "__none__" ? "opacity-100" : "opacity-0")} />
+                          — Nenhum —
+                        </CommandItem>
+                        {centrosOptions.map((nome) => (
+                          <CommandItem key={nome} value={nome} onSelect={() => { setCentroCustoNome(nome); setCentroOpen(false); }}>
+                            <Check className={cn("mr-2 h-4 w-4", centroCustoNome === nome ? "opacity-100" : "opacity-0")} />
+                            {nome}
+                          </CommandItem>
+                        ))}
+                        <CommandItem value="__new__" onSelect={() => { setCentroOpen(false); setShowNewCentro(true); }} className="text-primary font-medium">
+                          <Plus className="mr-2 h-4 w-4" />
+                          Novo centro de custo...
+                        </CommandItem>
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             )}
           </div>
 
-          {/* Categoria (ADVBox + local) */}
+          {/* Categoria (ADVBox + local) — Combobox com busca */}
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
               Categoria *
@@ -501,20 +522,38 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <Button size="sm" variant="ghost" onClick={() => { setShowNewCategoria(false); setNewCategoriaNome(""); }}>×</Button>
               </div>
             ) : (
-              <Select
-                value={categoria || undefined}
-                onValueChange={(v) => v === "__new__" ? setShowNewCategoria(true) : setCategoria(v)}
-              >
-                <SelectTrigger><SelectValue placeholder="Selecione a categoria" /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {categoriasOptions.map((nome) => (
-                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                  ))}
-                  <SelectItem value="__new__" className="text-primary font-medium">
-                    + Nova categoria...
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+              <Popover open={categoriaOpen} onOpenChange={setCategoriaOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    className={cn("w-full justify-between font-normal", !categoria && "text-muted-foreground")}
+                  >
+                    {categoria || "Selecione ou digite para buscar..."}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Digite para buscar categoria..." />
+                    <CommandList>
+                      <CommandEmpty>Nenhuma categoria encontrada.</CommandEmpty>
+                      <CommandGroup>
+                        {categoriasOptions.map((nome) => (
+                          <CommandItem key={nome} value={nome} onSelect={() => { setCategoria(nome); setCategoriaOpen(false); }}>
+                            <Check className={cn("mr-2 h-4 w-4", categoria === nome ? "opacity-100" : "opacity-0")} />
+                            {nome}
+                          </CommandItem>
+                        ))}
+                        <CommandItem value="__new__" onSelect={() => { setCategoriaOpen(false); setShowNewCategoria(true); }} className="text-primary font-medium">
+                          <Plus className="mr-2 h-4 w-4" />
+                          Nova categoria...
+                        </CommandItem>
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             )}
           </div>
 
