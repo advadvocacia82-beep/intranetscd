@@ -1496,6 +1496,45 @@ export type Database = {
           },
         ]
       }
+      backup_logs: {
+        Row: {
+          created_at: string
+          error_msg: string | null
+          finished_at: string | null
+          id: string
+          location_url: string | null
+          size_bytes: number | null
+          started_at: string
+          status: string
+          tipo: string
+          triggered_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_msg?: string | null
+          finished_at?: string | null
+          id?: string
+          location_url?: string | null
+          size_bytes?: number | null
+          started_at?: string
+          status?: string
+          tipo: string
+          triggered_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_msg?: string | null
+          finished_at?: string | null
+          id?: string
+          location_url?: string | null
+          size_bytes?: number | null
+          started_at?: string
+          status?: string
+          tipo?: string
+          triggered_by?: string | null
+        }
+        Relationships: []
+      }
       birthday_greetings_log: {
         Row: {
           client_id: number | null
@@ -3016,6 +3055,117 @@ export type Database = {
         }
         Relationships: []
       }
+      escritorio_config: {
+        Row: {
+          cnpj: string | null
+          created_at: string
+          descricao: string | null
+          email: string | null
+          endereco: string | null
+          id: string
+          logo_url: string | null
+          missao: string | null
+          nome: string
+          site: string | null
+          telefone: string | null
+          updated_at: string
+          valores: string | null
+          visao: string | null
+        }
+        Insert: {
+          cnpj?: string | null
+          created_at?: string
+          descricao?: string | null
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          logo_url?: string | null
+          missao?: string | null
+          nome?: string
+          site?: string | null
+          telefone?: string | null
+          updated_at?: string
+          valores?: string | null
+          visao?: string | null
+        }
+        Update: {
+          cnpj?: string | null
+          created_at?: string
+          descricao?: string | null
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          logo_url?: string | null
+          missao?: string | null
+          nome?: string
+          site?: string | null
+          telefone?: string | null
+          updated_at?: string
+          valores?: string | null
+          visao?: string | null
+        }
+        Relationships: []
+      }
+      escritorio_historia: {
+        Row: {
+          conteudo_md: string
+          created_at: string
+          fundacao_ano: number | null
+          id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          conteudo_md?: string
+          created_at?: string
+          fundacao_ano?: number | null
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          conteudo_md?: string
+          created_at?: string
+          fundacao_ano?: number | null
+          id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      escritorio_premios: {
+        Row: {
+          ano: number | null
+          created_at: string
+          descricao: string | null
+          foto_url: string | null
+          id: string
+          ordem: number
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          ano?: number | null
+          created_at?: string
+          descricao?: string | null
+          foto_url?: string | null
+          id?: string
+          ordem?: number
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          ano?: number | null
+          created_at?: string
+          descricao?: string | null
+          foto_url?: string | null
+          id?: string
+          ordem?: number
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evento_midias: {
         Row: {
           created_at: string
@@ -4101,6 +4251,74 @@ export type Database = {
           },
         ]
       }
+      mural_comentarios: {
+        Row: {
+          autor_id: string
+          conteudo: string
+          created_at: string
+          id: string
+          post_id: string
+        }
+        Insert: {
+          autor_id: string
+          conteudo: string
+          created_at?: string
+          id?: string
+          post_id: string
+        }
+        Update: {
+          autor_id?: string
+          conteudo?: string
+          created_at?: string
+          id?: string
+          post_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mural_comentarios_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "mural_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mural_posts: {
+        Row: {
+          autor_id: string
+          conteudo_md: string
+          created_at: string
+          id: string
+          pinned: boolean
+          prioridade: string
+          titulo: string
+          updated_at: string
+          visibilidade: string
+        }
+        Insert: {
+          autor_id: string
+          conteudo_md?: string
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          prioridade?: string
+          titulo: string
+          updated_at?: string
+          visibilidade?: string
+        }
+        Update: {
+          autor_id?: string
+          conteudo_md?: string
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          prioridade?: string
+          titulo?: string
+          updated_at?: string
+          visibilidade?: string
+        }
+        Relationships: []
+      }
       negociacoes: {
         Row: {
           conta_id: string
@@ -4871,9 +5089,14 @@ export type Database = {
           full_name: string | null
           id: string
           join_date: string | null
+          language_preference: string | null
           neighborhood: string | null
+          notify_email: boolean
+          notify_push: boolean
+          notify_whatsapp: boolean
           phone: string | null
           state: string | null
+          theme_preference: string | null
           updated_at: string
           user_id: string
         }
@@ -4891,9 +5114,14 @@ export type Database = {
           full_name?: string | null
           id?: string
           join_date?: string | null
+          language_preference?: string | null
           neighborhood?: string | null
+          notify_email?: boolean
+          notify_push?: boolean
+          notify_whatsapp?: boolean
           phone?: string | null
           state?: string | null
+          theme_preference?: string | null
           updated_at?: string
           user_id: string
         }
@@ -4911,9 +5139,14 @@ export type Database = {
           full_name?: string | null
           id?: string
           join_date?: string | null
+          language_preference?: string | null
           neighborhood?: string | null
+          notify_email?: boolean
+          notify_push?: boolean
+          notify_whatsapp?: boolean
           phone?: string | null
           state?: string | null
+          theme_preference?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -7705,9 +7938,14 @@ export type Database = {
           full_name: string | null
           id: string
           join_date: string | null
+          language_preference: string | null
           neighborhood: string | null
+          notify_email: boolean
+          notify_push: boolean
+          notify_whatsapp: boolean
           phone: string | null
           state: string | null
+          theme_preference: string | null
           updated_at: string
           user_id: string
         }[]
@@ -7727,6 +7965,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_approved: { Args: { _user_id: string }; Returns: boolean }
       is_conversation_participant: {
         Args: { _conversation_id: string; _user_id: string }
         Returns: boolean
