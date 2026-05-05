@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2 } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2, Wallet, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import { useFinLancamentos, useAdvboxSyncStatus } from "@/hooks/useFinanceiroLocal";
