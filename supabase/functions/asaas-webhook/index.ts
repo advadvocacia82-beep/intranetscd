@@ -69,17 +69,19 @@ Deno.serve(async (req) => {
     return ok({ error: "Method not allowed" }, 405);
   }
 
-  // Validação do token (só ativa quando ASAAS_WEBHOOK_TOKEN estiver definido)
+  // Validação fail-closed: rejeita se o secret não estiver configurado
+  // ou se o header `asaas-access-token` não bater. Nunca logamos o valor
+  // recebido (nem parcial) porque é considerado secret.
   const incomingToken = req.headers.get("asaas-access-token");
-  if (WEBHOOK_TOKEN) {
-    if (incomingToken !== WEBHOOK_TOKEN) {
-      console.warn("[asaas-webhook] invalid token", { incomingToken });
-      return ok({ error: "Invalid token" }, 401);
-    }
-  } else {
-    console.warn(
-      "[asaas-webhook] ASAAS_WEBHOOK_TOKEN not configured yet — accepting request without validation"
+  if (!WEBHOOK_TOKEN) {
+    console.error(
+      "[asaas-webhook] ASAAS_WEBHOOK_TOKEN not configured — REJECTING request"
     );
+    return ok({ error: "Webhook not configured" }, 503);
+  }
+  if (incomingToken !== WEBHOOK_TOKEN) {
+    console.warn("[asaas-webhook] invalid token");
+    return ok({ error: "Invalid token" }, 401);
   }
 
   let payload: any;
