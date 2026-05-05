@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Plus, Zap, FileText } from "lucide-react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +20,7 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
+type ReceitaSubtipo = "a_receber" | "a_pagar";
 
 interface SelectedClient {
   name: string;
@@ -36,28 +38,30 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const qc = useQueryClient();
 
   const [tipo, setTipo] = useState<Tipo>(defaultTipo);
+  const [receitaSubtipo, setReceitaSubtipo] = useState<ReceitaSubtipo>("a_receber");
   const [conta, setConta] = useState<Conta>("asaas");
-  const [centroCustoId, setCentroCustoId] = useState<string>("__none__");
+  const [centroCustoNome, setCentroCustoNome] = useState<string>("__none__"); // value: nome (string) or "__none__"/"__new__"
   const [categoria, setCategoria] = useState<string>("");
   const [pessoaSearch, setPessoaSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
+  const [processoSearch, setProcessoSearch] = useState("");
   const [processoId, setProcessoId] = useState<string>("__none__");
   const [valor, setValor] = useState("");
+  const [parcelar, setParcelar] = useState(false);
+  const [parcelas, setParcelas] = useState("2");
   const [vencimento, setVencimento] = useState(() => new Date().toISOString().slice(0, 10));
   const [competencia, setCompetencia] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dataPagamentoDespesa, setDataPagamentoDespesa] = useState<string>("");
   const [descricao, setDescricao] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [adicionarJuros, setAdicionarJuros] = useState(false);
   const [jurosPct, setJurosPct] = useState("1");
   const [multaPct, setMultaPct] = useState("2");
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>("pix");
-  const [repetir, setRepetir] = useState(false);
-  const [repetirMeses, setRepetirMeses] = useState("3");
-  const [carneParcelas, setCarneParcelas] = useState("3");
   const [submitting, setSubmitting] = useState(false);
   const [gerarCobrancaAsaas, setGerarCobrancaAsaas] = useState(true);
 
-  // Inline create states
+  // Inline create
   const [showNewCentro, setShowNewCentro] = useState(false);
   const [newCentroNome, setNewCentroNome] = useState("");
   const [creatingCentro, setCreatingCentro] = useState(false);
@@ -65,36 +69,73 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [newCategoriaNome, setNewCategoriaNome] = useState("");
   const [creatingCategoria, setCreatingCategoria] = useState(false);
 
-  // Reset on open transition
+  // Reset on close
   useEffect(() => {
     if (open) {
       setTipo(defaultTipo);
     } else {
       const t = setTimeout(() => {
-        setValor("");
-        setDescricao("");
-        setObservacoes("");
-        setPessoaSearch("");
-        setSelectedClient(null);
-        setProcessoId("__none__");
-        setCentroCustoId("__none__");
-        setCategoria("");
+        setValor(""); setDescricao(""); setObservacoes("");
+        setPessoaSearch(""); setSelectedClient(null);
+        setProcessoSearch(""); setProcessoId("__none__");
+        setCentroCustoNome("__none__"); setCategoria("");
         setAdicionarJuros(false);
-        setRepetir(false);
+        setParcelar(false); setParcelas("2");
+        setDataPagamentoDespesa("");
         setSubmitting(false);
-        setShowNewCentro(false);
-        setShowNewCategoria(false);
-        setNewCentroNome("");
-        setNewCategoriaNome("");
+        setShowNewCentro(false); setShowNewCategoria(false);
+        setNewCentroNome(""); setNewCategoriaNome("");
+        setReceitaSubtipo("a_receber");
       }, 200);
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const { data: centros = [] } = useCentrosCusto();
+  // ---- LISTAS ADVBox + locais ----
+  const { data: centrosLocais = [] } = useCentrosCusto();
 
-  const { data: categoriasData = [] } = useQuery({
+  // Centros vindos do ADVBox (distinct)
+  const { data: centrosAdvbox = [] } = useQuery({
+    queryKey: ["advbox_centros_custo_distinct"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_financial_sync")
+        .select("advbox_data")
+        .limit(2000);
+      if (error) throw error;
+      const set = new Set<string>();
+      (data ?? []).forEach((r: any) => {
+        const cc = r?.advbox_data?.cost_center;
+        if (cc && typeof cc === "string") set.add(cc.trim());
+      });
+      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    },
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Categorias vindas do ADVBox (distinct)
+  const { data: categoriasAdvbox = [] } = useQuery({
+    queryKey: ["advbox_categorias_distinct"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_financial_sync")
+        .select("advbox_data")
+        .limit(2000);
+      if (error) throw error;
+      const set = new Set<string>();
+      (data ?? []).forEach((r: any) => {
+        const c = r?.advbox_data?.category;
+        if (c && typeof c === "string") set.add(c.trim());
+      });
+      return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    },
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: categoriasLocais = [] } = useQuery({
     queryKey: ["fin_categorias", tipo],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -108,18 +149,42 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     enabled: open,
   });
 
-  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
-  const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 200 });
+  // Mescla ADVBox + locais (sem duplicar nomes)
+  const centrosOptions = useMemo(() => {
+    const set = new Set<string>();
+    centrosAdvbox.forEach((n) => set.add(n));
+    centrosLocais.forEach((c: any) => set.add(c.nome));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [centrosAdvbox, centrosLocais]);
 
-  // Filter lawsuits by selected client (when available)
+  const categoriasOptions = useMemo(() => {
+    const set = new Set<string>();
+    categoriasAdvbox.forEach((n) => set.add(n));
+    categoriasLocais.forEach((c: any) => set.add(c.nome));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [categoriasAdvbox, categoriasLocais]);
+
+  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
+  const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 500 });
+
+  // Filtra processos pelo cliente + busca textual
   const filteredLawsuits = useMemo(() => {
-    const all = lawsuits?.data ?? [];
+    let all = lawsuits?.data ?? [];
     if (selectedClient?.advbox_id) {
-      const filtered = all.filter((l: any) => l.customer_id === selectedClient.advbox_id);
-      return filtered.length ? filtered : all.slice(0, 100);
+      const f = all.filter((l: any) => l.customer_id === selectedClient.advbox_id);
+      all = f.length ? f : all;
     }
-    return all.slice(0, 100);
-  }, [lawsuits, selectedClient]);
+    if (processoSearch.trim()) {
+      const q = processoSearch.toLowerCase();
+      all = all.filter((l: any) =>
+        (l.number || "").toLowerCase().includes(q) ||
+        (l.customer_name || "").toLowerCase().includes(q) ||
+        (l.name || "").toLowerCase().includes(q) ||
+        (l.area || "").toLowerCase().includes(q)
+      );
+    }
+    return all.slice(0, 200);
+  }, [lawsuits, selectedClient, processoSearch]);
 
   const valorComJuros = useMemo(() => {
     const v = parseFloat(valor.replace(",", ".")) || 0;
@@ -129,102 +194,131 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     return { total: v + j + m, juros: j + m };
   }, [valor, adicionarJuros, jurosPct, multaPct]);
 
+  const numParcelas = parcelar ? Math.max(2, parseInt(parcelas) || 2) : 1;
+  const valorParcela = numParcelas > 1 ? valorComJuros.total / numParcelas : valorComJuros.total;
+
   const precisaCobrancaAsaas =
-    tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") && gerarCobrancaAsaas;
+    tipo === "receita" &&
+    receitaSubtipo === "a_receber" &&
+    conta === "asaas" &&
+    (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") &&
+    gerarCobrancaAsaas;
+
+  async function ensureCentroCustoId(nome: string | null): Promise<string | null> {
+    if (!nome || !user) return null;
+    // tenta encontrar local
+    const local = centrosLocais.find((c: any) => c.nome === nome);
+    if (local) return local.id;
+    // cria local com flag advbox
+    const { data, error } = await supabase
+      .from("centros_custo")
+      .insert({ nome, created_by: user.id } as any)
+      .select("id")
+      .single();
+    if (error) {
+      console.warn("[ensureCentroCustoId]", error);
+      return null;
+    }
+    return data?.id ?? null;
+  }
 
   async function createCentroInline() {
     if (!newCentroNome.trim() || !user) return;
     setCreatingCentro(true);
     try {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from("centros_custo")
-        .insert({ nome: newCentroNome.trim(), created_by: user.id } as any)
-        .select("id, nome")
-        .single();
+        .insert({ nome: newCentroNome.trim(), created_by: user.id } as any);
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["centros_custo"] });
-      setCentroCustoId(data.id);
-      setShowNewCentro(false);
-      setNewCentroNome("");
+      setCentroCustoNome(newCentroNome.trim());
+      setShowNewCentro(false); setNewCentroNome("");
       toast.success("Centro de custo criado!");
     } catch (e: any) {
       toast.error(e.message || "Erro ao criar centro de custo");
-    } finally {
-      setCreatingCentro(false);
-    }
+    } finally { setCreatingCentro(false); }
   }
 
   async function createCategoriaInline() {
     if (!newCategoriaNome.trim()) return;
     setCreatingCategoria(true);
     try {
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from("fin_categorias")
-        .insert({ nome: newCategoriaNome.trim(), tipo } as any)
-        .select("id, nome")
-        .single();
+        .insert({ nome: newCategoriaNome.trim(), tipo } as any);
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["fin_categorias", tipo] });
-      setCategoria(data.nome);
-      setShowNewCategoria(false);
-      setNewCategoriaNome("");
+      setCategoria(newCategoriaNome.trim());
+      setShowNewCategoria(false); setNewCategoriaNome("");
       toast.success("Categoria criada!");
     } catch (e: any) {
       toast.error(e.message || "Erro ao criar categoria");
-    } finally {
-      setCreatingCategoria(false);
-    }
+    } finally { setCreatingCategoria(false); }
   }
 
   async function submit() {
     if (!user) return;
     if (!valor || parseFloat(valor.replace(",", ".")) <= 0) {
-      toast.error("Informe um valor válido");
-      return;
+      toast.error("Informe um valor válido"); return;
     }
     if (!descricao.trim()) {
-      toast.error("Informe uma descrição");
-      return;
+      toast.error("Informe uma descrição"); return;
     }
+
     setSubmitting(true);
     try {
-      const repetirN = repetir ? Math.max(1, parseInt(repetirMeses) || 1) : 1;
+      const centroId = await ensureCentroCustoId(
+        centroCustoNome === "__none__" || centroCustoNome === "__new__" ? null : centroCustoNome
+      );
 
-      const baseRow = {
+      const totalParcelas = numParcelas;
+      const valorPorParcela = totalParcelas > 1
+        ? Number((valorComJuros.total / totalParcelas).toFixed(2))
+        : valorComJuros.total;
+
+      // status inicial baseado em data_pagamento (despesa) ou subtipo (receita)
+      const baseStatus: "pago" | "pendente" =
+        tipo === "despesa" && dataPagamentoDespesa ? "pago" : "pendente";
+
+      const baseRow: any = {
         tipo,
-        valor: valorComJuros.total,
-        valor_juros: valorComJuros.juros,
+        valor: valorPorParcela,
+        valor_juros: totalParcelas > 1 ? 0 : valorComJuros.juros,
         juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
         multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
         data_vencimento: vencimento,
+        data_pagamento: tipo === "despesa" ? (dataPagamentoDespesa || null) : null,
         competencia,
-        status: "pendente" as const,
+        status: baseStatus,
         categoria: categoria || null,
         cliente_nome: selectedClient?.name || null,
         processo_id: processoId === "__none__" ? null : processoId,
-        centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
+        centro_custo_id: centroId,
         descricao,
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         origem: "manual" as const,
         pendente_sync_advbox: true,
-        repetir_meses: repetirN,
+        repetir_meses: totalParcelas,
         created_by: user.id,
       };
 
-      const rows = [baseRow];
-      if (repetirN > 1) {
+      const rows: any[] = [];
+      if (totalParcelas > 1) {
         const venc = new Date(vencimento);
         const comp = new Date(competencia);
-        for (let i = 1; i < repetirN; i++) {
+        for (let i = 0; i < totalParcelas; i++) {
           const v = new Date(venc); v.setMonth(v.getMonth() + i);
           const c = new Date(comp); c.setMonth(c.getMonth() + i);
           rows.push({
             ...baseRow,
+            descricao: `${descricao} (${i + 1}/${totalParcelas})`,
             data_vencimento: v.toISOString().slice(0, 10),
             competencia: c.toISOString().slice(0, 10),
           });
         }
+      } else {
+        rows.push(baseRow);
       }
 
       const { data: inserted, error: insErr } = await supabase
@@ -235,18 +329,18 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       if (precisaCobrancaAsaas && inserted && inserted.length > 0) {
         const billingType = formaPagamento === "pix" ? "PIX" : "BOLETO";
-        const parcelas = formaPagamento === "carne" ? Math.max(2, parseInt(carneParcelas) || 2) : undefined;
+        const usarCarne = formaPagamento === "carne" || totalParcelas > 1;
         const { data: charge, error: chErr } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
             customer_name: selectedClient?.name || "Cliente",
             billing_type: billingType,
-            value: valorComJuros.total,
+            value: usarCarne ? valorPorParcela : valorComJuros.total,
             due_date: vencimento,
             description: descricao,
             interest_percent: adicionarJuros ? parseFloat(jurosPct) : undefined,
             fine_percent: adicionarJuros ? parseFloat(multaPct) : undefined,
-            installment_count: parcelas,
-            installment_value: parcelas ? Number((valorComJuros.total / parcelas).toFixed(2)) : undefined,
+            installment_count: usarCarne ? totalParcelas : undefined,
+            installment_value: usarCarne ? valorPorParcela : undefined,
           },
         });
         if (chErr) {
@@ -256,10 +350,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             .from("fin_lancamentos")
             .update({ asaas_charge_id: charge.charge.asaas_id, origem: "asaas" })
             .eq("id", inserted[0].id);
-          toast.success(parcelas ? `Carnê de ${parcelas}x gerado no Asaas!` : "Lançamento criado e cobrança Asaas gerada!");
+          toast.success(usarCarne ? `Carnê de ${totalParcelas}x gerado no Asaas!` : "Lançamento criado e cobrança Asaas gerada!");
         }
       } else {
-        toast.success(`Lançamento de ${tipo} criado${repetirN > 1 ? ` (${repetirN}x)` : ""}!`);
+        toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
@@ -281,7 +375,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             Novo Lançamento
           </DialogTitle>
           <DialogDescription>
-            Registre na Intranet, gere cobrança no Asaas e sincronize com o ADVBox.
+            Centros de custo e categorias vindos do ADVBox. Cobranças geradas via Asaas.
           </DialogDescription>
         </DialogHeader>
 
@@ -295,6 +389,27 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {/* Receita: a pagar / a receber */}
+        {tipo === "receita" && (
+          <div className="border rounded-lg p-3 bg-muted/30">
+            <Label className="text-sm mb-2 block">Tipo de receita</Label>
+            <RadioGroup
+              value={receitaSubtipo}
+              onValueChange={(v) => setReceitaSubtipo(v as ReceitaSubtipo)}
+              className="flex gap-6"
+            >
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="a_receber" id="rec-receber" />
+                <Label htmlFor="rec-receber" className="cursor-pointer font-normal">A receber (gerar cobrança)</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="a_pagar" id="rec-pagar" />
+                <Label htmlFor="rec-pagar" className="cursor-pointer font-normal">A pagar (apenas registro)</Label>
+              </div>
+            </RadioGroup>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
           <div className="space-y-2">
@@ -310,9 +425,12 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Select>
           </div>
 
-          {/* Centro de Custo */}
+          {/* Centro de Custo (ADVBox + local) */}
           <div className="space-y-2">
-            <Label>Centro de custo</Label>
+            <Label className="flex items-center gap-2">
+              Centro de custo
+              <Badge variant="outline" className="text-[10px]">ADVBox</Badge>
+            </Label>
             {showNewCentro ? (
               <div className="flex gap-2">
                 <Input
@@ -329,14 +447,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               </div>
             ) : (
               <Select
-                value={centroCustoId}
-                onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoId(v)}
+                value={centroCustoNome}
+                onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoNome(v)}
               >
-                <SelectTrigger><SelectValue placeholder="Selecione o centro de custo" /></SelectTrigger>
-                <SelectContent>
+                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                <SelectContent className="max-h-72">
                   <SelectItem value="__none__">— Nenhum —</SelectItem>
-                  {centros.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                  {centrosOptions.map((nome) => (
+                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
                   ))}
                   <SelectItem value="__new__" className="text-primary font-medium">
                     + Novo centro de custo...
@@ -346,9 +464,12 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Categoria */}
+          {/* Categoria (ADVBox + local) */}
           <div className="space-y-2">
-            <Label>Categoria *</Label>
+            <Label className="flex items-center gap-2">
+              Categoria *
+              <Badge variant="outline" className="text-[10px]">ADVBox</Badge>
+            </Label>
             {showNewCategoria ? (
               <div className="flex gap-2">
                 <Input
@@ -369,9 +490,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 onValueChange={(v) => v === "__new__" ? setShowNewCategoria(true) : setCategoria(v)}
               >
                 <SelectTrigger><SelectValue placeholder="Selecione a categoria" /></SelectTrigger>
-                <SelectContent>
-                  {categoriasData.map((c: any) => (
-                    <SelectItem key={c.id} value={c.nome}>{c.nome}</SelectItem>
+                <SelectContent className="max-h-72">
+                  {categoriasOptions.map((nome) => (
+                    <SelectItem key={nome} value={nome}>{nome}</SelectItem>
                   ))}
                   <SelectItem value="__new__" className="text-primary font-medium">
                     + Nova categoria...
@@ -424,7 +545,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Processo */}
+          {/* Processo com busca + visual de cliente · ação */}
           <div className="space-y-2 md:col-span-2">
             <Label className="flex items-center gap-2">
               Processo
@@ -434,36 +555,84 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 </Badge>
               )}
             </Label>
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                className="pl-8"
+                placeholder="Buscar por CNJ, cliente ou tipo de ação..."
+                value={processoSearch}
+                onChange={(e) => setProcessoSearch(e.target.value)}
+              />
+            </div>
             <Select value={processoId} onValueChange={setProcessoId}>
               <SelectTrigger>
                 <SelectValue placeholder={selectedClient ? "Selecione um processo do cliente" : "Selecione um processo"} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-80">
                 <SelectItem value="__none__">— Nenhum —</SelectItem>
                 {filteredLawsuits.map((l: any) => {
                   const cnj = l.number || `#${l.advbox_id}`;
                   const cliente = l.customer_name || selectedClient?.name || "";
-                  const acao = l.name ? ` · ${l.name}` : "";
-                  const status = l.status ? ` · ${l.status}` : "";
+                  const acao = l.area || l.name || "";
+                  const status = l.status || "";
                   return (
                     <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
-                      <span className="truncate">
-                        {cnj}{cliente ? ` — ${cliente}` : ""}{acao}{status}
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs text-muted-foreground">{cnj}</span>
+                        {cliente && <span className="font-medium">{cliente}</span>}
+                        {acao && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold uppercase tracking-wide">
+                            {acao}
+                          </span>
+                        )}
+                        {status && <span className="text-xs text-muted-foreground">· {status}</span>}
                       </span>
                     </SelectItem>
                   );
                 })}
               </SelectContent>
             </Select>
-            {selectedClient?.advbox_id && filteredLawsuits.length === 0 && (
-              <p className="text-xs text-muted-foreground">Nenhum processo encontrado para este cliente.</p>
+            {filteredLawsuits.length === 0 && (
+              <p className="text-xs text-muted-foreground">Nenhum processo encontrado.</p>
             )}
           </div>
 
+          {/* Valor */}
           <div className="space-y-2">
             <Label>Valor *</Label>
             <Input type="number" step="0.01" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} />
           </div>
+
+          {/* Parcelamento (logo abaixo do valor) */}
+          <div className="space-y-2">
+            <Label className="flex items-center justify-between">
+              <span>Parcelamento</span>
+              <Switch checked={parcelar} onCheckedChange={setParcelar} />
+            </Label>
+            {parcelar ? (
+              <>
+                <Input
+                  type="number"
+                  min={2}
+                  max={36}
+                  value={parcelas}
+                  onChange={(e) => setParcelas(e.target.value)}
+                  placeholder="Nº de parcelas"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {numParcelas}x de <span className="font-semibold text-foreground">
+                    R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" && (
+                    <> · gera <span className="font-semibold text-foreground">carnê no Asaas</span></>
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">À vista</p>
+            )}
+          </div>
+
           <div className="space-y-2">
             <Label>Vencimento *</Label>
             <Input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
@@ -473,6 +642,22 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
+          {/* Data de pagamento — apenas despesas */}
+          {tipo === "despesa" && (
+            <div className="space-y-2 md:col-span-2">
+              <Label>Data de pagamento (opcional)</Label>
+              <Input
+                type="date"
+                value={dataPagamentoDespesa}
+                onChange={(e) => setDataPagamentoDespesa(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Preencha se a despesa já foi paga. O lançamento será marcado como <strong>Pago</strong>.
+              </p>
+            </div>
+          )}
+
+          {/* Forma de pagamento */}
           <div className="space-y-2">
             <Label>Forma de pagamento *</Label>
             <Select value={formaPagamento} onValueChange={(v) => setFormaPagamento(v as FormaPagamento)}>
@@ -487,22 +672,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               </SelectContent>
             </Select>
           </div>
-
-          {tipo === "receita" && conta === "asaas" && formaPagamento === "carne" && (
-            <div className="space-y-2">
-              <Label>Parcelas do carnê *</Label>
-              <Input
-                type="number"
-                min="2"
-                max="24"
-                value={carneParcelas}
-                onChange={(e) => setCarneParcelas(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                {carneParcelas}x de R$ {(valorComJuros.total / Math.max(2, parseInt(carneParcelas) || 2)).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-              </p>
-            </div>
-          )}
 
           <div className="space-y-2 md:col-span-2">
             <Label>Descrição *</Label>
@@ -525,7 +694,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   <Input type="number" step="0.1" value={multaPct} onChange={(e) => setMultaPct(e.target.value)} />
                 </div>
                 <div className="col-span-2 text-sm text-muted-foreground">
-                  Valor com juros e multa: <span className="font-semibold text-foreground">
+                  Total com juros e multa: <span className="font-semibold text-foreground">
                     R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -533,43 +702,31 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          <div className="md:col-span-2 border rounded-lg p-3 space-y-3 bg-muted/30">
-            <div className="flex items-center justify-between">
-              <Label className="cursor-pointer">Repetir lançamento mensalmente</Label>
-              <Switch checked={repetir} onCheckedChange={setRepetir} />
-            </div>
-            {repetir && (
-              <div className="space-y-1">
-                <Label className="text-xs">Quantidade de meses</Label>
-                <Input type="number" min="2" max="60" value={repetirMeses} onChange={(e) => setRepetirMeses(e.target.value)} />
-              </div>
-            )}
-          </div>
-
-          {/* Bloco destacado: cobrança Asaas */}
-          {tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") && (
+          {/* Bloco destacado: cobrança Asaas — somente Receita "a receber" */}
+          {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" &&
+            (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne" || parcelar) && (
             <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-lg bg-primary/10">
-                    {formaPagamento === "pix" ? (
-                      <Zap className="h-5 w-5 text-primary" />
-                    ) : (
-                      <FileText className="h-5 w-5 text-primary" />
-                    )}
+                    {formaPagamento === "pix" && !parcelar
+                      ? <Zap className="h-5 w-5 text-primary" />
+                      : <FileText className="h-5 w-5 text-primary" />}
                   </div>
                   <div>
                     <Label className="cursor-pointer flex items-center gap-2">
                       Gerar cobrança no Asaas
                       <Badge variant="default" className="text-xs">
-                        {formaPagamento === "pix" ? "PIX" : formaPagamento === "carne" ? "CARNÊ" : "BOLETO"}
+                        {parcelar || formaPagamento === "carne"
+                          ? `CARNÊ ${numParcelas}x`
+                          : formaPagamento === "pix" ? "PIX" : "BOLETO"}
                       </Badge>
                     </Label>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {formaPagamento === "carne" ? (
-                        <>Será gerado um <span className="font-semibold text-foreground">carnê de {carneParcelas}x</span> no Asaas, totalizando R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.</>
+                      {parcelar || formaPagamento === "carne" ? (
+                        <>Carnê de <span className="font-semibold text-foreground">{numParcelas}x de R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span> · total R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.</>
                       ) : (
-                        <>Ao salvar, será gerada uma cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no Asaas no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>, vinculada a este lançamento.</>
+                        <>Cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>.</>
                       )}
                     </p>
                   </div>
