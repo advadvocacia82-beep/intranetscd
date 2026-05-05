@@ -212,11 +212,13 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         data_pagamento: status === "pago" ? (dataPag || null) : null,
         status,
         categoria: categoria || null,
+        advbox_category_id: categoriaAdvboxId,
         cliente_nome: clienteNome || null,
         descricao,
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
+        advbox_cost_center_id: centroCustoAdvboxId,
         conta_origem_id: contaIdFinal,
         // sempre marca pendente para re-sync (cria ou atualiza no ADVBox)
         pendente_sync_advbox: true,
@@ -349,6 +351,11 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
                     {centros.map((c: any) => (
                       <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
                     ))}
+                    {centrosOptions
+                      .filter((nome) => !centros.some((c: any) => c.nome === nome))
+                      .map((nome) => (
+                        <SelectItem key={nome} value="__none__">{nome} (map.)</SelectItem>
+                      ))}
                     <SelectItem value="__new__"><span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Criar novo...</span></SelectItem>
                   </SelectContent>
                 </Select>
