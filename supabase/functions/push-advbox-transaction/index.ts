@@ -166,7 +166,7 @@ Deno.serve(async (req) => {
     for (const l of lancs || []) {
       const isUpdate = !!l.advbox_transaction_id;
 
-      // Centro de custo (FK -> nome)
+      // Centro de custo (prioriza ID técnico já salvo; fallback para nome local)
       let centroNome: string | null = null;
       if (l.centro_custo_id) {
         const { data: cc } = await supabase
@@ -197,9 +197,19 @@ Deno.serve(async (req) => {
         `[push-advbox] lanc=${l.id} cat=${l.categoria} cc=${centroNome} bank.id=${bankRes.id} (default=${bankRes.usedDefault}) resp=${responsavelNome}`,
       );
 
-      const cat = await lookupId(supabase, "advbox_categories_map", l.categoria);
+      const cat = await resolveMappedId(
+        supabase,
+        "advbox_categories_map",
+        l.advbox_category_id,
+        l.categoria,
+      );
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
-      const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
+      const cc = await resolveMappedId(
+        supabase,
+        "advbox_cost_centers_map",
+        l.advbox_cost_center_id,
+        centroNome,
+      );
 
       // Validação tipo categoria ↔ entry_type (regra do ADVBox que retorna 422)
       const entryType = l.tipo === "receita" ? "income" : "expense";
@@ -248,15 +258,14 @@ Deno.serve(async (req) => {
       if (cat.id) payload.categories_id = cat.id;
       if (cc.id) payload.cost_centers_id = cc.id;
       // Cliente ADVBox (preferência: ID salvo no lançamento; fallback: lookup pelo nome)
-      let customerIdToSend: number | null = l.advbox_customer_id ? Number(l.advbox_customer_id) : null;
+        let customerIdToSend: number | null = l.advbox_customer_id ? Number(l.advbox_customer_id) : null;
       if (!customerIdToSend && l.cliente_nome) {
-        const { data: cli } = await supabase
-          .from("advbox_clients")
-          .select("advbox_id")
-          .ilike("name", l.cliente_nome.trim())
-          .maybeSingle();
-        if (cli?.advbox_id) {
-          customerIdToSend = Number(cli.advbox_id);
+          const { data: clients } = await supabase
+            .from("advbox_clients")
+            .select("advbox_id, name");
+          const cli = (clients ?? []).find((item: any) => norm(item.name) === norm(l.cliente_nome));
+          if (cli?.advbox_id) {
+            customerIdToSend = Number(cli.advbox_id);
           // cache no próprio lançamento p/ próximas chamadas
           await supabase.from("fin_lancamentos")
             .update({ advbox_customer_id: customerIdToSend })
@@ -310,7 +319,7 @@ Deno.serve(async (req) => {
         l.advbox_transaction_id ||
         null;
       // mantém origem dentro do CHECK constraint ('manual','advbox','asaas')
-      const newOrigem = l.origem === "asaas" ? "asaas" : (isUpdate ? l.origem : "advbox");
+      const newOrigem = l.origem === "asaas" ? "asaas" : "manual";
       await supabase.from("fin_lancamentos").update({
         pendente_sync_advbox: false,
         sync_error: null,
