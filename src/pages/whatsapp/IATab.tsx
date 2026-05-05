@@ -309,17 +309,9 @@ function PerfilTab({
 
       const siteContent = scrapeData.content as string;
 
-      // Step 2: ask AI to extract profile data
-      const LOVABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-
-      const aiRes = await fetch(`${supabaseUrl}/functions/v1/ai-legal`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${LOVABLE_KEY}`,
-        },
-        body: JSON.stringify({
+      // Step 2: ask AI to extract profile data (via invoke — JWT do usuário, Onda 1)
+      const { data: aiData, error: aiErr } = await supabase.functions.invoke("ai-legal", {
+        body: {
           action: "analyze",
           prompt: `Com base no conteúdo do site abaixo, extraia informações para configurar um assistente virtual jurídico. Retorne APENAS um JSON válido com esta estrutura:
 {
@@ -331,12 +323,11 @@ function PerfilTab({
 
 Conteúdo do site:
 ${siteContent.slice(0, 5000)}`,
-        }),
+        },
       });
 
-      if (aiRes.ok) {
-        const aiData = await aiRes.json();
-        const raw = aiData.result || aiData.content || "";
+      if (!aiErr && aiData) {
+        const raw = (aiData as any).result || (aiData as any).content || "";
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);

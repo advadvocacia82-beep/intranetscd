@@ -9,8 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import { toast } from "@/hooks/use-toast";
-
-const JURISPRUDENCIA_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/jurisprudencia-search`;
+import { supabase } from "@/integrations/supabase/client";
 
 const tribunais = [
   { value: "todos", label: "Todos os Tribunais" },
@@ -69,13 +68,9 @@ export default function PesquisaJurisprudencialAvancada() {
     setResult("");
     setResultSource("");
     try {
-      const resp = await fetch(JURISPRUDENCIA_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({
+      // Chamada via invoke envia automaticamente o JWT do usuário logado (Onda 1 segurança).
+      const { data, error } = await supabase.functions.invoke("jurisprudencia-search", {
+        body: {
           query,
           tribunal: tribunais.find((t) => t.value === tribunal)?.label || "Todos",
           tipoProcesso: tiposProcesso.find((t) => t.value === tipoProcesso)?.label || "Todos",
@@ -84,27 +79,22 @@ export default function PesquisaJurisprudencialAvancada() {
           periodoFim,
           assunto,
           excluirTermos,
-        }),
+        },
       });
 
-      if (resp.status === 429) {
-        throw new Error("Limite de requisições excedido. Tente novamente em alguns minutos.");
-      }
-      if (resp.status === 402) {
-        throw new Error("Créditos insuficientes. Adicione créditos ao workspace.");
-      }
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        throw new Error(data.error || "Erro ao buscar jurisprudência.");
+      if (error) {
+        const status = (error as any).context?.status;
+        if (status === 429) throw new Error("Limite de requisições excedido. Tente novamente em alguns minutos.");
+        if (status === 402) throw new Error("Créditos insuficientes. Adicione créditos ao workspace.");
+        throw new Error(error.message || "Erro ao buscar jurisprudência.");
       }
 
-      const data = await resp.json();
-      if (data.empty || !data.result) {
+      if ((data as any)?.empty || !(data as any)?.result) {
         setResult("");
         toast({ title: "Nenhum resultado", description: "Nenhuma jurisprudência encontrada para os termos informados." });
       } else {
-        setResult(data.result);
-        setResultSource(data.source === "api" ? "API de Jurisprudência" : "Inteligência Artificial");
+        setResult((data as any).result);
+        setResultSource((data as any).source === "api" ? "API de Jurisprudência" : "Inteligência Artificial");
       }
     } catch (err) {
       toast({

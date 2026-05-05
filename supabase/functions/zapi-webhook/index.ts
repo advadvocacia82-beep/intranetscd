@@ -377,6 +377,27 @@ async function handleIncomingMessage(supabase: any, payload: any, adminUserId: s
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // ── Onda 2 SHADOW MODE — apenas LOGA, não rejeita ────────────────────────
+  try {
+    const SHADOW_TOKEN = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
+    const _shadowUrl = new URL(req.url);
+    const incomingToken = _shadowUrl.searchParams.get("token");
+    const tokenMatch = !!SHADOW_TOKEN && incomingToken === SHADOW_TOKEN;
+    console.log(JSON.stringify({
+      source: "zapi-webhook-shadow",
+      fn: "zapi-webhook",
+      shadow_mode: true,
+      has_secret_configured: !!SHADOW_TOKEN,
+      has_incoming_token: !!incomingToken,
+      token_match: tokenMatch,
+      url_path: _shadowUrl.pathname,
+      url_search: _shadowUrl.search,
+      ts: new Date().toISOString(),
+    }));
+  } catch (_shadowErr) {
+    console.error("[zapi-webhook-shadow] log failure", _shadowErr);
+  }
+
   try {
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
