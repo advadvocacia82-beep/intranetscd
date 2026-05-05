@@ -49,6 +49,9 @@ verify_jwt = true
 [functions.asaas-list-charges]
 verify_jwt = true
 
+[functions.asaas-get-balance]
+verify_jwt = true
+
 [functions.google-calendar-sync]
 verify_jwt = true
 
