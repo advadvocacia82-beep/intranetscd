@@ -19,19 +19,43 @@ function MappingTable({ table, help }: { table: MapTable; help: string }) {
   const { data, isLoading } = useAdvboxMappings(table);
   const update = useUpdateMapping(table);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const [onlyPending, setOnlyPending] = useState(false);
 
   if (isLoading) return <Loader2 className="h-5 w-5 animate-spin" />;
 
-  const filled = (data ?? []).filter((r) => r.advbox_id != null).length;
-  const total = data?.length ?? 0;
+  const all = data ?? [];
+  const filled = all.filter((r) => r.advbox_id != null).length;
+  const total = all.length;
+  const q = search.trim().toLowerCase();
+  const rows = all.filter((r) => {
+    if (onlyPending && r.advbox_id != null) return false;
+    if (q && !(r.nome ?? "").toLowerCase().includes(q)) return false;
+    return true;
+  });
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-sm">
-        <p className="text-muted-foreground">{help}</p>
+      <div className="flex items-center justify-between text-sm gap-2 flex-wrap">
+        <p className="text-muted-foreground flex-1 min-w-[200px]">{help}</p>
         <Badge variant={filled === total ? "default" : "secondary"}>
           {filled} / {total} mapeados
         </Badge>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Input
+          placeholder="Buscar por nome..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="max-w-xs"
+        />
+        <Button
+          size="sm"
+          variant={onlyPending ? "default" : "outline"}
+          onClick={() => setOnlyPending((v) => !v)}
+        >
+          {onlyPending ? "Mostrando pendentes" : `Só pendentes (${total - filled})`}
+        </Button>
       </div>
       <div className="rounded-2xl border max-h-[500px] overflow-auto">
         <table className="w-full text-sm">
@@ -44,7 +68,7 @@ function MappingTable({ table, help }: { table: MapTable; help: string }) {
             </tr>
           </thead>
           <tbody>
-            {(data ?? []).map((row) => {
+            {rows.map((row) => {
               const draft = drafts[row.id] ?? (row.advbox_id?.toString() ?? "");
               const changed = draft !== (row.advbox_id?.toString() ?? "");
               return (
