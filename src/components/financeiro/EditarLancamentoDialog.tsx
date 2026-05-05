@@ -55,16 +55,25 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
   });
 
   const { data: categoriasOptions = [] } = useQuery({
-    queryKey: ["fin_categorias_edit", tipo],
+    queryKey: ["fin_categorias_edit_map", tipo],
     queryFn: async () => {
-      const { data: locais } = await supabase.from("fin_categorias").select("nome").eq("tipo", tipo);
-      const { data: adv } = await supabase.from("advbox_financial_sync").select("advbox_data").limit(2000);
-      const set = new Set<string>();
+      const { data, error } = await supabase
+        .from("advbox_categories_map")
+        .select("nome, advbox_type")
+        .order("nome", { ascending: true });
+      if (error) throw error;
+      const expected = tipo === "receita" ? "CRÉDITO" : "DÉBITO";
+      const fromMap = (data ?? [])
+        .filter((r: any) => !r.advbox_type || String(r.advbox_type).toUpperCase() === expected)
+        .map((r: any) => (r.nome ?? "").trim())
+        .filter(Boolean);
+      // mescla com locais do tipo
+      const { data: locais } = await supabase
+        .from("fin_categorias")
+        .select("nome")
+        .eq("tipo", tipo);
+      const set = new Set<string>(fromMap);
       (locais ?? []).forEach((c: any) => c.nome && set.add(c.nome));
-      (adv ?? []).forEach((r: any) => {
-        const c = r?.advbox_data?.category;
-        if (c && typeof c === "string") set.add(c.trim());
-      });
       return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
     },
     enabled: open,

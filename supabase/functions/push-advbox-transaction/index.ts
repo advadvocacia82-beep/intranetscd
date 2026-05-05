@@ -221,6 +221,23 @@ Deno.serve(async (req) => {
       if (user.id) payload.users_id = user.id;
       if (cat.id) payload.categories_id = cat.id;
       if (cc.id) payload.cost_centers_id = cc.id;
+      // Cliente ADVBox (preferência: ID salvo no lançamento; fallback: lookup pelo nome)
+      let customerIdToSend: number | null = l.advbox_customer_id ? Number(l.advbox_customer_id) : null;
+      if (!customerIdToSend && l.cliente_nome) {
+        const { data: cli } = await supabase
+          .from("advbox_clients")
+          .select("advbox_id")
+          .ilike("name", l.cliente_nome.trim())
+          .maybeSingle();
+        if (cli?.advbox_id) {
+          customerIdToSend = Number(cli.advbox_id);
+          // cache no próprio lançamento p/ próximas chamadas
+          await supabase.from("fin_lancamentos")
+            .update({ advbox_customer_id: customerIdToSend })
+            .eq("id", l.id);
+        }
+      }
+      if (customerIdToSend) payload.customers_id = customerIdToSend;
       if (l.processo_id && /^\d+$/.test(String(l.processo_id))) {
         payload.lawsuit_id = Number(l.processo_id);
       }
@@ -257,14 +274,39 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      const advboxId = respJson?.id || respJson?.data?.id || l.advbox_transaction_id || null;
+      // ADVBox responde {"success":true,"transactions_id":12345} no POST.
+      // No PUT pode vir {"id":12345} ou {"data":{"id":12345}} dependendo do recurso.
+      const advboxId =
+        respJson?.transactions_id ||
+        respJson?.transaction_id ||
+        respJson?.id ||
+        respJson?.data?.id ||
+        l.advbox_transaction_id ||
+        null;
+      // mantém origem dentro do CHECK constraint ('manual','advbox','asaas')
+      const newOrigem = l.origem === "asaas" ? "asaas" : (isUpdate ? l.origem : "advbox");
       await supabase.from("fin_lancamentos").update({
         pendente_sync_advbox: false,
         sync_error: null,
         sync_attempted_at: new Date().toISOString(),
         advbox_transaction_id: advboxId ? String(advboxId) : l.advbox_transaction_id,
-        origem: l.origem === "asaas" ? "asaas+advbox" : (isUpdate ? l.origem : "intranet+advbox"),
+        origem: newOrigem,
+        // cache técnico p/ próximas atualizações e p/ desambiguação na importação
+        advbox_category_id: cat.id ?? l.advbox_category_id ?? null,
+        advbox_cost_center_id: cc.id ?? l.advbox_cost_center_id ?? null,
+        advbox_customer_id: customerIdToSend ?? l.advbox_customer_id ?? null,
       }).eq("id", l.id);
+
+      // Vincula no advbox_financial_sync para a importação reconhecer o registro
+      // e atualizar o mesmo lançamento em vez de duplicar.
+      if (advboxId) {
+        await supabase.from("advbox_financial_sync").upsert({
+          advbox_transaction_id: String(advboxId),
+          advbox_data: { ...payload, _origin: "intranet_push" },
+          lancamento_id: l.id,
+          last_updated: new Date().toISOString(),
+        }, { onConflict: "advbox_transaction_id" });
+      }
 
       if (isUpdate) updated++; else pushed++;
     }
