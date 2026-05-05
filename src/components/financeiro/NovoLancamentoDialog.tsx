@@ -305,7 +305,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         origem: "manual" as const,
-        pendente_sync_advbox: true,
+        // Asaas foi desconectado do ADVBox: lançamentos ficam apenas no Intranet+Asaas
+        pendente_sync_advbox: false,
         repetir_meses: totalParcelas,
         created_by: user.id,
       };
@@ -353,11 +354,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         if (chErr) {
           toast.warning("Lançamento salvo, mas cobrança Asaas falhou: " + chErr.message);
         } else if (charge?.charge?.asaas_id) {
+          // Vincula a cobrança Asaas a TODAS as parcelas geradas (carnê) ou à única
+          const ids = inserted.map((r: any) => r.id);
           await supabase
             .from("fin_lancamentos")
             .update({ asaas_charge_id: charge.charge.asaas_id, origem: "asaas" })
-            .eq("id", inserted[0].id);
-          toast.success(usarCarne ? `Carnê de ${totalParcelas}x gerado no Asaas!` : "Lançamento criado e cobrança Asaas gerada!");
+            .in("id", ids);
+          toast.success(usarCarne ? `Carnê de ${totalParcelas}x gerado no Asaas e ${totalParcelas} parcelas registradas no Intranet!` : "Lançamento criado e cobrança Asaas gerada!");
         }
       } else {
         toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
