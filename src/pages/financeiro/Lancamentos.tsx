@@ -68,7 +68,7 @@ export default function Lancamentos() {
     <ModulePage
       icon={Receipt}
       title="Lançamentos"
-      subtitle="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
+      description="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
     >
       {/* Ações primárias */}
       <div className="flex flex-wrap gap-2 mb-4">
