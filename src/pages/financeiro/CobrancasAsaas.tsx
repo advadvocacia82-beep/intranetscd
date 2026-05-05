@@ -256,8 +256,8 @@ export default function CobrancasAsaas() {
 
 // -----------------------------------------------------------------------------
 function NewChargeDialog({
-  open, onOpenChange, onCreated,
-}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void }) {
+  open, onOpenChange, onCreated, preset,
+}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void; preset?: Preset | null }) {
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     customer_name: "",
@@ -271,6 +271,18 @@ function NewChargeDialog({
     interest_percent: "",
     fine_percent: "",
   });
+
+  // Aplica o preset (PIX / Boleto / Boleto+Juros) ao abrir o dialog
+  useEffect(() => {
+    if (open && preset) {
+      setForm((f) => ({
+        ...f,
+        billing_type: preset.billing_type ?? f.billing_type,
+        interest_percent: preset.interest_percent ?? f.interest_percent,
+        fine_percent: preset.fine_percent ?? f.fine_percent,
+      }));
+    }
+  }, [open, preset]);
 
   async function submit() {
     if (!form.customer_name || !form.value || !form.due_date) {
