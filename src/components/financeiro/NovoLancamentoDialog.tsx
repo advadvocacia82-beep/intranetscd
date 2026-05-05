@@ -30,6 +30,11 @@ interface SelectedClient {
   advbox_id?: number | null;
 }
 
+interface AdvboxMappedOption {
+  nome: string;
+  advbox_id: number | null;
+}
+
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -46,6 +51,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [conta, setConta] = useState<Conta>("asaas");
   const [centroCustoNome, setCentroCustoNome] = useState<string>("__none__"); // value: nome (string) or "__none__"/"__new__"
   const [categoria, setCategoria] = useState<string>("");
+  const [categoriaAdvboxId, setCategoriaAdvboxId] = useState<number | null>(null);
+  const [centroCustoAdvboxId, setCentroCustoAdvboxId] = useState<number | null>(null);
   const [pessoaSearch, setPessoaSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
   const [processoSearch, setProcessoSearch] = useState("");
@@ -86,6 +93,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setPessoaSearch(""); setSelectedClient(null);
         setProcessoSearch(""); setProcessoId("__none__");
         setCentroCustoNome("__none__"); setCategoria("");
+        setCategoriaAdvboxId(null); setCentroCustoAdvboxId(null);
         setAdicionarJuros(false);
         setParcelar(false); setParcelas("2");
         setDataPagamentoDespesa("");
@@ -103,7 +111,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const { data: centrosLocais = [] } = useCentrosCusto();
 
   // Centros vindos do MAPEAMENTO OFICIAL ADVBox (advbox_cost_centers_map)
-  const { data: centrosAdvbox = [] } = useQuery({
+  const { data: centrosAdvbox = [] } = useQuery<AdvboxMappedOption[]>({
     queryKey: ["advbox_centros_custo_map"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -112,8 +120,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         .order("nome", { ascending: true });
       if (error) throw error;
       return (data ?? [])
-        .map((r: any) => (r.nome ?? "").trim())
-        .filter(Boolean);
+        .map((r: any) => ({ nome: (r.nome ?? "").trim(), advbox_id: r.advbox_id ?? null }))
+        .filter((r: AdvboxMappedOption) => Boolean(r.nome));
     },
     enabled: open,
     staleTime: 5 * 60 * 1000,
@@ -121,7 +129,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   // Categorias vindas do MAPEAMENTO OFICIAL ADVBox, filtradas pelo tipo
   // (CRÉDITO = receita, DÉBITO = despesa)
-  const { data: categoriasAdvbox = [] } = useQuery({
+  const { data: categoriasAdvbox = [] } = useQuery<AdvboxMappedOption[]>({
     queryKey: ["advbox_categorias_map", tipo],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -135,8 +143,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           if (!r.advbox_type) return true; // sem tipo conhecido, mostra
           return String(r.advbox_type).toUpperCase() === expected;
         })
-        .map((r: any) => (r.nome ?? "").trim())
-        .filter(Boolean);
+        .map((r: any) => ({ nome: (r.nome ?? "").trim(), advbox_id: r.advbox_id ?? null }))
+        .filter((r: AdvboxMappedOption) => Boolean(r.nome));
     },
     enabled: open,
     staleTime: 5 * 60 * 1000,
@@ -159,17 +167,27 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   // Mescla ADVBox + locais (sem duplicar nomes)
   const centrosOptions = useMemo(() => {
     const set = new Set<string>();
-    centrosAdvbox.forEach((n) => set.add(n));
+    centrosAdvbox.forEach((item) => set.add(item.nome));
     centrosLocais.forEach((c: any) => set.add(c.nome));
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [centrosAdvbox, centrosLocais]);
 
   const categoriasOptions = useMemo(() => {
     const set = new Set<string>();
-    categoriasAdvbox.forEach((n) => set.add(n));
+    categoriasAdvbox.forEach((item) => set.add(item.nome));
     categoriasLocais.forEach((c: any) => set.add(c.nome));
     return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [categoriasAdvbox, categoriasLocais]);
+
+  useEffect(() => {
+    const current = categoriasAdvbox.find((item) => item.nome === categoria);
+    setCategoriaAdvboxId(current?.advbox_id ?? null);
+  }, [categoria, categoriasAdvbox]);
+
+  useEffect(() => {
+    const current = centrosAdvbox.find((item) => item.nome === centroCustoNome);
+    setCentroCustoAdvboxId(current?.advbox_id ?? null);
+  }, [centroCustoNome, centrosAdvbox]);
 
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
   const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 500 });
