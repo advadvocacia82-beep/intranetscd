@@ -348,10 +348,12 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         competencia,
         status: baseStatus,
         categoria: categoria || null,
+        advbox_category_id: categoriaAdvboxId,
         cliente_nome: selectedClient?.name || null,
         advbox_customer_id: selectedClient?.advbox_id ?? null,
         processo_id: processoId === "__none__" ? null : processoId,
         centro_custo_id: centroId,
+        advbox_cost_center_id: centroCustoAdvboxId,
         conta_origem_id: contaOrigemId,
         descricao,
         observacoes: observacoes || null,
@@ -566,7 +568,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                           — Nenhum —
                         </CommandItem>
                         {centrosOptions.map((nome) => (
-                          <CommandItem key={nome} value={nome} onSelect={() => { setCentroCustoNome(nome); setCentroOpen(false); }}>
+                            <CommandItem key={nome} value={nome} onSelect={() => { setCentroCustoNome(nome); setCentroOpen(false); }}>
                             <Check className={cn("mr-2 h-4 w-4", centroCustoNome === nome ? "opacity-100" : "opacity-0")} />
                             {nome}
                           </CommandItem>
