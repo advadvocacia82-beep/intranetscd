@@ -23,7 +23,7 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
-type ReceitaSubtipo = "a_receber" | "a_pagar";
+
 
 interface SelectedClient {
   name: string;
