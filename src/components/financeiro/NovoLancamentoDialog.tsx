@@ -716,7 +716,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
 
           {/* Bloco destacado: cobrança Asaas — somente Receita "a receber" */}
-          {tipo === "receita" && receitaSubtipo === "a_receber" && conta === "asaas" &&
+          {tipo === "receita" && aReceber && conta === "asaas" &&
             (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne" || parcelar) && (
             <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
               <div className="flex items-start justify-between gap-3">
