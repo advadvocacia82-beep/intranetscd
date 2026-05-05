@@ -176,39 +176,39 @@ Deno.serve(async (req) => {
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
       const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
 
-      const missing = [
-        cat.missing,
-        user.missing,
-        cc.missing,
-        bankRes.missing,
-      ].filter(Boolean) as string[];
+      // TOLERANTE: só bloqueia se faltar a conta bancária (campo obrigatório no ADVBox).
+      // Categoria/centro/usuário ficam como aviso (warning) e o lançamento sobe sem eles.
+      const warnings = [cat.missing, user.missing, cc.missing].filter(Boolean) as string[];
+      const blockers = [bankRes.missing].filter(Boolean) as string[];
 
-      if (missing.length > 0) {
-        missing.forEach((m) => missingAll.add(m));
+      warnings.forEach((w) => missingAll.add(w));
+
+      if (blockers.length > 0) {
+        blockers.forEach((m) => missingAll.add(m));
         await supabase.from("fin_lancamentos").update({
           pendente_sync_advbox: true,
-          sync_error: `Mapeamento faltando: ${missing.join(" | ")}`,
+          sync_error: `Bloqueado: ${blockers.join(" | ")}`,
           sync_attempted_at: new Date().toISOString(),
         }).eq("id", l.id);
         pending++;
         continue;
       }
 
-      const payload = {
+      const payload: Record<string, any> = {
         name: l.cliente_nome || l.descricao || "Lançamento Intranet",
         amount: Number(l.valor),
         date_due: l.data_vencimento,
         date_payment: l.data_pagamento || null,
         entry_type: l.tipo === "receita" ? "income" : "expense",
         description: l.descricao || "",
-        users_id: user.id,
-        categories_id: cat.id,
-        cost_centers_id: cc.id,
         debit_account: bankRes.id,
-        ...(l.processo_id && /^\d+$/.test(String(l.processo_id))
-          ? { lawsuit_id: Number(l.processo_id) }
-          : {}),
       };
+      if (user.id) payload.users_id = user.id;
+      if (cat.id) payload.categories_id = cat.id;
+      if (cc.id) payload.cost_centers_id = cc.id;
+      if (l.processo_id && /^\d+$/.test(String(l.processo_id))) {
+        payload.lawsuit_id = Number(l.processo_id);
+      }
 
       const url = isUpdate ? `${ADVBOX_URL}/${l.advbox_transaction_id}` : ADVBOX_URL;
       const method = isUpdate ? "PUT" : "POST";
