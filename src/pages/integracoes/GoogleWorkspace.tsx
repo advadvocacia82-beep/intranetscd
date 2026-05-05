@@ -145,11 +145,11 @@ export default function GoogleWorkspace() {
           <Card>
             <CardContent className="p-0">
               {driveFiles.isLoading ? <div className="p-4"><Skeleton className="h-32 w-full" /></div>
-                : !driveFiles.data?.length ? <p className="p-6 text-sm text-muted-foreground text-center">Nenhum arquivo.</p> : (
+                : !((driveFiles.data as any)?.files?.length) ? <p className="p-6 text-sm text-muted-foreground text-center">Nenhum arquivo.</p> : (
                 <Table>
                   <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Tipo</TableHead><TableHead>Modificado</TableHead><TableHead className="text-right">Tamanho</TableHead></TableRow></TableHeader>
                   <TableBody>
-                    {(driveFiles.data ?? []).slice(0, 20).map((f: any) => (
+                    {((driveFiles.data as any).files as any[]).slice(0, 20).map((f: any) => (
                       <TableRow key={f.id} className="cursor-pointer hover:bg-muted/50" onClick={() => f.webViewLink && window.open(f.webViewLink, "_blank")}>
                         <TableCell className="text-xs font-medium">{f.name}</TableCell>
                         <TableCell><Badge variant="outline" className="text-[10px]">{(f.mimeType || "").split("/").pop()}</Badge></TableCell>
