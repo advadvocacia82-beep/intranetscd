@@ -221,6 +221,23 @@ Deno.serve(async (req) => {
       if (user.id) payload.users_id = user.id;
       if (cat.id) payload.categories_id = cat.id;
       if (cc.id) payload.cost_centers_id = cc.id;
+      // Cliente ADVBox (preferência: ID salvo no lançamento; fallback: lookup pelo nome)
+      let customerIdToSend: number | null = l.advbox_customer_id ? Number(l.advbox_customer_id) : null;
+      if (!customerIdToSend && l.cliente_nome) {
+        const { data: cli } = await supabase
+          .from("advbox_clients")
+          .select("advbox_id")
+          .ilike("name", l.cliente_nome.trim())
+          .maybeSingle();
+        if (cli?.advbox_id) {
+          customerIdToSend = Number(cli.advbox_id);
+          // cache no próprio lançamento p/ próximas chamadas
+          await supabase.from("fin_lancamentos")
+            .update({ advbox_customer_id: customerIdToSend })
+            .eq("id", l.id);
+        }
+      }
+      if (customerIdToSend) payload.customers_id = customerIdToSend;
       if (l.processo_id && /^\d+$/.test(String(l.processo_id))) {
         payload.lawsuit_id = Number(l.processo_id);
       }
