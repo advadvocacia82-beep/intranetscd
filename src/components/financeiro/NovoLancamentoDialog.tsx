@@ -7,7 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
-import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Plus, Zap, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,6 +19,11 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
+
+interface SelectedClient {
+  name: string;
+  advbox_id?: number | null;
+}
 
 interface Props {
   open: boolean;
@@ -34,7 +40,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [centroCustoId, setCentroCustoId] = useState<string>("__none__");
   const [categoria, setCategoria] = useState<string>("");
   const [pessoaSearch, setPessoaSearch] = useState("");
-  const [pessoaNome, setPessoaNome] = useState<string>("");
+  const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
   const [processoId, setProcessoId] = useState<string>("__none__");
   const [valor, setValor] = useState("");
   const [vencimento, setVencimento] = useState(() => new Date().toISOString().slice(0, 10));
@@ -50,28 +56,40 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [submitting, setSubmitting] = useState(false);
   const [gerarCobrancaAsaas, setGerarCobrancaAsaas] = useState(true);
 
-  // Reset on close
+  // Inline create states
+  const [showNewCentro, setShowNewCentro] = useState(false);
+  const [newCentroNome, setNewCentroNome] = useState("");
+  const [creatingCentro, setCreatingCentro] = useState(false);
+  const [showNewCategoria, setShowNewCategoria] = useState(false);
+  const [newCategoriaNome, setNewCategoriaNome] = useState("");
+  const [creatingCategoria, setCreatingCategoria] = useState(false);
+
+  // Reset on open transition
   useEffect(() => {
-    if (!open) {
-      setTimeout(() => {
-        setTipo(defaultTipo);
+    if (open) {
+      setTipo(defaultTipo);
+    } else {
+      const t = setTimeout(() => {
         setValor("");
         setDescricao("");
         setObservacoes("");
         setPessoaSearch("");
-        setPessoaNome("");
+        setSelectedClient(null);
         setProcessoId("__none__");
         setCentroCustoId("__none__");
         setCategoria("");
         setAdicionarJuros(false);
         setRepetir(false);
         setSubmitting(false);
+        setShowNewCentro(false);
+        setShowNewCategoria(false);
+        setNewCentroNome("");
+        setNewCategoriaNome("");
       }, 200);
-    } else {
-      setTipo(defaultTipo);
+      return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultTipo]);
+  }, [open]);
 
   const { data: centros = [] } = useCentrosCusto();
 
@@ -90,7 +108,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   });
 
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
-  const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 50 });
+  const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 200 });
+
+  // Filter lawsuits by selected client (when available)
+  const filteredLawsuits = useMemo(() => {
+    const all = lawsuits?.data ?? [];
+    if (selectedClient?.advbox_id) {
+      const filtered = all.filter((l: any) => l.customer_id === selectedClient.advbox_id);
+      return filtered.length ? filtered : all.slice(0, 100);
+    }
+    return all.slice(0, 100);
+  }, [lawsuits, selectedClient]);
 
   const valorComJuros = useMemo(() => {
     const v = parseFloat(valor.replace(",", ".")) || 0;
@@ -102,6 +130,50 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const precisaCobrancaAsaas =
     tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto") && gerarCobrancaAsaas;
+
+  async function createCentroInline() {
+    if (!newCentroNome.trim() || !user) return;
+    setCreatingCentro(true);
+    try {
+      const { data, error } = await supabase
+        .from("centros_custo")
+        .insert({ nome: newCentroNome.trim(), created_by: user.id } as any)
+        .select("id, nome")
+        .single();
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["centros_custo"] });
+      setCentroCustoId(data.id);
+      setShowNewCentro(false);
+      setNewCentroNome("");
+      toast.success("Centro de custo criado!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao criar centro de custo");
+    } finally {
+      setCreatingCentro(false);
+    }
+  }
+
+  async function createCategoriaInline() {
+    if (!newCategoriaNome.trim()) return;
+    setCreatingCategoria(true);
+    try {
+      const { data, error } = await supabase
+        .from("fin_categorias")
+        .insert({ nome: newCategoriaNome.trim(), tipo } as any)
+        .select("id, nome")
+        .single();
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["fin_categorias", tipo] });
+      setCategoria(data.nome);
+      setShowNewCategoria(false);
+      setNewCategoriaNome("");
+      toast.success("Categoria criada!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao criar categoria");
+    } finally {
+      setCreatingCategoria(false);
+    }
+  }
 
   async function submit() {
     if (!user) return;
@@ -115,7 +187,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
     setSubmitting(true);
     try {
-      const valorBase = parseFloat(valor.replace(",", "."));
       const repetirN = repetir ? Math.max(1, parseInt(repetirMeses) || 1) : 1;
 
       const baseRow = {
@@ -128,19 +199,18 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         competencia,
         status: "pendente" as const,
         categoria: categoria || null,
-        cliente_nome: pessoaNome || null,
+        cliente_nome: selectedClient?.name || null,
         processo_id: processoId === "__none__" ? null : processoId,
         centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
         descricao,
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
         origem: "manual" as const,
-        pendente_sync_advbox: true, // sempre marca para sync futura
+        pendente_sync_advbox: true,
         repetir_meses: repetirN,
         created_by: user.id,
       };
 
-      // Insere o lançamento principal (e parcelas se repetir)
       const rows = [baseRow];
       if (repetirN > 1) {
         const venc = new Date(vencimento);
@@ -162,12 +232,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         .select("id");
       if (insErr) throw insErr;
 
-      // Se for receita via Asaas (PIX/Boleto), gera cobrança
       if (precisaCobrancaAsaas && inserted && inserted.length > 0) {
         const billingType = formaPagamento === "pix" ? "PIX" : "BOLETO";
         const { data: charge, error: chErr } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
-            customer_name: pessoaNome || "Cliente",
+            customer_name: selectedClient?.name || "Cliente",
             billing_type: billingType,
             value: valorComJuros.total,
             due_date: vencimento,
@@ -212,7 +281,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </DialogDescription>
         </DialogHeader>
 
-        {/* Tipo */}
         <Tabs value={tipo} onValueChange={(v) => setTipo(v as Tipo)}>
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="receita" className="gap-2">
@@ -225,7 +293,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         </Tabs>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-          {/* Conta/Cartão */}
           <div className="space-y-2">
             <Label>Conta/cartão *</Label>
             <Select value={conta} onValueChange={(v) => setConta(v as Conta)}>
@@ -242,45 +309,99 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {/* Centro de Custo */}
           <div className="space-y-2">
             <Label>Centro de custo</Label>
-            <Select value={centroCustoId} onValueChange={setCentroCustoId}>
-              <SelectTrigger><SelectValue placeholder="Selecione o centro de custo" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">— Nenhum —</SelectItem>
-                {centros.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {showNewCentro ? (
+              <div className="flex gap-2">
+                <Input
+                  autoFocus
+                  placeholder="Nome do centro de custo"
+                  value={newCentroNome}
+                  onChange={(e) => setNewCentroNome(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && createCentroInline()}
+                />
+                <Button size="sm" onClick={createCentroInline} disabled={creatingCentro}>
+                  {creatingCentro ? <Loader2 className="h-4 w-4 animate-spin" /> : "Criar"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowNewCentro(false); setNewCentroNome(""); }}>×</Button>
+              </div>
+            ) : (
+              <Select
+                value={centroCustoId}
+                onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoId(v)}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecione o centro de custo" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">— Nenhum —</SelectItem>
+                  {centros.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                  ))}
+                  <SelectItem value="__new__" className="text-primary font-medium">
+                    + Novo centro de custo...
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {/* Categoria */}
           <div className="space-y-2">
             <Label>Categoria *</Label>
-            <Select value={categoria} onValueChange={setCategoria}>
-              <SelectTrigger><SelectValue placeholder="Selecione a categoria" /></SelectTrigger>
-              <SelectContent>
-                {categoriasData.map((c: any) => (
-                  <SelectItem key={c.id} value={c.nome}>{c.nome}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {showNewCategoria ? (
+              <div className="flex gap-2">
+                <Input
+                  autoFocus
+                  placeholder={`Nome da categoria de ${tipo}`}
+                  value={newCategoriaNome}
+                  onChange={(e) => setNewCategoriaNome(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && createCategoriaInline()}
+                />
+                <Button size="sm" onClick={createCategoriaInline} disabled={creatingCategoria}>
+                  {creatingCategoria ? <Loader2 className="h-4 w-4 animate-spin" /> : "Criar"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowNewCategoria(false); setNewCategoriaNome(""); }}>×</Button>
+              </div>
+            ) : (
+              <Select
+                value={categoria || undefined}
+                onValueChange={(v) => v === "__new__" ? setShowNewCategoria(true) : setCategoria(v)}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecione a categoria" /></SelectTrigger>
+                <SelectContent>
+                  {categoriasData.map((c: any) => (
+                    <SelectItem key={c.id} value={c.nome}>{c.nome}</SelectItem>
+                  ))}
+                  <SelectItem value="__new__" className="text-primary font-medium">
+                    + Nova categoria...
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
-          {/* Pessoa (ADVBox customers) */}
+          {/* Pessoa */}
           <div className="space-y-2">
-            <Label>Pessoa</Label>
+            <Label>Pessoa (cliente ADVBox)</Label>
             <Input
               placeholder="Buscar cliente..."
               value={pessoaSearch}
-              onChange={(e) => setPessoaSearch(e.target.value)}
+              onChange={(e) => {
+                setPessoaSearch(e.target.value);
+                if (selectedClient && e.target.value !== selectedClient.name) {
+                  setSelectedClient(null);
+                  setProcessoId("__none__");
+                }
+              }}
             />
-            {pessoaSearch && clientes?.data && clientes.data.length > 0 && !pessoaNome && (
+            {pessoaSearch && clientes?.data && clientes.data.length > 0 && !selectedClient && (
               <div className="border rounded-md max-h-40 overflow-y-auto bg-popover">
                 {clientes.data.slice(0, 10).map((c: any) => (
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => { setPessoaNome(c.name); setPessoaSearch(c.name); }}
+                    onClick={() => {
+                      setSelectedClient({ name: c.name, advbox_id: c.advbox_id ?? null });
+                      setPessoaSearch(c.name);
+                      setProcessoId("__none__");
+                    }}
                     className="block w-full text-left px-3 py-2 hover:bg-muted text-sm"
                   >
                     {c.name}
@@ -288,30 +409,45 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 ))}
               </div>
             )}
-            {pessoaNome && (
-              <button type="button" onClick={() => { setPessoaNome(""); setPessoaSearch(""); }} className="text-xs text-muted-foreground hover:text-foreground">
+            {selectedClient && (
+              <button
+                type="button"
+                onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
                 Limpar pessoa
               </button>
             )}
           </div>
 
-          {/* Processo (ADVBox lawsuits) */}
+          {/* Processo */}
           <div className="space-y-2 md:col-span-2">
-            <Label>Processo</Label>
+            <Label className="flex items-center gap-2">
+              Processo
+              {selectedClient?.advbox_id && (
+                <Badge variant="outline" className="text-xs">
+                  Filtrado por {selectedClient.name}
+                </Badge>
+              )}
+            </Label>
             <Select value={processoId} onValueChange={setProcessoId}>
-              <SelectTrigger><SelectValue placeholder="Selecione um processo" /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue placeholder={selectedClient ? "Selecione um processo do cliente" : "Selecione um processo"} />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">— Nenhum —</SelectItem>
-                {(lawsuits?.data ?? []).slice(0, 100).map((l: any) => (
-                  <SelectItem key={l.id} value={String(l.advbox_id ?? l.id)}>
-                    {l.process_number || l.folder || `Processo ${l.advbox_id}`}
+                {filteredLawsuits.map((l: any) => (
+                  <SelectItem key={l.advbox_id} value={String(l.advbox_id)}>
+                    {l.number || l.name || `Processo ${l.advbox_id}`}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedClient?.advbox_id && filteredLawsuits.length === 0 && (
+              <p className="text-xs text-muted-foreground">Nenhum processo encontrado para este cliente.</p>
+            )}
           </div>
 
-          {/* Valor / Vencimento / Competência */}
           <div className="space-y-2">
             <Label>Valor *</Label>
             <Input type="number" step="0.01" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} />
@@ -325,7 +461,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
-          {/* Forma de pagamento */}
           <div className="space-y-2">
             <Label>Forma de pagamento *</Label>
             <Select value={formaPagamento} onValueChange={(v) => setFormaPagamento(v as FormaPagamento)}>
@@ -340,13 +475,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Select>
           </div>
 
-          {/* Descrição */}
           <div className="space-y-2 md:col-span-2">
             <Label>Descrição *</Label>
             <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Descrição do lançamento" />
           </div>
 
-          {/* Juros */}
           <div className="md:col-span-2 border rounded-lg p-3 space-y-3 bg-muted/30">
             <div className="flex items-center justify-between">
               <Label className="cursor-pointer">Adicionar juros e multa</Label>
@@ -371,7 +504,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Repetir */}
           <div className="md:col-span-2 border rounded-lg p-3 space-y-3 bg-muted/30">
             <div className="flex items-center justify-between">
               <Label className="cursor-pointer">Repetir lançamento mensalmente</Label>
@@ -385,15 +517,31 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
           </div>
 
-          {/* Gerar cobrança Asaas */}
+          {/* Bloco destacado: cobrança Asaas */}
           {tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto") && (
-            <div className="md:col-span-2 border border-primary/30 rounded-lg p-3 bg-primary/5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label className="cursor-pointer">Gerar cobrança no Asaas automaticamente</Label>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Cria a cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no Asaas e vincula ao lançamento.
-                  </p>
+            <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-primary/10">
+                    {formaPagamento === "pix" ? (
+                      <Zap className="h-5 w-5 text-primary" />
+                    ) : (
+                      <FileText className="h-5 w-5 text-primary" />
+                    )}
+                  </div>
+                  <div>
+                    <Label className="cursor-pointer flex items-center gap-2">
+                      Gerar cobrança no Asaas
+                      <Badge variant="default" className="text-xs">
+                        {formaPagamento === "pix" ? "PIX" : "BOLETO"}
+                      </Badge>
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Ao salvar, será gerada automaticamente uma cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no Asaas
+                      no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>,
+                      vinculada a este lançamento.
+                    </p>
+                  </div>
                 </div>
                 <Switch checked={gerarCobrancaAsaas} onCheckedChange={setGerarCobrancaAsaas} />
               </div>
@@ -410,7 +558,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancelar</Button>
           <Button onClick={submit} disabled={submitting}>
             {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Salvar dados
+            Salvar lançamento
           </Button>
         </DialogFooter>
       </DialogContent>
