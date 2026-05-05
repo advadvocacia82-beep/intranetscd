@@ -7,8 +7,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pencil } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Pencil, Plus } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { useCentrosCusto } from "@/hooks/useFinanceiro";
 
 interface Props {
   open: boolean;
@@ -18,6 +20,7 @@ interface Props {
 
 export default function EditarLancamentoDialog({ open, onOpenChange, lancamento }: Props) {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [saving, setSaving] = useState(false);
 
   const [tipo, setTipo] = useState<"receita" | "despesa">("receita");
@@ -30,6 +33,43 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
   const [descricao, setDescricao] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [formaPagamento, setFormaPagamento] = useState<string>("pix");
+  const [centroCustoId, setCentroCustoId] = useState<string>("__none__");
+  const [contaOrigemId, setContaOrigemId] = useState<string>("__none__");
+
+  // Inline create
+  const [showNewCentro, setShowNewCentro] = useState(false);
+  const [newCentroNome, setNewCentroNome] = useState("");
+  const [showNewConta, setShowNewConta] = useState(false);
+  const [newContaNome, setNewContaNome] = useState("");
+
+  const { data: centros = [] } = useCentrosCusto();
+
+  const { data: contas = [] } = useQuery({
+    queryKey: ["fin_contas_ativas"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("fin_contas").select("id, nome").eq("ativo", true).order("nome");
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: open,
+  });
+
+  const { data: categoriasOptions = [] } = useQuery({
+    queryKey: ["fin_categorias_edit", tipo],
+    queryFn: async () => {
+      const { data: locais } = await supabase.from("fin_categorias").select("nome").eq("tipo", tipo);
+      const { data: adv } = await supabase.from("advbox_financial_sync").select("advbox_data").limit(2000);
+      const set = new Set<string>();
+      (locais ?? []).forEach((c: any) => c.nome && set.add(c.nome));
+      (adv ?? []).forEach((r: any) => {
+        const c = r?.advbox_data?.category;
+        if (c && typeof c === "string") set.add(c.trim());
+      });
+      return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    },
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  });
 
   useEffect(() => {
     if (!lancamento) return;
@@ -43,7 +83,47 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
     setDescricao(lancamento.descricao ?? "");
     setObservacoes(lancamento.observacoes ?? "");
     setFormaPagamento(lancamento.forma_pagamento ?? "pix");
+    setCentroCustoId(lancamento.centro_custo_id ?? "__none__");
+    setContaOrigemId(lancamento.conta_origem_id ?? "__none__");
+    setShowNewCentro(false); setNewCentroNome("");
+    setShowNewConta(false); setNewContaNome("");
   }, [lancamento]);
+
+  async function createCentroInline() {
+    if (!newCentroNome.trim() || !user) return;
+    try {
+      const { data, error } = await supabase
+        .from("centros_custo")
+        .insert({ nome: newCentroNome.trim(), created_by: user.id } as any)
+        .select("id")
+        .single();
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["centros_custo"] });
+      if (data?.id) setCentroCustoId(data.id);
+      setShowNewCentro(false); setNewCentroNome("");
+      toast.success("Centro de custo criado!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao criar centro de custo");
+    }
+  }
+
+  async function createContaInline() {
+    if (!newContaNome.trim()) return;
+    try {
+      const { data, error } = await supabase
+        .from("fin_contas")
+        .insert({ nome: newContaNome.trim(), ativo: true } as any)
+        .select("id")
+        .single();
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["fin_contas_ativas"] });
+      if (data?.id) setContaOrigemId(data.id);
+      setShowNewConta(false); setNewContaNome("");
+      toast.success("Conta bancária criada!");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao criar conta");
+    }
+  }
 
   async function submit() {
     if (!lancamento) return;
@@ -64,30 +144,34 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         descricao,
         observacoes: observacoes || null,
         forma_pagamento: formaPagamento,
+        centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
+        conta_origem_id: contaOrigemId === "__none__" ? null : contaOrigemId,
+        // sempre marca pendente para re-sync (cria ou atualiza no ADVBox)
+        pendente_sync_advbox: true,
       };
-
-      // Se já existe no ADVBox, marca para re-sincronizar
-      if (lancamento.advbox_transaction_id) {
-        updates.pendente_sync_advbox = true;
-      }
 
       const { error } = await supabase.from("fin_lancamentos").update(updates).eq("id", lancamento.id);
       if (error) throw error;
 
       toast.success("Lançamento atualizado!");
 
-      // Re-push para ADVBox se já estava lá
-      if (lancamento.advbox_transaction_id) {
-        try {
-          const { data, error: e2 } = await supabase.functions.invoke("push-advbox-transaction", {
-            body: { lancamento_ids: [lancamento.id] },
-          });
-          if (e2) toast.warning(`ADVBox: ${e2.message}`);
-          else if (data?.pending > 0) toast.warning("Atualização não refletiu no ADVBox (mapeamento faltando).");
-          else toast.success("ADVBox atualizado.");
-        } catch (err: any) {
-          toast.warning(`ADVBox: ${err?.message || "erro ao re-sincronizar"}`);
+      // Auto-sync com ADVBox (cria se ainda não existe lá, atualiza se já existe)
+      try {
+        console.log("[ADVBox sync edit] invoking with id:", lancamento.id);
+        const { data, error: e2 } = await supabase.functions.invoke("push-advbox-transaction", {
+          body: { lancamento_ids: [lancamento.id] },
+        });
+        console.log("[ADVBox sync edit] result:", data, "err:", e2);
+        if (e2) {
+          toast.warning(`ADVBox: ${e2.message}`);
+        } else if (data?.pending > 0) {
+          const m = (data?.missing_summary ?? []).slice(0, 3).join(" • ");
+          toast.warning(`Pendente no ADVBox. ${m ? "Faltando: " + m : ""} Configure em Sync ADVBox › Mapeamento.`, { duration: 8000 });
+        } else if ((data?.pushed ?? 0) > 0 || (data?.updated ?? 0) > 0) {
+          toast.success(data.updated > 0 ? "Atualizado no ADVBox." : "Sincronizado com ADVBox.");
         }
+      } catch (err: any) {
+        toast.warning(`ADVBox: ${err?.message || "erro ao sincronizar"}`);
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
@@ -101,10 +185,10 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Pencil className="h-5 w-5" /> Editar Lançamento</DialogTitle>
-          <DialogDescription>Alterações são refletidas no ADVBox quando o lançamento já estiver sincronizado.</DialogDescription>
+          <DialogDescription>Ao salvar, o lançamento é automaticamente sincronizado com o ADVBox.</DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-3">
@@ -158,14 +242,79 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
               </SelectContent>
             </Select>
           </div>
+
           <div className="col-span-2">
             <Label>Pessoa</Label>
             <Input value={clienteNome} onChange={(e) => setClienteNome(e.target.value)} />
           </div>
+
           <div className="col-span-2">
             <Label>Categoria</Label>
-            <Input value={categoria} onChange={(e) => setCategoria(e.target.value)} />
+            {categoriasOptions.length > 0 ? (
+              <Select value={categoria || "__none__"} onValueChange={(v) => setCategoria(v === "__none__" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">— Sem categoria —</SelectItem>
+                  {categoriasOptions.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="ex: HONORÁRIOS" />
+            )}
           </div>
+
+          {/* Centro de Custo */}
+          <div>
+            <Label>Centro de Custo</Label>
+            {!showNewCentro ? (
+              <div className="flex gap-1">
+                <Select value={centroCustoId} onValueChange={(v) => v === "__new__" ? setShowNewCentro(true) : setCentroCustoId(v)}>
+                  <SelectTrigger className="flex-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Nenhum —</SelectItem>
+                    {centros.map((c: any) => (
+                      <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                    ))}
+                    <SelectItem value="__new__"><span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Criar novo...</span></SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="flex gap-1">
+                <Input value={newCentroNome} onChange={(e) => setNewCentroNome(e.target.value)} placeholder="Nome do centro" />
+                <Button type="button" size="sm" onClick={createCentroInline}>OK</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setShowNewCentro(false); setNewCentroNome(""); }}>X</Button>
+              </div>
+            )}
+          </div>
+
+          {/* Conta Bancária */}
+          <div>
+            <Label>Conta Bancária</Label>
+            {!showNewConta ? (
+              <div className="flex gap-1">
+                <Select value={contaOrigemId} onValueChange={(v) => v === "__new__" ? setShowNewConta(true) : setContaOrigemId(v)}>
+                  <SelectTrigger className="flex-1"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Nenhuma —</SelectItem>
+                    {contas.map((c: any) => (
+                      <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                    ))}
+                    <SelectItem value="__new__"><span className="flex items-center gap-1"><Plus className="h-3 w-3" /> Criar nova...</span></SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="flex gap-1">
+                <Input value={newContaNome} onChange={(e) => setNewContaNome(e.target.value)} placeholder="Nome da conta" />
+                <Button type="button" size="sm" onClick={createContaInline}>OK</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setShowNewConta(false); setNewContaNome(""); }}>X</Button>
+              </div>
+            )}
+          </div>
+
           <div className="col-span-2">
             <Label>Descrição</Label>
             <Input value={descricao} onChange={(e) => setDescricao(e.target.value)} />
@@ -180,7 +329,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
           <Button onClick={submit} disabled={saving}>
             {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Salvar
+            Salvar e Sincronizar
           </Button>
         </DialogFooter>
       </DialogContent>
