@@ -212,11 +212,12 @@ Deno.serve(async (req) => {
         name: l.cliente_nome || l.descricao || "Lançamento Intranet",
         amount: Number(l.valor),
         date_due: l.data_vencimento,
-        date_payment: datePayment,
         entry_type: entryType,
         description: l.descricao || "",
         debit_account: bankRes.id,
       };
+      // só inclui date_payment se houver data válida (não no futuro)
+      if (datePayment) payload.date_payment = datePayment;
       if (user.id) payload.users_id = user.id;
       if (cat.id) payload.categories_id = cat.id;
       if (cc.id) payload.cost_centers_id = cc.id;
