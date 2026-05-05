@@ -175,10 +175,21 @@ Deno.serve(async (req) => {
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
       const cc = await lookupId(supabase, "advbox_cost_centers_map", centroNome);
 
-      // TOLERANTE: só bloqueia se faltar a conta bancária (campo obrigatório no ADVBox).
-      // Categoria/centro/usuário ficam como aviso (warning) e o lançamento sobe sem eles.
+      // Validação tipo categoria ↔ entry_type (regra do ADVBox que retorna 422)
+      const entryType = l.tipo === "receita" ? "income" : "expense";
+      const expectedType = entryType === "income" ? "CRÉDITO" : "DÉBITO";
+      let categoryTypeMismatch: string | null = null;
+      if (cat.id && cat.row?.advbox_type) {
+        const got = String(cat.row.advbox_type).toUpperCase();
+        const exp = expectedType.toUpperCase();
+        if (got !== exp) {
+          categoryTypeMismatch = `categoria "${l.categoria}" é ${got} mas o lançamento é ${exp} (${l.tipo}). Escolha categoria compatível.`;
+        }
+      }
+
+      // TOLERANTE: só bloqueia se faltar a conta bancária OU se o tipo da categoria não bater.
       const warnings = [cat.missing, user.missing, cc.missing].filter(Boolean) as string[];
-      const blockers = [bankRes.missing].filter(Boolean) as string[];
+      const blockers = [bankRes.missing, categoryTypeMismatch].filter(Boolean) as string[];
 
       warnings.forEach((w) => missingAll.add(w));
 
