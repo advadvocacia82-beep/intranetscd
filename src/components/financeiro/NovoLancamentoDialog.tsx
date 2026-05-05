@@ -291,7 +291,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
         multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
         data_vencimento: vencimento,
-        data_pagamento: tipo === "despesa" ? (dataPagamentoDespesa || null) : null,
+        data_pagamento: tipo === "despesa" && aPagar ? (dataPagamentoDespesa || null) : null,
         competencia,
         status: baseStatus,
         categoria: categoria || null,
