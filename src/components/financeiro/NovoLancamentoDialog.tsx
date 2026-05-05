@@ -547,7 +547,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
 
           {/* Bloco destacado: cobrança Asaas */}
-          {tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto") && (
+          {tipo === "receita" && conta === "asaas" && (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") && (
             <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
@@ -562,13 +562,15 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     <Label className="cursor-pointer flex items-center gap-2">
                       Gerar cobrança no Asaas
                       <Badge variant="default" className="text-xs">
-                        {formaPagamento === "pix" ? "PIX" : "BOLETO"}
+                        {formaPagamento === "pix" ? "PIX" : formaPagamento === "carne" ? "CARNÊ" : "BOLETO"}
                       </Badge>
                     </Label>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Ao salvar, será gerada automaticamente uma cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no Asaas
-                      no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>,
-                      vinculada a este lançamento.
+                      {formaPagamento === "carne" ? (
+                        <>Será gerado um <span className="font-semibold text-foreground">carnê de {carneParcelas}x</span> no Asaas, totalizando R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.</>
+                      ) : (
+                        <>Ao salvar, será gerada uma cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no Asaas no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>, vinculada a este lançamento.</>
+                      )}
                     </p>
                   </div>
                 </div>
