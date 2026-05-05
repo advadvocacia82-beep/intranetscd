@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 
 const STATUS_COLORS = {
   Paga: "hsl(160, 60%, 40%)",
@@ -325,6 +326,11 @@ export default function Financeiro() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Evolução Financeira — gráfico com seletor próprio (1 mês / 6 meses / 1 ano) */}
+      <div className="mb-6">
+        <FinancialLineChart transactions={transactions} isLoading={isLoading} />
       </div>
 
       {/* KPI Cards */}
