@@ -366,6 +366,23 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
       }
 
+      // Sincroniza com ADVBox em background (controle interno, sem boleto/carnê)
+      if (inserted && inserted.length > 0) {
+        const ids = inserted.map((r: any) => r.id);
+        supabase.functions
+          .invoke("push-advbox-transaction", { body: { lancamento_ids: ids } })
+          .then(({ data, error }) => {
+            if (error) console.warn("[ADVBox sync] erro:", error.message);
+            else console.log("[ADVBox sync]", data);
+            if (data?.pending > 0) {
+              toast.warning(
+                `${data.pending} lançamento(s) aguardando mapeamento ADVBox. Configure em Sync ADVBox › Mapeamento.`,
+              );
+            }
+          })
+          .catch((err) => console.warn("[ADVBox sync] falha:", err));
+      }
+
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       onOpenChange(false);
     } catch (e: any) {

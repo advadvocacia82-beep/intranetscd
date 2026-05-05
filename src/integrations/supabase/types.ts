@@ -77,6 +77,60 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_bank_accounts_map: {
+        Row: {
+          advbox_id: number | null
+          created_at: string
+          fin_conta_id: string | null
+          id: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          advbox_id?: number | null
+          created_at?: string
+          fin_conta_id?: string | null
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: number | null
+          created_at?: string
+          fin_conta_id?: string | null
+          id?: string
+          nome?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_categories_map: {
+        Row: {
+          advbox_id: number | null
+          created_at: string
+          id: string
+          nome: string
+          tipo: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome: string
+          tipo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome?: string
+          tipo?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       advbox_clients: {
         Row: {
           advbox_id: number
@@ -109,6 +163,30 @@ export type Database = {
           phone?: string | null
           raw?: Json | null
           type?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_cost_centers_map: {
+        Row: {
+          advbox_id: number | null
+          created_at: string
+          id: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome?: string
           updated_at?: string
         }
         Relationships: []
@@ -484,6 +562,33 @@ export type Database = {
           status?: string | null
           title?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_users_map: {
+        Row: {
+          advbox_id: number | null
+          created_at: string
+          id: string
+          nome: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          advbox_id?: number | null
+          created_at?: string
+          id?: string
+          nome?: string
+          updated_at?: string
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -3446,6 +3551,8 @@ export type Database = {
           processo_id: string | null
           repetir_meses: number | null
           status: string
+          sync_attempted_at: string | null
+          sync_error: string | null
           tipo: string
           updated_at: string
           valor: number
@@ -3475,6 +3582,8 @@ export type Database = {
           processo_id?: string | null
           repetir_meses?: number | null
           status?: string
+          sync_attempted_at?: string | null
+          sync_error?: string | null
           tipo: string
           updated_at?: string
           valor?: number
@@ -3504,6 +3613,8 @@ export type Database = {
           processo_id?: string | null
           repetir_meses?: number | null
           status?: string
+          sync_attempted_at?: string | null
+          sync_error?: string | null
           tipo?: string
           updated_at?: string
           valor?: number
