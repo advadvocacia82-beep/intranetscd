@@ -286,12 +286,39 @@ Deno.serve(async (req) => {
         const tipo = determineTransactionType(tx.category || "", tx.entry_type || tx.type);
         const { bankId, bankName } = extractBankInfo(tx);
         const contaId = await resolveContaId(supabase, bankId, bankName);
+        const centroCustoId = await resolveCostCenterId(supabase, tx.cost_center);
+        const advCategoryId = tx.categories_id ? Number(tx.categories_id) : null;
+        const advCostCenterId = tx.cost_centers_id ? Number(tx.cost_centers_id) : null;
+        const advCustomerId = tx.customers_id ? Number(tx.customers_id) : null;
 
-        const { data: existing } = await supabase
+        // 1) tenta achar pelo advbox_transaction_id
+        let { data: existing } = await supabase
           .from("fin_lancamentos")
           .select("id, status, data_pagamento, valor")
           .eq("advbox_transaction_id", advId)
           .maybeSingle();
+
+        // 2) fallback: registro já vinculado em advbox_financial_sync (caso o push tenha gravado o link)
+        if (!existing) {
+          const { data: link } = await supabase
+            .from("advbox_financial_sync")
+            .select("lancamento_id")
+            .eq("advbox_transaction_id", advId)
+            .maybeSingle();
+          if (link?.lancamento_id) {
+            const { data: linked } = await supabase
+              .from("fin_lancamentos")
+              .select("id, status, data_pagamento, valor")
+              .eq("id", link.lancamento_id)
+              .maybeSingle();
+            if (linked) {
+              existing = linked;
+              await supabase.from("fin_lancamentos")
+                .update({ advbox_transaction_id: advId })
+                .eq("id", linked.id);
+            }
+          }
+        }
 
         if (existing) {
           const needsUpdate = existing.status !== newStatus
@@ -308,6 +335,10 @@ Deno.serve(async (req) => {
               cliente_nome: tx.name || tx.identification || null,
               descricao: tx.description || null,
               conta_origem_id: contaId,
+              centro_custo_id: centroCustoId,
+              advbox_category_id: advCategoryId,
+              advbox_cost_center_id: advCostCenterId,
+              advbox_customer_id: advCustomerId,
               updated_at: new Date().toISOString(),
             }).eq("id", existing.id);
             updated++;
@@ -331,7 +362,11 @@ Deno.serve(async (req) => {
             cliente_nome: tx.name || tx.identification || null,
             processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
             conta_origem_id: contaId,
+            centro_custo_id: centroCustoId,
             advbox_transaction_id: advId,
+            advbox_category_id: advCategoryId,
+            advbox_cost_center_id: advCostCenterId,
+            advbox_customer_id: advCustomerId,
             descricao: tx.description || null,
             origem: "advbox",
           }).select("id").single();
