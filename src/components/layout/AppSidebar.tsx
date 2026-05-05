@@ -100,9 +100,8 @@ const navSections: NavSection[] = [
       { label: "Visão Geral", path: "/financeiro" },
       { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox", badge: "via ADVBox" },
 
-      // Lançamentos (consolidados — todos integrados ao Asaas via Cobranças Asaas)
-      { label: "Lançar Despesa", path: "/financeiro/lancamento-despesas" },
-      { label: "Lançar Receita", path: "/financeiro/lancamentos" },
+      // Lançamentos (tela única — Receita/Despesa, Asaas + ADVBox)
+      { label: "Lançamentos", path: "/financeiro/lancamentos" },
       { label: "Lançar Boleto", path: "/financeiro/asaas?preset=boleto" },
       { label: "Lançamento com Juros", path: "/financeiro/asaas?preset=boleto-juros" },
       { label: "Pagamento com PIX (Asaas)", path: "/financeiro/asaas?preset=pix" },
