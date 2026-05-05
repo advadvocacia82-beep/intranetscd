@@ -155,31 +155,66 @@ function MappingTable({ table, help }: { table: MapTable; help: string }) {
 
 export function AdvboxMappingPanel() {
   const retry = useRetryAdvboxSync();
+  const syncSettings = useSyncAdvboxSettings();
+  const lastSync = useLastSettingsSync();
 
   return (
     <Card className="rounded-2xl">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
+      <CardHeader className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="flex-1">
           <CardTitle>Mapeamento ADVBox</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
-            Para que lançamentos do Intranet apareçam no ADVBox, cada Categoria, Centro de Custo, Conta e Responsável precisa estar
-            vinculado ao ID correspondente no ADVBox. Abra o item no ADVBox web e copie o número da URL.
+            A Intranet baixa automaticamente todos os IDs do ADVBox (categorias, contas, centros e usuários).
+            Clique em <b>Atualizar IDs do ADVBox</b> sempre que criar algo novo lá. Edição manual fica disponível
+            como fallback.
           </p>
+          {lastSync.data?.ran_at && (
+            <p className="text-xs text-muted-foreground mt-2">
+              Última atualização: {formatDistanceToNow(new Date(lastSync.data.ran_at), { addSuffix: true, locale: ptBR })}
+              {" — "}{lastSync.data.categories_count} cat · {lastSync.data.bank_accounts_count} contas ·
+              {" "}{lastSync.data.cost_centers_count} centros · {lastSync.data.users_count} usuários
+            </p>
+          )}
         </div>
-        <Button
-          variant="outline"
-          onClick={() =>
-            retry.mutate(undefined, {
-              onSuccess: (d: any) =>
-                toast.success(`Reenviado: ${d?.pushed ?? 0} sucesso, ${d?.pending ?? 0} ainda pendentes`),
-              onError: (e: any) => toast.error(e.message),
-            })
-          }
-          disabled={retry.isPending}
-        >
-          {retry.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-          Reenviar pendentes
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={() =>
+              syncSettings.mutate(undefined, {
+                onSuccess: (d: any) =>
+                  toast.success(
+                    `IDs atualizados: ${d.categories.updated + d.categories.created} cat · ${
+                      d.banks.updated + d.banks.created
+                    } contas · ${d.cost_centers.updated + d.cost_centers.created} centros · ${
+                      d.users.updated + d.users.created
+                    } usuários`,
+                  ),
+                onError: (e: any) => toast.error(e.message),
+              })
+            }
+            disabled={syncSettings.isPending}
+          >
+            {syncSettings.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            ) : (
+              <Download className="h-4 w-4 mr-2" />
+            )}
+            Atualizar IDs do ADVBox
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              retry.mutate(undefined, {
+                onSuccess: (d: any) =>
+                  toast.success(`Reenviado: ${d?.pushed ?? 0} sucesso, ${d?.pending ?? 0} ainda pendentes`),
+                onError: (e: any) => toast.error(e.message),
+              })
+            }
+            disabled={retry.isPending}
+          >
+            {retry.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            Reenviar pendentes
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue={TABS[0].value}>
