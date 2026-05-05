@@ -655,17 +655,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
-          {/* Data de pagamento — apenas despesas */}
-          {tipo === "despesa" && (
+          {/* Data de pagamento — apenas despesas com "A pagar" marcado */}
+          {tipo === "despesa" && aPagar && (
             <div className="space-y-2 md:col-span-2">
-              <Label>Data de pagamento (opcional)</Label>
+              <Label>Data de pagamento *</Label>
               <Input
                 type="date"
                 value={dataPagamentoDespesa}
                 onChange={(e) => setDataPagamentoDespesa(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Preencha se a despesa já foi paga. O lançamento será marcado como <strong>Pago</strong>.
+                A despesa será marcada como <strong>Pago</strong> nessa data.
               </p>
             </div>
           )}
