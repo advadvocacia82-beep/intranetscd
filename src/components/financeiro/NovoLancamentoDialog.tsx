@@ -72,6 +72,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [showNewCategoria, setShowNewCategoria] = useState(false);
   const [newCategoriaNome, setNewCategoriaNome] = useState("");
   const [creatingCategoria, setCreatingCategoria] = useState(false);
+  const [centroOpen, setCentroOpen] = useState(false);
+  const [categoriaOpen, setCategoriaOpen] = useState(false);
+  const [processoOpen, setProcessoOpen] = useState(false);
 
   // Reset on close
   useEffect(() => {
