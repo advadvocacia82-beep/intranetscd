@@ -3502,6 +3502,7 @@ export type Database = {
           ativo: boolean
           created_at: string
           id: string
+          is_default: boolean
           nome: string
           saldo_inicial: number
           updated_at: string
@@ -3511,6 +3512,7 @@ export type Database = {
           ativo?: boolean
           created_at?: string
           id?: string
+          is_default?: boolean
           nome: string
           saldo_inicial?: number
           updated_at?: string
@@ -3520,6 +3522,7 @@ export type Database = {
           ativo?: boolean
           created_at?: string
           id?: string
+          is_default?: boolean
           nome?: string
           saldo_inicial?: number
           updated_at?: string
