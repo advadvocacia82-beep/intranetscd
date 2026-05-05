@@ -3424,64 +3424,111 @@ export type Database = {
       fin_lancamentos: {
         Row: {
           advbox_transaction_id: string | null
+          asaas_charge_id: string | null
           categoria: string | null
+          centro_custo_id: string | null
           cliente_nome: string | null
+          competencia: string | null
           conta_origem_id: string | null
           created_at: string
           created_by: string | null
           data_pagamento: string | null
           data_vencimento: string | null
           descricao: string | null
+          forma_pagamento: string | null
           id: string
+          juros_percent: number | null
+          multa_percent: number | null
+          observacoes: string | null
           origem: string
+          parent_lancamento_id: string | null
+          pendente_sync_advbox: boolean
           processo_id: string | null
+          repetir_meses: number | null
           status: string
           tipo: string
           updated_at: string
           valor: number
+          valor_juros: number | null
         }
         Insert: {
           advbox_transaction_id?: string | null
+          asaas_charge_id?: string | null
           categoria?: string | null
+          centro_custo_id?: string | null
           cliente_nome?: string | null
+          competencia?: string | null
           conta_origem_id?: string | null
           created_at?: string
           created_by?: string | null
           data_pagamento?: string | null
           data_vencimento?: string | null
           descricao?: string | null
+          forma_pagamento?: string | null
           id?: string
+          juros_percent?: number | null
+          multa_percent?: number | null
+          observacoes?: string | null
           origem?: string
+          parent_lancamento_id?: string | null
+          pendente_sync_advbox?: boolean
           processo_id?: string | null
+          repetir_meses?: number | null
           status?: string
           tipo: string
           updated_at?: string
           valor?: number
+          valor_juros?: number | null
         }
         Update: {
           advbox_transaction_id?: string | null
+          asaas_charge_id?: string | null
           categoria?: string | null
+          centro_custo_id?: string | null
           cliente_nome?: string | null
+          competencia?: string | null
           conta_origem_id?: string | null
           created_at?: string
           created_by?: string | null
           data_pagamento?: string | null
           data_vencimento?: string | null
           descricao?: string | null
+          forma_pagamento?: string | null
           id?: string
+          juros_percent?: number | null
+          multa_percent?: number | null
+          observacoes?: string | null
           origem?: string
+          parent_lancamento_id?: string | null
+          pendente_sync_advbox?: boolean
           processo_id?: string | null
+          repetir_meses?: number | null
           status?: string
           tipo?: string
           updated_at?: string
           valor?: number
+          valor_juros?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_lancamentos_centro_custo_id_fkey"
+            columns: ["centro_custo_id"]
+            isOneToOne: false
+            referencedRelation: "centros_custo"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "fin_lancamentos_conta_origem_id_fkey"
             columns: ["conta_origem_id"]
             isOneToOne: false
             referencedRelation: "fin_contas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
+            columns: ["parent_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
           },
         ]

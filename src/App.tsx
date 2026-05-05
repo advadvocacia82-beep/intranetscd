@@ -55,6 +55,7 @@ import PrecatorioPage from "@/pages/financeiro/Precatorio";
 import CobrancasAsaas from "@/pages/financeiro/CobrancasAsaas";
 import SyncAdvbox from "@/pages/financeiro/SyncAdvbox";
 import LancamentosFinanceiros from "@/pages/financeiro/LancamentosFinanceiros";
+import Lancamentos from "@/pages/financeiro/Lancamentos";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -260,12 +261,13 @@ const App = () => (
                 <Route path="/financeiro/faturamento" element={<FinancialProtectedRoute><Faturamento /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/faturamento/gerar" element={<FinancialProtectedRoute><FaturaGerar /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/faturamento/:id" element={<FinancialProtectedRoute><FaturaDetalhe /></FinancialProtectedRoute>} />
-                <Route path="/financeiro/lancamento-despesas" element={<FinancialProtectedRoute><LancamentoDespesas /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/lancamento-despesas" element={<FinancialProtectedRoute><Lancamentos /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/rpv" element={<FinancialProtectedRoute><RpvPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorio" element={<FinancialProtectedRoute><PrecatorioPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/asaas" element={<FinancialProtectedRoute><CobrancasAsaas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/sync-advbox" element={<FinancialProtectedRoute><SyncAdvbox /></FinancialProtectedRoute>} />
-                <Route path="/financeiro/lancamentos" element={<FinancialProtectedRoute><LancamentosFinanceiros /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/lancamentos" element={<FinancialProtectedRoute><Lancamentos /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/lancamentos-legado" element={<FinancialProtectedRoute><LancamentosFinanceiros /></FinancialProtectedRoute>} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
