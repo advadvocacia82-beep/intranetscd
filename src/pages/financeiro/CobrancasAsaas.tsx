@@ -337,7 +337,7 @@ function NewChargeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Nova cobrança Asaas</DialogTitle>
+          <DialogTitle>{preset?.title ?? "Nova cobrança Asaas"}</DialogTitle>
           <DialogDescription>Cria a cobrança em produção e gera link de pagamento.</DialogDescription>
         </DialogHeader>
 
