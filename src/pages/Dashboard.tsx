@@ -348,62 +348,62 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Produtividade da equipe */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.2 }}
-      >
-        <Card>
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-display flex items-center gap-2">
-              <Activity className="w-4 h-4 text-accent" /> Produtividade da Equipe
-            </CardTitle>
-            <Badge variant="secondary" className="text-xs">
-              {tarefasStats.produtividade}% concluído
-            </Badge>
-          </CardHeader>
-          <CardContent>
-            <Progress value={tarefasStats.produtividade} className="h-2" />
-            <div className="grid grid-cols-3 gap-3 mt-4 text-center">
-              <div>
-                <p className="text-xs text-muted-foreground">Pendentes</p>
-                <p className="text-lg font-semibold">{tarefasStats.pendentes}</p>
+      {/* Produtividade + Ranking + Áreas — 3 colunas compactas */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.2 }}
+        >
+          <Card className="h-full">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-xs font-display flex items-center gap-2">
+                <Activity className="w-3.5 h-3.5 text-accent" /> Produtividade da Equipe
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-2xl font-bold font-display">{tarefasStats.produtividade}%</span>
+                <Badge variant="secondary" className="text-[10px]">concluído</Badge>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Concluídas</p>
-                <p className="text-lg font-semibold text-emerald-600">{tarefasStats.concluidas}</p>
+              <Progress value={tarefasStats.produtividade} className="h-1.5" />
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="text-[10px] text-muted-foreground">Pendentes</p>
+                  <p className="text-sm font-semibold">{tarefasStats.pendentes}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground">Concluídas</p>
+                  <p className="text-sm font-semibold text-emerald-600">{tarefasStats.concluidas}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted-foreground">Atrasadas</p>
+                  <p className="text-sm font-semibold text-destructive">{tarefasStats.atrasadas}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Atrasadas</p>
-                <p className="text-lg font-semibold text-destructive">{tarefasStats.atrasadas}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
+            </CardContent>
+          </Card>
+        </motion.div>
 
-      {/* Ranking + Áreas */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.25 }}
         >
           <Card className="h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-display flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-primary" /> Top 5 Responsáveis
+            <CardHeader className="pb-2">
+              <CardTitle className="text-xs font-display flex items-center gap-2">
+                <Briefcase className="w-3.5 h-3.5 text-primary" /> Top 5 Responsáveis
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-2">
               {byResponsible.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">Sem dados</p>
+                <p className="text-xs text-muted-foreground text-center py-4">Sem dados</p>
               ) : (
                 byResponsible.map((r, i) => (
                   <div key={r.name} className="space-y-1">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
                         {r.name
                           .split(" ")
                           .map((n) => n[0])
@@ -411,14 +411,12 @@ export default function Dashboard() {
                           .join("")
                           .toUpperCase() || "?"}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{r.name}</p>
-                      </div>
-                      <Badge variant={i === 0 ? "default" : "secondary"} className="text-xs shrink-0">
+                      <p className="text-xs font-medium truncate flex-1">{r.name}</p>
+                      <Badge variant={i === 0 ? "default" : "secondary"} className="text-[10px] shrink-0 h-4 px-1.5">
                         {r.count}
                       </Badge>
                     </div>
-                    <Progress value={r.pct} className="h-1.5" />
+                    <Progress value={r.pct} className="h-1" />
                   </div>
                 ))
               )}
@@ -432,24 +430,24 @@ export default function Dashboard() {
           transition={{ duration: 0.4, delay: 0.3 }}
         >
           <Card className="h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-display flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-accent" /> Distribuição por Área Jurídica
+            <CardHeader className="pb-2">
+              <CardTitle className="text-xs font-display flex items-center gap-2">
+                <TrendingUp className="w-3.5 h-3.5 text-accent" /> Distribuição por Área
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-1.5">
               {byArea.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">Sem dados</p>
+                <p className="text-xs text-muted-foreground text-center py-4">Sem dados</p>
               ) : (
-                byArea.map((a) => (
-                  <div key={a.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="truncate max-w-[70%]">{a.name}</span>
-                      <span className="text-muted-foreground text-xs">
+                byArea.slice(0, 6).map((a) => (
+                  <div key={a.name} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="truncate max-w-[65%]">{a.name}</span>
+                      <span className="text-muted-foreground text-[10px]">
                         {a.count} • {a.pct}%
                       </span>
                     </div>
-                    <Progress value={a.pct} className="h-1.5" />
+                    <Progress value={a.pct} className="h-1" />
                   </div>
                 ))
               )}
@@ -458,8 +456,8 @@ export default function Dashboard() {
         </motion.div>
       </div>
 
-      {/* Agenda do Dia + Prazos Urgentes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Agenda + Prazos Urgentes */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
