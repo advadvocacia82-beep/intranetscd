@@ -145,6 +145,9 @@ Deno.serve(async (req) => {
       invoice_url: payment.invoiceUrl ?? null,
       bank_slip_url: payment.bankSlipUrl ?? null,
       transaction_receipt_url: payment.transactionReceiptUrl ?? null,
+      pix_qr_code: payment.pix?.payload ?? payment.pixQrCode ?? null,
+      pix_qr_image: payment.pix?.encodedImage ?? null,
+      bank_slip_barcode: payment.identificationField ?? payment.nossoNumero ?? null,
       raw_payload: payment,
     };
 
