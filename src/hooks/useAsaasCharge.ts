@@ -69,6 +69,8 @@ export function useGerarCobrancaParaLancamento() {
           description: input.descricao,
           installment_count: usarCarne ? input.parcelas : undefined,
           installment_value: usarCarne ? input.valor : undefined,
+          fine_percent: input.multa_percent && input.multa_percent > 0 ? input.multa_percent : undefined,
+          interest_percent: input.juros_percent && input.juros_percent > 0 ? input.juros_percent : undefined,
         },
       });
       if (error) throw error;
