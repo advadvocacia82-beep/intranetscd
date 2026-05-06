@@ -76,23 +76,41 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetKey]);
 
-  async function load() {
+  async function load(opts: { sync?: boolean } = {}) {
     setLoading(true);
     try {
       const session = (await supabase.auth.getSession()).data.session;
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const headers = {
+        Authorization: `Bearer ${session?.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      };
+
+      // Sync ativo: puxa as cobranças mais recentes do Asaas antes de listar
+      if (opts.sync) {
+        try {
+          const sres = await fetch(
+            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges?days=180`,
+            { headers }
+          );
+          const sdata = await sres.json();
+          if (sres.ok && sdata.ok) {
+            toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas do Asaas`);
+          } else {
+            toast.warning("Sync parcial: " + (sdata?.error || "ver logs"));
+          }
+        } catch (e: any) {
+          toast.warning("Sync falhou: " + e.message);
+        }
+      }
+
       const params = new URLSearchParams();
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
-        {
-          headers: {
-            Authorization: `Bearer ${session?.access_token}`,
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          },
-        }
+        { headers }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Erro ao carregar");
@@ -105,7 +123,7 @@ export default function CobrancasAsaas() {
   }
 
   useEffect(() => {
-    load();
+    load({ sync: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
