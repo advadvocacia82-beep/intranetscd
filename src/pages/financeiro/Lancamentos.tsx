@@ -15,6 +15,7 @@ import { format, parseISO } from "date-fns";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -222,6 +223,7 @@ export default function Lancamentos() {
                       <TableHead className="text-right">Valor</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Sync</TableHead>
+                      <TableHead>Cobrança</TableHead>
                       <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -264,6 +266,9 @@ export default function Lancamentos() {
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          <AsaasChargeActions row={r} />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
