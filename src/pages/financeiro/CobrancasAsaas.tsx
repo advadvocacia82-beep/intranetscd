@@ -145,169 +145,166 @@ export default function CobrancasAsaas() {
       description="Geração e acompanhamento de boletos, PIX e cartão via Asaas"
       icon={Banknote}
     >
-      {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-        <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Recebido</p>
-            <p className="text-xl font-bold text-green-600">{fmtMoney(stats.received)}</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Pendente</p>
-            <p className="text-xl font-bold text-yellow-600">{fmtMoney(stats.pending)}</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Em atraso</p>
-            <p className="text-xl font-bold text-red-600">{fmtMoney(stats.overdue)}</p>
-          </CardContent>
-        </Card>
-        <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-5">
-            <p className="text-xs text-muted-foreground">Total cobranças</p>
-            <p className="text-xl font-bold">{stats.total}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs defaultValue="cobrancas" className="w-full">
+        <TabsList className="mb-4">
+          <TabsTrigger value="cobrancas">Cobranças</TabsTrigger>
+          <TabsTrigger value="logs">Logs de envio</TabsTrigger>
+          <TabsTrigger value="config">Configurações</TabsTrigger>
+        </TabsList>
 
-      {/* Donut chart por status */}
-      {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
-        <Card className="rounded-2xl shadow-sm mb-5">
-          <CardContent className="pt-5">
-            <p className="text-sm font-medium mb-2">Distribuição por status</p>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={[
-                      { name: "Recebido", value: stats.received, color: "hsl(142 71% 45%)" },
-                      { name: "Pendente", value: stats.pending, color: "hsl(45 93% 47%)" },
-                      { name: "Em atraso", value: stats.overdue, color: "hsl(0 84% 60%)" },
-                    ].filter((d) => d.value > 0)}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={45}
-                    outerRadius={75}
-                    paddingAngle={2}
-                  >
-                    {[
-                      "hsl(142 71% 45%)",
-                      "hsl(45 93% 47%)",
-                      "hsl(0 84% 60%)",
-                    ].map((c, i) => <Cell key={i} fill={c} />)}
-                  </Pie>
-                  <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+        <TabsContent value="cobrancas" className="mt-0">
+          {/* KPIs */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+            <Card className="rounded-2xl shadow-sm">
+              <CardContent className="pt-5">
+                <p className="text-xs text-muted-foreground">Recebido</p>
+                <p className="text-xl font-bold text-green-600">{fmtMoney(stats.received)}</p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl shadow-sm">
+              <CardContent className="pt-5">
+                <p className="text-xs text-muted-foreground">Pendente</p>
+                <p className="text-xl font-bold text-yellow-600">{fmtMoney(stats.pending)}</p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl shadow-sm">
+              <CardContent className="pt-5">
+                <p className="text-xs text-muted-foreground">Em atraso</p>
+                <p className="text-xl font-bold text-red-600">{fmtMoney(stats.overdue)}</p>
+              </CardContent>
+            </Card>
+            <Card className="rounded-2xl shadow-sm">
+              <CardContent className="pt-5">
+                <p className="text-xs text-muted-foreground">Total cobranças</p>
+                <p className="text-xl font-bold">{stats.total}</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
+            <Card className="rounded-2xl shadow-sm mb-5">
+              <CardContent className="pt-5">
+                <p className="text-sm font-medium mb-2">Distribuição por status</p>
+                <div className="h-48">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: "Recebido", value: stats.received, color: "hsl(142 71% 45%)" },
+                          { name: "Pendente", value: stats.pending, color: "hsl(45 93% 47%)" },
+                          { name: "Em atraso", value: stats.overdue, color: "hsl(0 84% 60%)" },
+                        ].filter((d) => d.value > 0)}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={45}
+                        outerRadius={75}
+                        paddingAngle={2}
+                      >
+                        {["hsl(142 71% 45%)", "hsl(45 93% 47%)", "hsl(0 84% 60%)"].map((c, i) => (
+                          <Cell key={i} fill={c} />
+                        ))}
+                      </Pie>
+                      <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="flex flex-col md:flex-row gap-2 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && load()}
+                placeholder="Buscar por nome do cliente..."
+                className="pl-9"
+              />
             </div>
-          </CardContent>
-        </Card>
-      )}
+            <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+              <TabsList>
+                <TabsTrigger value="ALL">Todas</TabsTrigger>
+                <TabsTrigger value="PENDING">Pendentes</TabsTrigger>
+                <TabsTrigger value="RECEIVED">Recebidas</TabsTrigger>
+                <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Button variant="outline" onClick={() => load({ sync: true })} disabled={loading} className="gap-2">
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Atualizar
+            </Button>
+            <Button onClick={() => setOpenCreate(true)} className="gap-2">
+              <Plus className="w-4 h-4" /> Nova cobrança
+            </Button>
+          </div>
 
-      {/* Toolbar */}
-      <div className="flex flex-col md:flex-row gap-2 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && load()}
-            placeholder="Buscar por nome do cliente..."
-            className="pl-9"
-          />
-        </div>
-        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-          <TabsList>
-            <TabsTrigger value="ALL">Todas</TabsTrigger>
-            <TabsTrigger value="PENDING">Pendentes</TabsTrigger>
-            <TabsTrigger value="RECEIVED">Recebidas</TabsTrigger>
-            <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <Button variant="outline" onClick={() => load({ sync: true })} disabled={loading} className="gap-2">
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-          Atualizar
-        </Button>
-        <Button onClick={() => setOpenCreate(true)} className="gap-2">
-          <Plus className="w-4 h-4" /> Nova cobrança
-        </Button>
-      </div>
-
-      <Card className="rounded-2xl shadow-sm">
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Vencimento</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Pago em</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {charges.length === 0 && !loading && (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
-                    Nenhuma cobrança encontrada. Clique em "Nova cobrança" para começar.
-                  </TableCell>
-                </TableRow>
-              )}
-              {charges.map((c) => {
-                const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
-                return (
-                  <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
-                    <TableCell>
-                      <p className="font-medium text-sm">{c.customer_name}</p>
-                      {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
-                    </TableCell>
-                    <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
-                    <TableCell className="text-sm">
-                      {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
-                    <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
-                    <TableCell className="text-sm">
-                      {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {c.invoice_url && (
-                        <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); window.open(c.invoice_url!, "_blank"); }}>
-                          <ExternalLink className="w-3 h-3" />
-                        </Button>
-                      )}
-                    </TableCell>
+          <Card className="rounded-2xl shadow-sm">
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>Tipo</TableHead>
+                    <TableHead>Vencimento</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Pago em</TableHead>
+                    <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {charges.length === 0 && !loading && (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                        Nenhuma cobrança encontrada. Clique em "Nova cobrança" para começar.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {charges.map((c) => {
+                    const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
+                    return (
+                      <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
+                        <TableCell>
+                          <p className="font-medium text-sm">{c.customer_name}</p>
+                          {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
+                        </TableCell>
+                        <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
+                        <TableCell className="text-sm">
+                          {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
+                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
+                        <TableCell className="text-sm">
+                          {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {c.invoice_url && (
+                            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); window.open(c.invoice_url!, "_blank"); }}>
+                              <ExternalLink className="w-3 h-3" />
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      <NewChargeDialog
-        open={openCreate}
-        onOpenChange={(v) => {
-          setOpenCreate(v);
-          // Limpa o ?preset= da URL ao fechar para evitar reabrir em refresh
-          if (!v && presetKey) {
-            searchParams.delete("preset");
-            setSearchParams(searchParams, { replace: true });
-          }
-        }}
-        onCreated={() => load({ sync: false })}
-        preset={preset}
-      />
-      <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
-    </ModulePage>
-  );
-}
+        <TabsContent value="logs" className="mt-0">
+          <CollectionLogsTab />
+        </TabsContent>
+
+        <TabsContent value="config" className="mt-0">
+          <CollectionSettingsTab />
+        </TabsContent>
+      </Tabs>
+
 
 // -----------------------------------------------------------------------------
 function NewChargeDialog({
