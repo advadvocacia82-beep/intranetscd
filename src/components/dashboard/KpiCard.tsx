@@ -17,7 +17,7 @@ export default function KpiCard({ title, value, subtitle, icon: Icon, delay = 0,
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
       whileHover={{ y: -2 }}
-      className={`rounded-2xl p-5 border transition-all duration-200 shadow-sm hover:shadow-md ${
+      className={`rounded-xl p-3 border transition-all duration-200 shadow-sm hover:shadow-md ${
         variant === "gold"
           ? "bg-accent/10 border-accent/20"
           : variant === "navy"
@@ -25,16 +25,16 @@ export default function KpiCard({ title, value, subtitle, icon: Icon, delay = 0,
           : "bg-card border-border"
       }`}
     >
-      <div className="flex items-start justify-between">
-        <div className="space-y-3">
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-          <p className="text-2xl font-bold font-display text-foreground">{value}</p>
-          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider truncate">{title}</p>
+          <p className="text-xl font-bold font-display text-foreground leading-none">{value}</p>
+          {subtitle && <p className="text-[10px] text-muted-foreground leading-tight line-clamp-2">{subtitle}</p>}
         </div>
-        <div className={`p-2.5 rounded-xl ${
+        <div className={`p-1.5 rounded-lg shrink-0 ${
           variant === "gold" ? "bg-accent/15 text-accent" : variant === "navy" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
         }`}>
-          <Icon size={20} />
+          <Icon size={14} />
         </div>
       </div>
     </motion.div>
