@@ -287,6 +287,8 @@ export default function AsaasChargeActions({ row }: Props) {
               cliente_cpf_cnpj: cpfCnpjDigits,
               cliente_email: email.trim() || undefined,
               cliente_phone: phone.replace(/\D/g, "") || undefined,
+              multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
+              juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
             });
             setPopOpen(false);
           }}
