@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import PaymentsTab, { PaymentLogsTab } from "@/components/financeiro/PaymentsTab";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
@@ -141,14 +142,16 @@ export default function CobrancasAsaas() {
 
   return (
     <ModulePage
-      title="Cobranças Asaas"
-      description="Geração e acompanhamento de boletos, PIX e cartão via Asaas"
+      title="Cobranças e Pagamentos Asaas"
+      description="Cobranças (boleto/PIX/cartão) e pagamentos (PIX e TED) integrados à conta Asaas"
       icon={Banknote}
     >
       <Tabs defaultValue="cobrancas" className="w-full">
-        <TabsList className="mb-4">
+        <TabsList className="mb-4 flex-wrap h-auto">
           <TabsTrigger value="cobrancas">Cobranças</TabsTrigger>
-          <TabsTrigger value="logs">Logs de envio</TabsTrigger>
+          <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
+          <TabsTrigger value="payment-logs">Logs de pagamentos</TabsTrigger>
+          <TabsTrigger value="logs">Logs de cobrança</TabsTrigger>
           <TabsTrigger value="config">Configurações</TabsTrigger>
         </TabsList>
 
@@ -294,6 +297,14 @@ export default function CobrancasAsaas() {
               </Table>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="pagamentos" className="mt-0">
+          <PaymentsTab />
+        </TabsContent>
+
+        <TabsContent value="payment-logs" className="mt-0">
+          <PaymentLogsTab />
         </TabsContent>
 
         <TabsContent value="logs" className="mt-0">

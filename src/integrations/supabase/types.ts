@@ -1495,6 +1495,134 @@ export type Database = {
         }
         Relationships: []
       }
+      asaas_payment_logs: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          event_type: string
+          id: string
+          payload: Json | null
+          status: string | null
+          transfer_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          event_type: string
+          id?: string
+          payload?: Json | null
+          status?: string | null
+          transfer_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          event_type?: string
+          id?: string
+          payload?: Json | null
+          status?: string | null
+          transfer_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asaas_payment_logs_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: false
+            referencedRelation: "asaas_transfers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      asaas_transfers: {
+        Row: {
+          account: string | null
+          account_digit: string | null
+          account_type: string | null
+          agency: string | null
+          asaas_transfer_id: string | null
+          bank_code: string | null
+          bank_name: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          effective_date: string | null
+          error_message: string | null
+          id: string
+          pix_key: string | null
+          pix_key_type: string | null
+          pix_qrcode_payload: string | null
+          pix_subtype: string | null
+          raw_response: Json | null
+          receipt_url: string | null
+          recipient_cpf_cnpj: string | null
+          recipient_name: string | null
+          scheduled_date: string | null
+          status: string
+          transfer_type: string
+          updated_at: string
+          value: number
+        }
+        Insert: {
+          account?: string | null
+          account_digit?: string | null
+          account_type?: string | null
+          agency?: string | null
+          asaas_transfer_id?: string | null
+          bank_code?: string | null
+          bank_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          effective_date?: string | null
+          error_message?: string | null
+          id?: string
+          pix_key?: string | null
+          pix_key_type?: string | null
+          pix_qrcode_payload?: string | null
+          pix_subtype?: string | null
+          raw_response?: Json | null
+          receipt_url?: string | null
+          recipient_cpf_cnpj?: string | null
+          recipient_name?: string | null
+          scheduled_date?: string | null
+          status?: string
+          transfer_type: string
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          account?: string | null
+          account_digit?: string | null
+          account_type?: string | null
+          agency?: string | null
+          asaas_transfer_id?: string | null
+          bank_code?: string | null
+          bank_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          effective_date?: string | null
+          error_message?: string | null
+          id?: string
+          pix_key?: string | null
+          pix_key_type?: string | null
+          pix_qrcode_payload?: string | null
+          pix_subtype?: string | null
+          raw_response?: Json | null
+          receipt_url?: string | null
+          recipient_cpf_cnpj?: string | null
+          recipient_name?: string | null
+          scheduled_date?: string | null
+          status?: string
+          transfer_type?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
       asaas_webhook_events: {
         Row: {
           asaas_payment_id: string | null
