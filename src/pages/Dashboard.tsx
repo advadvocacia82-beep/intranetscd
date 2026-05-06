@@ -137,8 +137,8 @@ export default function Dashboard() {
       if (parsed.statusPrazo === "pendente") pendentes++;
       else if (parsed.statusPrazo === "atrasado") atrasados++;
       else if (parsed.statusPrazo === "a_cumprir") aCumprir++;
-      if (parsed.dataPrazo) {
-        const d = parseISO(parsed.dataPrazo);
+      if (parsed.process_date) {
+        const d = parseISO(parsed.process_date);
         if (isToday(d)) hoje++;
         const diff = differenceInDays(d, now);
         if (diff >= 0 && diff <= 3) urgentes++;
@@ -243,8 +243,8 @@ export default function Dashboard() {
     allLawsuits.forEach((l: any) => {
       if (l.status_closure) return;
       const parsed = parseLawsuit(l);
-      if (!parsed.dataPrazo) return;
-      const d = parseISO(parsed.dataPrazo);
+      if (!parsed.process_date) return;
+      const d = parseISO(parsed.process_date);
       const diff = differenceInDays(d, now);
       if (diff >= -2 && diff <= 5) {
         items.push({ ...l, _diff: diff, _date: d, _parsed: parsed });
