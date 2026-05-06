@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Printer, FileText, Copy, Plus, Loader2, ExternalLink, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
+import { supabase } from "@/integrations/supabase/client";
 
 interface Props {
   row: {
@@ -16,14 +19,63 @@ interface Props {
     data_vencimento: string;
     descricao?: string | null;
     cliente_nome?: string | null;
+    advbox_customer_id?: number | null;
   };
+}
+
+// Máscara simples CPF/CNPJ (apenas dígitos no estado, exibição formatada)
+function maskCpfCnpj(v: string) {
+  const digits = (v || "").replace(/\D/g, "").slice(0, 14);
+  if (digits.length <= 11) {
+    return digits
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+  }
+  return digits
+    .replace(/^(\d{2})(\d)/, "$1.$2")
+    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+    .replace(/\.(\d{3})(\d)/, ".$1/$2")
+    .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
 export default function AsaasChargeActions({ row }: Props) {
   const [forma, setForma] = useState<"pix" | "boleto" | "carne">("boleto");
   const [popOpen, setPopOpen] = useState(false);
+  const [cpfCnpj, setCpfCnpj] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [nome, setNome] = useState(row.cliente_nome || "");
+  const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
+
+  // Auto-preenche dados a partir do cliente ADVBox vinculado quando o popover abre
+  useEffect(() => {
+    if (!popOpen || !row.advbox_customer_id) return;
+    let cancelled = false;
+    (async () => {
+      setLoadingAdvbox(true);
+      try {
+        const { data, error } = await supabase
+          .from("advbox_clients")
+          .select("name, document, email, phone")
+          .eq("advbox_id", row.advbox_customer_id as number)
+          .maybeSingle();
+        if (cancelled || error || !data) return;
+        if (data.name && !nome) setNome(data.name);
+        if (data.document && !cpfCnpj) setCpfCnpj(maskCpfCnpj(String(data.document)));
+        if (data.email && !email) setEmail(String(data.email));
+        if (data.phone && !phone) setPhone(String(data.phone));
+      } finally {
+        if (!cancelled) setLoadingAdvbox(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popOpen, row.advbox_customer_id]);
 
   // Despesa: nada
   if (row.tipo !== "receita") {
@@ -112,6 +164,10 @@ export default function AsaasChargeActions({ row }: Props) {
     );
   }
 
+  // Validação CPF/CNPJ (somente quantidade de dígitos)
+  const cpfCnpjDigits = cpfCnpj.replace(/\D/g, "");
+  const cpfCnpjValido = cpfCnpjDigits.length === 11 || cpfCnpjDigits.length === 14;
+
   // Sem cobrança → botão para gerar
   return (
     <Popover open={popOpen} onOpenChange={setPopOpen}>
@@ -121,22 +177,76 @@ export default function AsaasChargeActions({ row }: Props) {
           Gerar boleto/PIX
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 space-y-3">
-        <div className="text-xs font-medium">Forma de pagamento</div>
-        <Select value={forma} onValueChange={(v) => setForma(v as any)}>
-          <SelectTrigger className="h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="pix">PIX</SelectItem>
-            <SelectItem value="boleto">Boleto</SelectItem>
-            <SelectItem value="carne">Carnê</SelectItem>
-          </SelectContent>
-        </Select>
+      <PopoverContent align="end" className="w-80 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-medium">Nova cobrança Asaas</div>
+          {loadingAdvbox && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs">Cliente</Label>
+          <Input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Nome do cliente"
+            className="h-9"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs">
+            CPF / CNPJ <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            value={cpfCnpj}
+            onChange={(e) => setCpfCnpj(maskCpfCnpj(e.target.value))}
+            placeholder="000.000.000-00"
+            className="h-9"
+          />
+          {!cpfCnpjValido && cpfCnpj.length > 0 && (
+            <p className="text-[10px] text-destructive">CPF/CNPJ inválido</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1.5">
+            <Label className="text-xs">E-mail</Label>
+            <Input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="email@exemplo.com"
+              className="h-9"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Telefone</Label>
+            <Input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="(99) 99999-9999"
+              className="h-9"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs">Forma de pagamento</Label>
+          <Select value={forma} onValueChange={(v) => setForma(v as any)}>
+            <SelectTrigger className="h-9">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pix">PIX</SelectItem>
+              <SelectItem value="boleto">Boleto</SelectItem>
+              <SelectItem value="carne">Carnê</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
         <Button
           className="w-full"
           size="sm"
-          disabled={gerar.isPending}
+          disabled={gerar.isPending || !cpfCnpjValido || !nome.trim()}
           onClick={async () => {
             await gerar.mutateAsync({
               lancamento_id: row.id,
@@ -144,7 +254,10 @@ export default function AsaasChargeActions({ row }: Props) {
               valor: Number(row.valor),
               vencimento: row.data_vencimento,
               descricao: row.descricao || "Cobrança",
-              cliente_nome: row.cliente_nome || "Cliente",
+              cliente_nome: nome.trim() || "Cliente",
+              cliente_cpf_cnpj: cpfCnpjDigits,
+              cliente_email: email.trim() || undefined,
+              cliente_phone: phone.replace(/\D/g, "") || undefined,
             });
             setPopOpen(false);
           }}
