@@ -46,6 +46,8 @@ export default function AsaasChargeActions({ row }: Props) {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [nome, setNome] = useState(row.cliente_nome || "");
+  const [multaPct, setMultaPct] = useState("");
+  const [jurosPct, setJurosPct] = useState("");
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
@@ -243,6 +245,33 @@ export default function AsaasChargeActions({ row }: Props) {
           </Select>
         </div>
 
+        {/* Multa e juros (opcional) — Asaas calcula após o vencimento */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Multa (%)</Label>
+            <Input
+              value={multaPct}
+              onChange={(e) => setMultaPct(e.target.value)}
+              placeholder="2,00"
+              inputMode="decimal"
+              className="h-9"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Juros ao mês (%)</Label>
+            <Input
+              value={jurosPct}
+              onChange={(e) => setJurosPct(e.target.value)}
+              placeholder="1,00"
+              inputMode="decimal"
+              className="h-9"
+            />
+          </div>
+        </div>
+        <p className="text-[10px] text-muted-foreground -mt-1">
+          Aplicados pelo Asaas após o vencimento.
+        </p>
+
         <Button
           className="w-full"
           size="sm"
@@ -258,6 +287,8 @@ export default function AsaasChargeActions({ row }: Props) {
               cliente_cpf_cnpj: cpfCnpjDigits,
               cliente_email: email.trim() || undefined,
               cliente_phone: phone.replace(/\D/g, "") || undefined,
+              multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
+              juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
             });
             setPopOpen(false);
           }}

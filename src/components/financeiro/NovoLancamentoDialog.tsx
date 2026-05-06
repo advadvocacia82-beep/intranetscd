@@ -329,6 +329,12 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const contaOrigemId = await resolveContaOrigemId();
 
       const totalParcelas = numParcelas;
+      // Valor base digitado puro (sem multa/juros) — vai pra fin_lancamentos.valor e pra ADVBox
+      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorBasePorParcela = totalParcelas > 1
+        ? Number((valorBase / totalParcelas).toFixed(2))
+        : valorBase;
+      // Total com multa/juros — usado SOMENTE pra exibição e cobrança Asaas
       const valorPorParcela = totalParcelas > 1
         ? Number((valorComJuros.total / totalParcelas).toFixed(2))
         : valorComJuros.total;
@@ -339,7 +345,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       const baseRow: any = {
         tipo,
-        valor: valorPorParcela,
+        // CRÍTICO: salva o valor base puro pra ADVBox receber o mesmo valor digitado.
+        // Multa/juros ficam separados em valor_juros e nos %.
+        valor: valorBasePorParcela,
         valor_juros: totalParcelas > 1 ? 0 : valorComJuros.juros,
         juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
         multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
