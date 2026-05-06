@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send, MessageSquare, RefreshCw, CheckCircle2, Wallet, Building2 } from "lucide-react";
+import {
+  DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send,
+  MessageSquare, RefreshCw, CheckCircle2, Wallet, Building2, FileText, ArrowDownToLine,
+  Receipt, Users, CalendarClock, Banknote, ArrowUpRight, Plus,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import { useFinLancamentos, useAdvboxSyncStatus } from "@/hooks/useFinanceiroLocal";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Link } from "react-router-dom";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -20,12 +23,6 @@ import { supabase } from "@/integrations/supabase/client";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 
-const STATUS_COLORS = {
-  Paga: "hsl(160, 60%, 40%)",
-  Pendente: "hsl(45, 80%, 50%)",
-  Atrasada: "hsl(25, 90%, 50%)",
-  Cancelada: "hsl(0, 0%, 60%)",
-};
 
 export default function Financeiro() {
   const { data: localLanc = [], isLoading: localLoading } = useFinLancamentos();
