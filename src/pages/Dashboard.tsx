@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import KpiCard from "@/components/dashboard/KpiCard";
 import RecentProcesses from "@/components/dashboard/RecentProcesses";
-import DeadlinesWidget from "@/components/dashboard/DeadlinesWidget";
+
 import QuickActions from "@/components/dashboard/QuickActions";
 import ActivityFeed from "@/components/dashboard/ActivityFeed";
 import { useAdvboxAllLawsuits, useAdvboxCustomers } from "@/hooks/useAdvbox";
