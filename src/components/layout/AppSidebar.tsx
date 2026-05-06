@@ -107,7 +107,6 @@ const navSections: NavSection[] = [
 
       // Operacional
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
-      { label: "Faturamento", path: "/financeiro/faturamento" },
       { label: "RPV", path: "/financeiro/rpv" },
       { label: "Precatório", path: "/financeiro/precatorio" },
 
