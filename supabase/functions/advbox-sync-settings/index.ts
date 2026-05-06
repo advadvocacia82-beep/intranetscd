@@ -64,6 +64,20 @@ async function syncTable(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // Aceita: (a) bypass via x-service-role-key (cron) ou (b) admin aprovado (UI)
+  try {
+    const ctx = await requireApprovedUser(req);
+    if (!ctx.isServiceRole && !ctx.isAdmin) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: admin only" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
