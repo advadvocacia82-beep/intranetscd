@@ -172,6 +172,41 @@ export default function CobrancasAsaas() {
         </Card>
       </div>
 
+      {/* Donut chart por status */}
+      {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
+        <Card className="rounded-2xl shadow-sm mb-5">
+          <CardContent className="pt-5">
+            <p className="text-sm font-medium mb-2">Distribuição por status</p>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { name: "Recebido", value: stats.received, color: "hsl(142 71% 45%)" },
+                      { name: "Pendente", value: stats.pending, color: "hsl(45 93% 47%)" },
+                      { name: "Em atraso", value: stats.overdue, color: "hsl(0 84% 60%)" },
+                    ].filter((d) => d.value > 0)}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={45}
+                    outerRadius={75}
+                    paddingAngle={2}
+                  >
+                    {[
+                      "hsl(142 71% 45%)",
+                      "hsl(45 93% 47%)",
+                      "hsl(0 84% 60%)",
+                    ].map((c, i) => <Cell key={i} fill={c} />)}
+                  </Pie>
+                  <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-col md:flex-row gap-2 mb-4">
         <div className="relative flex-1">
