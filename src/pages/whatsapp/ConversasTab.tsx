@@ -708,7 +708,11 @@ export function ChatPanel({
   const [newAgentOpen, setNewAgentOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { markRead.mutate(conv.id); }, [conv.id]);
+  const convActions = useConversationActions();
+  useEffect(() => {
+    markRead.mutate(conv.id);
+    if (conv.is_new_contact) convActions.clearNew.mutate(conv.id);
+  }, [conv.id]);
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
