@@ -265,7 +265,7 @@ export default function CobrancasAsaas() {
             setSearchParams(searchParams, { replace: true });
           }
         }}
-        onCreated={load}
+        onCreated={() => load({ sync: false })}
         preset={preset}
       />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
