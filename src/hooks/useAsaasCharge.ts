@@ -41,6 +41,9 @@ interface GerarCobrancaInput {
   vencimento: string; // YYYY-MM-DD
   descricao: string;
   cliente_nome: string;
+  cliente_cpf_cnpj?: string;
+  cliente_email?: string;
+  cliente_phone?: string;
   parcelas?: number;
 }
 
@@ -55,6 +58,9 @@ export function useGerarCobrancaParaLancamento() {
       const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
         body: {
           customer_name: input.cliente_nome || "Cliente",
+          customer_cpf_cnpj: input.cliente_cpf_cnpj,
+          customer_email: input.cliente_email,
+          customer_phone: input.cliente_phone,
           billing_type: billingType,
           value: input.valor,
           due_date: input.vencimento,
