@@ -90,5 +90,11 @@ verify_jwt = false
 [functions.asaas-webhook]
 verify_jwt = false
 
+[functions.asaas-sync-charges]
+verify_jwt = false
+
+[functions.asaas-collection-cron]
+verify_jwt = false
+
 [functions.google-calendar-auth]
 verify_jwt = false
