@@ -1438,6 +1438,63 @@ export type Database = {
           },
         ]
       }
+      asaas_collection_settings: {
+        Row: {
+          channel: string
+          enabled: boolean
+          id: string
+          reminder_days_after: number[]
+          reminder_days_before: number[]
+          send_on_due_date: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          channel?: string
+          enabled?: boolean
+          id?: string
+          reminder_days_after?: number[]
+          reminder_days_before?: number[]
+          send_on_due_date?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          channel?: string
+          enabled?: boolean
+          id?: string
+          reminder_days_after?: number[]
+          reminder_days_before?: number[]
+          send_on_due_date?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      asaas_collection_templates: {
+        Row: {
+          body: string
+          id: string
+          message_type: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          body: string
+          id?: string
+          message_type: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          body?: string
+          id?: string
+          message_type?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       asaas_webhook_events: {
         Row: {
           asaas_payment_id: string | null
