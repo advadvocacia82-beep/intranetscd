@@ -134,6 +134,10 @@ export interface WMessage {
   channel: string | null;
   channel_message_id: string | null;
   created_at: string;
+  replied_to_id?: string | null;
+  is_starred?: boolean;
+  delivered_at?: string | null;
+  read_at?: string | null;
 }
 
 export interface WContact {
