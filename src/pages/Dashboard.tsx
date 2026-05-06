@@ -263,7 +263,7 @@ export default function Dashboard() {
   const isLoading = lawsuitsLoading;
 
   return (
-    <div className="space-y-6 max-w-[1400px]">
+    <div className="space-y-4 max-w-[1400px]">
       <motion.div
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
@@ -271,20 +271,20 @@ export default function Dashboard() {
         className="flex items-center justify-between flex-wrap gap-3"
       >
         <div>
-          <h1 className="text-2xl font-display font-bold text-foreground">
+          <h1 className="text-xl font-display font-bold text-foreground">
             {greeting}, {firstName}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Painel operacional do escritório • {format(now, "EEEE, dd 'de' MMMM", { locale: ptBR })}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2">
-          <RefreshCw size={14} /> Atualizar Dados
+        <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2 h-8">
+          <RefreshCw size={12} /> Atualizar
         </Button>
       </motion.div>
 
       {/* KPI principal — 6 cards operacionais */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (
             <Card key={i}>
