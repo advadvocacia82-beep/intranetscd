@@ -1,12 +1,12 @@
-import React, { useState, useRef, useEffect } from "react";
-import { formatDistanceToNow } from "date-fns";
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import { formatDistanceToNow, isToday, isYesterday, differenceInCalendarDays, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
 import {
   MessageCircle, Instagram, Search, Star, StarOff, Plus, RefreshCw, Send, Mic,
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
-  Play, Pause, X, LayoutTemplate, Check, Clock, Users, SearchX, FileText, Zap,
-  Filter,
+  Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
+  Filter, Pin, BellOff, Archive, Trash2, MailOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
