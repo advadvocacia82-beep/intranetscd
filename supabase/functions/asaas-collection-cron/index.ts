@@ -1,7 +1,6 @@
 // Cron diário de cobrança automática.
-// - Para cada cobrança elegível em asaas_charges, envia mensagem WhatsApp via Z-API.
-// - Idempotente via tabela asaas_collection_messages (constraint UNIQUE por asaas_id+message_type).
-// Pode ser invocada manualmente para uma cobrança específica via body { asaas_id, message_type }.
+// Lê configurações (asaas_collection_settings) e templates customizados (asaas_collection_templates).
+// Idempotente via tabela asaas_collection_messages.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { renderTemplate, formatBRL, formatDateBR, type CollectionType } from "../_shared/asaas-templates.ts";
@@ -49,11 +48,20 @@ async function sendWhatsApp(phone: string, message: string): Promise<{ ok: boole
   }
 }
 
-function todayYMD(): string {
-  return new Date().toISOString().slice(0, 10);
+function ymd(d: Date): string { return d.toISOString().slice(0, 10); }
+function shift(days: number): string {
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + days); return ymd(d);
 }
-function ymdMinusDays(n: number): string {
-  return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+function applyCustomTemplate(body: string, vars: { nome: string; valor: string; vencimento: string; link?: string | null; pix?: string | null }) {
+  const pixBlock = vars.pix ? `\n\n📱 *PIX copia-e-cola:*\n${vars.pix}` : "";
+  return body
+    .replaceAll("{{nome}}", vars.nome)
+    .replaceAll("{{valor}}", vars.valor)
+    .replaceAll("{{vencimento}}", vars.vencimento)
+    .replaceAll("{{link}}", vars.link || "(link indisponível)")
+    .replaceAll("{{pix_block}}", pixBlock)
+    .replaceAll("{{pix}}", vars.pix || "");
 }
 
 Deno.serve(async (req) => {
@@ -65,85 +73,92 @@ Deno.serve(async (req) => {
     { auth: { persistSession: false } }
   );
 
-  // Suporte a invocação manual para 1 cobrança
   let manual: { asaas_id?: string; message_type?: CollectionType } = {};
-  if (req.method === "POST") {
-    try { manual = await req.json(); } catch { /* ignore */ }
+  if (req.method === "POST") { try { manual = await req.json(); } catch {} }
+
+  // Carrega configurações
+  const { data: settings } = await service
+    .from("asaas_collection_settings")
+    .select("*")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const enabled = settings?.enabled ?? true;
+  const channel = settings?.channel ?? "whatsapp";
+  const sendOnDue = settings?.send_on_due_date ?? true;
+  const daysAfter: number[] = settings?.reminder_days_after ?? [1, 3, 7];
+  const daysBefore: number[] = settings?.reminder_days_before ?? [];
+
+  if (!manual.asaas_id && !enabled) {
+    return json({ ok: true, skipped: "automação desativada" });
+  }
+  if (channel !== "whatsapp" && !manual.asaas_id) {
+    // Email/SMS ainda não suportados nesta função
+    return json({ ok: true, skipped: `canal ${channel} não implementado` });
   }
 
-  const today = todayYMD();
-  const d1 = ymdMinusDays(1);
-  const d3 = ymdMinusDays(3);
-  const d7 = ymdMinusDays(7);
+  // Carrega templates customizados
+  const { data: tpls } = await service.from("asaas_collection_templates").select("message_type, body");
+  const customTpl: Record<string, string> = {};
+  (tpls || []).forEach((t: any) => { customTpl[t.message_type] = t.body; });
 
-  // Carrega cobranças candidatas
+  // Determina datas alvo
+  const today = ymd(new Date());
+  const dateMap = new Map<string, CollectionType>();
+  if (sendOnDue) dateMap.set(today, "INITIAL");
+  for (const n of daysAfter) {
+    const tipo: CollectionType = n === 1 ? "REMINDER_D1" : n === 3 ? "REMINDER_D3" : n === 7 ? "REMINDER_D7" : "REMINDER_D7";
+    dateMap.set(shift(-n), tipo);
+  }
+  // dias antes do vencimento → tratamos como INITIAL antecipado
+  for (const n of daysBefore) dateMap.set(shift(n), "INITIAL");
+
   let charges: any[] = [];
   if (manual.asaas_id) {
-    const { data } = await service
-      .from("asaas_charges")
-      .select("*")
-      .eq("asaas_id", manual.asaas_id)
-      .limit(1);
+    const { data } = await service.from("asaas_charges").select("*").eq("asaas_id", manual.asaas_id).limit(1);
     charges = data || [];
   } else {
+    const dates = Array.from(dateMap.keys());
     const { data, error } = await service
       .from("asaas_charges")
       .select("*")
       .in("status", ["PENDING", "OVERDUE", "UNDEFINED"])
-      .in("due_date", [today, d1, d3, d7]);
-    if (error) {
-      console.error("[asaas-collection-cron] query error", error);
-      return json({ error: error.message }, 500);
-    }
+      .in("due_date", dates);
+    if (error) return json({ error: error.message }, 500);
     charges = data || [];
   }
 
-  console.log("[asaas-collection-cron] candidates", charges.length);
-
   const results: any[] = [];
-
   for (const c of charges) {
     let type: CollectionType | null = null;
-    if (manual.message_type) {
-      type = manual.message_type;
-    } else if (c.due_date === today && (c.status === "PENDING" || c.status === "UNDEFINED")) {
-      type = "INITIAL";
-    } else if (c.due_date === d1 && c.status === "OVERDUE") {
-      type = "REMINDER_D1";
-    } else if (c.due_date === d3 && c.status === "OVERDUE") {
-      type = "REMINDER_D3";
-    } else if (c.due_date === d7 && c.status === "OVERDUE") {
-      type = "REMINDER_D7";
-    }
+    if (manual.message_type) type = manual.message_type;
+    else type = dateMap.get(c.due_date) ?? null;
     if (!type) continue;
 
     const phone = formatPhone(c.customer_phone);
-    if (!phone) {
-      results.push({ asaas_id: c.asaas_id, type, skipped: "sem telefone" });
-      continue;
-    }
+    if (!phone) { results.push({ asaas_id: c.asaas_id, type, skipped: "sem telefone" }); continue; }
 
-    // Idempotência: para tipos !=MANUAL, verifica se já enviou
     if (type !== "MANUAL") {
       const { data: existing } = await service
         .from("asaas_collection_messages")
-        .select("id")
-        .eq("asaas_id", c.asaas_id)
-        .eq("message_type", type)
-        .limit(1);
+        .select("id").eq("asaas_id", c.asaas_id).eq("message_type", type).limit(1);
       if (existing && existing.length > 0) {
         results.push({ asaas_id: c.asaas_id, type, skipped: "já enviado" });
         continue;
       }
     }
 
-    const message = renderTemplate(type, {
+    const vars = {
       nome: c.customer_name || "Cliente",
       valor: formatBRL(c.value),
       vencimento: formatDateBR(c.due_date),
       link: c.invoice_url,
       pix: c.billing_type === "PIX" || c.billing_type === "UNDEFINED" ? c.pix_qr_code : null,
-    });
+    };
+    const message = customTpl[type]
+      ? applyCustomTemplate(customTpl[type], vars)
+      : renderTemplate(type, vars);
 
     const send = await sendWhatsApp(phone, message);
 
