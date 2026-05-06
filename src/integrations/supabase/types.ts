@@ -7907,7 +7907,11 @@ export type Database = {
           contact_phone: string
           created_at: string
           id: string
+          is_archived: boolean
           is_favorite: boolean
+          is_muted_until: string | null
+          is_new_contact: boolean
+          is_pinned: boolean
           last_message_at: string | null
           lead_id: string | null
           lead_status: string | null
@@ -7927,7 +7931,11 @@ export type Database = {
           contact_phone: string
           created_at?: string
           id?: string
+          is_archived?: boolean
           is_favorite?: boolean
+          is_muted_until?: string | null
+          is_new_contact?: boolean
+          is_pinned?: boolean
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
@@ -7947,7 +7955,11 @@ export type Database = {
           contact_phone?: string
           created_at?: string
           id?: string
+          is_archived?: boolean
           is_favorite?: boolean
+          is_muted_until?: string | null
+          is_new_contact?: boolean
+          is_pinned?: boolean
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
@@ -7973,10 +7985,14 @@ export type Database = {
           content: string
           conversation_id: string
           created_at: string
+          delivered_at: string | null
           id: string
           is_ai_response: boolean
           is_from_contact: boolean
+          is_starred: boolean
           message_type: string
+          read_at: string | null
+          replied_to_id: string | null
           status: string
           user_id: string
           zapi_message_id: string | null
@@ -7987,10 +8003,14 @@ export type Database = {
           content?: string
           conversation_id: string
           created_at?: string
+          delivered_at?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
+          is_starred?: boolean
           message_type?: string
+          read_at?: string | null
+          replied_to_id?: string | null
           status?: string
           user_id: string
           zapi_message_id?: string | null
@@ -8001,10 +8021,14 @@ export type Database = {
           content?: string
           conversation_id?: string
           created_at?: string
+          delivered_at?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
+          is_starred?: boolean
           message_type?: string
+          read_at?: string | null
+          replied_to_id?: string | null
           status?: string
           user_id?: string
           zapi_message_id?: string | null
@@ -8015,6 +8039,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_replied_to_id_fkey"
+            columns: ["replied_to_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_messages"
             referencedColumns: ["id"]
           },
         ]
@@ -8178,6 +8209,13 @@ export type Database = {
       is_conversation_participant: {
         Args: { _conversation_id: string; _user_id: string }
         Returns: boolean
+      }
+      merge_duplicate_conversations: {
+        Args: { _user_id: string }
+        Returns: {
+          deleted_rows: number
+          merged_groups: number
+        }[]
       }
     }
     Enums: {

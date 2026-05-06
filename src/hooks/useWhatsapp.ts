@@ -20,6 +20,10 @@ export interface WConversation {
   profile_picture_url: string | null;
   ai_disabled: boolean;
   is_favorite: boolean;
+  is_pinned?: boolean;
+  is_archived?: boolean;
+  is_muted_until?: string | null;
+  is_new_contact?: boolean;
   agent_id: string | null;
   lead_status: string;
   created_at: string;
@@ -130,6 +134,10 @@ export interface WMessage {
   channel: string | null;
   channel_message_id: string | null;
   created_at: string;
+  replied_to_id?: string | null;
+  is_starred?: boolean;
+  delivered_at?: string | null;
+  read_at?: string | null;
 }
 
 export interface WContact {
@@ -483,6 +491,85 @@ export function useSetConversationAgent() {
       await supabase.from("whatsapp_conversations").update({ agent_id }).eq("id", id);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+  });
+}
+
+// ---- Conversation actions (Onda 5) ----
+export function useConversationActions() {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+
+  const update = (updates: Record<string, any>) =>
+    useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("whatsapp_conversations").update(updates).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: invalidate,
+    });
+
+  return {
+    markUnread: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("whatsapp_conversations").update({ unread_count: 1 }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Marcada como não lida" }); },
+    }),
+    togglePin: useMutation({
+      mutationFn: async ({ id, is_pinned }: { id: string; is_pinned: boolean }) => {
+        const { error } = await supabase.from("whatsapp_conversations").update({ is_pinned }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Conversa atualizada" }); },
+    }),
+    mute8h: useMutation({
+      mutationFn: async (id: string) => {
+        const until = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
+        const { error } = await supabase.from("whatsapp_conversations").update({ is_muted_until: until }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Silenciada por 8h" }); },
+    }),
+    unmute: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("whatsapp_conversations").update({ is_muted_until: null }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: invalidate,
+    }),
+    archive: useMutation({
+      mutationFn: async ({ id, is_archived }: { id: string; is_archived: boolean }) => {
+        const { error } = await supabase.from("whatsapp_conversations").update({ is_archived }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Conversa arquivada" }); },
+    }),
+    deleteConv: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("whatsapp_conversations").delete().eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Conversa excluída" }); },
+    }),
+    clearNew: useMutation({
+      mutationFn: async (id: string) => {
+        await supabase.from("whatsapp_conversations").update({ is_new_contact: false }).eq("id", id);
+      },
+      onSuccess: invalidate,
+    }),
+  };
+}
+
+export function useToggleMessageStar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, is_starred, conversationId }: { id: string; is_starred: boolean; conversationId: string }) => {
+      const { error } = await supabase.from("whatsapp_messages").update({ is_starred }).eq("id", id);
+      if (error) throw error;
+      return conversationId;
+    },
+    onSuccess: (conversationId) => queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] }),
   });
 }
 
