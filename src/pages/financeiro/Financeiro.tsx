@@ -300,171 +300,220 @@ export default function Financeiro() {
 
       <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
 
-      {/* Cards de Saldos (Asaas + ADVBox) — Visão Geral */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-        <Card className="rounded-2xl shadow-sm border-emerald-200 dark:border-emerald-900/40 bg-gradient-to-br from-emerald-50/50 to-transparent dark:from-emerald-900/10">
+      {/* === 1) Cards principais (4) === */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+        {/* Saldo Asaas (saldo real) */}
+        <Card className="rounded-2xl shadow-sm border-emerald-200 dark:border-emerald-900/40 bg-gradient-to-br from-emerald-50/60 to-transparent dark:from-emerald-900/10">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between">
               <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-900/30">
                 <Wallet className="text-emerald-600" size={20} />
               </div>
-              <div className="flex-1">
-                <p className="text-sm text-muted-foreground">Saldo Asaas</p>
-                {asaasBalanceLoading ? (
-                  <p className="text-xl font-bold flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
-                  </p>
-                ) : asaasBalance != null ? (
-                  <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{fmt(asaasBalance)}</p>
-                ) : (
-                  <p className="text-sm font-medium text-muted-foreground" title={asaasBalanceError ?? ""}>
-                    Indisponível
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground mt-1">Saldo bancário em conta Asaas</p>
-              </div>
+              <Badge variant="outline" className="text-[10px] uppercase">Asaas</Badge>
             </div>
+            <p className="text-xs text-muted-foreground mt-3">Saldo Atual Asaas</p>
+            {asaasBalanceLoading ? (
+              <p className="text-2xl font-bold flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /></p>
+            ) : asaasBalance != null ? (
+              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{fmt(asaasBalance)}</p>
+            ) : (
+              <p className="text-sm font-medium text-muted-foreground" title={asaasBalanceError ?? ""}>Indisponível</p>
+            )}
+            <p className="text-[11px] text-muted-foreground mt-1">Saldo bancário em conta Asaas</p>
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl shadow-sm border-blue-200 dark:border-blue-900/40 bg-gradient-to-br from-blue-50/50 to-transparent dark:from-blue-900/10">
+        {/* Receitas do Mês */}
+        <Card className="rounded-2xl shadow-sm">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
-                <Building2 className="text-blue-600" size={20} />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm text-muted-foreground">Saldo ADVBox (período)</p>
-                <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-blue-700 dark:text-blue-400" : "text-destructive"}`}>
-                  {fmt(stats.saldo)}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Realizado · {filtered.filter((t: any) => !!t.date_payment).length} transações
-                </p>
-              </div>
+            <div className="flex items-start justify-between">
+              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div>
+              <ArrowUpRight className="text-green-600 w-4 h-4" />
             </div>
+            <p className="text-xs text-muted-foreground mt-3">Receitas do Mês</p>
+            <p className="text-2xl font-bold text-green-600">{fmt(stats.receitasRealizadas)}</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Previsto: {fmt(stats.receitasPrevistas)}</p>
+          </CardContent>
+        </Card>
+
+        {/* Despesas do Mês */}
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="pt-6">
+            <div className="flex items-start justify-between">
+              <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div>
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">Despesas do Mês</p>
+            <p className="text-2xl font-bold text-destructive">{fmt(stats.despesasRealizadas)}</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Previsto: {fmt(stats.despesasPrevistas)}</p>
+          </CardContent>
+        </Card>
+
+        {/* Em Atraso */}
+        <Card className={cn("rounded-2xl shadow-sm", stats.totalEmAtraso > 0 && "border-yellow-300 dark:border-yellow-700")}>
+          <CardContent className="pt-6">
+            <div className="flex items-start justify-between">
+              <div className="p-2 rounded-lg bg-yellow-100 dark:bg-yellow-900/30"><AlertTriangle className="text-yellow-600" size={20} /></div>
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">Em Atraso</p>
+            <p className="text-2xl font-bold text-yellow-600">{fmt(stats.totalEmAtraso)}</p>
+            <p className="text-[11px] text-muted-foreground mt-1">{stats.emAtraso.length} título{stats.emAtraso.length !== 1 ? "s" : ""}</p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Evolução Financeira — gráfico com seletor próprio (1 mês / 6 meses / 1 ano) */}
+      {/* === 2) Mini cards financeiros === */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-6">
+        {[
+          { icon: FileText,        label: "Cobranças abertas",     value: asaasStats.cobrancasAbertas,                color: "text-blue-600" },
+          { icon: ArrowDownToLine, label: "Recebido hoje",         value: fmt(asaasStats.recebidoHoje),               color: "text-green-600" },
+          { icon: Banknote,        label: "PIX recebidos",         value: asaasStats.pixRecebidos,                    color: "text-emerald-600" },
+          { icon: Receipt,         label: "Boletos pendentes",     value: asaasStats.boletosPendentes,                color: "text-yellow-600" },
+          { icon: Send,            label: "TED enviadas",          value: asaasStats.tedEnviadas,                     color: "text-indigo-600" },
+          { icon: Users,           label: "Clientes inadimplentes",value: asaasStats.clientesInadimplentes,           color: "text-red-600" },
+          { icon: CalendarClock,   label: "Próx. vencimentos (7d)",value: asaasStats.proxVencimentos,                 color: "text-orange-600" },
+          { icon: MessageSquare,   label: "Cobranças auto. hoje",  value: asaasStats.cobrancasAutoHoje,               color: "text-cyan-600" },
+        ].map((m, i) => {
+          const Icon = m.icon;
+          return (
+            <Card key={i} className="rounded-2xl shadow-sm">
+              <CardContent className="p-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <Icon className={cn("w-4 h-4", m.color)} />
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide truncate">{m.label}</p>
+                </div>
+                <p className={cn("text-base font-bold", m.color)}>{m.value}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* === 3) Evolução Financeira === */}
       <div className="mb-6">
         <FinancialLineChart transactions={transactions} isLoading={isLoading} />
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      {/* === 4) Status (barras horizontais) + 5) Cobranças Inteligentes === */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30"><CreditCard className="text-primary" size={20} /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Saldo Realizado</p>
-                <p className={`text-xl font-bold ${stats.saldo >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(stats.saldo)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Pagamentos efetivados</p>
-              </div>
-            </div>
+          <CardHeader><CardTitle className="text-base">Status das Transações</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            {(() => {
+              let pagas = 0, pendentes = 0, atrasadas = 0, canceladas = 0;
+              filtered.forEach((t: any) => {
+                if (t.status === "canceled" || t.status === "cancelled") canceladas++;
+                else if (t.date_payment) pagas++;
+                else if (t.date_due && t.date_due < todayStr) atrasadas++;
+                else pendentes++;
+              });
+              const total = Math.max(1, pagas + pendentes + atrasadas + canceladas);
+              const rows = [
+                { label: "Pagas",       v: pagas,       color: "bg-green-500" },
+                { label: "Pendentes",   v: pendentes,   color: "bg-yellow-500" },
+                { label: "Em atraso",   v: atrasadas,   color: "bg-red-500" },
+                { label: "Canceladas",  v: canceladas,  color: "bg-zinc-400" },
+              ];
+              return rows.map((r) => (
+                <div key={r.label}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-muted-foreground">{r.label}</span>
+                    <span className="font-medium">{r.v}</span>
+                  </div>
+                  <div className="h-2 bg-muted rounded-full overflow-hidden">
+                    <div className={cn("h-full rounded-full", r.color)} style={{ width: `${(r.v / total) * 100}%` }} />
+                  </div>
+                </div>
+              ));
+            })()}
           </CardContent>
         </Card>
 
         <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Receita</p>
-                <p className="text-xl font-bold text-green-600">{fmt(stats.receitasRealizadas)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Previsto: {fmt(stats.receitasPrevistas)}</p>
-              </div>
+          <CardHeader><CardTitle className="text-base">Cobranças Inteligentes</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Cobranças em atraso</p>
+              <p className="text-lg font-semibold text-red-600">{stats.emAtraso.length}</p>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-2xl shadow-sm">
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Despesa</p>
-                <p className="text-xl font-bold text-destructive">{fmt(stats.despesasRealizadas)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Previsto: {fmt(stats.despesasPrevistas)}</p>
-              </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Valor em atraso</p>
+              <p className="text-lg font-semibold text-yellow-600">{fmt(stats.totalEmAtraso)}</p>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className={cn("rounded-2xl shadow-sm", stats.totalEmAtraso > 0 && "border-yellow-300 dark:border-yellow-700")}>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-yellow-100 dark:bg-yellow-900/30"><AlertTriangle className="text-yellow-600" size={20} /></div>
-              <div>
-                <p className="text-sm text-muted-foreground">Em Atraso</p>
-                <p className="text-xl font-bold text-yellow-600">{fmt(stats.totalEmAtraso)}</p>
-                <p className="text-xs text-muted-foreground mt-1">{stats.emAtraso.length} título{stats.emAtraso.length !== 1 ? "s" : ""}</p>
-              </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Próx. vencimentos (7d)</p>
+              <p className="text-lg font-semibold">{asaasStats.proxVencimentos}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Boletos aguardando</p>
+              <p className="text-lg font-semibold">{asaasStats.boletosPendentes}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Último envio WhatsApp</p>
+              <p className="text-sm font-medium">{asaasStats.ultimoEnvioWA ? format(new Date(asaasStats.ultimoEnvioWA), "dd/MM HH:mm") : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Último PIX recebido</p>
+              <p className="text-sm font-medium">{asaasStats.ultimoPixData ? format(parseISO(asaasStats.ultimoPixData), "dd/MM/yyyy") : "—"}</p>
+            </div>
+            <div className="col-span-2">
+              <p className="text-xs text-muted-foreground">Falhas de cobrança hoje</p>
+              <p className={cn("text-lg font-semibold", asaasStats.falhasCobranca > 0 ? "text-red-600" : "")}>{asaasStats.falhasCobranca}</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <Card className="lg:col-span-2 rounded-2xl shadow-sm">
-          <CardHeader><CardTitle>Receitas vs Despesas</CardTitle></CardHeader>
-          <CardContent>
-            {chartData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={320}>
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient id="gradReceitas" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(160, 60%, 40%)" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="hsl(160, 60%, 40%)" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="gradDespesas" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="hsl(0, 72%, 51%)" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="gradSaldo" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(215, 80%, 42%)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(215, 80%, 42%)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="mes" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
-                  <Legend />
-                  <Area type="monotone" dataKey="Receitas" stroke="hsl(160, 60%, 40%)" fill="url(#gradReceitas)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="Despesas" stroke="hsl(0, 72%, 51%)" fill="url(#gradDespesas)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="Saldo" stroke="hsl(215, 80%, 42%)" fill="url(#gradSaldo)" strokeWidth={2} strokeDasharray="5 5" />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <p className="text-muted-foreground text-center py-12">Sem dados financeiros no período</p>
-            )}
-          </CardContent>
-        </Card>
+      {/* === 6) Saúde Financeira === */}
+      <Card className="rounded-2xl shadow-sm mb-6">
+        <CardHeader><CardTitle className="text-base">Saúde Financeira</CardTitle></CardHeader>
+        <CardContent className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
+          {(() => {
+            const inad = stats.receitasPrevistas > 0 ? (stats.totalEmAtraso / stats.receitasPrevistas) * 100 : 0;
+            const ticket = filtered.filter((t: any) => t.entry_type === "income").length
+              ? stats.receitasPrevistas / filtered.filter((t: any) => t.entry_type === "income").length : 0;
+            return (
+              <>
+                <div>
+                  <p className="text-xs text-muted-foreground">Receita prevista</p>
+                  <p className="font-semibold">{fmt(stats.receitasPrevistas)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Receita recebida</p>
+                  <p className="font-semibold text-green-600">{fmt(stats.receitasRealizadas)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Taxa de inadimplência</p>
+                  <p className={cn("font-semibold", inad > 10 ? "text-red-600" : "text-foreground")}>{inad.toFixed(1)}%</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Ticket médio</p>
+                  <p className="font-semibold">{fmt(ticket)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Total em caixa (Asaas)</p>
+                  <p className="font-semibold">{asaasBalance != null ? fmt(asaasBalance) : "—"}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Saldo do período</p>
+                  <p className={cn("font-semibold", stats.saldo >= 0 ? "text-green-600" : "text-destructive")}>{fmt(stats.saldo)}</p>
+                </div>
+              </>
+            );
+          })()}
+        </CardContent>
+      </Card>
 
-        <Card className="rounded-2xl shadow-sm">
-          <CardHeader><CardTitle>Status das Transações</CardTitle></CardHeader>
-          <CardContent>
-            {statusData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={320}>
-                <PieChart>
-                  <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                    {statusData.map((entry) => (
-                      <Cell key={entry.name} fill={STATUS_COLORS[entry.name as keyof typeof STATUS_COLORS] || "hsl(0,0%,70%)"} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <p className="text-muted-foreground text-center py-12">Sem dados</p>
-            )}
-          </CardContent>
-        </Card>
+      {/* === 8) Ações rápidas === */}
+      <div className="flex flex-wrap gap-2 mb-6">
+        <Link to="/financeiro/lancamentos"><Button size="sm" className="gap-1"><Plus className="w-4 h-4" /> Novo lançamento</Button></Link>
+        <Link to="/financeiro/asaas"><Button size="sm" variant="outline" className="gap-1"><FileText className="w-4 h-4" /> Nova cobrança</Button></Link>
+        <Link to="/financeiro/asaas?preset=pix"><Button size="sm" variant="outline" className="gap-1"><Banknote className="w-4 h-4" /> Fazer PIX</Button></Link>
+        <Link to="/financeiro/asaas"><Button size="sm" variant="outline" className="gap-1"><ArrowDownToLine className="w-4 h-4" /> Fazer TED</Button></Link>
+        <Button size="sm" variant="outline" className="gap-1" onClick={sendAllCollections} disabled={sendingAll}>
+          {sendingAll ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />} Cobrar atrasados
+        </Button>
+        <Link to="/financeiro/sync-advbox"><Button size="sm" variant="outline" className="gap-1"><RefreshCw className="w-4 h-4" /> Atualizar dados</Button></Link>
+        <Link to="/financeiro/relatorios"><Button size="sm" variant="outline" className="gap-1"><DollarSign className="w-4 h-4" /> Exportar relatório</Button></Link>
       </div>
 
       {/* Overdue */}
