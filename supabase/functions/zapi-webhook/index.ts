@@ -270,6 +270,7 @@ async function handleIncomingMessage(supabase: any, payload: any, adminUserId: s
         unread_count: unreadIncrement,
         channel: "whatsapp",
         profile_picture_url: profilePicUrl,
+        is_new_contact: !isFromMe, // marca NOVO quando contato envia primeiro
       })
       .select()
       .single();
