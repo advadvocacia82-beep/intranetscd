@@ -180,63 +180,96 @@ function ConvItem({
 
   const avatarBg = hashColor(conv.contact_name || conv.contact_phone);
 
+  const actions = useConversationActions();
+  const muted = conv.is_muted_until && new Date(conv.is_muted_until) > new Date();
+
   return (
-    <div
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
-        selected
-          ? "bg-[#1A2035] border-l-[hsl(var(--wa-accent-blue))] border-l-[3px]"
-          : "border-l-transparent hover:bg-[hsl(var(--wa-bg-elevated))] hover:border-l-[hsl(var(--wa-accent-blue))]"
-      )}
-    >
-      <div className="relative shrink-0">
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
         <div
-          className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
-          style={{ backgroundColor: avatarBg }}
+          onClick={onClick}
+          className={cn(
+            "flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
+            selected
+              ? "bg-[#1A2035] border-l-[hsl(var(--wa-accent-blue))] border-l-[3px]"
+              : "border-l-transparent hover:bg-[hsl(var(--wa-bg-elevated))] hover:border-l-[hsl(var(--wa-accent-blue))]",
+            conv.is_pinned && "bg-[hsl(var(--wa-bg-elevated))]/50"
+          )}
         >
-          {initials}
-        </div>
-        {/* Agent status indicator */}
-        {activeAgent && !conv.ai_disabled && (
-          <span
-            className="absolute -top-1 -left-1 bg-[hsl(var(--wa-accent-blue))] rounded-full w-4 h-4 flex items-center justify-center border-2 border-[hsl(var(--wa-bg-base))]"
-            title={`Agente: ${activeAgent.name}`}
-          >
-            <Bot size={8} className="text-white" />
-          </span>
-        )}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">
-            {conv.contact_name || formatPhone(conv.contact_phone)}
-          </span>
-          <span className="text-[11px] text-[hsl(var(--wa-text-muted))] shrink-0">{formatTime(conv.last_message_at)}</span>
-        </div>
-        <div className="flex items-center justify-between mt-0.5">
-          <span className="text-xs text-[hsl(var(--wa-text-muted))] truncate">
-            {conv.contact_phone ? formatPhone(conv.contact_phone).slice(0, 20) : ""}
-          </span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {conv.unread_count > 0 && (
-              <span className="h-[18px] min-w-[18px] flex items-center justify-center rounded-full bg-[hsl(var(--wa-accent-blue))] text-white text-[10px] font-bold px-1">
-                {conv.unread_count}
+          <div className="relative shrink-0">
+            <div
+              className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
+              style={{ backgroundColor: avatarBg }}
+            >
+              {initials}
+            </div>
+            {activeAgent && !conv.ai_disabled && (
+              <span
+                className="absolute -top-1 -left-1 bg-[hsl(var(--wa-accent-blue))] rounded-full w-4 h-4 flex items-center justify-center border-2 border-[hsl(var(--wa-bg-base))]"
+                title={`Agente: ${activeAgent.name}`}
+              >
+                <Bot size={8} className="text-white" />
               </span>
             )}
-            {/* AI status mini indicator */}
-            <span className={cn(
-              "text-[9px] font-semibold px-1.5 py-0.5 rounded",
-              conv.ai_disabled
-                ? "text-[hsl(var(--wa-text-muted))]"
-                : "text-[hsl(var(--wa-accent-green))]"
-            )}>
-              {conv.ai_disabled ? "OFF" : "ON"}
-            </span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">
+                  {conv.contact_name || formatPhone(conv.contact_phone)}
+                </span>
+                {conv.is_new_contact && (
+                  <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1.5">NOVO</Badge>
+                )}
+              </div>
+              <span className="text-[11px] text-[hsl(var(--wa-text-muted))] shrink-0 flex items-center gap-1">
+                {conv.is_pinned && <Pin size={10} />}
+                {muted && <BellOff size={10} />}
+                {formatTime(conv.last_message_at)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between mt-0.5">
+              <span className="text-xs text-[hsl(var(--wa-text-muted))] truncate">
+                {conv.contact_phone ? formatPhone(conv.contact_phone).slice(0, 20) : ""}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {conv.unread_count > 0 && (
+                  <span className="h-[18px] min-w-[18px] flex items-center justify-center rounded-full bg-[hsl(var(--wa-accent-blue))] text-white text-[10px] font-bold px-1">
+                    {conv.unread_count}
+                  </span>
+                )}
+                <span className={cn(
+                  "text-[9px] font-semibold px-1.5 py-0.5 rounded",
+                  conv.ai_disabled ? "text-[hsl(var(--wa-text-muted))]" : "text-[hsl(var(--wa-accent-green))]"
+                )}>
+                  {conv.ai_disabled ? "OFF" : "ON"}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-56">
+        <ContextMenuItem onClick={() => actions.markUnread.mutate(conv.id)}>
+          <MailOpen size={14} className="mr-2" /> Marcar como não lida
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.togglePin.mutate({ id: conv.id, is_pinned: !conv.is_pinned })}>
+          <Pin size={14} className="mr-2" /> {conv.is_pinned ? "Desafixar" : "Fixar"}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => muted ? actions.unmute.mutate(conv.id) : actions.mute8h.mutate(conv.id)}>
+          <BellOff size={14} className="mr-2" /> {muted ? "Reativar notificações" : "Silenciar 8h"}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.archive.mutate({ id: conv.id, is_archived: !conv.is_archived })}>
+          <Archive size={14} className="mr-2" /> {conv.is_archived ? "Desarquivar" : "Arquivar"}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem className="text-destructive" onClick={() => {
+          if (confirm("Excluir esta conversa? Esta ação não pode ser desfeita.")) actions.deleteConv.mutate(conv.id);
+        }}>
+          <Trash2 size={14} className="mr-2" /> Excluir conversa
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
