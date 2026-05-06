@@ -105,10 +105,15 @@ Deno.serve(async (req) => {
         } catch (_) { /* ignore */ }
       }
 
+      const cust = await getCustomer(p.customer);
+
       const row = {
         asaas_id: p.id,
         asaas_customer_id: p.customer ?? null,
-        customer_name: p.customerName ?? p.customer ?? "—",
+        customer_name: cust?.name ?? p.customerName ?? p.customer ?? "—",
+        customer_phone: cust?.phone ?? null,
+        customer_email: cust?.email ?? null,
+        customer_cpf_cnpj: cust?.cpfCnpj ?? null,
         billing_type: p.billingType ?? "UNDEFINED",
         value: p.value ?? 0,
         net_value: p.netValue ?? null,
