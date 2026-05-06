@@ -469,7 +469,43 @@ function NewChargeDialog({
 
 // -----------------------------------------------------------------------------
 function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; onOpenChange: () => void }) {
+  const [sendingWA, setSendingWA] = useState(false);
   if (!charge) return null;
+
+  async function sendWhatsApp() {
+    if (!charge) return;
+    if (!charge.customer_phone) {
+      toast.error("Cliente sem telefone cadastrado");
+      return;
+    }
+    setSendingWA(true);
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const res = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/asaas-collection-cron`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session?.access_token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ asaas_id: charge.asaas_id, message_type: "MANUAL" }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Falha");
+      const sent = data.sent ?? 0;
+      if (sent > 0) toast.success("Mensagem enviada via WhatsApp!");
+      else toast.warning("Não enviado: " + JSON.stringify(data.results || []));
+    } catch (e: any) {
+      toast.error("Erro: " + e.message);
+    } finally {
+      setSendingWA(false);
+    }
+  }
+
   const st = STATUS_LABEL[charge.status] || { label: charge.status, className: "" };
 
   return (
