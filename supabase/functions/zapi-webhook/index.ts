@@ -233,25 +233,25 @@ async function handleIncomingMessage(supabase: any, payload: any, adminUserId: s
 
   if (!content && !audioUrl) return null;
 
-  // Find or create conversation
+  // Localiza conversa: phone PRIMEIRO (UNIQUE), LID apenas como fallback
   let conversation: any = null;
 
-  if (lid) {
-    const { data } = await supabase
-      .from("whatsapp_conversations")
-      .select("*")
-      .eq("user_id", adminUserId)
-      .eq("contact_lid", lid)
-      .maybeSingle();
-    conversation = data;
-  }
-
-  if (!conversation && phone) {
+  if (phone) {
     const { data } = await supabase
       .from("whatsapp_conversations")
       .select("*")
       .eq("user_id", adminUserId)
       .eq("contact_phone", phone)
+      .maybeSingle();
+    conversation = data;
+  }
+
+  if (!conversation && lid) {
+    const { data } = await supabase
+      .from("whatsapp_conversations")
+      .select("*")
+      .eq("user_id", adminUserId)
+      .eq("contact_lid", lid)
       .maybeSingle();
     conversation = data;
   }
