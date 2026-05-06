@@ -20,6 +20,10 @@ export interface WConversation {
   profile_picture_url: string | null;
   ai_disabled: boolean;
   is_favorite: boolean;
+  is_pinned?: boolean;
+  is_archived?: boolean;
+  is_muted_until?: string | null;
+  is_new_contact?: boolean;
   agent_id: string | null;
   lead_status: string;
   created_at: string;
