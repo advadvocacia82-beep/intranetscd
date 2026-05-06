@@ -58,6 +58,26 @@ Deno.serve(async (req) => {
   let fetched = 0;
   let upserted = 0;
   const errors: string[] = [];
+  const customerCache = new Map<string, { name: string; phone: string | null; email: string | null; cpfCnpj: string | null }>();
+
+  async function getCustomer(id: string) {
+    if (!id) return null;
+    if (customerCache.has(id)) return customerCache.get(id)!;
+    try {
+      const r = await asaasFetch(`/customers/${id}`);
+      if (r.ok && r.data) {
+        const info = {
+          name: r.data.name || id,
+          phone: r.data.mobilePhone || r.data.phone || null,
+          email: r.data.email || null,
+          cpfCnpj: r.data.cpfCnpj || null,
+        };
+        customerCache.set(id, info);
+        return info;
+      }
+    } catch (_) { /* ignore */ }
+    return null;
+  }
 
   while (true) {
     const r = await asaasFetch(
@@ -85,10 +105,15 @@ Deno.serve(async (req) => {
         } catch (_) { /* ignore */ }
       }
 
+      const cust = await getCustomer(p.customer);
+
       const row = {
         asaas_id: p.id,
         asaas_customer_id: p.customer ?? null,
-        customer_name: p.customerName ?? p.customer ?? "—",
+        customer_name: cust?.name ?? p.customerName ?? p.customer ?? "—",
+        customer_phone: cust?.phone ?? null,
+        customer_email: cust?.email ?? null,
+        customer_cpf_cnpj: cust?.cpfCnpj ?? null,
         billing_type: p.billingType ?? "UNDEFINED",
         value: p.value ?? 0,
         net_value: p.netValue ?? null,
