@@ -345,7 +345,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       const baseRow: any = {
         tipo,
-        valor: valorPorParcela,
+        // CRÍTICO: salva o valor base puro pra ADVBox receber o mesmo valor digitado.
+        // Multa/juros ficam separados em valor_juros e nos %.
+        valor: valorBasePorParcela,
         valor_juros: totalParcelas > 1 ? 0 : valorComJuros.juros,
         juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
         multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
