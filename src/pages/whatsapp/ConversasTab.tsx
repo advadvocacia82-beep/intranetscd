@@ -1048,6 +1048,7 @@ export default function ConversasTab() {
             {[
               { key: "all", label: "Todas" },
               { key: "fav", label: "Favoritos" },
+              { key: "arquivadas", label: "Arquivadas" },
               ...LEAD_STATUS_OPTIONS.slice(0, 4).map(o => ({ key: o.value, label: o.label })),
             ].map((pill) => (
               <button
