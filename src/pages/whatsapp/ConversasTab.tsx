@@ -994,12 +994,22 @@ export default function ConversasTab() {
     }
   };
 
-  const filtered = convs.filter((c) => {
-    const matchSearch = !search || (c.contact_name || "").toLowerCase().includes(search.toLowerCase()) || c.contact_phone.includes(search);
-    const matchFav = !filterFav || c.is_favorite;
-    const matchStatus = filterStatus === "all" || (c.lead_status || "novo") === filterStatus;
-    return matchSearch && matchFav && matchStatus;
-  });
+  const filtered = convs
+    .filter((c) => {
+      const matchSearch = !search || (c.contact_name || "").toLowerCase().includes(search.toLowerCase()) || c.contact_phone.includes(search);
+      const matchFav = !filterFav || c.is_favorite;
+      const matchStatus = filterStatus === "all" || (c.lead_status || "novo") === filterStatus;
+      // Esconde arquivadas a menos que o filtro "arquivadas" esteja ativo
+      const matchArchive = filterStatus === "arquivadas" ? !!c.is_archived : !c.is_archived;
+      return matchSearch && matchFav && matchStatus && matchArchive;
+    })
+    .sort((a, b) => {
+      // Fixadas no topo, depois por last_message_at desc
+      if (!!a.is_pinned !== !!b.is_pinned) return a.is_pinned ? -1 : 1;
+      const ta = a.last_message_at ? new Date(a.last_message_at).getTime() : 0;
+      const tb = b.last_message_at ? new Date(b.last_message_at).getTime() : 0;
+      return tb - ta;
+    });
 
   const showList = !isMobile || !selectedConv;
   const showPanel = !isMobile || !!selectedConv;
