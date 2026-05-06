@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, ContextMenuSeparator } from "@/components/ui/context-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
   useAgents, useSetConversationAgent, useUpdateLeadStatus, LEAD_STATUS_OPTIONS,
+  useConversationActions, useToggleMessageStar,
   WConversation, WMessage, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
 import { Dialog as NewAgentDialogWrapper, DialogContent as NewAgentDC, DialogHeader as NewAgentDH, DialogTitle as NewAgentDT, DialogFooter as NewAgentDF } from "@/components/ui/dialog";
