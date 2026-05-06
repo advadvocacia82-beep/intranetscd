@@ -1,52 +1,61 @@
-## Causa raiz
+## Contexto
 
-O usuário clica em **"Gerar no Asaas"** e recebe `Failed to send a request to the Edge Function`. Os logs do `asaas-create-charge` mostram o erro real:
+Dois bugs reais a resolver no fluxo Intranet → ADVBox / Asaas:
 
-```
-TypeError: supabase.auth.getClaims is not a function
-  at file:///.../asaas-create-charge/index.ts:75:61
-```
+**Bug 1 — Valor sai diferente do digitado (push pra ADVBox):**
+No `NovoLancamentoDialog.tsx` o valor salvo em `fin_lancamentos.valor` é o `valorComJuros.total` (multa+juros já embutidos), e não o valor base que o usuário digitou. Quando o `push-advbox-transaction` envia, manda o valor inflado. O ADVBox passa a ter um valor diferente do que aparece pro usuário no momento do lançamento.
 
-O método `auth.getClaims()` foi adicionado no `@supabase/supabase-js@2.46+`. O arquivo `asaas-create-charge/index.ts` importa explicitamente a versão antiga `@2.45.0` e tenta usar `getClaims()` → crash 500 → o cliente nem decodifica o erro e mostra "Failed to send".
+**Bug 2 — Falta multa/juros configuráveis no boleto Asaas:**
+Hoje o popover "Gerar boleto/PIX" (`AsaasChargeActions.tsx`) só envia valor base. A edge function `asaas-create-charge` já aceita `interest_percent` e `fine_percent` mas a UI nunca preenche.
 
-Nada chega no Asaas, nada é gravado em `asaas_charges`, nenhum boleto/PIX é gerado.
+---
 
-Adicionalmente, essa validação manual de JWT é **redundante** — o helper `requireApprovedUser(req)` já é chamado no topo do handler (linhas 47–52) e já retorna o `userId`. O bloco 53–71 é código morto que causou o bug.
+## O que vai mudar
 
-## Correções
+### 1. Corrigir valor enviado pra ADVBox (`NovoLancamentoDialog.tsx`)
 
-### 1. `supabase/functions/asaas-create-charge/index.ts`
-- **Atualizar import** do supabase-js de `@2.45.0` → `@2` (mesma versão do helper, que tem `getClaims`).
-- **Remover bloco redundante** de validação manual de JWT (linhas ~53–71).
-- **Capturar `userId`** do retorno de `requireApprovedUser(req)` em vez do `getClaims` manual.
-- Resultado: o handler fica enxuto e funciona sem 500.
+- O campo `valor` salvo em `fin_lancamentos.valor` passa a ser sempre o **valor base digitado** (sem multa/juros).
+- Os campos `valor_juros` / `valor_multa` (se existirem na tabela; senão criar) guardam os adicionais separados.
+- O cálculo `valorComJuros` continua existindo apenas pra exibir o "Total a cobrar" no card resumo e pra usar no `installment_value` da cobrança Asaas — não polui mais o lançamento.
+- Resultado: ao sincronizar pra ADVBox, `amount` = valor digitado puro.
 
-### 2. `supabase/functions/asaas-webhook/index.ts` (pequeno hardening)
-- Persistir também `pix_qr_code`, `pix_qr_image` e `bank_slip_barcode` no upsert quando o Asaas enviar (alguns eventos `PAYMENT_CREATED` trazem esses campos). Hoje o webhook só grava `invoice_url`/`bank_slip_url`, então mesmo com webhook funcionando o front ficava sem PIX para mostrar.
-- Sem mudança de auth (já fail-closed).
+### 2. Multa e juros no popover "Gerar boleto/PIX" (`AsaasChargeActions.tsx`)
 
-### 3. Redeploy obrigatório
-- `asaas-create-charge` (corrige o crash)
-- `asaas-webhook` (persiste mais campos)
+Adicionar dois campos opcionais no popover, abaixo de "Forma de pagamento":
 
-### 4. Smoke test após redeploy
-- Chamar `asaas-create-charge` autenticado pelo browser session do usuário com payload mínimo (`customer_name`, `value`, `due_date`) e verificar:
-  - HTTP 200 com `charge.asaas_id`
-  - Linha criada em `asaas_charges` com `invoice_url` e/ou `bank_slip_url`/`pix_qr_image`
-  - Logs sem `TypeError`
+- **Multa (%)** — input numérico, placeholder "2,00", padrão vazio
+- **Juros ao mês (%)** — input numérico, placeholder "1,00", padrão vazio
+- Texto auxiliar pequeno: "Aplicados pelo Asaas após o vencimento."
 
-## Arquivos afetados
+Esses valores são repassados ao hook `useGerarCobrancaParaLancamento` → edge function `asaas-create-charge` via os campos já existentes `interest_percent` e `fine_percent`. Nenhuma alteração na edge function.
 
-- `supabase/functions/asaas-create-charge/index.ts` (fix do bug)
-- `supabase/functions/asaas-webhook/index.ts` (persistir PIX/barcode)
+### 3. Atualizar hook `useAsaasCharge.ts`
 
-## O que NÃO vou mexer
+Estender `GerarCobrancaInput` com `multa_percent?: number` e `juros_percent?: number` e mapear pros campos `fine_percent` / `interest_percent` no `invoke`.
 
-- **Frontend** (`AsaasChargeActions`, `useAsaasCharge`, `Lancamentos.tsx`): está correto — o problema era 100% no backend.
-- **Schema do banco**: colunas já existem.
-- **`config.toml`**: `verify_jwt = true` em `asaas-create-charge` está correto.
-- **Webhook URL no Asaas** (configuração externa): se o Rafael ainda não plugou a URL `…/functions/v1/asaas-webhook` com o header `asaas-access-token`, vou avisar — mas isso é configuração no painel Asaas, não código.
+### 4. Validações
 
-## Resultado esperado
+- Multa e juros aceitam vírgula ou ponto, convertem pra Number, ignorados se vazio/0/inválido.
+- Bloquear push pra ADVBox se `valor <= 0` (já existe no NovoLancamentoDialog, manter).
 
-Após o deploy, clicar em "Gerar boleto/PIX" → Asaas devolve cobrança → linha em `asaas_charges` populada → o dropdown da coluna **Cobrança** mostra "Imprimir boleto/carnê", "Abrir fatura online" e "Copiar código PIX" funcionando.
+---
+
+## Fora de escopo (NÃO fazer)
+
+- Não criar tela "Configurações Asaas" em `/financeiro/cobrancas-asaas` (descartado pela resposta do usuário — ele preferiu campos no popover).
+- Não tocar no cálculo de multa por dia de atraso do pseudocódigo: o Asaas calcula isso server-side a partir dos %.
+- Não mexer na edge function `asaas-create-charge` (já aceita os campos).
+- Não mexer no `EditarLancamentoDialog` (não tem cálculo de multa/juros lá).
+
+---
+
+## Detalhes técnicos
+
+**Arquivos editados:**
+- `src/components/financeiro/NovoLancamentoDialog.tsx` — desacoplar `valorComJuros` do payload do `fin_lancamentos`; manter cálculo só pra Asaas e display.
+- `src/components/financeiro/AsaasChargeActions.tsx` — 2 inputs novos (multa%, juros%) no popover; passar pro hook.
+- `src/hooks/useAsaasCharge.ts` — adicionar `multa_percent` e `juros_percent` na interface e no `body` do invoke.
+
+**Sem migration de banco** — colunas já existentes (`valor`, `valor_juros` se aplicável) são suficientes. Se `valor_juros` não existe e for necessário pra exibir total no resumo, manter cálculo só client-side (não persistir).
+
+**Validação do fix do Bug 1:** após salvar um lançamento com 99,97 e juros desligados, conferir no console do `push-advbox-transaction` que `payload.amount === 99.97`.
