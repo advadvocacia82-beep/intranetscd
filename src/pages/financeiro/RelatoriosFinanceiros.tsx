@@ -1,285 +1,836 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { BarChart3, Download, TrendingUp, TrendingDown, DollarSign, Loader2 } from "lucide-react";
+import {
+  BarChart3, Download, TrendingUp, TrendingDown, DollarSign, Loader2, Search,
+  Wallet, AlertTriangle, Target, Sparkles, Receipt, ArrowUpRight, ArrowDownRight,
+  PieChart as PieIcon, Users, FileText, Scale, Briefcase, Building2,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
-import { useContasFinanceiras } from "@/hooks/useFinanceiro";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from "recharts";
-import { format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth, endOfMonth } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  Legend, BarChart, Bar, LineChart, Line,
+} from "recharts";
+import {
+  format, parseISO, isAfter, isBefore, eachMonthOfInterval, startOfMonth,
+  endOfMonth, subMonths, subDays, differenceInDays, startOfDay,
+} from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { exportToCSV, exportToPDF } from "@/lib/export-utils";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 
-const COLORS = ["hsl(160,60%,40%)", "hsl(0,72%,51%)", "hsl(215,80%,42%)", "hsl(45,80%,50%)", "hsl(280,60%,50%)"];
-const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+type Periodo = "hoje" | "7d" | "30d" | "3m" | "6m" | "1a" | "custom";
+const PERIODO_LABEL: Record<Periodo, string> = {
+  hoje: "Hoje", "7d": "7 dias", "30d": "30 dias", "3m": "3 meses", "6m": "6 meses", "1a": "1 ano", custom: "Personalizado",
+};
+const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtK = (v: number) => Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k` : `R$ ${v.toFixed(0)}`;
+const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+
+function getRange(p: Periodo, custom: { from?: Date; to?: Date }): { start: Date; end: Date } {
+  const today = new Date();
+  switch (p) {
+    case "hoje": return { start: startOfDay(today), end: today };
+    case "7d": return { start: subDays(today, 6), end: today };
+    case "30d": return { start: subDays(today, 29), end: today };
+    case "3m": return { start: subMonths(startOfMonth(today), 2), end: endOfMonth(today) };
+    case "6m": return { start: subMonths(startOfMonth(today), 5), end: endOfMonth(today) };
+    case "1a": return { start: subMonths(startOfMonth(today), 11), end: endOfMonth(today) };
+    case "custom": return { start: custom.from || startOfMonth(today), end: custom.to || today };
+  }
+}
+
+const JURIDICO_FILTERS = [
+  { key: "todos", label: "Todos" },
+  { key: "honor", label: "Honorários" },
+  { key: "rpv", label: "RPV" },
+  { key: "precat", label: "Precatórios" },
+  { key: "cust", label: "Custas" },
+  { key: "trabalh", label: "Trabalhista" },
+  { key: "previd", label: "Previdenciário" },
+  { key: "banc", label: "Bancário" },
+  { key: "civel", label: "Cível" },
+  { key: "crim", label: "Criminal" },
+] as const;
+
+const STATUS_FILTERS = [
+  { key: "todos", label: "Todos" },
+  { key: "pagos", label: "Pagos" },
+  { key: "pendentes", label: "Pendentes" },
+  { key: "atrasados", label: "Atrasados" },
+] as const;
+
+const TIPO_FILTERS = [
+  { key: "todos", label: "Todos" },
+  { key: "income", label: "Entradas" },
+  { key: "expense", label: "Saídas" },
+] as const;
+
+function KpiCard({
+  icon: Icon, label, value, sub, delta, tone = "neutral",
+}: {
+  icon: any; label: string; value: string; sub?: string; delta?: number;
+  tone?: "neutral" | "positive" | "negative" | "warning" | "info";
+}) {
+  const toneMap: Record<string, string> = {
+    positive: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    negative: "bg-red-500/10 text-red-600 dark:text-red-400",
+    warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    neutral: "bg-primary/10 text-primary",
+  };
+  return (
+    <Card className="rounded-2xl shadow-sm border-border/60 hover:shadow-md transition-shadow">
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className={cn("p-2 rounded-xl", toneMap[tone])}><Icon className="w-4 h-4" /></div>
+          {delta !== undefined && Number.isFinite(delta) && (
+            <span className={cn("text-xs font-medium flex items-center gap-0.5",
+              delta >= 0 ? "text-emerald-600" : "text-red-600")}>
+              {delta >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+              {pct(delta)}
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground mt-3">{label}</p>
+        <p className="text-xl font-bold tracking-tight mt-0.5">{value}</p>
+        {sub && <p className="text-[11px] text-muted-foreground mt-1">{sub}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+const matchJuridico = (t: any, key: string) => {
+  if (key === "todos") return true;
+  const hay = `${t.category || ""} ${t.description || ""} ${t.name || ""}`.toLowerCase();
+  return hay.includes(key);
+};
 
 export default function RelatoriosFinanceiros() {
   const { data: advboxData, isLoading } = useAdvboxAllTransactions();
-  const { data: contasLocal } = useContasFinanceiras();
+  const [asaasCharges, setAsaasCharges] = useState<any[]>([]);
   const transactions = advboxData?.data || [];
 
-  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  const [period, setPeriod] = useState<Periodo>("30d");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const [tipo, setTipo] = useState<string>("todos");
+  const [statusF, setStatusF] = useState<string>("todos");
+  const [juridico, setJuridico] = useState<string>("todos");
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState("overview");
 
-  const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from("asaas_charges")
+        .select("status,billing_type,value,due_date,payment_date,customer_name,description")
+        .limit(1000);
+      setAsaasCharges(data || []);
+    })();
+  }, []);
 
-  // Filter ADVBOX transactions by period
-  const filtered = useMemo(() => {
-    return transactions.filter((t: any) => {
-      const d = t.date_payment || t.date_due;
-      if (!d) return false;
-      const date = parseISO(d);
-      return (isAfter(date, range.start) || date.getTime() === range.start.getTime()) &&
-             (isBefore(date, range.end) || date.getTime() === range.end.getTime());
-    });
-  }, [transactions, range]);
+  const range = useMemo(() => getRange(period, customRange), [period, customRange]);
+  const prevRange = useMemo(() => {
+    const days = differenceInDays(range.end, range.start) + 1;
+    return { start: subDays(range.start, days), end: subDays(range.end, days) };
+  }, [range]);
 
-  const months = useMemo(() => eachMonthOfInterval({ start: startOfMonth(range.start), end: endOfMonth(range.end) }), [range]);
-
-  // DRE data
-  const dreData = useMemo(() => {
-    return months.map((month) => {
-      const mStart = startOfMonth(month);
-      const mEnd = endOfMonth(month);
-      const inMonth = filtered.filter((t: any) => {
-        const d = t.date_payment || t.date_due;
-        if (!d) return false;
-        const date = parseISO(d);
-        return date >= mStart && date <= mEnd;
-      });
-      const receitas = inMonth.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-      const despesas = inMonth.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-      return { mes: format(month, "MMM/yy", { locale: ptBR }), Receitas: receitas, Despesas: despesas, Resultado: receitas - despesas };
-    });
-  }, [filtered, months]);
-
-  // Fluxo de Caixa (acumulado, apenas pagos)
-  const fluxoCaixaData = useMemo(() => {
-    let saldo = 0;
-    return months.map((month) => {
-      const mStart = startOfMonth(month);
-      const mEnd = endOfMonth(month);
-      const inMonth = filtered.filter((t: any) => {
-        if (!t.date_payment) return false;
-        const date = parseISO(t.date_payment);
-        return date >= mStart && date <= mEnd;
-      });
-      const entradas = inMonth.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-      const saidas = inMonth.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-      saldo += entradas - saidas;
-      return { mes: format(month, "MMM/yy", { locale: ptBR }), Entradas: entradas, Saídas: saidas, Saldo: saldo };
-    });
-  }, [filtered, months]);
-
-  // Indicadores
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const indicadores = useMemo(() => {
-    const totalReceitas = filtered.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const totalDespesas = filtered.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const vencidas = filtered.filter((t: any) => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const receitasCount = filtered.filter((t: any) => t.entry_type === "income").length;
-    return {
-      totalReceitas,
-      totalDespesas,
-      margemLiquida: totalReceitas > 0 ? ((totalReceitas - totalDespesas) / totalReceitas * 100) : 0,
-      inadimplencia: totalReceitas > 0 ? (vencidas / totalReceitas * 100) : 0,
-      ticketMedio: receitasCount > 0 ? totalReceitas / receitasCount : 0,
-    };
-  }, [filtered, todayStr]);
 
-  // Categorias
-  const categoriasData = useMemo(() => {
-    const map: Record<string, number> = {};
-    filtered.filter((t: any) => t.entry_type !== "income").forEach((t: any) => {
-      const cat = t.category || t.responsible || "Outros";
-      map[cat] = (map[cat] || 0) + (Number(t.amount) || 0);
-    });
-    return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 5);
-  }, [filtered]);
-
-  // Balanço
-  const balanco = useMemo(() => {
-    const paid = filtered.filter((t: any) => !!t.date_payment);
-    const recebido = paid.filter((t: any) => t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const pago = paid.filter((t: any) => t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const aReceber = filtered.filter((t: any) => !t.date_payment && t.entry_type === "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    const aPagar = filtered.filter((t: any) => !t.date_payment && t.entry_type !== "income").reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
-    return { recebido, pago, aReceber, aPagar, totalAtivo: recebido + aReceber, totalPassivo: pago + aPagar };
-  }, [filtered]);
-
-  const exportCSV = (data: any[], filename: string) => {
-    if (!data.length) return;
-    const headers = Object.keys(data[0]).join(",");
-    const rows = data.map((r) => Object.values(r).join(",")).join("\n");
-    const blob = new Blob([headers + "\n" + rows], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = `${filename}.csv`; a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Relatório exportado!");
+  const inRange = (t: any, r: { start: Date; end: Date }) => {
+    const d = t.date_payment || t.date_due;
+    if (!d) return false;
+    const date = parseISO(d);
+    return (isAfter(date, r.start) || date.getTime() === r.start.getTime()) &&
+           (isBefore(date, r.end) || date.getTime() === r.end.getTime());
   };
 
+  const applyFilters = (list: any[]) =>
+    list.filter((t) => {
+      if (tipo !== "todos") {
+        const isInc = t.entry_type === "income";
+        if (tipo === "income" && !isInc) return false;
+        if (tipo === "expense" && isInc) return false;
+      }
+      if (statusF !== "todos") {
+        const paid = !!t.date_payment;
+        const overdue = !paid && t.date_due && t.date_due < todayStr;
+        if (statusF === "pagos" && !paid) return false;
+        if (statusF === "pendentes" && (paid || overdue)) return false;
+        if (statusF === "atrasados" && !overdue) return false;
+      }
+      if (!matchJuridico(t, juridico)) return false;
+      if (search) {
+        const hay = `${t.name || ""} ${t.description || ""} ${t.category || ""} ${(t.customers?.[0]?.name || "")}`.toLowerCase();
+        if (!hay.includes(search.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+  const filtered = useMemo(() => applyFilters(transactions.filter((t: any) => inRange(t, range))),
+    [transactions, range, tipo, statusF, juridico, search]);
+  const filteredPrev = useMemo(() => applyFilters(transactions.filter((t: any) => inRange(t, prevRange))),
+    [transactions, prevRange, tipo, statusF, juridico, search]);
+
+  const sumPaidIncome = (l: any[]) => l.filter(t => t.entry_type === "income" && t.date_payment).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumPaidExpense = (l: any[]) => l.filter(t => t.entry_type !== "income" && t.date_payment).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumPending = (l: any[]) => l.filter(t => !t.date_payment && t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumOverdue = (l: any[]) => l.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+
+  const kpis = useMemo(() => {
+    const receitas = sumPaidIncome(filtered);
+    const despesas = sumPaidExpense(filtered);
+    const lucro = receitas - despesas;
+    const aberto = sumPending(filtered);
+    const atraso = sumOverdue(filtered);
+    const incCount = filtered.filter(t => t.entry_type === "income").length;
+    const ticket = incCount > 0 ? receitas / incCount : 0;
+    const margem = receitas > 0 ? (lucro / receitas) * 100 : 0;
+    const faturamento = receitas + aberto + atraso;
+
+    const receitasPrev = sumPaidIncome(filteredPrev);
+    const despesasPrev = sumPaidExpense(filteredPrev);
+    const lucroPrev = receitasPrev - despesasPrev;
+    const fatPrev = receitasPrev + sumPending(filteredPrev) + sumOverdue(filteredPrev);
+
+    const delta = (cur: number, prev: number) => prev > 0 ? ((cur - prev) / prev) * 100 : (cur > 0 ? 100 : 0);
+
+    return {
+      receitas, despesas, lucro, aberto, atraso, ticket, margem, faturamento,
+      dReceitas: delta(receitas, receitasPrev),
+      dDespesas: delta(despesas, despesasPrev),
+      dLucro: delta(lucro, lucroPrev),
+      dFat: delta(faturamento, fatPrev),
+    };
+  }, [filtered, filteredPrev]);
+
+  // Evolução mensal (apenas pagos)
+  const months = useMemo(() => {
+    try { return eachMonthOfInterval({ start: startOfMonth(range.start), end: endOfMonth(range.end) }); }
+    catch { return [new Date()]; }
+  }, [range]);
+
+  const evolucao = useMemo(() => {
+    let saldoAcc = 0;
+    return months.map((m) => {
+      const ms = startOfMonth(m), me = endOfMonth(m);
+      const inMonth = filtered.filter((t: any) => {
+        if (!t.date_payment) return false;
+        const d = parseISO(t.date_payment);
+        return d >= ms && d <= me;
+      });
+      const receitas = inMonth.filter(t => t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const despesas = inMonth.filter(t => t.entry_type !== "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+      saldoAcc += receitas - despesas;
+      return { mes: format(m, "MMM/yy", { locale: ptBR }), Receitas: receitas, Despesas: despesas, Lucro: receitas - despesas, Saldo: saldoAcc };
+    });
+  }, [filtered, months]);
+
+  const categorias = useMemo(() => {
+    const map: Record<string, number> = {};
+    filtered.filter(t => t.entry_type !== "income").forEach((t: any) => {
+      const cat = t.category || t.responsible || "Outros";
+      map[cat] = (map[cat] || 0) + Number(t.amount || 0);
+    });
+    return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
+  }, [filtered]);
+
+  const topClientes = useMemo(() => {
+    const map: Record<string, number> = {};
+    filtered.filter(t => t.entry_type === "income").forEach((t: any) => {
+      const cli = t.customers?.[0]?.name || t.name || "—";
+      map[cli] = (map[cli] || 0) + Number(t.amount || 0);
+    });
+    return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
+  }, [filtered]);
+
+  const breakdownLegal = useMemo(() => {
+    const cats = ["honor", "rpv", "precat", "cust"];
+    const labels: Record<string, string> = { honor: "Honorários", rpv: "RPV", precat: "Precatórios", cust: "Custas" };
+    return cats.map((k) => {
+      const total = filtered.filter((t: any) => {
+        const hay = `${t.category || ""} ${t.description || ""}`.toLowerCase();
+        return hay.includes(k) && t.entry_type === "income" && t.date_payment;
+      }).reduce((s, t) => s + Number(t.amount || 0), 0);
+      return { name: labels[k], value: total };
+    });
+  }, [filtered]);
+
+  const inadimplentes = useMemo(() => {
+    return filtered
+      .filter((t: any) => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income")
+      .map((t: any) => ({
+        cliente: t.customers?.[0]?.name || t.name || "—",
+        descricao: t.description || t.category || "",
+        vencimento: t.date_due,
+        valor: Number(t.amount || 0),
+        dias: differenceInDays(new Date(), parseISO(t.date_due)),
+      }))
+      .sort((a, b) => b.valor - a.valor);
+  }, [filtered, todayStr]);
+
+  const insights = useMemo(() => {
+    const out: { tone: "positive" | "negative" | "warning" | "info"; text: string }[] = [];
+    if (kpis.dReceitas > 5) out.push({ tone: "positive", text: `Receitas cresceram ${pct(kpis.dReceitas)} vs período anterior.` });
+    if (kpis.dReceitas < -5) out.push({ tone: "negative", text: `Receitas caíram ${pct(kpis.dReceitas)} vs período anterior.` });
+    if (kpis.margem >= 20) out.push({ tone: "positive", text: `Margem líquida saudável: ${kpis.margem.toFixed(1)}%.` });
+    if (kpis.margem < 10 && kpis.receitas > 0) out.push({ tone: "warning", text: `Margem líquida apertada: ${kpis.margem.toFixed(1)}%.` });
+    const topLegal = [...breakdownLegal].sort((a, b) => b.value - a.value)[0];
+    if (topLegal && topLegal.value > 0) out.push({ tone: "info", text: `Maior receita veio de ${topLegal.name} (${fmt(topLegal.value)}).` });
+    if (inadimplentes.length > 0) out.push({ tone: "warning", text: `${inadimplentes.length} cliente(s) inadimplente(s) totalizando ${fmt(inadimplentes.reduce((s, i) => s + i.valor, 0))}.` });
+    if (categorias[0] && categorias[0].value > 0) out.push({ tone: "info", text: `Maior categoria de despesa: ${categorias[0].name} (${fmt(categorias[0].value)}).` });
+    if (kpis.dDespesas > 15) out.push({ tone: "warning", text: `Despesas subiram ${pct(kpis.dDespesas)} vs período anterior.` });
+    return out.slice(0, 6);
+  }, [kpis, breakdownLegal, inadimplentes, categorias]);
+
+  // ---------- Quick Reports ----------
+  const periodLabel = `${format(range.start, "dd/MM/yy")} a ${format(range.end, "dd/MM/yy")}`;
+
+  const buildRows = (rows: any[]) =>
+    rows.map((t: any) => ({
+      data: t.date_payment || t.date_due || "",
+      tipo: t.entry_type === "income" ? "Entrada" : "Saída",
+      cliente: t.customers?.[0]?.name || t.name || "",
+      descricao: t.description || "",
+      categoria: t.category || "",
+      valor: Number(t.amount || 0).toFixed(2),
+      status: t.date_payment ? "Pago" : (t.date_due && t.date_due < todayStr ? "Atrasado" : "Pendente"),
+    }));
+
+  const REL_COLS = [
+    { key: "data", label: "Data" },
+    { key: "tipo", label: "Tipo" },
+    { key: "cliente", label: "Cliente" },
+    { key: "descricao", label: "Descrição" },
+    { key: "categoria", label: "Categoria" },
+    { key: "valor", label: "Valor (R$)" },
+    { key: "status", label: "Status" },
+  ];
+
+  const exportar = (kind: "csv" | "pdf", subset: any[], title: string) => {
+    if (subset.length === 0) { toast.warning("Sem dados para exportar"); return; }
+    const rows = buildRows(subset);
+    const fileName = `${title.toLowerCase().replace(/\s+/g, "-")}-${format(new Date(), "yyyyMMdd-HHmm")}`;
+    if (kind === "csv") exportToCSV(rows, REL_COLS, fileName);
+    else exportToPDF(rows, REL_COLS, `${title} — ${periodLabel}`);
+    toast.success(`${title} exportado`);
+  };
+
+  const QUICK_REPORTS = [
+    { id: "fat", label: "Faturamento", icon: Receipt, getter: () => filtered },
+    { id: "ent", label: "Entradas", icon: ArrowUpRight, getter: () => filtered.filter(t => t.entry_type === "income") },
+    { id: "sai", label: "Saídas", icon: ArrowDownRight, getter: () => filtered.filter(t => t.entry_type !== "income") },
+    { id: "lucro", label: "Lucro Líquido", icon: TrendingUp, getter: () => filtered.filter(t => !!t.date_payment) },
+    { id: "inad", label: "Inadimplência", icon: AlertTriangle, getter: () => filtered.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr) },
+    { id: "honor", label: "Honorários", icon: Briefcase, getter: () => filtered.filter(t => `${t.category || ""} ${t.description || ""}`.toLowerCase().includes("honor")) },
+    { id: "rpv", label: "RPVs", icon: Scale, getter: () => filtered.filter(t => `${t.category || ""} ${t.description || ""}`.toLowerCase().includes("rpv")) },
+    { id: "precat", label: "Precatórios", icon: Building2, getter: () => filtered.filter(t => `${t.category || ""} ${t.description || ""}`.toLowerCase().includes("precat")) },
+    { id: "custas", label: "Custas", icon: FileText, getter: () => filtered.filter(t => `${t.category || ""} ${t.description || ""}`.toLowerCase().includes("cust")) },
+    { id: "completo", label: "Financeiro Completo", icon: BarChart3, getter: () => filtered },
+  ] as const;
+
   return (
-    <ModulePage title="Relatórios Financeiros" description="Análise financeira detalhada com dados ADVBOX" icon={BarChart3}>
+    <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3}>
       {isLoading && (
-        <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando com ADVBOX...
+        <div className="flex items-center gap-2 mb-3 text-xs text-muted-foreground">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Sincronizando com ADVBOX...
         </div>
       )}
 
-      <FinancePeriodFilter period={period} onPeriodChange={setPeriod} customRange={customRange} onCustomRangeChange={setCustomRange} />
+      {/* ===== Filtros ===== */}
+      <Card className="rounded-2xl border-border/60 mb-4">
+        <CardContent className="p-3 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1">
+            {(Object.keys(PERIODO_LABEL) as Periodo[]).map((p) => (
+              <Button key={p} size="sm" variant={period === p ? "default" : "outline"}
+                className="h-8 px-3 text-xs rounded-lg" onClick={() => setPeriod(p)}>
+                {PERIODO_LABEL[p]}
+              </Button>
+            ))}
+          </div>
+          {period === "custom" && (
+            <div className="flex items-center gap-1.5">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-xs">
+                    {customRange.from ? format(customRange.from, "dd/MM/yy") : "De"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customRange.from}
+                    onSelect={(d) => setCustomRange({ ...customRange, from: d })}
+                    className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+              <span className="text-xs text-muted-foreground">até</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-xs">
+                    {customRange.to ? format(customRange.to, "dd/MM/yy") : "Até"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customRange.to}
+                    onSelect={(d) => setCustomRange({ ...customRange, to: d })}
+                    className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+          <div className="ml-auto flex flex-wrap gap-2 items-center">
+            <Select value={tipo} onValueChange={setTipo}>
+              <SelectTrigger className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>{TIPO_FILTERS.map(t => <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={statusF} onValueChange={setStatusF}>
+              <SelectTrigger className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>{STATUS_FILTERS.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={juridico} onValueChange={setJuridico}>
+              <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>{JURIDICO_FILTERS.map(j => <SelectItem key={j.key} value={j.key}>{j.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cliente, descrição..."
+                className="h-8 pl-7 text-xs w-[200px]" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      <Tabs defaultValue="dre">
-        <TabsList className="mb-4">
-          <TabsTrigger value="dre">DRE</TabsTrigger>
-          <TabsTrigger value="fluxo">Fluxo de Caixa</TabsTrigger>
-          <TabsTrigger value="indicadores">Indicadores</TabsTrigger>
-          <TabsTrigger value="balanco">Balanço</TabsTrigger>
+      {/* ===== KPIs ===== */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-3 mb-4">
+        <KpiCard icon={Receipt} label="Faturamento Total" value={fmt(kpis.faturamento)} delta={kpis.dFat} tone="info" />
+        <KpiCard icon={ArrowUpRight} label="Entradas Recebidas" value={fmt(kpis.receitas)} delta={kpis.dReceitas} tone="positive" />
+        <KpiCard icon={ArrowDownRight} label="Saídas Pagas" value={fmt(kpis.despesas)} delta={kpis.dDespesas} tone="negative" />
+        <KpiCard icon={TrendingUp} label="Lucro Líquido" value={fmt(kpis.lucro)} delta={kpis.dLucro} tone={kpis.lucro >= 0 ? "positive" : "negative"} />
+        <KpiCard icon={Wallet} label="Em Aberto" value={fmt(kpis.aberto)} tone="warning" />
+        <KpiCard icon={AlertTriangle} label="Em Atraso" value={fmt(kpis.atraso)} tone="negative" />
+        <KpiCard icon={DollarSign} label="Ticket Médio" value={fmt(kpis.ticket)} tone="neutral" />
+        <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1)}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
+      </div>
+
+      {/* ===== Quick reports ===== */}
+      <Card className="rounded-2xl border-border/60 mb-4">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" /> Relatórios Rápidos
+            <Badge variant="outline" className="ml-2 text-[10px] font-normal">{periodLabel}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
+            {QUICK_REPORTS.map((r) => {
+              const Icon = r.icon;
+              const subset = r.getter();
+              return (
+                <div key={r.id} className="border border-border/60 rounded-xl p-2.5 flex items-center gap-2 hover:border-primary/40 transition-colors">
+                  <div className="p-1.5 rounded-lg bg-primary/10 text-primary"><Icon className="w-3.5 h-3.5" /></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium truncate">{r.label}</p>
+                    <p className="text-[10px] text-muted-foreground">{subset.length} reg.</p>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]"
+                      onClick={() => exportar("pdf", subset, r.label)}>PDF</Button>
+                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]"
+                      onClick={() => exportar("csv", subset, r.label)}>CSV</Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ===== Tabs ===== */}
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="h-9 flex-wrap justify-start">
+          <TabsTrigger value="overview" className="text-xs">Visão Geral</TabsTrigger>
+          <TabsTrigger value="entradas" className="text-xs">Entradas</TabsTrigger>
+          <TabsTrigger value="saidas" className="text-xs">Saídas</TabsTrigger>
+          <TabsTrigger value="inad" className="text-xs">Inadimplência</TabsTrigger>
+          <TabsTrigger value="legal" className="text-xs">Honorários / RPV / Precatórios</TabsTrigger>
+          <TabsTrigger value="dre" className="text-xs">DRE</TabsTrigger>
+          <TabsTrigger value="fluxo" className="text-xs">Fluxo de Caixa</TabsTrigger>
+          <TabsTrigger value="indic" className="text-xs">Indicadores</TabsTrigger>
+          <TabsTrigger value="balanco" className="text-xs">Balanço</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="dre">
-          <Card className="rounded-2xl shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Demonstrativo de Resultado (DRE)</CardTitle>
-              <Button variant="outline" size="sm" onClick={() => exportCSV(dreData, "dre")}><Download size={16} className="mr-2" />Exportar</Button>
-            </CardHeader>
-            <CardContent>
-              {dreData.some((d) => d.Receitas > 0 || d.Despesas > 0) ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={dreData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="mes" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
-                    <Legend />
-                    <Bar dataKey="Receitas" fill="hsl(160,60%,40%)" radius={[4,4,0,0]} />
-                    <Bar dataKey="Despesas" fill="hsl(0,72%,51%)" radius={[4,4,0,0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : <p className="text-muted-foreground text-center py-12">Sem dados no período</p>}
-              <Table className="mt-4">
-                <TableHeader>
-                  <TableRow><TableHead>Mês</TableHead><TableHead className="text-right">Receitas</TableHead><TableHead className="text-right">Despesas</TableHead><TableHead className="text-right">Resultado</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {dreData.map((row) => (
-                    <TableRow key={row.mes}>
-                      <TableCell className="font-medium">{row.mes}</TableCell>
-                      <TableCell className="text-right text-green-600">{fmt(row.Receitas)}</TableCell>
-                      <TableCell className="text-right text-destructive">{fmt(row.Despesas)}</TableCell>
-                      <TableCell className={`text-right font-bold ${row.Resultado >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(row.Resultado)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
+        {/* Visão Geral */}
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <Card className="rounded-2xl shadow-sm lg:col-span-2 border-border/60">
+              <CardHeader className="pb-1"><CardTitle className="text-sm">Evolução Financeira</CardTitle></CardHeader>
+              <CardContent>
+                {evolucao.some(e => e.Receitas + e.Despesas > 0) ? (
+                  <ResponsiveContainer width="100%" height={280}>
+                    <AreaChart data={evolucao}>
+                      <defs>
+                        <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="hsl(160,60%,45%)" stopOpacity={0.35} />
+                          <stop offset="100%" stopColor="hsl(160,60%,45%)" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="gD" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="hsl(0,72%,55%)" stopOpacity={0.3} />
+                          <stop offset="100%" stopColor="hsl(0,72%,55%)" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                      <XAxis dataKey="mes" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Area type="monotone" dataKey="Receitas" stroke="hsl(160,60%,45%)" fill="url(#gR)" strokeWidth={2} />
+                      <Area type="monotone" dataKey="Despesas" stroke="hsl(0,72%,55%)" fill="url(#gD)" strokeWidth={2} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : <p className="text-xs text-muted-foreground text-center py-12">Sem dados no período</p>}
+              </CardContent>
+            </Card>
 
-        <TabsContent value="fluxo">
-          <Card className="rounded-2xl shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Fluxo de Caixa Acumulado</CardTitle>
-              <Button variant="outline" size="sm" onClick={() => exportCSV(fluxoCaixaData, "fluxo-caixa")}><Download size={16} className="mr-2" />Exportar</Button>
-            </CardHeader>
-            <CardContent>
-              {fluxoCaixaData.some((d) => d.Entradas > 0 || d.Saídas > 0) ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={fluxoCaixaData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="mes" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, border: "1px solid hsl(var(--border))" }} />
-                    <Legend />
-                    <Line type="monotone" dataKey="Entradas" stroke="hsl(160,60%,40%)" strokeWidth={2} />
-                    <Line type="monotone" dataKey="Saídas" stroke="hsl(0,72%,51%)" strokeWidth={2} />
-                    <Line type="monotone" dataKey="Saldo" stroke="hsl(215,80%,42%)" strokeWidth={2} dot={{ r: 4 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              ) : <p className="text-muted-foreground text-center py-12">Sem dados no período</p>}
-              <Table className="mt-4">
-                <TableHeader>
-                  <TableRow><TableHead>Mês</TableHead><TableHead className="text-right">Entradas</TableHead><TableHead className="text-right">Saídas</TableHead><TableHead className="text-right">Saldo</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {fluxoCaixaData.map((row) => (
-                    <TableRow key={row.mes}>
-                      <TableCell className="font-medium">{row.mes}</TableCell>
-                      <TableCell className="text-right text-green-600">{fmt(row.Entradas)}</TableCell>
-                      <TableCell className="text-right text-destructive">{fmt(row.Saídas)}</TableCell>
-                      <TableCell className={`text-right font-bold ${row.Saldo >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(row.Saldo)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="indicadores">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <Card className="rounded-2xl shadow-sm"><CardContent className="pt-6"><div className="flex items-center gap-3"><div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30"><TrendingUp className="text-green-600" size={20} /></div><div><p className="text-sm text-muted-foreground">Margem Líquida</p><p className="text-xl font-bold">{indicadores.margemLiquida.toFixed(1)}%</p></div></div></CardContent></Card>
-            <Card className="rounded-2xl shadow-sm"><CardContent className="pt-6"><div className="flex items-center gap-3"><div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"><TrendingDown className="text-destructive" size={20} /></div><div><p className="text-sm text-muted-foreground">Inadimplência</p><p className="text-xl font-bold">{indicadores.inadimplencia.toFixed(1)}%</p></div></div></CardContent></Card>
-            <Card className="rounded-2xl shadow-sm"><CardContent className="pt-6"><div className="flex items-center gap-3"><div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30"><DollarSign className="text-primary" size={20} /></div><div><p className="text-sm text-muted-foreground">Ticket Médio</p><p className="text-xl font-bold">{fmt(indicadores.ticketMedio)}</p></div></div></CardContent></Card>
+            <Card className="rounded-2xl shadow-sm border-border/60">
+              <CardHeader className="pb-1"><CardTitle className="text-sm flex items-center gap-2"><Sparkles className="w-4 h-4 text-primary" /> Insights</CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                {insights.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-6 text-center">Sem insights neste período</p>
+                ) : insights.map((i, idx) => (
+                  <div key={idx} className={cn("text-xs p-2.5 rounded-lg border-l-2",
+                    i.tone === "positive" && "bg-emerald-500/5 border-emerald-500 text-emerald-700 dark:text-emerald-400",
+                    i.tone === "negative" && "bg-red-500/5 border-red-500 text-red-700 dark:text-red-400",
+                    i.tone === "warning" && "bg-amber-500/5 border-amber-500 text-amber-700 dark:text-amber-400",
+                    i.tone === "info" && "bg-sky-500/5 border-sky-500 text-sky-700 dark:text-sky-400")}>
+                    {i.text}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
           </div>
-          <Card className="rounded-2xl shadow-sm">
-            <CardHeader><CardTitle>Top 5 Categorias de Despesa</CardTitle></CardHeader>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="rounded-2xl shadow-sm border-border/60">
+              <CardHeader className="pb-1"><CardTitle className="text-sm flex items-center gap-2"><PieIcon className="w-4 h-4" /> Categorias de Despesa</CardTitle></CardHeader>
+              <CardContent>
+                {categorias.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={categorias} layout="vertical" margin={{ left: 8, right: 16 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
+                      <XAxis type="number" fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis type="category" dataKey="name" fontSize={11} width={120} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                      <Bar dataKey="value" fill="hsl(0,72%,55%)" radius={[0, 6, 6, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : <p className="text-xs text-muted-foreground text-center py-12">Sem dados</p>}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-2xl shadow-sm border-border/60">
+              <CardHeader className="pb-1"><CardTitle className="text-sm flex items-center gap-2"><Users className="w-4 h-4" /> Top Clientes (Receita)</CardTitle></CardHeader>
+              <CardContent>
+                {topClientes.length > 0 ? (
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={topClientes} layout="vertical" margin={{ left: 8, right: 16 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
+                      <XAxis type="number" fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis type="category" dataKey="name" fontSize={11} width={120} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                      <Bar dataKey="value" fill="hsl(160,60%,45%)" radius={[0, 6, 6, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : <p className="text-xs text-muted-foreground text-center py-12">Sem dados</p>}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Entradas */}
+        <TabsContent value="entradas" className="mt-4">
+          <RelatorioTabela
+            title="Relatório de Entradas"
+            rows={filtered.filter(t => t.entry_type === "income")}
+            todayStr={todayStr}
+            onExport={(k) => exportar(k, filtered.filter(t => t.entry_type === "income"), "Relatório de Entradas")}
+          />
+        </TabsContent>
+
+        {/* Saídas */}
+        <TabsContent value="saidas" className="mt-4">
+          <RelatorioTabela
+            title="Relatório de Saídas"
+            rows={filtered.filter(t => t.entry_type !== "income")}
+            todayStr={todayStr}
+            onExport={(k) => exportar(k, filtered.filter(t => t.entry_type !== "income"), "Relatório de Saídas")}
+          />
+        </TabsContent>
+
+        {/* Inadimplência */}
+        <TabsContent value="inad" className="mt-4">
+          <Card className="rounded-2xl shadow-sm border-border/60">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm">Inadimplência ({inadimplentes.length})</CardTitle>
+              <div className="flex gap-1">
+                <Button size="sm" variant="outline" className="h-7 text-xs"
+                  onClick={() => exportar("pdf", filtered.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income"), "Inadimplência")}>
+                  <Download className="w-3 h-3 mr-1" /> PDF
+                </Button>
+                <Button size="sm" variant="outline" className="h-7 text-xs"
+                  onClick={() => exportar("csv", filtered.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income"), "Inadimplência")}>
+                  <Download className="w-3 h-3 mr-1" /> CSV
+                </Button>
+              </div>
+            </CardHeader>
             <CardContent>
-              {categoriasData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie data={categoriasData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name.substring(0, 20)} (${(percent * 100).toFixed(0)}%)`}>
-                      {categoriasData.map((_, idx) => <Cell key={idx} fill={COLORS[idx % COLORS.length]} />)}
-                    </Pie>
-                    <Tooltip formatter={(v: number) => fmt(v)} />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : <p className="text-muted-foreground text-center py-12">Sem dados de despesas no período</p>}
+              {inadimplentes.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-12">Sem inadimplência no período</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-xs">Cliente</TableHead>
+                      <TableHead className="text-xs">Descrição</TableHead>
+                      <TableHead className="text-xs">Vencimento</TableHead>
+                      <TableHead className="text-xs text-right">Dias</TableHead>
+                      <TableHead className="text-xs text-right">Valor</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {inadimplentes.slice(0, 50).map((i, idx) => (
+                      <TableRow key={idx}>
+                        <TableCell className="text-xs font-medium">{i.cliente}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{i.descricao}</TableCell>
+                        <TableCell className="text-xs">{format(parseISO(i.vencimento), "dd/MM/yyyy")}</TableCell>
+                        <TableCell className="text-xs text-right">
+                          <Badge variant={i.dias > 30 ? "destructive" : "secondary"} className="text-[10px]">{i.dias}d</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-right font-semibold text-red-600">{fmt(i.valor)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="balanco">
-          <Card className="rounded-2xl shadow-sm">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Balanço Patrimonial Simplificado</CardTitle>
-              <Button variant="outline" size="sm" onClick={() => exportCSV([{ Ativo: balanco.totalAtivo, Passivo: balanco.totalPassivo, PL: balanco.totalAtivo - balanco.totalPassivo }], "balanco")}><Download size={16} className="mr-2" />Exportar</Button>
+        {/* Honorários / RPV / Precatórios */}
+        <TabsContent value="legal" className="mt-4 space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {breakdownLegal.map((b) => (
+              <Card key={b.name} className="rounded-2xl border-border/60">
+                <CardContent className="p-4">
+                  <p className="text-xs text-muted-foreground">{b.name}</p>
+                  <p className="text-lg font-bold mt-1">{fmt(b.value)}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <Card className="rounded-2xl border-border/60">
+            <CardHeader className="pb-1"><CardTitle className="text-sm">Distribuição por Categoria Jurídica</CardTitle></CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={breakdownLegal}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis dataKey="name" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                  <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                  <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                  <Bar dataKey="value" fill="hsl(215,80%,50%)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* DRE */}
+        <TabsContent value="dre" className="mt-4">
+          <Card className="rounded-2xl shadow-sm border-border/60">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm">Demonstrativo de Resultado (DRE)</CardTitle>
+              <div className="flex gap-1">
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
+                  const rows = evolucao.map(r => ({ mes: r.mes, receitas: r.Receitas.toFixed(2), despesas: r.Despesas.toFixed(2), lucro: r.Lucro.toFixed(2) }));
+                  exportToCSV(rows, [{ key: "mes", label: "Mês" }, { key: "receitas", label: "Receitas" }, { key: "despesas", label: "Despesas" }, { key: "lucro", label: "Resultado" }], `dre-${format(new Date(), "yyyyMMdd")}`);
+                  toast.success("DRE exportado");
+                }}><Download className="w-3 h-3 mr-1" /> CSV</Button>
+              </div>
             </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart data={evolucao}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis dataKey="mes" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                  <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                  <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="Receitas" fill="hsl(160,60%,45%)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Despesas" fill="hsl(0,72%,55%)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Lucro" fill="hsl(215,80%,50%)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <Table className="mt-4">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">Mês</TableHead>
+                    <TableHead className="text-xs text-right">Receitas</TableHead>
+                    <TableHead className="text-xs text-right">Despesas</TableHead>
+                    <TableHead className="text-xs text-right">Resultado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {evolucao.map(r => (
+                    <TableRow key={r.mes}>
+                      <TableCell className="text-xs font-medium">{r.mes}</TableCell>
+                      <TableCell className="text-xs text-right text-emerald-600">{fmt(r.Receitas)}</TableCell>
+                      <TableCell className="text-xs text-right text-red-600">{fmt(r.Despesas)}</TableCell>
+                      <TableCell className={cn("text-xs text-right font-semibold", r.Lucro >= 0 ? "text-emerald-600" : "text-red-600")}>{fmt(r.Lucro)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Fluxo */}
+        <TabsContent value="fluxo" className="mt-4">
+          <Card className="rounded-2xl shadow-sm border-border/60">
+            <CardHeader className="pb-1"><CardTitle className="text-sm">Fluxo de Caixa Acumulado</CardTitle></CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={300}>
+                <LineChart data={evolucao}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis dataKey="mes" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                  <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                  <Tooltip formatter={(v: number) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="Receitas" stroke="hsl(160,60%,45%)" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="Despesas" stroke="hsl(0,72%,55%)" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="Saldo" stroke="hsl(215,80%,50%)" strokeWidth={2.5} dot={{ r: 4 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Indicadores */}
+        <TabsContent value="indic" className="mt-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1)}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
+            <KpiCard icon={TrendingUp} label="Crescimento Receita" value={pct(kpis.dReceitas)} tone={kpis.dReceitas >= 0 ? "positive" : "negative"} />
+            <KpiCard icon={AlertTriangle} label="Inadimplência" value={fmt(kpis.atraso)} sub={`${inadimplentes.length} cliente(s)`} tone="warning" />
+            <KpiCard icon={DollarSign} label="Ticket Médio" value={fmt(kpis.ticket)} tone="info" />
+            <KpiCard icon={TrendingDown} label="Custo Operacional" value={fmt(kpis.despesas)} delta={kpis.dDespesas} tone="negative" />
+            <KpiCard icon={Briefcase} label="Lucro Operacional" value={fmt(kpis.lucro)} delta={kpis.dLucro} tone={kpis.lucro >= 0 ? "positive" : "negative"} />
+            <KpiCard icon={Receipt} label="Faturamento Bruto" value={fmt(kpis.faturamento)} delta={kpis.dFat} tone="info" />
+            <KpiCard icon={Wallet} label="A Receber" value={fmt(kpis.aberto)} tone="warning" />
+          </div>
+        </TabsContent>
+
+        {/* Balanço */}
+        <TabsContent value="balanco" className="mt-4">
+          <Card className="rounded-2xl shadow-sm border-border/60">
+            <CardHeader className="pb-1"><CardTitle className="text-sm">Balanço Patrimonial Simplificado</CardTitle></CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <h3 className="text-lg font-semibold mb-4 text-green-600">Ativo</h3>
+                  <h3 className="text-xs font-semibold mb-3 text-emerald-600 uppercase tracking-wide">Ativo</h3>
                   <Table>
                     <TableBody>
-                      <TableRow><TableCell>Contas a Receber</TableCell><TableCell className="text-right font-medium">{fmt(balanco.aReceber)}</TableCell></TableRow>
-                      <TableRow><TableCell>Recebido</TableCell><TableCell className="text-right font-medium">{fmt(balanco.recebido)}</TableCell></TableRow>
-                      <TableRow className="font-bold border-t-2"><TableCell>Total Ativo</TableCell><TableCell className="text-right">{fmt(balanco.totalAtivo)}</TableCell></TableRow>
+                      <TableRow><TableCell className="text-xs">Recebido</TableCell><TableCell className="text-xs text-right font-medium">{fmt(kpis.receitas)}</TableCell></TableRow>
+                      <TableRow><TableCell className="text-xs">A Receber</TableCell><TableCell className="text-xs text-right font-medium">{fmt(kpis.aberto)}</TableCell></TableRow>
+                      <TableRow><TableCell className="text-xs">Em Atraso</TableCell><TableCell className="text-xs text-right font-medium text-amber-600">{fmt(kpis.atraso)}</TableCell></TableRow>
+                      <TableRow className="font-bold border-t-2"><TableCell className="text-xs">Total Ativo</TableCell><TableCell className="text-xs text-right">{fmt(kpis.receitas + kpis.aberto + kpis.atraso)}</TableCell></TableRow>
                     </TableBody>
                   </Table>
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold mb-4 text-destructive">Passivo</h3>
+                  <h3 className="text-xs font-semibold mb-3 text-red-600 uppercase tracking-wide">Passivo</h3>
                   <Table>
                     <TableBody>
-                      <TableRow><TableCell>Contas a Pagar</TableCell><TableCell className="text-right font-medium">{fmt(balanco.aPagar)}</TableCell></TableRow>
-                      <TableRow><TableCell>Pago</TableCell><TableCell className="text-right font-medium">{fmt(balanco.pago)}</TableCell></TableRow>
-                      <TableRow className="font-bold border-t-2"><TableCell>Total Passivo</TableCell><TableCell className="text-right">{fmt(balanco.totalPassivo)}</TableCell></TableRow>
+                      <TableRow><TableCell className="text-xs">Pago</TableCell><TableCell className="text-xs text-right font-medium">{fmt(kpis.despesas)}</TableCell></TableRow>
+                      <TableRow><TableCell className="text-xs">A Pagar</TableCell><TableCell className="text-xs text-right font-medium">{fmt(filtered.filter(t => !t.date_payment && t.entry_type !== "income").reduce((s, t) => s + Number(t.amount || 0), 0))}</TableCell></TableRow>
+                      <TableRow className="font-bold border-t-2"><TableCell className="text-xs">Total Passivo</TableCell><TableCell className="text-xs text-right">{fmt(kpis.despesas + filtered.filter(t => !t.date_payment && t.entry_type !== "income").reduce((s, t) => s + Number(t.amount || 0), 0))}</TableCell></TableRow>
                     </TableBody>
                   </Table>
                 </div>
               </div>
-              <Card className="mt-6 bg-muted/50">
-                <CardContent className="pt-6 text-center">
-                  <p className="text-sm text-muted-foreground">Patrimônio Líquido</p>
-                  <p className={`text-2xl font-bold ${(balanco.totalAtivo - balanco.totalPassivo) >= 0 ? "text-green-600" : "text-destructive"}`}>{fmt(balanco.totalAtivo - balanco.totalPassivo)}</p>
-                </CardContent>
-              </Card>
+              <div className="mt-6 p-4 rounded-xl bg-muted/40 text-center">
+                <p className="text-xs text-muted-foreground">Patrimônio Líquido</p>
+                <p className={cn("text-2xl font-bold mt-1", kpis.lucro >= 0 ? "text-emerald-600" : "text-red-600")}>{fmt(kpis.lucro)}</p>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
     </ModulePage>
+  );
+}
+
+function RelatorioTabela({ title, rows, todayStr, onExport }: { title: string; rows: any[]; todayStr: string; onExport: (k: "csv" | "pdf") => void }) {
+  return (
+    <Card className="rounded-2xl shadow-sm border-border/60">
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm">{title} ({rows.length})</CardTitle>
+        <div className="flex gap-1">
+          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onExport("pdf")}><Download className="w-3 h-3 mr-1" /> PDF</Button>
+          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => onExport("csv")}><Download className="w-3 h-3 mr-1" /> CSV</Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <p className="text-xs text-muted-foreground text-center py-12">Sem dados no período</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Data</TableHead>
+                <TableHead className="text-xs">Cliente / Descrição</TableHead>
+                <TableHead className="text-xs">Categoria</TableHead>
+                <TableHead className="text-xs">Status</TableHead>
+                <TableHead className="text-xs text-right">Valor</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.slice(0, 100).map((t: any, idx) => {
+                const paid = !!t.date_payment;
+                const overdue = !paid && t.date_due && t.date_due < todayStr;
+                const dateStr = t.date_payment || t.date_due;
+                return (
+                  <TableRow key={idx}>
+                    <TableCell className="text-xs">{dateStr ? format(parseISO(dateStr), "dd/MM/yy") : "—"}</TableCell>
+                    <TableCell className="text-xs">
+                      <div className="font-medium">{t.customers?.[0]?.name || t.name || "—"}</div>
+                      {t.description && <div className="text-[10px] text-muted-foreground truncate max-w-[300px]">{t.description}</div>}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{t.category || "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant={paid ? "default" : overdue ? "destructive" : "secondary"} className="text-[10px]">
+                        {paid ? "Pago" : overdue ? "Atrasado" : "Pendente"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className={cn("text-xs text-right font-semibold",
+                      t.entry_type === "income" ? "text-emerald-600" : "text-red-600")}>
+                      {fmt(Number(t.amount || 0))}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+        {rows.length > 100 && <p className="text-[10px] text-muted-foreground text-center mt-2">Mostrando 100 de {rows.length}. Exporte para ver todos.</p>}
+      </CardContent>
+    </Card>
   );
 }
