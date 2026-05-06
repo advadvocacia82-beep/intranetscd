@@ -126,12 +126,14 @@ function MessageBubble({ msg }: { msg: WMessage }) {
             )}
           </>
         )}
-        <p className={cn("text-[10px] mt-1 text-right opacity-60")}>
+        <p className={cn("text-[10px] mt-1 text-right opacity-60 flex items-center justify-end gap-1")}>
           {new Date(msg.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
           {!msg.is_from_contact && msg.status !== "draft" && (
-            <span className="ml-1">
-              {msg.status === "read" ? <span>✓✓</span> : msg.status === "delivered" ? <span>✓✓</span> : <span>✓</span>}
-            </span>
+            msg.status === "read"
+              ? <CheckCheck size={14} style={{ color: "#34B7F1" }} />
+              : msg.status === "delivered"
+                ? <CheckCheck size={14} className="text-muted-foreground" />
+                : <Check size={14} className="text-muted-foreground" />
           )}
         </p>
       </div>
