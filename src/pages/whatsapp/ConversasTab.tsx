@@ -84,6 +84,25 @@ function AudioPlayer({ src }: { src: string }) {
   );
 }
 
+// Date separator label (estilo WhatsApp Web)
+function dateSeparatorLabel(d: Date): string {
+  if (isToday(d)) return "Hoje";
+  if (isYesterday(d)) return "Ontem";
+  const diff = differenceInCalendarDays(new Date(), d);
+  if (diff < 7) return format(d, "EEEE", { locale: ptBR });
+  return format(d, "d 'de' MMMM 'de' yyyy", { locale: ptBR });
+}
+
+function DateSeparator({ date }: { date: Date }) {
+  return (
+    <div className="flex justify-center my-3">
+      <span className="text-[11px] font-medium px-3 py-1 rounded-full bg-[hsl(var(--wa-bg-elevated))] text-[hsl(var(--wa-text-muted))] shadow-sm">
+        {dateSeparatorLabel(date)}
+      </span>
+    </div>
+  );
+}
+
 // Message bubble
 function MessageBubble({ msg }: { msg: WMessage }) {
   const [expanded, setExpanded] = useState(false);
