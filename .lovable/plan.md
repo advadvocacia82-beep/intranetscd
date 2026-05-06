@@ -1,58 +1,52 @@
-## Contexto
+## Causa raiz
 
-A integração Asaas **já está implementada** no projeto (não é uma feature nova):
+O usuário clica em **"Gerar no Asaas"** e recebe `Failed to send a request to the Edge Function`. Os logs do `asaas-create-charge` mostram o erro real:
 
-- Edge function `asaas-create-charge` cria cliente, gera cobrança PIX/BOLETO/carnê e persiste em `asaas_charges` (com `invoice_url`, `bank_slip_url`, `pix_qr_code`, `pix_qr_image`).
-- `NovoLancamentoDialog` já gera cobrança automaticamente quando o usuário marca "A receber" + conta Asaas + PIX/Boleto/Carnê, e vincula `asaas_charge_id` em `fin_lancamentos`.
-- Webhook `asaas-webhook` atualiza status de pagamento.
-- Edge function `asaas-list-charges` lista cobranças.
+```
+TypeError: supabase.auth.getClaims is not a function
+  at file:///.../asaas-create-charge/index.ts:75:61
+```
 
-**O que falta** (e é o que o prompt do usuário pede): um botão visível na tabela de Lançamentos para **abrir/imprimir o boleto ou carnê** da cobrança vinculada, e um caminho para **gerar uma cobrança Asaas a partir de um lançamento já existente** (caso o usuário tenha esquecido de marcar na criação).
+O método `auth.getClaims()` foi adicionado no `@supabase/supabase-js@2.46+`. O arquivo `asaas-create-charge/index.ts` importa explicitamente a versão antiga `@2.45.0` e tenta usar `getClaims()` → crash 500 → o cliente nem decodifica o erro e mostra "Failed to send".
 
-Não vou criar funções novas com `axios` nem usar `YOUR_API_KEY` no frontend — isso quebraria o padrão de segurança (chave no edge function via secret `ASAAS_API_KEY`, já configurado).
+Nada chega no Asaas, nada é gravado em `asaas_charges`, nenhum boleto/PIX é gerado.
 
-## Mudanças
+Adicionalmente, essa validação manual de JWT é **redundante** — o helper `requireApprovedUser(req)` já é chamado no topo do handler (linhas 47–52) e já retorna o `userId`. O bloco 53–71 é código morto que causou o bug.
 
-### 1. Hook utilitário `useAsaasCharge` (novo, leve)
-Arquivo: `src/hooks/useAsaasCharge.ts`
+## Correções
 
-- `useAsaasCharge(asaasChargeId?: string)` — busca a linha de `asaas_charges` por `asaas_id` (retorna `invoice_url`, `bank_slip_url`, `pix_qr_image`, `status`).
-- `useGerarCobrancaParaLancamento()` — mutation que recebe `lancamento_id` + `forma_pagamento`, chama `asaas-create-charge` com os dados do lançamento (valor, vencimento, descrição, cliente) e atualiza `fin_lancamentos.asaas_charge_id` + `origem='asaas'`.
+### 1. `supabase/functions/asaas-create-charge/index.ts`
+- **Atualizar import** do supabase-js de `@2.45.0` → `@2` (mesma versão do helper, que tem `getClaims`).
+- **Remover bloco redundante** de validação manual de JWT (linhas ~53–71).
+- **Capturar `userId`** do retorno de `requireApprovedUser(req)` em vez do `getClaims` manual.
+- Resultado: o handler fica enxuto e funciona sem 500.
 
-### 2. Componente `AsaasChargeActions` (novo)
-Arquivo: `src/components/financeiro/AsaasChargeActions.tsx`
+### 2. `supabase/functions/asaas-webhook/index.ts` (pequeno hardening)
+- Persistir também `pix_qr_code`, `pix_qr_image` e `bank_slip_barcode` no upsert quando o Asaas enviar (alguns eventos `PAYMENT_CREATED` trazem esses campos). Hoje o webhook só grava `invoice_url`/`bank_slip_url`, então mesmo com webhook funcionando o front ficava sem PIX para mostrar.
+- Sem mudança de auth (já fail-closed).
 
-Renderiza ações condicionais para uma linha de receita:
+### 3. Redeploy obrigatório
+- `asaas-create-charge` (corrige o crash)
+- `asaas-webhook` (persiste mais campos)
 
-- Se `asaas_charge_id` existir: dropdown com **"Abrir boleto"** (`bank_slip_url`), **"Abrir fatura/PIX"** (`invoice_url`), **"Copiar código PIX"** (`pix_qr_code`). Cada ação só aparece se a URL/código existir. Abertura via `window.open(url, '_blank', 'noopener,noreferrer')`.
-- Se NÃO existir cobrança vinculada e for `tipo='receita'`: botão **"Gerar boleto/PIX no Asaas"** que abre um popover pequeno (Forma: PIX | Boleto | Carnê) e chama `useGerarCobrancaParaLancamento`. Após sucesso, invalida `fin_lancamentos` e mostra os links.
-- Para `tipo='despesa'`: nada (Asaas é fluxo de recebimento).
-
-### 3. Integração em `Lancamentos.tsx`
-- Adicionar nova coluna **"Cobrança"** (antes de "Ações") renderizando `<AsaasChargeActions row={r} />`.
-- Sem mudanças em filtros, KPIs, ou outras colunas.
-- Manter coluna de Sync ADVBox como está.
-
-### 4. Sem mudanças de schema
-Tudo o que precisamos já está em `asaas_charges` + `fin_lancamentos.asaas_charge_id`. Não há migration.
-
-### 5. Sem mudanças em edge functions
-`asaas-create-charge` já retorna o necessário. Apenas chamamos pelo cliente Supabase autenticado (já tem `requireApprovedUser`).
+### 4. Smoke test após redeploy
+- Chamar `asaas-create-charge` autenticado pelo browser session do usuário com payload mínimo (`customer_name`, `value`, `due_date`) e verificar:
+  - HTTP 200 com `charge.asaas_id`
+  - Linha criada em `asaas_charges` com `invoice_url` e/ou `bank_slip_url`/`pix_qr_image`
+  - Logs sem `TypeError`
 
 ## Arquivos afetados
 
-- **Novo:** `src/hooks/useAsaasCharge.ts`
-- **Novo:** `src/components/financeiro/AsaasChargeActions.tsx`
-- **Editado:** `src/pages/financeiro/Lancamentos.tsx` (1 coluna nova + import)
+- `supabase/functions/asaas-create-charge/index.ts` (fix do bug)
+- `supabase/functions/asaas-webhook/index.ts` (persistir PIX/barcode)
 
-## UX final
+## O que NÃO vou mexer
 
-Na tabela de `/financeiro/lancamentos`:
+- **Frontend** (`AsaasChargeActions`, `useAsaasCharge`, `Lancamentos.tsx`): está correto — o problema era 100% no backend.
+- **Schema do banco**: colunas já existem.
+- **`config.toml`**: `verify_jwt = true` em `asaas-create-charge` está correto.
+- **Webhook URL no Asaas** (configuração externa): se o Rafael ainda não plugou a URL `…/functions/v1/asaas-webhook` com o header `asaas-access-token`, vou avisar — mas isso é configuração no painel Asaas, não código.
 
-```text
-... | Status | Sync | Cobrança                          | Ações
-... | Pago   | OK   | [Abrir boleto] [PIX] [Copiar PIX] | edit/del
-... | Pend   | —    | [+ Gerar boleto/PIX]              | edit/del
-```
+## Resultado esperado
 
-Receitas sem cobrança ganham o botão de geração; receitas com cobrança ganham o menu de impressão/abertura. Despesas não mostram nada na coluna.
+Após o deploy, clicar em "Gerar boleto/PIX" → Asaas devolve cobrança → linha em `asaas_charges` populada → o dropdown da coluna **Cobrança** mostra "Imprimir boleto/carnê", "Abrir fatura online" e "Copiar código PIX" funcionando.

@@ -1,7 +1,7 @@
 // Cria/sincroniza cliente no Asaas e gera uma cobrança (BOLETO/PIX/CREDIT_CARD/UNDEFINED).
 // Requer JWT do usuário autenticado.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
@@ -43,9 +43,11 @@ async function asaasFetch(path: string, init: RequestInit = {}) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // Onda 1 — guardião de autenticação centralizado
+  // Onda 1 — guardião de autenticação centralizado (já valida JWT + approved)
+  let userId: string;
   try {
-    await requireApprovedUser(req);
+    const ctx = await requireApprovedUser(req);
+    userId = ctx.userId;
   } catch (resp) {
     if (resp instanceof Response) return resp;
     throw resp;
@@ -54,21 +56,6 @@ Deno.serve(async (req) => {
   if (!ASAAS_API_KEY) {
     return json({ error: "ASAAS_API_KEY não configurada" }, 500);
   }
-
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
-    return json({ error: "Unauthorized" }, 401);
-  }
-
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { Authorization: authHeader } } }
-  );
-  const token = authHeader.replace("Bearer ", "");
-  const { data: claims, error: cErr } = await supabase.auth.getClaims(token);
-  if (cErr || !claims?.claims) return json({ error: "Unauthorized" }, 401);
-  const userId = claims.claims.sub;
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
