@@ -1,0 +1,85 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+export interface AsaasChargeRow {
+  asaas_id: string;
+  status: string;
+  billing_type: string;
+  invoice_url: string | null;
+  bank_slip_url: string | null;
+  pix_qr_code: string | null;
+  pix_qr_image: string | null;
+  bank_slip_barcode: string | null;
+  due_date: string;
+  value: number;
+}
+
+// Busca dados da cobrança Asaas vinculada ao lançamento (por asaas_id)
+export function useAsaasCharge(asaasChargeId?: string | null) {
+  return useQuery({
+    queryKey: ["asaas_charge", asaasChargeId],
+    queryFn: async () => {
+      if (!asaasChargeId) return null;
+      const { data, error } = await supabase
+        .from("asaas_charges")
+        .select("asaas_id, status, billing_type, invoice_url, bank_slip_url, pix_qr_code, pix_qr_image, bank_slip_barcode, due_date, value")
+        .eq("asaas_id", asaasChargeId)
+        .maybeSingle();
+      if (error) throw error;
+      return (data ?? null) as AsaasChargeRow | null;
+    },
+    enabled: !!asaasChargeId,
+    staleTime: 60_000,
+  });
+}
+
+interface GerarCobrancaInput {
+  lancamento_id: string;
+  forma_pagamento: "pix" | "boleto" | "carne";
+  valor: number;
+  vencimento: string; // YYYY-MM-DD
+  descricao: string;
+  cliente_nome: string;
+  parcelas?: number;
+}
+
+// Gera cobrança Asaas a partir de um lançamento existente e vincula
+export function useGerarCobrancaParaLancamento() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: GerarCobrancaInput) => {
+      const billingType = input.forma_pagamento === "pix" ? "PIX" : "BOLETO";
+      const usarCarne = input.forma_pagamento === "carne" && (input.parcelas ?? 1) > 1;
+
+      const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
+        body: {
+          customer_name: input.cliente_nome || "Cliente",
+          billing_type: billingType,
+          value: input.valor,
+          due_date: input.vencimento,
+          description: input.descricao,
+          installment_count: usarCarne ? input.parcelas : undefined,
+          installment_value: usarCarne ? input.valor : undefined,
+        },
+      });
+      if (error) throw error;
+      const asaasId = data?.charge?.asaas_id;
+      if (!asaasId) throw new Error("Asaas não retornou ID da cobrança");
+
+      const { error: upErr } = await supabase
+        .from("fin_lancamentos")
+        .update({ asaas_charge_id: asaasId, origem: "asaas" })
+        .eq("id", input.lancamento_id);
+      if (upErr) throw upErr;
+
+      return { asaasId };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      toast.success("Cobrança Asaas gerada!");
+    },
+    onError: (e: Error) => toast.error(e.message || "Falha ao gerar cobrança"),
+  });
+}
