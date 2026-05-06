@@ -192,7 +192,7 @@ export default function CobrancasAsaas() {
             <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button variant="outline" onClick={load} disabled={loading} className="gap-2">
+        <Button variant="outline" onClick={() => load({ sync: true })} disabled={loading} className="gap-2">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
           Atualizar
         </Button>
