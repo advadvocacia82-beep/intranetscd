@@ -116,41 +116,63 @@ export default function Financeiro() {
     return { receitasRealizadas, despesasRealizadas, saldo, receitasPrevistas, despesasPrevistas, emAtraso, totalEmAtraso, totalTransacoes: allTransData?.totalCount || transactions.length };
   }, [filtered, todayStr, allTransData, transactions]);
 
-  // Area chart data
-  const chartData = useMemo(() => {
-    if (!filtered.length) return [];
-    const map: Record<string, { Receitas: number; Despesas: number; Saldo: number }> = {};
-    filtered.filter((t: any) => !!t.date_payment).forEach((t: any) => {
-      const month = t.date_payment.substring(0, 7);
-      if (!map[month]) map[month] = { Receitas: 0, Despesas: 0, Saldo: 0 };
-      const amt = Number(t.amount) || 0;
-      if (t.entry_type === "income") map[month].Receitas += amt;
-      else map[month].Despesas += amt;
-    });
-    return Object.entries(map).sort((a, b) => a[0].localeCompare(b[0])).map(([m, v]) => ({
-      mes: m.split("-").reverse().join("/"),
-      Receitas: v.Receitas,
-      Despesas: v.Despesas,
-      Saldo: v.Receitas - v.Despesas,
-    }));
-  }, [filtered]);
-
-  // Status pie chart — 4 categories
-  const statusData = useMemo(() => {
-    let pagas = 0, pendentes = 0, atrasadas = 0, canceladas = 0;
-    filtered.forEach((t: any) => {
-      if (t.status === "canceled" || t.status === "cancelled") { canceladas++; return; }
-      if (t.date_payment) { pagas++; return; }
-      if (t.date_due && t.date_due < todayStr) { atrasadas++; return; }
-      pendentes++;
-    });
-    return [
-      { name: "Paga", value: pagas },
-      { name: "Pendente", value: pendentes },
-      { name: "Atrasada", value: atrasadas },
-      { name: "Cancelada", value: canceladas },
-    ].filter(d => d.value > 0);
-  }, [filtered, todayStr]);
+  // Stats Asaas (cobranças e transferências) para mini-cards
+  const [asaasStats, setAsaasStats] = useState({
+    cobrancasAbertas: 0,
+    recebidoHoje: 0,
+    pixRecebidos: 0,
+    boletosPendentes: 0,
+    tedEnviadas: 0,
+    clientesInadimplentes: 0,
+    proxVencimentos: 0,
+    cobrancasAutoHoje: 0,
+    ultimoPixData: null as string | null,
+    ultimoEnvioWA: null as string | null,
+    falhasCobranca: 0,
+  });
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      try {
+        const t = todayStr;
+        const in7 = format(new Date(today.getTime() + 7 * 86400000), "yyyy-MM-dd");
+        const [{ data: charges }, { data: transfers }, { data: lastWA }, { data: lastPix }, { data: failsWA }, { data: autoToday }] = await Promise.all([
+          supabase.from("asaas_charges").select("status, billing_type, value, customer_name, customer_cpf_cnpj, due_date, payment_date").limit(1000),
+          supabase.from("asaas_transfers").select("transfer_type, status, value, created_at").limit(500),
+          supabase.from("asaas_collection_messages").select("sent_at").eq("status", "sent").order("sent_at", { ascending: false }).limit(1).maybeSingle(),
+          supabase.from("asaas_charges").select("payment_date").eq("billing_type", "PIX").not("payment_date", "is", null).order("payment_date", { ascending: false }).limit(1).maybeSingle(),
+          supabase.from("asaas_collection_messages").select("id", { count: "exact", head: true }).eq("status", "failed").gte("sent_at", t),
+          supabase.from("asaas_collection_messages").select("id", { count: "exact", head: true }).gte("sent_at", t),
+        ]);
+        if (cancel) return;
+        const cs = charges || [];
+        const ts = transfers || [];
+        const cobrancasAbertas = cs.filter((c: any) => c.status === "PENDING" || c.status === "OVERDUE").length;
+        const recebidoHoje = cs.filter((c: any) => c.payment_date === t).reduce((s: number, c: any) => s + Number(c.value || 0), 0);
+        const pixRecebidos = cs.filter((c: any) => c.billing_type === "PIX" && (c.status === "RECEIVED" || c.status === "CONFIRMED")).length;
+        const boletosPendentes = cs.filter((c: any) => c.billing_type === "BOLETO" && c.status === "PENDING").length;
+        const tedEnviadas = ts.filter((t: any) => t.transfer_type === "TED" && t.status === "DONE").length;
+        const inadSet = new Set(cs.filter((c: any) => c.status === "OVERDUE").map((c: any) => c.customer_cpf_cnpj || c.customer_name));
+        const proxVenc = cs.filter((c: any) => c.status === "PENDING" && c.due_date && c.due_date >= t && c.due_date <= in7).length;
+        setAsaasStats({
+          cobrancasAbertas,
+          recebidoHoje,
+          pixRecebidos,
+          boletosPendentes,
+          tedEnviadas,
+          clientesInadimplentes: inadSet.size,
+          proxVencimentos: proxVenc,
+          cobrancasAutoHoje: (autoToday as any)?.count ?? 0,
+          ultimoPixData: (lastPix as any)?.payment_date ?? null,
+          ultimoEnvioWA: (lastWA as any)?.sent_at ?? null,
+          falhasCobranca: (failsWA as any)?.count ?? 0,
+        });
+      } catch (e) {
+        console.warn("[Financeiro] mini-stats Asaas falhou", e);
+      }
+    })();
+    return () => { cancel = true; };
+  }, [todayStr]);
 
   const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
