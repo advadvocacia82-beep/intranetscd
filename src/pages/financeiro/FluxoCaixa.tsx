@@ -21,7 +21,7 @@ import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/componen
 import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
 import KpiCard from "@/components/dashboard/KpiCard";
 import { useNavigate } from "react-router-dom";
-import { exportToExcel, exportToPDF } from "@/lib/export-utils";
+import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 
 const fmt = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
@@ -231,17 +231,25 @@ export default function FluxoCaixa() {
     return arr;
   }, [stats, miniStats]);
 
-  const exportar = (formato: "excel" | "pdf") => {
+  const exportar = (formato: "csv" | "pdf") => {
+    const cols: ExportColumn[] = [
+      { key: "data", label: "Data" },
+      { key: "cliente", label: "Cliente" },
+      { key: "descricao", label: "Descrição" },
+      { key: "categoria", label: "Categoria" },
+      { key: "tipo", label: "Tipo" },
+      { key: "valor", label: "Valor" },
+    ];
     const rows = filtered.filter((t: any) => !!t.date_payment).map((t: any) => ({
-      Data: t.date_payment ? format(parseISO(t.date_payment), "dd/MM/yyyy") : "",
-      Cliente: t.name || "",
-      Descrição: t.description || "",
-      Categoria: t.category || "",
-      Tipo: t.entry_type === "income" ? "Receita" : "Despesa",
-      Valor: Number(t.amount || 0),
+      data: t.date_payment ? format(parseISO(t.date_payment), "dd/MM/yyyy") : "",
+      cliente: t.name || "",
+      descricao: t.description || "",
+      categoria: t.category || "",
+      tipo: t.entry_type === "income" ? "Receita" : "Despesa",
+      valor: Number(t.amount || 0),
     }));
-    if (formato === "excel") exportToExcel(rows, "fluxo-caixa");
-    else exportToPDF(rows, "fluxo-caixa", "Fluxo de Caixa");
+    if (formato === "csv") exportToCSV(rows, cols, "fluxo-caixa");
+    else exportToPDF(rows, cols, "Fluxo de Caixa");
   };
 
   return (
@@ -266,7 +274,7 @@ export default function FluxoCaixa() {
         <Input placeholder="Buscar cliente, descrição..." value={search} onChange={e => setSearch(e.target.value)} className="max-w-[260px] h-9" />
         <div className="ml-auto flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => refetch()}><RefreshCw className="w-3.5 h-3.5 mr-1.5" />Atualizar</Button>
-          <Button size="sm" variant="outline" onClick={() => exportar("excel")}><Download className="w-3.5 h-3.5 mr-1.5" />Excel</Button>
+          <Button size="sm" variant="outline" onClick={() => exportar("csv")}><Download className="w-3.5 h-3.5 mr-1.5" />CSV</Button>
           <Button size="sm" variant="outline" onClick={() => exportar("pdf")}><FileText className="w-3.5 h-3.5 mr-1.5" />PDF</Button>
         </div>
       </div>
