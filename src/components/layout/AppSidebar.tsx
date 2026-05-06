@@ -103,15 +103,13 @@ const navSections: NavSection[] = [
       // Lançamentos (tela única — Receita/Despesa, Asaas + ADVBox)
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
       { label: "Cobranças e Pagamentos Asaas", path: "/financeiro/asaas" },
+      { label: "Transações Financeiras", path: "/advbox/transacoes", badge: "via ADVBox" },
 
       // Operacional
       { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
       { label: "Faturamento", path: "/financeiro/faturamento" },
       { label: "RPV", path: "/financeiro/rpv" },
       { label: "Precatório", path: "/financeiro/precatorio" },
-
-      // ADVBox (referências cruzadas)
-      { label: "Transações ADVBox", path: "/advbox/transacoes", badge: "via ADVBox" },
 
       // Relatórios
       { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
