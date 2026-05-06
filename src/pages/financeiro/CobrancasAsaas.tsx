@@ -299,6 +299,14 @@ export default function CobrancasAsaas() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="pagamentos" className="mt-0">
+          <PaymentsTab />
+        </TabsContent>
+
+        <TabsContent value="payment-logs" className="mt-0">
+          <PaymentLogsTab />
+        </TabsContent>
+
         <TabsContent value="logs" className="mt-0">
           <CollectionLogsTab />
         </TabsContent>
