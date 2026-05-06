@@ -37,8 +37,8 @@ Deno.serve(async (req) => {
     { global: { headers: { Authorization: authHeader } } }
   );
   const token = authHeader.replace("Bearer ", "");
-  const { data: claims, error } = await supabase.auth.getClaims(token);
-  if (error || !claims?.claims) return json({ error: "Unauthorized" }, 401);
+  const { data: userData, error } = await supabase.auth.getUser(token);
+  if (error || !userData?.user) return json({ error: "Unauthorized" }, 401);
 
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
