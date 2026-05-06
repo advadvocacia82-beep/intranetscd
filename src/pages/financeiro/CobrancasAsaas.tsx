@@ -305,8 +305,24 @@ export default function CobrancasAsaas() {
         </TabsContent>
       </Tabs>
 
+      <NewChargeDialog
+        open={openCreate}
+        onOpenChange={(v) => {
+          setOpenCreate(v);
+          if (!v && presetKey) {
+            searchParams.delete("preset");
+            setSearchParams(searchParams, { replace: true });
+          }
+        }}
+        onCreated={() => load({ sync: false })}
+        preset={preset}
+      />
+      <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
+    </ModulePage>
+  );
+}
 
-// -----------------------------------------------------------------------------
+
 function NewChargeDialog({
   open, onOpenChange, onCreated, preset,
 }: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void; preset?: Preset | null }) {
