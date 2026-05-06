@@ -1391,6 +1391,53 @@ export type Database = {
         }
         Relationships: []
       }
+      asaas_collection_messages: {
+        Row: {
+          asaas_id: string
+          charge_id: string | null
+          created_at: string
+          error_detail: string | null
+          id: string
+          message_preview: string | null
+          message_type: string
+          phone: string | null
+          sent_at: string
+          status: string
+        }
+        Insert: {
+          asaas_id: string
+          charge_id?: string | null
+          created_at?: string
+          error_detail?: string | null
+          id?: string
+          message_preview?: string | null
+          message_type: string
+          phone?: string | null
+          sent_at?: string
+          status?: string
+        }
+        Update: {
+          asaas_id?: string
+          charge_id?: string | null
+          created_at?: string
+          error_detail?: string | null
+          id?: string
+          message_preview?: string | null
+          message_type?: string
+          phone?: string | null
+          sent_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asaas_collection_messages_charge_id_fkey"
+            columns: ["charge_id"]
+            isOneToOne: false
+            referencedRelation: "asaas_charges"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       asaas_webhook_events: {
         Row: {
           asaas_payment_id: string | null
