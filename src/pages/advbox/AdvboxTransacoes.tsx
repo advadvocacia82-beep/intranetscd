@@ -208,7 +208,7 @@ export default function AdvboxTransacoes() {
   // Sync trigger (chama edge function existente)
   const handleSync = async () => {
     try {
-      await supabase.functions.invoke("advbox-sync-transactions");
+      await supabase.functions.invoke("sync-advbox-financial");
     } catch {}
     query.refetch(); aggQuery.refetch();
   };
