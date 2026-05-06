@@ -45,6 +45,8 @@ interface GerarCobrancaInput {
   cliente_email?: string;
   cliente_phone?: string;
   parcelas?: number;
+  multa_percent?: number; // % multa por atraso
+  juros_percent?: number; // % juros ao mês
 }
 
 // Gera cobrança Asaas a partir de um lançamento existente e vincula
