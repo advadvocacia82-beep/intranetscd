@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
-import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode } from "lucide-react";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle } from "lucide-react";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RTooltip, Legend } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,23 +76,41 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetKey]);
 
-  async function load() {
+  async function load(opts: { sync?: boolean } = {}) {
     setLoading(true);
     try {
       const session = (await supabase.auth.getSession()).data.session;
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const headers = {
+        Authorization: `Bearer ${session?.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      };
+
+      // Sync ativo: puxa as cobranças mais recentes do Asaas antes de listar
+      if (opts.sync) {
+        try {
+          const sres = await fetch(
+            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges?days=180`,
+            { headers }
+          );
+          const sdata = await sres.json();
+          if (sres.ok && sdata.ok) {
+            toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas do Asaas`);
+          } else {
+            toast.warning("Sync parcial: " + (sdata?.error || "ver logs"));
+          }
+        } catch (e: any) {
+          toast.warning("Sync falhou: " + e.message);
+        }
+      }
+
       const params = new URLSearchParams();
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
-        {
-          headers: {
-            Authorization: `Bearer ${session?.access_token}`,
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-          },
-        }
+        { headers }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Erro ao carregar");
@@ -104,7 +123,7 @@ export default function CobrancasAsaas() {
   }
 
   useEffect(() => {
-    load();
+    load({ sync: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
@@ -153,6 +172,41 @@ export default function CobrancasAsaas() {
         </Card>
       </div>
 
+      {/* Donut chart por status */}
+      {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
+        <Card className="rounded-2xl shadow-sm mb-5">
+          <CardContent className="pt-5">
+            <p className="text-sm font-medium mb-2">Distribuição por status</p>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { name: "Recebido", value: stats.received, color: "hsl(142 71% 45%)" },
+                      { name: "Pendente", value: stats.pending, color: "hsl(45 93% 47%)" },
+                      { name: "Em atraso", value: stats.overdue, color: "hsl(0 84% 60%)" },
+                    ].filter((d) => d.value > 0)}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={45}
+                    outerRadius={75}
+                    paddingAngle={2}
+                  >
+                    {[
+                      "hsl(142 71% 45%)",
+                      "hsl(45 93% 47%)",
+                      "hsl(0 84% 60%)",
+                    ].map((c, i) => <Cell key={i} fill={c} />)}
+                  </Pie>
+                  <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-col md:flex-row gap-2 mb-4">
         <div className="relative flex-1">
@@ -173,7 +227,7 @@ export default function CobrancasAsaas() {
             <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button variant="outline" onClick={load} disabled={loading} className="gap-2">
+        <Button variant="outline" onClick={() => load({ sync: true })} disabled={loading} className="gap-2">
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
           Atualizar
         </Button>
@@ -246,7 +300,7 @@ export default function CobrancasAsaas() {
             setSearchParams(searchParams, { replace: true });
           }
         }}
-        onCreated={load}
+        onCreated={() => load({ sync: false })}
         preset={preset}
       />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
@@ -415,7 +469,43 @@ function NewChargeDialog({
 
 // -----------------------------------------------------------------------------
 function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; onOpenChange: () => void }) {
+  const [sendingWA, setSendingWA] = useState(false);
   if (!charge) return null;
+
+  async function sendWhatsApp() {
+    if (!charge) return;
+    if (!charge.customer_phone) {
+      toast.error("Cliente sem telefone cadastrado");
+      return;
+    }
+    setSendingWA(true);
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+      const res = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/asaas-collection-cron`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session?.access_token}`,
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ asaas_id: charge.asaas_id, message_type: "MANUAL" }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Falha");
+      const sent = data.sent ?? 0;
+      if (sent > 0) toast.success("Mensagem enviada via WhatsApp!");
+      else toast.warning("Não enviado: " + JSON.stringify(data.results || []));
+    } catch (e: any) {
+      toast.error("Erro: " + e.message);
+    } finally {
+      setSendingWA(false);
+    }
+  }
+
   const st = STATUS_LABEL[charge.status] || { label: charge.status, className: "" };
 
   return (
@@ -446,6 +536,13 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
           {charge.invoice_url && (
             <Button variant="outline" className="w-full gap-2" onClick={() => window.open(charge.invoice_url!, "_blank")}>
               <ExternalLink className="w-4 h-4" /> Abrir fatura no Asaas
+            </Button>
+          )}
+
+          {charge.customer_phone && (
+            <Button className="w-full gap-2" onClick={sendWhatsApp} disabled={sendingWA}>
+              {sendingWA ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+              Cobrar via WhatsApp
             </Button>
           )}
 

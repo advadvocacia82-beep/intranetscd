@@ -1,61 +1,78 @@
-## Contexto
+# Plano — Cobranças Asaas + Cobrança automática WhatsApp + UI
 
-Dois bugs reais a resolver no fluxo Intranet → ADVBox / Asaas:
+Hoje a tela `/financeiro/asaas` só lê `asaas_charges` (banco local) e depende do webhook para popular. Não há sync ativo puxando do Asaas, nem disparo automático de WhatsApp por vencimento. O plano cobre os 6 pontos pedidos.
 
-**Bug 1 — Valor sai diferente do digitado (push pra ADVBox):**
-No `NovoLancamentoDialog.tsx` o valor salvo em `fin_lancamentos.valor` é o `valorComJuros.total` (multa+juros já embutidos), e não o valor base que o usuário digitou. Quando o `push-advbox-transaction` envia, manda o valor inflado. O ADVBox passa a ter um valor diferente do que aparece pro usuário no momento do lançamento.
+## 1. Sync ativo com a API do Asaas
 
-**Bug 2 — Falta multa/juros configuráveis no boleto Asaas:**
-Hoje o popover "Gerar boleto/PIX" (`AsaasChargeActions.tsx`) só envia valor base. A edge function `asaas-create-charge` já aceita `interest_percent` e `fine_percent` mas a UI nunca preenche.
+Nova edge function `asaas-sync-charges`:
+- Faz `GET /v3/payments?limit=100&offset=...` paginando até trazer tudo (filtra por `dateCreated[ge]` dos últimos 180 dias para evitar peso desnecessário; configurável).
+- Para cada pagamento, faz `upsert` em `asaas_charges` por `asaas_id` (mesmo shape que o webhook já usa).
+- Para PIX/UNDEFINED ainda sem `pix_qr_code`, busca `/payments/{id}/pixQrCode` para preencher.
+- Recalcula status local conforme retorno (PENDING/RECEIVED/CONFIRMED/OVERDUE/REFUNDED…).
+- Retorna `{ ok, fetched, upserted, errors }`.
 
----
+Botão "Atualizar" da tela passa a chamar `asaas-sync-charges` antes de recarregar a lista (mostra toast com total sincronizado). Mantém `asaas-list-charges` para a leitura.
 
-## O que vai mudar
+## 2. Cobrança automática WhatsApp por vencimento
 
-### 1. Corrigir valor enviado pra ADVBox (`NovoLancamentoDialog.tsx`)
+Nova edge function `asaas-collection-cron` (executada via `pg_cron` diariamente às 9h):
+- Sincroniza primeiro (chama internamente o sync acima ou refaz fetch enxuto).
+- Seleciona em `asaas_charges`:
+  - **Vencendo hoje** + status `PENDING`/`UNDEFINED` → mensagem inicial amigável.
+  - **Vencidas há 1, 3, 7 dias** + status `OVERDUE` → mensagem de lembrete escalonando o tom.
+- Para cada cobrança elegível, envia via Z-API (reaproveitando `send-collection-message` ou inline) incluindo:
+  - Nome do cliente, valor, vencimento.
+  - `invoice_url` (boleto/PIX) — link clicável.
+  - `pix_qr_code` (copia-e-cola) quando billing_type for PIX.
+- Registra envio em nova tabela `asaas_collection_messages` (charge_id, tipo `INITIAL`/`REMINDER_D1`/`REMINDER_D3`/`REMINDER_D7`, status, sent_at) para idempotência — não dispara duas vezes o mesmo tipo na mesma cobrança.
 
-- O campo `valor` salvo em `fin_lancamentos.valor` passa a ser sempre o **valor base digitado** (sem multa/juros).
-- Os campos `valor_juros` / `valor_multa` (se existirem na tabela; senão criar) guardam os adicionais separados.
-- O cálculo `valorComJuros` continua existindo apenas pra exibir o "Total a cobrar" no card resumo e pra usar no `installment_value` da cobrança Asaas — não polui mais o lançamento.
-- Resultado: ao sincronizar pra ADVBox, `amount` = valor digitado puro.
+Mensagens (templates em PT-BR, editáveis):
+- **Inicial (vencimento = hoje)**: saudação + valor + link.
+- **Lembrete D+1 / D+3**: "Identificamos atraso…" + valor + link.
+- **Lembrete D+7**: tom mais formal pedindo regularização.
 
-### 2. Multa e juros no popover "Gerar boleto/PIX" (`AsaasChargeActions.tsx`)
+Botão manual "Cobrar via WhatsApp" no detalhe da cobrança permite forçar envio.
 
-Adicionar dois campos opcionais no popover, abaixo de "Forma de pagamento":
+## 3. Nova cobrança (manual)
 
-- **Multa (%)** — input numérico, placeholder "2,00", padrão vazio
-- **Juros ao mês (%)** — input numérico, placeholder "1,00", padrão vazio
-- Texto auxiliar pequeno: "Aplicados pelo Asaas após o vencimento."
+A modal "Nova cobrança" já existe e cria via `asaas-create-charge`. Ajustes mínimos:
+- Após criar, abre automaticamente o detalhe (com link/QR) e oferece botão "Enviar agora via WhatsApp" se `customer_phone` estiver preenchido.
 
-Esses valores são repassados ao hook `useGerarCobrancaParaLancamento` → edge function `asaas-create-charge` via os campos já existentes `interest_percent` e `fine_percent`. Nenhuma alteração na edge function.
+## 4. Design do menu
 
-### 3. Atualizar hook `useAsaasCharge.ts`
+Repaginar `CobrancasAsaas.tsx` mantendo a paleta do projeto (semantic tokens):
+- KPIs em cards com ícones e barras de progresso (Recebido/Pendente/Em atraso).
+- Donut chart (recharts, monotone) com proporção dos 3 status.
+- Linha do tempo de "vencimentos próximos 7 dias".
+- Tabela com linhas coloridas sutis no status (verde/amarelo/vermelho), ações inline (copiar link, abrir boleto, enviar WA).
+- Botões "Atualizar" (com spinner) e "Nova cobrança" destacados.
 
-Estender `GerarCobrancaInput` com `multa_percent?: number` e `juros_percent?: number` e mapear pros campos `fine_percent` / `interest_percent` no `invoke`.
+## 5. Cron diário
 
-### 4. Validações
+Migration:
+- Cria tabela `asaas_collection_messages` com RLS (admin/financeiro veem; insert via service role).
+- Habilita `pg_cron` + `pg_net` (já habilitados provavelmente — verificar).
+- Insere via `supabase--insert` (não migration, por conter URL+anon key) o cron `0 12 * * *` UTC (= 9h BRT) chamando `asaas-collection-cron`.
+- Cron secundário a cada 4h chamando `asaas-sync-charges` para manter status fresco (independe do webhook).
 
-- Multa e juros aceitam vírgula ou ponto, convertem pra Number, ignorados se vazio/0/inválido.
-- Bloquear push pra ADVBox se `valor <= 0` (já existe no NovoLancamentoDialog, manter).
+## 6. Mensagens personalizadas
 
----
+Templates ficam num arquivo `supabase/functions/_shared/asaas-templates.ts` para reuso e fácil edição. Variáveis: `{{nome}}`, `{{valor}}`, `{{vencimento}}`, `{{link}}`, `{{pix}}`.
 
-## Fora de escopo (NÃO fazer)
+## Arquivos
 
-- Não criar tela "Configurações Asaas" em `/financeiro/cobrancas-asaas` (descartado pela resposta do usuário — ele preferiu campos no popover).
-- Não tocar no cálculo de multa por dia de atraso do pseudocódigo: o Asaas calcula isso server-side a partir dos %.
-- Não mexer na edge function `asaas-create-charge` (já aceita os campos).
-- Não mexer no `EditarLancamentoDialog` (não tem cálculo de multa/juros lá).
+**Novos:**
+- `supabase/functions/asaas-sync-charges/index.ts`
+- `supabase/functions/asaas-collection-cron/index.ts`
+- `supabase/functions/_shared/asaas-templates.ts`
+- Migration: tabela `asaas_collection_messages` + RLS.
 
----
+**Editados:**
+- `src/pages/financeiro/CobrancasAsaas.tsx` (UI + chamada do sync + botão WA no detalhe).
+- `supabase/config.toml` (declarar novas functions com `verify_jwt` adequado — sync exige JWT, cron público sem JWT).
 
-## Detalhes técnicos
+## Dependências já prontas
+- `ASAAS_API_KEY`, `ZAPI_*`, `SUPABASE_SERVICE_ROLE_KEY` configurados.
+- Webhook Asaas continua funcionando em paralelo (sync é redundância/recuperação).
 
-**Arquivos editados:**
-- `src/components/financeiro/NovoLancamentoDialog.tsx` — desacoplar `valorComJuros` do payload do `fin_lancamentos`; manter cálculo só pra Asaas e display.
-- `src/components/financeiro/AsaasChargeActions.tsx` — 2 inputs novos (multa%, juros%) no popover; passar pro hook.
-- `src/hooks/useAsaasCharge.ts` — adicionar `multa_percent` e `juros_percent` na interface e no `body` do invoke.
-
-**Sem migration de banco** — colunas já existentes (`valor`, `valor_juros` se aplicável) são suficientes. Se `valor_juros` não existe e for necessário pra exibir total no resumo, manter cálculo só client-side (não persistir).
-
-**Validação do fix do Bug 1:** após salvar um lançamento com 99,97 e juros desligados, conferir no console do `push-advbox-transaction` que `payload.amount === 99.97`.
+Posso seguir com a implementação?
