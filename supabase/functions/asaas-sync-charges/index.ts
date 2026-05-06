@@ -58,6 +58,26 @@ Deno.serve(async (req) => {
   let fetched = 0;
   let upserted = 0;
   const errors: string[] = [];
+  const customerCache = new Map<string, { name: string; phone: string | null; email: string | null; cpfCnpj: string | null }>();
+
+  async function getCustomer(id: string) {
+    if (!id) return null;
+    if (customerCache.has(id)) return customerCache.get(id)!;
+    try {
+      const r = await asaasFetch(`/customers/${id}`);
+      if (r.ok && r.data) {
+        const info = {
+          name: r.data.name || id,
+          phone: r.data.mobilePhone || r.data.phone || null,
+          email: r.data.email || null,
+          cpfCnpj: r.data.cpfCnpj || null,
+        };
+        customerCache.set(id, info);
+        return info;
+      }
+    } catch (_) { /* ignore */ }
+    return null;
+  }
 
   while (true) {
     const r = await asaasFetch(
