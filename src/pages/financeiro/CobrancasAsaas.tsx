@@ -594,3 +594,344 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
     </Dialog>
   );
 }
+
+// -----------------------------------------------------------------------------
+// Logs de envio de cobrança via WhatsApp
+type LogRow = {
+  id: string;
+  asaas_id: string;
+  message_type: string;
+  status: string;
+  phone: string | null;
+  message_preview: string | null;
+  error_detail: string | null;
+  sent_at: string;
+};
+
+const TYPE_LABEL: Record<string, string> = {
+  INITIAL: "No vencimento",
+  REMINDER_D1: "Lembrete D+1",
+  REMINDER_D3: "Lembrete D+3",
+  REMINDER_D7: "Lembrete D+7",
+  MANUAL: "Manual",
+};
+
+function CollectionLogsTab() {
+  const [logs, setLogs] = useState<LogRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [period, setPeriod] = useState<string>("7");
+
+  async function load() {
+    setLoading(true);
+    try {
+      const since = new Date();
+      since.setDate(since.getDate() - parseInt(period, 10));
+      let q = supabase
+        .from("asaas_collection_messages")
+        .select("id, asaas_id, message_type, status, phone, message_preview, error_detail, sent_at")
+        .gte("sent_at", since.toISOString())
+        .order("sent_at", { ascending: false })
+        .limit(500);
+      if (statusFilter !== "ALL") q = q.eq("status", statusFilter);
+      const { data, error } = await q;
+      if (error) throw error;
+      setLogs((data as any) || []);
+    } catch (e: any) {
+      toast.error("Erro ao carregar logs: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); /* eslint-disable-next-line */ }, [statusFilter, period]);
+
+  return (
+    <Card className="rounded-2xl shadow-sm">
+      <CardContent className="pt-5">
+        <div className="flex flex-col md:flex-row gap-2 mb-4">
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">Últimas 24h</SelectItem>
+              <SelectItem value="7">Últimos 7 dias</SelectItem>
+              <SelectItem value="30">Último mês</SelectItem>
+              <SelectItem value="90">Últimos 90 dias</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Todos os status</SelectItem>
+              <SelectItem value="sent">Enviados</SelectItem>
+              <SelectItem value="failed">Com erro</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="outline" onClick={load} disabled={loading} className="gap-2">
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            Atualizar
+          </Button>
+        </div>
+
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Data/Hora</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead>Telefone</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Mensagem</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {logs.length === 0 && !loading && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center py-10 text-muted-foreground">
+                  Nenhum envio registrado no período selecionado.
+                </TableCell>
+              </TableRow>
+            )}
+            {logs.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell className="text-sm whitespace-nowrap">
+                  {format(new Date(l.sent_at), "dd/MM/yyyy HH:mm")}
+                </TableCell>
+                <TableCell><Badge variant="outline">{TYPE_LABEL[l.message_type] ?? l.message_type}</Badge></TableCell>
+                <TableCell className="text-sm font-mono">{l.phone || "—"}</TableCell>
+                <TableCell>
+                  {l.status === "sent" ? (
+                    <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">Enviado</Badge>
+                  ) : (
+                    <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Falhou</Badge>
+                  )}
+                </TableCell>
+                <TableCell className="max-w-md">
+                  <p className="text-xs truncate">{l.message_preview || "—"}</p>
+                  {l.error_detail && <p className="text-[10px] text-red-600 truncate">{l.error_detail}</p>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Configurações de templates e automação
+const DEFAULT_TEMPLATES: Record<string, string> = {
+  INITIAL:
+    "Olá, {{nome}}! 👋\n\nPassando para lembrar que sua cobrança no valor de *{{valor}}* vence hoje ({{vencimento}}).\n\n💳 Pague pelo link: {{link}}{{pix_block}}\n\nQualquer dúvida estamos à disposição. Obrigado!",
+  REMINDER_D1:
+    "Olá, {{nome}}.\n\nIdentificamos que sua cobrança de *{{valor}}* venceu ontem ({{vencimento}}) e ainda consta em aberto.\n\nPara regularizar, basta acessar: {{link}}{{pix_block}}\n\nSe já efetuou o pagamento, por favor desconsidere esta mensagem.",
+  REMINDER_D3:
+    "Olá, {{nome}}.\n\nSua cobrança no valor de *{{valor}}* (vencimento {{vencimento}}) está com 3 dias de atraso.\n\nPedimos a gentileza de regularizar o quanto antes:\n{{link}}{{pix_block}}",
+  REMINDER_D7:
+    "Prezado(a) {{nome}},\n\nSeu pagamento de *{{valor}}* venceu em {{vencimento}} e está com 7 dias de atraso.\n\nSolicitamos a regularização:\n{{link}}{{pix_block}}",
+  MANUAL:
+    "Olá, {{nome}}.\n\nSegue cobrança no valor de *{{valor}}* com vencimento em {{vencimento}}.\n\n💳 Pagamento: {{link}}{{pix_block}}",
+};
+
+const TEMPLATE_TYPES: { key: string; label: string }[] = [
+  { key: "INITIAL", label: "No vencimento (INITIAL)" },
+  { key: "REMINDER_D1", label: "Lembrete D+1" },
+  { key: "REMINDER_D3", label: "Lembrete D+3" },
+  { key: "REMINDER_D7", label: "Lembrete D+7" },
+  { key: "MANUAL", label: "Cobrança manual" },
+];
+
+function CollectionSettingsTab() {
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [settings, setSettings] = useState<any>({
+    enabled: true,
+    channel: "whatsapp",
+    send_on_due_date: true,
+    reminder_days_after: [1, 3, 7],
+    reminder_days_before: [],
+  });
+  const [templates, setTemplates] = useState<Record<string, string>>({ ...DEFAULT_TEMPLATES });
+
+  async function load() {
+    setLoading(true);
+    try {
+      const { data: s } = await supabase
+        .from("asaas_collection_settings").select("*")
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (s) setSettings(s);
+      const { data: t } = await supabase.from("asaas_collection_templates").select("message_type, body");
+      const map = { ...DEFAULT_TEMPLATES };
+      (t || []).forEach((row: any) => { map[row.message_type] = row.body; });
+      setTemplates(map);
+    } catch (e: any) {
+      toast.error("Erro ao carregar configurações: " + e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function save() {
+    setSaving(true);
+    try {
+      const { data: existing } = await supabase
+        .from("asaas_collection_settings").select("id").limit(1).maybeSingle();
+      const payload = {
+        enabled: settings.enabled,
+        channel: settings.channel,
+        send_on_due_date: settings.send_on_due_date,
+        reminder_days_after: settings.reminder_days_after,
+        reminder_days_before: settings.reminder_days_before,
+        updated_at: new Date().toISOString(),
+      };
+      if (existing) {
+        const { error } = await supabase.from("asaas_collection_settings").update(payload).eq("id", existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("asaas_collection_settings").insert(payload);
+        if (error) throw error;
+      }
+      // upsert templates
+      for (const t of TEMPLATE_TYPES) {
+        const body = templates[t.key];
+        const { error } = await supabase
+          .from("asaas_collection_templates")
+          .upsert({ message_type: t.key, body, updated_at: new Date().toISOString() }, { onConflict: "message_type" });
+        if (error) throw error;
+      }
+      toast.success("Configurações salvas!");
+    } catch (e: any) {
+      toast.error("Erro ao salvar: " + e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleDay(arr: number[], n: number, key: "reminder_days_after" | "reminder_days_before") {
+    const has = arr.includes(n);
+    const next = has ? arr.filter((x) => x !== n) : [...arr, n].sort((a, b) => a - b);
+    setSettings({ ...settings, [key]: next });
+  }
+
+  if (loading) {
+    return (
+      <Card className="rounded-2xl shadow-sm"><CardContent className="pt-10 pb-10 flex justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      </CardContent></Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="rounded-2xl shadow-sm">
+        <CardContent className="pt-5 space-y-4">
+          <div>
+            <p className="text-base font-semibold">Automação de cobrança</p>
+            <p className="text-xs text-muted-foreground">Regras gerais de envio das mensagens automáticas.</p>
+          </div>
+
+          <div className="flex items-center justify-between border rounded-lg p-3">
+            <div>
+              <Label className="text-sm">Envio automático ativo</Label>
+              <p className="text-xs text-muted-foreground">Quando desligado, o sistema não dispara cobranças automáticas.</p>
+            </div>
+            <Switch
+              checked={!!settings.enabled}
+              onCheckedChange={(v) => setSettings({ ...settings, enabled: v })}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <Label className="text-sm">Canal de envio</Label>
+              <Select value={settings.channel} onValueChange={(v) => setSettings({ ...settings, channel: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="whatsapp">WhatsApp (Z-API)</SelectItem>
+                  <SelectItem value="email">E-mail (em breve)</SelectItem>
+                  <SelectItem value="sms">SMS (em breve)</SelectItem>
+                </SelectContent>
+              </Select>
+              {settings.channel !== "whatsapp" && (
+                <p className="text-[10px] text-amber-600 mt-1">Apenas WhatsApp está implementado no envio automático.</p>
+              )}
+            </div>
+            <div className="flex items-center justify-between border rounded-lg p-3">
+              <div>
+                <Label className="text-sm">Enviar no dia do vencimento</Label>
+                <p className="text-xs text-muted-foreground">Mensagem inicial quando a fatura vence.</p>
+              </div>
+              <Switch
+                checked={!!settings.send_on_due_date}
+                onCheckedChange={(v) => setSettings({ ...settings, send_on_due_date: v })}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-sm">Lembretes APÓS o vencimento</Label>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {[1, 3, 7, 15, 30].map((n) => {
+                const active = (settings.reminder_days_after || []).includes(n);
+                return (
+                  <Button
+                    key={n} type="button" size="sm"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => toggleDay(settings.reminder_days_after || [], n, "reminder_days_after")}
+                  >D+{n}</Button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-sm">Lembretes ANTES do vencimento</Label>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {[1, 2, 3, 5, 7].map((n) => {
+                const active = (settings.reminder_days_before || []).includes(n);
+                return (
+                  <Button
+                    key={n} type="button" size="sm"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => toggleDay(settings.reminder_days_before || [], n, "reminder_days_before")}
+                  >D-{n}</Button>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl shadow-sm">
+        <CardContent className="pt-5 space-y-4">
+          <div>
+            <p className="text-base font-semibold">Templates de mensagens</p>
+            <p className="text-xs text-muted-foreground">
+              Variáveis disponíveis: <code>{"{{nome}}"}</code>, <code>{"{{valor}}"}</code>,{" "}
+              <code>{"{{vencimento}}"}</code>, <code>{"{{link}}"}</code>, <code>{"{{pix_block}}"}</code>
+            </p>
+          </div>
+          {TEMPLATE_TYPES.map((t) => (
+            <div key={t.key}>
+              <Label className="text-sm">{t.label}</Label>
+              <Textarea
+                rows={5}
+                value={templates[t.key] ?? ""}
+                onChange={(e) => setTemplates({ ...templates, [t.key]: e.target.value })}
+                className="font-mono text-xs"
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end">
+        <Button onClick={save} disabled={saving} className="gap-2">
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+          Salvar configurações
+        </Button>
+      </div>
+    </div>
+  );
+}
