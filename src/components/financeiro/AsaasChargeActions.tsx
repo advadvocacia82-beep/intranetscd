@@ -46,6 +46,8 @@ export default function AsaasChargeActions({ row }: Props) {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [nome, setNome] = useState(row.cliente_nome || "");
+  const [multaPct, setMultaPct] = useState("");
+  const [jurosPct, setJurosPct] = useState("");
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
