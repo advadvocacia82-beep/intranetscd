@@ -539,6 +539,13 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
             </Button>
           )}
 
+          {charge.customer_phone && (
+            <Button className="w-full gap-2" onClick={sendWhatsApp} disabled={sendingWA}>
+              {sendingWA ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+              Cobrar via WhatsApp
+            </Button>
+          )}
+
           {charge.bank_slip_url && (
             <Button variant="outline" className="w-full gap-2" onClick={() => window.open(charge.bank_slip_url!, "_blank")}>
               <ExternalLink className="w-4 h-4" /> Baixar boleto (PDF)
