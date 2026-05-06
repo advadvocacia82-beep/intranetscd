@@ -1,10 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
 
 const ADVBOX_URL = "https://app.advbox.com.br/api/v1/transactions";
 
@@ -131,6 +126,13 @@ async function resolveBankId(
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,

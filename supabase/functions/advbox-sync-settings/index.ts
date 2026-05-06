@@ -1,10 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
 
 const SETTINGS_URL = "https://app.advbox.com.br/api/v1/settings";
 
@@ -68,6 +63,20 @@ async function syncTable(
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Aceita: (a) bypass via x-service-role-key (cron) ou (b) admin aprovado (UI)
+  try {
+    const ctx = await requireApprovedUser(req);
+    if (!ctx.isServiceRole && !ctx.isAdmin) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: admin only" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
