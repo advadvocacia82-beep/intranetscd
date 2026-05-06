@@ -522,7 +522,7 @@ export default function Dashboard() {
                 <CalendarClock className="w-4 h-4 text-destructive" /> Prazos Urgentes
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="space-y-1.5">
               {prazosUrgentesList.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-6">
                   Nenhum prazo urgente.
@@ -530,31 +530,38 @@ export default function Dashboard() {
               ) : (
                 prazosUrgentesList.map((l: any) => {
                   const diff = l._diff;
-                  const color =
-                    diff < 0
-                      ? "text-destructive"
-                      : diff <= 1
-                      ? "text-orange-500"
-                      : "text-amber-500";
-                  const label =
-                    diff < 0
-                      ? `${Math.abs(diff)}d atrasado`
-                      : diff === 0
-                      ? "Hoje"
-                      : `Em ${diff}d`;
+                  const parsed = l._parsed;
+                  const isAtrasado = diff < 0;
+                  const isHoje = diff === 0;
+                  const badgeClass = isAtrasado
+                    ? "bg-destructive/10 text-destructive border-destructive/30"
+                    : isHoje
+                    ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                    : "bg-primary/10 text-primary border-primary/30";
+                  const label = isAtrasado
+                    ? `${Math.abs(diff)}d atraso`
+                    : isHoje
+                    ? "Hoje"
+                    : `Em ${diff}d`;
                   return (
                     <Link
                       key={l.id}
                       to="/juridico/prazos"
-                      className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors"
+                      className="flex items-start gap-2 p-2 rounded-lg hover:bg-muted/50 transition-colors border border-transparent hover:border-border"
                     >
-                      <div className={`text-xs font-semibold shrink-0 w-20 ${color}`}>{label}</div>
+                      <Badge variant="outline" className={`text-[10px] shrink-0 w-16 justify-center ${badgeClass}`}>
+                        {label}
+                      </Badge>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">
-                          {l.folder || l.lawsuit_number || `Processo #${l.id}`}
+                        <p className="text-sm font-medium truncate leading-tight">
+                          {parsed.customers || l.folder || "Cliente não informado"}
                         </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {l.responsible || "Sem responsável"}
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {parsed.process_number || l.lawsuit_number || `#${l.id}`}
+                          {parsed.step && ` • ${parsed.step}`}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          {parsed.responsible || "Sem responsável"} • {format(l._date, "dd/MM/yyyy")}
                         </p>
                       </div>
                     </Link>
