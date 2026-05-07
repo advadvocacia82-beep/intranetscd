@@ -302,7 +302,11 @@ export default function AdvboxTransacoes() {
             <span className="text-muted-foreground">Modo Executivo</span>
             <Switch checked={!!filters.executivo} onCheckedChange={(c) => setFilters({ executivo: c })} />
           </div>
-          <Button size="sm" variant="outline" onClick={handleSync}><RefreshCw className="w-3.5 h-3.5 mr-1.5" />Atualizar ADVBox</Button>
+          <Button size="sm" variant="default" onClick={handleSync} disabled={syncing}>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Sincronizando..." : "Sincronizar agora"}
+          </Button>
+          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 5min</span>
           <Button size="sm" variant="outline" onClick={() => setLogsOpen(true)}><FileText className="w-3.5 h-3.5 mr-1.5" />Logs</Button>
         </div>
       </div>
