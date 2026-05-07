@@ -353,6 +353,23 @@ export default function CobrancasAsaas() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Atualizar
             </Button>
+            <ExportButtons
+              data={filteredCharges}
+              columns={[
+                { key: "customer_name", label: "Cliente" },
+                { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
+                { key: "customer_email", label: "E-mail" },
+                { key: "customer_phone", label: "Telefone" },
+                { key: "billing_type", label: "Tipo" },
+                { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
+                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
+                { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "description", label: "Descrição" },
+              ]}
+              filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
+              title={`Cobranças Asaas (${statusFilter === "ALL" ? "Todas" : STATUS_LABEL[statusFilter]?.label || statusFilter}) — ${dateRange.from} a ${dateRange.to}`}
+            />
             <Button onClick={() => setOpenCreate(true)} className="gap-2">
               <Plus className="w-4 h-4" /> Nova cobrança
             </Button>
