@@ -22,8 +22,9 @@ import { EmptyState } from "@/components/advbox/EmptyState";
 import { TableSkeleton } from "@/components/advbox/AdvboxSkeletons";
 import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { motion } from "framer-motion";
-import { format, parseISO, subDays, startOfDay } from "date-fns";
+import { format, parseISO, subDays, startOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "@/hooks/use-toast";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
