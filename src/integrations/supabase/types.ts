@@ -8282,6 +8282,117 @@ export type Database = {
           },
         ]
       }
+      whatsapp_send_queue: {
+        Row: {
+          attempts: number
+          caption: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          dedupe_key: string | null
+          file_name: string | null
+          id: string
+          last_error: string | null
+          media_url: string | null
+          message: string | null
+          message_type: string
+          metadata: Json | null
+          origin_id: string | null
+          origin_table: string | null
+          phone: string
+          priority: number
+          scheduled_at: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+          vary_text: boolean
+        }
+        Insert: {
+          attempts?: number
+          caption?: string | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          dedupe_key?: string | null
+          file_name?: string | null
+          id?: string
+          last_error?: string | null
+          media_url?: string | null
+          message?: string | null
+          message_type?: string
+          metadata?: Json | null
+          origin_id?: string | null
+          origin_table?: string | null
+          phone: string
+          priority?: number
+          scheduled_at?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          vary_text?: boolean
+        }
+        Update: {
+          attempts?: number
+          caption?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          dedupe_key?: string | null
+          file_name?: string | null
+          id?: string
+          last_error?: string | null
+          media_url?: string | null
+          message?: string | null
+          message_type?: string
+          metadata?: Json | null
+          origin_id?: string | null
+          origin_table?: string | null
+          phone?: string
+          priority?: number
+          scheduled_at?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+          vary_text?: boolean
+        }
+        Relationships: []
+      }
+      whatsapp_send_settings: {
+        Row: {
+          daily_cap: number
+          enabled: boolean
+          id: string
+          jitter_seconds: number
+          last_sent_at: string | null
+          min_interval_seconds: number
+          quiet_hours_end: string
+          quiet_hours_start: string
+          updated_at: string
+        }
+        Insert: {
+          daily_cap?: number
+          enabled?: boolean
+          id?: string
+          jitter_seconds?: number
+          last_sent_at?: string | null
+          min_interval_seconds?: number
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          updated_at?: string
+        }
+        Update: {
+          daily_cap?: number
+          enabled?: boolean
+          id?: string
+          jitter_seconds?: number
+          last_sent_at?: string | null
+          min_interval_seconds?: number
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       whatsapp_webhook_logs: {
         Row: {
           event_type: string
