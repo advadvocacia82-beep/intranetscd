@@ -1,0 +1,230 @@
+// Worker da fila de envios WhatsApp.
+// Roda a cada 1 min (pg_cron). Envia no máximo 1 mensagem por execução,
+// respeitando intervalo mínimo (default 5 min) + jitter + janela silenciosa + cap diário.
+// Aplica variação leve no texto para reduzir similaridade entre disparos.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const ZAPI_INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
+const ZAPI_TOKEN = Deno.env.get("ZAPI_TOKEN");
+const ZAPI_CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+// ---- Variação de texto ----
+const GREETINGS = ["Olá", "Oi", "Olá!", "Prezado(a)", "Bom contato"];
+const CLOSINGS = [
+  "Qualquer dúvida, estamos à disposição.",
+  "Estamos à disposição para qualquer dúvida.",
+  "Conte com a gente para qualquer dúvida.",
+  "Permanecemos à disposição.",
+];
+function hashSeed(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+function varyMessage(text: string, seedKey: string): string {
+  if (!text) return text;
+  const seed = hashSeed(seedKey);
+  let out = text;
+  // saudação inicial
+  const greetIdx = seed % GREETINGS.length;
+  out = out.replace(/^(Olá|Oi|Prezado\(a\)|Bom dia|Boa tarde|Boa noite)([,!\.])/i, `${GREETINGS[greetIdx]}$2`);
+  // fechamento
+  for (const c of CLOSINGS) {
+    if (out.includes(c)) {
+      out = out.replace(c, CLOSINGS[(seed >> 3) % CLOSINGS.length]);
+      break;
+    }
+  }
+  // pequeno marcador invisível para diferenciar payloads idênticos
+  const marker = ["", "\u200b", " "][seed % 3];
+  return out + marker;
+}
+
+function formatPhone(raw: string): string {
+  let p = raw.replace(/\D/g, "");
+  if (!p.startsWith("55")) p = "55" + p;
+  return p;
+}
+
+async function sendZapi(item: any): Promise<{ ok: boolean; detail: any }> {
+  if (!ZAPI_INSTANCE_ID || !ZAPI_TOKEN || !ZAPI_CLIENT_TOKEN) {
+    return { ok: false, detail: "Z-API não configurado" };
+  }
+  const base = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
+  const headers = {
+    "Content-Type": "application/json",
+    "Client-Token": ZAPI_CLIENT_TOKEN,
+  };
+  const phone = formatPhone(item.phone);
+  let endpoint = "/send-text";
+  let body: any = { phone, message: item.message };
+
+  switch (item.message_type) {
+    case "image":
+      endpoint = "/send-image";
+      body = { phone, image: item.media_url, caption: item.caption || item.message || "" };
+      break;
+    case "document":
+      endpoint = "/send-document/pdf";
+      body = { phone, document: item.media_url, fileName: item.file_name || "documento.pdf", caption: item.caption || "" };
+      break;
+    case "video":
+      endpoint = "/send-video";
+      body = { phone, video: item.media_url, caption: item.caption || item.message || "" };
+      break;
+    case "audio":
+    case "ptt":
+      endpoint = "/send-audio";
+      body = { phone, audio: item.media_url };
+      break;
+  }
+
+  try {
+    const res = await fetch(`${base}${endpoint}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data: any; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    const ok = res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
+    return { ok, detail: data };
+  } catch (e) {
+    return { ok: false, detail: String(e) };
+  }
+}
+
+function inQuietHours(start: string, end: string): boolean {
+  // Brasília (UTC-3)
+  const now = new Date(Date.now() - 3 * 3600 * 1000);
+  const h = now.getUTCHours();
+  const m = now.getUTCMinutes();
+  const cur = h * 60 + m;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  const s = sh * 60 + sm;
+  const e = eh * 60 + em;
+  if (s === e) return false;
+  if (s < e) return cur >= s && cur < e;
+  return cur >= s || cur < e; // janela cruza meia-noite
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const service = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } }
+  );
+
+  // Settings
+  const { data: settings } = await service
+    .from("whatsapp_send_settings")
+    .select("*")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!settings || settings.enabled === false) {
+    return json({ ok: true, skipped: "fila desabilitada" });
+  }
+
+  const minInterval = settings.min_interval_seconds ?? 300;
+  const jitter = settings.jitter_seconds ?? 0;
+  const dailyCap = settings.daily_cap ?? 0;
+
+  if (inQuietHours(settings.quiet_hours_start || "21:00", settings.quiet_hours_end || "08:00")) {
+    return json({ ok: true, skipped: "horário silencioso" });
+  }
+
+  // Intervalo mínimo
+  if (settings.last_sent_at) {
+    const elapsed = (Date.now() - new Date(settings.last_sent_at).getTime()) / 1000;
+    if (elapsed < minInterval) {
+      return json({ ok: true, skipped: `aguardando ${Math.ceil(minInterval - elapsed)}s` });
+    }
+  }
+
+  // Cap diário
+  if (dailyCap > 0) {
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    const { count } = await service
+      .from("whatsapp_send_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "sent")
+      .gte("sent_at", since.toISOString());
+    if ((count || 0) >= dailyCap) {
+      return json({ ok: true, skipped: `cap diário atingido (${count}/${dailyCap})` });
+    }
+  }
+
+  // Pega 1 item pendente (ordem por priority, scheduled_at)
+  const { data: items } = await service
+    .from("whatsapp_send_queue")
+    .select("*")
+    .eq("status", "pending")
+    .lte("scheduled_at", new Date().toISOString())
+    .order("priority", { ascending: true })
+    .order("scheduled_at", { ascending: true })
+    .limit(1);
+
+  const item = items?.[0];
+  if (!item) return json({ ok: true, skipped: "fila vazia" });
+
+  // Marca como enviando (otimista)
+  await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
+
+  // Variação
+  const finalItem = { ...item };
+  if (item.vary_text && item.message_type === "text" && item.message) {
+    finalItem.message = varyMessage(item.message, item.dedupe_key || item.id);
+  }
+
+  const result = await sendZapi(finalItem);
+  const now = new Date().toISOString();
+
+  if (result.ok) {
+    await service.from("whatsapp_send_queue").update({
+      status: "sent",
+      sent_at: now,
+      last_error: null,
+      attempts: (item.attempts || 0) + 1,
+    }).eq("id", item.id);
+
+    // Próximo envio com jitter
+    const extra = jitter > 0 ? Math.floor(Math.random() * jitter) : 0;
+    await service.from("whatsapp_send_settings").update({
+      last_sent_at: new Date(Date.now() + extra * 1000).toISOString(),
+    }).eq("id", settings.id);
+
+    return json({ ok: true, sent: item.id, category: item.category });
+  } else {
+    const attempts = (item.attempts || 0) + 1;
+    const failed = attempts >= 3;
+    await service.from("whatsapp_send_queue").update({
+      status: failed ? "failed" : "pending",
+      attempts,
+      last_error: typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail).slice(0, 1000),
+      scheduled_at: failed ? item.scheduled_at : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    }).eq("id", item.id);
+
+    return json({ ok: false, error: result.detail, item: item.id, attempts });
+  }
+});
