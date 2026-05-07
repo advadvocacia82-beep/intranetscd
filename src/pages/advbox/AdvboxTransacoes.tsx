@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   DollarSign, Search, XCircle, TrendingUp, TrendingDown, Wallet,
   RefreshCw, Filter, FileText, Download, Eye, BarChart3, Sparkles,
@@ -59,7 +59,7 @@ const SORT_OPTIONS = [
 
 export default function AdvboxTransacoes() {
   const navigate = useNavigate();
-  const { filters, setFilters } = usePersistedFilters("advbox-transacoes-v2", {
+  const { filters, setFilters } = usePersistedFilters("advbox-transacoes-v3", {
     quick: "todas",
     busca: "",
     categoria: "all",
@@ -74,6 +74,30 @@ export default function AdvboxTransacoes() {
     executivo: false,
     page: 0,
   });
+
+  useEffect(() => {
+    const normalizedPage = Number.isFinite(Number(filters.page)) && Number(filters.page) >= 0 ? Math.floor(Number(filters.page)) : 0;
+    const normalizedQuick = QUICK_FILTERS.some((item) => item.v === filters.quick) ? filters.quick : "todas";
+    const normalizedCategoria = typeof filters.categoria === "string" && filters.categoria ? filters.categoria : "all";
+    const normalizedFormaPagamento = typeof filters.formaPagamento === "string" && filters.formaPagamento ? filters.formaPagamento : "all";
+    const normalizedCatJuridica = filters.catJuridica === "all" || CAT_JURIDICA.includes(filters.catJuridica) ? filters.catJuridica : "all";
+
+    if (
+      normalizedPage !== filters.page ||
+      normalizedQuick !== filters.quick ||
+      normalizedCategoria !== filters.categoria ||
+      normalizedFormaPagamento !== filters.formaPagamento ||
+      normalizedCatJuridica !== filters.catJuridica
+    ) {
+      setFilters({
+        page: normalizedPage,
+        quick: normalizedQuick,
+        categoria: normalizedCategoria,
+        formaPagamento: normalizedFormaPagamento,
+        catJuridica: normalizedCatJuridica,
+      });
+    }
+  }, [filters.page, filters.quick, filters.categoria, filters.formaPagamento, filters.catJuridica, setFilters]);
 
   const [detalheOpen, setDetalheOpen] = useState<any>(null);
   const [logsOpen, setLogsOpen] = useState(false);
