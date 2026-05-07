@@ -1320,6 +1320,7 @@ export type Database = {
           internal_invoice_ref: string | null
           invoice_url: string | null
           net_value: number | null
+          observations: string | null
           paid_value: number | null
           payment_date: string | null
           pix_payload: string | null
@@ -1352,6 +1353,7 @@ export type Database = {
           internal_invoice_ref?: string | null
           invoice_url?: string | null
           net_value?: number | null
+          observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
           pix_payload?: string | null
@@ -1384,6 +1386,7 @@ export type Database = {
           internal_invoice_ref?: string | null
           invoice_url?: string | null
           net_value?: number | null
+          observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
           pix_payload?: string | null

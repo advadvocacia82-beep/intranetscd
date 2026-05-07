@@ -1,0 +1,1 @@
+ALTER TABLE public.asaas_charges ADD COLUMN IF NOT EXISTS observations TEXT;
