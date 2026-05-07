@@ -394,11 +394,22 @@ export default function CobrancasAsaas() {
                           {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
                         <TableCell className="text-right">
-                          {c.invoice_url && (
-                            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); window.open(c.invoice_url!, "_blank"); }}>
-                              <ExternalLink className="w-3 h-3" />
+                          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
+                              <Eye className="w-4 h-4" />
                             </Button>
-                          )}
+                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => setOpenEdit(c)}>
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-600 hover:text-red-700" title="Excluir" onClick={() => setOpenDelete(c)}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                            {c.invoice_url && (
+                              <Button size="icon" variant="ghost" className="h-8 w-8" title="Abrir fatura" onClick={() => window.open(c.invoice_url!, "_blank")}>
+                                <ExternalLink className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
