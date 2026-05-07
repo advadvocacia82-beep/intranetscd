@@ -186,6 +186,7 @@ async function resolveContaId(
 
 async function fetchBatch(token: string, startDate: string, endDate: string, offset: number) {
   const url = `${ADVBOX_API_BASE}/transactions?limit=${PAGE_SIZE}&offset=${offset}&date_due_start=${startDate}&date_due_end=${endDate}`;
+  console.log(`[ADVBox] GET offset=${offset} window=${startDate}..${endDate}`);
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
   if (!res.ok) {
     if (res.status === 429) { await sleep(5000); return fetchBatch(token, startDate, endDate, offset); }
@@ -193,7 +194,11 @@ async function fetchBatch(token: string, startDate: string, endDate: string, off
   }
   const data = await res.json();
   const items: AdvboxTransaction[] = data.data || data || [];
-  return { items: Array.isArray(items) ? items : [], hasMore: Array.isArray(items) && items.length >= PAGE_SIZE };
+  const safeItems = Array.isArray(items) ? items : [];
+  console.log(`[ADVBox] received=${safeItems.length} (offset=${offset})`);
+  // hasMore: keep going while we receive any items (stop only on empty page).
+  // Some ADVBox accounts cap page size below PAGE_SIZE, so checking >= PAGE_SIZE truncates the import.
+  return { items: safeItems, hasMore: safeItems.length > 0 };
 }
 
 Deno.serve(async (req) => {
