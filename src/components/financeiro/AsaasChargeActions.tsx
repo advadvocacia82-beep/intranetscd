@@ -40,7 +40,7 @@ function maskCpfCnpj(v: string) {
 }
 
 export default function AsaasChargeActions({ row }: Props) {
-  const [forma, setForma] = useState<"pix" | "boleto" | "carne">("boleto");
+  const [forma, setForma] = useState<"pix" | "boleto" | "carne" | "credito" | "link">("boleto");
   const [popOpen, setPopOpen] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [email, setEmail] = useState("");
@@ -240,6 +240,8 @@ export default function AsaasChargeActions({ row }: Props) {
             <SelectContent>
               <SelectItem value="pix">PIX</SelectItem>
               <SelectItem value="boleto">Boleto</SelectItem>
+              <SelectItem value="credito">Cartão de crédito</SelectItem>
+              <SelectItem value="link">Link de pagamento</SelectItem>
               <SelectItem value="carne">Carnê</SelectItem>
             </SelectContent>
           </Select>
