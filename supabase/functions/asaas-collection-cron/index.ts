@@ -164,6 +164,10 @@ Deno.serve(async (req) => {
 
     // Enfileira em vez de enviar direto (anti-bloqueio Meta)
     const dedupe = `cobranca:${c.asaas_id}:${type}:${ymd(new Date())}`;
+    // Espaça os disparos automáticos por sendIntervalSeconds (envios manuais saem imediatamente)
+    const isManual = !!manual.asaas_id;
+    const offsetMs = isManual ? 0 : queuedIndex * sendIntervalSeconds * 1000;
+    const scheduledAt = new Date(Date.now() + offsetMs).toISOString();
     const { error: qErr } = await service.from("whatsapp_send_queue").insert({
       phone,
       message,
@@ -173,8 +177,10 @@ Deno.serve(async (req) => {
       dedupe_key: dedupe,
       origin_table: "asaas_charges",
       origin_id: c.asaas_id,
-      metadata: { customer_name: c.customer_name, type, value: c.value },
+      scheduled_at: scheduledAt,
+      metadata: { customer_name: c.customer_name, type, value: c.value, send_interval_seconds: sendIntervalSeconds },
     });
+    if (!qErr && !isManual) queuedIndex++;
 
     await service.from("asaas_collection_messages").insert({
       charge_id: c.id,
