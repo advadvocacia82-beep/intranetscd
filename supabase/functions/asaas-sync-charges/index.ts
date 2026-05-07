@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
 
     if (list.length < limit) break;
     offset += limit;
-    if (offset > 5000) break; // hard cap defensivo
+    if (offset > 100000) break; // hard cap defensivo
   }
 
   console.log("[asaas-sync-charges] done", { fetched, upserted, errors: errors.length });
