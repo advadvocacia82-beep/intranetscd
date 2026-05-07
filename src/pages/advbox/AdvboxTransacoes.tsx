@@ -22,8 +22,9 @@ import { EmptyState } from "@/components/advbox/EmptyState";
 import { TableSkeleton } from "@/components/advbox/AdvboxSkeletons";
 import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { motion } from "framer-motion";
-import { format, parseISO, subDays, startOfDay } from "date-fns";
+import { format, parseISO, subDays, startOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "@/hooks/use-toast";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
@@ -206,13 +207,50 @@ export default function AdvboxTransacoes() {
     return Array.from(s).sort().slice(0, 50);
   }, [allFiltered]);
 
-  // Sync trigger (chama edge function existente)
+  // Sync trigger (chama edge function existente) — sincronização completa (60 meses) com auto-resume
+  const [syncing, setSyncing] = useState(false);
   const handleSync = async () => {
+    setSyncing(true);
+    toast({ title: "Sincronização iniciada", description: "Buscando todas as transações do ADVBox..." });
     try {
-      await supabase.functions.invoke("sync-advbox-financial");
-    } catch {}
-    query.refetch(); aggQuery.refetch();
+      const { data, error } = await supabase.functions.invoke("sync-advbox-financial", {
+        body: { months: 60, force_restart: true, cron: true },
+      });
+      if (error) throw error;
+      toast({
+        title: "Sincronização concluída",
+        description: `Processadas: ${data?.totals?.processed ?? 0} · Criadas: ${data?.totals?.created ?? 0} · Atualizadas: ${data?.totals?.updated ?? 0}`,
+      });
+    } catch (e: any) {
+      toast({ title: "Erro na sincronização", description: e?.message || "Falha ao sincronizar com ADVBox", variant: "destructive" });
+    } finally {
+      setSyncing(false);
+      query.refetch(); aggQuery.refetch();
+    }
   };
+
+  // Filtros rápidos de período (datas)
+  const setPeriodo = (p: "hoje" | "7d" | "mes" | "mes_ant" | "ano" | "tudo") => {
+    const today = new Date();
+    let start = "", end = "";
+    if (p === "hoje") { start = end = format(today, "yyyy-MM-dd"); }
+    else if (p === "7d") { start = format(subDays(today, 6), "yyyy-MM-dd"); end = format(today, "yyyy-MM-dd"); }
+    else if (p === "mes") { start = format(startOfMonth(today), "yyyy-MM-dd"); end = format(endOfMonth(today), "yyyy-MM-dd"); }
+    else if (p === "mes_ant") { const m = subMonths(today, 1); start = format(startOfMonth(m), "yyyy-MM-dd"); end = format(endOfMonth(m), "yyyy-MM-dd"); }
+    else if (p === "ano") { start = format(startOfYear(today), "yyyy-MM-dd"); end = format(endOfYear(today), "yyyy-MM-dd"); }
+    setFilters({ dateStart: start, dateEnd: end, page: 0 });
+  };
+  const periodoAtivo = (() => {
+    const t = format(new Date(), "yyyy-MM-dd");
+    if (!filters.dateStart && !filters.dateEnd) return "tudo";
+    if (filters.dateStart === t && filters.dateEnd === t) return "hoje";
+    const m = new Date();
+    if (filters.dateStart === format(startOfMonth(m), "yyyy-MM-dd") && filters.dateEnd === format(endOfMonth(m), "yyyy-MM-dd")) return "mes";
+    const ma = subMonths(m, 1);
+    if (filters.dateStart === format(startOfMonth(ma), "yyyy-MM-dd") && filters.dateEnd === format(endOfMonth(ma), "yyyy-MM-dd")) return "mes_ant";
+    if (filters.dateStart === format(startOfYear(m), "yyyy-MM-dd") && filters.dateEnd === format(endOfYear(m), "yyyy-MM-dd")) return "ano";
+    return "custom";
+  })();
 
   const exportCols: ExportColumn[] = [
     { key: "tipo", label: "Tipo", format: (v) => v === "receita" ? "Receita" : "Despesa" },
@@ -264,7 +302,11 @@ export default function AdvboxTransacoes() {
             <span className="text-muted-foreground">Modo Executivo</span>
             <Switch checked={!!filters.executivo} onCheckedChange={(c) => setFilters({ executivo: c })} />
           </div>
-          <Button size="sm" variant="outline" onClick={handleSync}><RefreshCw className="w-3.5 h-3.5 mr-1.5" />Atualizar ADVBox</Button>
+          <Button size="sm" variant="default" onClick={handleSync} disabled={syncing}>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Sincronizando..." : "Sincronizar agora"}
+          </Button>
+          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 5min</span>
           <Button size="sm" variant="outline" onClick={() => setLogsOpen(true)}><FileText className="w-3.5 h-3.5 mr-1.5" />Logs</Button>
         </div>
       </div>
@@ -330,6 +372,29 @@ export default function AdvboxTransacoes() {
           </CardContent>
         </Card>
       )}
+
+      {/* Filtros rápidos de período */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs text-muted-foreground mr-1">Período:</span>
+        {[
+          { v: "hoje", l: "Hoje" },
+          { v: "7d", l: "Últimos 7 dias" },
+          { v: "mes", l: "Este mês" },
+          { v: "mes_ant", l: "Mês anterior" },
+          { v: "ano", l: "Este ano" },
+          { v: "tudo", l: "Tudo" },
+        ].map(p => (
+          <Button key={p.v} size="sm" variant={periodoAtivo === p.v ? "default" : "outline"}
+            className="h-8 text-xs" onClick={() => p.v === "tudo" ? setFilters({ dateStart: "", dateEnd: "", page: 0 }) : setPeriodo(p.v as any)}>
+            {p.l}
+          </Button>
+        ))}
+        {periodoAtivo === "custom" && (
+          <span className="text-[11px] text-muted-foreground">
+            {filters.dateStart} → {filters.dateEnd}
+          </span>
+        )}
+      </div>
 
       {/* Quick filters + ações rápidas */}
       <div className="flex items-center gap-2 flex-wrap">
