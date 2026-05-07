@@ -214,7 +214,7 @@ export default function AdvboxTransacoes() {
     toast({ title: "Sincronização iniciada", description: "Buscando todas as transações do ADVBox..." });
     try {
       const { data, error } = await supabase.functions.invoke("sync-advbox-financial", {
-        body: { months: 60, future_months: 24, force_restart: true, cron: true },
+        body: { months: 120, future_months: 36, force_restart: true, cron: true },
       });
       if (error) throw error;
       toast({
