@@ -1454,6 +1454,7 @@ export type Database = {
           id: string
           reminder_days_after: number[]
           reminder_days_before: number[]
+          send_interval_seconds: number
           send_on_due_date: boolean
           updated_at: string
           updated_by: string | null
@@ -1464,6 +1465,7 @@ export type Database = {
           id?: string
           reminder_days_after?: number[]
           reminder_days_before?: number[]
+          send_interval_seconds?: number
           send_on_due_date?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -1474,6 +1476,7 @@ export type Database = {
           id?: string
           reminder_days_after?: number[]
           reminder_days_before?: number[]
+          send_interval_seconds?: number
           send_on_due_date?: boolean
           updated_at?: string
           updated_by?: string | null

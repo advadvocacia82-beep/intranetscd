@@ -1058,6 +1058,7 @@ function CollectionSettingsTab() {
     send_on_due_date: true,
     reminder_days_after: [1, 3, 7],
     reminder_days_before: [],
+    send_interval_seconds: 30,
   });
   const [templates, setTemplates] = useState<Record<string, string>>({ ...DEFAULT_TEMPLATES });
 
@@ -1091,6 +1092,7 @@ function CollectionSettingsTab() {
         send_on_due_date: settings.send_on_due_date,
         reminder_days_after: settings.reminder_days_after,
         reminder_days_before: settings.reminder_days_before,
+        send_interval_seconds: Number(settings.send_interval_seconds ?? 30),
         updated_at: new Date().toISOString(),
       };
       if (existing) {
@@ -1206,6 +1208,40 @@ function CollectionSettingsTab() {
                   >D-{n}</Button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="border-t pt-4">
+            <Label className="text-sm">Intervalo entre disparos automáticos</Label>
+            <p className="text-xs text-muted-foreground mb-2">
+              Tempo de espera entre o envio para um cliente e o próximo, evitando bloqueio do WhatsApp.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[15, 30, 45, 60, 120, 300].map((sec) => {
+                const active = Number(settings.send_interval_seconds ?? 30) === sec;
+                const label = sec < 60 ? `${sec}s` : `${Math.round(sec / 60)} min`;
+                return (
+                  <Button
+                    key={sec}
+                    type="button"
+                    size="sm"
+                    variant={active ? "default" : "outline"}
+                    onClick={() => setSettings({ ...settings, send_interval_seconds: sec })}
+                  >
+                    {label}
+                  </Button>
+                );
+              })}
+              <div className="flex items-center gap-1">
+                <Input
+                  type="number"
+                  min={0}
+                  className="w-24 h-9"
+                  value={settings.send_interval_seconds ?? 30}
+                  onChange={(e) => setSettings({ ...settings, send_interval_seconds: Math.max(0, Number(e.target.value) || 0) })}
+                />
+                <span className="text-xs text-muted-foreground">seg</span>
+              </div>
             </div>
           </div>
         </CardContent>

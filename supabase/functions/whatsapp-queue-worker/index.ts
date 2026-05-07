@@ -154,14 +154,6 @@ Deno.serve(async (req) => {
     return json({ ok: true, skipped: "horário silencioso" });
   }
 
-  // Intervalo mínimo
-  if (settings.last_sent_at) {
-    const elapsed = (Date.now() - new Date(settings.last_sent_at).getTime()) / 1000;
-    if (elapsed < minInterval) {
-      return json({ ok: true, skipped: `aguardando ${Math.ceil(minInterval - elapsed)}s` });
-    }
-  }
-
   // Cap diário
   if (dailyCap > 0) {
     const since = new Date(); since.setUTCHours(0, 0, 0, 0);
@@ -188,6 +180,18 @@ Deno.serve(async (req) => {
   const item = items?.[0];
   if (!item) return json({ ok: true, skipped: "fila vazia" });
 
+  // Cobranças Asaas têm intervalo próprio (definido no scheduled_at) e ignoram o
+  // minInterval global da fila — assim respeitamos os 15s/30s configurados.
+  const isAsaasCollection = item.category === "cobranca_asaas";
+
+  // Intervalo mínimo (somente para itens NÃO de cobrança Asaas)
+  if (!isAsaasCollection && settings.last_sent_at) {
+    const elapsed = (Date.now() - new Date(settings.last_sent_at).getTime()) / 1000;
+    if (elapsed < minInterval) {
+      return json({ ok: true, skipped: `aguardando ${Math.ceil(minInterval - elapsed)}s` });
+    }
+  }
+
   // Marca como enviando (otimista)
   await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
 
@@ -208,11 +212,14 @@ Deno.serve(async (req) => {
       attempts: (item.attempts || 0) + 1,
     }).eq("id", item.id);
 
-    // Próximo envio com jitter
-    const extra = jitter > 0 ? Math.floor(Math.random() * jitter) : 0;
-    await service.from("whatsapp_send_settings").update({
-      last_sent_at: new Date(Date.now() + extra * 1000).toISOString(),
-    }).eq("id", settings.id);
+    // Próximo envio com jitter — apenas para itens não-cobrança (cobrança usa
+    // seu próprio intervalo via scheduled_at)
+    if (!isAsaasCollection) {
+      const extra = jitter > 0 ? Math.floor(Math.random() * jitter) : 0;
+      await service.from("whatsapp_send_settings").update({
+        last_sent_at: new Date(Date.now() + extra * 1000).toISOString(),
+      }).eq("id", settings.id);
+    }
 
     return json({ ok: true, sent: item.id, category: item.category });
   } else {

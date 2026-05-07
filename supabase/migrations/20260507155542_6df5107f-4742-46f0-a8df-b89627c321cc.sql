@@ -1,0 +1,1 @@
+ALTER TABLE public.asaas_collection_settings ADD COLUMN IF NOT EXISTS send_interval_seconds INTEGER NOT NULL DEFAULT 30;
