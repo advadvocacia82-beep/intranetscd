@@ -216,15 +216,18 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({} as any));
     const months = Number(body.months) || 12;
+    const futureMonths = Number(body.future_months ?? 24);
     const forceRestart = body.force_restart === true;
     const cron = body.cron === true;
 
-    // Period
+    // Period — include past AND future to capture pending bills (boletos, salários, diárias agendadas).
     const endDate = new Date();
+    endDate.setMonth(endDate.getMonth() + futureMonths);
     const startDate = new Date();
     startDate.setMonth(startDate.getMonth() - months);
     const startStr = startDate.toISOString().split("T")[0];
     const endStr = endDate.toISOString().split("T")[0];
+    console.log(`[ADVBox] Sync window: ${startStr} → ${endStr} (months=${months}, future_months=${futureMonths})`);
 
     // Fetch or create status row (single row pattern: most recent)
     let { data: status } = await supabase
