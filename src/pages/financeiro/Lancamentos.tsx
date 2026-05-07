@@ -103,17 +103,20 @@ export default function Lancamentos() {
   async function handleDelete() {
     if (!deleting) return;
     try {
-      // Soft-delete: marca como cancelado (preserva histórico financeiro)
-      const { error } = await supabase
+      // Hard delete: remove definitivamente o lançamento
+      const { error, count } = await supabase
         .from("fin_lancamentos")
-        .update({ status: "cancelado" })
+        .delete({ count: "exact" })
         .eq("id", deleting.id);
       if (error) throw error;
+      if (!count) {
+        throw new Error("Sem permissão para excluir este lançamento.");
+      }
 
       if (deleting.advbox_transaction_id) {
-        toast.success("Cancelado no Intranet. Exclua manualmente no ADVBox se necessário.");
+        toast.success("Excluído do Intranet. Exclua manualmente no ADVBox se necessário.");
       } else {
-        toast.success("Lançamento cancelado.");
+        toast.success("Lançamento excluído.");
       }
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
     } catch (e: any) {
