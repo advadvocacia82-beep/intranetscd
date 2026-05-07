@@ -176,16 +176,24 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
+  const filteredCharges = useMemo(() => {
+    return charges.filter((c) => {
+      if (!c.due_date) return false;
+      return c.due_date >= dateRange.from && c.due_date <= dateRange.to;
+    });
+  }, [charges, dateRange]);
+
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
-    charges.forEach((c) => {
+    filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
     });
-    return { received, pending, overdue, total: charges.length };
-  }, [charges]);
+    return { received, pending, overdue, total: filteredCharges.length };
+  }, [filteredCharges]);
+
 
   return (
     <ModulePage
