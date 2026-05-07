@@ -215,7 +215,7 @@ Deno.serve(async (req) => {
           max_tokens: 4096,
           temperature,
           stream: true,
-          system: agent.system_prompt,
+          system: systemPrompt,
           messages: messages.map((m: any) => ({
             role: m.role,
             content: toAnthropicContent(m.content),
@@ -265,7 +265,7 @@ Deno.serve(async (req) => {
           stream: true,
           max_tokens: 2048,
           messages: [
-            { role: "system", content: agent.system_prompt },
+            { role: "system", content: systemPrompt },
             ...messages.map((m: any) => ({
               role: m.role,
               content: flattenToString(m.content),
@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
         temperature,
         stream: true,
         messages: [
-          { role: "system", content: agent.system_prompt },
+          { role: "system", content: systemPrompt },
           ...messages,
         ],
       }),
