@@ -89,6 +89,7 @@ Deno.serve(async (req) => {
   const sendOnDue = settings?.send_on_due_date ?? true;
   const daysAfter: number[] = settings?.reminder_days_after ?? [1, 3, 7];
   const daysBefore: number[] = settings?.reminder_days_before ?? [];
+  const sendIntervalSeconds: number = Math.max(0, Number(settings?.send_interval_seconds ?? 30));
 
   if (!manual.asaas_id && !enabled) {
     return json({ ok: true, skipped: "automação desativada" });
