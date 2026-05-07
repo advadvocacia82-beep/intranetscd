@@ -1092,6 +1092,7 @@ function CollectionSettingsTab() {
         send_on_due_date: settings.send_on_due_date,
         reminder_days_after: settings.reminder_days_after,
         reminder_days_before: settings.reminder_days_before,
+        send_interval_seconds: Number(settings.send_interval_seconds ?? 30),
         updated_at: new Date().toISOString(),
       };
       if (existing) {
