@@ -212,11 +212,14 @@ Deno.serve(async (req) => {
       attempts: (item.attempts || 0) + 1,
     }).eq("id", item.id);
 
-    // Próximo envio com jitter
-    const extra = jitter > 0 ? Math.floor(Math.random() * jitter) : 0;
-    await service.from("whatsapp_send_settings").update({
-      last_sent_at: new Date(Date.now() + extra * 1000).toISOString(),
-    }).eq("id", settings.id);
+    // Próximo envio com jitter — apenas para itens não-cobrança (cobrança usa
+    // seu próprio intervalo via scheduled_at)
+    if (!isAsaasCollection) {
+      const extra = jitter > 0 ? Math.floor(Math.random() * jitter) : 0;
+      await service.from("whatsapp_send_settings").update({
+        last_sent_at: new Date(Date.now() + extra * 1000).toISOString(),
+      }).eq("id", settings.id);
+    }
 
     return json({ ok: true, sent: item.id, category: item.category });
   } else {
