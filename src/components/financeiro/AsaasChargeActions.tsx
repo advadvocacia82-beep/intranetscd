@@ -40,7 +40,7 @@ function maskCpfCnpj(v: string) {
 }
 
 export default function AsaasChargeActions({ row }: Props) {
-  const [forma, setForma] = useState<"pix" | "boleto" | "carne">("boleto");
+  const [forma, setForma] = useState<"pix" | "boleto" | "carne" | "credito" | "link">("boleto");
   const [popOpen, setPopOpen] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [email, setEmail] = useState("");
