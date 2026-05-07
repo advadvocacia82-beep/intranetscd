@@ -341,14 +341,14 @@ export default function CobrancasAsaas() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {charges.length === 0 && !loading && (
+                  {filteredCharges.length === 0 && !loading && (
                     <TableRow>
                       <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
-                        Nenhuma cobrança encontrada. Clique em "Nova cobrança" para começar.
+                        Nenhuma cobrança no período selecionado.
                       </TableCell>
                     </TableRow>
                   )}
-                  {charges.map((c) => {
+                  {filteredCharges.map((c) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
