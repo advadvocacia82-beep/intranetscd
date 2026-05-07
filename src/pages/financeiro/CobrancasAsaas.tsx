@@ -93,6 +93,28 @@ export default function CobrancasAsaas() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+  const [openEdit, setOpenEdit] = useState<Charge | null>(null);
+  const [openDelete, setOpenDelete] = useState<Charge | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!openDelete) return;
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
+        body: { asaas_id: openDelete.asaas_id },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança excluída!");
+      setOpenDelete(null);
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Erro ao excluir: " + (e.message || e));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // Filtro de período (default: mês atual)
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
