@@ -131,6 +131,7 @@ Deno.serve(async (req) => {
   }
 
   const results: any[] = [];
+  let queuedIndex = 0; // controla offset entre disparos automáticos
   for (const c of charges) {
     let type: CollectionType | null = null;
     if (manual.message_type) type = manual.message_type;
