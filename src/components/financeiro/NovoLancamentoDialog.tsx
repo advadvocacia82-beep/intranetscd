@@ -190,25 +190,43 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   }, [centroCustoNome, centrosAdvbox]);
 
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
-  const { data: lawsuits } = useAdvboxLawsuitsLocal({ pageSize: 500 });
 
-  // Filtra processos pelo cliente + busca textual
+  // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla
+  const { data: lawsuits } = useQuery({
+    queryKey: ["novo_lancamento_lawsuits", selectedClient?.advbox_id ?? null, processoSearch],
+    queryFn: async () => {
+      let q = supabase
+        .from("advbox_lawsuits")
+        .select("advbox_id,number,name,area,status,customer_id,customer_name")
+        .order("updated_at", { ascending: false })
+        .limit(500);
+      if (selectedClient?.advbox_id) {
+        q = q.eq("customer_id", selectedClient.advbox_id);
+      } else if (processoSearch.trim()) {
+        const s = processoSearch.replace(/[%,]/g, "");
+        q = q.or(`number.ilike.%${s}%,name.ilike.%${s}%,customer_name.ilike.%${s}%`);
+      } else {
+        q = q.limit(50);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      return { data: data ?? [] };
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+
   const filteredLawsuits = useMemo(() => {
     let all = lawsuits?.data ?? [];
-    if (selectedClient?.advbox_id) {
-      const f = all.filter((l: any) => l.customer_id === selectedClient.advbox_id);
-      all = f.length ? f : all;
-    }
-    if (processoSearch.trim()) {
+    if (processoSearch.trim() && selectedClient?.advbox_id) {
       const q = processoSearch.toLowerCase();
       all = all.filter((l: any) =>
         (l.number || "").toLowerCase().includes(q) ||
-        (l.customer_name || "").toLowerCase().includes(q) ||
         (l.name || "").toLowerCase().includes(q) ||
         (l.area || "").toLowerCase().includes(q)
       );
     }
-    return all.slice(0, 200);
+    return all.slice(0, 300);
   }, [lawsuits, selectedClient, processoSearch]);
 
   const valorComJuros = useMemo(() => {

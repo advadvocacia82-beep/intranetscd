@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
         phase: l.stage ?? l.phase ?? null,
         phase_id: l.stage_id ?? l.phase_id ?? null,
         area: l.type ?? l.area ?? null,
-        customer_id: l.customers?.[0]?.id ?? null,
+        customer_id: l.customers?.[0]?.customer_id ?? l.customers?.[0]?.id ?? null,
         customer_name: l.customers?.[0]?.name ?? null,
         responsible_id: l.responsible_id ?? null,
         responsible_name: l.responsible ?? l.responsible_name ?? null,
