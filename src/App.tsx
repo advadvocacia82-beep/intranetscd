@@ -244,6 +244,7 @@ const App = () => (
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
                 <Route path="/ia/agentes" element={<AgentesIA />} />
                 <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
+                <Route path="/ia/arquivos-agentes" element={<ArquivosAgentes />} />
                 <Route path="/ia/rotadoc" element={<RotaDoc />} />
                 <Route path="/tools/rotadoc" element={<RotaDoc />} />
                 {/* Legacy redirects (kept for backward compatibility) */}
