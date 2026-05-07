@@ -237,7 +237,7 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    if (!status || forceRestart || status.status === "completed" || status.status === "error") {
+    if (!status || forceRestart || status.status === "completed" || status.status === "error" || status.start_date !== startStr || status.end_date !== endStr) {
       const { data: newStatus } = await supabase
         .from("advbox_sync_status")
         .insert({

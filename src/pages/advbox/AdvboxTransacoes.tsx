@@ -116,7 +116,7 @@ export default function AdvboxTransacoes() {
       return { data: data ?? [], total: count ?? 0 };
     },
     staleTime: 1000 * 60 * 5,
-    refetchInterval: 1000 * 60 * 5, // auto-refresh a cada 5min (alinhado ao cron)
+    refetchInterval: 1000 * 60, // auto-refresh a cada 1min (alinhado ao cron)
     refetchOnWindowFocus: false,
   });
 
@@ -214,7 +214,7 @@ export default function AdvboxTransacoes() {
     toast({ title: "Sincronização iniciada", description: "Buscando todas as transações do ADVBox..." });
     try {
       const { data, error } = await supabase.functions.invoke("sync-advbox-financial", {
-        body: { months: 60, future_months: 24, force_restart: true, cron: true },
+        body: { months: 120, future_months: 36, force_restart: true, cron: true },
       });
       if (error) throw error;
       toast({
@@ -306,7 +306,7 @@ export default function AdvboxTransacoes() {
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sincronizando..." : "Sincronizar agora"}
           </Button>
-          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 5min</span>
+          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 1min</span>
           <Button size="sm" variant="outline" onClick={() => setLogsOpen(true)}><FileText className="w-3.5 h-3.5 mr-1.5" />Logs</Button>
         </div>
       </div>
