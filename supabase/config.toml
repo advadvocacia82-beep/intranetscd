@@ -98,3 +98,6 @@ verify_jwt = false
 
 [functions.google-calendar-auth]
 verify_jwt = false
+
+[functions.whatsapp-queue-worker]
+verify_jwt = false
