@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import PaymentsTab, { PaymentLogsTab } from "@/components/financeiro/PaymentsTab";
+import ExportButtons from "@/components/advbox/ExportButtons";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
@@ -65,7 +66,7 @@ const STATUS_LABEL: Record<string, { label: string; className: string }> = {
 const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
-type PeriodPreset = "7d" | "month" | "custom";
+type PeriodPreset = "7d" | "month" | "all" | "custom";
 
 function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
   const today = new Date();
@@ -76,6 +77,9 @@ function computeRange(preset: PeriodPreset, from?: string, to?: string): { from:
   }
   if (preset === "custom") {
     return { from: from || ymd(today), to: to || ymd(today) };
+  }
+  if (preset === "all") {
+    return { from: "2000-01-01", to: "2999-12-31" };
   }
   // month (default)
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -317,6 +321,7 @@ export default function CobrancasAsaas() {
               <SelectContent>
                 <SelectItem value="7d">Próximos 7 dias</SelectItem>
                 <SelectItem value="month">Mês atual</SelectItem>
+                <SelectItem value="all">Todos os períodos</SelectItem>
                 <SelectItem value="custom">Personalizado</SelectItem>
               </SelectContent>
             </Select>
@@ -348,6 +353,23 @@ export default function CobrancasAsaas() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Atualizar
             </Button>
+            <ExportButtons
+              data={filteredCharges}
+              columns={[
+                { key: "customer_name", label: "Cliente" },
+                { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
+                { key: "customer_email", label: "E-mail" },
+                { key: "customer_phone", label: "Telefone" },
+                { key: "billing_type", label: "Tipo" },
+                { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
+                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
+                { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "description", label: "Descrição" },
+              ]}
+              filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
+              title={`Cobranças Asaas (${statusFilter === "ALL" ? "Todas" : STATUS_LABEL[statusFilter]?.label || statusFilter}) — ${dateRange.from} a ${dateRange.to}`}
+            />
             <Button onClick={() => setOpenCreate(true)} className="gap-2">
               <Plus className="w-4 h-4" /> Nova cobrança
             </Button>
