@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
-import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle } from "lucide-react";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2 } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RTooltip, Legend } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -89,6 +93,28 @@ export default function CobrancasAsaas() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+  const [openEdit, setOpenEdit] = useState<Charge | null>(null);
+  const [openDelete, setOpenDelete] = useState<Charge | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!openDelete) return;
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
+        body: { asaas_id: openDelete.asaas_id },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança excluída!");
+      setOpenDelete(null);
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Erro ao excluir: " + (e.message || e));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   // Filtro de período (default: mês atual)
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
@@ -368,11 +394,22 @@ export default function CobrancasAsaas() {
                           {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
                         <TableCell className="text-right">
-                          {c.invoice_url && (
-                            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); window.open(c.invoice_url!, "_blank"); }}>
-                              <ExternalLink className="w-3 h-3" />
+                          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
+                              <Eye className="w-4 h-4" />
                             </Button>
-                          )}
+                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => setOpenEdit(c)}>
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-600 hover:text-red-700" title="Excluir" onClick={() => setOpenDelete(c)}>
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                            {c.invoice_url && (
+                              <Button size="icon" variant="ghost" className="h-8 w-8" title="Abrir fatura" onClick={() => window.open(c.invoice_url!, "_blank")}>
+                                <ExternalLink className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -413,6 +450,38 @@ export default function CobrancasAsaas() {
         preset={preset}
       />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
+      <EditChargeDialog
+        charge={openEdit}
+        onOpenChange={() => setOpenEdit(null)}
+        onUpdated={() => { setOpenEdit(null); load({ sync: false }); }}
+      />
+      <AlertDialog open={!!openDelete} onOpenChange={(v) => !v && setOpenDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir cobrança</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir esta cobrança?
+              {openDelete && (
+                <span className="block mt-2 text-foreground">
+                  <strong>{openDelete.customer_name}</strong> — {fmtMoney(openDelete.value)}
+                </span>
+              )}
+              <span className="block mt-2 text-xs">A cobrança será cancelada também no Asaas.</span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDelete(); }}
+              disabled={deleting}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deleting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </ModulePage>
   );
 }
@@ -685,6 +754,150 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
             </div>
           )}
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// -----------------------------------------------------------------------------
+function EditChargeDialog({
+  charge, onOpenChange, onUpdated,
+}: { charge: Charge | null; onOpenChange: () => void; onUpdated: () => void }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    customer_name: "",
+    value: "",
+    due_date: "",
+    description: "",
+    billing_type: "UNDEFINED",
+    status: "PENDING",
+    observations: "",
+  });
+
+  useEffect(() => {
+    if (charge) {
+      setForm({
+        customer_name: charge.customer_name || "",
+        value: String(charge.value ?? ""),
+        due_date: charge.due_date || "",
+        description: charge.description || "",
+        billing_type: charge.billing_type || "UNDEFINED",
+        status: charge.status || "PENDING",
+        observations: (charge as any).observations || "",
+      });
+    }
+  }, [charge]);
+
+  if (!charge) return null;
+
+  async function submit() {
+    if (!charge) return;
+    if (!form.customer_name || !form.value || !form.due_date) {
+      toast.error("Preencha cliente, valor e vencimento");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-update-charge", {
+        body: {
+          asaas_id: charge.asaas_id,
+          customer_name: form.customer_name,
+          value: parseFloat(form.value),
+          due_date: form.due_date,
+          description: form.description,
+          billing_type: form.billing_type,
+          status: form.status,
+          observations: form.observations,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança atualizada!");
+      onUpdated();
+    } catch (e: any) {
+      toast.error("Erro ao atualizar: " + (e.message || e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!charge} onOpenChange={(v) => !v && onOpenChange()}>
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Editar cobrança</DialogTitle>
+          <DialogDescription>ID Asaas: {charge.asaas_id}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div>
+            <Label>Cliente *</Label>
+            <Input value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Tipo de cobrança</Label>
+              <Select value={form.billing_type} onValueChange={(v) => setForm({ ...form, billing_type: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UNDEFINED">Cliente escolhe</SelectItem>
+                  <SelectItem value="BOLETO">Boleto</SelectItem>
+                  <SelectItem value="PIX">PIX</SelectItem>
+                  <SelectItem value="CREDIT_CARD">Cartão</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Valor (R$) *</Label>
+              <Input type="number" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+            </div>
+            <div>
+              <Label>Vencimento *</Label>
+              <Input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <Label>Status</Label>
+            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PENDING">Pendente</SelectItem>
+                <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+                <SelectItem value="RECEIVED">Recebida</SelectItem>
+                <SelectItem value="OVERDUE">Em atraso</SelectItem>
+                <SelectItem value="REFUNDED">Estornada</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Status reflete o estado no banco local. O Asaas continua controlando o ciclo real do pagamento.
+            </p>
+          </div>
+
+          <div>
+            <Label>Descrição</Label>
+            <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </div>
+
+          <div>
+            <Label>Observações</Label>
+            <Textarea
+              rows={3}
+              value={form.observations}
+              onChange={(e) => setForm({ ...form, observations: e.target.value })}
+              placeholder="Notas internas (não enviadas ao cliente)"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange()} disabled={submitting}>Cancelar</Button>
+          <Button onClick={submit} disabled={submitting}>
+            {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            Salvar alterações
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
