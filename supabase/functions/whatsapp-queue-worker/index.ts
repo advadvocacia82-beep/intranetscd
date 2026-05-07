@@ -154,6 +154,19 @@ Deno.serve(async (req) => {
     return json({ ok: true, skipped: "horário silencioso" });
   }
 
+  // Cap diário
+  if (dailyCap > 0) {
+    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
+    const { count } = await service
+      .from("whatsapp_send_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "sent")
+      .gte("sent_at", since.toISOString());
+    if ((count || 0) >= dailyCap) {
+      return json({ ok: true, skipped: `cap diário atingido (${count}/${dailyCap})` });
+    }
+  }
+
   // Pega 1 item pendente (ordem por priority, scheduled_at)
   const { data: items } = await service
     .from("whatsapp_send_queue")
