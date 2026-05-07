@@ -225,6 +225,7 @@ Deno.serve(async (req) => {
     const futureMonths = Number(body.future_months ?? 24);
     const forceRestart = body.force_restart === true;
     const cron = body.cron === true;
+    const allowResume = body.allow_resume === true;
 
     // Period — include past AND future to capture pending bills (boletos, salários, diárias agendadas).
     const endDate = new Date();
@@ -262,7 +263,7 @@ Deno.serve(async (req) => {
         .select()
         .single();
       status = newStatus!;
-    } else if (status.status === "running") {
+    } else if (status.status === "running" && !allowResume) {
       return new Response(JSON.stringify({
         success: true,
         status: "running",
@@ -425,6 +426,7 @@ Deno.serve(async (req) => {
         total_created: created,
         total_updated: updated,
         total_skipped: skipped,
+        last_run_at: new Date().toISOString(),
       }).eq("id", status.id);
     }
 
@@ -442,7 +444,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
         },
-        body: JSON.stringify({ months, future_months: futureMonths, cron: true }),
+        body: JSON.stringify({ months, future_months: futureMonths, cron: true, allow_resume: true }),
       }).catch(() => {});
     }
 
