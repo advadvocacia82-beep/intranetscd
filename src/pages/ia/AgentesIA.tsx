@@ -545,6 +545,7 @@ export default function AgentesIA() {
                     placeholder="Descreva nome e descrição do agente acima e clique em 'Gerar com IA' para criar um prompt profissional automaticamente."
                   />
                 </div>
+                <AgentFilesSection agentId={editing?.id ?? null} />
                 <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
                   <div>
                     <Label>Ativo</Label>
