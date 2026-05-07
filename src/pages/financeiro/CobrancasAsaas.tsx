@@ -282,6 +282,32 @@ export default function CobrancasAsaas() {
                 className="pl-9"
               />
             </div>
+            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
+              <SelectTrigger className="w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7d">Próximos 7 dias</SelectItem>
+                <SelectItem value="month">Mês atual</SelectItem>
+                <SelectItem value="custom">Personalizado</SelectItem>
+              </SelectContent>
+            </Select>
+            {periodPreset === "custom" && (
+              <>
+                <Input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className="w-[150px]"
+                />
+                <Input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className="w-[150px]"
+                />
+              </>
+            )}
             <Tabs value={statusFilter} onValueChange={setStatusFilter}>
               <TabsList>
                 <TabsTrigger value="ALL">Todas</TabsTrigger>
@@ -298,6 +324,7 @@ export default function CobrancasAsaas() {
               <Plus className="w-4 h-4" /> Nova cobrança
             </Button>
           </div>
+
 
           <Card className="rounded-2xl shadow-sm">
             <CardContent className="p-0">
