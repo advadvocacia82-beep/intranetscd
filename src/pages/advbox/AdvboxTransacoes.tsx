@@ -116,7 +116,7 @@ export default function AdvboxTransacoes() {
       return { data: data ?? [], total: count ?? 0 };
     },
     staleTime: 1000 * 60 * 5,
-    refetchInterval: 1000 * 60 * 5, // auto-refresh a cada 5min (alinhado ao cron)
+    refetchInterval: 1000 * 60, // auto-refresh a cada 1min (alinhado ao cron)
     refetchOnWindowFocus: false,
   });
 
