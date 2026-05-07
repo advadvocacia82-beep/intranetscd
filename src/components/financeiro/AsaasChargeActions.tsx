@@ -240,6 +240,8 @@ export default function AsaasChargeActions({ row }: Props) {
             <SelectContent>
               <SelectItem value="pix">PIX</SelectItem>
               <SelectItem value="boleto">Boleto</SelectItem>
+              <SelectItem value="credito">Cartão de crédito</SelectItem>
+              <SelectItem value="link">Link de pagamento</SelectItem>
               <SelectItem value="carne">Carnê</SelectItem>
             </SelectContent>
           </Select>
