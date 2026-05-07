@@ -184,14 +184,11 @@ export default function AdvboxTransacoes() {
   // Agregados (página inteira de filtragem)
   const aggQuery = useQuery({
     queryKey: ["fin_transacoes_agg", filters.quick, filters.dateStart, filters.dateEnd],
-    queryFn: async () => {
-      let q = supabase.from("fin_lancamentos").select("tipo,status,valor,data_pagamento,data_vencimento,cliente_nome,categoria,centro_custo_id").eq("origem", "advbox").limit(5000);
-      if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
-      const { data, error } = await q;
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: async () => fetchAllAdvboxTransactions({
+      quick: filters.quick,
+      dateStart: filters.dateStart,
+      dateEnd: filters.dateEnd,
+    }),
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
@@ -232,10 +229,11 @@ export default function AdvboxTransacoes() {
       const diff = end.getTime() - start.getTime();
       const prevEnd = new Date(start.getTime() - 1);
       const prevStart = new Date(prevEnd.getTime() - diff);
-      const { data } = await supabase.from("fin_lancamentos").select("tipo,valor").eq("origem", "advbox")
-        .gte("data_vencimento", format(prevStart, "yyyy-MM-dd"))
-        .lte("data_vencimento", format(prevEnd, "yyyy-MM-dd"))
-        .limit(5000);
+      const data = await fetchAllAdvboxTransactions({
+        quick: "todas",
+        dateStart: format(prevStart, "yyyy-MM-dd"),
+        dateEnd: format(prevEnd, "yyyy-MM-dd"),
+      });
       let r = 0, d = 0;
       (data || []).forEach((t: any) => { if (t.tipo === "receita") r += Number(t.valor || 0); else d += Number(t.valor || 0); });
       return { rec: r, desp: d };
