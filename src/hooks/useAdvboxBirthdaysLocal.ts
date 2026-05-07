@@ -1,24 +1,39 @@
-// Hook local: lê advbox_clients e devolve no MESMO shape de useAdvboxBirthdays
-// (cada item com { id, name, identification, email, cellphone, phone, birthdate, ... })
-// para evitar refatoração invasiva na página de Aniversariantes.
+// Hook: lê advbox_birthdays (tabela dedicada) e devolve no shape esperado pela página.
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { mapAdvboxClient } from "@/lib/advboxLocalAdapter";
 
 export function useAdvboxBirthdaysLocal() {
   return useQuery({
-    queryKey: ["advbox_local", "birthdays"],
+    queryKey: ["advbox_birthdays_table"],
     queryFn: async () => {
-      // pegamos todos os clientes; o filtro por aniversário acontece no front (já existia)
-      const { data, error } = await supabase
-        .from("advbox_clients")
-        .select("*")
-        .limit(5000);
-      if (error) throw error;
-      const mapped = (data ?? []).map(mapAdvboxClient).filter((c) => !!c.birthdate);
-      // shape compatível com useAdvboxBirthdays (que devolvia { data: [...] } ou array)
+      const all: any[] = [];
+      const pageSize = 1000;
+      let from = 0;
+      while (true) {
+        const { data, error } = await supabase
+          .from("advbox_birthdays" as any)
+          .select("*")
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        all.push(...data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+      // Converte para shape compatível: { id, name, identification, email, cellphone, phone, birthdate, ... }
+      const mapped = all.map((r: any) => ({
+        id: Number(r.advbox_id),
+        name: r.customer_name,
+        email: r.email,
+        cellphone: r.whatsapp,
+        phone: r.phone,
+        // birthdate em "DD/MM/YYYY" para compatibilidade com parseBirthdate existente
+        birthdate: r.birth_date_raw || (r.birth_date ? r.birth_date.split("-").reverse().join("/") : null),
+        status: r.status,
+      }));
       return { data: mapped };
     },
     staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
   });
 }

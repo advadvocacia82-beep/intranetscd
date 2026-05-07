@@ -104,6 +104,57 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_birthdays: {
+        Row: {
+          advbox_id: number
+          birth_date: string | null
+          birth_date_raw: string | null
+          created_at: string
+          created_at_advbox: string | null
+          customer_name: string
+          email: string | null
+          id: string
+          phone: string | null
+          status: string | null
+          synced_at: string
+          updated_at: string
+          updated_at_advbox: string | null
+          whatsapp: string | null
+        }
+        Insert: {
+          advbox_id: number
+          birth_date?: string | null
+          birth_date_raw?: string | null
+          created_at?: string
+          created_at_advbox?: string | null
+          customer_name: string
+          email?: string | null
+          id?: string
+          phone?: string | null
+          status?: string | null
+          synced_at?: string
+          updated_at?: string
+          updated_at_advbox?: string | null
+          whatsapp?: string | null
+        }
+        Update: {
+          advbox_id?: number
+          birth_date?: string | null
+          birth_date_raw?: string | null
+          created_at?: string
+          created_at_advbox?: string | null
+          customer_name?: string
+          email?: string | null
+          id?: string
+          phone?: string | null
+          status?: string | null
+          synced_at?: string
+          updated_at?: string
+          updated_at_advbox?: string | null
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
       advbox_categories_map: {
         Row: {
           advbox_id: number | null
