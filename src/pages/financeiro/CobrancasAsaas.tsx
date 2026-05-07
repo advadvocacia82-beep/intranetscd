@@ -61,6 +61,26 @@ const STATUS_LABEL: Record<string, { label: string; className: string }> = {
 const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
+type PeriodPreset = "7d" | "month" | "custom";
+
+function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
+  const today = new Date();
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  if (preset === "7d") {
+    const end = new Date(today); end.setDate(end.getDate() + 7);
+    return { from: ymd(today), to: ymd(end) };
+  }
+  if (preset === "custom") {
+    return { from: from || ymd(today), to: to || ymd(today) };
+  }
+  // month (default)
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  return { from: ymd(first), to: ymd(last) };
+}
+
+const PERIOD_LS_KEY = "asaas:cobrancas:period:v1";
+
 export default function CobrancasAsaas() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [charges, setCharges] = useState<Charge[]>([]);
@@ -70,6 +90,32 @@ export default function CobrancasAsaas() {
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
 
+  // Filtro de período (default: mês atual)
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
+    try {
+      const raw = localStorage.getItem(PERIOD_LS_KEY);
+      if (raw) return (JSON.parse(raw).preset as PeriodPreset) || "month";
+    } catch {}
+    return "month";
+  });
+  const [customFrom, setCustomFrom] = useState<string>(() => {
+    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").from || ""; } catch { return ""; }
+  });
+  const [customTo, setCustomTo] = useState<string>(() => {
+    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").to || ""; } catch { return ""; }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PERIOD_LS_KEY, JSON.stringify({ preset: periodPreset, from: customFrom, to: customTo }));
+    } catch {}
+  }, [periodPreset, customFrom, customTo]);
+
+  const dateRange = useMemo(
+    () => computeRange(periodPreset, customFrom, customTo),
+    [periodPreset, customFrom, customTo]
+  );
+
   // Abre o dialog automaticamente quando vier ?preset=pix|boleto|boleto-juros do menu
   const presetKey = searchParams.get("preset");
   const preset = presetKey ? PRESETS[presetKey] ?? null : null;
@@ -77,6 +123,7 @@ export default function CobrancasAsaas() {
     if (preset && !openCreate) setOpenCreate(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetKey]);
+
 
   async function load(opts: { sync?: boolean } = {}) {
     setLoading(true);
@@ -129,16 +176,24 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
+  const filteredCharges = useMemo(() => {
+    return charges.filter((c) => {
+      if (!c.due_date) return false;
+      return c.due_date >= dateRange.from && c.due_date <= dateRange.to;
+    });
+  }, [charges, dateRange]);
+
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
-    charges.forEach((c) => {
+    filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
     });
-    return { received, pending, overdue, total: charges.length };
-  }, [charges]);
+    return { received, pending, overdue, total: filteredCharges.length };
+  }, [filteredCharges]);
+
 
   return (
     <ModulePage
@@ -227,6 +282,32 @@ export default function CobrancasAsaas() {
                 className="pl-9"
               />
             </div>
+            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
+              <SelectTrigger className="w-[160px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7d">Próximos 7 dias</SelectItem>
+                <SelectItem value="month">Mês atual</SelectItem>
+                <SelectItem value="custom">Personalizado</SelectItem>
+              </SelectContent>
+            </Select>
+            {periodPreset === "custom" && (
+              <>
+                <Input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className="w-[150px]"
+                />
+                <Input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className="w-[150px]"
+                />
+              </>
+            )}
             <Tabs value={statusFilter} onValueChange={setStatusFilter}>
               <TabsList>
                 <TabsTrigger value="ALL">Todas</TabsTrigger>
@@ -244,6 +325,7 @@ export default function CobrancasAsaas() {
             </Button>
           </div>
 
+
           <Card className="rounded-2xl shadow-sm">
             <CardContent className="p-0">
               <Table>
@@ -259,14 +341,14 @@ export default function CobrancasAsaas() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {charges.length === 0 && !loading && (
+                  {filteredCharges.length === 0 && !loading && (
                     <TableRow>
                       <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
-                        Nenhuma cobrança encontrada. Clique em "Nova cobrança" para começar.
+                        Nenhuma cobrança no período selecionado.
                       </TableCell>
                     </TableRow>
                   )}
-                  {charges.map((c) => {
+                  {filteredCharges.map((c) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
