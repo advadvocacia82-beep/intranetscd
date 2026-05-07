@@ -373,6 +373,29 @@ export default function AdvboxTransacoes() {
         </Card>
       )}
 
+      {/* Filtros rápidos de período */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs text-muted-foreground mr-1">Período:</span>
+        {[
+          { v: "hoje", l: "Hoje" },
+          { v: "7d", l: "Últimos 7 dias" },
+          { v: "mes", l: "Este mês" },
+          { v: "mes_ant", l: "Mês anterior" },
+          { v: "ano", l: "Este ano" },
+          { v: "tudo", l: "Tudo" },
+        ].map(p => (
+          <Button key={p.v} size="sm" variant={periodoAtivo === p.v ? "default" : "outline"}
+            className="h-8 text-xs" onClick={() => p.v === "tudo" ? setFilters({ dateStart: "", dateEnd: "", page: 0 }) : setPeriodo(p.v as any)}>
+            {p.l}
+          </Button>
+        ))}
+        {periodoAtivo === "custom" && (
+          <span className="text-[11px] text-muted-foreground">
+            {filters.dateStart} → {filters.dateEnd}
+          </span>
+        )}
+      </div>
+
       {/* Quick filters + ações rápidas */}
       <div className="flex items-center gap-2 flex-wrap">
         <Tabs value={filters.quick} onValueChange={(v) => setFilters({ quick: v, page: 0 })}>
