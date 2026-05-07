@@ -43,16 +43,20 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
   const search = url.searchParams.get("search");
-  const limit = Math.min(Number(url.searchParams.get("limit") || "200"), 500);
+  const dateFrom = url.searchParams.get("date_from");
+  const dateTo = url.searchParams.get("date_to");
+  const limit = Math.min(Number(url.searchParams.get("limit") || "2000"), 5000);
 
   let q = supabase
     .from("asaas_charges")
     .select("*")
-    .order("created_at", { ascending: false })
+    .order("due_date", { ascending: false })
     .limit(limit);
 
   if (status && status !== "ALL") q = q.eq("status", status);
   if (search) q = q.ilike("customer_name", `%${search}%`);
+  if (dateFrom) q = q.gte("due_date", dateFrom);
+  if (dateTo) q = q.lte("due_date", dateTo);
 
   const { data, error: qErr } = await q;
   if (qErr) {

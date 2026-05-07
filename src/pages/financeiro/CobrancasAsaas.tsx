@@ -156,6 +156,8 @@ export default function CobrancasAsaas() {
       const params = new URLSearchParams();
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
+      if (dateRange.from) params.set("date_from", dateRange.from);
+      if (dateRange.to) params.set("date_to", dateRange.to);
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
@@ -174,7 +176,7 @@ export default function CobrancasAsaas() {
   useEffect(() => {
     load({ sync: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, dateRange.from, dateRange.to]);
 
   const filteredCharges = useMemo(() => {
     return charges.filter((c) => {
