@@ -36,7 +36,7 @@ export function useAsaasCharge(asaasChargeId?: string | null) {
 
 interface GerarCobrancaInput {
   lancamento_id: string;
-  forma_pagamento: "pix" | "boleto" | "carne";
+  forma_pagamento: "pix" | "boleto" | "carne" | "credito" | "link";
   valor: number;
   vencimento: string; // YYYY-MM-DD
   descricao: string;
