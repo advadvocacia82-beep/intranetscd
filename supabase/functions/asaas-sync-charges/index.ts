@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
 
   // Janela de busca (últimos N dias) — configurável via query
   const url = new URL(req.url);
-  const days = Math.max(1, Math.min(Number(url.searchParams.get("days") || "180"), 365));
+  const days = Math.max(1, Math.min(Number(url.searchParams.get("days") || "1825"), 3650));
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   console.log("[asaas-sync-charges] start", { since, days });
