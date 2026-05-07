@@ -111,7 +111,6 @@ export default function ArquivosAgentes() {
             file_url: path,
             content_type: file.type || null,
             file_size_bytes: file.size,
-            content_type_kind: "file",
             status: "processing",
             content: "",
           })
