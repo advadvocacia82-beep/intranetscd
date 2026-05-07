@@ -17,6 +17,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import AgentFilesSection from "@/components/ia/AgentFilesSection";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
@@ -544,6 +545,7 @@ export default function AgentesIA() {
                     placeholder="Descreva nome e descrição do agente acima e clique em 'Gerar com IA' para criar um prompt profissional automaticamente."
                   />
                 </div>
+                <AgentFilesSection agentId={editing?.id ?? null} />
                 <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
                   <div>
                     <Label>Ativo</Label>
