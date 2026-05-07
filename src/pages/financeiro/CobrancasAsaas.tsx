@@ -321,6 +321,7 @@ export default function CobrancasAsaas() {
               <SelectContent>
                 <SelectItem value="7d">Próximos 7 dias</SelectItem>
                 <SelectItem value="month">Mês atual</SelectItem>
+                <SelectItem value="all">Todos os períodos</SelectItem>
                 <SelectItem value="custom">Personalizado</SelectItem>
               </SelectContent>
             </Select>
