@@ -29,6 +29,43 @@ import { toast } from "@/hooks/use-toast";
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
 const PAGE_SIZE = 50;
+const AGG_BATCH_SIZE = 1000;
+
+async function fetchAllAdvboxTransactions(filters: {
+  quick: string;
+  dateStart: string;
+  dateEnd: string;
+}) {
+  const rows: any[] = [];
+  let page = 0;
+  let hasMore = true;
+
+  while (hasMore) {
+    let q = supabase
+      .from("fin_lancamentos")
+      .select("tipo,status,valor,data_pagamento,data_vencimento,cliente_nome,categoria,centro_custo_id", { count: "exact" })
+      .eq("origem", "advbox");
+
+    if (filters.quick === "receitas") q = q.eq("tipo", "receita");
+    else if (filters.quick === "despesas") q = q.eq("tipo", "despesa");
+    else if (["pago", "pendente", "atrasado", "cancelado"].includes(filters.quick)) q = q.eq("status", filters.quick);
+
+    if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
+    if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
+
+    const from = page * AGG_BATCH_SIZE;
+    const to = from + AGG_BATCH_SIZE - 1;
+    const { data, error, count } = await q.range(from, to);
+    if (error) throw error;
+
+    const batch = data ?? [];
+    rows.push(...batch);
+    hasMore = batch.length === AGG_BATCH_SIZE && rows.length < (count ?? rows.length);
+    page += 1;
+  }
+
+  return rows;
+}
 
 const STATUS_BADGE: Record<string, { v: any; label: string; cls: string }> = {
   pago: { v: "default", label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
