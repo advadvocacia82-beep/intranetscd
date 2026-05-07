@@ -674,9 +674,11 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Falha");
+      const results = Array.isArray(data.results) ? data.results : [];
+      const queued = results.filter((r: any) => r.queued).length;
       const sent = data.sent ?? 0;
-      if (sent > 0) toast.success("Mensagem enviada via WhatsApp!");
-      else toast.warning("Não enviado: " + JSON.stringify(data.results || []));
+      if (sent > 0 || queued > 0) toast.success("Mensagem enfileirada para envio via WhatsApp!");
+      else toast.warning("Não enviado: " + JSON.stringify(results));
     } catch (e: any) {
       toast.error("Erro: " + e.message);
     } finally {
