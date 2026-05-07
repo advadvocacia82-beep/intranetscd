@@ -1177,8 +1177,10 @@ export type Database = {
           content_type: string
           created_at: string
           file_name: string | null
+          file_size_bytes: number | null
           file_url: string | null
           id: string
+          is_primary: boolean
           status: string
           title: string
           user_id: string
@@ -1189,8 +1191,10 @@ export type Database = {
           content_type?: string
           created_at?: string
           file_name?: string | null
+          file_size_bytes?: number | null
           file_url?: string | null
           id?: string
+          is_primary?: boolean
           status?: string
           title: string
           user_id: string
@@ -1201,8 +1205,10 @@ export type Database = {
           content_type?: string
           created_at?: string
           file_name?: string | null
+          file_size_bytes?: number | null
           file_url?: string | null
           id?: string
+          is_primary?: boolean
           status?: string
           title?: string
           user_id?: string

@@ -113,6 +113,51 @@ Deno.serve(async (req) => {
     const temperature = Number(agent.temperature ?? 0.7);
     console.log("[chat-with-agent] model:", model);
 
+    // ===== Carregar arquivos vinculados ao agente =====
+    let systemPrompt: string = agent.system_prompt || "";
+    try {
+      const { data: docs } = await supabase
+        .from("ai_training_documents")
+        .select("file_name,title,content,is_primary")
+        .eq("agent_id", agentId)
+        .eq("status", "ready")
+        .order("is_primary", { ascending: false })
+        .limit(20);
+
+      if (docs && docs.length > 0) {
+        const PER_DOC = 6000;
+        const TOTAL = 40000;
+        const blocks: string[] = [];
+        let used = 0;
+        for (const d of docs) {
+          const content = (d.content || "").slice(0, PER_DOC);
+          if (!content) continue;
+          const tag = d.is_primary ? " [MODELO PRINCIPAL]" : "";
+          const header = `=== ARQUIVO: ${d.file_name || d.title || "modelo"}${tag} ===\n`;
+          const piece = header + content + "\n\n";
+          if (used + piece.length > TOTAL) break;
+          blocks.push(piece);
+          used += piece.length;
+        }
+        if (blocks.length > 0) {
+          const instr = [
+            "",
+            "INSTRUÇÕES OBRIGATÓRIAS — MODELOS DE REFERÊNCIA:",
+            "Antes de gerar qualquer documento ou resposta, leia atentamente os arquivos abaixo, vinculados a este agente.",
+            "Mantenha a mesma estrutura, linguagem, formatação, tópicos e padrão jurídico desses modelos.",
+            "Use o(s) arquivo(s) marcado(s) como [MODELO PRINCIPAL] como base prioritária.",
+            "Só gere o documento depois de absorver o estilo e a estrutura desses modelos.",
+            "",
+            blocks.join(""),
+          ].join("\n");
+          systemPrompt = (systemPrompt ? systemPrompt + "\n\n" : "") + instr;
+          console.log(`[chat-with-agent] anexados ${blocks.length} arquivos (${used} chars) ao prompt`);
+        }
+      }
+    } catch (e) {
+      console.error("[chat-with-agent] erro ao carregar arquivos:", e);
+    }
+
     // Helper: convert OpenAI-style content parts to Anthropic format
     const toAnthropicContent = (content: any) => {
       if (typeof content === "string") return content;
@@ -170,7 +215,7 @@ Deno.serve(async (req) => {
           max_tokens: 4096,
           temperature,
           stream: true,
-          system: agent.system_prompt,
+          system: systemPrompt,
           messages: messages.map((m: any) => ({
             role: m.role,
             content: toAnthropicContent(m.content),
@@ -220,7 +265,7 @@ Deno.serve(async (req) => {
           stream: true,
           max_tokens: 2048,
           messages: [
-            { role: "system", content: agent.system_prompt },
+            { role: "system", content: systemPrompt },
             ...messages.map((m: any) => ({
               role: m.role,
               content: flattenToString(m.content),
@@ -263,7 +308,7 @@ Deno.serve(async (req) => {
         temperature,
         stream: true,
         messages: [
-          { role: "system", content: agent.system_prompt },
+          { role: "system", content: systemPrompt },
           ...messages,
         ],
       }),

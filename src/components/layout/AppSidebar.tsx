@@ -90,6 +90,7 @@ const navSections: NavSection[] = [
     moduleKey: "ia",
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
+      { label: "Arquivos dos Agentes", path: "/ia/arquivos-agentes" },
     ],
   },
   {
