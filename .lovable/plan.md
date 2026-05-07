@@ -1,79 +1,50 @@
-# Fila Anti-Bloqueio para Envios de WhatsApp
+## Problema identificado
 
-## Problema
-Hoje as rotinas de cobrança (Asaas), aniversários, lembretes INSS, alertas de tarefas/prazos e relatórios semanais disparam mensagens em loop, uma logo após a outra, no mesmo número Z-API. Esse padrão é exatamente o que a Meta usa para detectar disparo em massa e bloquear o WhatsApp.
+A função `sync-advbox-financial` consulta o endpoint da ADVBox passando `date_due_end = hoje`. Como a maioria das despesas e receitas do ADVBox tem **vencimento futuro** (boletos, diárias agendadas, salários do mês), elas nunca entram na importação. Por isso o menu mostra só 4 despesas em maio.
 
-## Solução: fila central `whatsapp_send_queue`
-Criar uma única fila de saída por onde **todas** as mensagens automáticas em lote passam. Um worker (cron a cada 1 minuto) libera 1 mensagem por vez, respeitando intervalo mínimo de 5 minutos entre envios.
+Causas secundárias menores:
+- O cron de 5 min sempre faz `force_restart: true`, então recomeça do offset 0 toda execução. Funciona, mas reprocessa tudo várias vezes (lento, custo de API).
+- A paginação considera `hasMore = items.length >= PAGE_SIZE (500)`. Se a API ADVBox cortar por limite menor (ex.: 100), a importação para na primeira página silenciosamente.
 
-### 1. Tabela `whatsapp_send_queue`
-Campos principais:
-- `phone`, `message`, `message_type` (text/image/document/video), `media_url`, `file_name`, `caption`
-- `category` (cobranca_asaas, aniversario, inss, tarefa, prazo, relatorio, manual_bulk, ...)
-- `priority` (1 alta — 9 baixa)
-- `scheduled_at` (quando pode ser enviado, default `now()`)
-- `status` (pending / sent / failed / cancelled)
-- `attempts`, `last_error`
-- `template_variants` (jsonb opcional com variações já calculadas)
-- `origin_table`, `origin_id`, `dedupe_key` (UNIQUE parcial p/ idempotência: ex. `aniversario:cliente_x:2026-05-07`)
-- `created_by`, `sent_at`
+## Mudanças propostas
 
-RLS: leitura/admin para usuários financeiros e admins; insert via Service Role (edge functions).
+### 1. Edge function `sync-advbox-financial`
 
-### 2. Edge function `whatsapp-queue-worker` (cron 1 min)
-Lógica:
-1. Lê `whatsapp_settings.last_sent_at` (nova chave em `whatsapp_settings` ou tabela `whatsapp_send_state`).
-2. Se `now() - last_sent_at < 5 min`, retorna sem enviar.
-3. Seleciona **1** item `pending` com `scheduled_at <= now()`, `ORDER BY priority, scheduled_at` (FOR UPDATE SKIP LOCKED).
-4. Aplica **variação de texto** (ver item 4) caso a categoria permita.
-5. Chama Z-API `send-text/send-image/send-document` igual ao `zapi-send-message`.
-6. Marca `sent` (ou `failed` + reagenda em +15 min se attempts < 3).
-7. Atualiza `last_sent_at = now()`.
+- Ampliar a janela de busca para incluir o futuro:
+  - `startDate` = hoje − `months` (como hoje)
+  - `endDate` = hoje + `future_months` (default 24) para capturar boletos, diárias e salários agendados.
+- Aceitar `future_months` no body (default 24) para flexibilidade.
+- Detectar tamanho real de página no primeiro response (`items.length`) e usar isso como referência de `hasMore` (não confiar em PAGE_SIZE fixo).
+- Manter PAGE_SIZE em URL como hoje (a ADVBox vai limitar se quiser); mais robusto é parar quando vier menos itens que o anterior **ou** quando vier 0.
+- Adicionar logs claros: total recebido por página, offset, janela de datas.
 
-Configurável por `whatsapp_send_settings` (linha única):
-- `min_interval_seconds` (default 300)
-- `jitter_seconds` (default 0–120, soma aleatória ao próximo envio)
-- `quiet_hours_start/end` (ex.: 21:00–08:00 não envia)
-- `daily_cap` (corte de segurança por dia, ex.: 200)
-- `enabled` (kill switch)
+### 2. Cron de 5 minutos
 
-### 3. Cron Postgres
-`pg_cron` invoca `whatsapp-queue-worker` a cada 1 minuto via `pg_net`. Como o worker manda no máximo 1 mensagem por execução, a cadência efetiva fica em ≥5 min.
+Trocar payload para incluir a janela futura e usar resume incremental:
 
-### 4. Variação automática de texto
-Helper `varyMessage(text, category)` na função:
-- Embaralha entre 3–5 saudações equivalentes ("Olá", "Oi", "Bom dia/tarde/noite conforme hora", "Prezado(a)", ...).
-- Alterna emojis equivalentes (📌/🔔/⚠️ etc.) e remove/insere quebras extras.
-- Pequenas variações de fechamento ("Qualquer dúvida, estamos à disposição.", "Conte com a gente para qualquer dúvida.", ...).
-- Mantém dados imutáveis (nome, valor, vencimento, link, PIX).
-- Determinístico por hash do `dedupe_key` para que reenvios da mesma mensagem não fiquem mudando aleatoriamente.
+```json
+{ "months": 60, "future_months": 24, "cron": true, "force_restart": false }
+```
 
-### 5. Refatorar produtores para enfileirar (não enviar direto)
-Trocar a chamada direta ao Z-API por `INSERT INTO whatsapp_send_queue` em:
-- `asaas-collection-cron` (cobrança boleto/PIX, lembretes D-/D+).
-- `send-collection-message` (cobranças manuais em lote — envio único do usuário continua imediato; lote vai pra fila).
-- `send-birthday-greetings` (aniversariantes do dia).
-- `send-inss-reminder` (lembretes semanais INSS).
-- Cron de tarefas/prazos/relatórios semanais que usam `@all` e listas de colaboradores.
-- Qualquer "enviar para todos" do `/whatsapp` (broadcast manual).
+`force_restart: false` permite que execuções de 5 min continuem do offset onde pararam (a função já tem auto-resume). Quando chega ao fim, marca `completed` e o próximo cron decide se reinicia (faremos um restart automático apenas a cada 1 hora, controlado dentro da função pelo `last_run_at` + status `completed`).
 
-Mensagens **1-a-1 do atendimento humano** no `/whatsapp` continuam saindo na hora pelo `zapi-send-message` (não passam pela fila — não é disparo em massa).
+### 3. UI `AdvboxTransacoes.tsx`
 
-### 6. UI mínima de monitoramento
-Em `/whatsapp` → nova aba **Fila de Envios**:
-- Lista pendentes/enviados/falhos com filtro por categoria.
-- Botões: pausar fila, retomar, cancelar item, reagendar.
-- Mostra próximo horário previsto e contador diário.
-
-## Detalhes técnicos
-- Idempotência: `dedupe_key` com `UNIQUE` parcial em `status <> 'cancelled'` evita duplicar enfileiramento.
-- Concorrência: `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` no worker.
-- Kill switch: `whatsapp_send_settings.enabled = false` pausa tudo sem perder fila.
-- Logs: cada envio bem-sucedido continua sendo gravado em `whatsapp_messages` / `collection_logs` / `birthday_greetings_log` conforme categoria, para não quebrar dashboards existentes.
-- Horário comercial e cap diário protegem mesmo se alguém enfileirar 5.000 itens de uma vez.
+- O botão "Sincronizar agora" passa a enviar `future_months: 24` também.
+- Mostrar a janela de datas usada na última sync (ex.: "Janela: 07/05/2024 → 07/05/2028") no card de status, para o usuário entender o que está sendo importado.
+- Manter o filtro de período local (Hoje / Mês / Ano / etc.) já existente.
 
 ## Resultado esperado
-- Nenhum lote dispara mais de 1 mensagem a cada 5 min (configurável).
-- Texto varia o suficiente para fugir de detecção de duplicidade.
-- Janela de silêncio noturna + cap diário como rede de segurança.
-- Visibilidade total da fila no painel `/whatsapp`.
+
+Após o primeiro sync:
+- Todos os lançamentos do ADVBox com vencimento entre `hoje-60 meses` e `hoje+24 meses` ficam disponíveis no menu Transações.
+- As 4 despesas atuais de maio/2026 sobem para o número real do ADVBox (provavelmente dezenas).
+- Receitas futuras (honorários a vencer) também passam a aparecer no Contas a Receber e Fluxo de Caixa.
+
+## Arquivos afetados
+
+- `supabase/functions/sync-advbox-financial/index.ts` — ampliar janela, melhorar paginação, logs.
+- `src/pages/advbox/AdvboxTransacoes.tsx` — incluir `future_months` no invoke + exibir janela.
+- Cron job `advbox-financial-5min-sync` — atualizar body via `cron.schedule` (operação SQL).
+
+Sem mudança de schema. Sem nova tabela.
