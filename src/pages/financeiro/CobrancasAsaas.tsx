@@ -66,7 +66,7 @@ const STATUS_LABEL: Record<string, { label: string; className: string }> = {
 const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
-type PeriodPreset = "7d" | "month" | "custom";
+type PeriodPreset = "7d" | "month" | "all" | "custom";
 
 function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
   const today = new Date();
@@ -77,6 +77,9 @@ function computeRange(preset: PeriodPreset, from?: string, to?: string): { from:
   }
   if (preset === "custom") {
     return { from: from || ymd(today), to: to || ymd(today) };
+  }
+  if (preset === "all") {
+    return { from: "2000-01-01", to: "2999-12-31" };
   }
   // month (default)
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
