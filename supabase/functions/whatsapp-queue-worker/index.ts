@@ -154,27 +154,6 @@ Deno.serve(async (req) => {
     return json({ ok: true, skipped: "horário silencioso" });
   }
 
-  // Intervalo mínimo
-  if (settings.last_sent_at) {
-    const elapsed = (Date.now() - new Date(settings.last_sent_at).getTime()) / 1000;
-    if (elapsed < minInterval) {
-      return json({ ok: true, skipped: `aguardando ${Math.ceil(minInterval - elapsed)}s` });
-    }
-  }
-
-  // Cap diário
-  if (dailyCap > 0) {
-    const since = new Date(); since.setUTCHours(0, 0, 0, 0);
-    const { count } = await service
-      .from("whatsapp_send_queue")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "sent")
-      .gte("sent_at", since.toISOString());
-    if ((count || 0) >= dailyCap) {
-      return json({ ok: true, skipped: `cap diário atingido (${count}/${dailyCap})` });
-    }
-  }
-
   // Pega 1 item pendente (ordem por priority, scheduled_at)
   const { data: items } = await service
     .from("whatsapp_send_queue")
@@ -187,6 +166,18 @@ Deno.serve(async (req) => {
 
   const item = items?.[0];
   if (!item) return json({ ok: true, skipped: "fila vazia" });
+
+  // Cobranças Asaas têm intervalo próprio (definido no scheduled_at) e ignoram o
+  // minInterval global da fila — assim respeitamos os 15s/30s configurados.
+  const isAsaasCollection = item.category === "cobranca_asaas";
+
+  // Intervalo mínimo (somente para itens NÃO de cobrança Asaas)
+  if (!isAsaasCollection && settings.last_sent_at) {
+    const elapsed = (Date.now() - new Date(settings.last_sent_at).getTime()) / 1000;
+    if (elapsed < minInterval) {
+      return json({ ok: true, skipped: `aguardando ${Math.ceil(minInterval - elapsed)}s` });
+    }
+  }
 
   // Marca como enviando (otimista)
   await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
