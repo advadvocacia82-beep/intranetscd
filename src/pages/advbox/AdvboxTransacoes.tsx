@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   DollarSign, Search, XCircle, TrendingUp, TrendingDown, Wallet,
   RefreshCw, Filter, FileText, Download, Eye, BarChart3, Sparkles,
@@ -29,6 +29,43 @@ import { toast } from "@/hooks/use-toast";
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
 const PAGE_SIZE = 50;
+const AGG_BATCH_SIZE = 1000;
+
+async function fetchAllAdvboxTransactions(filters: {
+  quick: string;
+  dateStart: string;
+  dateEnd: string;
+}) {
+  const rows: any[] = [];
+  let page = 0;
+  let hasMore = true;
+
+  while (hasMore) {
+    let q = supabase
+      .from("fin_lancamentos")
+      .select("tipo,status,valor,data_pagamento,data_vencimento,cliente_nome,categoria,centro_custo_id", { count: "exact" })
+      .eq("origem", "advbox");
+
+    if (filters.quick === "receitas") q = q.eq("tipo", "receita");
+    else if (filters.quick === "despesas") q = q.eq("tipo", "despesa");
+    else if (["pago", "pendente", "atrasado", "cancelado"].includes(filters.quick)) q = q.eq("status", filters.quick);
+
+    if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
+    if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
+
+    const from = page * AGG_BATCH_SIZE;
+    const to = from + AGG_BATCH_SIZE - 1;
+    const { data, error, count } = await q.range(from, to);
+    if (error) throw error;
+
+    const batch = data ?? [];
+    rows.push(...batch);
+    hasMore = batch.length === AGG_BATCH_SIZE && rows.length < (count ?? rows.length);
+    page += 1;
+  }
+
+  return rows;
+}
 
 const STATUS_BADGE: Record<string, { v: any; label: string; cls: string }> = {
   pago: { v: "default", label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
@@ -59,7 +96,7 @@ const SORT_OPTIONS = [
 
 export default function AdvboxTransacoes() {
   const navigate = useNavigate();
-  const { filters, setFilters } = usePersistedFilters("advbox-transacoes-v2", {
+  const { filters, setFilters } = usePersistedFilters("advbox-transacoes-v3", {
     quick: "todas",
     busca: "",
     categoria: "all",
@@ -74,6 +111,30 @@ export default function AdvboxTransacoes() {
     executivo: false,
     page: 0,
   });
+
+  useEffect(() => {
+    const normalizedPage = Number.isFinite(Number(filters.page)) && Number(filters.page) >= 0 ? Math.floor(Number(filters.page)) : 0;
+    const normalizedQuick = QUICK_FILTERS.some((item) => item.v === filters.quick) ? filters.quick : "todas";
+    const normalizedCategoria = typeof filters.categoria === "string" && filters.categoria ? filters.categoria : "all";
+    const normalizedFormaPagamento = typeof filters.formaPagamento === "string" && filters.formaPagamento ? filters.formaPagamento : "all";
+    const normalizedCatJuridica = filters.catJuridica === "all" || CAT_JURIDICA.includes(filters.catJuridica) ? filters.catJuridica : "all";
+
+    if (
+      normalizedPage !== filters.page ||
+      normalizedQuick !== filters.quick ||
+      normalizedCategoria !== filters.categoria ||
+      normalizedFormaPagamento !== filters.formaPagamento ||
+      normalizedCatJuridica !== filters.catJuridica
+    ) {
+      setFilters({
+        page: normalizedPage,
+        quick: normalizedQuick,
+        categoria: normalizedCategoria,
+        formaPagamento: normalizedFormaPagamento,
+        catJuridica: normalizedCatJuridica,
+      });
+    }
+  }, [filters.page, filters.quick, filters.categoria, filters.formaPagamento, filters.catJuridica, setFilters]);
 
   const [detalheOpen, setDetalheOpen] = useState<any>(null);
   const [logsOpen, setLogsOpen] = useState(false);
@@ -123,14 +184,11 @@ export default function AdvboxTransacoes() {
   // Agregados (página inteira de filtragem)
   const aggQuery = useQuery({
     queryKey: ["fin_transacoes_agg", filters.quick, filters.dateStart, filters.dateEnd],
-    queryFn: async () => {
-      let q = supabase.from("fin_lancamentos").select("tipo,status,valor,data_pagamento,data_vencimento,cliente_nome,categoria,centro_custo_id").eq("origem", "advbox").limit(5000);
-      if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
-      const { data, error } = await q;
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: async () => fetchAllAdvboxTransactions({
+      quick: filters.quick,
+      dateStart: filters.dateStart,
+      dateEnd: filters.dateEnd,
+    }),
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
@@ -138,6 +196,13 @@ export default function AdvboxTransacoes() {
   const transactions: any[] = query.data?.data ?? [];
   const totalCount = query.data?.total ?? 0;
   const allFiltered = aggQuery.data ?? [];
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  useEffect(() => {
+    if (filters.page > 0 && totalCount > 0 && filters.page >= totalPages) {
+      setFilters({ page: totalPages - 1 });
+    }
+  }, [filters.page, totalCount, totalPages, setFilters]);
 
   const stats = useMemo(() => {
     const today = startOfDay(new Date());
@@ -164,10 +229,11 @@ export default function AdvboxTransacoes() {
       const diff = end.getTime() - start.getTime();
       const prevEnd = new Date(start.getTime() - 1);
       const prevStart = new Date(prevEnd.getTime() - diff);
-      const { data } = await supabase.from("fin_lancamentos").select("tipo,valor").eq("origem", "advbox")
-        .gte("data_vencimento", format(prevStart, "yyyy-MM-dd"))
-        .lte("data_vencimento", format(prevEnd, "yyyy-MM-dd"))
-        .limit(5000);
+      const data = await fetchAllAdvboxTransactions({
+        quick: "todas",
+        dateStart: format(prevStart, "yyyy-MM-dd"),
+        dateEnd: format(prevEnd, "yyyy-MM-dd"),
+      });
       let r = 0, d = 0;
       (data || []).forEach((t: any) => { if (t.tipo === "receita") r += Number(t.valor || 0); else d += Number(t.valor || 0); });
       return { rec: r, desp: d };
@@ -579,11 +645,11 @@ export default function AdvboxTransacoes() {
                   </Table>
                   <div className="flex items-center justify-between px-4 py-3 border-t">
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      Página {filters.page + 1} de {Math.max(1, Math.ceil(totalCount / PAGE_SIZE))} · {totalCount.toLocaleString("pt-BR")} resultados
+                      Página {Math.min(filters.page + 1, totalPages)} de {totalPages} · {totalCount.toLocaleString("pt-BR")} resultados
                     </span>
                     <div className="flex gap-2">
                       <Button size="sm" variant="outline" disabled={filters.page === 0} onClick={() => setFilters({ page: Math.max(0, filters.page - 1) })}>Anterior</Button>
-                      <Button size="sm" variant="outline" disabled={(filters.page + 1) * PAGE_SIZE >= totalCount} onClick={() => setFilters({ page: filters.page + 1 })}>Próximo</Button>
+                      <Button size="sm" variant="outline" disabled={filters.page + 1 >= totalPages} onClick={() => setFilters({ page: filters.page + 1 })}>Próximo</Button>
                     </div>
                   </div>
                 </>

@@ -9,6 +9,7 @@ const corsHeaders = {
 const ADVBOX_API_BASE = "https://app.advbox.com.br/api/v1";
 const MAX_EXECUTION_TIME = 50_000;
 const PAGE_SIZE = 500;
+const SYNC_STALE_TIMEOUT_MS = 1000 * 60 * 3;
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -193,12 +194,17 @@ async function fetchBatch(token: string, startDate: string, endDate: string, off
     throw new Error(`ADVBox API ${res.status}: ${await res.text().catch(() => "")}`);
   }
   const data = await res.json();
-  const items: AdvboxTransaction[] = data.data || data || [];
+  const items: AdvboxTransaction[] = data.data || data.items || data.results || data || [];
   const safeItems = Array.isArray(items) ? items : [];
-  console.log(`[ADVBox] received=${safeItems.length} (offset=${offset})`);
-  // hasMore: keep going while we receive any items (stop only on empty page).
-  // Some ADVBox accounts cap page size below PAGE_SIZE, so checking >= PAGE_SIZE truncates the import.
-  return { items: safeItems, hasMore: safeItems.length > 0 };
+  const metaTotal = Number(data?.total ?? data?.pagination?.total ?? data?.meta?.total ?? 0);
+  const metaLimit = Number(data?.limit ?? data?.pagination?.limit ?? data?.meta?.limit ?? PAGE_SIZE);
+  const metaOffset = Number(data?.offset ?? data?.pagination?.offset ?? data?.meta?.offset ?? offset);
+  const nextOffset = Number.isFinite(metaOffset) ? metaOffset + safeItems.length : offset + safeItems.length;
+  const hasMoreByMeta = metaTotal > 0 ? nextOffset < metaTotal : false;
+  const hasMoreByNext = Boolean(data?.next || data?.pagination?.next || data?.meta?.next);
+  const hasMore = safeItems.length > 0 && (hasMoreByMeta || hasMoreByNext || safeItems.length >= Math.max(1, metaLimit));
+  console.log(`[ADVBox] received=${safeItems.length} (offset=${offset}) total=${metaTotal || "unknown"} nextOffset=${nextOffset} hasMore=${hasMore}`);
+  return { items: safeItems, hasMore, nextOffset };
 }
 
 Deno.serve(async (req) => {
@@ -219,6 +225,7 @@ Deno.serve(async (req) => {
     const futureMonths = Number(body.future_months ?? 24);
     const forceRestart = body.force_restart === true;
     const cron = body.cron === true;
+    const allowResume = body.allow_resume === true;
 
     // Period — include past AND future to capture pending bills (boletos, salários, diárias agendadas).
     const endDate = new Date();
@@ -237,7 +244,10 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
 
-    if (!status || forceRestart || status.status === "completed" || status.status === "error" || status.start_date !== startStr || status.end_date !== endStr) {
+    const statusLastRunAt = status?.last_run_at ? new Date(status.last_run_at).getTime() : 0;
+    const isStaleRunning = status?.status === "running" && (!statusLastRunAt || (Date.now() - statusLastRunAt) > SYNC_STALE_TIMEOUT_MS);
+
+    if (!status || forceRestart || status.status === "completed" || status.status === "error" || isStaleRunning || status.start_date !== startStr || status.end_date !== endStr) {
       const { data: newStatus } = await supabase
         .from("advbox_sync_status")
         .insert({
@@ -253,6 +263,20 @@ Deno.serve(async (req) => {
         .select()
         .single();
       status = newStatus!;
+    } else if (status.status === "running" && !allowResume) {
+      return new Response(JSON.stringify({
+        success: true,
+        status: "running",
+        hasMore: true,
+        lastOffset: status.last_offset || 0,
+        totals: {
+          processed: status.total_processed || 0,
+          created: status.total_created || 0,
+          updated: status.total_updated || 0,
+          skipped: status.total_skipped || 0,
+        },
+        period: { start: startStr, end: endStr, months },
+      }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     } else {
       await supabase.from("advbox_sync_status").update({ status: "running", last_run_at: new Date().toISOString() }).eq("id", status.id);
     }
@@ -265,7 +289,7 @@ Deno.serve(async (req) => {
     let hasMore = true;
 
     while (hasMore && Date.now() - startTime < MAX_EXECUTION_TIME) {
-      const { items, hasMore: more } = await fetchBatch(advboxToken, startStr, endStr, offset);
+      const { items, hasMore: more, nextOffset } = await fetchBatch(advboxToken, startStr, endStr, offset);
       hasMore = more;
       if (items.length === 0) break;
 
@@ -394,7 +418,7 @@ Deno.serve(async (req) => {
         processed++;
       }
 
-      offset += items.length;
+      offset = nextOffset;
 
       await supabase.from("advbox_sync_status").update({
         last_offset: offset,
@@ -402,6 +426,7 @@ Deno.serve(async (req) => {
         total_created: created,
         total_updated: updated,
         total_skipped: skipped,
+        last_run_at: new Date().toISOString(),
       }).eq("id", status.id);
     }
 
@@ -419,7 +444,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
         },
-        body: JSON.stringify({ months, future_months: futureMonths, cron: true }),
+        body: JSON.stringify({ months, future_months: futureMonths, cron: true, allow_resume: true }),
       }).catch(() => {});
     }
 
