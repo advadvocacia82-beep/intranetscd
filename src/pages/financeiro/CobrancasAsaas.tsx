@@ -176,7 +176,7 @@ export default function CobrancasAsaas() {
   useEffect(() => {
     load({ sync: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, dateRange.from, dateRange.to]);
 
   const filteredCharges = useMemo(() => {
     return charges.filter((c) => {
