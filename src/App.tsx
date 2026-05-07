@@ -34,7 +34,6 @@ import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 import AgentesIA from "@/pages/ia/AgentesIA";
 import AgenteChat from "@/pages/ia/AgenteChat";
-import ArquivosAgentes from "@/pages/ia/ArquivosAgentes";
 import RotaDoc from "@/pages/ia/RotaDoc";
 
 // Financeiro
