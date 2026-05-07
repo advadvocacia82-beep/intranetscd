@@ -450,6 +450,38 @@ export default function CobrancasAsaas() {
         preset={preset}
       />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
+      <EditChargeDialog
+        charge={openEdit}
+        onOpenChange={() => setOpenEdit(null)}
+        onUpdated={() => { setOpenEdit(null); load({ sync: false }); }}
+      />
+      <AlertDialog open={!!openDelete} onOpenChange={(v) => !v && setOpenDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir cobrança</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir esta cobrança?
+              {openDelete && (
+                <span className="block mt-2 text-foreground">
+                  <strong>{openDelete.customer_name}</strong> — {fmtMoney(openDelete.value)}
+                </span>
+              )}
+              <span className="block mt-2 text-xs">A cobrança será cancelada também no Asaas.</span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDelete(); }}
+              disabled={deleting}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deleting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </ModulePage>
   );
 }
