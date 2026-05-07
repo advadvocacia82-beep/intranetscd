@@ -117,18 +117,26 @@ export default function AgentesIA() {
           .update(payload)
           .eq("id", editing.id);
         if (error) throw error;
+        return { id: editing.id, isNew: false };
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("intranet_agents")
-          .insert({ ...payload, owner_id: user?.id } as any);
+          .insert({ ...payload, owner_id: user?.id } as any)
+          .select("id")
+          .single();
         if (error) throw error;
+        return { id: data.id as string, isNew: true };
       }
     },
-    onSuccess: () => {
-      toast.success(editing?.id ? "Agente atualizado" : "Agente criado");
+    onSuccess: (res) => {
+      toast.success(res.isNew ? "Agente criado — agora você pode anexar arquivos" : "Agente atualizado");
       queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
-      setOpen(false);
-      setEditing(null);
+      if (res.isNew) {
+        setEditing((prev) => (prev ? { ...prev, id: res.id } : prev));
+      } else {
+        setOpen(false);
+        setEditing(null);
+      }
     },
     onError: (e: any) => toast.error(e.message || "Erro ao salvar"),
   });
