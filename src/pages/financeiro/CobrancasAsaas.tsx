@@ -1058,6 +1058,7 @@ function CollectionSettingsTab() {
     send_on_due_date: true,
     reminder_days_after: [1, 3, 7],
     reminder_days_before: [],
+    send_interval_seconds: 30,
   });
   const [templates, setTemplates] = useState<Record<string, string>>({ ...DEFAULT_TEMPLATES });
 
