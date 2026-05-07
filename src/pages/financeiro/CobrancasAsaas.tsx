@@ -760,6 +760,150 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
 }
 
 // -----------------------------------------------------------------------------
+function EditChargeDialog({
+  charge, onOpenChange, onUpdated,
+}: { charge: Charge | null; onOpenChange: () => void; onUpdated: () => void }) {
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    customer_name: "",
+    value: "",
+    due_date: "",
+    description: "",
+    billing_type: "UNDEFINED",
+    status: "PENDING",
+    observations: "",
+  });
+
+  useEffect(() => {
+    if (charge) {
+      setForm({
+        customer_name: charge.customer_name || "",
+        value: String(charge.value ?? ""),
+        due_date: charge.due_date || "",
+        description: charge.description || "",
+        billing_type: charge.billing_type || "UNDEFINED",
+        status: charge.status || "PENDING",
+        observations: (charge as any).observations || "",
+      });
+    }
+  }, [charge]);
+
+  if (!charge) return null;
+
+  async function submit() {
+    if (!charge) return;
+    if (!form.customer_name || !form.value || !form.due_date) {
+      toast.error("Preencha cliente, valor e vencimento");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-update-charge", {
+        body: {
+          asaas_id: charge.asaas_id,
+          customer_name: form.customer_name,
+          value: parseFloat(form.value),
+          due_date: form.due_date,
+          description: form.description,
+          billing_type: form.billing_type,
+          status: form.status,
+          observations: form.observations,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança atualizada!");
+      onUpdated();
+    } catch (e: any) {
+      toast.error("Erro ao atualizar: " + (e.message || e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!charge} onOpenChange={(v) => !v && onOpenChange()}>
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Editar cobrança</DialogTitle>
+          <DialogDescription>ID Asaas: {charge.asaas_id}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div>
+            <Label>Cliente *</Label>
+            <Input value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Tipo de cobrança</Label>
+              <Select value={form.billing_type} onValueChange={(v) => setForm({ ...form, billing_type: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UNDEFINED">Cliente escolhe</SelectItem>
+                  <SelectItem value="BOLETO">Boleto</SelectItem>
+                  <SelectItem value="PIX">PIX</SelectItem>
+                  <SelectItem value="CREDIT_CARD">Cartão</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Valor (R$) *</Label>
+              <Input type="number" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+            </div>
+            <div>
+              <Label>Vencimento *</Label>
+              <Input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <Label>Status</Label>
+            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PENDING">Pendente</SelectItem>
+                <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+                <SelectItem value="RECEIVED">Recebida</SelectItem>
+                <SelectItem value="OVERDUE">Em atraso</SelectItem>
+                <SelectItem value="REFUNDED">Estornada</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Status reflete o estado no banco local. O Asaas continua controlando o ciclo real do pagamento.
+            </p>
+          </div>
+
+          <div>
+            <Label>Descrição</Label>
+            <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </div>
+
+          <div>
+            <Label>Observações</Label>
+            <Textarea
+              rows={3}
+              value={form.observations}
+              onChange={(e) => setForm({ ...form, observations: e.target.value })}
+              placeholder="Notas internas (não enviadas ao cliente)"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange()} disabled={submitting}>Cancelar</Button>
+          <Button onClick={submit} disabled={submitting}>
+            {submitting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+            Salvar alterações
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Logs de envio de cobrança via WhatsApp
 type LogRow = {
   id: string;
