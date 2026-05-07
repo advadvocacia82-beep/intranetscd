@@ -306,7 +306,7 @@ export default function AdvboxTransacoes() {
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sincronizando..." : "Sincronizar agora"}
           </Button>
-          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 5min</span>
+          <span className="text-[10px] text-muted-foreground hidden md:inline">Auto a cada 1min</span>
           <Button size="sm" variant="outline" onClick={() => setLogsOpen(true)}><FileText className="w-3.5 h-3.5 mr-1.5" />Logs</Button>
         </div>
       </div>
