@@ -54,7 +54,14 @@ export function useGerarCobrancaParaLancamento() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: GerarCobrancaInput) => {
-      const billingType = input.forma_pagamento === "pix" ? "PIX" : "BOLETO";
+      const billingTypeMap: Record<string, string> = {
+        pix: "PIX",
+        boleto: "BOLETO",
+        carne: "BOLETO",
+        credito: "CREDIT_CARD",
+        link: "UNDEFINED",
+      };
+      const billingType = billingTypeMap[input.forma_pagamento] || "UNDEFINED";
       const usarCarne = input.forma_pagamento === "carne" && (input.parcelas ?? 1) > 1;
 
       const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
