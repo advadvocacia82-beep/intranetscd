@@ -162,6 +162,13 @@ export default function AdvboxTransacoes() {
   const transactions: any[] = query.data?.data ?? [];
   const totalCount = query.data?.total ?? 0;
   const allFiltered = aggQuery.data ?? [];
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  useEffect(() => {
+    if (filters.page > 0 && totalCount > 0 && filters.page >= totalPages) {
+      setFilters({ page: totalPages - 1 });
+    }
+  }, [filters.page, totalCount, totalPages, setFilters]);
 
   const stats = useMemo(() => {
     const today = startOfDay(new Date());
@@ -603,11 +610,11 @@ export default function AdvboxTransacoes() {
                   </Table>
                   <div className="flex items-center justify-between px-4 py-3 border-t">
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      Página {filters.page + 1} de {Math.max(1, Math.ceil(totalCount / PAGE_SIZE))} · {totalCount.toLocaleString("pt-BR")} resultados
+                      Página {Math.min(filters.page + 1, totalPages)} de {totalPages} · {totalCount.toLocaleString("pt-BR")} resultados
                     </span>
                     <div className="flex gap-2">
                       <Button size="sm" variant="outline" disabled={filters.page === 0} onClick={() => setFilters({ page: Math.max(0, filters.page - 1) })}>Anterior</Button>
-                      <Button size="sm" variant="outline" disabled={(filters.page + 1) * PAGE_SIZE >= totalCount} onClick={() => setFilters({ page: filters.page + 1 })}>Próximo</Button>
+                      <Button size="sm" variant="outline" disabled={filters.page + 1 >= totalPages} onClick={() => setFilters({ page: filters.page + 1 })}>Próximo</Button>
                     </div>
                   </div>
                 </>
