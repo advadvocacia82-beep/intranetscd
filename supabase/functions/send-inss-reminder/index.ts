@@ -68,23 +68,23 @@ serve(async (req) => {
         const phone = dest.telefone.replace(/\D/g, "");
         const fullPhone = phone.startsWith("55") ? phone : `55${phone}`;
 
-        const res = await fetch(`${BASE_URL}/send-text`, {
-          method: "POST",
-          headers: {
-            "Client-Token": CLIENT_TOKEN,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            phone: fullPhone,
-            message: config.mensagem_automatica,
-          }),
+        // Enfileira (anti-bloqueio Meta)
+        const today = new Date().toISOString().slice(0, 10);
+        const { error: qErr } = await supabase.from("whatsapp_send_queue").insert({
+          phone: fullPhone,
+          message: config.mensagem_automatica,
+          message_type: "text",
+          category: "inss_lembrete",
+          priority: 5,
+          dedupe_key: test ? null : `inss:${dest.id}:${today}`,
+          origin_table: "inss_alerta_destinatarios",
+          origin_id: String(dest.id),
+          metadata: { nome: dest.nome },
         });
 
-        const data = await res.json();
-        console.log(`Sent to ${dest.nome} (${fullPhone}):`, data);
-        results.push({ nome: dest.nome, status: res.ok ? "sent" : "failed", data });
+        results.push({ nome: dest.nome, status: qErr ? "queue_error" : "queued", error: qErr?.message });
       } catch (e) {
-        console.error(`Error sending to ${dest.nome}:`, e);
+        console.error(`Error queuing to ${dest.nome}:`, e);
         results.push({ nome: dest.nome, status: "error", error: String(e) });
       }
     }

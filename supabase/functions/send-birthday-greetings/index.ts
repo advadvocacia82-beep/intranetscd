@@ -106,9 +106,6 @@ serve(async (req) => {
       if (logs) alreadySent = new Set(logs.map((l: any) => l.client_id));
     }
 
-    const ZAPI_BASE = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
-    const zapiHeaders = { "Client-Token": ZAPI_CLIENT_TOKEN, "Content-Type": "application/json" };
-
     const results: any[] = [];
     const failures: { name: string; reason: string }[] = [];
 
@@ -138,63 +135,30 @@ serve(async (req) => {
         .replace(/\{\{data_aniversario\}\}/g, today)
         .replace(/\{\{DATA\}\}/g, today);
 
-      try {
-        let zapiRes: Response;
-        let zapiData: any;
-        let status = "sent";
+      // Enfileira (anti-bloqueio Meta) em vez de disparar direto
+      const { error: queueErr } = await supabase.from("whatsapp_send_queue").insert({
+        phone: formattedPhone,
+        message,
+        message_type: videoUrl ? "video" : "text",
+        media_url: videoUrl || null,
+        caption: videoUrl ? message : null,
+        category: "aniversario",
+        priority: 6,
+        dedupe_key: `aniversario:${client.id}:${today}`,
+        origin_table: "advbox_clients",
+        origin_id: String(client.id),
+        metadata: { client_name: client.name },
+      });
 
-        // Try video first if available
-        if (videoUrl) {
-          zapiRes = await fetch(`${ZAPI_BASE}/send-video`, {
-            method: "POST",
-            headers: zapiHeaders,
-            body: JSON.stringify({ phone: formattedPhone, video: videoUrl, caption: message }),
-          });
-          zapiData = await zapiRes.json();
-
-          if (!zapiRes.ok) {
-            // Fallback to text-only
-            console.log(`Video send failed for ${client.name}, falling back to text`);
-            zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
-              method: "POST",
-              headers: zapiHeaders,
-              body: JSON.stringify({ phone: formattedPhone, message }),
-            });
-            zapiData = await zapiRes.json();
-          }
-        } else {
-          zapiRes = await fetch(`${ZAPI_BASE}/send-text`, {
-            method: "POST",
-            headers: zapiHeaders,
-            body: JSON.stringify({ phone: formattedPhone, message }),
-          });
-          zapiData = await zapiRes.json();
-        }
-
-        status = zapiRes.ok ? "sent" : "failed";
-
-        await supabase.from("birthday_greetings_log").insert({
-          client_name: client.name, client_phone: formattedPhone, client_id: client.id,
-          sent_date: today, status,
-          error_message: status === "failed" ? JSON.stringify(zapiData) : null,
-          sent_type: "automatic",
-        });
-
-        if (status === "failed") {
-          failures.push({ name: client.name, reason: zapiData?.error || "Falha no envio Z-API" });
-        }
-        results.push({ client: client.name, status, messageId: zapiData?.messageId });
-        console.log(`Birthday greeting ${status} for ${client.name}`);
-      } catch (err) {
-        const errorMsg = String(err);
-        await supabase.from("birthday_greetings_log").insert({
-          client_name: client.name, client_phone: formattedPhone, client_id: client.id,
-          sent_date: today, status: "failed", error_message: errorMsg, sent_type: "automatic",
-        });
-        failures.push({ name: client.name, reason: errorMsg });
-        results.push({ client: client.name, status: "failed", error: errorMsg });
+      if (queueErr) {
+        results.push({ client: client.name, status: "queue_error", error: queueErr.message });
+      } else {
+        results.push({ client: client.name, status: "queued" });
       }
     }
+
+    const ZAPI_BASE = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
+    const zapiHeaders = { "Client-Token": ZAPI_CLIENT_TOKEN, "Content-Type": "application/json" };
 
     // Send alert to office if there are failures
     if (failures.length > 0) {

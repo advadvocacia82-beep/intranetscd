@@ -160,19 +160,31 @@ Deno.serve(async (req) => {
       ? applyCustomTemplate(customTpl[type], vars)
       : renderTemplate(type, vars);
 
-    const send = await sendWhatsApp(phone, message);
+    // Enfileira em vez de enviar direto (anti-bloqueio Meta)
+    const dedupe = `cobranca:${c.asaas_id}:${type}:${ymd(new Date())}`;
+    const { error: qErr } = await service.from("whatsapp_send_queue").insert({
+      phone,
+      message,
+      message_type: "text",
+      category: "cobranca_asaas",
+      priority: type === "INITIAL" ? 4 : 5,
+      dedupe_key: dedupe,
+      origin_table: "asaas_charges",
+      origin_id: c.asaas_id,
+      metadata: { customer_name: c.customer_name, type, value: c.value },
+    });
 
     await service.from("asaas_collection_messages").insert({
       charge_id: c.id,
       asaas_id: c.asaas_id,
       message_type: type,
-      status: send.ok ? "sent" : "failed",
+      status: qErr ? "failed" : "queued",
       phone,
       message_preview: message.slice(0, 500),
-      error_detail: send.ok ? null : JSON.stringify(send.detail).slice(0, 1000),
+      error_detail: qErr ? qErr.message : null,
     });
 
-    results.push({ asaas_id: c.asaas_id, type, ok: send.ok });
+    results.push({ asaas_id: c.asaas_id, type, queued: !qErr });
   }
 
   return json({

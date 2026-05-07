@@ -1,112 +1,79 @@
-## Plano: Renomear menu e adicionar módulo de Pagamentos Asaas
+# Fila Anti-Bloqueio para Envios de WhatsApp
 
-### 1. Renomear "Cobranças Asaas" → "Cobranças e Pagamentos Asaas"
+## Problema
+Hoje as rotinas de cobrança (Asaas), aniversários, lembretes INSS, alertas de tarefas/prazos e relatórios semanais disparam mensagens em loop, uma logo após a outra, no mesmo número Z-API. Esse padrão é exatamente o que a Meta usa para detectar disparo em massa e bloquear o WhatsApp.
 
-Alterar o label em todos os pontos visíveis (a rota `/financeiro/asaas` permanece igual para não quebrar links existentes):
+## Solução: fila central `whatsapp_send_queue`
+Criar uma única fila de saída por onde **todas** as mensagens automáticas em lote passam. Um worker (cron a cada 1 minuto) libera 1 mensagem por vez, respeitando intervalo mínimo de 5 minutos entre envios.
 
-- `src/components/layout/AppSidebar.tsx` — item do menu Financeiro
-- `src/pages/financeiro/CobrancasAsaas.tsx` — título da página, breadcrumb, headers de cards e textos relacionados
-- Qualquer toast/título dentro do módulo que mencione "Cobranças Asaas"
+### 1. Tabela `whatsapp_send_queue`
+Campos principais:
+- `phone`, `message`, `message_type` (text/image/document/video), `media_url`, `file_name`, `caption`
+- `category` (cobranca_asaas, aniversario, inss, tarefa, prazo, relatorio, manual_bulk, ...)
+- `priority` (1 alta — 9 baixa)
+- `scheduled_at` (quando pode ser enviado, default `now()`)
+- `status` (pending / sent / failed / cancelled)
+- `attempts`, `last_error`
+- `template_variants` (jsonb opcional com variações já calculadas)
+- `origin_table`, `origin_id`, `dedupe_key` (UNIQUE parcial p/ idempotência: ex. `aniversario:cliente_x:2026-05-07`)
+- `created_by`, `sent_at`
 
-### 2. Reestruturar a página em abas (Tabs)
+RLS: leitura/admin para usuários financeiros e admins; insert via Service Role (edge functions).
 
-Atualmente a página tem 3 abas (Cobranças, Logs, Configurações). Vamos expandir para:
+### 2. Edge function `whatsapp-queue-worker` (cron 1 min)
+Lógica:
+1. Lê `whatsapp_settings.last_sent_at` (nova chave em `whatsapp_settings` ou tabela `whatsapp_send_state`).
+2. Se `now() - last_sent_at < 5 min`, retorna sem enviar.
+3. Seleciona **1** item `pending` com `scheduled_at <= now()`, `ORDER BY priority, scheduled_at` (FOR UPDATE SKIP LOCKED).
+4. Aplica **variação de texto** (ver item 4) caso a categoria permita.
+5. Chama Z-API `send-text/send-image/send-document` igual ao `zapi-send-message`.
+6. Marca `sent` (ou `failed` + reagenda em +15 min se attempts < 3).
+7. Atualiza `last_sent_at = now()`.
 
-- **Cobranças** (mantém tudo que já existe — KPIs, gráficos, lista, ações WhatsApp)
-- **Pagamentos** (novo — visão geral de saldo + lista de pagamentos enviados)
-- **Transferências** (novo — TED para contas bancárias)
-- **PIX** (novo — envio por chave / QR Code / CPF-CNPJ)
-- **Histórico** (novo — unificado de pagamentos/transferências/PIX com filtros)
-- **Logs** (mantém + passa a registrar também eventos de pagamentos)
-- **Configurações** (mantém — automações, templates, lembretes)
+Configurável por `whatsapp_send_settings` (linha única):
+- `min_interval_seconds` (default 300)
+- `jitter_seconds` (default 0–120, soma aleatória ao próximo envio)
+- `quiet_hours_start/end` (ex.: 21:00–08:00 não envia)
+- `daily_cap` (corte de segurança por dia, ex.: 200)
+- `enabled` (kill switch)
 
-### 3. Backend — novas Edge Functions Asaas
+### 3. Cron Postgres
+`pg_cron` invoca `whatsapp-queue-worker` a cada 1 minuto via `pg_net`. Como o worker manda no máximo 1 mensagem por execução, a cadência efetiva fica em ≥5 min.
 
-Criar funções dedicadas (consumindo a API real do Asaas com `ASAAS_API_KEY` já cadastrada):
+### 4. Variação automática de texto
+Helper `varyMessage(text, category)` na função:
+- Embaralha entre 3–5 saudações equivalentes ("Olá", "Oi", "Bom dia/tarde/noite conforme hora", "Prezado(a)", ...).
+- Alterna emojis equivalentes (📌/🔔/⚠️ etc.) e remove/insere quebras extras.
+- Pequenas variações de fechamento ("Qualquer dúvida, estamos à disposição.", "Conte com a gente para qualquer dúvida.", ...).
+- Mantém dados imutáveis (nome, valor, vencimento, link, PIX).
+- Determinístico por hash do `dedupe_key` para que reenvios da mesma mensagem não fiquem mudando aleatoriamente.
 
-- `asaas-balance` → GET `/finance/balance` (saldo da conta)
-- `asaas-create-transfer` → POST `/transfers` (PIX e TED; payload muda conforme `operationType`)
-- `asaas-list-transfers` → GET `/transfers` com filtros (período, status, tipo)
-- `asaas-get-transfer` → GET `/transfers/{id}` (status, comprovante)
-- `asaas-pix-qrcode-decode` → POST `/pix/qrCodes/pay` (pagar via copia-e-cola/QR)
-- `asaas-sync-transfers` (cron) → sincroniza status periodicamente
+### 5. Refatorar produtores para enfileirar (não enviar direto)
+Trocar a chamada direta ao Z-API por `INSERT INTO whatsapp_send_queue` em:
+- `asaas-collection-cron` (cobrança boleto/PIX, lembretes D-/D+).
+- `send-collection-message` (cobranças manuais em lote — envio único do usuário continua imediato; lote vai pra fila).
+- `send-birthday-greetings` (aniversariantes do dia).
+- `send-inss-reminder` (lembretes semanais INSS).
+- Cron de tarefas/prazos/relatórios semanais que usam `@all` e listas de colaboradores.
+- Qualquer "enviar para todos" do `/whatsapp` (broadcast manual).
 
-Todas com:
-- Validação JWT em código (`getUser`)
-- Validação Zod do payload (chave PIX, CPF/CNPJ, agência, conta, valor)
-- CORS padrão
-- Persistência em tabela local + log
+Mensagens **1-a-1 do atendimento humano** no `/whatsapp` continuam saindo na hora pelo `zapi-send-message` (não passam pela fila — não é disparo em massa).
 
-### 4. Banco de dados — novas tabelas
+### 6. UI mínima de monitoramento
+Em `/whatsapp` → nova aba **Fila de Envios**:
+- Lista pendentes/enviados/falhos com filtro por categoria.
+- Botões: pausar fila, retomar, cancelar item, reagendar.
+- Mostra próximo horário previsto e contador diário.
 
-Migration criando:
+## Detalhes técnicos
+- Idempotência: `dedupe_key` com `UNIQUE` parcial em `status <> 'cancelled'` evita duplicar enfileiramento.
+- Concorrência: `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` no worker.
+- Kill switch: `whatsapp_send_settings.enabled = false` pausa tudo sem perder fila.
+- Logs: cada envio bem-sucedido continua sendo gravado em `whatsapp_messages` / `collection_logs` / `birthday_greetings_log` conforme categoria, para não quebrar dashboards existentes.
+- Horário comercial e cap diário protegem mesmo se alguém enfileirar 5.000 itens de uma vez.
 
-- `asaas_transfers`
-  - tipo (`PIX` | `TED` | `INTERNAL`)
-  - subtipo PIX (`KEY` | `QRCODE` | `CPF` | `MANUAL`)
-  - destinatário (nome, CPF/CNPJ, banco, agência, conta, chave PIX)
-  - valor, descrição
-  - status (`PENDING` | `DONE` | `FAILED` | `CANCELLED`)
-  - asaas_transfer_id, comprovante (URL/JSON)
-  - created_by (user_id), timestamps
-- `asaas_payment_logs`
-  - tipo de evento, transfer_id, usuário, payload, erro, status
-- RLS: somente usuários com acesso financeiro (`has_financial_access`); operações de envio restritas a `financial_role IN ('operator','manager')`
-
-### 5. Frontend — componentes novos
-
-Em `src/components/financeiro/`:
-
-- `PaymentsBalanceCard.tsx` — saldo Asaas em destaque
-- `NewPixDialog.tsx` — formulário PIX (chave / QR / CPF) com máscara e validação
-- `NewTedDialog.tsx` — formulário TED (banco, agência, conta, titular, CPF/CNPJ)
-- `TransfersTable.tsx` — lista com filtros (status, tipo, período, cliente)
-- `TransferReceiptDialog.tsx` — visualizar/baixar/copiar comprovante
-- `PaymentLogsPanel.tsx` — logs detalhados (data, usuário, valor, destinatário, tipo, status, erro)
-
-Hook novo `src/hooks/useAsaasPayments.ts` para invocar as edge functions e React Query.
-
-### 6. Filtros e UX
-
-Filtros consistentes em Pagamentos / Transferências / Histórico:
-- Status: Pago / Pendente / Cancelado / Falhou
-- Tipo: PIX / TED
-- Período (presets + custom)
-- Cliente / destinatário (busca textual)
-
-KPIs no topo da aba Pagamentos: Saldo, Total enviado no mês, Pendentes, Falhas.
-
-### 7. Segurança
-
-- Todos os envios passam por confirmação modal com resumo
-- Logs imutáveis (sem update/delete via RLS)
-- Edge functions validam JWT + role financeira antes de chamar Asaas
-- Chave Asaas continua exclusivamente em secret (nunca exposta ao client)
-
-### 8. Garantias de não-regressão
-
-- Rota `/financeiro/asaas` inalterada
-- Tabelas existentes (`asaas_charges`, `asaas_collection_settings`, `asaas_collection_templates`, `asaas_collection_messages`) intocadas
-- Cron `asaas-collection-cron` e `asaas-sync-charges` continuam funcionando
-- Z-API/WhatsApp para cobranças permanece igual
-
-### Detalhes técnicos resumidos
-
-```text
-Página /financeiro/asaas
-└── Tabs
-    ├── Cobranças      (existente, sem mudança funcional)
-    ├── Pagamentos     (saldo + ações rápidas)
-    ├── Transferências (TED)
-    ├── PIX            (chave/QR/CPF)
-    ├── Histórico      (unificado + filtros)
-    ├── Logs           (cobranças + pagamentos)
-    └── Configurações  (existente)
-```
-
-API Asaas usada (produção/sandbox conforme `ASAAS_API_KEY`):
-`/transfers`, `/transfers/{id}`, `/finance/balance`, `/pix/qrCodes/pay`.
-
-### Pergunta antes de implementar
-
-A API de Pagamentos/Transferências do Asaas exige que sua **conta Asaas tenha saldo e o módulo de transferências habilitado** (algumas contas precisam liberar PIX OUT/TED com a Asaas). Confirma que a conta Asaas vinculada à `ASAAS_API_KEY` já tem esse recurso ativo? Se ainda não estiver, eu sigo com a implementação completa e as chamadas retornarão erro até a liberação — ok assim?
+## Resultado esperado
+- Nenhum lote dispara mais de 1 mensagem a cada 5 min (configurável).
+- Texto varia o suficiente para fugir de detecção de duplicidade.
+- Janela de silêncio noturna + cap diário como rede de segurança.
+- Visibilidade total da fila no painel `/whatsapp`.
