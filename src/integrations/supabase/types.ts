@@ -3926,6 +3926,45 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_import_audit_2026_04: {
+        Row: {
+          acao: string
+          advbox_lancamento_id: string | null
+          created_at: string
+          detalhes: Json | null
+          id: string
+          pdf_data: string
+          pdf_descricao: string
+          pdf_seq: number
+          pdf_tipo: string
+          pdf_valor: number
+        }
+        Insert: {
+          acao: string
+          advbox_lancamento_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          pdf_data: string
+          pdf_descricao: string
+          pdf_seq: number
+          pdf_tipo: string
+          pdf_valor: number
+        }
+        Update: {
+          acao?: string
+          advbox_lancamento_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          pdf_data?: string
+          pdf_descricao?: string
+          pdf_seq?: number
+          pdf_tipo?: string
+          pdf_valor?: number
+        }
+        Relationships: []
+      }
       fin_lancamentos: {
         Row: {
           advbox_category_id: number | null
@@ -4093,6 +4132,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      fin_pdf_424_staging: {
+        Row: {
+          categoria: string | null
+          competencia: string | null
+          data_pagamento: string | null
+          data_vencimento: string
+          descricao: string
+          forma_pagamento: string | null
+          seq: number
+          sigilo: boolean | null
+          status: string | null
+          tipo: string
+          valor: number
+        }
+        Insert: {
+          categoria?: string | null
+          competencia?: string | null
+          data_pagamento?: string | null
+          data_vencimento: string
+          descricao: string
+          forma_pagamento?: string | null
+          seq?: number
+          sigilo?: boolean | null
+          status?: string | null
+          tipo: string
+          valor: number
+        }
+        Update: {
+          categoria?: string | null
+          competencia?: string | null
+          data_pagamento?: string | null
+          data_vencimento?: string
+          descricao?: string
+          forma_pagamento?: string | null
+          seq?: number
+          sigilo?: boolean | null
+          status?: string | null
+          tipo?: string
+          valor?: number
+        }
+        Relationships: []
       }
       financial_permissions: {
         Row: {
@@ -8742,6 +8823,9 @@ export type Database = {
           merged_groups: number
         }[]
       }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
+      unaccent: { Args: { "": string }; Returns: string }
     }
     Enums: {
       app_role:
