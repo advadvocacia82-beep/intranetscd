@@ -3926,6 +3926,45 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_import_audit_2026_04: {
+        Row: {
+          acao: string
+          advbox_lancamento_id: string | null
+          created_at: string
+          detalhes: Json | null
+          id: string
+          pdf_data: string
+          pdf_descricao: string
+          pdf_seq: number
+          pdf_tipo: string
+          pdf_valor: number
+        }
+        Insert: {
+          acao: string
+          advbox_lancamento_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          pdf_data: string
+          pdf_descricao: string
+          pdf_seq: number
+          pdf_tipo: string
+          pdf_valor: number
+        }
+        Update: {
+          acao?: string
+          advbox_lancamento_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          pdf_data?: string
+          pdf_descricao?: string
+          pdf_seq?: number
+          pdf_tipo?: string
+          pdf_valor?: number
+        }
+        Relationships: []
+      }
       fin_lancamentos: {
         Row: {
           advbox_category_id: number | null
@@ -8742,6 +8781,9 @@ export type Database = {
           merged_groups: number
         }[]
       }
+      show_limit: { Args: never; Returns: number }
+      show_trgm: { Args: { "": string }; Returns: string[] }
+      unaccent: { Args: { "": string }; Returns: string }
     }
     Enums: {
       app_role:
