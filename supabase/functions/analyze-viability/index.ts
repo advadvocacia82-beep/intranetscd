@@ -1,6 +1,7 @@
 // Analyzes legal case viability with Claude (primary) + Lovable AI Gemini (fallback)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { callAI, aiErrorStatus } from "../_shared/ai-client.ts";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -106,6 +107,14 @@ async function generateTitle(tipoAcao: string, descricao: string): Promise<strin
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Onda 2 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   // Auth
   const authHeader = req.headers.get("Authorization");

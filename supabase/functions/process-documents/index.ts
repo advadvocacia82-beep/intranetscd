@@ -4,6 +4,7 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { decode as base64Decode, encode as base64Encode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 import { PDFDocument, degrees } from "npm:pdf-lib@1.17.1";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,6 +25,14 @@ function sizeMB(b64: string): number { return (b64.length * 3 / 4) / (1024 * 102
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+
+  // Onda 2 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   try {
     const { files, mergeAll = false } = await req.json();

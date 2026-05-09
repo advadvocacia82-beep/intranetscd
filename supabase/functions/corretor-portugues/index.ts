@@ -1,3 +1,4 @@
+import { requireApprovedUser } from "../_shared/auth.ts";
 // Edge function: corretor-portugues
 // Streams a PT-BR proofreading response via Lovable AI Gateway.
 
@@ -9,6 +10,14 @@ const corsHeaders = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Onda 2 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   try {
     const { text, systemPrompt } = await req.json();

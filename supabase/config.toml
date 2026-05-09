@@ -101,3 +101,36 @@ verify_jwt = false
 
 [functions.whatsapp-queue-worker]
 verify_jwt = false
+
+[functions.analyze-viability]
+verify_jwt = true
+
+[functions.chat-with-agent]
+verify_jwt = true
+
+[functions.corretor-portugues]
+verify_jwt = true
+
+[functions.generate-agent-instructions]
+verify_jwt = true
+
+[functions.auto-crop-document]
+verify_jwt = true
+
+[functions.extract-training-doc]
+verify_jwt = true
+
+[functions.process-documents]
+verify_jwt = true
+
+[functions.voice-to-text]
+verify_jwt = true
+
+[functions.transcribe-audio]
+verify_jwt = true
+
+[functions.google-drive-proxy]
+verify_jwt = true
+
+[functions.google-drive-upload]
+verify_jwt = true

@@ -1,3 +1,4 @@
+import { requireApprovedUser } from "../_shared/auth.ts";
 // Generates a robust system prompt for an AI agent using Claude Sonnet 4 (Anthropic).
 // Streams the response via OpenAI-compatible SSE so the UI can render it token by token.
 const corsHeaders = {
@@ -48,6 +49,14 @@ function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): Rea
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  // Onda 2 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
 
   try {
     const { name, description, category } = await req.json();

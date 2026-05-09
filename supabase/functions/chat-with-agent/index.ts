@@ -1,6 +1,7 @@
 // Edge function: chat-with-agent
 // Streams AI responses tied to a specific intranet_agent (Lovable AI Gateway, Anthropic, or Perplexity)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,6 +59,14 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+
+  // Onda 2 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
