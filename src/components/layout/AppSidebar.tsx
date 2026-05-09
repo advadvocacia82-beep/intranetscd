@@ -103,6 +103,9 @@ const navSections: NavSection[] = [
 
       // Lançamentos (tela única — Receita/Despesa, Asaas + ADVBox)
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
+      { label: "Importar Histórico", path: "/financeiro/importar" },
+      { label: "Relatório por Cliente", path: "/financeiro/relatorio-clientes" },
+      { label: "Projeção de Fluxo", path: "/financeiro/projecao" },
       { label: "Cobranças e Pagamentos Asaas", path: "/financeiro/asaas" },
       { label: "Transações Financeiras", path: "/advbox/transacoes", badge: "via ADVBox" },
 

@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
+import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
 
 type Tipo = "receita" | "despesa";
@@ -52,6 +53,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [centroCustoNome, setCentroCustoNome] = useState<string>("__none__"); // value: nome (string) or "__none__"/"__new__"
   const [categoria, setCategoria] = useState<string>("");
   const [categoriaAdvboxId, setCategoriaAdvboxId] = useState<number | null>(null);
+  const [subtipoReceita, setSubtipoReceita] = useState<SubtipoReceita | "">("");
+  const [subtipoDespesa, setSubtipoDespesa] = useState<SubtipoDespesa | "">("");
+  const [reembolsavel, setReembolsavel] = useState(false);
+  const [funcionarioNome, setFuncionarioNome] = useState("");
   const [centroCustoAdvboxId, setCentroCustoAdvboxId] = useState<number | null>(null);
   const [pessoaSearch, setPessoaSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
@@ -94,6 +99,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setProcessoSearch(""); setProcessoId("__none__");
         setCentroCustoNome("__none__"); setCategoria("");
         setCategoriaAdvboxId(null); setCentroCustoAdvboxId(null);
+        setSubtipoReceita(""); setSubtipoDespesa("");
+        setReembolsavel(false); setFuncionarioNome("");
         setAdicionarJuros(false);
         setParcelar(false); setParcelas("2");
         setDataPagamentoDespesa("");
@@ -375,6 +382,12 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         status: baseStatus,
         categoria: categoria || null,
         advbox_category_id: categoriaAdvboxId,
+        subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
+        subtipo_despesa: tipo === "despesa" && subtipoDespesa ? subtipoDespesa : null,
+        reembolsavel: tipo === "despesa" ? reembolsavel : false,
+        funcionario_nome: tipo === "despesa" && subtipoDespesa === "salario" && funcionarioNome ? funcionarioNome : null,
+        sigilo: tipo === "despesa" && subtipoDespesa === "retirada_socio",
+        cliente_advbox_id: selectedClient?.advbox_id || null,
         cliente_nome: selectedClient?.name || null,
         advbox_customer_id: selectedClient?.advbox_id ?? null,
         processo_id: processoId === "__none__" ? null : processoId,
@@ -923,6 +936,81 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <Switch checked={gerarCobrancaAsaas} onCheckedChange={setGerarCobrancaAsaas} />
               </div>
             </div>
+          )}
+
+          {/* Subtipo de Receita */}
+          {tipo === "receita" && (
+            <div className="space-y-2 md:col-span-2">
+              <Label>Tipo de Receita</Label>
+              <Select value={subtipoReceita || "__none__"} onValueChange={(v) => setSubtipoReceita(v === "__none__" ? "" : v as SubtipoReceita)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione (opcional, recomendado)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Não classificar</SelectItem>
+                  {Object.entries(SUBTIPO_RECEITA_LABELS).map(([k, label]) => (
+                    <SelectItem key={k} value={k}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Permite gráficos de receita por tipo no dashboard e relatórios.
+              </p>
+            </div>
+          )}
+
+          {/* Subtipo de Despesa + Reembolsável */}
+          {tipo === "despesa" && (
+            <>
+              <div className="space-y-2 md:col-span-2">
+                <Label>Tipo de Despesa</Label>
+                <Select value={subtipoDespesa || "__none__"} onValueChange={(v) => setSubtipoDespesa(v === "__none__" ? "" : v as SubtipoDespesa)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione (opcional, recomendado)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Não classificar</SelectItem>
+                    {Object.entries(SUBTIPO_DESPESA_LABELS).map(([k, label]) => (
+                      <SelectItem key={k} value={k}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {subtipoDespesa === "retirada_socio" && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    🔒 Retiradas de sócio entram com sigilo automaticamente — só admin verá este lançamento.
+                  </p>
+                )}
+              </div>
+
+              {subtipoDespesa === "salario" && (
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Funcionário</Label>
+                  <Input
+                    placeholder="Nome do funcionário (ex: Suzane Pereira)"
+                    value={funcionarioNome}
+                    onChange={(e) => setFuncionarioNome(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {selectedClient && (
+                <div className="md:col-span-2 flex items-center justify-between p-3 border rounded-md bg-amber-50 dark:bg-amber-950/20">
+                  <div>
+                    <Label className="cursor-pointer" htmlFor="reembolsavel-switch">
+                      Despesa será reembolsada por {selectedClient.name}?
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Marca este pagamento como reembolsável e cria pendência de cobrança no relatório do cliente.
+                    </p>
+                  </div>
+                  <Switch
+                    id="reembolsavel-switch"
+                    checked={reembolsavel}
+                    onCheckedChange={setReembolsavel}
+                  />
+                </div>
+              )}
+            </>
           )}
 
           <div className="space-y-2 md:col-span-2">

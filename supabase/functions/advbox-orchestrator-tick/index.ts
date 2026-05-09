@@ -40,6 +40,11 @@ Deno.serve(async (req) => {
     await invoke('advbox-backfill-movements');
   }
 
+  // 1x/dia (hora 13 UTC, minuto < 15): verifica mensalidade atrasada
+  if (hour === 13 && minute < 15) {
+    await invoke('check-mensalidade-atrasada');
+  }
+
   return new Response(JSON.stringify({ ok: true, triggered, time: now.toISOString() }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });

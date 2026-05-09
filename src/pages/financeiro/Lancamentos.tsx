@@ -13,6 +13,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useFinLancamentos } from "@/hooks/useFinanceiroLocal";
 import { format, parseISO } from "date-fns";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import { FinanceiroFiltrosAvancados } from "@/components/financeiro/FinanceiroFiltrosAvancados";
+import { usePersistedFilters } from "@/hooks/usePersistedFilters";
+import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type FinFilters } from "@/hooks/useFinanceiroLocal";
+import { Eye, EyeOff } from "lucide-react";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
@@ -36,11 +40,34 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function Lancamentos() {
   const qc = useQueryClient();
-  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  // Filtros básicos persistidos (período, tipo, status, busca)
+  const { filters: persisted, setFilters: setPersisted } = usePersistedFilters("financeiro-lancamentos", {
+    period: "mes_atual" as PeriodType,
+    tipoTab: "todos" as "todos" | "receita" | "despesa",
+    statusFilter: "__all__" as string,
+    busca: "" as string,
+  });
+  const period = persisted.period;
+  const tipoTab = persisted.tipoTab;
+  const statusFilter = persisted.statusFilter;
+  const busca = persisted.busca;
+  const setPeriod = (v: PeriodType) => setPersisted({ period: v });
+  const setTipoTab = (v: "todos" | "receita" | "despesa") => setPersisted({ tipoTab: v });
+  const setStatusFilter = (v: string) => setPersisted({ statusFilter: v });
+  const setBusca = (v: string) => setPersisted({ busca: v });
+
+  // customRange continua local (datas custom não fazem sentido persistir entre sessões)
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
-  const [tipoTab, setTipoTab] = useState<"todos" | "receita" | "despesa">("todos");
-  const [statusFilter, setStatusFilter] = useState<string>("__all__");
-  const [busca, setBusca] = useState("");
+
+  // Filtros avançados persistidos (subtipo, categoria, centro_custo, cliente, processo, etc.)
+  const { filters: advFilters, setFilters: setAdvFilters } = usePersistedFilters<FinFilters>(
+    "financeiro-lancamentos-adv",
+    {} as FinFilters
+  );
+
+  // Mostrar/ocultar valores sigilosos (toggle visual — backend já filtra via RLS para não-admins)
+  const [mostrarSigilosos, setMostrarSigilosos] = useState(true);
+
   const [openNew, setOpenNew] = useState(false);
   const [defaultTipoNew, setDefaultTipoNew] = useState<"receita" | "despesa">("despesa");
 
@@ -55,18 +82,25 @@ export default function Lancamentos() {
     end: format(range.end, "yyyy-MM-dd"),
     tipo: tipoTab === "todos" ? undefined : tipoTab,
     status: statusFilter === "__all__" ? undefined : (statusFilter as any),
+    ...advFilters,
   });
 
   const filtered = useMemo(() => {
-    if (!busca.trim()) return rows;
-    const q = busca.toLowerCase();
-    return rows.filter(
-      (r) =>
-        r.cliente_nome?.toLowerCase().includes(q) ||
-        r.descricao?.toLowerCase().includes(q) ||
-        r.categoria?.toLowerCase().includes(q),
-    );
-  }, [rows, busca]);
+    let out = rows;
+    if (busca.trim()) {
+      const q = busca.toLowerCase();
+      out = out.filter(
+        (r) =>
+          r.cliente_nome?.toLowerCase().includes(q) ||
+          r.descricao?.toLowerCase().includes(q) ||
+          r.categoria?.toLowerCase().includes(q),
+      );
+    }
+    if (!mostrarSigilosos) {
+      out = out.filter((r: any) => !r.sigilo);
+    }
+    return out;
+  }, [rows, busca, mostrarSigilosos]);
 
   const totalReceitas = filtered.filter((r) => r.tipo === "receita").reduce((s, r) => s + Number(r.valor), 0);
   const totalDespesas = filtered.filter((r) => r.tipo === "despesa").reduce((s, r) => s + Number(r.valor), 0);
@@ -189,6 +223,7 @@ export default function Lancamentos() {
                 <SelectItem value="__all__">Todos os status</SelectItem>
                 <SelectItem value="pendente">Pendente</SelectItem>
                 <SelectItem value="pago">Pago</SelectItem>
+                <SelectItem value="recebido">Recebido</SelectItem>
                 <SelectItem value="atrasado">Atrasado</SelectItem>
                 <SelectItem value="cancelado">Cancelado</SelectItem>
               </SelectContent>
@@ -197,6 +232,19 @@ export default function Lancamentos() {
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input className="pl-8" placeholder="Buscar pessoa, categoria, descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <FinanceiroFiltrosAvancados value={advFilters} onChange={setAdvFilters} tipoAtivo={tipoTab} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => setMostrarSigilosos((v) => !v)}
+              title="Toggle visibilidade de lançamentos sigilosos (retiradas de sócios)"
+            >
+              {mostrarSigilosos ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              {mostrarSigilosos ? "Mostrando sigilosos" : "Ocultando sigilosos"}
+            </Button>
           </div>
         </CardContent>
       </Card>

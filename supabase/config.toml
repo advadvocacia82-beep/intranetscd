@@ -134,3 +134,9 @@ verify_jwt = true
 
 [functions.google-drive-upload]
 verify_jwt = true
+
+[functions.import-financeiro-pdf]
+verify_jwt = true
+
+[functions.check-mensalidade-atrasada]
+verify_jwt = false

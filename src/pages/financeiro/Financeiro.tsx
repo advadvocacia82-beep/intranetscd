@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import FinancialLineChart from "@/components/dashboard/FinancialLineChart";
+import { FinanceiroDashboardCharts } from "@/components/financeiro/FinanceiroDashboardCharts";
 
 
 export default function Financeiro() {
@@ -391,6 +392,19 @@ export default function Financeiro() {
       {/* === 3) Evolução Financeira === */}
       <div className="mb-6">
         <FinancialLineChart transactions={transactions} isLoading={isLoading} />
+
+        {/* Dashboard Financeiro v2 — gráficos enriquecidos por subtipo, top clientes, comparativo */}
+        {hasLocalData && (
+          <FinanceiroDashboardCharts
+            lancamentos={localLanc.filter((l) => {
+              const d = l.data_pagamento || l.data_vencimento;
+              if (!d) return false;
+              const dt = parseISO(d);
+              return dt >= periodRange.start && dt <= periodRange.end;
+            }) as any}
+            isLoading={localLoading}
+          />
+        )}
       </div>
 
       {/* === 4) Status (barras horizontais) + 5) Cobranças Inteligentes === */}
