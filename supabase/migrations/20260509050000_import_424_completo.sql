@@ -34,7 +34,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-27'
-    AND descricao = 'HONORÁRIOS CARLOS MONTEIRO'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -47,7 +46,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-27'
-    AND descricao = 'FRUTAS'
     AND valor = 24.00
 );
 INSERT INTO public.fin_lancamentos
@@ -60,7 +58,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-27'
-    AND descricao = 'CONSERTO DO PORTÃO'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -73,7 +70,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-26'
-    AND descricao = 'COMBUSTÍVEL'
     AND valor = 327.04
 );
 INSERT INTO public.fin_lancamentos
@@ -86,7 +82,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-25'
-    AND descricao = 'PORTOSEG S/A CREDITO FINANCIAMENTO E INVESTIMENTO'
     AND valor = 4974.77
 );
 INSERT INTO public.fin_lancamentos
@@ -99,7 +94,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-25'
-    AND descricao = 'RETIRADA DE PJ PARA PF'
     AND valor = 2500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -112,7 +106,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-23'
-    AND descricao = 'HONORÁRIOS RODEILSON DA LUZ OLIVEIRA'
     AND valor = 486.30
 );
 INSERT INTO public.fin_lancamentos
@@ -125,7 +118,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-23'
-    AND descricao = 'HONORÁRIOS CLAUDECI DE ANDRADE SOUSA'
     AND valor = 560.50
 );
 INSERT INTO public.fin_lancamentos
@@ -138,7 +130,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-23'
-    AND descricao = 'HONORÁRIOS SUCUMBÊNCIAIS - SUELI X ESTADO'
     AND valor = 5374.88
 );
 INSERT INTO public.fin_lancamentos
@@ -151,7 +142,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-23'
-    AND descricao = 'HONORÁRIOS SUCUMBÊNCIAIS - SUELI X ESTADO #2'
     AND valor = 5374.88
 );
 INSERT INTO public.fin_lancamentos
@@ -164,7 +154,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-22'
-    AND descricao = 'HONORÁRIOS ROSANA PANTOJA'
     AND valor = 14950.19
 );
 INSERT INTO public.fin_lancamentos
@@ -177,7 +166,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-22'
-    AND descricao = 'INTERNET CASA SUELI'
     AND valor = 135.00
 );
 INSERT INTO public.fin_lancamentos
@@ -190,7 +178,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-22'
-    AND descricao = 'INSS - DOCUMENTO DE ARRECADAÇÃO DE RF'
     AND valor = 976.20
 );
 INSERT INTO public.fin_lancamentos
@@ -203,7 +190,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-22'
-    AND descricao = 'RETIRA PJ PARA PF - SUELI'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -216,7 +202,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-22'
-    AND descricao = 'MANUNTENÇÃO COMPUTADOR MAURICIO'
     AND valor = 135.00
 );
 INSERT INTO public.fin_lancamentos
@@ -229,7 +214,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS GILBERTO JORGE CARVALHAL'
     AND valor = 1621.00
 );
 INSERT INTO public.fin_lancamentos
@@ -242,7 +226,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS GILBERTO CARLOS CARVALHAL'
     AND valor = 1621.00
 );
 INSERT INTO public.fin_lancamentos
@@ -255,7 +238,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'DIÁRIA MARIELZA 19/04/2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -268,7 +250,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'INTERNET RECEPÇÃO'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -281,7 +262,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'INTERNET SALA SUELI'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -294,7 +274,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'IMPOSTO'
     AND valor = 18269.95
 );
 INSERT INTO public.fin_lancamentos
@@ -307,7 +286,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-20'
-    AND descricao = 'FGTS'
     AND valor = 291.33
 );
 INSERT INTO public.fin_lancamentos
@@ -320,7 +298,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-18'
-    AND descricao = 'RETIRADA DE PJ PARA PF - SUELI PEREIRA DIAS'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -333,7 +310,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS MARIENE SILVA'
     AND valor = 2530.61
 );
 INSERT INTO public.fin_lancamentos
@@ -346,7 +322,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'DIÁRIA SEBASTIÃO - 15 A 17 DE ABRILL'
     AND valor = 60.00
 );
 INSERT INTO public.fin_lancamentos
@@ -359,7 +334,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'RETIRADAS DE PJ PARA PF - SUELI'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -372,7 +346,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'RETIRADAS DE PJ PARA PF - SUELI PEREIRA DIAS'
     AND valor = 4000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -385,7 +358,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'RETIRADA DE PJ PARA PF - SUELI #2'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -398,7 +370,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-17'
-    AND descricao = 'MÍDIA - AMANDA FURTADO'
     AND valor = 1800.00
 );
 INSERT INTO public.fin_lancamentos
@@ -411,7 +382,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-15'
-    AND descricao = 'HONORÁRIOS ADRIANO AMORIM 6/6'
     AND valor = 2165.00
 );
 INSERT INTO public.fin_lancamentos
@@ -424,7 +394,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-15'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS MARÍSTELA DA SILVA DE SOUSA'
     AND valor = 648.40
 );
 INSERT INTO public.fin_lancamentos
@@ -437,7 +406,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-15'
-    AND descricao = 'DIÁRIA MARIA ORDALINDA 15/04'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -450,7 +418,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-15'
-    AND descricao = 'FRUTAS 15/04/2026'
     AND valor = 30.00
 );
 INSERT INTO public.fin_lancamentos
@@ -463,7 +430,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-15'
-    AND descricao = 'FRUTAS 15/04/2026 #2'
     AND valor = 30.00
 );
 INSERT INTO public.fin_lancamentos
@@ -476,7 +442,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-14'
-    AND descricao = 'HONORÁRIOS LIDIA DOS REMEDIOS'
     AND valor = 420.00
 );
 INSERT INTO public.fin_lancamentos
@@ -489,7 +454,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-14'
-    AND descricao = 'HONORÁRIOS ALDEMIR BARROS DE OLIVEIRA'
     AND valor = 850.00
 );
 INSERT INTO public.fin_lancamentos
@@ -502,7 +466,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-14'
-    AND descricao = 'DIÁRIA SEBASTIÃO 14 DE ABRIL'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -515,7 +478,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-14'
-    AND descricao = 'DIÁRIA ROSEMARY - C. M. 14 DE ABRIL'
     AND valor = 88.00
 );
 INSERT INTO public.fin_lancamentos
@@ -528,7 +490,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'ENTRADA HONORÁRIOS MARCIO JOSE MONTEIRO'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -541,7 +502,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS MARIA JANAINA PEREIRA'
     AND valor = 507.20
 );
 INSERT INTO public.fin_lancamentos
@@ -554,7 +514,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'INTERNET DE CÂNDIDO MENDES'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -567,7 +526,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'PAGAMENTO ADVBOX'
     AND valor = 1776.10
 );
 INSERT INTO public.fin_lancamentos
@@ -580,7 +538,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'DIÁRIA ORDALINDA + COMPRAS FRUTAS 13/04/2026'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -593,7 +550,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'DIÁRIA SEBASTIÃO 13/04/2026'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -606,7 +562,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 13/04'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -619,7 +574,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'AGROMIX'
     AND valor = 45.00
 );
 INSERT INTO public.fin_lancamentos
@@ -632,7 +586,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-13'
-    AND descricao = 'AGROMIX #2'
     AND valor = 45.00
 );
 INSERT INTO public.fin_lancamentos
@@ -645,7 +598,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-12'
-    AND descricao = 'HONORÁRIOS JACI FERREIRA DOS SANTOS'
     AND valor = 406.32
 );
 INSERT INTO public.fin_lancamentos
@@ -658,7 +610,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-11'
-    AND descricao = 'RETIRADA DÍZIMO PARA PF'
     AND valor = 8850.21
 );
 INSERT INTO public.fin_lancamentos
@@ -671,7 +622,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-10'
-    AND descricao = 'ENTRADA REFERENTE A HONORÁRIOS POR MENSALIDADE - CARLOS ALEX ABRAO'
     AND valor = 6000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -684,7 +634,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-10'
-    AND descricao = 'RETIRADA DE PJ PARA PF - SUELI'
     AND valor = 4000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -697,7 +646,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-10'
-    AND descricao = 'CARTÃO DE CRÉDITO'
     AND valor = 5025.26
 );
 INSERT INTO public.fin_lancamentos
@@ -710,7 +658,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS MARCIA REGINA ASSUNÇÃO'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -723,7 +670,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS ALVARÁ MARIA ROSA MARTINS'
     AND valor = 24649.95
 );
 INSERT INTO public.fin_lancamentos
@@ -736,7 +682,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA - RAIMUNDA RIBEIRO'
     AND valor = 4317.53
 );
 INSERT INTO public.fin_lancamentos
@@ -749,7 +694,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS DJALMA DE OLIVEIRA PINHEIRO'
     AND valor = 5186.05
 );
 INSERT INTO public.fin_lancamentos
@@ -762,7 +706,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA - MARIA ROSA MARTINS'
     AND valor = 11354.89
 );
 INSERT INTO public.fin_lancamentos
@@ -775,7 +718,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS CLAUDIOJNOR FERREIRA'
     AND valor = 1057.61
 );
 INSERT INTO public.fin_lancamentos
@@ -788,7 +730,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'HONORÁRIOS CLAUDIOJNOR FERREIRA #2'
     AND valor = 2151.58
 );
 INSERT INTO public.fin_lancamentos
@@ -801,7 +742,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'DIÁRIA SEBASTIÃO 06 A 10 DE ABRIL'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -814,7 +754,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'DIÁRIA MARIELZA - 09/04/2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -827,7 +766,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'TROCA DE PLACA -COMPUTADOR'
     AND valor = 370.00
 );
 INSERT INTO public.fin_lancamentos
@@ -840,7 +778,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-09'
-    AND descricao = 'RETIRADA DE PJ PARA PF #2'
     AND valor = 8000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -853,7 +790,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-08'
-    AND descricao = 'HONORÁRIOS DE PARCERIA - VARELLA ADVOCACIA'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -866,7 +802,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-08'
-    AND descricao = 'DIÁRIA ORDALINDA 08/04'
     AND valor = 78.00
 );
 INSERT INTO public.fin_lancamentos
@@ -879,7 +814,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS BENEDITO DOS SANTOS'
     AND valor = 27542.75
 );
 INSERT INTO public.fin_lancamentos
@@ -892,7 +826,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS RAIMUNDA RIBEIRO DA SILVA'
     AND valor = 12952.69
 );
 INSERT INTO public.fin_lancamentos
@@ -905,7 +838,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS DEUZIRENE CORREA'
     AND valor = 720.00
 );
 INSERT INTO public.fin_lancamentos
@@ -918,7 +850,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'LUCILENE SILVA DE LOUREIRO'
     AND valor = 553.33
 );
 INSERT INTO public.fin_lancamentos
@@ -931,7 +862,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS BENEDITO DOS SANTOS PEREIRA 6/6'
     AND valor = 666.67
 );
 INSERT INTO public.fin_lancamentos
@@ -944,7 +874,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE PAULO RONALDO 5/5'
     AND valor = 820.00
 );
 INSERT INTO public.fin_lancamentos
@@ -957,7 +886,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS FLORIANO CARVALHO'
     AND valor = 12000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -970,7 +898,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'DIÁRIA MARIELZA 07/04'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -983,7 +910,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'DIÁRIA MARA - CANDIDO MENDES'
     AND valor = 110.25
 );
 INSERT INTO public.fin_lancamentos
@@ -996,7 +922,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'RESTANTE DA RESCISÃO ELLEM KATRICIA'
     AND valor = 291.36
 );
 INSERT INTO public.fin_lancamentos
@@ -1009,7 +934,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'CONFECÇÃO DE PEÇAS DRA. SUELANE'
     AND valor = 400.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1022,7 +946,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-07'
-    AND descricao = 'CONFECÇÃO PEÇAS DRA. DENISE'
     AND valor = 300.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1035,7 +958,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'HONORÁRIOS 3/3 ANTONIO RIBAMAR DOS SANTOS'
     AND valor = 822.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1048,7 +970,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'ENTRADA DE HONORÁRIOS ANTONIO LUIS COSTA SOARES'
     AND valor = 22500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1061,7 +982,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'HONORÁRIOS SINDICATO CANDIDO MENDES'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1074,7 +994,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'MATERIAL ESCRITÓRIO'
     AND valor = 376.94
 );
 INSERT INTO public.fin_lancamentos
@@ -1087,7 +1006,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'COMBUSTÍVEL 06/04'
     AND valor = 152.07
 );
 INSERT INTO public.fin_lancamentos
@@ -1100,7 +1018,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-06'
-    AND descricao = 'RETIRADA SULI PARA CONTAS PESSOAIS'
     AND valor = 4000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1113,7 +1030,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-05'
-    AND descricao = 'SALÁRIO LEONARDO 05/04'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1126,7 +1042,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-05'
-    AND descricao = 'DIÁRIA MARIELZA 05/04'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1139,7 +1054,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-02'
-    AND descricao = 'COMBUSTÍVEL SUELI'
     AND valor = 200.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1152,7 +1066,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-02'
-    AND descricao = 'RETIRADA SUELI 02/04'
     AND valor = 2500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1165,7 +1078,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-02'
-    AND descricao = 'RETIRA DE PJ PARA PF 02/04'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1178,7 +1090,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'DIÁRIA SEBASTIÃO 01/04/2026'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1191,7 +1102,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'SALÁRIO CLÉCIA 01/04'
     AND valor = 1795.85
 );
 INSERT INTO public.fin_lancamentos
@@ -1204,7 +1114,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'SALÁRIO SUZANE 01/04'
     AND valor = 1700.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1217,7 +1126,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'SALÁRIO RAEMILLY 01/04/2026'
     AND valor = 1671.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1230,7 +1138,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'SALÁRIO DO JAIRO + BONIFICAÇÃO 01/04/2026'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1243,7 +1150,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-04-01'
-    AND descricao = 'AGROMIX 01/04'
     AND valor = 196.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1256,7 +1162,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'MARCELO MENDES SUCUMBÊNCIA'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1269,7 +1174,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'HONORÁRIOS MARIA FRANCINEIDE - HONORÁRIOS'
     AND valor = 320.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1282,7 +1186,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'HONORÁRIOS MARIA LUZIA DOS SANTOS 1.'
     AND valor = 324.20
 );
 INSERT INTO public.fin_lancamentos
@@ -1295,7 +1198,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 31/03'
     AND valor = 560.50
 );
 INSERT INTO public.fin_lancamentos
@@ -1308,7 +1210,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'HONORÁRIOS - HERDEIROS DE MARIA VALDELINA'
     AND valor = 990.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1321,7 +1222,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'HONORÁRIOS DO SINDICATO 31/03'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1334,7 +1234,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'DIÁRIA 31-03 ROSEMARY CANDIDO MENDES'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1347,7 +1246,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'RECRUTAMENTO ISABELA FANTIN AZEVEDO'
     AND valor = 900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1360,7 +1258,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-31'
-    AND descricao = 'PARCEIRO ELENY MELO SOCIEDADE INDIVIDUAL DE ADVOCACIA'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1373,7 +1270,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - MARILEIDE'
     AND valor = 517.11
 );
 INSERT INTO public.fin_lancamentos
@@ -1386,7 +1282,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - FABIO RIBEIRO'
     AND valor = 348.50
 );
 INSERT INTO public.fin_lancamentos
@@ -1399,7 +1294,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'DIÁRIA MARIELZA 29/03'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1412,7 +1306,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'DIÁRIA ORDALINDA 30/03'
     AND valor = 79.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1425,7 +1318,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'DIÁRIA SEBASTIÃO PAGO DIA 31/03'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1438,7 +1330,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-30'
-    AND descricao = 'PARCEIRO - ELENY MELO SOCIEDADE INDIVIDUAL DE ADVOCACIA'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1451,7 +1342,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-29'
-    AND descricao = 'MUCURIPE COMERCIO'
     AND valor = 185.65
 );
 INSERT INTO public.fin_lancamentos
@@ -1464,7 +1354,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-29'
-    AND descricao = 'COMBUSTÍVEL 29/03'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1477,7 +1366,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'MS COMPUTADOR - MAURICIO'
     AND valor = 240.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1490,7 +1378,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'DIÁRIA ROSEMARY - ESCRITÓRIO CÂNDIDO MENDES'
     AND valor = 123.25
 );
 INSERT INTO public.fin_lancamentos
@@ -1503,7 +1390,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'DIÁRIA SEBASTIÃO 24 A 30/03'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1516,7 +1402,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'COSTUREIRA FARDA'
     AND valor = 30.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1529,7 +1414,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'REVISÃO CARRO -BACABA VEICULOS LTDA'
     AND valor = 2330.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1542,7 +1426,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-27'
-    AND descricao = 'PIX SUELI PEREIRA DIAS 27/03'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1555,7 +1438,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-26'
-    AND descricao = 'HONORÁRIOS CAMILA ALVES DA CONCEIÇÃO 26/03'
     AND valor = 379.50
 );
 INSERT INTO public.fin_lancamentos
@@ -1568,7 +1450,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-26'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA 26/03'
     AND valor = 6726.81
 );
 INSERT INTO public.fin_lancamentos
@@ -1581,7 +1462,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-26'
-    AND descricao = 'PNEUS MODELO LTDA'
     AND valor = 4750.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1594,7 +1474,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-26'
-    AND descricao = 'COMBUSTÍVEL 26/03'
     AND valor = 466.82
 );
 INSERT INTO public.fin_lancamentos
@@ -1607,7 +1486,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-26'
-    AND descricao = 'CARTÃO PORTO BANK'
     AND valor = 5833.91
 );
 INSERT INTO public.fin_lancamentos
@@ -1620,7 +1498,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-25'
-    AND descricao = 'HONORÁRIOS RODEILSON 25/03'
     AND valor = 486.30
 );
 INSERT INTO public.fin_lancamentos
@@ -1633,7 +1510,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-25'
-    AND descricao = 'HONORÁRIOS RAIMUNDO QUEIROZ TORRES'
     AND valor = 9464.68
 );
 INSERT INTO public.fin_lancamentos
@@ -1646,7 +1522,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-25'
-    AND descricao = 'MÍDIA 25/03'
     AND valor = 1550.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1659,7 +1534,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-25'
-    AND descricao = 'PASSAGEM LEONARDO'
     AND valor = 130.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1672,7 +1546,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-24'
-    AND descricao = 'HONORÁRIOS JOSENILSON'
     AND valor = 2500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1685,7 +1558,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'HONORÁRIOS INICIAIS - CLAUDECI'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1698,7 +1570,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS ORLINDINA'
     AND valor = 900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1711,7 +1582,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA - RAIMUNDO TORRES'
     AND valor = 3215.06
 );
 INSERT INTO public.fin_lancamentos
@@ -1724,7 +1594,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'DIÁRIA ORDALINDA DIA 23/03'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1737,7 +1606,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'DIÁRIA MARIEL REFERENTE A 22/03'
     AND valor = 130.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1750,7 +1618,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'MILHO QUEBRADO - MARAMBAIA'
     AND valor = 67.20
 );
 INSERT INTO public.fin_lancamentos
@@ -1763,7 +1630,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'COMBUSTÍVEL MOTO'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1776,7 +1642,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'FRUTAS 23/03'
     AND valor = 25.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1789,7 +1654,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-23'
-    AND descricao = 'DIÁRIAS SEBASTIÃO 23/03'
     AND valor = 180.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1802,7 +1666,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-22'
-    AND descricao = 'HONORÁRIOS CARLOS MONTEIRO 22/03'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1815,7 +1678,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-22'
-    AND descricao = 'LAUNCH PAD TECNOLOGIA, SERVICOS E PAGAMENTOS LTDA.'
     AND valor = 694.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1828,7 +1690,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-21'
-    AND descricao = 'PIX SUELI 21/03'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1841,7 +1702,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-20'
-    AND descricao = 'HONORÁRIOS LEONILDA ALVES'
     AND valor = 2673.30
 );
 INSERT INTO public.fin_lancamentos
@@ -1854,7 +1714,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-20'
-    AND descricao = 'GuiaPagamento - 20/03'
     AND valor = 600.79
 );
 INSERT INTO public.fin_lancamentos
@@ -1867,7 +1726,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-20'
-    AND descricao = 'Documento de Arrecadação do Simples Nacional'
     AND valor = 7761.25
 );
 INSERT INTO public.fin_lancamentos
@@ -1880,7 +1738,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'HONORARIOSM MARIA DE LOURDES'
     AND valor = 20810.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1893,7 +1750,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'INTERNET RECEPÇÃO 19/03'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1906,7 +1762,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'INTERNET SALA SUELI 19/03'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1919,7 +1774,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'INTERNET CASA SUELI 19/03'
     AND valor = 135.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1932,7 +1786,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'DIÁRIA MARIELZA 15/03/2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1945,7 +1798,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'PETIÇÕES - SUELLANE RAFAELLE'
     AND valor = 450.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1958,7 +1810,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'AMERICANO COMERCIO DE COMBUSTIVEIS LTDA'
     AND valor = 140.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1971,7 +1822,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-19'
-    AND descricao = 'A.L.S. COMBUSTIVEIS LTDA'
     AND valor = 135.42
 );
 INSERT INTO public.fin_lancamentos
@@ -1984,7 +1834,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-17'
-    AND descricao = 'HONORÁRIOS ELIANA DE LIMA ALMEIDA'
     AND valor = 4979.00
 );
 INSERT INTO public.fin_lancamentos
@@ -1997,7 +1846,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-17'
-    AND descricao = 'COMBUSTÍVEL - SUELI'
     AND valor = 369.24
 );
 INSERT INTO public.fin_lancamentos
@@ -2010,7 +1858,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-17'
-    AND descricao = 'CRÉDITO ALVARÁ CLIENTE ANA RAQUEL'
     AND valor = 3268.81
 );
 INSERT INTO public.fin_lancamentos
@@ -2023,7 +1870,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-16'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE CLEMILSON'
     AND valor = 3220.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2036,7 +1882,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-16'
-    AND descricao = 'CONSERTO AR CONDICIONADA CANDIDO MENDES'
     AND valor = 200.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2049,7 +1894,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-15'
-    AND descricao = 'ITAU UNIBANCO HOLDING S A'
     AND valor = 3916.22
 );
 INSERT INTO public.fin_lancamentos
@@ -2062,7 +1906,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-15'
-    AND descricao = 'PIX SUELI 15/03'
     AND valor = 1700.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2075,7 +1918,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-13'
-    AND descricao = 'SAFE 13/03'
     AND valor = 75000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2088,7 +1930,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-13'
-    AND descricao = 'COMPRA SCRIPT'
     AND valor = 194.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2101,7 +1942,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE ADRIANO SILVA AMORIM'
     AND valor = 2165.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2114,7 +1954,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE MARIA JANAINA'
     AND valor = 507.20
 );
 INSERT INTO public.fin_lancamentos
@@ -2127,7 +1966,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'HONORÁRIOS MARIA DO ESPIRITO SANTO ARAUJO FREITAS'
     AND valor = 1416.80
 );
 INSERT INTO public.fin_lancamentos
@@ -2140,7 +1978,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE ACORDO LIDIA'
     AND valor = 1800.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2153,7 +1990,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'DIÁRIA MARIELZA 12/03'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2166,7 +2002,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-12'
-    AND descricao = 'CONSULTA DEMISSIONAL ELLEN'
     AND valor = 250.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2179,7 +2014,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIO PRECATÓRIO - RAIMUNDO BRIGIDO'
     AND valor = 6463.48
 );
 INSERT INTO public.fin_lancamentos
@@ -2192,7 +2026,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIOS PRECATÓRIO - ELMA MOREIRA LIMA'
     AND valor = 4482.28
 );
 INSERT INTO public.fin_lancamentos
@@ -2205,7 +2038,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA - MUNICÍPIO DE LUIS DOMINGUES'
     AND valor = 15862.49
 );
 INSERT INTO public.fin_lancamentos
@@ -2218,7 +2050,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIOS PRECATÓRIO - JAIRON CESAR'
     AND valor = 7566.59
 );
 INSERT INTO public.fin_lancamentos
@@ -2231,7 +2062,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIOS PRECATÓRIO - ASSUNTA DE JESUS'
     AND valor = 9514.79
 );
 INSERT INTO public.fin_lancamentos
@@ -2244,7 +2074,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'HONORÁRIOS JOSÉ GILDENIR'
     AND valor = 14785.91
 );
 INSERT INTO public.fin_lancamentos
@@ -2257,7 +2086,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'ONORÁRIOS CLAUDEMIR RIBEIRO - PRECATÓRIO'
     AND valor = 21092.59
 );
 INSERT INTO public.fin_lancamentos
@@ -2270,7 +2098,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'FGTS 11/03'
     AND valor = 280.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2283,7 +2110,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-11'
-    AND descricao = 'PIX SUELI 11/03'
     AND valor = 5000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2296,7 +2122,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'CONTADOR AYLTON'
     AND valor = 400.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2309,7 +2134,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'INTERNET CANDIDO MENDES 10/03'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2322,7 +2146,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'ADVBOX 10/03'
     AND valor = 1739.60
 );
 INSERT INTO public.fin_lancamentos
@@ -2335,7 +2158,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'DIÁRIA ROSEMARY 10/03'
     AND valor = 85.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2348,7 +2170,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'COMBUSTÍVEL CÂNDIDO MENDES - SUZANE E JAIRO'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2361,7 +2182,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'TARIFA BANCÁRIA'
     AND valor = 126.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2374,7 +2194,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-10'
-    AND descricao = 'CARTÃO DE CRÉDITO 10/03'
     AND valor = 5101.84
 );
 INSERT INTO public.fin_lancamentos
@@ -2387,7 +2206,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 5/7- ROSANA DA CUNHA TAVARES'
     AND valor = 628.57
 );
 INSERT INTO public.fin_lancamentos
@@ -2400,7 +2218,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'DIÁRIA SEBASTIÃO 06 A 10/03'
     AND valor = 60.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2413,7 +2230,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'LEMOS SUPERMERCADO'
     AND valor = 1071.95
 );
 INSERT INTO public.fin_lancamentos
@@ -2426,7 +2242,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'COMPRA HILDA - QUADRO E PAPEL'
     AND valor = 33.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2439,7 +2254,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'EXTINTOR DE INCÊNDIO CO2 - SITONIO RANGEL'
     AND valor = 230.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2452,7 +2266,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-09'
-    AND descricao = 'PIX SUELI - PESSOAL 09/03'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2465,7 +2278,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-08'
-    AND descricao = 'COMBUSTIVEL VIAGEM SUELI'
     AND valor = 300.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2478,7 +2290,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-07'
-    AND descricao = 'PIX SUELI - PESSOAL 07/03'
     AND valor = 2496.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2491,7 +2302,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-06'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS - CLAUDINEI FREITAS DOS SANTOS'
     AND valor = 9000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2504,7 +2314,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-06'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 2/2-MARIA RAIMUNDA RIBAMAR COSTA'
     AND valor = 759.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2517,7 +2326,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-06'
-    AND descricao = 'DIÁRIA SEBASTIÃO - 27/02 A 05/03/2026'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2530,7 +2338,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-06'
-    AND descricao = 'PAPEL MICA PAREDE - mpqrinter'
     AND valor = 418.32
 );
 INSERT INTO public.fin_lancamentos
@@ -2543,7 +2350,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS MARIENE SILVA 05/03'
     AND valor = 6600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2556,7 +2362,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'BOLO - JAIRO'
     AND valor = 140.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2569,7 +2374,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'DIÁRIA ORDALINDA -04/03/2026'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2582,7 +2386,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'COMBUSTÍVEL JAIRO CANDIDO MENDES'
     AND valor = 80.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2595,7 +2398,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'SALÁRIO REFERENTE AO MÊS DE FEVEREIRO WEMERSON BORGES'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2608,7 +2410,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'SALÁRIO LEONARDO RIBEIRO 05/03'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2621,7 +2422,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-05'
-    AND descricao = 'PIX SUELI - PESSOAL 05/03'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2634,7 +2434,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 5/6'
     AND valor = 670.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2647,7 +2446,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'HONORÁRIOS ORLINDINA'
     AND valor = 900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2660,7 +2458,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'ENTRADA DE HONORÁRIOS ADVOCATÍCIOS DEUZIRENE CORREA'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2673,7 +2470,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 2/3 ANTONIO RIBAMAR'
     AND valor = 821.60
 );
 INSERT INTO public.fin_lancamentos
@@ -2686,7 +2482,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS VALDEMAR - APOSENTADORIA'
     AND valor = 6600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2699,7 +2494,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-04'
-    AND descricao = 'TRANSFERENCIA SUELI 04/03'
     AND valor = 6000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2712,7 +2506,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - MARIA REGINA ASSUNÇÃO DA SILVA'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2725,7 +2518,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - 7/9- MARILEIDE BARBOSA RAMOS'
     AND valor = 517.11
 );
 INSERT INTO public.fin_lancamentos
@@ -2738,7 +2530,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 4/5 - PAULO RONALDO'
     AND valor = 820.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2751,7 +2542,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - MARISTELA DA SILVA DE SOUSA'
     AND valor = 648.40
 );
 INSERT INTO public.fin_lancamentos
@@ -2764,7 +2554,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'VARELLA ADVOCACIA - PARCERIA'
     AND valor = 1655.30
 );
 INSERT INTO public.fin_lancamentos
@@ -2777,7 +2566,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'DIÁRIA MARA - CANDID MENDES 03/03/2026'
     AND valor = 131.35
 );
 INSERT INTO public.fin_lancamentos
@@ -2790,7 +2578,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-03'
-    AND descricao = 'TRANSFERENCIQ SUELI 03/03'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2803,7 +2590,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS - CLAUDIONOR'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2816,7 +2602,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS - VALDEMAR'
     AND valor = 888.99
 );
 INSERT INTO public.fin_lancamentos
@@ -2829,7 +2614,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS 5/6 - LUCILENE LOUREIRO'
     AND valor = 553.33
 );
 INSERT INTO public.fin_lancamentos
@@ -2842,7 +2626,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'HONORÁRIOS CLAUDIMIR HEBER 8/8.'
     AND valor = 635.25
 );
 INSERT INTO public.fin_lancamentos
@@ -2855,7 +2638,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'honorários por mensalidade - 9/10-IONELE COSTA FERREIRA'
     AND valor = 400.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2868,7 +2650,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'honorários or mensalidade - 1/4-'
     AND valor = 560.50
 );
 INSERT INTO public.fin_lancamentos
@@ -2881,7 +2662,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'SINDICATO DOS TRABALHADORES DE CÂNDIDO MENDES'
     AND valor = 2500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2894,7 +2674,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'HONORÁRIOS DE ACORDO - IDEILRES ALVES DA SILVA'
     AND valor = 450.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2907,7 +2686,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'SALÁRIO SUZANE 02/03'
     AND valor = 1700.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2920,7 +2698,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'SALÁRIO RAEMILLY 02/03'
     AND valor = 1621.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2933,7 +2710,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'SALÁRIO JAIRO 02/03'
     AND valor = 1800.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2946,7 +2722,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'DIÁRIA MARIELZA - 01/03/2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2959,7 +2734,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-02'
-    AND descricao = 'DIÁRIA ORDALINDA - 02/03/2026'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2972,7 +2746,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-03-01'
-    AND descricao = 'KIWIFI'
     AND valor = 194.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2985,7 +2758,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-28'
-    AND descricao = 'SALÁRIO CLECIANA - FEVEREIRO'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -2998,7 +2770,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-28'
-    AND descricao = 'RETIRADA SUELI 28/02'
     AND valor = 6000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3011,7 +2782,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-27'
-    AND descricao = 'TRANSFERÊNCIA SUELI 27/02'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3024,7 +2794,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-27'
-    AND descricao = 'RECEITA FEDERAL 27/02'
     AND valor = 2129.20
 );
 INSERT INTO public.fin_lancamentos
@@ -3037,7 +2806,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-27'
-    AND descricao = 'COMBUSTÍVEL 27/02'
     AND valor = 274.64
 );
 INSERT INTO public.fin_lancamentos
@@ -3050,7 +2818,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-26'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE - CAMILA ALVES'
     AND valor = 379.50
 );
 INSERT INTO public.fin_lancamentos
@@ -3063,7 +2830,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-25'
-    AND descricao = 'DIÁRIA SEBASTIÃO 25-02-2026'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3076,7 +2842,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-25'
-    AND descricao = 'ADIANTAMENTO DE SALÁRIO REFERENTE A FEVEREIRO -ELLEN KATRICIA'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3089,7 +2854,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-25'
-    AND descricao = 'CARTÃO DE CRÉDITO - MENTORIA'
     AND valor = 3646.78
 );
 INSERT INTO public.fin_lancamentos
@@ -3102,7 +2866,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-24'
-    AND descricao = 'DIÁRIA ORDALINDA- 23/02/2026.'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3115,7 +2878,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-24'
-    AND descricao = 'DIÁRIA MARIELZA BRITO - 22/02/2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3128,7 +2890,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-24'
-    AND descricao = 'DIÁRIAS SEBASTIÃO SILVA - 20,23,24/02'
     AND valor = 60.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3141,7 +2902,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-23'
-    AND descricao = 'HONORÁRIOS MARIA DO ESPIRITO SANTO'
     AND valor = 1500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3154,7 +2914,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-23'
-    AND descricao = 'HONORÁRIOS CLÁUDIO BENEDITO.'
     AND valor = 6900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3167,7 +2926,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-23'
-    AND descricao = 'ADIANTAMENTO DE HONORÁRIOS MARIA CÍCERA'
     AND valor = 1450.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3180,7 +2938,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-20'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA PROCESSO ISAURO NAZINO'
     AND valor = 842.15
 );
 INSERT INTO public.fin_lancamentos
@@ -3193,7 +2950,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-20'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS - PROCESSO IZAURO NASINO'
     AND valor = 2273.82
 );
 INSERT INTO public.fin_lancamentos
@@ -3206,7 +2962,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-20'
-    AND descricao = 'HONORÁRIOS DE SUCUMBÊNCIA - PROCESSO IZAURO NASINO'
     AND valor = 3450.29
 );
 INSERT INTO public.fin_lancamentos
@@ -3219,7 +2974,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-20'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS - PROCESSO IZAURO NASINO #2'
     AND valor = 4140.35
 );
 INSERT INTO public.fin_lancamentos
@@ -3232,7 +2986,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-20'
-    AND descricao = 'ACORDO MARCELO MENDES'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3245,7 +2998,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-19'
-    AND descricao = 'RECARGA DE TONER - IMPRESSORA RECEPÇÃO'
     AND valor = 240.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3258,7 +3010,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-19'
-    AND descricao = 'INTERNET RECEPÇÃO 19/02'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3271,7 +3022,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-19'
-    AND descricao = 'INTERNET CASA DR. SUELI'
     AND valor = 135.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3284,7 +3034,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-19'
-    AND descricao = 'INTERNET SALA SUELI 19/02'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3297,7 +3046,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-19'
-    AND descricao = 'DIÁRIA SEBASTIÃO SILVA COSTA - 19/02/2026'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3310,7 +3058,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-18'
-    AND descricao = 'PASSAGEM FINANCEIRO - LEONARDO RIBEIRO'
     AND valor = 140.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3323,7 +3070,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-18'
-    AND descricao = 'DIÁRIAS SEBASTIÃO COSTA'
     AND valor = 160.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3336,7 +3082,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-18'
-    AND descricao = 'DIÁRIA 16 E 18-02 - MARIA ORDALINDA'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3349,7 +3094,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-18'
-    AND descricao = 'MAX MILHAS 18/02'
     AND valor = 1083.68
 );
 INSERT INTO public.fin_lancamentos
@@ -3362,7 +3106,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-18'
-    AND descricao = 'AIRBNB PLATAFORMA'
     AND valor = 2785.67
 );
 INSERT INTO public.fin_lancamentos
@@ -3375,7 +3118,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-17'
-    AND descricao = 'COMBUSTÍVEL VIAGEM S. LUÍS - SUELI'
     AND valor = 260.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3388,7 +3130,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-17'
-    AND descricao = 'COMBUSTÍVEL VIAGEM S. LUIS - SUELI'
     AND valor = 111.98
 );
 INSERT INTO public.fin_lancamentos
@@ -3401,7 +3142,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-16'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 09/09 - MARIA ALCILENE'
     AND valor = 1680.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3414,7 +3154,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-16'
-    AND descricao = 'DIÁRIA MARIELZA BRITO 16/02'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3427,7 +3166,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-14'
-    AND descricao = 'COMBUSTÍVEL 14/02'
     AND valor = 307.40
 );
 INSERT INTO public.fin_lancamentos
@@ -3440,7 +3178,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'HONORÁRIOS POR MENSALIDE 2/3 - CLEMILSON RAMOS'
     AND valor = 3220.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3453,7 +3190,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS POR MENSALIDADE-2/4- ADRIANO SILVA AMORIM'
     AND valor = 2165.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3466,7 +3202,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 01/05 - MARIA JANANA'
     AND valor = 507.20
 );
 INSERT INTO public.fin_lancamentos
@@ -3479,7 +3214,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'FGTS 13/02'
     AND valor = 102.66
 );
 INSERT INTO public.fin_lancamentos
@@ -3492,7 +3226,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'PGDAS - TRIBUTOS'
     AND valor = 13465.14
 );
 INSERT INTO public.fin_lancamentos
@@ -3505,7 +3238,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-13'
-    AND descricao = 'DIÁRIA MARIA ORDALINDA 13/02'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3518,7 +3250,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-11'
-    AND descricao = 'RETIRADA SUELI 11/02'
     AND valor = 5000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3531,7 +3262,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-11'
-    AND descricao = 'VERBAS RESCISÓRIAS - RAFAEL'
     AND valor = 1539.79
 );
 INSERT INTO public.fin_lancamentos
@@ -3544,7 +3274,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS-RAIMUNDO EDSON'
     AND valor = 27760.48
 );
 INSERT INTO public.fin_lancamentos
@@ -3557,7 +3286,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS - VALDA DA CONCEIÇÃO'
     AND valor = 15908.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3570,7 +3298,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'MESA PARA O ESCRITÓRIO - CÂNDIDO MENDES'
     AND valor = 449.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3583,7 +3310,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'DIÁRIA ROSEMARY - CÂNDIDO MENDES'
     AND valor = 95.55
 );
 INSERT INTO public.fin_lancamentos
@@ -3596,7 +3322,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'PAGAMENTO ADVBOX 10/02'
     AND valor = 1339.60
 );
 INSERT INTO public.fin_lancamentos
@@ -3609,7 +3334,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'INTERNET DE CÂNDIDO MENDES 10/02'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3622,7 +3346,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-10'
-    AND descricao = 'CARTÃO DE CRÉDITO- NÃO IDENTIFICADO'
     AND valor = 3898.55
 );
 INSERT INTO public.fin_lancamentos
@@ -3635,7 +3358,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'HONORÁRIOS ADVOCATICIOS 1/4-MARISTELA DA SILVA'
     AND valor = 648.40
 );
 INSERT INTO public.fin_lancamentos
@@ -3648,7 +3370,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 3/6- ORLINDINA DE OLIVEIRA'
     AND valor = 883.33
 );
 INSERT INTO public.fin_lancamentos
@@ -3661,7 +3382,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 4/7- ROSANA DA CUNHA TAVARES'
     AND valor = 628.57
 );
 INSERT INTO public.fin_lancamentos
@@ -3674,7 +3394,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'PARCERIA PEDRO ARTHUR'
     AND valor = 750.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3687,7 +3406,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'DIÁRIA MARIELZA 09/02'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3700,7 +3418,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'DIÁRIA 09/02/2026 - MARIA ORDALINDA'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3713,7 +3430,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'CONTADOR 09/02'
     AND valor = 300.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3726,7 +3442,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-09'
-    AND descricao = 'TRANSFERÊNCIA SUELI 09/02'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3739,7 +3454,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-08'
-    AND descricao = 'COMBUSTÍVEL 08/02'
     AND valor = 200.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3752,7 +3466,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-08'
-    AND descricao = 'TRANSFERÊNCIA SUELI 08/02'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3765,7 +3478,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-07'
-    AND descricao = 'COMBUSTÍVEL 07/02'
     AND valor = 200.05
 );
 INSERT INTO public.fin_lancamentos
@@ -3778,7 +3490,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'HONORÁRIOS 4/6 - BENEDITO DOS SANTOS PEREIRA'
     AND valor = 666.67
 );
 INSERT INTO public.fin_lancamentos
@@ -3791,7 +3502,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'HONORÁRIOS ACORDO TRABALHISTA FRANCIVANE'
     AND valor = 2100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3804,7 +3514,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'MANUTENÇÃO DA IMPRESSORA'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3817,7 +3526,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'MATERIAL ESCRITÓRIO - PAPEL A4'
     AND valor = 239.90
 );
 INSERT INTO public.fin_lancamentos
@@ -3830,7 +3538,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'COMBUSTÍVEL 06/02'
     AND valor = 220.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3843,7 +3550,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'FARDAS FEM. 2'
     AND valor = 140.16
 );
 INSERT INTO public.fin_lancamentos
@@ -3856,7 +3562,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-06'
-    AND descricao = 'TRANSFERÊNCIA SUELI 06/02'
     AND valor = 4000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3869,7 +3574,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-05'
-    AND descricao = 'HONORÁRIOS POR MENSALIDADE 3/5 - PAULO RONALDO'
     AND valor = 820.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3882,7 +3586,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-05'
-    AND descricao = 'HONORÁRIOS SINDICATO CÂNDIDO MENDES 05/02'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3895,7 +3598,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-04'
-    AND descricao = 'HONORÁRIOS 1/3.'
     AND valor = 821.60
 );
 INSERT INTO public.fin_lancamentos
@@ -3908,7 +3610,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-04'
-    AND descricao = 'RESTANTE VERAS - FAIXADA DA FRENTE DO ESCRITÓRIO'
     AND valor = 4000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3921,7 +3622,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-04'
-    AND descricao = 'DESPESA COM MATERIAL PARA BANHEIRO - SALA DR. SUELI'
     AND valor = 116.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3934,7 +3634,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-04'
-    AND descricao = 'DIÁRIA DIAS 02 E 04 -02 - MARIA ORDALINDA R'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3947,7 +3646,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-04'
-    AND descricao = 'TRANSFERÊNCIA SUELI 04/02'
     AND valor = 3500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3960,7 +3658,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-03'
-    AND descricao = 'DIÁRIA 03/02/2026- ROSEMARY RODRIGUES'
     AND valor = 131.35
 );
 INSERT INTO public.fin_lancamentos
@@ -3973,7 +3670,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'HONORÁRIOS 8/10'
     AND valor = 400.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3986,7 +3682,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'HONORÁRIOS 3/3- HELENA GRACIETE ARAUJO MONTEIRO'
     AND valor = 506.00
 );
 INSERT INTO public.fin_lancamentos
@@ -3999,7 +3694,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS CARLOS MONTEIRO'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4012,7 +3706,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'POLTRONA PARA ESCRITÓRIO'
     AND valor = 4948.20
 );
 INSERT INTO public.fin_lancamentos
@@ -4025,7 +3718,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'ELLEM KATRICIA SANTOS SEABRA - SALÁRIO'
     AND valor = 784.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4038,7 +3730,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'PAGAMENTO GUIA'
     AND valor = 53.47
 );
 INSERT INTO public.fin_lancamentos
@@ -4051,7 +3742,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'SALÁRIO CLECIANA 02/02'
     AND valor = 745.58
 );
 INSERT INTO public.fin_lancamentos
@@ -4064,7 +3754,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'EXAMES E VIAGEM - ELLEM KATRICIA'
     AND valor = 740.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4077,7 +3766,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'ÓCULOS - JAIRO SOBRAL'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4090,7 +3778,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'DIÁRIA MARIELZA - 01-02-2026'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4103,7 +3790,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'DIÁRIA 02-02-2026- ORDALINDA CORREA'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4116,7 +3802,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-02-02'
-    AND descricao = 'IMPRESSORA'
     AND valor = 1265.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4129,7 +3814,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'MANOEL AGUIAR CARDOZO BORGES'
     AND valor = 9.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4142,7 +3826,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 2/2 REFERENTE AOS ACERTOS DE CONTAS COM A DOUTORA'
     AND valor = 633.34
 );
 INSERT INTO public.fin_lancamentos
@@ -4155,7 +3838,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'CAMILA ALVES DA CONCEIÇÃO'
     AND valor = 379.50
 );
 INSERT INTO public.fin_lancamentos
@@ -4168,7 +3850,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'CLAUDIMIR HEBER QUADROS ARAGÃO 7/8'
     AND valor = 635.25
 );
 INSERT INTO public.fin_lancamentos
@@ -4181,7 +3862,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS'
     AND valor = 8915.33
 );
 INSERT INTO public.fin_lancamentos
@@ -4194,7 +3874,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'INSTITUTO NACIONAL DO SEGURO SOCIAL'
     AND valor = 41253.51
 );
 INSERT INTO public.fin_lancamentos
@@ -4207,7 +3886,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'HONORÁRIOS - HERDEIROS'
     AND valor = 1663.23
 );
 INSERT INTO public.fin_lancamentos
@@ -4220,7 +3898,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'HONORÁRIOS + SUCUMBÊNCIA ELIELSON SOUZA'
     AND valor = 4399.99
 );
 INSERT INTO public.fin_lancamentos
@@ -4233,7 +3910,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'ELIELSON SOUZA DE AZEVEDO - REFERENTE AO VALOR DO PROCESSO.'
     AND valor = 4419.93
 );
 INSERT INTO public.fin_lancamentos
@@ -4246,7 +3922,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'ELIELSON SOUZA DE AZEVEDO 30/01'
     AND valor = 1180.70
 );
 INSERT INTO public.fin_lancamentos
@@ -4259,7 +3934,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'GILVANEIDE LUZ DA ROSA'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4272,7 +3946,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'AGNALDO DA LUZ OLIVEIRA - Credito Agnaldo caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4285,7 +3958,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'ALONSIVALDO LUZ DA ROSA - Alonsivaldo caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4298,7 +3970,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'GIZELE LUZ DA ROSA - Credito Gisele caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4311,7 +3982,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'EDIVALDO DA LUZ MENDES - Credito Edivaldo caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4324,7 +3994,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'CLAUDINEIA DA LUZ OLIVEIRA - Credito Claudineia caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4337,7 +4006,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'VALCI DA LUZ OLIVEIRA - Credito valci caso Zeneide'
     AND valor = 554.41
 );
 INSERT INTO public.fin_lancamentos
@@ -4350,7 +4018,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'SALARIO SUZANE 30/01'
     AND valor = 1621.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4363,7 +4030,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'SALARIO JAIRO 30/01'
     AND valor = 1800.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4376,7 +4042,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'SALARIO RAFAEL'
     AND valor = 1621.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4389,7 +4054,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'LAMPADA ESCRITORIO DESPESA - ANDRE VICTOR FERREIRA DE ARAUJO'
     AND valor = 412.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4402,7 +4066,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'LEONARDO RIBEIRO DE ARAUJO 30/01'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4415,7 +4078,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-30'
-    AND descricao = 'FERNANDO LIRA RIGAMONTE'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4428,7 +4090,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-29'
-    AND descricao = 'MANOEL AGUIAR CARDOZO BORGES 29/01'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4441,7 +4102,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-29'
-    AND descricao = 'JOVANIO PAPEL ESCRITÓRIO'
     AND valor = 239.90
 );
 INSERT INTO public.fin_lancamentos
@@ -4454,7 +4114,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-29'
-    AND descricao = 'DOMÍNIO SITE DESPESA ESCRITORIO'
     AND valor = 239.88
 );
 INSERT INTO public.fin_lancamentos
@@ -4467,7 +4126,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-27'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 27/01'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4480,7 +4138,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-27'
-    AND descricao = 'RAIMUNDO NILSON DE SOUSA MARTINS'
     AND valor = 550.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4493,7 +4150,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-26'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 8/9 REFERENTE AO VALOR MENSAL'
     AND valor = 1680.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4506,7 +4162,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-26'
-    AND descricao = 'CLAUDIO BENEDITO DA COSTA'
     AND valor = 14084.67
 );
 INSERT INTO public.fin_lancamentos
@@ -4519,7 +4174,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-26'
-    AND descricao = 'PORTOSEG S/A - CREDITO, FINANCIAMENTO E INVESTIMENTO'
     AND valor = 3218.81
 );
 INSERT INTO public.fin_lancamentos
@@ -4532,7 +4186,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-26'
-    AND descricao = 'MARIA ALCILENE DE ALMEIDA LOPES 8/9'
     AND valor = 3920.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4545,7 +4198,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-26'
-    AND descricao = 'KIWIFY DESPESA'
     AND valor = 1260.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4558,7 +4210,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-25'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 25/01'
     AND valor = 400.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4571,7 +4222,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-23'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 4/6'
     AND valor = 553.33
 );
 INSERT INTO public.fin_lancamentos
@@ -4584,7 +4234,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-23'
-    AND descricao = 'OAB ANUIDADE'
     AND valor = 863.10
 );
 INSERT INTO public.fin_lancamentos
@@ -4597,7 +4246,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-23'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 23/01'
     AND valor = 20.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4610,7 +4258,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-23'
-    AND descricao = 'SISTEMA ESCRITÓRIO'
     AND valor = 1088.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4623,7 +4270,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-23'
-    AND descricao = 'LARA EMILY SILVA MARTINHO'
     AND valor = 270.16
 );
 INSERT INTO public.fin_lancamentos
@@ -4636,7 +4282,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-22'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 22/01'
     AND valor = 3000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4649,7 +4294,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-22'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 22/01'
     AND valor = 40.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4662,7 +4306,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-22'
-    AND descricao = 'JERIMIAS EGÍDIO DE OLIVEIRA'
     AND valor = 280.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4675,7 +4318,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-22'
-    AND descricao = 'WEDDY RIDLEY DE OLIVEIRA MATOS'
     AND valor = 300.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4688,7 +4330,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 20/01'
     AND valor = 1500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4701,7 +4342,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'FGTS 20/01'
     AND valor = 569.33
 );
 INSERT INTO public.fin_lancamentos
@@ -4714,7 +4354,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'FGTS 20/01 #2'
     AND valor = 280.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4727,7 +4366,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'RECEITA FEDERAL SIMPLES NACIONAL'
     AND valor = 14752.63
 );
 INSERT INTO public.fin_lancamentos
@@ -4740,7 +4378,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'INTERNET RECEPÇÃO 20/01'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4753,7 +4390,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'INTERNET SALA SUELI 20/01'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4766,7 +4402,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'INTERNET CASA SUELI 20/01'
     AND valor = 135.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4779,7 +4414,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-20'
-    AND descricao = 'DULCINEIA DE JESUS GOMES SIQUEIRA'
     AND valor = 120.10
 );
 INSERT INTO public.fin_lancamentos
@@ -4792,7 +4426,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-19'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 19/01'
     AND valor = 30000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4805,7 +4438,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-19'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 5/6'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4818,7 +4450,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-19'
-    AND descricao = 'IDEMAR POMBO PAES JUNIOR (PORTÃO)'
     AND valor = 100.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4831,7 +4462,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-19'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 19/01'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4844,7 +4474,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-19'
-    AND descricao = 'COMBUSTIVEL MOTO'
     AND valor = 50.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4857,7 +4486,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-18'
-    AND descricao = 'COMBUSTIVEL 18/01'
     AND valor = 291.72
 );
 INSERT INTO public.fin_lancamentos
@@ -4870,7 +4498,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-16'
-    AND descricao = 'BANNER ESCRITÓRIO DESPESA'
     AND valor = 1560.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4883,7 +4510,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-13'
-    AND descricao = 'HONORÁRIOS PARCERIA'
     AND valor = 750.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4896,7 +4522,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-13'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 13/01'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4909,7 +4534,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 1/4'
     AND valor = 2165.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4922,7 +4546,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 1/3'
     AND valor = 3220.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4935,7 +4558,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 12/01'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -4948,7 +4570,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 12/01 #2'
     AND valor = 22576.40
 );
 INSERT INTO public.fin_lancamentos
@@ -4961,7 +4582,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'DESPESA TINTA'
     AND valor = 809.60
 );
 INSERT INTO public.fin_lancamentos
@@ -4974,7 +4594,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'DESPESA FARDA FEMININA'
     AND valor = 307.50
 );
 INSERT INTO public.fin_lancamentos
@@ -4987,7 +4606,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'DESPESA FARDA MASCULINA'
     AND valor = 140.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5000,7 +4618,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'COMBUSTIVEL DESPESA'
     AND valor = 200.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5013,7 +4630,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'DANFE DESPESA'
     AND valor = 1544.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5026,7 +4642,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-12'
-    AND descricao = 'SAMARA SANTOS ABRAO'
     AND valor = 360.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5039,7 +4654,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 3/7'
     AND valor = 628.57
 );
 INSERT INTO public.fin_lancamentos
@@ -5052,7 +4666,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'ADVBOX 09/01'
     AND valor = 1339.59
 );
 INSERT INTO public.fin_lancamentos
@@ -5065,7 +4678,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'CONTADOR 09/01'
     AND valor = 300.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5078,7 +4690,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'LEONARDO RIBEIRO DE ARAUJO 09/01'
     AND valor = 1900.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5091,7 +4702,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'INTERNET CÂNDIDO MENDES 09/01'
     AND valor = 105.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5104,7 +4714,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'DESPESA CHAVE'
     AND valor = 80.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5117,7 +4726,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-09'
-    AND descricao = 'CAROLINA V FROSI'
     AND valor = 366.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5130,7 +4738,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-08'
-    AND descricao = 'MARIELZA BRITO PANTOJA CAXIAS 08/01'
     AND valor = 120.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5143,7 +4750,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-08'
-    AND descricao = 'ANTONIO MOTA SILVA'
     AND valor = 75.50
 );
 INSERT INTO public.fin_lancamentos
@@ -5156,7 +4762,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-07'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 07/01'
     AND valor = 1160.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5169,7 +4774,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-07'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 07/01 #2'
     AND valor = 5464.80
 );
 INSERT INTO public.fin_lancamentos
@@ -5182,7 +4786,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-07'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 07/01'
     AND valor = 860.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5195,7 +4798,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-07'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 07/01 #3'
     AND valor = 506.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5208,7 +4810,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-06'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 06/01'
     AND valor = 10233.96
 );
 INSERT INTO public.fin_lancamentos
@@ -5221,7 +4822,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-06'
-    AND descricao = 'COMBUSTIVEL DESPESA 06/01'
     AND valor = 269.37
 );
 INSERT INTO public.fin_lancamentos
@@ -5234,7 +4834,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-05'
-    AND descricao = 'REFERENTE HONORÁRIOS DE ALVARÁ'
     AND valor = 4572.87
 );
 INSERT INTO public.fin_lancamentos
@@ -5247,7 +4846,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-05'
-    AND descricao = 'HONORÁRIOS DE MENSALIDADE 8/9'
     AND valor = 666.67
 );
 INSERT INTO public.fin_lancamentos
@@ -5260,7 +4858,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-05'
-    AND descricao = 'HONORÁRIOS ADVOCATÍCIOS 05/01'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5273,7 +4870,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-05'
-    AND descricao = 'FERNANDO LIRA RIGAMONTE (ASSOCIADO) REFERENTE AO MÊS DE DEZEMBRO'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5286,7 +4882,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-05'
-    AND descricao = 'WEMERSON BORGES MORAES ELEOTPERIO (ASSOCIADO) REFERENTE AO MÊS DE DEZEMBRO'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5299,7 +4894,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'T.S SOUSA DE SOUSA'
     AND valor = 169.98
 );
 INSERT INTO public.fin_lancamentos
@@ -5312,7 +4906,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'MOOZ SOLUCOES FINANCEIRAS LTDA'
     AND valor = 342.80
 );
 INSERT INTO public.fin_lancamentos
@@ -5325,7 +4918,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'QUNFANG CHEN DESPESA'
     AND valor = 96.96
 );
 INSERT INTO public.fin_lancamentos
@@ -5338,7 +4930,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'ANTENILSON N SANTOS DESPESA'
     AND valor = 60.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5351,7 +4942,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'FABIO RAMOS CHAVES'
     AND valor = 11.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5364,7 +4954,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'ANTENILSON N SANTOS DESPESA #2'
     AND valor = 27.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5377,7 +4966,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'POSTO ORIENTE'
     AND valor = 150.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5390,7 +4978,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-03'
-    AND descricao = 'RAIMUNDA R LIMA MOTA'
     AND valor = 40.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5403,7 +4990,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'CARLOS MONTEIRO DA SILVA -HONORÁRIOS'
     AND valor = 500.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5416,7 +5002,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'MARIA LEONICE COSTA - HONORÁRIOS'
     AND valor = 1518.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5429,7 +5014,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'FRANCISCA OLIVEIRA DE JESU - ENTRADA DE HONORÁRIOS'
     AND valor = 2000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5442,7 +5026,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SEBASTIÃO SETUBAL HONORÁRIOS ADVOCATICIOS'
     AND valor = 1425.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5455,7 +5038,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'ANA BEATRIZ CUNHA SANTA BRIGIDA - HONORÁRIOS ADVOCATICIOS'
     AND valor = 600.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5468,7 +5050,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'receita'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'MARCELO MENDES SOUZA- HONORÁRIOS ADVOCATICIOS'
     AND valor = 1000.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5481,7 +5062,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SALÁRIO SUZANE 02/01'
     AND valor = 1518.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5494,7 +5074,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SALÁRIO RAFAEL 02/01'
     AND valor = 1518.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5507,7 +5086,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SALÁRIO JAIRO 02/01'
     AND valor = 1800.00
 );
 INSERT INTO public.fin_lancamentos
@@ -5520,7 +5098,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SALÁRIO ELLEM'
     AND valor = 1230.81
 );
 INSERT INTO public.fin_lancamentos
@@ -5533,7 +5110,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM public.fin_lancamentos
   WHERE tipo = 'despesa'
     AND data_vencimento = '2026-01-02'
-    AND descricao = 'SALÁRIO CLECIANA 02/01'
     AND valor = 1295.50
 );
 
