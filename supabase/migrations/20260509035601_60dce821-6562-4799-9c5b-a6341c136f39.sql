@@ -1,0 +1,1 @@
+DELETE FROM auth.users WHERE id = 'e0d77d6d-baa8-4c24-b031-9a732f0feff8';
