@@ -267,13 +267,37 @@ export default function AppSidebar() {
   const { total: unreadInternal } = useUnreadMessages();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const visibleSections = navSections.filter((s) => {
+  const baseVisibleSections = navSections.filter((s) => {
     if (s.adminOnly && !isAdmin) return false;
     if (s.moduleKey && !enabledModules.has(s.moduleKey)) return false;
     if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
     return true;
   });
+
+  // Filtro de busca: aplica sobre seções e children (case-insensitive,
+  // sem acento). Quando há query, força expansão automática de seções
+  // com filhos que casaram, para que o usuário visualize os resultados.
+  const normalizeStr = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = normalizeStr(searchQuery.trim());
+
+  const visibleSections = q
+    ? baseVisibleSections
+        .map((s) => {
+          const sectionMatch = normalizeStr(s.label).includes(q);
+          const filteredChildren = s.children?.filter((c) =>
+            normalizeStr(c.label).includes(q)
+          );
+          if (sectionMatch) return s; // mostra todas crianças se a própria seção bate
+          if (filteredChildren && filteredChildren.length > 0) {
+            return { ...s, children: filteredChildren };
+          }
+          return null;
+        })
+        .filter((s): s is NavSection => s !== null)
+    : baseVisibleSections;
 
   const getActiveSection = () => {
     for (const section of visibleSections) {
@@ -310,7 +334,9 @@ export default function AppSidebar() {
     }
   }, [activeSection]);
 
-  const isSectionExpanded = (label: string) => expandedSections.includes(label);
+  // Quando há busca ativa, força todas as seções que sobraram a aparecer expandidas
+  const isSectionExpanded = (label: string) =>
+    q.length > 0 ? true : expandedSections.includes(label);
 
   const userName = profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
   const initials = userName
@@ -347,13 +373,29 @@ export default function AppSidebar() {
         </button>
       </div>
 
-      {/* Search */}
+      {/* Search — input real que filtra a navegação por label */}
       {!collapsed && (
         <div className="px-3 pt-4 pb-2">
-          <div className="flex items-center gap-2 bg-sidebar-accent/50 rounded-md px-3 py-2 text-sidebar-foreground/50 text-xs cursor-pointer hover:bg-sidebar-accent transition-colors">
-            <Search size={14} />
-            <span>Buscar...</span>
-            <span className="ml-auto text-[10px] bg-sidebar-border px-1.5 py-0.5 rounded">⌘K</span>
+          <div className="flex items-center gap-2 bg-sidebar-accent/50 rounded-md px-2 py-1.5 focus-within:bg-sidebar-accent focus-within:ring-1 focus-within:ring-sidebar-primary/40 transition-colors">
+            <Search size={14} className="text-sidebar-foreground/50 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar no menu..."
+              className="flex-1 bg-transparent text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/50 outline-none border-0"
+              aria-label="Buscar no menu"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="text-sidebar-foreground/40 hover:text-sidebar-foreground text-[10px] px-1.5"
+                aria-label="Limpar busca"
+              >
+                ×
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -621,7 +621,7 @@ export default function Mensagens() {
   const canEditMessage = (msg: Message) => {
     if (isAdmin) return true;
     if (msg.sender_id === user?.id) {
-      return differenceInMinutes(new Date(), new Date(msg.created_at)) <= 180;
+      return differenceInMinutes(new Date(), new Date(msg.created_at)) <= 15;
     }
     return false;
   };
@@ -1070,7 +1070,7 @@ export default function Mensagens() {
                                   <Pencil className="w-3 h-3" />
                                 </Button>
                               )}
-                              {(msg.sender_id === user?.id || isAdmin) && (
+                              {isAdmin && (
                                 <Button
                                   size="icon"
                                   variant="ghost"
