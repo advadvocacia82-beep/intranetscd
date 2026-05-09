@@ -20,7 +20,7 @@ const MAX_CONTENT_CHARS = 60_000;
 
 async function extractPdf(bytes: Uint8Array): Promise<string> {
   // Use pdfjs-dist via esm.sh
-  const pdfjs: any = await import("https://esm.sh/pdfjs-dist@4.0.379/legacy/build/pdf.mjs");
+  const pdfjs: any = await import("https://esm.sh/pdfjs-dist@4.0.379/legacy/build/pdf.mjs?target=denonext&deps=canvas@npm:nope");
   pdfjs.GlobalWorkerOptions.workerSrc = "";
   const loadingTask = pdfjs.getDocument({ data: bytes, useWorker: false, isEvalSupported: false });
   const pdf = await loadingTask.promise;
