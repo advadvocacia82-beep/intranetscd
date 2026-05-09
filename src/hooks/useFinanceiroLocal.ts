@@ -108,7 +108,7 @@ export function useFinLancamentos(filters?: FinFilters) {
   return useQuery({
     queryKey: ["fin_lancamentos", filters],
     queryFn: async () => {
-      let q = supabase
+      let q: any = supabase
         .from("fin_lancamentos")
         .select("*")
         .order("data_vencimento", { ascending: false, nullsFirst: false })

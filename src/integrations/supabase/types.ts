@@ -3809,6 +3809,69 @@ export type Database = {
           },
         ]
       }
+      fin_alerts: {
+        Row: {
+          cliente_advbox_id: number | null
+          created_at: string
+          id: string
+          lancamento_id: string | null
+          mensagem: string | null
+          metadata: Json | null
+          resolvido: boolean
+          resolvido_em: string | null
+          resolvido_por: string | null
+          severidade: string
+          tipo: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          cliente_advbox_id?: number | null
+          created_at?: string
+          id?: string
+          lancamento_id?: string | null
+          mensagem?: string | null
+          metadata?: Json | null
+          resolvido?: boolean
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          severidade?: string
+          tipo: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          cliente_advbox_id?: number | null
+          created_at?: string
+          id?: string
+          lancamento_id?: string | null
+          mensagem?: string | null
+          metadata?: Json | null
+          resolvido?: boolean
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          severidade?: string
+          tipo?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_alerts_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_clients"
+            referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "fin_alerts_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_categorias: {
         Row: {
           created_at: string
@@ -3869,9 +3932,11 @@ export type Database = {
           advbox_cost_center_id: number | null
           advbox_customer_id: number | null
           advbox_transaction_id: string | null
+          anexo_urls: string[] | null
           asaas_charge_id: string | null
           categoria: string | null
           centro_custo_id: string | null
+          cliente_advbox_id: number | null
           cliente_nome: string | null
           competencia: string | null
           conta_origem_id: string | null
@@ -3881,16 +3946,23 @@ export type Database = {
           data_vencimento: string | null
           descricao: string | null
           forma_pagamento: string | null
+          funcionario_nome: string | null
           id: string
           juros_percent: number | null
+          lawsuit_advbox_id: number | null
           multa_percent: number | null
           observacoes: string | null
           origem: string
           parent_lancamento_id: string | null
           pendente_sync_advbox: boolean
           processo_id: string | null
+          reembolsado_em: string | null
+          reembolsavel: boolean | null
           repetir_meses: number | null
+          sigilo: boolean | null
           status: string
+          subtipo_despesa: string | null
+          subtipo_receita: string | null
           sync_attempted_at: string | null
           sync_error: string | null
           tipo: string
@@ -3903,9 +3975,11 @@ export type Database = {
           advbox_cost_center_id?: number | null
           advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
+          anexo_urls?: string[] | null
           asaas_charge_id?: string | null
           categoria?: string | null
           centro_custo_id?: string | null
+          cliente_advbox_id?: number | null
           cliente_nome?: string | null
           competencia?: string | null
           conta_origem_id?: string | null
@@ -3915,16 +3989,23 @@ export type Database = {
           data_vencimento?: string | null
           descricao?: string | null
           forma_pagamento?: string | null
+          funcionario_nome?: string | null
           id?: string
           juros_percent?: number | null
+          lawsuit_advbox_id?: number | null
           multa_percent?: number | null
           observacoes?: string | null
           origem?: string
           parent_lancamento_id?: string | null
           pendente_sync_advbox?: boolean
           processo_id?: string | null
+          reembolsado_em?: string | null
+          reembolsavel?: boolean | null
           repetir_meses?: number | null
+          sigilo?: boolean | null
           status?: string
+          subtipo_despesa?: string | null
+          subtipo_receita?: string | null
           sync_attempted_at?: string | null
           sync_error?: string | null
           tipo: string
@@ -3937,9 +4018,11 @@ export type Database = {
           advbox_cost_center_id?: number | null
           advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
+          anexo_urls?: string[] | null
           asaas_charge_id?: string | null
           categoria?: string | null
           centro_custo_id?: string | null
+          cliente_advbox_id?: number | null
           cliente_nome?: string | null
           competencia?: string | null
           conta_origem_id?: string | null
@@ -3949,16 +4032,23 @@ export type Database = {
           data_vencimento?: string | null
           descricao?: string | null
           forma_pagamento?: string | null
+          funcionario_nome?: string | null
           id?: string
           juros_percent?: number | null
+          lawsuit_advbox_id?: number | null
           multa_percent?: number | null
           observacoes?: string | null
           origem?: string
           parent_lancamento_id?: string | null
           pendente_sync_advbox?: boolean
           processo_id?: string | null
+          reembolsado_em?: string | null
+          reembolsavel?: boolean | null
           repetir_meses?: number | null
+          sigilo?: boolean | null
           status?: string
+          subtipo_despesa?: string | null
+          subtipo_receita?: string | null
           sync_attempted_at?: string | null
           sync_error?: string | null
           tipo?: string
@@ -3975,11 +4065,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "fin_lancamentos_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_clients"
+            referencedColumns: ["advbox_id"]
+          },
+          {
             foreignKeyName: "fin_lancamentos_conta_origem_id_fkey"
             columns: ["conta_origem_id"]
             isOneToOne: false
             referencedRelation: "fin_contas"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_lawsuit_advbox_id_fkey"
+            columns: ["lawsuit_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_lawsuits"
+            referencedColumns: ["advbox_id"]
           },
           {
             foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
@@ -8564,9 +8668,24 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      fin_kpis_subtipo: {
+        Row: {
+          mes: string | null
+          pendente: number | null
+          qtd: number | null
+          realizado: number | null
+          subtipo: string | null
+          tipo: string | null
+          total: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      fin_inferir_subtipo: {
+        Args: { p_categoria: string; p_descricao: string; p_tipo: string }
+        Returns: string
+      }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       get_all_profiles: {
         Args: never
