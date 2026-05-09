@@ -4133,48 +4133,6 @@ export type Database = {
           },
         ]
       }
-      fin_pdf_424_staging: {
-        Row: {
-          categoria: string | null
-          competencia: string | null
-          data_pagamento: string | null
-          data_vencimento: string
-          descricao: string
-          forma_pagamento: string | null
-          seq: number
-          sigilo: boolean | null
-          status: string | null
-          tipo: string
-          valor: number
-        }
-        Insert: {
-          categoria?: string | null
-          competencia?: string | null
-          data_pagamento?: string | null
-          data_vencimento: string
-          descricao: string
-          forma_pagamento?: string | null
-          seq?: number
-          sigilo?: boolean | null
-          status?: string | null
-          tipo: string
-          valor: number
-        }
-        Update: {
-          categoria?: string | null
-          competencia?: string | null
-          data_pagamento?: string | null
-          data_vencimento?: string
-          descricao?: string
-          forma_pagamento?: string | null
-          seq?: number
-          sigilo?: boolean | null
-          status?: string | null
-          tipo?: string
-          valor?: number
-        }
-        Relationships: []
-      }
       financial_permissions: {
         Row: {
           created_at: string
