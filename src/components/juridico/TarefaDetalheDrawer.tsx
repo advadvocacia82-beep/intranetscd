@@ -11,6 +11,7 @@ import { useTarefaObservacoes, useAddObservacao, useDeleteObservacao } from "@/h
 import { useTarefaEnvios, useEnviarTarefaWhatsapp } from "@/hooks/useTarefaWhatsapp";
 import type { ColaboradorAdvbox } from "@/hooks/useColaboradoresAdvbox";
 import { format } from "date-fns";
+import { isPastSaoPaulo } from "@/lib/dateUtils";
 
 interface TarefaDetalheDrawerProps {
   open: boolean;
@@ -33,7 +34,7 @@ export default function TarefaDetalheDrawer({ open, onClose, tarefa, colaborador
   if (!tarefa) return null;
 
   const users = Array.isArray(tarefa.users) ? tarefa.users : [];
-  const isOverdue = tarefa.deadline && !tarefa.done && new Date(tarefa.deadline) < new Date();
+  const isOverdue = !tarefa.done && isPastSaoPaulo(tarefa.deadline);
 
   const getColaboradorForUser = (advboxUser: any) => {
     const uid = advboxUser?.id || advboxUser?.user_id;

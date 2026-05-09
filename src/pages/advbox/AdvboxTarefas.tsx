@@ -42,7 +42,9 @@ const exportColumns: ExportColumn[] = [
   { key: "users", label: "Responsável(eis)", format: (v) => Array.isArray(v) ? v.map((u: any) => u.name || u.user_name).join(", ") : "—" },
   { key: "done", label: "Status", format: (v, r) => {
     if (v) return "Concluída";
-    if (r.deadline && new Date(r.deadline) < new Date()) return "Atrasada";
+    // Bug TZ corrigido: usar isPastSaoPaulo (america/sao_paulo) em vez de
+    // comparação direta com new Date() (que mistura UTC com local).
+    if (r.deadline && isPastSaoPaulo(r.deadline)) return "Atrasada";
     return "Pendente";
   }},
   { key: "deadline", label: "Prazo" },
@@ -440,7 +442,7 @@ function ProdutividadeTab() {
     const total = posts.length;
     const concluidas = posts.filter((p) => p.done).length;
     const pendentes = total - concluidas;
-    const atrasadas = posts.filter((p) => !p.done && p.deadline && new Date(p.deadline) < new Date()).length;
+    const atrasadas = posts.filter((p) => !p.done && isPastSaoPaulo(p.deadline)).length;
     const pctNoPrazo = total > 0 ? Math.round(((concluidas) / total) * 100) : 0;
 
     // By collaborator
