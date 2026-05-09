@@ -19,20 +19,11 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
 const MAX_CONTENT_CHARS = 60_000;
 
 async function extractPdf(bytes: Uint8Array): Promise<string> {
-  // Use pdfjs-dist via esm.sh
-  const pdfjs: any = await import("https://esm.sh/pdfjs-dist@4.0.379/legacy/build/pdf.mjs?target=denonext&deps=canvas@npm:nope");
-  pdfjs.GlobalWorkerOptions.workerSrc = "";
-  const loadingTask = pdfjs.getDocument({ data: bytes, useWorker: false, isEvalSupported: false });
-  const pdf = await loadingTask.promise;
-  const parts: string[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const tc = await page.getTextContent();
-    const text = tc.items.map((it: any) => it.str).join(" ");
-    parts.push(text);
-    if (parts.join("\n").length > MAX_CONTENT_CHARS) break;
-  }
-  return parts.join("\n\n");
+  // Use unpdf — Deno-friendly PDF text extraction (no canvas dep)
+  const { extractText, getDocumentProxy } = await import("https://esm.sh/unpdf@0.12.1");
+  const pdf = await getDocumentProxy(bytes);
+  const { text } = await extractText(pdf, { mergePages: true });
+  return (text || "").slice(0, MAX_CONTENT_CHARS);
 }
 
 async function extractDocx(bytes: Uint8Array): Promise<string> {
