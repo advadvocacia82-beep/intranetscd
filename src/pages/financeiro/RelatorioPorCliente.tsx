@@ -29,7 +29,7 @@ interface ClienteRow {
 type SortKey = "cliente" | "receita" | "despesa" | "saldo" | "qtd";
 
 export default function RelatorioPorCliente() {
-  const [period, setPeriod] = useState<PeriodType>("ano_atual");
+  const [period, setPeriod] = useState<PeriodType>("6_meses");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [busca, setBusca] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("receita");
