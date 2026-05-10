@@ -284,7 +284,7 @@ export default function Dashboard() {
       </motion.div>
 
       {/* KPI principal — 6 cards operacionais */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div data-tour="dashboard-cards" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (
             <Card key={i}>
