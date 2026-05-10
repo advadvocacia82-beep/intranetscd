@@ -1,4 +1,5 @@
-import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users, CheckCheck, Check } from "lucide-react";
+import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users, CheckCheck, Check, BookOpen } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
