@@ -103,7 +103,16 @@ export default function OnboardingTour() {
       continuous
       scrollToFirstStep
       onEvent={handleEvent}
-      options={{ skipBeacon: true, showProgress: true }}
+      options={{
+        skipBeacon: true,
+        showProgress: true,
+        primaryColor: "hsl(var(--primary))",
+        textColor: "hsl(var(--foreground))",
+        backgroundColor: "hsl(var(--background))",
+        arrowColor: "hsl(var(--background))",
+        overlayColor: "rgba(0, 0, 0, 0.65)",
+        zIndex: 10000,
+      }}
       locale={{
         back: "Voltar",
         close: "Fechar",
@@ -112,14 +121,6 @@ export default function OnboardingTour() {
         skip: "Pular tour",
       }}
       styles={{
-        options: {
-          primaryColor: "hsl(var(--primary))",
-          textColor: "hsl(var(--foreground))",
-          backgroundColor: "hsl(var(--background))",
-          arrowColor: "hsl(var(--background))",
-          overlayColor: "rgba(0, 0, 0, 0.65)",
-          zIndex: 10000,
-        },
         tooltip: {
           borderRadius: 14,
           fontSize: 15,
