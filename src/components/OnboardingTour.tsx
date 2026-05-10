@@ -131,20 +131,6 @@ export default function OnboardingTour() {
           fontWeight: 700,
           marginBottom: 6,
         },
-        buttonNext: {
-          fontSize: 15,
-          padding: "10px 18px",
-          borderRadius: 10,
-        },
-        buttonBack: {
-          fontSize: 15,
-          padding: "10px 14px",
-          marginRight: 10,
-        },
-        buttonSkip: {
-          fontSize: 14,
-          padding: "8px 12px",
-        },
       }}
     />
   );
