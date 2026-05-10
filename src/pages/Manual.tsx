@@ -222,7 +222,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "advbox",
-    title: "5. ADVBox e sincronização",
+    title: "7. ADVBox e sincronização",
     blocks: [
       {
         q: "O que sincroniza automaticamente?",
@@ -243,7 +243,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "aprovacao",
-    title: "6. Aprovação de usuários (admin)",
+    title: "8. Aprovação de usuários (admin)",
     blocks: [
       {
         q: "Como aprovar um novo colaborador?",
@@ -259,7 +259,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "faq",
-    title: "7. Perguntas comuns",
+    title: "9. Perguntas comuns",
     blocks: [
       {
         q: "Por que algumas movimentações não aparecem?",
