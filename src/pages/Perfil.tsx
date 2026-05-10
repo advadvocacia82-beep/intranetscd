@@ -9,15 +9,30 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { maskCPF, maskPhone, maskCEP } from "@/lib/masks";
 import { fetchAddressByCEP } from "@/lib/cep";
-import { Camera, Save, User } from "lucide-react";
+import { Camera, Save, User, Sparkles } from "lucide-react";
 import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Perfil() {
   const { user } = useAuth();
   const { profile, loading, updateProfile, uploadAvatar, refetch } = useProfile();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [restartingTour, setRestartingTour] = useState(false);
+
+  const handleRestartTour = async () => {
+    if (!user) return;
+    setRestartingTour(true);
+    await supabase
+      .from("profiles")
+      .update({ onboarding_completed: false } as any)
+      .eq("user_id", user.id);
+    toast({ title: "Tour reiniciado!", description: "Levando você ao painel principal..." });
+    setTimeout(() => navigate("/"), 600);
+  };
 
   const [form, setForm] = useState({
     phone: "",
@@ -248,6 +263,29 @@ export default function Perfil() {
                 Salvar Alterações
               </>
             )}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Refazer tour de boas-vindas */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-display flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" />
+            Tour de boas-vindas
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Esqueceu como navegar pela intranet? Refaça o tour guiado de 6 passos a qualquer momento.
+          </p>
+          <Button
+            variant="outline"
+            onClick={handleRestartTour}
+            disabled={restartingTour}
+          >
+            <Sparkles size={16} className="mr-2" />
+            {restartingTour ? "Reiniciando..." : "Refazer tour de boas-vindas"}
           </Button>
         </CardContent>
       </Card>

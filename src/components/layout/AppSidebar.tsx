@@ -351,6 +351,7 @@ export default function AppSidebar() {
 
   return (
     <aside
+      data-tour="sidebar"
       className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${
         collapsed ? "w-[72px]" : "w-[260px]"
       } shrink-0`}
@@ -498,7 +499,7 @@ export default function AppSidebar() {
       </nav>
 
       {/* User + Logout */}
-      <div className="border-t border-sidebar-border p-3">
+      <div data-tour="profile-area" className="border-t border-sidebar-border p-3">
         <div className="flex items-center gap-3">
           <Link to="/perfil" className="shrink-0">
             <Avatar className="h-8 w-8">

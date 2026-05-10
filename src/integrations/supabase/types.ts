@@ -5741,6 +5741,7 @@ export type Database = {
           notify_email: boolean
           notify_push: boolean
           notify_whatsapp: boolean
+          onboarding_completed: boolean
           phone: string | null
           state: string | null
           theme_preference: string | null
@@ -5766,6 +5767,7 @@ export type Database = {
           notify_email?: boolean
           notify_push?: boolean
           notify_whatsapp?: boolean
+          onboarding_completed?: boolean
           phone?: string | null
           state?: string | null
           theme_preference?: string | null
@@ -5791,6 +5793,7 @@ export type Database = {
           notify_email?: boolean
           notify_push?: boolean
           notify_whatsapp?: boolean
+          onboarding_completed?: boolean
           phone?: string | null
           state?: string | null
           theme_preference?: string | null
@@ -8747,6 +8750,7 @@ export type Database = {
           notify_email: boolean
           notify_push: boolean
           notify_whatsapp: boolean
+          onboarding_completed: boolean
           phone: string | null
           state: string | null
           theme_preference: string | null

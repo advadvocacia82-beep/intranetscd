@@ -1,7 +1,5 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import PageGuide from "@/components/help/PageGuide";
-import { HELP_CONTENT } from "@/components/help/helpContent";
 import { DollarSign, Search, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +71,6 @@ export default function ContasReceber() {
 
   return (
     <ModulePage title="Contas a Receber" description="Receitas sincronizadas com ADVBOX" icon={DollarSign}>
-      <PageGuide id="/financeiro/receber" entry={HELP_CONTENT["/financeiro/receber"]} />
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando com ADVBOX...

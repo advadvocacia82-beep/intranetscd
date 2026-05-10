@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import PageGuide from "@/components/help/PageGuide";
-import { HELP_CONTENT } from "@/components/help/helpContent";
 import {
   DollarSign, TrendingUp, TrendingDown, AlertTriangle, CreditCard, Loader2, Clock, Send,
   MessageSquare, RefreshCw, CheckCircle2, Wallet, Building2, FileText, ArrowDownToLine,
@@ -262,7 +260,6 @@ export default function Financeiro() {
 
   return (
     <ModulePage title="Financeiro" description={`${hasLocalData ? "Base local sincronizada" : "Direto do ADVBOX"} • ${stats.totalTransacoes.toLocaleString()} transações`} icon={DollarSign}>
-      <PageGuide id="/financeiro" entry={HELP_CONTENT["/financeiro"]} />
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
