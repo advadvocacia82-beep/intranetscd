@@ -156,6 +156,7 @@ export default function ImportarFinanceiro() {
       description="Migre o histórico do sistema antigo (Finance Adv ou similar) carregando o PDF de transações"
       icon={Upload}
     >
+      <PageGuide id="/financeiro/importar" entry={HELP_CONTENT["/financeiro/importar"]} />
       <div className="max-w-4xl space-y-6">
         <Alert>
           <FileText className="w-4 h-4" />
