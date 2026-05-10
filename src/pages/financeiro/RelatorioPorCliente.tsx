@@ -3,8 +3,6 @@
 
 import { useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import PageGuide from "@/components/help/PageGuide";
-import { HELP_CONTENT } from "@/components/help/helpContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Search, Users, TrendingUp, ArrowDownUp } from "lucide-react";
@@ -107,7 +105,6 @@ export default function RelatorioPorCliente() {
       description="ROI financeiro por cliente: receitas, despesas reembolsáveis e saldo líquido"
       icon={Users}
     >
-      <PageGuide id="/financeiro/relatorio-clientes" entry={HELP_CONTENT["/financeiro/relatorio-clientes"]} />
       <div className="space-y-4">
         <FinancePeriodFilter
           period={period}
