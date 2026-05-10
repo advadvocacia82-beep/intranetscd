@@ -134,6 +134,93 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "ia",
+    title: "5. Inteligência Artificial",
+    intro:
+      "A intranet tem várias ferramentas de IA prontas — sem precisar pagar nada extra nem cadastrar API key.",
+    blocks: [
+      {
+        q: "Como pedir um parecer de viabilidade?",
+        a: [
+          "Vá em Viabilidade → Nova análise.",
+          "Selecione o cliente.",
+          "Descreva o caso (quanto mais detalhe, melhor — fatos, datas, valores).",
+          "Anexe documentos relevantes se tiver.",
+          "Clique em 'Analisar'. Em ~30s a IA devolve chance de êxito, fundamentos e jurisprudência.",
+        ],
+      },
+      {
+        q: "Como transcrever uma reunião ou áudio?",
+        a: [
+          "Vá em IA → Transcrição de Áudio.",
+          "Suba o arquivo (MP3, WAV, M4A — até 25MB).",
+          "Aguarde ~1 minuto pra cada 10 minutos de áudio.",
+          "Copie o texto ou exporte em TXT.",
+        ],
+      },
+      {
+        q: "Como extrair dados de um PDF (contrato, sentença, RG)?",
+        a: [
+          "Vá em IA → Extração de Documentos.",
+          "Suba o PDF.",
+          "Escolha o tipo (contrato, sentença, documento pessoal, etc.).",
+          "A IA extrai nomes, CPFs, datas, valores e devolve em campos editáveis.",
+        ],
+      },
+      {
+        q: "Como criar um agente de IA personalizado?",
+        a: [
+          "Vá em IA → Agentes → '+ Novo agente'.",
+          "Dê nome e escolha o modelo (Gemini Flash = rápido, Gemini Pro = profundo).",
+          "Escreva o 'system prompt' explicando como o agente deve responder.",
+          "Anexe arquivos pra dar contexto fixo (jurisprudência, modelos, etc.).",
+          "Salve. Ele aparece pra todos os colaboradores.",
+        ],
+      },
+      {
+        q: "Tem limite de uso da IA?",
+        a: "Sim, mas é alto: 2.000 chamadas por dia. Pra uso normal do escritório, nunca vai estourar.",
+      },
+    ],
+  },
+  {
+    id: "arquivos",
+    title: "6. Arquivos do Escritório",
+    intro:
+      "A pasta 'Escritório SCD' do Google Drive aparece dentro da intranet — sem precisar abrir outra aba.",
+    blocks: [
+      {
+        q: "Como subir um documento?",
+        a: [
+          "Vá em Arquivos do Escritório.",
+          "Navegue até a pasta certa (clique pra entrar).",
+          "Botão 'Upload' → escolha o arquivo (até 100MB).",
+          "Marque 'Processar OCR' se for PDF escaneado — assim a busca acha o texto depois.",
+        ],
+      },
+      {
+        q: "Como organizar por cliente?",
+        a: [
+          "Crie subpastas com o nome do cliente.",
+          "Dentro de cada cliente, crie subpastas por processo ou tipo (Contratos, Procurações, Documentos pessoais).",
+          "A organização espelha exatamente o Google Drive — qualquer mudança aqui aparece lá.",
+        ],
+      },
+      {
+        q: "Como achar um arquivo rápido?",
+        a: [
+          "Use a busca no topo da tela.",
+          "A busca lê o conteúdo dos PDFs (OCR), não só o nome.",
+          "Ex.: buscar 'aposentadoria especial' encontra qualquer PDF que tenha esse texto.",
+        ],
+      },
+      {
+        q: "Como baixar uma pasta inteira?",
+        a: "Entre na pasta e clique em 'Baixar tudo'. Gera um ZIP com todos os arquivos e subpastas.",
+      },
+    ],
+  },
+  {
     id: "advbox",
     title: "5. ADVBox e sincronização",
     blocks: [
