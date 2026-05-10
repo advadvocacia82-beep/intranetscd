@@ -218,6 +218,7 @@ const App = () => (
               >
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/perfil" element={<Perfil />} />
+                <Route path="/manual" element={<Manual />} />
 
                 {/* Jurídico (unificado com ADVBOX API) */}
                 <Route path="/juridico/clientes" element={<AdvboxClientes />} />
