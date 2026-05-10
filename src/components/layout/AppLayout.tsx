@@ -32,6 +32,7 @@ export default function AppLayout() {
         </main>
       </div>
       {!hideChatWidget && <ChatWidget />}
+      {!isWhatsappPage && <HelpFab />}
     </div>
   );
 }
