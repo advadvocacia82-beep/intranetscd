@@ -2,6 +2,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
 import ChatWidget from "@/components/ia/ChatWidget";
+import HelpFab from "@/components/help/HelpFab";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
