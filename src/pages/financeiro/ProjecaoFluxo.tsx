@@ -7,6 +7,8 @@
 
 import { useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
+import PageGuide from "@/components/help/PageGuide";
+import { HELP_CONTENT } from "@/components/help/helpContent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { TrendingUp, AlertTriangle, DollarSign, Calendar } from "lucide-react";
@@ -139,6 +141,7 @@ export default function ProjecaoFluxo() {
       description="Estimativa para os próximos 90 dias com base em despesas fixas/recorrentes e mensalidades"
       icon={TrendingUp}
     >
+      <PageGuide id="/financeiro/projecao" entry={HELP_CONTENT["/financeiro/projecao"]} />
       <div className="space-y-4">
         {/* KPIs */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">

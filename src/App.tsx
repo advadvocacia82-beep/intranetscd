@@ -13,6 +13,7 @@ import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
 import Perfil from "@/pages/Perfil";
+import Manual from "@/pages/Manual";
 
 // Jurídico
 import Prazos from "@/pages/juridico/Prazos";
@@ -217,6 +218,7 @@ const App = () => (
               >
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/perfil" element={<Perfil />} />
+                <Route path="/manual" element={<Manual />} />
 
                 {/* Jurídico (unificado com ADVBOX API) */}
                 <Route path="/juridico/clientes" element={<AdvboxClientes />} />

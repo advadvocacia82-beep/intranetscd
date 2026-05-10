@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import ModulePage from "@/components/layout/ModulePage";
+import PageGuide from "@/components/help/PageGuide";
+import { HELP_CONTENT } from "@/components/help/helpContent";
 import {
   DollarSign, Loader2, TrendingUp, TrendingDown, Wallet, AlertCircle,
   Banknote, Receipt, Send, ArrowDownCircle, Users, Calendar as CalIcon,
@@ -254,6 +256,7 @@ export default function FluxoCaixa() {
 
   return (
     <ModulePage title="Fluxo de Caixa" description="Dashboard financeiro jurídico — dados reais Asaas + ADVBOX" icon={DollarSign}>
+      <PageGuide id="/financeiro/fluxo-caixa" entry={HELP_CONTENT["/financeiro/fluxo-caixa"]} />
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando...

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Receipt, Plus, Loader2, Search, ArrowUpCircle, ArrowDownCircle, AlertCircle, Pencil, Trash2, RefreshCw } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
+import PageGuide from "@/components/help/PageGuide";
+import { HELP_CONTENT } from "@/components/help/helpContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -167,6 +169,7 @@ export default function Lancamentos() {
       title="Lançamentos"
       description="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
     >
+      <PageGuide id="/financeiro/lancamentos" entry={HELP_CONTENT["/financeiro/lancamentos"]} />
       {/* Ações primárias — alinhadas à direita */}
       <div className="flex flex-wrap justify-end gap-2 mb-4">
         <Button onClick={() => handleNew("despesa")} variant="outline" className="gap-2">
