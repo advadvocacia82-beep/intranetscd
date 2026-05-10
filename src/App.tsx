@@ -13,6 +13,7 @@ import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
 import Perfil from "@/pages/Perfil";
+import Manual from "@/pages/Manual";
 
 // Jurídico
 import Prazos from "@/pages/juridico/Prazos";
