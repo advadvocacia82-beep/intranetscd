@@ -4,6 +4,8 @@
 
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
+import PageGuide from "@/components/help/PageGuide";
+import { HELP_CONTENT } from "@/components/help/helpContent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +60,7 @@ export default function ImportarFinanceiro() {
   if (roleLoading) {
     return (
       <ModulePage title="Importar Histórico" description="Processando..." icon={Upload}>
+      <PageGuide id="/financeiro/importar" entry={HELP_CONTENT["/financeiro/importar"]} />
         <Loader2 className="w-6 h-6 animate-spin" />
       </ModulePage>
     );
