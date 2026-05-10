@@ -123,7 +123,7 @@ export default function TopBar() {
         {today}
       </div>
       <div className="flex items-center gap-2">
-        <Link to="/manual" title="Manual de uso">
+        <Link to="/manual" title="Manual de uso" data-tour="manual-button">
           <Button variant="ghost" size="sm" className="h-9 gap-1.5 text-muted-foreground hover:text-foreground">
             <BookOpen size={16} />
             <span className="hidden md:inline text-xs font-medium">Manual</span>

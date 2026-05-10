@@ -17,6 +17,7 @@ export default function HelpFab() {
       <SheetTrigger asChild>
         <Button
           size="icon"
+          data-tour="help-fab"
           className="fixed bottom-6 right-6 z-40 h-12 w-12 rounded-full shadow-lg"
           title="Preciso de ajuda nesta página"
         >

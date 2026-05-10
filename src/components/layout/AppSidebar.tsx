@@ -351,6 +351,7 @@ export default function AppSidebar() {
 
   return (
     <aside
+      data-tour="sidebar"
       className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${
         collapsed ? "w-[72px]" : "w-[260px]"
       } shrink-0`}

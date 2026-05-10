@@ -3,6 +3,8 @@ import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
 import ChatWidget from "@/components/ia/ChatWidget";
 import HelpFab from "@/components/help/HelpFab";
+import RoutePageGuide from "@/components/help/RoutePageGuide";
+import OnboardingTour from "@/components/OnboardingTour";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
@@ -27,12 +29,14 @@ export default function AppLayout() {
         <TopBar />
         <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
           <ErrorBoundary>
+            {!isWhatsappPage && <RoutePageGuide />}
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
       {!hideChatWidget && <ChatWidget />}
       {!isWhatsappPage && <HelpFab />}
+      <OnboardingTour />
     </div>
   );
 }
