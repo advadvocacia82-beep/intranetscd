@@ -479,16 +479,11 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
 export function getHelpForRoute(pathname: string): HelpEntry | null {
   const keys = Object.keys(HELP_CONTENT).sort((a, b) => b.length - a.length);
   for (const k of keys) {
-    if (pathname === k || pathname.startsWith(k.endsWith("/") ? k : k + "/") || pathname.startsWith(k)) {
-      // empate por prefixo: continua percorrendo até casar exato
-      if (pathname === k) return HELP_CONTENT[k];
-    }
-  }
-  // segunda passada: prefix match permissivo
-  for (const k of keys) {
-    if (pathname === k || pathname === k.replace(/\/$/, "") || pathname.startsWith(k + "/") || (k.endsWith("/") && pathname.startsWith(k))) {
+    if (pathname === k) return HELP_CONTENT[k];
+    // permite prefixo (rotas com :id), exceto "/" que casaria com tudo
+    if (k !== "/" && (pathname === k.replace(/\/$/, "") || pathname.startsWith(k + "/") || (k.endsWith("/") && pathname.startsWith(k)))) {
       return HELP_CONTENT[k];
     }
   }
-  return null;
+  return HELP_CONTENT["/"] && pathname === "/" ? HELP_CONTENT["/"] : null;
 }
