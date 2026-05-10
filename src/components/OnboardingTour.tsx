@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Joyride, { CallBackProps, STATUS, Step } from "react-joyride";
+import { Joyride, STATUS, EVENTS, type Step, type EventData } from "react-joyride";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +11,6 @@ const STEPS: Step[] = [
     title: "Bem-vinda, Sueli! 👋",
     content:
       "Vou te mostrar onde fica cada coisa em 1 minuto. Pode pular se preferir explorar sozinha — é tranquilo.",
-    disableBeacon: true,
   },
   {
     target: '[data-tour="dashboard-cards"]',
@@ -83,9 +82,13 @@ export default function OnboardingTour() {
       .eq("user_id", user.id);
   };
 
-  const handleCallback = (data: CallBackProps) => {
-    const { status } = data;
-    if (status === STATUS.FINISHED || status === STATUS.SKIPPED) {
+  const handleEvent = (data: EventData) => {
+    const { status, type } = data;
+    if (
+      status === STATUS.FINISHED ||
+      status === STATUS.SKIPPED ||
+      type === EVENTS.TOUR_END
+    ) {
       setRun(false);
       void markCompleted();
     }
@@ -98,10 +101,9 @@ export default function OnboardingTour() {
       steps={STEPS}
       run={run}
       continuous
-      showSkipButton
-      showProgress
-      disableOverlayClose
-      callback={handleCallback}
+      scrollToFirstStep
+      onEvent={handleEvent}
+      options={{ skipBeacon: true, showProgress: true }}
       locale={{
         back: "Voltar",
         close: "Fechar",
