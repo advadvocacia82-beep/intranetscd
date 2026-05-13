@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
 import NotesWithMentions from "./NotesWithMentions";
 import HandoffStatusCard from "./HandoffStatusCard";
+import WhatsAppHelpButton from "./WhatsAppHelpButton";
+import { WA_HELP_DETALHES } from "./whatsappHelpContent";
 
 import {
   AlertDialog,
@@ -239,9 +241,12 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
     <div className="w-80 border-l border-[hsl(var(--wa-border))] bg-[hsl(var(--wa-bg-surface))] flex flex-col h-full shrink-0">
       <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--wa-border))]">
         <h3 className="font-semibold text-sm text-[hsl(var(--wa-text-primary))]">Detalhes do contato</h3>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          <X size={16} />
-        </Button>
+        <div className="flex items-center gap-1">
+          <WhatsAppHelpButton {...WA_HELP_DETALHES} size="icon" />
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            <X size={16} />
+          </Button>
+        </div>
       </div>
 
       <ScrollArea className="flex-1 p-4">

@@ -12,6 +12,8 @@ import {
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
 import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
+import WhatsAppHelpButton from "@/components/whatsapp/WhatsAppHelpButton";
+import { WA_HELP_CONVERSAS } from "@/components/whatsapp/whatsappHelpContent";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -746,7 +748,10 @@ function MessageComposer({
                     <StickyNoteIcon size={14} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Modo anotação interna</TooltipContent>
+                <TooltipContent side="top" className="max-w-[280px]">
+                  <p className="font-semibold mb-1">Modo anotação interna</p>
+                  <p className="text-xs">Quando ligado, o que você digitar é uma NOTA da equipe — NÃO vai pro cliente. Ideal pra deixar contexto pra outro colaborador (ex: "liguei pro cliente, ele pediu pra retornar amanhã às 14h").</p>
+                </TooltipContent>
               </Tooltip>
             </TooltipProvider>
             {!noteMode && (
@@ -1266,13 +1271,16 @@ export default function ConversasTab() {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--wa-border))]">
             <h2 className="text-sm font-bold text-[hsl(var(--wa-text-primary))]" style={{ fontFamily: "'Syne', sans-serif" }}>Conversas</h2>
-            <Button
-              size="sm"
-              className="h-7 text-xs px-3 bg-[hsl(var(--wa-accent-blue))] hover:bg-[hsl(var(--wa-accent-blue))]/90 text-white rounded-lg"
-              onClick={() => setNewConvOpen(true)}
-            >
-              <Plus size={12} className="mr-1" /> Nova
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <WhatsAppHelpButton {...WA_HELP_CONVERSAS} />
+              <Button
+                size="sm"
+                className="h-7 text-xs px-3 bg-[hsl(var(--wa-accent-blue))] hover:bg-[hsl(var(--wa-accent-blue))]/90 text-white rounded-lg"
+                onClick={() => setNewConvOpen(true)}
+              >
+                <Plus size={12} className="mr-1" /> Nova
+              </Button>
+            </div>
           </div>
 
           {/* Search */}

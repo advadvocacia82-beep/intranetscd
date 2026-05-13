@@ -12,6 +12,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Plus, Pencil, Trash2, Tag as TagIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import WhatsAppHelpButton from "./WhatsAppHelpButton";
+import { WA_HELP_TAGS } from "./whatsappHelpContent";
 
 export const TAG_PALETTE = [
   "#3b82f6", "#22c55e", "#ef4444", "#f59e0b",
@@ -103,9 +105,12 @@ export default function WhatsAppTagsTab() {
             ({tags.length})
           </span>
         </div>
-        <Button onClick={openNew} size="sm" className="bg-[hsl(var(--wa-accent-blue))]">
-          <Plus size={14} className="mr-1" /> Nova tag
-        </Button>
+        <div className="flex items-center gap-2">
+          <WhatsAppHelpButton {...WA_HELP_TAGS} />
+          <Button onClick={openNew} size="sm" className="bg-[hsl(var(--wa-accent-blue))]">
+            <Plus size={14} className="mr-1" /> Nova tag
+          </Button>
+        </div>
       </div>
 
       <ScrollArea className="flex-1">

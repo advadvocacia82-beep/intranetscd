@@ -18,6 +18,8 @@ import { useWhatsAppAIConfig, type WAAIConfig, type WAAIDoc, type WAAIIntent } f
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import WhatsAppHelpButton from "./WhatsAppHelpButton";
+import { WA_HELP_IA_PERFIL, WA_HELP_IA_TREINAMENTO, WA_HELP_IA_INTENCOES } from "./whatsappHelpContent";
 
 const PURPOSES = ["atendimento ao cliente", "qualificacao de leads", "agendamento", "suporte tecnico", "outros"];
 const STYLES = ["formal", "informal", "tecnico", "amigavel"];
@@ -89,6 +91,7 @@ function PerfilTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><WhatsAppHelpButton {...WA_HELP_IA_PERFIL} /></div>
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
@@ -231,7 +234,8 @@ function TreinamentoTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 items-center justify-between">
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <WhatsAppHelpButton {...WA_HELP_IA_TREINAMENTO} />
           <Select value={filterCat} onValueChange={setFilterCat}>
             <SelectTrigger className="w-[180px]"><SelectValue placeholder="Categoria" /></SelectTrigger>
             <SelectContent>
@@ -400,7 +404,8 @@ function IntencoesTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) 
   const [editing, setEditing] = useState<Partial<WAAIIntent> | null>(null);
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex justify-between items-center gap-2">
+        <WhatsAppHelpButton {...WA_HELP_IA_INTENCOES} />
         <Button onClick={() => setEditing({ intent_name: "", trigger_phrases: [], action_type: "message", action_value: "", is_active: true })}>
           <Plus size={14} className="mr-1" /> Nova intenção
         </Button>
