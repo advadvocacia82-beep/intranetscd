@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
 import NotesWithMentions, { extractMentionedUserIds } from "./NotesWithMentions";
-import { Button as Btn } from "@/components/ui/button";
+
 import {
   AlertDialog,
   AlertDialogAction,
