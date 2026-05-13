@@ -596,6 +596,7 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
 
     const aiData = await aiRes.json();
     let responseText = aiData.choices?.[0]?.message?.content || "";
+    const rawLlmResponse = responseText; // Sprint 5 GAP: keep raw for audit log
 
     // Sprint 5: log usage
     try {
