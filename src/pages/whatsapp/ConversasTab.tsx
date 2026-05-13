@@ -1242,7 +1242,9 @@ export default function ConversasTab() {
       const matchArchive = filterStatus === "arquivadas" ? !!c.is_archived : !c.is_archived;
       const matchTag = tagFilter === "__all__" || (contactTagsMap[c.contact_phone] || []).includes(tagFilter);
       const matchResp = responsavelFilter === "__all__" || (assigneeMap[c.id] || []).includes(responsavelFilter);
-      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp;
+      const matchFirst = !filterFirstContact || firstContactIds.has(c.id);
+      const matchHandoff = !filterHandoff || needsHuman(c);
+      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp && matchFirst && matchHandoff;
     })
     .sort((a, b) => {
       // Fixadas no topo, depois por last_message_at desc
