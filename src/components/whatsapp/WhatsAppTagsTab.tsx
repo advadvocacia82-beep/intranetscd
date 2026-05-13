@@ -103,9 +103,12 @@ export default function WhatsAppTagsTab() {
             ({tags.length})
           </span>
         </div>
-        <Button onClick={openNew} size="sm" className="bg-[hsl(var(--wa-accent-blue))]">
-          <Plus size={14} className="mr-1" /> Nova tag
-        </Button>
+        <div className="flex items-center gap-2">
+          <WhatsAppHelpButton {...WA_HELP_TAGS} />
+          <Button onClick={openNew} size="sm" className="bg-[hsl(var(--wa-accent-blue))]">
+            <Plus size={14} className="mr-1" /> Nova tag
+          </Button>
+        </div>
       </div>
 
       <ScrollArea className="flex-1">
