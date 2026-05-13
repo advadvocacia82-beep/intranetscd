@@ -58,6 +58,11 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [savingTags, setSavingTags] = useState(false);
 
+  // Notas do contato
+  const [contactNotes, setContactNotes] = useState("");
+  const [mentionedIds, setMentionedIds] = useState<string[]>([]);
+  const [savingNotes, setSavingNotes] = useState(false);
+
   // New tag inline dialog
   const [newTagOpen, setNewTagOpen] = useState(false);
   const [newTagName, setNewTagName] = useState("");
@@ -68,7 +73,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
       supabase.from("whatsapp_tags").select("id,name,color").order("name"),
       supabase
         .from("whatsapp_contacts")
-        .select("tags")
+        .select("tags,notes")
         .eq("phone", conversation.contact_phone)
         .maybeSingle(),
       supabase
@@ -80,6 +85,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
 
     setTags((tagsRes.data as WaTag[]) || []);
     setContactTags(((contactRes.data as any)?.tags as string[]) || []);
+    setContactNotes(((contactRes.data as any)?.notes as string) || "");
     setAssignees((assigneesRes.data as Assignee[]) || []);
 
     const profsRaw = (profilesRes.data as any[]) || [];
