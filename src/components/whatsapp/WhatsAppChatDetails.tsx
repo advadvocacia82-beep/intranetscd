@@ -196,7 +196,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
         p_contact_name: conversation.contact_name || conversation.contact_phone,
         p_note_excerpt: excerpt,
         p_mentioned_user_ids: mentionedIds,
-      } as any);
+      });
       if (rpcErr) {
         console.warn("notify_whatsapp_note_mentions falhou:", rpcErr.message);
       } else {
