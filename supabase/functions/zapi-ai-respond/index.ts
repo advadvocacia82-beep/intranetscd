@@ -373,6 +373,47 @@ serve(async (req) => {
       } catch (e) { console.error("notes context failed", e); }
     }
 
+    // Sprint 5 GAP fix: ADVBox context (when include_advbox_context flag set)
+    let advboxContext = "";
+    if (finalAiConfig.include_advbox_context && contactPhone) {
+      try {
+        const digits = String(contactPhone).replace(/\D/g, "");
+        const last8 = digits.slice(-8);
+        if (last8) {
+          const { data: client } = await supabase
+            .from("advbox_clients")
+            .select("advbox_id, name, document, phone, raw")
+            .ilike("phone", `%${last8}%`)
+            .limit(1)
+            .maybeSingle();
+          if (client?.advbox_id) {
+            const cid = client.advbox_id;
+            const [{ data: lawsuits }, { data: tasks }, { data: movements }] = await Promise.all([
+              supabase.from("advbox_lawsuits").select("number, area, status, court").eq("customer_id", cid).limit(10),
+              supabase.from("advbox_tasks").select("title, date_deadline, status").eq("customer_id", cid).eq("done", false).order("date_deadline", { ascending: true }).limit(10),
+              supabase.from("advbox_movements").select("description, date").in("lawsuit_id",
+                ((await supabase.from("advbox_lawsuits").select("advbox_id").eq("customer_id", cid)).data || []).map((l: any) => l.advbox_id)
+              ).order("date", { ascending: false }).limit(5),
+            ]);
+            const parts: string[] = [];
+            parts.push(`Cliente: ${client.name || "-"}, CPF/CNPJ: ${client.document || "-"}`);
+            if (lawsuits?.length) {
+              parts.push("Processos ativos:\n" + lawsuits.map((l: any) => `- ${l.number || "s/nº"} | ${l.area || "-"} | ${l.status || "-"} | vara ${l.court || "-"}`).join("\n"));
+            }
+            if (tasks?.length) {
+              parts.push("Tarefas pendentes:\n" + tasks.map((t: any) => `- ${t.title} | vence ${t.date_deadline ? new Date(t.date_deadline).toLocaleDateString("pt-BR") : "-"}`).join("\n"));
+            }
+            if (movements?.length) {
+              parts.push("Últimas movimentações:\n" + movements.map((m: any) => `- ${m.date ? new Date(m.date).toLocaleDateString("pt-BR") : "-"}: ${m.description || "-"}`).join("\n"));
+            }
+            advboxContext = "\n\n## CONTEXTO ADVBOX DO CLIENTE (uso interno do agente):\n" + parts.join("\n\n");
+          }
+        }
+      } catch (e) {
+        console.error("advbox context fetch failed (non-fatal):", e);
+      }
+    }
+
     // Fetch last 20 messages when auto_load_chat_history (else last 10)
     const historyLimit = finalAiConfig.auto_load_chat_history === false ? 10 : 20;
     const { data: history } = await supabase
@@ -511,6 +552,11 @@ Seja conciso e objetivo. Responda em português.`;
       systemPrompt += notesContext;
     }
 
+    // Sprint 5 GAP fix: inject ADVBox context if any
+    if (advboxContext) {
+      systemPrompt += advboxContext;
+    }
+
     // Sprint 4: handoff instructions
     systemPrompt += `\n\n## INSTRUÇÕES DE HANDOFF:
 Se o cliente pedir para falar com humano, mostrar reclamação séria, ou apresentar caso muito complexo/urgente que você não tem confiança para responder, adicione no FINAL da resposta a tag [HANDOFF:motivo] (motivo = human_request | complaint | legal_complex | ai_uncertain | payment). Ainda dê uma resposta cordial avisando que um humano vai assumir.`;
@@ -550,6 +596,7 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
 
     const aiData = await aiRes.json();
     let responseText = aiData.choices?.[0]?.message?.content || "";
+    const rawLlmResponse = responseText; // Sprint 5 GAP: keep raw for audit log
 
     // Sprint 5: log usage
     try {
@@ -608,6 +655,23 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
         status: "success",
         details: `Motivo: ${handoffReason}`,
       });
+      // Sprint 5 GAP fix: persist handoff in whatsapp_ai_audit_log (service role)
+      try {
+        await supabase.from("whatsapp_ai_audit_log").insert({
+          conversation_id: conversationId,
+          contact_phone: contactPhone || null,
+          event_type: "handoff",
+          handoff_reason: handoffReason,
+          handoff_message: responseText,
+          ai_response_attempted: rawLlmResponse,
+          metadata: {
+            agent_id: agentId,
+            model: aiModel,
+            used_intents: matchedIntent ? 1 : 0,
+            matched_intent: matchedIntent?.intent_name || null,
+          },
+        });
+      } catch (e) { console.error("audit log insert failed", e); }
       // Skip AI auto-reply when handoff triggered (let human take over)
       return new Response(JSON.stringify({ ok: true, handoff: true, reason: handoffReason }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
