@@ -12,10 +12,23 @@ import {
 import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/ui/popover";
-import { X, Phone, Plus, Tag as TagIcon, Users, Check } from "lucide-react";
+import { X, Phone, Plus, Tag as TagIcon, Users, Check, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
+import NotesWithMentions, { extractMentionedUserIds } from "./NotesWithMentions";
+import { Button as Btn } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface WaTag { id: string; name: string; color: string }
 interface Assignee { id: string; user_id: string; user_name: string }
