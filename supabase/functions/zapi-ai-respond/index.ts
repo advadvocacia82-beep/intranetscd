@@ -216,14 +216,19 @@ serve(async (req) => {
       .eq("id", conversationId).maybeSingle();
     const agentId = convInfo?.agent_id || null;
 
-    // Check AI config
+    // Check AI config — prefer new whatsapp_ai_config (Sprint 5), fallback legacy ai_assistant_config
+    let waConfigQ = supabase.from("whatsapp_ai_config").select("*").eq("user_id", userId);
+    waConfigQ = agentId ? waConfigQ.eq("agent_id", agentId) : waConfigQ.is("agent_id", null);
+    const { data: waConfigData } = await waConfigQ.maybeSingle();
+
     let aiConfigQuery = supabase.from("ai_assistant_config").select("*").eq("user_id", userId);
     if (agentId) aiConfigQuery = aiConfigQuery.eq("agent_id", agentId);
     else aiConfigQuery = aiConfigQuery.is("agent_id", null);
     const { data: aiConfigData } = await aiConfigQuery.maybeSingle();
 
-    let finalAiConfig = aiConfigData;
-    if (!finalAiConfig) {
+    // Merge: legacy provides scheduling/working-hours/initial_message; new provides behavior/context flags
+    let finalAiConfig: any = { ...(aiConfigData || {}), ...(waConfigData || {}) };
+    if (!aiConfigData && !waConfigData) {
       const { data: fallbackConfig } = await supabase
         .from("ai_assistant_config").select("*")
         .eq("user_id", userId).eq("is_active", true).maybeSingle();
