@@ -506,9 +506,19 @@ Seja conciso e objetivo. Responda em português.`;
       systemPrompt += schedulingContext;
     }
 
-    // Build messages
+    // Sprint 5: notes context
+    if (notesContext) {
+      systemPrompt += notesContext;
+    }
+
+    // Sprint 4: handoff instructions
+    systemPrompt += `\n\n## INSTRUÇÕES DE HANDOFF:
+Se o cliente pedir para falar com humano, mostrar reclamação séria, ou apresentar caso muito complexo/urgente que você não tem confiança para responder, adicione no FINAL da resposta a tag [HANDOFF:motivo] (motivo = human_request | complaint | legal_complex | ai_uncertain | payment). Ainda dê uma resposta cordial avisando que um humano vai assumir.`;
+
+    // Build messages — auto_load_chat_history controls amount
+    const histSlice = (finalAiConfig.auto_load_chat_history === false ? historyReversed.slice(-4) : historyReversed.slice(-12));
     const messages: any[] = [{ role: "system", content: systemPrompt }];
-    for (const msg of historyReversed.slice(-8)) {
+    for (const msg of histSlice) {
       messages.push({ role: msg.is_from_contact ? "user" : "assistant", content: msg.content });
     }
     messages.push({ role: "user", content: finalMessageContent });
