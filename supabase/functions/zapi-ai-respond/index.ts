@@ -477,6 +477,51 @@ Seja conciso e objetivo. Responda em português.`;
 
     responseText = removeDuplicateParagraphs(responseText);
 
+    // ── Handoff detection (Sprint 4): client phrase OR AI tag triggers human handoff ──
+    const HANDOFF_PATTERNS: Array<[RegExp, string]> = [
+      [/\b(falar|conversar|atend(er|imento)|quero)\s+(com\s+)?(humano|pessoa|atendente|advogad[oa]|dr[a]?\.?|sueli)\b/i, "human_request"],
+      [/\b(n[aã]o\s+(quero|gosto)\s+(de\s+)?(rob[oô]|bot|ia|intelig[eê]ncia))\b/i, "human_request"],
+      [/\b(reclama[cç][aã]o|insatisfeit[oa]|p[eé]ssimo|horr[ií]vel|absurdo|processar?\s+voc[eê]s)\b/i, "complaint"],
+      [/\b(urgente|emerg[eê]ncia|preso|deten[cç][aã]o|audi[eê]ncia\s+(hoje|amanh[aã]))\b/i, "legal_complex"],
+    ];
+    let handoffReason: string | null = null;
+    for (const [re, reason] of HANDOFF_PATTERNS) {
+      if (re.test(messageContent || "")) { handoffReason = reason; break; }
+    }
+    const aiHandoffTag = responseText.match(/\[HANDOFF(?::([a-z_]+))?\]/i);
+    if (aiHandoffTag) {
+      handoffReason = handoffReason || aiHandoffTag[1] || "ai_uncertain";
+      responseText = responseText.replace(aiHandoffTag[0], "").trim();
+    }
+    if (handoffReason) {
+      const { data: convCur } = await supabase
+        .from("whatsapp_conversations")
+        .select("conversation_state")
+        .eq("id", conversationId)
+        .single();
+      const newState = {
+        ...((convCur?.conversation_state as any) || {}),
+        needs_human_attention: true,
+        handoff_reason: handoffReason,
+        handoff_at: new Date().toISOString(),
+      };
+      await supabase
+        .from("whatsapp_conversations")
+        .update({ conversation_state: newState, last_message_at: new Date().toISOString() })
+        .eq("id", conversationId);
+      await logAgentAction(supabase, {
+        userId, conversationId, agentId,
+        action: "Handoff para humano",
+        status: "success",
+        details: `Motivo: ${handoffReason}`,
+      });
+      // Skip AI auto-reply when handoff triggered (let human take over)
+      return new Response(JSON.stringify({ ok: true, handoff: true, reason: handoffReason }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+
     // ── Process scheduling tags in response ──
     const agendarMatch = responseText.match(/\[AGENDAR:(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2}):(.+?)\]/);
     if (agendarMatch) {
