@@ -207,19 +207,31 @@ function ConvItem({
   const actions = useConversationActions();
   const muted = conv.is_muted_until && new Date(conv.is_muted_until) > new Date();
 
+  const handoffNeeded = needsHuman(conv);
+  const handoffReason = handoffReasonOf(conv);
+  const handoffAt = handoffAtOf(conv);
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
           onClick={onClick}
           className={cn(
-            "flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
+            "relative flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
             selected
               ? "bg-[#1A2035] border-l-[hsl(var(--wa-accent-blue))] border-l-[3px]"
               : "border-l-transparent hover:bg-[hsl(var(--wa-bg-elevated))] hover:border-l-[hsl(var(--wa-accent-blue))]",
             conv.is_pinned && "bg-[hsl(var(--wa-bg-elevated))]/50"
           )}
         >
+          {/* Indicador handoff (âmbar, fica embaixo) */}
+          {handoffNeeded && (
+            <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-amber-500" />
+          )}
+          {/* Indicador novo cliente (vermelho, sobrepõe se ambos) */}
+          {isFirstContact && (
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-500" />
+          )}
           <div className="relative shrink-0">
             <div
               className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
