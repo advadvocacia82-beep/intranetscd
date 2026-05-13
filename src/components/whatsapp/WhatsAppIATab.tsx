@@ -18,6 +18,8 @@ import { useWhatsAppAIConfig, type WAAIConfig, type WAAIDoc, type WAAIIntent } f
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import WhatsAppHelpButton from "./WhatsAppHelpButton";
+import { WA_HELP_IA_PERFIL, WA_HELP_IA_TREINAMENTO, WA_HELP_IA_INTENCOES } from "./whatsappHelpContent";
 
 const PURPOSES = ["atendimento ao cliente", "qualificacao de leads", "agendamento", "suporte tecnico", "outros"];
 const STYLES = ["formal", "informal", "tecnico", "amigavel"];
