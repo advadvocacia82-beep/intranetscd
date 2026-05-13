@@ -37,6 +37,7 @@ export default function CentralAtendimento() {
       case "conversas": return <ConversasTab />;
       case "ia": return <IATab />;
       case "contatos": return <ContatosTab />;
+      case "tags": return <WhatsAppTagsTab />;
       case "analytics": return <AnalyticsTab />;
       case "configuracoes": return <ConfiguracoesTab />;
       case "logs": return <LogsTab />;
