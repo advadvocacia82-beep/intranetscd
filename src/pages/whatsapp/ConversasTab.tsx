@@ -519,6 +519,19 @@ function MessageComposer({
   }, {} as Record<string, typeof templates extends (infer T)[] | undefined ? T[] : never[]>) || {};
 
   const handleSend = async () => {
+    if (noteMode) {
+      if (!text.trim()) return;
+      try {
+        await addNoteMut.mutateAsync({ conversationId: conv.id, content: text.trim() });
+        setText("");
+        setNoteMode(false);
+        toast({ title: "Anotação salva" });
+      } catch (e: any) {
+        toast({ title: "Erro ao salvar anotação", description: e?.message, variant: "destructive" });
+      }
+      return;
+    }
+
     if (audioBlob) {
       const reader = new FileReader();
       reader.onloadend = async () => {
