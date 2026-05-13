@@ -1419,6 +1419,7 @@ export default function ConversasTab() {
                 onClick={() => setSelectedConvId(conv.id)}
                 onFav={(e) => { e.stopPropagation(); toggleFav.mutate({ id: conv.id, is_favorite: !conv.is_favorite }); }}
                 agents={convs.length > 0 ? agents : []}
+                isFirstContact={firstContactIds.has(conv.id)}
               />
             ))}
           </ScrollArea>
