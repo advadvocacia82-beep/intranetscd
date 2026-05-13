@@ -404,7 +404,8 @@ function IntencoesTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) 
   const [editing, setEditing] = useState<Partial<WAAIIntent> | null>(null);
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex justify-between items-center gap-2">
+        <WhatsAppHelpButton {...WA_HELP_IA_INTENCOES} />
         <Button onClick={() => setEditing({ intent_name: "", trigger_phrases: [], action_type: "message", action_value: "", is_active: true })}>
           <Plus size={14} className="mr-1" /> Nova intenção
         </Button>
