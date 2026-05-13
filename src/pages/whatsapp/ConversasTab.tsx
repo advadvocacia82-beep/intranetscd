@@ -1139,6 +1139,49 @@ export default function ConversasTab() {
             <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
               <SearchX size={11} />
             </Button>
+            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__") && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
+                  <SlidersHorizontal size={11} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-3 space-y-3">
+                <div>
+                  <Label className="text-xs">Tag</Label>
+                  <Select value={tagFilter} onValueChange={setTagFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todas</SelectItem>
+                      {tagOptions.map((t) => (
+                        <SelectItem key={t.id} value={t.name}>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: t.color }} />
+                            {t.name}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">Responsável</Label>
+                  <Select value={responsavelFilter} onValueChange={setResponsavelFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todos</SelectItem>
+                      {responsavelOptions.map((p) => (
+                        <SelectItem key={p.user_id} value={p.user_id}>{p.full_name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {(tagFilter !== "__all__" || responsavelFilter !== "__all__") && (
+                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); }}>
+                    Limpar filtros
+                  </Button>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Conversation list */}
