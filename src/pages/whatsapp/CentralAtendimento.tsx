@@ -4,7 +4,7 @@ import {
   Phone, Wifi, WifiOff, Tag,
 } from "lucide-react";
 import ConversasTab from "./ConversasTab";
-import IATab from "./IATab";
+import WhatsAppIATab from "@/components/whatsapp/WhatsAppIATab";
 import ContatosTab from "./ContatosTab";
 import AnalyticsTab from "./AnalyticsTab";
 import ConfiguracoesTab from "./ConfiguracoesTab";
@@ -35,7 +35,7 @@ export default function CentralAtendimento() {
   const renderMainContent = () => {
     switch (activeView) {
       case "conversas": return <ConversasTab />;
-      case "ia": return <IATab />;
+      case "ia": return <WhatsAppIATab />;
       case "contatos": return <ContatosTab />;
       case "tags": return <WhatsAppTagsTab />;
       case "analytics": return <AnalyticsTab />;
