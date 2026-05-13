@@ -8291,9 +8291,278 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_ai_audit_log: {
+        Row: {
+          ai_response_attempted: string | null
+          contact_phone: string | null
+          conversation_id: string | null
+          created_at: string
+          event_type: string
+          handoff_message: string | null
+          handoff_reason: string | null
+          id: string
+          metadata: Json | null
+        }
+        Insert: {
+          ai_response_attempted?: string | null
+          contact_phone?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          event_type?: string
+          handoff_message?: string | null
+          handoff_reason?: string | null
+          id?: string
+          metadata?: Json | null
+        }
+        Update: {
+          ai_response_attempted?: string | null
+          contact_phone?: string | null
+          conversation_id?: string | null
+          created_at?: string
+          event_type?: string
+          handoff_message?: string | null
+          handoff_reason?: string | null
+          id?: string
+          metadata?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_audit_log_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_ai_config: {
+        Row: {
+          agent_id: string | null
+          agent_name: string
+          auto_load_chat_history: boolean
+          behavior_prompt: string | null
+          communication_style: string
+          company_description: string | null
+          company_name: string | null
+          created_at: string
+          id: string
+          inactivity_message: string | null
+          inactivity_timeout_minutes: number | null
+          include_advbox_context: boolean
+          include_internal_notes: boolean
+          is_active: boolean
+          purpose: string
+          response_delay_seconds: number
+          restrict_topics: boolean
+          show_typing_indicator: boolean
+          sign_agent_name: boolean
+          split_long_messages: boolean
+          updated_at: string
+          use_emojis: boolean
+          user_id: string
+          voice_response_enabled: boolean
+          website_url: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          agent_name?: string
+          auto_load_chat_history?: boolean
+          behavior_prompt?: string | null
+          communication_style?: string
+          company_description?: string | null
+          company_name?: string | null
+          created_at?: string
+          id?: string
+          inactivity_message?: string | null
+          inactivity_timeout_minutes?: number | null
+          include_advbox_context?: boolean
+          include_internal_notes?: boolean
+          is_active?: boolean
+          purpose?: string
+          response_delay_seconds?: number
+          restrict_topics?: boolean
+          show_typing_indicator?: boolean
+          sign_agent_name?: boolean
+          split_long_messages?: boolean
+          updated_at?: string
+          use_emojis?: boolean
+          user_id: string
+          voice_response_enabled?: boolean
+          website_url?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          agent_name?: string
+          auto_load_chat_history?: boolean
+          behavior_prompt?: string | null
+          communication_style?: string
+          company_description?: string | null
+          company_name?: string | null
+          created_at?: string
+          id?: string
+          inactivity_message?: string | null
+          inactivity_timeout_minutes?: number | null
+          include_advbox_context?: boolean
+          include_internal_notes?: boolean
+          is_active?: boolean
+          purpose?: string
+          response_delay_seconds?: number
+          restrict_topics?: boolean
+          show_typing_indicator?: boolean
+          sign_agent_name?: boolean
+          split_long_messages?: boolean
+          updated_at?: string
+          use_emojis?: boolean
+          user_id?: string
+          voice_response_enabled?: boolean
+          website_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_config_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_ai_intents: {
+        Row: {
+          action_type: string
+          action_value: string
+          agent_id: string | null
+          created_at: string
+          id: string
+          intent_name: string
+          is_active: boolean
+          trigger_phrases: string[]
+          user_id: string
+        }
+        Insert: {
+          action_type?: string
+          action_value?: string
+          agent_id?: string | null
+          created_at?: string
+          id?: string
+          intent_name: string
+          is_active?: boolean
+          trigger_phrases?: string[]
+          user_id: string
+        }
+        Update: {
+          action_type?: string
+          action_value?: string
+          agent_id?: string | null
+          created_at?: string
+          id?: string
+          intent_name?: string
+          is_active?: boolean
+          trigger_phrases?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_intents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_ai_training_docs: {
+        Row: {
+          agent_id: string | null
+          category: string
+          content: string
+          content_type: string
+          created_at: string
+          file_name: string | null
+          file_url: string | null
+          id: string
+          priority: string
+          status: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          agent_id?: string | null
+          category?: string
+          content: string
+          content_type?: string
+          created_at?: string
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          priority?: string
+          status?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string | null
+          category?: string
+          content?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          priority?: string
+          status?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_training_docs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_chat_internal_notes: {
+        Row: {
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          user_id: string
+          user_name: string
+        }
+        Insert: {
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          user_id: string
+          user_name?: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+          user_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_chat_internal_notes_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_contacts: {
         Row: {
           bot_disabled: boolean
+          chat_summary: string | null
           created_at: string
           email: string | null
           id: string
@@ -8308,6 +8577,7 @@ export type Database = {
         }
         Insert: {
           bot_disabled?: boolean
+          chat_summary?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -8322,6 +8592,7 @@ export type Database = {
         }
         Update: {
           bot_disabled?: boolean
+          chat_summary?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -8336,6 +8607,38 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_conversation_assignees: {
+        Row: {
+          assigned_at: string
+          conversation_id: string
+          id: string
+          user_id: string
+          user_name: string
+        }
+        Insert: {
+          assigned_at?: string
+          conversation_id: string
+          id?: string
+          user_id: string
+          user_name: string
+        }
+        Update: {
+          assigned_at?: string
+          conversation_id?: string
+          id?: string
+          user_id?: string
+          user_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_conversation_assignees_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_conversations: {
         Row: {
           agent_id: string | null
@@ -8346,6 +8649,7 @@ export type Database = {
           contact_lid: string | null
           contact_name: string | null
           contact_phone: string
+          conversation_state: Json
           created_at: string
           id: string
           is_archived: boolean
@@ -8370,6 +8674,7 @@ export type Database = {
           contact_lid?: string | null
           contact_name?: string | null
           contact_phone: string
+          conversation_state?: Json
           created_at?: string
           id?: string
           is_archived?: boolean
@@ -8394,6 +8699,7 @@ export type Database = {
           contact_lid?: string | null
           contact_name?: string | null
           contact_phone?: string
+          conversation_state?: Json
           created_at?: string
           id?: string
           is_archived?: boolean
@@ -8602,6 +8908,30 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_tags: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       whatsapp_webhook_logs: {
         Row: {
           event_type: string
@@ -8788,6 +9118,12 @@ export type Database = {
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       unaccent: { Args: { "": string }; Returns: string }
+      whatsapp_first_contact_conversation_ids: {
+        Args: never
+        Returns: {
+          conversation_id: string
+        }[]
+      }
     }
     Enums: {
       app_role:
