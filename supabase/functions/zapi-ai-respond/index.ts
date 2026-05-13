@@ -373,6 +373,47 @@ serve(async (req) => {
       } catch (e) { console.error("notes context failed", e); }
     }
 
+    // Sprint 5 GAP fix: ADVBox context (when include_advbox_context flag set)
+    let advboxContext = "";
+    if (finalAiConfig.include_advbox_context && contactPhone) {
+      try {
+        const digits = String(contactPhone).replace(/\D/g, "");
+        const last8 = digits.slice(-8);
+        if (last8) {
+          const { data: client } = await supabase
+            .from("advbox_clients")
+            .select("advbox_id, name, document, phone, raw")
+            .ilike("phone", `%${last8}%`)
+            .limit(1)
+            .maybeSingle();
+          if (client?.advbox_id) {
+            const cid = client.advbox_id;
+            const [{ data: lawsuits }, { data: tasks }, { data: movements }] = await Promise.all([
+              supabase.from("advbox_lawsuits").select("number, area, status, court").eq("customer_id", cid).limit(10),
+              supabase.from("advbox_tasks").select("title, date_deadline, status").eq("customer_id", cid).eq("done", false).order("date_deadline", { ascending: true }).limit(10),
+              supabase.from("advbox_movements").select("description, date").in("lawsuit_id",
+                ((await supabase.from("advbox_lawsuits").select("advbox_id").eq("customer_id", cid)).data || []).map((l: any) => l.advbox_id)
+              ).order("date", { ascending: false }).limit(5),
+            ]);
+            const parts: string[] = [];
+            parts.push(`Cliente: ${client.name || "-"}, CPF/CNPJ: ${client.document || "-"}`);
+            if (lawsuits?.length) {
+              parts.push("Processos ativos:\n" + lawsuits.map((l: any) => `- ${l.number || "s/nº"} | ${l.area || "-"} | ${l.status || "-"} | vara ${l.court || "-"}`).join("\n"));
+            }
+            if (tasks?.length) {
+              parts.push("Tarefas pendentes:\n" + tasks.map((t: any) => `- ${t.title} | vence ${t.date_deadline ? new Date(t.date_deadline).toLocaleDateString("pt-BR") : "-"}`).join("\n"));
+            }
+            if (movements?.length) {
+              parts.push("Últimas movimentações:\n" + movements.map((m: any) => `- ${m.date ? new Date(m.date).toLocaleDateString("pt-BR") : "-"}: ${m.description || "-"}`).join("\n"));
+            }
+            advboxContext = "\n\n## CONTEXTO ADVBOX DO CLIENTE (uso interno do agente):\n" + parts.join("\n\n");
+          }
+        }
+      } catch (e) {
+        console.error("advbox context fetch failed (non-fatal):", e);
+      }
+    }
+
     // Fetch last 20 messages when auto_load_chat_history (else last 10)
     const historyLimit = finalAiConfig.auto_load_chat_history === false ? 10 : 20;
     const { data: history } = await supabase
