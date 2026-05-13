@@ -6,8 +6,9 @@ import {
   MessageCircle, Instagram, Search, Star, StarOff, Plus, RefreshCw, Send, Mic,
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
-  Filter, Pin, BellOff, Archive, Trash2, MailOpen,
+  Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
 } from "lucide-react";
+import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -250,9 +251,15 @@ function ConvItem({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        <ContextMenuItem onClick={() => actions.markUnread.mutate(conv.id)}>
-          <MailOpen size={14} className="mr-2" /> Marcar como não lida
-        </ContextMenuItem>
+        {conv.unread_count > 0 ? (
+          <ContextMenuItem onClick={() => actions.markRead.mutate(conv.id)}>
+            <MailOpen size={14} className="mr-2" /> Marcar como lida
+          </ContextMenuItem>
+        ) : (
+          <ContextMenuItem onClick={() => actions.markUnread.mutate(conv.id)}>
+            <Mail size={14} className="mr-2" /> Marcar como não lida
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onClick={() => actions.togglePin.mutate({ id: conv.id, is_pinned: !conv.is_pinned })}>
           <Pin size={14} className="mr-2" /> {conv.is_pinned ? "Desafixar" : "Fixar"}
         </ContextMenuItem>
@@ -851,8 +858,8 @@ export function ChatPanel({
                 </div>
               </PopoverContent>
             </Popover>
-            <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)}>
-              {showDetails ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+            <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)} title="Detalhes">
+              <PanelRight size={16} className={showDetails ? "text-[hsl(var(--wa-accent-blue))]" : ""} />
             </Button>
           </div>
         </div>
@@ -874,7 +881,18 @@ export function ChatPanel({
         <MessageComposer conv={conv} />
       </div>
       {/* Details sidebar */}
-      {showDetails && !isMobile && <DetailSidebar conv={conv} onClose={() => setShowDetails(false)} />}
+      {showDetails && !isMobile && (
+        <WhatsAppChatDetails
+          conversation={{
+            id: conv.id,
+            contact_phone: conv.contact_phone,
+            contact_name: conv.contact_name,
+            contact_lid: conv.contact_lid,
+            profile_picture_url: conv.profile_picture_url,
+          }}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
       {/* Inline new agent dialog */}
       <NewAgentDialogWrapper open={newAgentOpen} onOpenChange={setNewAgentOpen}>
         <NewAgentDC>
@@ -949,11 +967,50 @@ export default function ConversasTab() {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string>("__all__");
+  const [responsavelFilter, setResponsavelFilter] = useState<string>("__all__");
+  const [tagOptions, setTagOptions] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [contactTagsMap, setContactTagsMap] = useState<Record<string, string[]>>({});
+  const [responsavelOptions, setResponsavelOptions] = useState<{ user_id: string; full_name: string }[]>([]);
+  const [assigneeMap, setAssigneeMap] = useState<Record<string, string[]>>({}); // conv_id -> user_ids
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
   const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  // Lazy-load filtros quando popover abre
+  useEffect(() => {
+    if (!filtersOpen) return;
+    if (tagOptions.length === 0) {
+      supabase.from("whatsapp_tags").select("id,name,color").order("name").then(({ data }) => {
+        setTagOptions((data as any[]) || []);
+      });
+      supabase.from("whatsapp_contacts").select("phone, tags").then(({ data }) => {
+        const map: Record<string, string[]> = {};
+        (data || []).forEach((c: any) => { if (c.phone) map[c.phone] = c.tags || []; });
+        setContactTagsMap(map);
+      });
+    }
+    if (responsavelOptions.length === 0) {
+      supabase.rpc("get_all_profiles").then(({ data }) => {
+        const list = ((data as any[]) || [])
+          .filter((p) => p.approved)
+          .map((p) => ({ user_id: p.user_id, full_name: p.full_name }));
+        setResponsavelOptions(list);
+      });
+      supabase.from("whatsapp_conversation_assignees").select("conversation_id,user_id").then(({ data }) => {
+        const map: Record<string, string[]> = {};
+        (data || []).forEach((a: any) => {
+          if (!map[a.conversation_id]) map[a.conversation_id] = [];
+          map[a.conversation_id].push(a.user_id);
+        });
+        setAssigneeMap(map);
+      });
+    }
+  }, [filtersOpen]);
+
 
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth < 768);
@@ -999,9 +1056,10 @@ export default function ConversasTab() {
       const matchSearch = !search || (c.contact_name || "").toLowerCase().includes(search.toLowerCase()) || c.contact_phone.includes(search);
       const matchFav = !filterFav || c.is_favorite;
       const matchStatus = filterStatus === "all" || (c.lead_status || "novo") === filterStatus;
-      // Esconde arquivadas a menos que o filtro "arquivadas" esteja ativo
       const matchArchive = filterStatus === "arquivadas" ? !!c.is_archived : !c.is_archived;
-      return matchSearch && matchFav && matchStatus && matchArchive;
+      const matchTag = tagFilter === "__all__" || (contactTagsMap[c.contact_phone] || []).includes(tagFilter);
+      const matchResp = responsavelFilter === "__all__" || (assigneeMap[c.id] || []).includes(responsavelFilter);
+      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp;
     })
     .sort((a, b) => {
       // Fixadas no topo, depois por last_message_at desc
@@ -1081,6 +1139,49 @@ export default function ConversasTab() {
             <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]" title="Busca global" onClick={() => setGlobalSearchOpen(true)}>
               <SearchX size={11} />
             </Button>
+            <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__") && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
+                  <SlidersHorizontal size={11} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-3 space-y-3">
+                <div>
+                  <Label className="text-xs">Tag</Label>
+                  <Select value={tagFilter} onValueChange={setTagFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todas</SelectItem>
+                      {tagOptions.map((t) => (
+                        <SelectItem key={t.id} value={t.name}>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: t.color }} />
+                            {t.name}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">Responsável</Label>
+                  <Select value={responsavelFilter} onValueChange={setResponsavelFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todos</SelectItem>
+                      {responsavelOptions.map((p) => (
+                        <SelectItem key={p.user_id} value={p.user_id}>{p.full_name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {(tagFilter !== "__all__" || responsavelFilter !== "__all__") && (
+                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); }}>
+                    Limpar filtros
+                  </Button>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Conversation list */}
