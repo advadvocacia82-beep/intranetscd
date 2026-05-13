@@ -170,6 +170,11 @@ function MessageBubble({ msg }: { msg: WMessage }) {
         )}
         <p className={cn("text-[10px] mt-1 text-right opacity-60 flex items-center justify-end gap-1")}>
           {new Date(msg.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+          {!msg.is_from_contact && msg.is_ai_response && (
+            <span title="Resposta automática da IA">
+              <Bot className="h-3 w-3 opacity-60" />
+            </span>
+          )}
           {!msg.is_from_contact && msg.status !== "draft" && (
             msg.status === "read"
               ? <CheckCheck size={14} style={{ color: "#34B7F1" }} />
