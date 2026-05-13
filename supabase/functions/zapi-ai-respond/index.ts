@@ -547,6 +547,11 @@ Seja conciso e objetivo. Responda em português.`;
       systemPrompt += schedulingContext;
     }
 
+    // Sprint 5: notes context
+    if (notesContext) {
+      systemPrompt += notesContext;
+    }
+
     // Sprint 5 GAP fix: inject ADVBox context if any
     if (advboxContext) {
       systemPrompt += advboxContext;
