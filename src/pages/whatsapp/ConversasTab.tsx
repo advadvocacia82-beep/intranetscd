@@ -1056,9 +1056,10 @@ export default function ConversasTab() {
       const matchSearch = !search || (c.contact_name || "").toLowerCase().includes(search.toLowerCase()) || c.contact_phone.includes(search);
       const matchFav = !filterFav || c.is_favorite;
       const matchStatus = filterStatus === "all" || (c.lead_status || "novo") === filterStatus;
-      // Esconde arquivadas a menos que o filtro "arquivadas" esteja ativo
       const matchArchive = filterStatus === "arquivadas" ? !!c.is_archived : !c.is_archived;
-      return matchSearch && matchFav && matchStatus && matchArchive;
+      const matchTag = tagFilter === "__all__" || (contactTagsMap[c.contact_phone] || []).includes(tagFilter);
+      const matchResp = responsavelFilter === "__all__" || (assigneeMap[c.id] || []).includes(responsavelFilter);
+      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp;
     })
     .sort((a, b) => {
       // Fixadas no topo, depois por last_message_at desc
