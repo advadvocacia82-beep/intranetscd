@@ -551,6 +551,19 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
     const aiData = await aiRes.json();
     let responseText = aiData.choices?.[0]?.message?.content || "";
 
+    // Sprint 5: log usage
+    try {
+      const u = aiData.usage || {};
+      await supabase.from("whatsapp_ai_usage_logs").insert({
+        user_id: userId, agent_id: agentId, conversation_id: conversationId,
+        model: aiModel,
+        prompt_tokens: u.prompt_tokens || 0,
+        completion_tokens: u.completion_tokens || 0,
+        total_tokens: u.total_tokens || 0,
+        metadata: { intent_matched: matchedIntent?.intent_name || null },
+      });
+    } catch (e) { console.error("usage log failed", e); }
+
     if (!responseText) {
       return new Response(JSON.stringify({ ok: true, skipped: "empty_ai_response" }), { headers: corsHeaders });
     }
