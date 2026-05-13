@@ -7,7 +7,7 @@ import {
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
   Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
-  StickyNote as StickyNoteIcon,
+  StickyNote as StickyNoteIcon, Sparkles,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
@@ -58,6 +58,24 @@ function formatTime(dateStr: string | null) {
   if (!dateStr) return "";
   try { return formatDistanceToNow(new Date(dateStr), { locale: ptBR, addSuffix: false }); } catch { return ""; }
 }
+
+// Handoff helpers
+const needsHuman = (c: WConversation) =>
+  Boolean((c.conversation_state as any)?.needs_human_attention);
+const handoffReasonOf = (c: WConversation) =>
+  ((c.conversation_state as any)?.handoff_reason as string | undefined);
+const handoffAtOf = (c: WConversation) =>
+  ((c.conversation_state as any)?.handoff_at as string | undefined);
+
+const HANDOFF_REASONS: Record<string, string> = {
+  fora_escopo: "Fora do escopo da IA",
+  cliente_nao_localizado: "Cliente não localizado",
+  duvida_alta_complexidade: "Dúvida de alta complexidade",
+  reclamacao: "Reclamação",
+  pedido_explicito: "Cliente pediu humano",
+  outro: "Outro motivo",
+};
+
 
 function LeadStatusBadge({ status }: { status: string }) {
   const opt = LEAD_STATUS_OPTIONS.find((o) => o.value === status);
@@ -152,6 +170,11 @@ function MessageBubble({ msg }: { msg: WMessage }) {
         )}
         <p className={cn("text-[10px] mt-1 text-right opacity-60 flex items-center justify-end gap-1")}>
           {new Date(msg.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+          {!msg.is_from_contact && msg.is_ai_response && (
+            <span title="Resposta automática da IA">
+              <Bot className="h-3 w-3 opacity-60" />
+            </span>
+          )}
           {!msg.is_from_contact && msg.status !== "draft" && (
             msg.status === "read"
               ? <CheckCheck size={14} style={{ color: "#34B7F1" }} />
@@ -167,10 +190,11 @@ function MessageBubble({ msg }: { msg: WMessage }) {
 
 // Conversation item
 function ConvItem({
-  conv, selected, onClick, onFav, agents,
+  conv, selected, onClick, onFav, agents, isFirstContact,
 }: {
   conv: WConversation; selected: boolean; onClick: () => void; onFav: (e: React.MouseEvent) => void;
   agents?: { id: string; name: string }[];
+  isFirstContact?: boolean;
 }) {
   const initials = getInitials(conv.contact_name, conv.contact_phone);
   const activeAgent = agents?.find((a) => a.id === conv.agent_id);
@@ -188,19 +212,31 @@ function ConvItem({
   const actions = useConversationActions();
   const muted = conv.is_muted_until && new Date(conv.is_muted_until) > new Date();
 
+  const handoffNeeded = needsHuman(conv);
+  const handoffReason = handoffReasonOf(conv);
+  const handoffAt = handoffAtOf(conv);
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
           onClick={onClick}
           className={cn(
-            "flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
+            "relative flex items-center gap-3 px-3 py-3 cursor-pointer transition-all border-l-2",
             selected
               ? "bg-[#1A2035] border-l-[hsl(var(--wa-accent-blue))] border-l-[3px]"
               : "border-l-transparent hover:bg-[hsl(var(--wa-bg-elevated))] hover:border-l-[hsl(var(--wa-accent-blue))]",
             conv.is_pinned && "bg-[hsl(var(--wa-bg-elevated))]/50"
           )}
         >
+          {/* Indicador handoff (âmbar, fica embaixo) */}
+          {handoffNeeded && (
+            <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-amber-500" />
+          )}
+          {/* Indicador novo cliente (vermelho, sobrepõe se ambos) */}
+          {isFirstContact && (
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-500" />
+          )}
           <div className="relative shrink-0">
             <div
               className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
@@ -225,6 +261,33 @@ function ConvItem({
                 </span>
                 {conv.is_new_contact && (
                   <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1.5">NOVO</Badge>
+                )}
+                {isFirstContact && (
+                  <TooltipProvider delayDuration={200}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Badge variant="destructive" className="text-[10px] py-0 h-4 px-1 inline-flex items-center gap-0.5">
+                          <Sparkles className="h-2.5 w-2.5" /> Novo
+                        </Badge>
+                      </TooltipTrigger>
+                      <TooltipContent>Cliente nunca foi respondido pelo escritório</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
+                {handoffNeeded && (
+                  <TooltipProvider delayDuration={200}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Badge variant="outline" className="border-amber-500 text-amber-600 dark:text-amber-400 text-[10px] py-0 h-4 px-1 inline-flex items-center gap-0.5">
+                          <Bot className="h-2.5 w-2.5" /> Aguarda humano
+                        </Badge>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {(handoffReason && HANDOFF_REASONS[handoffReason]) || "Atenção humana solicitada"}
+                        {handoffAt ? ` • ${formatDistanceToNow(new Date(handoffAt), { locale: ptBR, addSuffix: true })}` : ""}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 )}
               </div>
               <span className="text-[11px] text-[hsl(var(--wa-text-muted))] shrink-0 flex items-center gap-1">
@@ -992,6 +1055,8 @@ export function ChatPanel({
             contact_name: conv.contact_name,
             contact_lid: conv.contact_lid,
             profile_picture_url: conv.profile_picture_url,
+            ai_disabled: conv.ai_disabled,
+            conversation_state: conv.conversation_state,
           }}
           onClose={() => setShowDetails(false)}
         />
@@ -1073,15 +1138,32 @@ export default function ConversasTab() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string>("__all__");
   const [responsavelFilter, setResponsavelFilter] = useState<string>("__all__");
+  const [filterFirstContact, setFilterFirstContact] = useState(false);
+  const [filterHandoff, setFilterHandoff] = useState(false);
   const [tagOptions, setTagOptions] = useState<{ id: string; name: string; color: string }[]>([]);
   const [contactTagsMap, setContactTagsMap] = useState<Record<string, string[]>>({});
   const [responsavelOptions, setResponsavelOptions] = useState<{ user_id: string; full_name: string }[]>([]);
   const [assigneeMap, setAssigneeMap] = useState<Record<string, string[]>>({}); // conv_id -> user_ids
+  const [firstContactIds, setFirstContactIds] = useState<Set<string>>(new Set());
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
   const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  // Carrega lista de "primeiro contato" via RPC, com poll a cada 60s + refetch quando convs muda
+  useEffect(() => {
+    let cancelled = false;
+    const loadFirstContacts = async () => {
+      const { data, error } = await supabase.rpc("whatsapp_first_contact_conversation_ids");
+      if (cancelled || error || !data) return;
+      setFirstContactIds(new Set((data as any[]).map((r) => r.conversation_id)));
+    };
+    loadFirstContacts();
+    const interval = setInterval(loadFirstContacts, 60_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [convs.length]);
+
 
   // Lazy-load filtros quando popover abre
   useEffect(() => {
@@ -1162,7 +1244,9 @@ export default function ConversasTab() {
       const matchArchive = filterStatus === "arquivadas" ? !!c.is_archived : !c.is_archived;
       const matchTag = tagFilter === "__all__" || (contactTagsMap[c.contact_phone] || []).includes(tagFilter);
       const matchResp = responsavelFilter === "__all__" || (assigneeMap[c.id] || []).includes(responsavelFilter);
-      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp;
+      const matchFirst = !filterFirstContact || firstContactIds.has(c.id);
+      const matchHandoff = !filterHandoff || needsHuman(c);
+      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp && matchFirst && matchHandoff;
     })
     .sort((a, b) => {
       // Fixadas no topo, depois por last_message_at desc
@@ -1244,7 +1328,7 @@ export default function ConversasTab() {
             </Button>
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
               <PopoverTrigger asChild>
-                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__") && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
+                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__" || filterFirstContact || filterHandoff) && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
                   <SlidersHorizontal size={11} />
                 </Button>
               </PopoverTrigger>
@@ -1278,8 +1362,44 @@ export default function ConversasTab() {
                     </SelectContent>
                   </Select>
                 </div>
-                {(tagFilter !== "__all__" || responsavelFilter !== "__all__") && (
-                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); }}>
+                <div className="space-y-2 pt-1 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setFilterFirstContact((v) => !v)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors",
+                      filterFirstContact
+                        ? "border-red-500 bg-red-500/10 text-red-600 dark:text-red-400"
+                        : "border-border hover:bg-accent"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3 w-3" /> Primeiro contato
+                    </span>
+                    <Badge variant={filterFirstContact ? "destructive" : "secondary"} className="h-4 text-[10px] px-1.5">
+                      {firstContactIds.size}
+                    </Badge>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterHandoff((v) => !v)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors",
+                      filterHandoff
+                        ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        : "border-border hover:bg-accent"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Bot className="h-3 w-3" /> Aguardam humano
+                    </span>
+                    <Badge variant="outline" className="h-4 text-[10px] px-1.5 border-amber-500 text-amber-600">
+                      {convs.filter(needsHuman).length}
+                    </Badge>
+                  </button>
+                </div>
+                {(tagFilter !== "__all__" || responsavelFilter !== "__all__" || filterFirstContact || filterHandoff) && (
+                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); setFilterFirstContact(false); setFilterHandoff(false); }}>
                     Limpar filtros
                   </Button>
                 )}
@@ -1301,6 +1421,7 @@ export default function ConversasTab() {
                 onClick={() => setSelectedConvId(conv.id)}
                 onFav={(e) => { e.stopPropagation(); toggleFav.mutate({ id: conv.id, is_favorite: !conv.is_favorite }); }}
                 agents={convs.length > 0 ? agents : []}
+                isFirstContact={firstContactIds.has(conv.id)}
               />
             ))}
           </ScrollArea>

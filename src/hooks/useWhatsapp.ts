@@ -28,6 +28,7 @@ export interface WConversation {
   lead_status: string;
   created_at: string;
   updated_at: string;
+  conversation_state?: Record<string, any> | null;
   // virtual
   last_message?: string;
 }

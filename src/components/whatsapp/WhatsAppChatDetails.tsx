@@ -41,6 +41,8 @@ interface Props {
     contact_name?: string | null;
     contact_lid?: string | null;
     profile_picture_url?: string | null;
+    ai_disabled?: boolean;
+    conversation_state?: Record<string, any> | null;
   };
   onClose: () => void;
 }
@@ -243,6 +245,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
 
       <ScrollArea className="flex-1 p-4">
         <div className="space-y-6">
+          <HandoffStatusCard conversation={conversation} />
           {/* Header */}
           <div className="flex flex-col items-center gap-2 py-2">
             <Avatar className="h-20 w-20">
