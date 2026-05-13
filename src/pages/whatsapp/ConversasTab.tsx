@@ -59,6 +59,24 @@ function formatTime(dateStr: string | null) {
   try { return formatDistanceToNow(new Date(dateStr), { locale: ptBR, addSuffix: false }); } catch { return ""; }
 }
 
+// Handoff helpers
+const needsHuman = (c: WConversation) =>
+  Boolean((c.conversation_state as any)?.needs_human_attention);
+const handoffReasonOf = (c: WConversation) =>
+  ((c.conversation_state as any)?.handoff_reason as string | undefined);
+const handoffAtOf = (c: WConversation) =>
+  ((c.conversation_state as any)?.handoff_at as string | undefined);
+
+const HANDOFF_REASONS: Record<string, string> = {
+  fora_escopo: "Fora do escopo da IA",
+  cliente_nao_localizado: "Cliente não localizado",
+  duvida_alta_complexidade: "Dúvida de alta complexidade",
+  reclamacao: "Reclamação",
+  pedido_explicito: "Cliente pediu humano",
+  outro: "Outro motivo",
+};
+
+
 function LeadStatusBadge({ status }: { status: string }) {
   const opt = LEAD_STATUS_OPTIONS.find((o) => o.value === status);
   if (!opt || opt.value === "novo") return null;
