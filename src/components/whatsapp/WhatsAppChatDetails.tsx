@@ -386,6 +386,62 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
               </div>
             )}
           </div>
+
+          {/* Notas do contato */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <Label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[hsl(var(--wa-text-muted))]">
+                <StickyNote size={12} /> Notas do contato
+                {savingNotes && <span className="text-[10px] opacity-60">salvando...</span>}
+              </Label>
+              {contactNotes && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 w-6 p-0 text-[hsl(var(--wa-text-muted))] hover:text-destructive"
+                      title="Apagar todas as notas"
+                    >
+                      <Trash2 size={12} />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Apagar todas as notas do contato?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Esta ação não pode ser desfeita.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction onClick={clearContactNotes}>Apagar</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
+            <NotesWithMentions
+              value={contactNotes}
+              onChange={(v, ids) => {
+                setContactNotes(v);
+                setMentionedIds(ids);
+              }}
+              profiles={profiles.map((p) => ({ user_id: p.user_id, full_name: p.full_name }))}
+              placeholder="Anotações sobre este contato. Use @ para mencionar alguém."
+              rows={4}
+            />
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-[10px] text-muted-foreground">
+                {mentionedIds.length > 0
+                  ? `${mentionedIds.length} usuário(s) será(ão) notificado(s)`
+                  : "Use @ para mencionar e notificar"}
+              </span>
+              <Button size="sm" onClick={saveContactNotes} disabled={savingNotes}>
+                Salvar nota
+              </Button>
+            </div>
+          </div>
         </div>
       </ScrollArea>
 
