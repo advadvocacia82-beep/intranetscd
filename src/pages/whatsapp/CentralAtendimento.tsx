@@ -20,6 +20,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: React.ElementType }[] = [
   { key: "conversas", label: "Conversas", icon: MessageCircle },
   { key: "ia", label: "Agentes IA", icon: Brain },
   { key: "contatos", label: "Contatos", icon: Users },
+  { key: "tags", label: "Tags", icon: Tag },
   { key: "logs", label: "Logs", icon: ScrollText },
   { key: "analytics", label: "Analytics", icon: BarChart2 },
   { key: "configuracoes", label: "Configurações", icon: Settings },
