@@ -41,6 +41,8 @@ interface Props {
     contact_name?: string | null;
     contact_lid?: string | null;
     profile_picture_url?: string | null;
+    ai_disabled?: boolean;
+    conversation_state?: Record<string, any> | null;
   };
   onClose: () => void;
 }
