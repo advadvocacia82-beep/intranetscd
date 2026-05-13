@@ -91,6 +91,7 @@ function PerfilTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><WhatsAppHelpButton {...WA_HELP_IA_PERFIL} /></div>
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
