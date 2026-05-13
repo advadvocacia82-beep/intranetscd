@@ -7,8 +7,12 @@ import {
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
   Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
+  StickyNote as StickyNoteIcon,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
+import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
+import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -494,6 +498,7 @@ function MessageComposer({
 }: { conv: WConversation; onSent?: () => void }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
+  const [noteMode, setNoteMode] = useState(false);
   const [recording, setRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -501,6 +506,7 @@ function MessageComposer({
   const chunksRef = useRef<BlobEvent["data"][]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const sendMsg = useSendMessage();
+  const addNoteMut = useAddInternalNote();
   const { data: templates } = useTemplates();
   const [contractOpen, setContractOpen] = useState(false);
 
@@ -513,6 +519,19 @@ function MessageComposer({
   }, {} as Record<string, typeof templates extends (infer T)[] | undefined ? T[] : never[]>) || {};
 
   const handleSend = async () => {
+    if (noteMode) {
+      if (!text.trim()) return;
+      try {
+        await addNoteMut.mutateAsync({ conversationId: conv.id, content: text.trim() });
+        setText("");
+        setNoteMode(false);
+        toast({ title: "Anotação salva" });
+      } catch (e: any) {
+        toast({ title: "Erro ao salvar anotação", description: e?.message, variant: "destructive" });
+      }
+      return;
+    }
+
     if (audioBlob) {
       const reader = new FileReader();
       reader.onloadend = async () => {
@@ -592,8 +611,30 @@ function MessageComposer({
   };
 
   return (
-    <div className="border-t border-[hsl(var(--wa-border))] p-3 bg-[hsl(var(--wa-bg-surface))]">
-      {audioUrl && (
+    <div
+      className={cn(
+        "border-t border-[hsl(var(--wa-border))] p-3 transition-colors",
+        noteMode
+          ? "bg-yellow-50 dark:bg-yellow-950/20"
+          : "bg-[hsl(var(--wa-bg-surface))]"
+      )}
+    >
+      {noteMode && (
+        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-yellow-800 dark:text-yellow-200">
+          <span className="flex items-center gap-1.5">
+            <StickyNoteIcon size={12} /> Modo anotação interna — só a equipe vê
+          </span>
+          <button
+            type="button"
+            className="opacity-70 hover:opacity-100"
+            onClick={() => setNoteMode(false)}
+            title="Sair do modo anotação"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {audioUrl && !noteMode && (
         <div className="flex items-center gap-2 mb-2 bg-muted rounded-lg p-2">
           <AudioPlayer src={audioUrl} />
           <Button size="sm" variant="ghost" onClick={() => { setAudioBlob(null); setAudioUrl(null); }}>
@@ -604,8 +645,15 @@ function MessageComposer({
       <div className="flex items-end gap-2">
         <div className="flex-1 relative">
           <Textarea
-            placeholder="Digite uma mensagem... (Enter para enviar)"
-            className="min-h-[44px] max-h-32 resize-none pr-2"
+            placeholder={
+              noteMode
+                ? "Escreva uma anotação interna (só a equipe vê)"
+                : "Digite uma mensagem... (Enter para enviar)"
+            }
+            className={cn(
+              "min-h-[44px] max-h-32 resize-none pr-2",
+              noteMode && "bg-yellow-50/60 dark:bg-yellow-950/30 border-yellow-300 dark:border-yellow-900"
+            )}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -614,59 +662,95 @@ function MessageComposer({
                 handleSend();
               }
             }}
-            disabled={!!audioBlob}
+            disabled={!!audioBlob && !noteMode}
           />
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex gap-1">
-            {/* Templates / Respostas Rápidas */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Respostas Rápidas">
-                  <Zap size={14} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
-                {Object.keys(templatesByCategory).length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
-                {Object.entries(templatesByCategory).map(([cat, items]) => (
-                  <React.Fragment key={cat}>
-                    <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</div>
-                    {items.map((t) => (
-                      <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
-                        <div>
-                          <p className="font-medium text-xs">{t.name}</p>
-                          <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
-                        </div>
-                      </DropdownMenuItem>
+            {/* Toggle nota interna */}
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant={noteMode ? "default" : "outline"}
+                    className={cn(
+                      "h-8 w-8 p-0",
+                      noteMode && "bg-yellow-500 hover:bg-yellow-600 text-white border-yellow-500"
+                    )}
+                    onClick={() => setNoteMode((v) => !v)}
+                  >
+                    <StickyNoteIcon size={14} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Modo anotação interna</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            {!noteMode && (
+              <>
+                {/* Templates / Respostas Rápidas */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Respostas Rápidas">
+                      <Zap size={14} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
+                    {Object.keys(templatesByCategory).length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
+                    {Object.entries(templatesByCategory).map(([cat, items]) => (
+                      <React.Fragment key={cat}>
+                        <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</div>
+                        {items.map((t) => (
+                          <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
+                            <div>
+                              <p className="font-medium text-xs">{t.name}</p>
+                              <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
+                            </div>
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                      </React.Fragment>
                     ))}
-                    <DropdownMenuSeparator />
-                  </React.Fragment>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Send Contract */}
-            <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Enviar Contrato" onClick={() => setContractOpen(true)}>
-              <FileText size={14} />
-            </Button>
-            {/* Attach */}
-            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => fileRef.current?.click()}>
-              <Paperclip size={14} />
-            </Button>
-            <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,video/*" onChange={handleFile} />
-            {/* Mic */}
-            {!recording && !audioBlob && (
-              <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={startRecording}>
-                <Mic size={14} />
-              </Button>
-            )}
-            {recording && (
-              <Button size="sm" variant="destructive" className="h-8 w-8 p-0 animate-pulse" onClick={stopRecording}>
-                <MicOff size={14} />
-              </Button>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {/* Send Contract */}
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Enviar Contrato" onClick={() => setContractOpen(true)}>
+                  <FileText size={14} />
+                </Button>
+                {/* Attach */}
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => fileRef.current?.click()}>
+                  <Paperclip size={14} />
+                </Button>
+                <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,video/*" onChange={handleFile} />
+                {/* Mic */}
+                {!recording && !audioBlob && (
+                  <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={startRecording}>
+                    <Mic size={14} />
+                  </Button>
+                )}
+                {recording && (
+                  <Button size="sm" variant="destructive" className="h-8 w-8 p-0 animate-pulse" onClick={stopRecording}>
+                    <MicOff size={14} />
+                  </Button>
+                )}
+              </>
             )}
           </div>
-          <Button size="sm" className="h-8 w-8 p-0" onClick={handleSend} disabled={sendMsg.isPending || (!text.trim() && !audioBlob)}>
-            <Send size={14} />
+          <Button
+            size="sm"
+            className={cn(
+              "h-8 w-8 p-0",
+              noteMode && "bg-yellow-500 hover:bg-yellow-600"
+            )}
+            onClick={handleSend}
+            disabled={
+              noteMode
+                ? !text.trim() || addNoteMut.isPending
+                : sendMsg.isPending || (!text.trim() && !audioBlob)
+            }
+            title={noteMode ? "Salvar anotação" : "Enviar"}
+          >
+            {noteMode ? <StickyNoteIcon size={14} /> : <Send size={14} />}
           </Button>
         </div>
       </div>
@@ -706,6 +790,7 @@ export function ChatPanel({
   conv, onBack, isMobile,
 }: { conv: WConversation; onBack?: () => void; isMobile?: boolean }) {
   const { data: messages = [], isLoading } = useMessages(conv.id);
+  const { data: notes = [] } = useInternalNotes(conv.id);
   const markRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const setConvAgent = useSetConversationAgent();
@@ -720,9 +805,23 @@ export function ChatPanel({
     markRead.mutate(conv.id);
     if (conv.is_new_contact) convActions.clearNew.mutate(conv.id);
   }, [conv.id]);
+
+  type TimelineItem =
+    | { kind: "message"; created_at: string; id: string; data: WMessage }
+    | { kind: "note"; created_at: string; id: string; data: InternalNote };
+
+  const timeline: TimelineItem[] = useMemo(() => {
+    const items: TimelineItem[] = [
+      ...messages.map((m) => ({ kind: "message" as const, id: `m_${m.id}`, created_at: m.created_at, data: m })),
+      ...notes.map((n) => ({ kind: "note" as const, id: `n_${n.id}`, created_at: n.created_at, data: n })),
+    ];
+    items.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    return items;
+  }, [messages, notes]);
+
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages]);
+  }, [timeline.length]);
 
   return (
     <div className="flex flex-1 min-h-0 h-full">
@@ -866,14 +965,18 @@ export function ChatPanel({
         {/* Messages */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-1 bg-[hsl(var(--wa-bg-base))]">
           {isLoading && <p className="text-center text-sm text-[hsl(var(--wa-text-muted))]">Carregando...</p>}
-          {messages.map((msg, idx) => {
-            const curDate = new Date(msg.created_at);
-            const prev = idx > 0 ? new Date(messages[idx - 1].created_at) : null;
+          {timeline.map((item, idx) => {
+            const curDate = new Date(item.created_at);
+            const prev = idx > 0 ? new Date(timeline[idx - 1].created_at) : null;
             const showSep = !prev || differenceInCalendarDays(curDate, prev) !== 0;
             return (
-              <React.Fragment key={msg.id}>
+              <React.Fragment key={item.id}>
                 {showSep && <DateSeparator date={curDate} />}
-                <MessageBubble msg={msg} />
+                {item.kind === "message" ? (
+                  <MessageBubble msg={item.data} />
+                ) : (
+                  <InternalNoteBubble note={item.data} />
+                )}
               </React.Fragment>
             );
           })}

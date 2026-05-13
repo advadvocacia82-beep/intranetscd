@@ -12,10 +12,23 @@ import {
 import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/ui/popover";
-import { X, Phone, Plus, Tag as TagIcon, Users, Check } from "lucide-react";
+import { X, Phone, Plus, Tag as TagIcon, Users, Check, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
+import NotesWithMentions from "./NotesWithMentions";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface WaTag { id: string; name: string; color: string }
 interface Assignee { id: string; user_id: string; user_name: string }
@@ -45,6 +58,11 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [savingTags, setSavingTags] = useState(false);
 
+  // Notas do contato
+  const [contactNotes, setContactNotes] = useState("");
+  const [mentionedIds, setMentionedIds] = useState<string[]>([]);
+  const [savingNotes, setSavingNotes] = useState(false);
+
   // New tag inline dialog
   const [newTagOpen, setNewTagOpen] = useState(false);
   const [newTagName, setNewTagName] = useState("");
@@ -55,7 +73,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
       supabase.from("whatsapp_tags").select("id,name,color").order("name"),
       supabase
         .from("whatsapp_contacts")
-        .select("tags")
+        .select("tags,notes")
         .eq("phone", conversation.contact_phone)
         .maybeSingle(),
       supabase
@@ -67,6 +85,7 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
 
     setTags((tagsRes.data as WaTag[]) || []);
     setContactTags(((contactRes.data as any)?.tags as string[]) || []);
+    setContactNotes(((contactRes.data as any)?.notes as string) || "");
     setAssignees((assigneesRes.data as Assignee[]) || []);
 
     const profsRaw = (profilesRes.data as any[]) || [];
@@ -146,6 +165,66 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
       .eq("id", a.id);
     if (error) return toast.error("Erro", { description: error.message });
     setAssignees((prev) => prev.filter((x) => x.id !== a.id));
+  };
+
+  const saveContactNotes = async () => {
+    if (!user) return;
+    setSavingNotes(true);
+    const { error } = await supabase
+      .from("whatsapp_contacts")
+      .upsert(
+        {
+          user_id: user.id,
+          phone: conversation.contact_phone,
+          name: conversation.contact_name,
+          notes: contactNotes,
+        },
+        { onConflict: "user_id,phone" }
+      );
+    setSavingNotes(false);
+    if (error) {
+      toast.error("Erro ao salvar nota", { description: error.message });
+      return;
+    }
+    toast.success("Nota do contato salva");
+
+    if (mentionedIds.length > 0) {
+      const excerpt = contactNotes.trim().slice(0, 140);
+      const { error: rpcErr } = await supabase.rpc("notify_whatsapp_note_mentions", {
+        p_conversation_id: conversation.id,
+        p_contact_phone: conversation.contact_phone,
+        p_contact_name: conversation.contact_name || conversation.contact_phone,
+        p_note_excerpt: excerpt,
+        p_mentioned_user_ids: mentionedIds,
+      });
+      if (rpcErr) {
+        console.warn("notify_whatsapp_note_mentions falhou:", rpcErr.message);
+      } else {
+        toast.success(`${mentionedIds.length} usuário(s) notificado(s)`);
+      }
+    }
+  };
+
+  const clearContactNotes = async () => {
+    if (!user) return;
+    const { error } = await supabase
+      .from("whatsapp_contacts")
+      .upsert(
+        {
+          user_id: user.id,
+          phone: conversation.contact_phone,
+          name: conversation.contact_name,
+          notes: "",
+        },
+        { onConflict: "user_id,phone" }
+      );
+    if (error) {
+      toast.error("Erro ao apagar notas", { description: error.message });
+      return;
+    }
+    setContactNotes("");
+    setMentionedIds([]);
+    toast.success("Notas do contato apagadas");
   };
 
   const availableProfiles = useMemo(
@@ -306,6 +385,62 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Notas do contato */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <Label className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-[hsl(var(--wa-text-muted))]">
+                <StickyNote size={12} /> Notas do contato
+                {savingNotes && <span className="text-[10px] opacity-60">salvando...</span>}
+              </Label>
+              {contactNotes && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 w-6 p-0 text-[hsl(var(--wa-text-muted))] hover:text-destructive"
+                      title="Apagar todas as notas"
+                    >
+                      <Trash2 size={12} />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Apagar todas as notas do contato?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Esta ação não pode ser desfeita.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                      <AlertDialogAction onClick={clearContactNotes}>Apagar</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
+            <NotesWithMentions
+              value={contactNotes}
+              onChange={(v, ids) => {
+                setContactNotes(v);
+                setMentionedIds(ids);
+              }}
+              profiles={profiles.map((p) => ({ user_id: p.user_id, full_name: p.full_name }))}
+              placeholder="Anotações sobre este contato. Use @ para mencionar alguém."
+              rows={4}
+            />
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-[10px] text-muted-foreground">
+                {mentionedIds.length > 0
+                  ? `${mentionedIds.length} usuário(s) será(ão) notificado(s)`
+                  : "Use @ para mencionar e notificar"}
+              </span>
+              <Button size="sm" onClick={saveContactNotes} disabled={savingNotes}>
+                Salvar nota
+              </Button>
+            </div>
           </div>
         </div>
       </ScrollArea>

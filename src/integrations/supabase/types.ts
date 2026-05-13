@@ -5013,6 +5013,42 @@ export type Database = {
           },
         ]
       }
+      notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          id: string
+          is_read: boolean
+          link: string | null
+          metadata: Json | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          link?: string | null
+          metadata?: Json | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          link?: string | null
+          metadata?: Json | null
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       okr_key_results: {
         Row: {
           created_at: string
@@ -9114,6 +9150,16 @@ export type Database = {
           deleted_rows: number
           merged_groups: number
         }[]
+      }
+      notify_whatsapp_note_mentions: {
+        Args: {
+          p_contact_name: string
+          p_contact_phone: string
+          p_conversation_id: string
+          p_mentioned_user_ids: string[]
+          p_note_excerpt: string
+        }
+        Returns: number
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
