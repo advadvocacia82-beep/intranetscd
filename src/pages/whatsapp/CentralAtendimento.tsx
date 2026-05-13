@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
   MessageCircle, Brain, Users, BarChart2, Settings, ScrollText, LayoutDashboard,
-  Phone, Wifi, WifiOff,
+  Phone, Wifi, WifiOff, Tag,
 } from "lucide-react";
 import ConversasTab from "./ConversasTab";
 import IATab from "./IATab";
@@ -9,11 +9,12 @@ import ContatosTab from "./ContatosTab";
 import AnalyticsTab from "./AnalyticsTab";
 import ConfiguracoesTab from "./ConfiguracoesTab";
 import LogsTab from "./LogsTab";
+import WhatsAppTagsTab from "@/components/whatsapp/WhatsAppTagsTab";
 import { useAuth } from "@/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
-type ViewKey = "conversas" | "ia" | "contatos" | "analytics" | "configuracoes" | "logs";
+type ViewKey = "conversas" | "ia" | "contatos" | "tags" | "analytics" | "configuracoes" | "logs";
 
 const NAV_ITEMS: { key: ViewKey; label: string; icon: React.ElementType }[] = [
   { key: "conversas", label: "Conversas", icon: MessageCircle },
