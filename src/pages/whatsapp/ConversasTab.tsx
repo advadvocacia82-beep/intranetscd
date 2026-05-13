@@ -748,7 +748,10 @@ function MessageComposer({
                     <StickyNoteIcon size={14} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Modo anotação interna</TooltipContent>
+                <TooltipContent side="top" className="max-w-[280px]">
+                  <p className="font-semibold mb-1">Modo anotação interna</p>
+                  <p className="text-xs">Quando ligado, o que você digitar é uma NOTA da equipe — NÃO vai pro cliente. Ideal pra deixar contexto pra outro colaborador (ex: "liguei pro cliente, ele pediu pra retornar amanhã às 14h").</p>
+                </TooltipContent>
               </Tooltip>
             </TooltipProvider>
             {!noteMode && (
