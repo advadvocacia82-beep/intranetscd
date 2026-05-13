@@ -1136,15 +1136,32 @@ export default function ConversasTab() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string>("__all__");
   const [responsavelFilter, setResponsavelFilter] = useState<string>("__all__");
+  const [filterFirstContact, setFilterFirstContact] = useState(false);
+  const [filterHandoff, setFilterHandoff] = useState(false);
   const [tagOptions, setTagOptions] = useState<{ id: string; name: string; color: string }[]>([]);
   const [contactTagsMap, setContactTagsMap] = useState<Record<string, string[]>>({});
   const [responsavelOptions, setResponsavelOptions] = useState<{ user_id: string; full_name: string }[]>([]);
   const [assigneeMap, setAssigneeMap] = useState<Record<string, string[]>>({}); // conv_id -> user_ids
+  const [firstContactIds, setFirstContactIds] = useState<Set<string>>(new Set());
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
   const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  // Carrega lista de "primeiro contato" via RPC, com poll a cada 60s + refetch quando convs muda
+  useEffect(() => {
+    let cancelled = false;
+    const loadFirstContacts = async () => {
+      const { data, error } = await supabase.rpc("whatsapp_first_contact_conversation_ids");
+      if (cancelled || error || !data) return;
+      setFirstContactIds(new Set((data as any[]).map((r) => r.conversation_id)));
+    };
+    loadFirstContacts();
+    const interval = setInterval(loadFirstContacts, 60_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [convs.length]);
+
 
   // Lazy-load filtros quando popover abre
   useEffect(() => {
