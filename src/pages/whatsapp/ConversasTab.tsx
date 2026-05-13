@@ -965,14 +965,18 @@ export function ChatPanel({
         {/* Messages */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-1 bg-[hsl(var(--wa-bg-base))]">
           {isLoading && <p className="text-center text-sm text-[hsl(var(--wa-text-muted))]">Carregando...</p>}
-          {messages.map((msg, idx) => {
-            const curDate = new Date(msg.created_at);
-            const prev = idx > 0 ? new Date(messages[idx - 1].created_at) : null;
+          {timeline.map((item, idx) => {
+            const curDate = new Date(item.created_at);
+            const prev = idx > 0 ? new Date(timeline[idx - 1].created_at) : null;
             const showSep = !prev || differenceInCalendarDays(curDate, prev) !== 0;
             return (
-              <React.Fragment key={msg.id}>
+              <React.Fragment key={item.id}>
                 {showSep && <DateSeparator date={curDate} />}
-                <MessageBubble msg={msg} />
+                {item.kind === "message" ? (
+                  <MessageBubble msg={item.data} />
+                ) : (
+                  <InternalNoteBubble note={item.data} />
+                )}
               </React.Fragment>
             );
           })}
