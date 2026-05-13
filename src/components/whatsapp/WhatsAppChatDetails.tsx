@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
 import NotesWithMentions from "./NotesWithMentions";
+import HandoffStatusCard from "./HandoffStatusCard";
 
 import {
   AlertDialog,
