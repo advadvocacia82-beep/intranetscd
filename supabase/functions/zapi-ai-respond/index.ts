@@ -298,24 +298,86 @@ serve(async (req) => {
       }
     }
 
-    // Fetch training documents
+    // Fetch training documents (legacy + new whatsapp_ai_training_docs Sprint 5)
     let docsQuery = supabase.from("ai_training_documents").select("title, content")
       .eq("user_id", userId).eq("status", "trained").limit(10);
     if (agentId) docsQuery = docsQuery.eq("agent_id", agentId);
     else docsQuery = docsQuery.is("agent_id", null);
-    const { data: trainingDocs } = await docsQuery;
+    const { data: legacyDocs } = await docsQuery;
 
-    // Fetch intents
+    let waDocsQ = supabase.from("whatsapp_ai_training_docs")
+      .select("title, content, category, priority, file_url")
+      .eq("user_id", userId).eq("status", "active");
+    if (agentId) waDocsQ = waDocsQ.eq("agent_id", agentId); else waDocsQ = waDocsQ.is("agent_id", null);
+    const { data: waDocs } = await waDocsQ;
+    const PRI: Record<string, number> = { critica: 4, alta: 3, normal: 2, baixa: 1 };
+    const sortedWaDocs = (waDocs || []).sort((a: any, b: any) => (PRI[b.priority] || 0) - (PRI[a.priority] || 0));
+    const criticas = sortedWaDocs.filter((d: any) => d.priority === "critica");
+    const others = sortedWaDocs.filter((d: any) => d.priority !== "critica").slice(0, 10);
+    const trainingDocs = [...(legacyDocs || []), ...criticas, ...others];
+
+    // Fetch intents (legacy + new)
     let intentsQuery = supabase.from("ai_intents").select("intent_name, trigger_phrases, action_type, action_value")
       .eq("user_id", userId).eq("is_active", true);
     if (agentId) intentsQuery = intentsQuery.eq("agent_id", agentId);
     else intentsQuery = intentsQuery.is("agent_id", null);
-    const { data: intents } = await intentsQuery;
+    const { data: legacyIntents } = await intentsQuery;
 
-    // Fetch last 10 messages
+    let waIntentsQ = supabase.from("whatsapp_ai_intents")
+      .select("intent_name, trigger_phrases, action_type, action_value")
+      .eq("user_id", userId).eq("is_active", true);
+    if (agentId) waIntentsQ = waIntentsQ.eq("agent_id", agentId); else waIntentsQ = waIntentsQ.is("agent_id", null);
+    const { data: waIntents } = await waIntentsQ;
+    const intents = [...(legacyIntents || []), ...(waIntents || [])];
+
+    // Simple intent matching (case-insensitive includes) — execute simple side-effects before LLM
+    const lowerMsg = (finalMessageContent || "").toLowerCase();
+    const matchedIntent = intents.find((it: any) =>
+      (it.trigger_phrases || []).some((p: string) => p && lowerMsg.includes(String(p).toLowerCase()))
+    );
+    if (matchedIntent) {
+      console.log("Intent matched:", matchedIntent.intent_name, "->", matchedIntent.action_type);
+      if (matchedIntent.action_type === "transfer_to_human") {
+        const { data: cs } = await supabase.from("whatsapp_conversations").select("conversation_state").eq("id", conversationId).single();
+        await supabase.from("whatsapp_conversations").update({
+          conversation_state: { ...((cs?.conversation_state as any) || {}),
+            needs_human_attention: true, handoff_reason: "intent_transfer", handoff_at: new Date().toISOString() },
+        }).eq("id", conversationId);
+        return new Response(JSON.stringify({ ok: true, intent: matchedIntent.intent_name, handoff: true }), { headers: corsHeaders });
+      }
+      if (matchedIntent.action_type === "tag_conversation" && matchedIntent.action_value) {
+        try {
+          const { data: cs } = await supabase.from("whatsapp_conversations").select("contact_phone").eq("id", conversationId).single();
+          if (cs?.contact_phone) {
+            const { data: contact } = await supabase.from("whatsapp_contacts").select("id, tags").eq("user_id", userId).eq("phone", cs.contact_phone).maybeSingle();
+            const newTags = Array.from(new Set([...((contact?.tags as any) || []), matchedIntent.action_value]));
+            if (contact) await supabase.from("whatsapp_contacts").update({ tags: newTags }).eq("id", contact.id);
+          }
+        } catch (e) { console.error("tag_conversation failed", e); }
+      }
+    }
+
+    // Internal notes context (Sprint 5)
+    let notesContext = "";
+    if (finalAiConfig.include_internal_notes) {
+      try {
+        const { data: contactRow } = await supabase.from("whatsapp_contacts")
+          .select("notes").eq("user_id", userId).eq("phone", contactPhone || "").maybeSingle();
+        const { data: chatNotes } = await supabase.from("whatsapp_chat_internal_notes")
+          .select("content, created_at").eq("conversation_id", conversationId)
+          .order("created_at", { ascending: false }).limit(10);
+        const parts: string[] = [];
+        if (contactRow?.notes) parts.push(`Notas do contato: ${contactRow.notes}`);
+        if (chatNotes && chatNotes.length) parts.push("Últimas notas internas da equipe:\n" + chatNotes.map((n: any) => `- ${n.content}`).join("\n"));
+        if (parts.length) notesContext = "\n\n## NOTAS INTERNAS (não compartilhar com cliente):\n" + parts.join("\n\n");
+      } catch (e) { console.error("notes context failed", e); }
+    }
+
+    // Fetch last 20 messages when auto_load_chat_history (else last 10)
+    const historyLimit = finalAiConfig.auto_load_chat_history === false ? 10 : 20;
     const { data: history } = await supabase
       .from("whatsapp_messages").select("content, is_from_contact, is_ai_response, created_at")
-      .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(10);
+      .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(historyLimit);
     const historyReversed = (history || []).reverse();
     const hasRespondedBefore = historyReversed.some((m: any) => m.is_ai_response);
 
