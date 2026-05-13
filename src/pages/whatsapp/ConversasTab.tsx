@@ -881,7 +881,18 @@ export function ChatPanel({
         <MessageComposer conv={conv} />
       </div>
       {/* Details sidebar */}
-      {showDetails && !isMobile && <DetailSidebar conv={conv} onClose={() => setShowDetails(false)} />}
+      {showDetails && !isMobile && (
+        <WhatsAppChatDetails
+          conversation={{
+            id: conv.id,
+            contact_phone: conv.contact_phone,
+            contact_name: conv.contact_name,
+            contact_lid: conv.contact_lid,
+            profile_picture_url: conv.profile_picture_url,
+          }}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
       {/* Inline new agent dialog */}
       <NewAgentDialogWrapper open={newAgentOpen} onOpenChange={setNewAgentOpen}>
         <NewAgentDC>
