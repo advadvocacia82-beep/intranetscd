@@ -1055,6 +1055,8 @@ export function ChatPanel({
             contact_name: conv.contact_name,
             contact_lid: conv.contact_lid,
             profile_picture_url: conv.profile_picture_url,
+            ai_disabled: conv.ai_disabled,
+            conversation_state: conv.conversation_state,
           }}
           onClose={() => setShowDetails(false)}
         />
