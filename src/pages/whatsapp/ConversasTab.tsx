@@ -185,10 +185,11 @@ function MessageBubble({ msg }: { msg: WMessage }) {
 
 // Conversation item
 function ConvItem({
-  conv, selected, onClick, onFav, agents,
+  conv, selected, onClick, onFav, agents, isFirstContact,
 }: {
   conv: WConversation; selected: boolean; onClick: () => void; onFav: (e: React.MouseEvent) => void;
   agents?: { id: string; name: string }[];
+  isFirstContact?: boolean;
 }) {
   const initials = getInitials(conv.contact_name, conv.contact_phone);
   const activeAgent = agents?.find((a) => a.id === conv.agent_id);
