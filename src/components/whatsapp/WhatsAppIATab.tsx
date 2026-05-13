@@ -234,7 +234,8 @@ function TreinamentoTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 items-center justify-between">
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <WhatsAppHelpButton {...WA_HELP_IA_TREINAMENTO} />
           <Select value={filterCat} onValueChange={setFilterCat}>
             <SelectTrigger className="w-[180px]"><SelectValue placeholder="Categoria" /></SelectTrigger>
             <SelectContent>
