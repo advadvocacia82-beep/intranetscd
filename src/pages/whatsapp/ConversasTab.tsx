@@ -790,6 +790,7 @@ export function ChatPanel({
   conv, onBack, isMobile,
 }: { conv: WConversation; onBack?: () => void; isMobile?: boolean }) {
   const { data: messages = [], isLoading } = useMessages(conv.id);
+  const { data: notes = [] } = useInternalNotes(conv.id);
   const markRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const setConvAgent = useSetConversationAgent();
@@ -804,9 +805,23 @@ export function ChatPanel({
     markRead.mutate(conv.id);
     if (conv.is_new_contact) convActions.clearNew.mutate(conv.id);
   }, [conv.id]);
+
+  type TimelineItem =
+    | { kind: "message"; created_at: string; id: string; data: WMessage }
+    | { kind: "note"; created_at: string; id: string; data: InternalNote };
+
+  const timeline: TimelineItem[] = useMemo(() => {
+    const items: TimelineItem[] = [
+      ...messages.map((m) => ({ kind: "message" as const, id: `m_${m.id}`, created_at: m.created_at, data: m })),
+      ...notes.map((n) => ({ kind: "note" as const, id: `n_${n.id}`, created_at: n.created_at, data: n })),
+    ];
+    items.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    return items;
+  }, [messages, notes]);
+
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages]);
+  }, [timeline.length]);
 
   return (
     <div className="flex flex-1 min-h-0 h-full">
