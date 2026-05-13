@@ -6,8 +6,9 @@ import {
   MessageCircle, Instagram, Search, Star, StarOff, Plus, RefreshCw, Send, Mic,
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
-  Filter, Pin, BellOff, Archive, Trash2, MailOpen,
+  Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
 } from "lucide-react";
+import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
