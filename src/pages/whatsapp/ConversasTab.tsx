@@ -498,6 +498,7 @@ function MessageComposer({
 }: { conv: WConversation; onSent?: () => void }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
+  const [noteMode, setNoteMode] = useState(false);
   const [recording, setRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -505,6 +506,7 @@ function MessageComposer({
   const chunksRef = useRef<BlobEvent["data"][]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const sendMsg = useSendMessage();
+  const addNoteMut = useAddInternalNote();
   const { data: templates } = useTemplates();
   const [contractOpen, setContractOpen] = useState(false);
 
