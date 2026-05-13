@@ -8560,6 +8560,63 @@ export type Database = {
           },
         ]
       }
+      whatsapp_ai_usage_logs: {
+        Row: {
+          agent_id: string | null
+          completion_tokens: number | null
+          conversation_id: string | null
+          cost_brl: number | null
+          created_at: string
+          id: string
+          metadata: Json | null
+          model: string | null
+          prompt_tokens: number | null
+          total_tokens: number | null
+          user_id: string
+        }
+        Insert: {
+          agent_id?: string | null
+          completion_tokens?: number | null
+          conversation_id?: string | null
+          cost_brl?: number | null
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          model?: string | null
+          prompt_tokens?: number | null
+          total_tokens?: number | null
+          user_id: string
+        }
+        Update: {
+          agent_id?: string | null
+          completion_tokens?: number | null
+          conversation_id?: string | null
+          cost_brl?: number | null
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          model?: string | null
+          prompt_tokens?: number | null
+          total_tokens?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_usage_logs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_usage_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_chat_internal_notes: {
         Row: {
           content: string
