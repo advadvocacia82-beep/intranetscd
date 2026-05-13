@@ -12,6 +12,8 @@ import {
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
 import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
+import WhatsAppHelpButton from "@/components/whatsapp/WhatsAppHelpButton";
+import { WA_HELP_CONVERSAS } from "@/components/whatsapp/whatsappHelpContent";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
