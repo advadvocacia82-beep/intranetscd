@@ -210,11 +210,14 @@ serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, skipped: "dedup_recent_response" }), { headers: corsHeaders });
     }
 
-    // Get agent_id from conversation
+    // Get agent_id + handoff state from conversation (Sprint 4: skip when needs_human_attention)
     const { data: convInfo } = await supabase
-      .from("whatsapp_conversations").select("agent_id, ai_disabled")
+      .from("whatsapp_conversations").select("agent_id, ai_disabled, conversation_state")
       .eq("id", conversationId).maybeSingle();
     const agentId = convInfo?.agent_id || null;
+    if ((convInfo?.conversation_state as any)?.needs_human_attention === true) {
+      return new Response(JSON.stringify({ ok: true, skipped: "handoff_active" }), { headers: corsHeaders });
+    }
 
     // Check AI config — prefer new whatsapp_ai_config (Sprint 5), fallback legacy ai_assistant_config
     let waConfigQ = supabase.from("whatsapp_ai_config").select("*").eq("user_id", userId);
