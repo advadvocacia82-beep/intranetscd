@@ -16,7 +16,7 @@ import { X, Phone, Plus, Tag as TagIcon, Users, Check, StickyNote, Trash2 } from
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
-import NotesWithMentions, { extractMentionedUserIds } from "./NotesWithMentions";
+import NotesWithMentions from "./NotesWithMentions";
 
 import {
   AlertDialog,
