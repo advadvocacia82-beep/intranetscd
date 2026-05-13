@@ -257,6 +257,33 @@ function ConvItem({
                 {conv.is_new_contact && (
                   <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1.5">NOVO</Badge>
                 )}
+                {isFirstContact && (
+                  <TooltipProvider delayDuration={200}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Badge variant="destructive" className="text-[10px] py-0 h-4 px-1 inline-flex items-center gap-0.5">
+                          <Sparkles className="h-2.5 w-2.5" /> Novo
+                        </Badge>
+                      </TooltipTrigger>
+                      <TooltipContent>Cliente nunca foi respondido pelo escritório</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
+                {handoffNeeded && (
+                  <TooltipProvider delayDuration={200}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Badge variant="outline" className="border-amber-500 text-amber-600 dark:text-amber-400 text-[10px] py-0 h-4 px-1 inline-flex items-center gap-0.5">
+                          <Bot className="h-2.5 w-2.5" /> Aguarda humano
+                        </Badge>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {(handoffReason && HANDOFF_REASONS[handoffReason]) || "Atenção humana solicitada"}
+                        {handoffAt ? ` • ${formatDistanceToNow(new Date(handoffAt), { locale: ptBR, addSuffix: true })}` : ""}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
               </div>
               <span className="text-[11px] text-[hsl(var(--wa-text-muted))] shrink-0 flex items-center gap-1">
                 {conv.is_pinned && <Pin size={10} />}
