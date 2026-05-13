@@ -1360,8 +1360,44 @@ export default function ConversasTab() {
                     </SelectContent>
                   </Select>
                 </div>
-                {(tagFilter !== "__all__" || responsavelFilter !== "__all__") && (
-                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); }}>
+                <div className="space-y-2 pt-1 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setFilterFirstContact((v) => !v)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors",
+                      filterFirstContact
+                        ? "border-red-500 bg-red-500/10 text-red-600 dark:text-red-400"
+                        : "border-border hover:bg-accent"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3 w-3" /> Primeiro contato
+                    </span>
+                    <Badge variant={filterFirstContact ? "destructive" : "secondary"} className="h-4 text-[10px] px-1.5">
+                      {firstContactIds.size}
+                    </Badge>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterHandoff((v) => !v)}
+                    className={cn(
+                      "w-full flex items-center justify-between rounded-md border px-2 py-1.5 text-xs transition-colors",
+                      filterHandoff
+                        ? "border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        : "border-border hover:bg-accent"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Bot className="h-3 w-3" /> Aguardam humano
+                    </span>
+                    <Badge variant="outline" className="h-4 text-[10px] px-1.5 border-amber-500 text-amber-600">
+                      {convs.filter(needsHuman).length}
+                    </Badge>
+                  </button>
+                </div>
+                {(tagFilter !== "__all__" || responsavelFilter !== "__all__" || filterFirstContact || filterHandoff) && (
+                  <Button size="sm" variant="ghost" className="w-full h-7 text-xs" onClick={() => { setTagFilter("__all__"); setResponsavelFilter("__all__"); setFilterFirstContact(false); setFilterHandoff(false); }}>
                     Limpar filtros
                   </Button>
                 )}
