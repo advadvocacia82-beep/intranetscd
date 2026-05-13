@@ -7,7 +7,7 @@ import {
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
   Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
-  StickyNote as StickyNoteIcon,
+  StickyNote as StickyNoteIcon, Sparkles,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
