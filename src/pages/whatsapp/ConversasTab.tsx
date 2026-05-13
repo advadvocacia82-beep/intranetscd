@@ -251,9 +251,15 @@ function ConvItem({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        <ContextMenuItem onClick={() => actions.markUnread.mutate(conv.id)}>
-          <MailOpen size={14} className="mr-2" /> Marcar como não lida
-        </ContextMenuItem>
+        {conv.unread_count > 0 ? (
+          <ContextMenuItem onClick={() => actions.markRead.mutate(conv.id)}>
+            <MailOpen size={14} className="mr-2" /> Marcar como lida
+          </ContextMenuItem>
+        ) : (
+          <ContextMenuItem onClick={() => actions.markUnread.mutate(conv.id)}>
+            <Mail size={14} className="mr-2" /> Marcar como não lida
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onClick={() => actions.togglePin.mutate({ id: conv.id, is_pinned: !conv.is_pinned })}>
           <Pin size={14} className="mr-2" /> {conv.is_pinned ? "Desafixar" : "Fixar"}
         </ContextMenuItem>
