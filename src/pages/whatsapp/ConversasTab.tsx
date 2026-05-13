@@ -1326,7 +1326,7 @@ export default function ConversasTab() {
             </Button>
             <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
               <PopoverTrigger asChild>
-                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__") && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
+                <Button size="sm" variant="ghost" className={cn("h-7 w-7 p-0 text-[hsl(var(--wa-text-muted))] hover:text-[hsl(var(--wa-text-primary))] hover:bg-[hsl(var(--wa-bg-elevated))]", (tagFilter !== "__all__" || responsavelFilter !== "__all__" || filterFirstContact || filterHandoff) && "text-[hsl(var(--wa-accent-blue))]")} title="Filtros avançados">
                   <SlidersHorizontal size={11} />
                 </Button>
               </PopoverTrigger>
