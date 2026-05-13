@@ -509,6 +509,13 @@ export function useConversationActions() {
     });
 
   return {
+    markRead: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("whatsapp_conversations").update({ unread_count: 0 }).eq("id", id);
+        if (error) throw error;
+      },
+      onSuccess: () => { invalidate(); toast({ title: "Marcada como lida" }); },
+    }),
     markUnread: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("whatsapp_conversations").update({ unread_count: 1 }).eq("id", id);
