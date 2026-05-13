@@ -7,8 +7,12 @@ import {
   MicOff, Paperclip, ChevronLeft, ChevronRight, Bot, User, Phone, Tag, StickyNote,
   Play, Pause, X, LayoutTemplate, Check, CheckCheck, Clock, Users, SearchX, FileText, Zap,
   Filter, Pin, BellOff, Archive, Trash2, MailOpen, Mail, SlidersHorizontal, PanelRight,
+  StickyNote as StickyNoteIcon,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
+import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
+import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
