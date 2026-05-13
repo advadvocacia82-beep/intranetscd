@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { TAG_PALETTE } from "./WhatsAppTagsTab";
 import NotesWithMentions from "./NotesWithMentions";
 import HandoffStatusCard from "./HandoffStatusCard";
+import WhatsAppHelpButton from "./WhatsAppHelpButton";
+import { WA_HELP_DETALHES } from "./whatsappHelpContent";
 
 import {
   AlertDialog,
