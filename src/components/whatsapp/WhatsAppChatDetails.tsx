@@ -167,6 +167,66 @@ export default function WhatsAppChatDetails({ conversation, onClose }: Props) {
     setAssignees((prev) => prev.filter((x) => x.id !== a.id));
   };
 
+  const saveContactNotes = async () => {
+    if (!user) return;
+    setSavingNotes(true);
+    const { error } = await supabase
+      .from("whatsapp_contacts")
+      .upsert(
+        {
+          user_id: user.id,
+          phone: conversation.contact_phone,
+          name: conversation.contact_name,
+          notes: contactNotes,
+        },
+        { onConflict: "user_id,phone" }
+      );
+    setSavingNotes(false);
+    if (error) {
+      toast.error("Erro ao salvar nota", { description: error.message });
+      return;
+    }
+    toast.success("Nota do contato salva");
+
+    if (mentionedIds.length > 0) {
+      const excerpt = contactNotes.trim().slice(0, 140);
+      const { error: rpcErr } = await supabase.rpc("notify_whatsapp_note_mentions", {
+        p_conversation_id: conversation.id,
+        p_contact_phone: conversation.contact_phone,
+        p_contact_name: conversation.contact_name || conversation.contact_phone,
+        p_note_excerpt: excerpt,
+        p_mentioned_user_ids: mentionedIds,
+      } as any);
+      if (rpcErr) {
+        console.warn("notify_whatsapp_note_mentions falhou:", rpcErr.message);
+      } else {
+        toast.success(`${mentionedIds.length} usuário(s) notificado(s)`);
+      }
+    }
+  };
+
+  const clearContactNotes = async () => {
+    if (!user) return;
+    const { error } = await supabase
+      .from("whatsapp_contacts")
+      .upsert(
+        {
+          user_id: user.id,
+          phone: conversation.contact_phone,
+          name: conversation.contact_name,
+          notes: "",
+        },
+        { onConflict: "user_id,phone" }
+      );
+    if (error) {
+      toast.error("Erro ao apagar notas", { description: error.message });
+      return;
+    }
+    setContactNotes("");
+    setMentionedIds([]);
+    toast.success("Notas do contato apagadas");
+  };
+
   const availableProfiles = useMemo(
     () => profiles.filter((p) => !assignees.some((a) => a.user_id === p.user_id)),
     [profiles, assignees]
