@@ -858,8 +858,8 @@ export function ChatPanel({
                 </div>
               </PopoverContent>
             </Popover>
-            <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)}>
-              {showDetails ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+            <Button variant="ghost" size="sm" onClick={() => setShowDetails(!showDetails)} title="Detalhes">
+              <PanelRight size={16} className={showDetails ? "text-[hsl(var(--wa-accent-blue))]" : ""} />
             </Button>
           </div>
         </div>
