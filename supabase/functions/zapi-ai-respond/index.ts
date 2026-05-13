@@ -655,6 +655,23 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
         status: "success",
         details: `Motivo: ${handoffReason}`,
       });
+      // Sprint 5 GAP fix: persist handoff in whatsapp_ai_audit_log (service role)
+      try {
+        await supabase.from("whatsapp_ai_audit_log").insert({
+          conversation_id: conversationId,
+          contact_phone: contactPhone || null,
+          event_type: "handoff",
+          handoff_reason: handoffReason,
+          handoff_message: responseText,
+          ai_response_attempted: rawLlmResponse,
+          metadata: {
+            agent_id: agentId,
+            model: aiModel,
+            used_intents: matchedIntent ? 1 : 0,
+            matched_intent: matchedIntent?.intent_name || null,
+          },
+        });
+      } catch (e) { console.error("audit log insert failed", e); }
       // Skip AI auto-reply when handoff triggered (let human take over)
       return new Response(JSON.stringify({ ok: true, handoff: true, reason: handoffReason }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
