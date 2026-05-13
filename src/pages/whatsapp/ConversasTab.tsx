@@ -611,8 +611,30 @@ function MessageComposer({
   };
 
   return (
-    <div className="border-t border-[hsl(var(--wa-border))] p-3 bg-[hsl(var(--wa-bg-surface))]">
-      {audioUrl && (
+    <div
+      className={cn(
+        "border-t border-[hsl(var(--wa-border))] p-3 transition-colors",
+        noteMode
+          ? "bg-yellow-50 dark:bg-yellow-950/20"
+          : "bg-[hsl(var(--wa-bg-surface))]"
+      )}
+    >
+      {noteMode && (
+        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-yellow-800 dark:text-yellow-200">
+          <span className="flex items-center gap-1.5">
+            <StickyNoteIcon size={12} /> Modo anotação interna — só a equipe vê
+          </span>
+          <button
+            type="button"
+            className="opacity-70 hover:opacity-100"
+            onClick={() => setNoteMode(false)}
+            title="Sair do modo anotação"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+      {audioUrl && !noteMode && (
         <div className="flex items-center gap-2 mb-2 bg-muted rounded-lg p-2">
           <AudioPlayer src={audioUrl} />
           <Button size="sm" variant="ghost" onClick={() => { setAudioBlob(null); setAudioUrl(null); }}>
@@ -623,8 +645,15 @@ function MessageComposer({
       <div className="flex items-end gap-2">
         <div className="flex-1 relative">
           <Textarea
-            placeholder="Digite uma mensagem... (Enter para enviar)"
-            className="min-h-[44px] max-h-32 resize-none pr-2"
+            placeholder={
+              noteMode
+                ? "Escreva uma anotação interna (só a equipe vê)"
+                : "Digite uma mensagem... (Enter para enviar)"
+            }
+            className={cn(
+              "min-h-[44px] max-h-32 resize-none pr-2",
+              noteMode && "bg-yellow-50/60 dark:bg-yellow-950/30 border-yellow-300 dark:border-yellow-900"
+            )}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -633,59 +662,95 @@ function MessageComposer({
                 handleSend();
               }
             }}
-            disabled={!!audioBlob}
+            disabled={!!audioBlob && !noteMode}
           />
         </div>
         <div className="flex flex-col gap-1">
           <div className="flex gap-1">
-            {/* Templates / Respostas Rápidas */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Respostas Rápidas">
-                  <Zap size={14} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
-                {Object.keys(templatesByCategory).length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
-                {Object.entries(templatesByCategory).map(([cat, items]) => (
-                  <React.Fragment key={cat}>
-                    <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</div>
-                    {items.map((t) => (
-                      <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
-                        <div>
-                          <p className="font-medium text-xs">{t.name}</p>
-                          <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
-                        </div>
-                      </DropdownMenuItem>
+            {/* Toggle nota interna */}
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant={noteMode ? "default" : "outline"}
+                    className={cn(
+                      "h-8 w-8 p-0",
+                      noteMode && "bg-yellow-500 hover:bg-yellow-600 text-white border-yellow-500"
+                    )}
+                    onClick={() => setNoteMode((v) => !v)}
+                  >
+                    <StickyNoteIcon size={14} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Modo anotação interna</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            {!noteMode && (
+              <>
+                {/* Templates / Respostas Rápidas */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Respostas Rápidas">
+                      <Zap size={14} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
+                    {Object.keys(templatesByCategory).length === 0 && <DropdownMenuItem disabled>Nenhum template</DropdownMenuItem>}
+                    {Object.entries(templatesByCategory).map(([cat, items]) => (
+                      <React.Fragment key={cat}>
+                        <div className="px-2 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{cat}</div>
+                        {items.map((t) => (
+                          <DropdownMenuItem key={t.id} onClick={() => setText(t.content || "")}>
+                            <div>
+                              <p className="font-medium text-xs">{t.name}</p>
+                              <p className="text-muted-foreground text-[10px] truncate">{t.content}</p>
+                            </div>
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuSeparator />
+                      </React.Fragment>
                     ))}
-                    <DropdownMenuSeparator />
-                  </React.Fragment>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Send Contract */}
-            <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Enviar Contrato" onClick={() => setContractOpen(true)}>
-              <FileText size={14} />
-            </Button>
-            {/* Attach */}
-            <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => fileRef.current?.click()}>
-              <Paperclip size={14} />
-            </Button>
-            <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,video/*" onChange={handleFile} />
-            {/* Mic */}
-            {!recording && !audioBlob && (
-              <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={startRecording}>
-                <Mic size={14} />
-              </Button>
-            )}
-            {recording && (
-              <Button size="sm" variant="destructive" className="h-8 w-8 p-0 animate-pulse" onClick={stopRecording}>
-                <MicOff size={14} />
-              </Button>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {/* Send Contract */}
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0" title="Enviar Contrato" onClick={() => setContractOpen(true)}>
+                  <FileText size={14} />
+                </Button>
+                {/* Attach */}
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => fileRef.current?.click()}>
+                  <Paperclip size={14} />
+                </Button>
+                <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,video/*" onChange={handleFile} />
+                {/* Mic */}
+                {!recording && !audioBlob && (
+                  <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={startRecording}>
+                    <Mic size={14} />
+                  </Button>
+                )}
+                {recording && (
+                  <Button size="sm" variant="destructive" className="h-8 w-8 p-0 animate-pulse" onClick={stopRecording}>
+                    <MicOff size={14} />
+                  </Button>
+                )}
+              </>
             )}
           </div>
-          <Button size="sm" className="h-8 w-8 p-0" onClick={handleSend} disabled={sendMsg.isPending || (!text.trim() && !audioBlob)}>
-            <Send size={14} />
+          <Button
+            size="sm"
+            className={cn(
+              "h-8 w-8 p-0",
+              noteMode && "bg-yellow-500 hover:bg-yellow-600"
+            )}
+            onClick={handleSend}
+            disabled={
+              noteMode
+                ? !text.trim() || addNoteMut.isPending
+                : sendMsg.isPending || (!text.trim() && !audioBlob)
+            }
+            title={noteMode ? "Salvar anotação" : "Enviar"}
+          >
+            {noteMode ? <StickyNoteIcon size={14} /> : <Send size={14} />}
           </Button>
         </div>
       </div>
