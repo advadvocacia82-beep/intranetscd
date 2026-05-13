@@ -967,11 +967,50 @@ export default function ConversasTab() {
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string>("__all__");
+  const [responsavelFilter, setResponsavelFilter] = useState<string>("__all__");
+  const [tagOptions, setTagOptions] = useState<{ id: string; name: string; color: string }[]>([]);
+  const [contactTagsMap, setContactTagsMap] = useState<Record<string, string[]>>({});
+  const [responsavelOptions, setResponsavelOptions] = useState<{ user_id: string; full_name: string }[]>([]);
+  const [assigneeMap, setAssigneeMap] = useState<Record<string, string[]>>({}); // conv_id -> user_ids
   const { data: convs = [], isLoading } = useConversations(channel);
   const toggleFav = useToggleFavorite();
   const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  // Lazy-load filtros quando popover abre
+  useEffect(() => {
+    if (!filtersOpen) return;
+    if (tagOptions.length === 0) {
+      supabase.from("whatsapp_tags").select("id,name,color").order("name").then(({ data }) => {
+        setTagOptions((data as any[]) || []);
+      });
+      supabase.from("whatsapp_contacts").select("phone, tags").then(({ data }) => {
+        const map: Record<string, string[]> = {};
+        (data || []).forEach((c: any) => { if (c.phone) map[c.phone] = c.tags || []; });
+        setContactTagsMap(map);
+      });
+    }
+    if (responsavelOptions.length === 0) {
+      supabase.rpc("get_all_profiles").then(({ data }) => {
+        const list = ((data as any[]) || [])
+          .filter((p) => p.approved)
+          .map((p) => ({ user_id: p.user_id, full_name: p.full_name }));
+        setResponsavelOptions(list);
+      });
+      supabase.from("whatsapp_conversation_assignees").select("conversation_id,user_id").then(({ data }) => {
+        const map: Record<string, string[]> = {};
+        (data || []).forEach((a: any) => {
+          if (!map[a.conversation_id]) map[a.conversation_id] = [];
+          map[a.conversation_id].push(a.user_id);
+        });
+        setAssigneeMap(map);
+      });
+    }
+  }, [filtersOpen]);
+
 
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth < 768);
