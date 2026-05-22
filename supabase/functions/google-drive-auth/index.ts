@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { adminClient, isUserAdmin } from "../_shared/drive-global.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,10 +8,9 @@ const corsHeaders = {
 
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-const SCOPES = ["https://www.googleapis.com/auth/drive"].join(" ");
+const SCOPES = ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/userinfo.email"].join(" ");
 const CALLBACK_PATH = "/auth/google/drive/callback";
 
-// Allowlist: apenas domínios *.lovable.app são aceitos como redirect_uri
 function validateRedirectUri(uri: string | null | undefined): string | null {
   if (!uri) return null;
   try {
@@ -22,22 +22,23 @@ function validateRedirectUri(uri: string | null | undefined): string | null {
       return `${u.protocol}//${u.host}${u.pathname}`;
     }
     return null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 async function getUserId(req: Request): Promise<string | null> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return null;
   const token = authHeader.replace("Bearer ", "");
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-  );
-  const { data, error } = await supabase.auth.getUser(token);
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
+  const { data, error } = await sb.auth.getUser(token);
   if (error || !data?.user) return null;
   return data.user.id;
+}
+
+function jsonError(status: number, msg: string) {
+  return new Response(JSON.stringify({ error: msg }), {
+    status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 Deno.serve(async (req) => {
@@ -47,8 +48,32 @@ Deno.serve(async (req) => {
   const action = url.searchParams.get("action");
 
   try {
+    // ───────── STATUS (qualquer usuário aprovado) ─────────
+    if (action === "status") {
+      const userId = await getUserId(req);
+      if (!userId) {
+        return new Response(JSON.stringify({ connected: false }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const sb = adminClient();
+      const { data: status } = await sb.rpc("get_drive_connection_status");
+      const row = Array.isArray(status) ? status[0] : status;
+      const isAdmin = await isUserAdmin(userId);
+      return new Response(JSON.stringify({
+        connected: !!row?.connected,
+        email: row?.email ?? null,
+        folder_id: row?.folder_id ?? null,
+        is_admin: isAdmin,
+      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // ───────── AUTHORIZE (admin only) ─────────
     if (action === "authorize") {
-      // redirect_uri vem do client (preview, prod ou custom)
+      const userId = await getUserId(req);
+      if (!userId) return jsonError(401, "Unauthorized");
+      if (!(await isUserAdmin(userId))) return jsonError(403, "Apenas administradores podem conectar o Google Drive");
+
       let redirectUri: string | null = null;
       if (req.method === "POST") {
         const body = await req.json().catch(() => ({}));
@@ -56,12 +81,8 @@ Deno.serve(async (req) => {
       } else {
         redirectUri = validateRedirectUri(url.searchParams.get("redirect_uri"));
       }
-      if (!redirectUri) {
-        return new Response(JSON.stringify({ error: "redirect_uri inválido. Domínio precisa ser *.lovable.app." }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      console.log("[drive-auth] authorize redirect_uri:", redirectUri);
+      if (!redirectUri) return jsonError(400, "redirect_uri inválido. Domínio precisa ser *.lovable.app.");
+
       const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authUrl.searchParams.set("client_id", GOOGLE_CLIENT_ID);
       authUrl.searchParams.set("redirect_uri", redirectUri);
@@ -75,27 +96,17 @@ Deno.serve(async (req) => {
       });
     }
 
+    // ───────── CALLBACK (admin only) ─────────
     if (action === "callback") {
       const userId = await getUserId(req);
-      if (!userId) {
-        return new Response(JSON.stringify({ error: "Unauthorized" }), {
-          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
+      if (!userId) return jsonError(401, "Unauthorized");
+      if (!(await isUserAdmin(userId))) return jsonError(403, "Apenas administradores podem conectar o Google Drive");
+
       const body = await req.json();
       const code = body.code;
       const redirectUri = validateRedirectUri(body.redirect_uri);
-      if (!code) {
-        return new Response(JSON.stringify({ error: "Missing code" }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (!redirectUri) {
-        return new Response(JSON.stringify({ error: "redirect_uri inválido no callback" }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      console.log("[drive-auth] callback redirect_uri:", redirectUri);
+      if (!code) return jsonError(400, "Missing code");
+      if (!redirectUri) return jsonError(400, "redirect_uri inválido no callback");
 
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -109,116 +120,85 @@ Deno.serve(async (req) => {
         }),
       });
       const tokenData = await tokenRes.json();
-      console.log("[drive-auth] token exchange status:", tokenRes.status);
-
       if (tokenData.error) {
         console.error("[drive-auth] token error:", tokenData);
-        return new Response(JSON.stringify({ error: tokenData.error_description || tokenData.error }), {
-          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (!tokenData.refresh_token) {
-        console.warn("[drive-auth] missing refresh_token; tentaremos manter o existente");
+        return jsonError(400, tokenData.error_description || tokenData.error);
       }
 
-      const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000).toISOString();
-      const adminClient = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      );
+      const sb = adminClient();
 
+      // refresh_token (Google só envia na primeira autorização — preservar se faltar)
       let refreshToken = tokenData.refresh_token;
       if (!refreshToken) {
-        const { data: existing } = await adminClient
-          .from("google_drive_tokens")
+        const { data: existing } = await sb
+          .from("system_integrations")
           .select("refresh_token")
-          .eq("user_id", userId)
+          .eq("provider", "google_drive")
           .maybeSingle();
         refreshToken = existing?.refresh_token;
         if (!refreshToken) {
-          return new Response(JSON.stringify({ error: "Refresh token ausente. Revogue o app em myaccount.google.com e tente novamente." }), {
-            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+          return jsonError(400, "Refresh token ausente. Revogue o app em myaccount.google.com e tente novamente.");
         }
       }
 
-      const { error: upsertErr } = await adminClient
-        .from("google_drive_tokens")
+      // Descobrir email da conta conectada
+      let connectedEmail: string | null = null;
+      try {
+        const uRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        });
+        const u = await uRes.json();
+        connectedEmail = u?.email ?? null;
+      } catch (_) { /* noop */ }
+
+      const expiresAt = new Date(Date.now() + tokenData.expires_in * 1000).toISOString();
+
+      const { error: upsertErr } = await sb
+        .from("system_integrations")
         .upsert({
-          user_id: userId,
+          provider: "google_drive",
           access_token: tokenData.access_token,
           refresh_token: refreshToken,
           expires_at: expiresAt,
-          scope: tokenData.scope || SCOPES,
-        }, { onConflict: "user_id" });
+          connected_email: connectedEmail,
+          connected_by_user_id: userId,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "provider" });
 
       if (upsertErr) {
         console.error("[drive-auth] upsert error:", upsertErr);
-        return new Response(JSON.stringify({ error: "Failed to save tokens" }), {
-          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return jsonError(500, "Failed to save tokens");
       }
-
-      return new Response(JSON.stringify({ success: true }), {
+      return new Response(JSON.stringify({ success: true, email: connectedEmail }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    if (action === "status") {
-      const userId = await getUserId(req);
-      if (!userId) {
-        return new Response(JSON.stringify({ connected: false }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const adminClient = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      );
-      const { data } = await adminClient
-        .from("google_drive_tokens")
-        .select("id, expires_at")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return new Response(JSON.stringify({ connected: !!data }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    // ───────── DISCONNECT (admin only) ─────────
     if (action === "disconnect") {
       const userId = await getUserId(req);
-      if (!userId) {
-        return new Response(JSON.stringify({ error: "Unauthorized" }), {
-          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const adminClient = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      );
-      const { data: row } = await adminClient
-        .from("google_drive_tokens")
+      if (!userId) return jsonError(401, "Unauthorized");
+      if (!(await isUserAdmin(userId))) return jsonError(403, "Apenas administradores podem desconectar o Google Drive");
+
+      const sb = adminClient();
+      const { data: row } = await sb
+        .from("system_integrations")
         .select("access_token")
-        .eq("user_id", userId)
+        .eq("provider", "google_drive")
         .maybeSingle();
       if (row?.access_token) {
-        try {
-          await fetch(`https://oauth2.googleapis.com/revoke?token=${row.access_token}`, { method: "POST" });
-        } catch (_) { /* noop */ }
+        try { await fetch(`https://oauth2.googleapis.com/revoke?token=${row.access_token}`, { method: "POST" }); }
+        catch (_) { /* noop */ }
       }
-      await adminClient.from("google_drive_tokens").delete().eq("user_id", userId);
+      await sb.from("system_integrations").delete().eq("provider", "google_drive");
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    return new Response(JSON.stringify({ error: "Invalid action" }), {
-      status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonError(400, "Invalid action");
   } catch (err) {
     console.error("[drive-auth] error:", err);
-    return new Response(JSON.stringify({ error: (err as Error).message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonError(500, (err as Error).message);
   }
 });
