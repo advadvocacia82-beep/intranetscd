@@ -57,12 +57,26 @@ Deno.serve(async (req) => {
         });
       }
       const sb = adminClient();
-      const { data: status } = await sb.rpc("get_drive_connection_status");
-      const row = Array.isArray(status) ? status[0] : status;
+
+      // Checa aprovação passando userId explicitamente (evita auth.uid()=NULL c/ service role)
+      const { data: approved } = await sb.rpc("is_approved", { _user_id: userId });
       const isAdmin = await isUserAdmin(userId);
+      if (!approved && !isAdmin) {
+        return new Response(JSON.stringify({ connected: false, is_admin: false }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Lê estado global direto da tabela (service role bypassa RLS)
+      const { data: row } = await sb
+        .from("system_integrations")
+        .select("refresh_token, connected_email, folder_id")
+        .eq("provider", "google_drive")
+        .maybeSingle();
+
       return new Response(JSON.stringify({
-        connected: !!row?.connected,
-        email: row?.email ?? null,
+        connected: !!row?.refresh_token,
+        email: row?.connected_email ?? null,
         folder_id: row?.folder_id ?? null,
         is_admin: isAdmin,
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

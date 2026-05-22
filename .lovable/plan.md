@@ -1,124 +1,47 @@
-## Objetivo
+## Diagnóstico
 
-Adicionar um novo submenu **"Arquivos dos Agentes"** em **agentes de ia** que permita enviar PDFs/DOCX/TXT/imagens, vinculá-los a um agente específico e fazer com que o agente leia o conteúdo desses arquivos antes de gerar qualquer resposta.
+O Drive global **está conectado de verdade** no banco:
+- `system_integrations.provider = 'google_drive'`
+- conta: `advadvocacia82@gmail.com`
+- `refresh_token` presente, atualizado em 22/05 19:18
 
-A tabela `ai_training_documents` e o bucket `ai-training-files` já existem (com colunas `agent_id`, `content`, `file_url`, etc.) — só falta a UI dedicada e a leitura no edge function.
+Mas a tela `/arquivos-escritorio` mostra "não conectado" / "peça ao admin", porque o endpoint `google-drive-auth?action=status` está **sempre retornando `connected: false`**, independentemente de quem chame.
 
-## Escopo (não altera layout/menu/cards existentes)
+### Causa raiz
 
-### 1. Sidebar e rota
+A RPC `get_drive_connection_status()` é `SECURITY DEFINER` e usa `auth.uid()` internamente para checar `is_approved(auth.uid())`. Porém a edge function chama essa RPC via `adminClient()` (Service Role) **sem repassar o JWT do usuário**. Resultado: dentro da função `auth.uid()` é `NULL` → `is_approved(NULL)` é `false` → a RPC retorna `(connected=false, email=null, folder_id=null)` para todo mundo. Confirmei rodando a RPC com service role: retorna `f, NULL, NULL`.
 
-- `src/components/layout/AppSidebar.tsx`: adicionar item `{ label: "Arquivos dos Agentes", path: "/ia/arquivos-agentes" }` no grupo Inteligência Artificial (depois de "Agentes de IA").
-- `src/App.tsx`: registrar a rota.
+Por isso ninguém — nem admin, nem colaborador — consegue "ver" o Drive como conectado, mesmo a conexão global existindo.
 
-### 2. Nova página `src/pages/ia/ArquivosAgentes.tsx`
+Já a lógica de **compartilhamento global** em si está OK: o proxy (`google-drive-proxy`) usa `getGlobalDriveAccessToken()` com service role lendo direto de `system_integrations`, então uma vez que o status volte `true` todos os usuários aprovados passam a enxergar o mesmo Drive sem cada um precisar logar no Google. Não precisa mexer no proxy.
 
-Layout consistente com o resto do módulo IA (rounded-2xl fintech, sem mexer em outros componentes):
+## Plano de correção
 
-- Lista de agentes (`intranet_agents`) num seletor / coluna lateral.
-- Para o agente selecionado: tabela com arquivos vinculados (nome, tipo, tamanho, status, "principal", ações).
-- Botão **"Enviar arquivo"** → upload para bucket `ai-training-files` (PDF/DOCX/TXT/PNG/JPG, máx 20MB cada).
-- Após upload: cria linha em `ai_training_documents` com `agent_id`, `file_url`, `file_name`, `content_type`, `status='processing'` e dispara extração.
-- Ações por arquivo: **remover**, **marcar como modelo principal**, **ver conteúdo extraído**.
+1. **Edge function `google-drive-auth` (action=status)** — parar de depender da RPC e calcular status diretamente:
+   - Validar JWT do usuário (já faz via `getUserId`).
+   - Checar `is_approved(userId)` via service role passando o `userId` como argumento (`sb.rpc('is_approved', { _user_id: userId })`). Se não aprovado → `{ connected: false }`.
+   - Buscar `system_integrations` (provider=`google_drive`) com service role e devolver `{ connected: !!refresh_token, email: connected_email, folder_id, is_admin }`.
+   - Isso elimina a dependência de `auth.uid()` dentro da RPC.
 
-### 3. Extração de conteúdo
+2. **Função SQL `get_drive_connection_status`** — corrigir para aceitar opcionalmente `_user_id uuid` como parâmetro (mantém o approve-check funcionando quando for chamada do front com JWT do usuário). Manter compatibilidade: sem argumento usa `auth.uid()` como antes. Esse passo é defensivo — a edge function corrigida não vai mais precisar dela, mas se algum outro consumidor chamar a RPC com service role + userId, vai funcionar.
 
-- Reutilizar a função `process-documents` (já existe) ou criar `extract-training-doc` que:
-  - Recebe `document_id`.
-  - Faz download do arquivo do storage.
-  - Extrai texto: PDF (pdf-parse via esm.sh), DOCX (mammoth), TXT (direto), imagens (OCR opcional via Lovable AI gemini-flash com vision).
-  - Salva o texto em `ai_training_documents.content` e `status='ready'`.
-- Coluna `is_primary boolean` adicionada via migration (default false; única por agente quando true).
+3. **Deploy** das funções `google-drive-auth` e, por garantia, `google-drive-proxy` (sem alterações de lógica, só revalidar).
 
-### 4. Edge function `chat-with-agent` lê os arquivos antes de responder
+4. **Verificação pós-correção**:
+   - Rodar a RPC nova com userId da Sueli (admin) e de um colaborador comum → ambos devem retornar `connected=true`.
+   - Recarregar `/arquivos-escritorio` logada como admin → ver banner verde "Drive conectado (global) · advadvocacia82@gmail.com" + lista de arquivos.
+   - Confirmar que um usuário **não-admin aprovado** também vê os arquivos (sem botão Conectar/Desconectar — só o admin enxerga esses).
 
-Logo após carregar o `agent`, buscar:
+### Comportamento final garantido
 
-```ts
-const { data: docs } = await supabase
-  .from("ai_training_documents")
-  .select("title, file_name, content, is_primary")
-  .eq("agent_id", agentId)
-  .eq("status", "ready")
-  .order("is_primary", { ascending: false })
-  .limit(20);
-```
+- 1 admin conecta uma única vez → token salvo em `system_integrations`.
+- Qualquer usuário aprovado (admin, advogado, assistente, estagiário, staff) que abrir `/arquivos-escritorio` vê automaticamente o mesmo Drive, sem popup do Google, sem OAuth individual.
+- Botões "Conectar / Desconectar / Trocar conta" continuam restritos a admin.
 
-Concatenar em um bloco anexado ao `system_prompt`:
+## Detalhes técnicos
 
-```
-INSTRUÇÕES OBRIGATÓRIAS — MODELOS DE REFERÊNCIA:
-Antes de gerar qualquer documento ou resposta, leia e siga os arquivos abaixo
-vinculados a este agente. Mantenha estrutura, linguagem, formatação e padrão
-jurídico desses modelos. Use o(s) marcado(s) como [PRINCIPAL] como base prioritária.
-
-=== ARQUIVO: <file_name> [PRINCIPAL?] ===
-<content (truncado a ~6k chars cada)>
-```
-
-Truncar cada arquivo (6k chars) e o bloco total (40k chars) para caber no contexto. Aplicar para os 3 caminhos (Anthropic, Perplexity, Lovable Gateway).
-
-### 5. Migration
-
-```sql
-ALTER TABLE public.ai_training_documents
-  ADD COLUMN IF NOT EXISTS is_primary boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS file_size_bytes integer;
-
-CREATE UNIQUE INDEX IF NOT EXISTS ai_training_one_primary_per_agent
-  ON public.ai_training_documents(agent_id) WHERE is_primary;
-
-CREATE INDEX IF NOT EXISTS idx_ai_training_agent_status
-  ON public.ai_training_documents(agent_id, status);
-```
-
-RLS: usuários autenticados aprovados podem CRUD em arquivos dos agentes que possuem ou que são públicos (alinhar à policy já existente da tabela).
-
-## Não muda
-
-- Cards de agente, página `AgentesIA`, página `AgenteChat`, design global, sidebar existente além do novo item.
-
-## Resultado
-
-- Submenu novo em IA → Arquivos dos Agentes.
-- Upload, vínculo e marcação de "principal" funcionando.
-- Toda resposta do `chat-with-agent` agora carrega os modelos vinculados e instrui o agente a segui-los antes de gerar.   
-# LÓGICA CORRETA — ARQUIVOS DOS AGENTES
-  Implementar arquivos em dois lugares:
-  ## 1. CRIAÇÃO/EDIÇÃO DO AGENTE
-  Na tela do agente, adicionar campo:
-  Arquivos vinculados ao agente
-  Permitir:
-  - enviar PDF/DOCX/TXT/imagem;
-  - listar arquivos enviados;
-  - remover arquivo;
-  - marcar arquivo como principal.
-  O prompt do agente deve incluir a regra:
-  "Antes de gerar qualquer documento, leia os arquivos vinculados a este agente e siga a estrutura, linguagem e padrão jurídico dos modelos."
-  ## 2. CHAT DO AGENTE
-  Na edge function chat-with-agent, antes de responder, buscar na tabela:
-  ai_training_documents
-  todos os arquivos do agent_id com status='ready'.
-  Depois, anexar o conteúdo ao system_prompt.
-  ## REGRA OBRIGATÓRIA
-  Não basta o prompt mandar ler os arquivos.
-  O sistema precisa carregar o conteúdo real dos arquivos na hora da conversa.
-  Fluxo correto:
-  Upload do arquivo
-  ↓
-  Extrai texto
-  ↓
-  Salva em ai_training_documents.content
-  ↓
-  Usuário conversa com agente
-  ↓
-  chat-with-agent busca os arquivos
-  ↓
-  IA gera a peça seguindo os modelos
-  ## RESULTADO
-  O agente vai gerar documentos com base nos arquivos enviados, mantendo:
-  - estrutura;
-  - linguagem;
-  - tópicos;
-  - padrão jurídico;
-  - estilo do escritório.
+- Arquivos editados:
+  - `supabase/functions/google-drive-auth/index.ts` (bloco `action === "status"`)
+  - `supabase/migrations/<novo>.sql` (atualizar `get_drive_connection_status` para aceitar `_user_id uuid DEFAULT NULL`)
+- Sem mudanças no front (`useGoogleDrive.ts` / `ArquivosEscritorio.tsx`) — a interface já está correta, só estava recebendo `false` indevidamente.
+- Sem mudanças no proxy de leitura/escrita do Drive.
