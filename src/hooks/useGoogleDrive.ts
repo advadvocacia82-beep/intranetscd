@@ -36,8 +36,15 @@ async function callProxy(op: string, params: Record<string, any> = {}) {
   return data;
 }
 
+export interface DriveStatus {
+  connected: boolean;
+  email?: string | null;
+  folder_id?: string | null;
+  is_admin?: boolean;
+}
+
 export function useDriveStatus() {
-  return useQuery({
+  return useQuery<DriveStatus>({
     queryKey: ["drive-status"],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -51,7 +58,7 @@ export function useDriveStatus() {
           },
         }
       );
-      return (await res.json()) as { connected: boolean };
+      return (await res.json()) as DriveStatus;
     },
     staleTime: 1000 * 60,
   });
