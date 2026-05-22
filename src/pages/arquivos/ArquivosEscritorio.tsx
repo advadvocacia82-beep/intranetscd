@@ -97,6 +97,7 @@ export default function ArquivosEscritorio() {
   }
 
   if (!status.data?.connected) {
+    const isAdmin = !!status.data?.is_admin;
     return (
       <div className="p-6 max-w-3xl mx-auto">
         <Card className="rounded-2xl shadow-sm">
@@ -105,17 +106,28 @@ export default function ArquivosEscritorio() {
               <FolderOpen className="h-8 w-8 text-primary" />
             </div>
             <h1 className="text-2xl font-semibold">Arquivos do Escritório</h1>
-            <p className="text-muted-foreground max-w-md mx-auto">
-              Conecte sua conta do Google Drive para gerenciar contratos, procurações,
-              petições e documentos do escritório direto pela intranet.
-            </p>
-            <Button size="lg" onClick={() => startDriveAuth()} className="mt-2">
-              <Plug className="mr-2 h-4 w-4" /> Conectar Google Drive
-            </Button>
-            <p className="text-xs text-muted-foreground pt-4">
-              A conexão usa OAuth 2.0 oficial do Google. Seus tokens ficam armazenados de forma segura no servidor —
-              o navegador nunca recebe o segredo da aplicação.
-            </p>
+            {isAdmin ? (
+              <>
+                <p className="text-muted-foreground max-w-md mx-auto">
+                  Conecte a conta Google do escritório. Essa conexão é <strong>global</strong>: todos os usuários
+                  passam a acessar os mesmos arquivos sem precisar logar no Google.
+                </p>
+                <Button size="lg" onClick={() => startDriveAuth()} className="mt-2">
+                  <Plug className="mr-2 h-4 w-4" /> Conectar Google Drive (global)
+                </Button>
+                <p className="text-xs text-muted-foreground pt-4">
+                  Use a conta oficial do escritório (ex: contato@escritorioscd.com). Os tokens ficam armazenados
+                  com segurança no servidor — o navegador nunca recebe o segredo da aplicação.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-muted-foreground max-w-md mx-auto">
+                  O Google Drive do escritório ainda não foi conectado. Peça a um administrador para
+                  conectar a conta global em <em>Arquivos do Escritório</em>.
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
