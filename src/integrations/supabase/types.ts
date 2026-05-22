@@ -7453,6 +7453,45 @@ export type Database = {
           },
         ]
       }
+      system_integrations: {
+        Row: {
+          access_token: string | null
+          connected_by_user_id: string | null
+          connected_email: string | null
+          created_at: string
+          expires_at: string | null
+          folder_id: string | null
+          id: string
+          provider: string
+          refresh_token: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          connected_by_user_id?: string | null
+          connected_email?: string | null
+          created_at?: string
+          expires_at?: string | null
+          folder_id?: string | null
+          id?: string
+          provider: string
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          connected_by_user_id?: string | null
+          connected_email?: string | null
+          created_at?: string
+          expires_at?: string | null
+          folder_id?: string | null
+          id?: string
+          provider?: string
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       system_modules: {
         Row: {
           enabled: boolean
@@ -9186,6 +9225,14 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      get_drive_connection_status: {
+        Args: never
+        Returns: {
+          connected: boolean
+          email: string
+          folder_id: string
+        }[]
       }
       get_financial_role: { Args: { _user_id: string }; Returns: string }
       has_financial_access: { Args: { _user_id: string }; Returns: boolean }
