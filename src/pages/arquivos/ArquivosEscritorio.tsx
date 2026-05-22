@@ -203,17 +203,30 @@ export default function ArquivosEscritorio() {
               Esvaziar Lixeira
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full text-muted-foreground"
-            onClick={() => disconnect.mutate()}
-            disabled={disconnect.isPending}
-          >
-            <Unplug className="mr-2 h-3 w-3" /> Desconectar Drive
-          </Button>
+          <div className="rounded-lg border bg-muted/40 p-2 text-[11px] text-muted-foreground space-y-0.5">
+            <div className="flex items-center gap-1 text-emerald-600 font-medium">
+              <Plug className="h-3 w-3" /> Drive conectado (global)
+            </div>
+            {status.data?.email && (
+              <div className="truncate" title={status.data.email}>
+                Conta: {status.data.email}
+              </div>
+            )}
+          </div>
+          {status.data?.is_admin && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full text-muted-foreground"
+              onClick={() => disconnect.mutate()}
+              disabled={disconnect.isPending}
+            >
+              <Unplug className="mr-2 h-3 w-3" /> Desconectar (admin)
+            </Button>
+          )}
         </div>
       </aside>
+
 
       {/* Área central */}
       <div className="flex-1 flex flex-col min-w-0">
