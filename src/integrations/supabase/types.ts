@@ -9226,14 +9226,23 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      get_drive_connection_status: {
-        Args: never
-        Returns: {
-          connected: boolean
-          email: string
-          folder_id: string
-        }[]
-      }
+      get_drive_connection_status:
+        | {
+            Args: never
+            Returns: {
+              connected: boolean
+              email: string
+              folder_id: string
+            }[]
+          }
+        | {
+            Args: { _user_id?: string }
+            Returns: {
+              connected: boolean
+              email: string
+              folder_id: string
+            }[]
+          }
       get_financial_role: { Args: { _user_id: string }; Returns: string }
       has_financial_access: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
