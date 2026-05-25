@@ -493,14 +493,15 @@ export default function AdvboxTransacoes() {
               </SelectContent>
             </Select>
             <Select value={filters.sort} onValueChange={(v) => setFilters({ sort: v })}>
-              <SelectTrigger className="w-[200px] h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[220px] h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="venc_desc">Vencimento (recente)</SelectItem>
-                <SelectItem value="venc_asc">Vencimento (antigo)</SelectItem>
+                <SelectItem value="venc_desc">Competência (recente)</SelectItem>
+                <SelectItem value="venc_asc">Competência (antiga)</SelectItem>
                 <SelectItem value="valor_desc">Maior valor</SelectItem>
                 <SelectItem value="valor_asc">Menor valor</SelectItem>
               </SelectContent>
             </Select>
+
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant="outline" size="sm"><Filter className="w-3.5 h-3.5 mr-1.5" />Mais filtros</Button>
