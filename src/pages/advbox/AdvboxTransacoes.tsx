@@ -547,7 +547,7 @@ export default function AdvboxTransacoes() {
       <Card className="rounded-2xl shadow-sm">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="p-4"><TableSkeleton rows={8} cols={9} /></div>
+            <div className="p-4"><TableSkeleton rows={8} cols={10} /></div>
           ) : error ? (
             <EmptyState icon={XCircle} title="Erro ao carregar" subtitle={(error as Error).message} onRetry={() => { internalQuery.refetch(); asaasQuery.refetch(); }} />
           ) : paged.length === 0 ? (
