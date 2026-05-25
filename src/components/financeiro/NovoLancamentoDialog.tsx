@@ -523,7 +523,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
           },
         });
-        if (error) throw error;
+        if (error) {
+          const msg = await getEdgeFunctionErrorMessage(error, "Falha ao gerar cobrança no Asaas");
+          if (/cota|quota|limite|requisi/i.test(msg)) {
+            throw new Error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.");
+          }
+          throw new Error(msg);
+        }
         const asaasId = data?.charge?.asaas_id;
         const link = data?.charge?.bank_slip_url || data?.charge?.invoice_url;
         if (asaasId) {
