@@ -1370,10 +1370,13 @@ export type Database = {
           internal_customer_id: string | null
           internal_invoice_ref: string | null
           invoice_url: string | null
+          last_sync_at: string | null
+          last_synced_status: string | null
           net_value: number | null
           observations: string | null
           paid_value: number | null
           payment_date: string | null
+          pdf_storage_path: string | null
           pix_payload: string | null
           pix_qr_code: string | null
           pix_qr_image: string | null
@@ -1403,10 +1406,13 @@ export type Database = {
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
+          last_sync_at?: string | null
+          last_synced_status?: string | null
           net_value?: number | null
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
+          pdf_storage_path?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null
@@ -1436,10 +1442,13 @@ export type Database = {
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
+          last_sync_at?: string | null
+          last_synced_status?: string | null
           net_value?: number | null
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
+          pdf_storage_path?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null
