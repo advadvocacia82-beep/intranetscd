@@ -48,6 +48,11 @@ export default function AsaasChargeActions({ row }: Props) {
   const [nome, setNome] = useState(row.cliente_nome || "");
   const [multaPct, setMultaPct] = useState("");
   const [jurosPct, setJurosPct] = useState("");
+  // Carnê
+  const [carneTotal, setCarneTotal] = useState<string>(String(row.valor ?? ""));
+  const [carneQtd, setCarneQtd] = useState<string>("2");
+  const [carnePrimeiroVenc, setCarnePrimeiroVenc] = useState<string>(row.data_vencimento || "");
+  const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
@@ -247,6 +252,92 @@ export default function AsaasChargeActions({ row }: Props) {
           </Select>
         </div>
 
+        {forma === "carne" && (() => {
+          const totalNum = parseFloat(carneTotal.replace(",", ".")) || 0;
+          const qtdNum = Math.max(0, parseInt(carneQtd) || 0);
+          const valorParcela = qtdNum > 0 ? totalNum / qtdNum : 0;
+          const base = carnePrimeiroVenc ? new Date(carnePrimeiroVenc + "T00:00:00") : null;
+          const previews = qtdNum > 0 && base && !isNaN(base.getTime())
+            ? Array.from({ length: Math.min(qtdNum, 12) }, (_, i) => {
+                const d = new Date(base);
+                d.setMonth(d.getMonth() + i);
+                return {
+                  n: i + 1,
+                  data: d.toLocaleDateString("pt-BR"),
+                  valor: valorParcela,
+                };
+              })
+            : [];
+          return (
+            <div className="space-y-2 rounded-md border border-dashed p-2.5 bg-muted/30">
+              <div className="text-xs font-medium">Configurar carnê</div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-[10px]">Valor total (R$)</Label>
+                  <Input
+                    value={carneTotal}
+                    onChange={(e) => setCarneTotal(e.target.value)}
+                    placeholder="0,00"
+                    inputMode="decimal"
+                    className="h-9"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px]">Nº de parcelas</Label>
+                  <Input
+                    type="number"
+                    min={2}
+                    value={carneQtd}
+                    onChange={(e) => setCarneQtd(e.target.value)}
+                    className="h-9"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-[10px]">1º vencimento</Label>
+                  <Input
+                    type="date"
+                    value={carnePrimeiroVenc}
+                    onChange={(e) => setCarnePrimeiroVenc(e.target.value)}
+                    className="h-9"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px]">Valor por parcela</Label>
+                  <Input
+                    value={valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    readOnly
+                    className="h-9 bg-muted"
+                  />
+                </div>
+              </div>
+              {previews.length > 0 && (
+                <div className="space-y-0.5 max-h-32 overflow-y-auto rounded border bg-background p-2">
+                  {previews.map((p) => (
+                    <div key={p.n} className="flex justify-between text-[11px]">
+                      <span className="text-muted-foreground">
+                        Parcela {p.n}/{qtdNum} · {p.data}
+                      </span>
+                      <span className="font-medium">
+                        R$ {p.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  ))}
+                  {qtdNum > previews.length && (
+                    <div className="text-[10px] text-muted-foreground italic">
+                      +{qtdNum - previews.length} parcelas (intervalo mensal)
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="text-[10px] text-muted-foreground">
+                Intervalo mensal · O Asaas gera automaticamente um boleto por parcela.
+              </p>
+            </div>
+          );
+        })()}
+
         {/* Multa e juros (opcional) — Asaas calcula após o vencimento */}
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1.5">
@@ -277,8 +368,52 @@ export default function AsaasChargeActions({ row }: Props) {
         <Button
           className="w-full"
           size="sm"
-          disabled={gerar.isPending || !cpfCnpjValido || !nome.trim()}
+          disabled={gerar.isPending || confirmando || !cpfCnpjValido || !nome.trim()}
           onClick={async () => {
+            // Validações específicas do Carnê
+            if (forma === "carne") {
+              const totalNum = parseFloat(carneTotal.replace(",", ".")) || 0;
+              const qtdNum = parseInt(carneQtd) || 0;
+              if (qtdNum < 2) {
+                toast.error("Carnê precisa de pelo menos 2 parcelas.");
+                return;
+              }
+              if (totalNum <= 0) {
+                toast.error("Informe o valor total do carnê.");
+                return;
+              }
+              if (!carnePrimeiroVenc) {
+                toast.error("Informe a data do primeiro vencimento.");
+                return;
+              }
+              const valorParcela = totalNum / qtdNum;
+              const ok = window.confirm(
+                `Serão gerados ${qtdNum} boletos no valor de R$ ${valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} cada, totalizando R$ ${totalNum.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}. Deseja continuar?`
+              );
+              if (!ok) return;
+              setConfirmando(true);
+              try {
+                await gerar.mutateAsync({
+                  lancamento_id: row.id,
+                  forma_pagamento: "carne",
+                  valor: Number(valorParcela.toFixed(2)),
+                  vencimento: carnePrimeiroVenc,
+                  descricao: row.descricao || "Cobrança parcelada",
+                  cliente_nome: nome.trim() || "Cliente",
+                  cliente_cpf_cnpj: cpfCnpjDigits,
+                  cliente_email: email.trim() || undefined,
+                  cliente_phone: phone.replace(/\D/g, "") || undefined,
+                  parcelas: qtdNum,
+                  multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
+                  juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
+                });
+                setPopOpen(false);
+              } finally {
+                setConfirmando(false);
+              }
+              return;
+            }
+
             await gerar.mutateAsync({
               lancamento_id: row.id,
               forma_pagamento: forma,
@@ -295,8 +430,8 @@ export default function AsaasChargeActions({ row }: Props) {
             setPopOpen(false);
           }}
         >
-          {gerar.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-          Gerar no Asaas
+          {(gerar.isPending || confirmando) ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+          {forma === "carne" ? `Gerar carnê (${carneQtd || 0}x) no Asaas` : "Gerar no Asaas"}
         </Button>
       </PopoverContent>
     </Popover>
