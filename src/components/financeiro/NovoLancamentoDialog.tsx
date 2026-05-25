@@ -20,7 +20,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
-import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -30,6 +29,9 @@ type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
 interface SelectedClient {
   name: string;
   advbox_id?: number | null;
+  document?: string | null;
+  email?: string | null;
+  phone?: string | null;
 }
 
 interface AdvboxMappedOption {
@@ -76,7 +78,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [multaPct, setMultaPct] = useState("2");
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>("pix");
   const [submitting, setSubmitting] = useState(false);
-  const [gerarCobrancaAsaas, setGerarCobrancaAsaas] = useState(true);
 
   // Inline create
   const [showNewCentro, setShowNewCentro] = useState(false);
@@ -247,13 +248,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const numParcelas = parcelar ? Math.max(2, parseInt(parcelas) || 2) : 1;
   const valorParcela = numParcelas > 1 ? valorComJuros.total / numParcelas : valorComJuros.total;
-
-  const precisaCobrancaAsaas =
-    tipo === "receita" &&
-    aReceber &&
-    conta === "asaas" &&
-    (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") &&
-    gerarCobrancaAsaas;
 
   async function ensureCentroCustoId(nome: string | null): Promise<string | null> {
     if (!nome || !user) return null;
