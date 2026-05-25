@@ -548,7 +548,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
   }
 
-  // BOTÃO 3: salvar + gerar carnê + imprimir (abre todos os boletos)
+  // BOTÃO 3: salvar + gerar carnê em UMA ÚNICA chamada Asaas + abrir PDF do carnê
   async function handleSaveAndCarne() {
     if (!selectedClient?.name) {
       toast.error("Selecione um cliente do ADVBox para gerar o carnê.");
@@ -572,89 +572,66 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const valorParcela = Number((valorBase / numParcelas).toFixed(2));
       const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
       const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
-      const venc = new Date(vencimento);
 
-      // Cria N parcelas filhas (parent_lancamento_id = rootId) e 1 cobrança Asaas para cada
-      const opened: string[] = [];
-      for (let i = 0; i < numParcelas; i++) {
-        const v = new Date(venc); v.setMonth(v.getMonth() + i);
-        const c = new Date(competencia); c.setMonth(c.getMonth() + i);
-        const vStr = v.toISOString().slice(0, 10);
-        const descParcela = `${descricao} (${i + 1}/${numParcelas})`;
-
-        const { data: parcelaIns, error: parcelaErr } = await supabase
-          .from("fin_lancamentos")
-          .insert({
-            tipo,
-            valor: valorParcela,
-            valor_juros: 0,
-            juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
-            multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
-            data_vencimento: vStr,
-            competencia: c.toISOString().slice(0, 10),
-            status: "pendente",
-            categoria: categoria || null,
-            advbox_category_id: categoriaAdvboxId,
-            subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
-            cliente_advbox_id: selectedClient?.advbox_id || null,
-            cliente_nome: selectedClient?.name || null,
-            advbox_customer_id: selectedClient?.advbox_id ?? null,
-            processo_id: processoId === "__none__" ? null : processoId,
-            descricao: descParcela,
-            observacoes: observacoes || null,
-            forma_pagamento: "carne",
-            origem: "manual",
-            pendente_sync_advbox: false,
-            repetir_meses: numParcelas,
-            parent_lancamento_id: result.rootId,
-            created_by: user!.id,
-          } as any)
-          .select("id")
-          .single();
-        if (parcelaErr) throw parcelaErr;
-
-        const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
-          "asaas-create-charge",
-          {
-            body: {
-              customer_name: selectedClient.name,
-              customer_cpf_cnpj: cpfDigits,
-              customer_email: selectedClient.email || undefined,
-              customer_phone: phoneDigits || undefined,
-              billing_type: "BOLETO",
-              value: valorParcela,
-              due_date: vStr,
-              description: descParcela,
-              fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
-              interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
-            },
+      // 1 chamada só → Asaas devolve o installment + URL nativa do carnê PDF
+      const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
+        "asaas-create-charge",
+        {
+          body: {
+            customer_name: selectedClient.name,
+            customer_cpf_cnpj: cpfDigits,
+            customer_email: selectedClient.email || undefined,
+            customer_phone: phoneDigits || undefined,
+            billing_type: "BOLETO",
+            value: valorParcela,
+            due_date: vencimento,
+            description: descricao,
+            installment_count: numParcelas,
+            installment_value: valorParcela,
+            fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
+            interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
           },
-        );
-        if (chargeErr) throw chargeErr;
-        const asaasId = chargeData?.charge?.asaas_id;
-        const link = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
-        if (asaasId && parcelaIns?.id) {
-          await supabase
-            .from("fin_lancamentos")
-            .update({ asaas_charge_id: asaasId, origem: "asaas" })
-            .eq("id", parcelaIns.id);
+        },
+      );
+
+      if (chargeErr) {
+        const msg = await getEdgeFunctionErrorMessage(chargeErr, "Falha ao gerar carnê no Asaas");
+        if (/cota|quota|limite|requisi/i.test(msg)) {
+          toast.error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.", { duration: 8000 });
+        } else {
+          toast.error(msg);
         }
-        if (link) opened.push(link);
+        return;
+      }
+
+      const asaasId = chargeData?.charge?.asaas_id;
+      const installmentId = chargeData?.charge?.installment_id;
+      const paymentBookUrl = chargeData?.charge?.payment_book_url
+        || (installmentId ? `https://www.asaas.com/installment/paymentBook/${installmentId}` : null);
+      const fallbackLink = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
+
+      // vincula o root lançamento à cobrança Asaas (carnê)
+      if (asaasId) {
+        await supabase
+          .from("fin_lancamentos")
+          .update({ asaas_charge_id: asaasId, origem: "asaas" })
+          .eq("id", result.rootId);
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
 
-      toast.success(`Carnê gerado com ${opened.length} boleto(s). Abrindo para impressão...`);
-      // Abre todos os boletos para impressão/download (cada um é PDF imprimível)
-      opened.forEach((u, idx) => {
-        // Pequeno delay entre aberturas para evitar bloqueio de pop-up agressivo
-        setTimeout(() => window.open(u, "_blank", "noopener,noreferrer"), idx * 150);
-      });
+      const finalUrl = paymentBookUrl || fallbackLink;
+      if (finalUrl) {
+        toast.success(`Carnê com ${numParcelas} parcelas gerado! Abrindo PDF...`);
+        window.open(finalUrl, "_blank", "noopener,noreferrer");
+      } else {
+        toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
+      }
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCarne]", e);
-      toast.error(e.message || "Erro ao gerar carnê");
+      toast.error(e?.message || "Erro ao gerar carnê");
     } finally {
       setSubmitting(false);
     }
