@@ -184,35 +184,56 @@ export default function AdvboxTransacoes() {
       internals.map((i: any) => i.asaas_charge_id).filter(Boolean)
     );
 
-    const fromInternal: UnifiedTx[] = internals.map((l: any) => ({
-      id: `i_${l.id}`,
-      source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
-      tipo: l.tipo,
-      descricao: l.descricao || l.categoria || "—",
-      cliente_nome: l.cliente_nome || "—",
-      forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
-      valor: Number(l.valor || 0),
-      status: l.status as UnifiedTx["status"],
-      data_vencimento: l.data_vencimento,
-      data_pagamento: l.data_pagamento,
-      raw: l,
-    }));
+    const fromInternal: UnifiedTx[] = internals.map((l: any) => {
+      const status = l.status as UnifiedTx["status"];
+      const data_vencimento = l.data_vencimento ?? null;
+      const data_pagamento = l.data_pagamento ?? null;
+      const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+      return {
+        id: `i_${l.id}`,
+        source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
+        tipo: l.tipo,
+        descricao: l.descricao || l.categoria || "—",
+        cliente_nome: l.cliente_nome || "—",
+        forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
+        valor: Number(l.valor || 0),
+        status,
+        data_vencimento,
+        data_pagamento,
+        data_lancamento,
+        competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+        raw: l,
+      };
+    });
 
     const fromAsaas: UnifiedTx[] = asaas
       .filter((c: any) => !linkedAsaasIds.has(c.asaas_id))
-      .map((c: any) => ({
-        id: `a_${c.id}`,
-        source: "asaas",
-        tipo: "receita",
-        descricao: c.description || "Cobrança Asaas",
-        cliente_nome: c.customer_name || "—",
-        forma_pagamento: mapAsaasBillingType(c.billing_type),
-        valor: Number(c.value || 0),
-        status: mapAsaasStatus(c.status, c.due_date),
-        data_vencimento: c.due_date,
-        data_pagamento: c.payment_date || c.client_payment_date,
-        raw: c,
-      }));
+      .map((c: any) => {
+        const status = mapAsaasStatus(c.status, c.due_date);
+        // Asaas pode retornar paymentDate em diferentes lugares — fallback raw_payload
+        const rp = c.raw_payload || {};
+        const data_pagamento =
+          c.payment_date || c.client_payment_date ||
+          rp.paymentDate || rp.confirmedDate || rp.clientPaymentDate || null;
+        const data_vencimento = c.due_date ?? null;
+        const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+        return {
+          id: `a_${c.id}`,
+          source: "asaas",
+          tipo: "receita",
+          descricao: c.description || "Cobrança Asaas",
+          cliente_nome: c.customer_name || "—",
+          forma_pagamento: mapAsaasBillingType(c.billing_type),
+          valor: Number(c.value || 0),
+          status,
+          data_vencimento,
+          data_pagamento,
+          data_lancamento,
+          competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+          raw: c,
+        };
+      });
+
 
     return [...fromInternal, ...fromAsaas];
   }, [internalQuery.data, asaasQuery.data]);
