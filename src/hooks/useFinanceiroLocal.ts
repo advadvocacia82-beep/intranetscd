@@ -89,6 +89,11 @@ export interface FinFilters {
   start?: string;
   end?: string;
   /**
+   * Inclui também lançamentos cuja data de criação/lançamento caiu na janela.
+   * Usado na tela de Lançamentos para não sumir com registros internos recém-criados.
+   */
+  includeCreatedAtInCompetencia?: boolean;
+  /**
    * Quando preenchidos, filtra por COMPETÊNCIA financeira:
    * inclui lançamentos cujo data_vencimento OU data_pagamento caiam na janela
    * (substitui start/end). Útil para o regime de caixa nos relatórios.
@@ -123,10 +128,16 @@ export function useFinLancamentos(filters?: FinFilters) {
       if (filters?.competenciaStart && filters?.competenciaEnd) {
         const s = filters.competenciaStart;
         const e = filters.competenciaEnd;
-        // Inclui linhas cuja data_vencimento OU data_pagamento esteja no período
-        q = q.or(
-          `and(data_vencimento.gte.${s},data_vencimento.lte.${e}),and(data_pagamento.gte.${s},data_pagamento.lte.${e})`
-        );
+        const orParts = [
+          `and(data_vencimento.gte.${s},data_vencimento.lte.${e})`,
+          `and(data_pagamento.gte.${s},data_pagamento.lte.${e})`,
+        ];
+
+        if (filters.includeCreatedAtInCompetencia) {
+          orParts.push(`and(created_at.gte.${s}T00:00:00,created_at.lte.${e}T23:59:59.999)`);
+        }
+
+        q = q.or(orParts.join(","));
       } else {
         if (filters?.start) q = q.gte("data_vencimento", filters.start);
         if (filters?.end) q = q.lte("data_vencimento", filters.end);
