@@ -201,13 +201,41 @@ export default function AsaasChargeActions({ row }: Props) {
       }
     };
 
-    const copiarBarcode = async () => {
-      if (!charge.bank_slip_barcode) return;
+    const imprimirBoletoPdf = async () => {
+      if (!row.asaas_charge_id) return;
+      setPrintingSlip(true);
       try {
-        await navigator.clipboard.writeText(charge.bank_slip_barcode);
-        toast.success("Linha digitável copiada!");
-      } catch {
-        toast.error("Não foi possível copiar");
+        await openAsaasBankSlipPdf(
+          row.asaas_charge_id,
+          `boleto-${row.cliente_nome || "cliente"}.pdf`,
+        );
+        toast.success("PDF do boleto aberto.");
+      } catch (e: any) {
+        toast.error(e?.message || "Não foi possível abrir o boleto.");
+      } finally {
+        setPrintingSlip(false);
+      }
+    };
+
+    const atualizarStatus = async () => {
+      if (!row.asaas_charge_id) return;
+      setSyncing(true);
+      try {
+        const { data, error } = await supabase.functions.invoke("asaas-sync-charges", {
+          body: { payment_ids: [row.asaas_charge_id] },
+        });
+        if (error) throw new Error(await getEdgeFunctionErrorMessage(error, "Falha ao atualizar status"));
+        if ((data as any)?.rate_limited) {
+          toast.warning("Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos.");
+        } else {
+          toast.success("Status atualizado.");
+        }
+        qc.invalidateQueries({ queryKey: ["asaas_charge", row.asaas_charge_id] });
+        qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      } catch (e: any) {
+        toast.error(e?.message || "Falha ao atualizar status");
+      } finally {
+        setSyncing(false);
       }
     };
 
@@ -215,19 +243,19 @@ export default function AsaasChargeActions({ row }: Props) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-border/70 bg-background/80 hover:bg-muted/60">
-            <Printer className="h-3.5 w-3.5" />
+            {printingSlip || syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
             <span className="text-xs">Boleto/PIX</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56 rounded-xl border-border/70">
+        <DropdownMenuContent align="end" className="w-60 rounded-xl border-border/70">
           <DropdownMenuLabel className="text-xs">
             Cobrança Asaas • {charge.status}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {charge.bank_slip_url && (
-            <DropdownMenuItem onClick={() => openLink(charge.bank_slip_url)}>
+            <DropdownMenuItem onClick={imprimirBoletoPdf} disabled={printingSlip}>
               <Printer className="h-4 w-4 mr-2" />
-              Imprimir boleto / carnê
+              Imprimir boleto (PDF)
             </DropdownMenuItem>
           )}
           {charge.invoice_url && (
@@ -248,6 +276,11 @@ export default function AsaasChargeActions({ row }: Props) {
               Copiar linha digitável
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={atualizarStatus} disabled={syncing}>
+            <Loader2 className={`h-4 w-4 mr-2 ${syncing ? "animate-spin" : "opacity-0"}`} />
+            Atualizar status Asaas
+          </DropdownMenuItem>
           {!charge.bank_slip_url && !charge.invoice_url && !charge.pix_qr_code && (
             <DropdownMenuItem disabled>
               <FileText className="h-4 w-4 mr-2" />
