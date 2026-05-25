@@ -14,6 +14,9 @@ export interface AsaasChargeRow {
   bank_slip_barcode: string | null;
   due_date: string;
   value: number;
+  raw_payload?: {
+    installment?: string | null;
+  } | null;
 }
 
 // Busca dados da cobrança Asaas vinculada ao lançamento (por asaas_id)
@@ -24,7 +27,7 @@ export function useAsaasCharge(asaasChargeId?: string | null) {
       if (!asaasChargeId) return null;
       const { data, error } = await supabase
         .from("asaas_charges")
-        .select("asaas_id, status, billing_type, invoice_url, bank_slip_url, pix_qr_code, pix_qr_image, bank_slip_barcode, due_date, value")
+        .select("asaas_id, status, billing_type, invoice_url, bank_slip_url, pix_qr_code, pix_qr_image, bank_slip_barcode, due_date, value, raw_payload")
         .eq("asaas_id", asaasChargeId)
         .maybeSingle();
       if (error) throw error;
