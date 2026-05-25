@@ -69,6 +69,10 @@ function calcCompetencia(
   return dataVencimento || (createdAt ? createdAt.slice(0, 10) : null) || dataPagamento || null;
 }
 
+function isInternalLancamento(origem?: string | null): boolean {
+  return origem === "manual" || origem === "asaas";
+}
+
 export default function Lancamentos() {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
@@ -114,6 +118,10 @@ export default function Lancamentos() {
 
   const filtered = useMemo(() => {
       let out = enriched.filter((r: any) => {
+        if (!isInternalLancamento(r.origem)) {
+          return false;
+        }
+
       const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
       const createdAtDate = r.created_at?.slice(0, 10) ?? null;
 
@@ -229,7 +237,7 @@ export default function Lancamentos() {
     <ModulePage
       icon={Receipt}
       title="Lançamentos"
-      description="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
+      description="Lançamentos internos para cobrança, boletos e controle financeiro"
     >
       {/* Ações primárias — alinhadas à direita */}
       <div className="flex flex-wrap justify-end gap-2 mb-4">
