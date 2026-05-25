@@ -390,10 +390,13 @@ export default function CobrancasAsaas() {
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
                 { key: "billing_type", label: "Tipo" },
+                { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
-                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
-                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
                 { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "created_at", label: "Lançamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
+                { key: "net_value", label: "Valor líquido", format: (v) => v != null ? fmtMoney(Number(v)) : "" },
+                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
                 { key: "description", label: "Descrição" },
               ]}
               filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
