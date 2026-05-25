@@ -116,11 +116,14 @@ export default function Lancamentos() {
       let out = enriched.filter((r: any) => {
       const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
       const createdAtDate = r.created_at?.slice(0, 10) ?? null;
-      const dataCompetencia = r.status_norm === "recebido" || r.status_norm === "pago"
-        ? (r.data_pagamento || createdAtDate)
-        : (r.data_vencimento || createdAtDate);
 
-      if (!inRange(dataCompetencia) && !inRange(createdAtDate)) {
+      // "Mês Atual" mostra o lançamento se QUALQUER uma destas datas
+      // cair no período: data de criação (lançamento), vencimento ou pagamento.
+      if (
+        !inRange(createdAtDate) &&
+        !inRange(r.data_vencimento) &&
+        !inRange(r.data_pagamento)
+      ) {
         return false;
       }
       return true;
