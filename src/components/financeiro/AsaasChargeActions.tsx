@@ -475,7 +475,7 @@ export default function AsaasChargeActions({ row }: Props) {
               if (!ok) return;
               setConfirmando(true);
               try {
-                await gerar.mutateAsync({
+                const result = await gerar.mutateAsync({
                   lancamento_id: row.id,
                   forma_pagamento: "carne",
                   valor: Number(valorParcela.toFixed(2)),
@@ -490,6 +490,9 @@ export default function AsaasChargeActions({ row }: Props) {
                   multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
                   juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
                 });
+                if (result?.installmentId) {
+                  await openAsaasInstallmentBooklet(result.installmentId, `carne-${nome.trim() || "cliente"}-${qtdNum}x.pdf`);
+                }
                 setPopOpen(false);
               } finally {
                 setConfirmando(false);
