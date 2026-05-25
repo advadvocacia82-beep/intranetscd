@@ -40,8 +40,29 @@ type UnifiedTx = {
   status: "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
   data_vencimento: string | null;
   data_pagamento: string | null;
+  data_lancamento: string | null;
+  competencia: string | null; // data usada para o filtro mensal
   raw: any;
 };
+
+// Calcula a "competência financeira":
+// pago/recebido -> data_pagamento; pendente/atrasado/cancelado -> data_vencimento;
+// manual sem pagamento -> data_lancamento (com fallback)
+function calcCompetencia(
+  status: UnifiedTx["status"],
+  dataPagamento: string | null,
+  dataVencimento: string | null,
+  dataLancamento: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") {
+    return dataPagamento || dataVencimento || dataLancamento;
+  }
+  if (status === "pendente" || status === "atrasado" || status === "cancelado") {
+    return dataVencimento || dataLancamento || dataPagamento;
+  }
+  return dataLancamento || dataVencimento || dataPagamento;
+}
+
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   pago: { label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
