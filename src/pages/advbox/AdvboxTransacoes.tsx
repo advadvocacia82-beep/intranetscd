@@ -77,10 +77,25 @@ const QUICK_FILTERS = [
   { v: "receitas", l: "Receitas" },
   { v: "despesas", l: "Despesas" },
   { v: "asaas", l: "Apenas Asaas" },
+  { v: "recebido", l: "Recebidos" },
   { v: "pago", l: "Pagos" },
   { v: "pendente", l: "Pendentes" },
   { v: "atrasado", l: "Em atraso" },
 ];
+
+// Normaliza o status exibido conforme o tipo:
+// - Receita quitada (pago/recebido) => "recebido"
+// - Despesa quitada (pago/recebido) => "pago"
+// - Pendente/atrasado/cancelado mantém-se
+function normalizeStatus(
+  tipo: "receita" | "despesa",
+  status: UnifiedTx["status"],
+): UnifiedTx["status"] {
+  if (status === "pago" || status === "recebido") {
+    return tipo === "receita" ? "recebido" : "pago";
+  }
+  return status;
+}
 
 const FORMAS = ["pix", "boleto", "dinheiro", "cartao", "transferencia", "manual"];
 
@@ -181,14 +196,15 @@ export default function AdvboxTransacoes() {
     );
 
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
-      const status = l.status as UnifiedTx["status"];
+      const tipo = l.tipo as "receita" | "despesa";
+      const status = normalizeStatus(tipo, l.status as UnifiedTx["status"]);
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento = l.data_pagamento ?? null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
-        tipo: l.tipo,
+        tipo,
         descricao: l.descricao || l.categoria || "—",
         cliente_nome: l.cliente_nome || "—",
         forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
@@ -245,8 +261,12 @@ export default function AdvboxTransacoes() {
     if (filters.quick === "receitas") rows = rows.filter((r) => r.tipo === "receita");
     else if (filters.quick === "despesas") rows = rows.filter((r) => r.tipo === "despesa");
     else if (filters.quick === "asaas") rows = rows.filter((r) => r.source === "asaas");
-    else if (["pago", "pendente", "atrasado"].includes(filters.quick))
-      rows = rows.filter((r) => r.status === filters.quick || (filters.quick === "pago" && r.status === "recebido"));
+    else if (filters.quick === "recebido")
+      rows = rows.filter((r) => r.tipo === "receita" && r.status === "recebido");
+    else if (filters.quick === "pago")
+      rows = rows.filter((r) => r.tipo === "despesa" && r.status === "pago");
+    else if (["pendente", "atrasado"].includes(filters.quick))
+      rows = rows.filter((r) => r.status === filters.quick);
 
     if (filters.forma !== "all") rows = rows.filter((r) => r.forma_pagamento === filters.forma);
 
@@ -277,10 +297,12 @@ export default function AdvboxTransacoes() {
     let receitas = 0, despesas = 0, asaasRecebido = 0, asaasPendente = 0, asaasAtrasado = 0;
     let boletosCriados = 0, boletosPagos = 0, pendentes = 0, atrasadas = 0;
     filtered.forEach((t) => {
-      if (t.tipo === "receita") receitas += t.valor; else despesas += t.valor;
+      // "Recebido" só conta receita; "Pago" só conta despesa
+      if (t.tipo === "receita" && t.status === "recebido") receitas += t.valor;
+      if (t.tipo === "despesa" && t.status === "pago") despesas += t.valor;
       if (t.source === "asaas") {
         boletosCriados++;
-        if (t.status === "recebido" || t.status === "pago") { asaasRecebido += t.valor; boletosPagos++; }
+        if (t.tipo === "receita" && t.status === "recebido") { asaasRecebido += t.valor; boletosPagos++; }
         else if (t.status === "pendente") asaasPendente += t.valor;
         else if (t.status === "atrasado") asaasAtrasado += t.valor;
       }
@@ -422,8 +444,8 @@ export default function AdvboxTransacoes() {
       {/* Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
-          { l: "Receitas", v: fmt(stats.receitas), i: TrendingUp, c: "text-emerald-600", bg: "bg-emerald-500/10" },
-          { l: "Despesas", v: fmt(stats.despesas), i: TrendingDown, c: "text-destructive", bg: "bg-red-500/10" },
+          { l: "Total Recebido", v: fmt(stats.receitas), i: TrendingUp, c: "text-emerald-600", bg: "bg-emerald-500/10" },
+          { l: "Total Pago", v: fmt(stats.despesas), i: TrendingDown, c: "text-destructive", bg: "bg-red-500/10" },
           { l: "Saldo", v: fmt(stats.saldo), i: Wallet, c: stats.saldo >= 0 ? "text-primary" : "text-destructive", bg: "bg-primary/10" },
           { l: "Asaas recebido", v: fmt(stats.asaasRecebido), i: CheckCircle2, c: "text-emerald-600", bg: "bg-emerald-500/10" },
           { l: "Asaas pendente", v: fmt(stats.asaasPendente), i: Clock, c: "text-amber-600", bg: "bg-amber-500/10" },
