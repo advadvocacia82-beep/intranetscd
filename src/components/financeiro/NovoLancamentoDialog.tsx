@@ -645,31 +645,52 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5" />
-            Novo Lançamento
-          </DialogTitle>
-          <DialogDescription>
-            Centros de custo e categorias vindos do ADVBox. Cobranças geradas via Asaas.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border-border/60 p-0 shadow-2xl">
+        {/* Header fintech: faixa colorida por tipo */}
+        <div
+          className={cn(
+            "px-6 pt-6 pb-5 border-b border-border/60 rounded-t-2xl bg-gradient-to-br",
+            tipo === "receita"
+              ? "from-emerald-500/10 via-background to-background"
+              : "from-rose-500/10 via-background to-background",
+          )}
+        >
+          <DialogHeader className="space-y-2">
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                "h-10 w-10 rounded-xl flex items-center justify-center",
+                tipo === "receita" ? "bg-emerald-500/15 text-emerald-600" : "bg-rose-500/15 text-rose-600",
+              )}>
+                <Receipt className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-xl font-semibold tracking-tight">
+                  Novo lançamento {tipo === "receita" ? "de receita" : "de despesa"}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Categorias e centros vindos do ADVBox · cobranças geradas via Asaas
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+        </div>
+
+        <div className="px-6 py-5 space-y-5">
 
         <Tabs value={tipo} onValueChange={(v) => setTipo(v as Tipo)}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="receita" className="gap-2">
-              <ArrowUpCircle className="h-4 w-4 text-green-600" /> Receita
+          <TabsList className="grid w-full grid-cols-2 h-11 p-1 rounded-xl">
+            <TabsTrigger value="receita" className="gap-2 rounded-lg data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400">
+              <ArrowUpCircle className="h-4 w-4" /> Receita
             </TabsTrigger>
-            <TabsTrigger value="despesa" className="gap-2">
-              <ArrowDownCircle className="h-4 w-4 text-red-600" /> Despesa
+            <TabsTrigger value="despesa" className="gap-2 rounded-lg data-[state=active]:bg-rose-500/10 data-[state=active]:text-rose-700 dark:data-[state=active]:text-rose-400">
+              <ArrowDownCircle className="h-4 w-4" /> Despesa
             </TabsTrigger>
           </TabsList>
         </Tabs>
 
         {/* Receita: opção "A receber" (desmarcada por padrão, exclusiva de receita) */}
         {tipo === "receita" && (
-          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 flex items-center gap-3">
             <Checkbox
               id="chk-a-receber"
               checked={aReceber}
@@ -684,7 +705,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
         {/* Despesa: opção "A pagar" (desmarcada por padrão, exclusiva de despesa) */}
         {tipo === "despesa" && (
-          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 flex items-center gap-3">
             <Checkbox
               id="chk-a-pagar"
               checked={aPagar}
