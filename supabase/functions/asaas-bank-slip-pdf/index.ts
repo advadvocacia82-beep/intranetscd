@@ -91,16 +91,28 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 2) Descobre URL do boleto via cache local antes de chamar Asaas
+  // 2) Tenta primeiro pelo pdf_storage_path salvo no banco (independe de TTL de listagem)
   let bankSlipUrl: string | null = null;
+  let storedPath: string | null = null;
   try {
     const { data: chargeRow } = await service
       .from("asaas_charges")
-      .select("bank_slip_url")
+      .select("bank_slip_url, pdf_storage_path")
       .eq("asaas_id", paymentId)
       .maybeSingle();
     bankSlipUrl = chargeRow?.bank_slip_url ?? null;
+    storedPath = chargeRow?.pdf_storage_path ?? null;
   } catch (_) { /* ignore */ }
+
+  if (!forceRefresh && storedPath) {
+    try {
+      const { data: blob } = await service.storage.from(BUCKET).download(storedPath);
+      if (blob) {
+        console.log("[asaas-bank-slip-pdf] DB-cache HIT", paymentId, storedPath);
+        return pdfResponse(await blob.arrayBuffer(), safeFilename, "HIT");
+      }
+    } catch (_) { /* ignore */ }
+  }
 
   // 3) Se não tiver, busca em /payments/{id}
   if (!bankSlipUrl) {
