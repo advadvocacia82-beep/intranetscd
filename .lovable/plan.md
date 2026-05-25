@@ -1,99 +1,87 @@
+## Objetivo
+Eliminar chamadas repetidas ao Asaas, manter a tela funcional com cache local e separar a impressão em dois fluxos: parcela do mês atual e carnê completo, sem gerar novas cobranças.
 
-# Plano — Reduzir chamadas ao Asaas e eliminar erros 429
+## Diagnóstico encontrado
+- A tela de lançamentos já lê a cobrança local pelo banco via `useAsaasCharge`; não há polling automático ali.
+- O maior ponto de risco atual está no sync manual e no fluxo de impressão:
+  - `asaas-sync-charges` ainda permite sync por lista de IDs sem bloquear explicitamente itens com `last_sync_at < 15 min` quando o botão é clicado na linha.
+  - `AsaasChargeActions` hoje imprime carnê completo buscando o `installmentId` e chamando a função de PDF do carnê; ainda não há separação entre “parcela do mês” e “carnê completo”.
+  - `asaas-bank-slip-pdf` ainda pode consultar o Asaas quando não encontra `bank_slip_url` local.
+- A tela `CobrancasAsaas` usa listagem local, mas o botão “Atualizar” ainda dispara um sync amplo do período.
+- Não encontrei polling curto, `refetchInterval` ou loop de `useEffect` do Asaas na tela de lançamentos.
 
-Cobre todos os 10 itens do briefing. Já existe base: tabela `asaas_charges` (cache de cobranças), edge function `asaas-installment-booklet` com cache de PDF em Storage (TTL 24h, fallback stale em 429) e `asaas-sync-charges`. Vou estender o que já existe em vez de duplicar.
+## O que vou implementar
 
-## 1. Cache de cobrança no banco (itens 1, 8)
+### 1) Blindagem anti-429 no backend
+- Adicionar um bloqueio temporário de sync após 429 por 15 minutos.
+- Fazer `asaas-sync-charges` respeitar isso antes de chamar o Asaas.
+- Em sync por `payment_ids`, também pular:
+  - cobranças com `last_sync_at < 15 min`
+  - status finais (`RECEIVED`, `CONFIRMED`, `REFUNDED`, `DELETED`, etc.)
+- Manter fila serial, mas reduzir para no máximo 1 requisição por segundo no cliente compartilhado do Asaas.
+- Retornar resposta amigável com `rate_limited/fallback` sem quebrar a UI.
 
-Acrescentar em `asaas_charges`:
-- `last_sync_at timestamptz`
-- `last_synced_status text`
-- `pdf_storage_path text` (caminho no bucket `asaas-booklets` quando já gerado)
-- `payment_date date` (data efetiva de pagamento)
+### 2) Priorizar 100% o cache local
+- Fazer a UI sempre ler os dados de `asaas_charges` primeiro.
+- Evitar consulta ao Asaas ao abrir tela, linha ou menu de cobrança.
+- Salvar/normalizar no banco os campos pedidos para reuso:
+  - `asaas_payment_id`
+  - `invoice_url`
+  - `bank_slip_url`
+  - `pdf_storage_path`
+  - `due_date`
+  - `status`
+  - `last_sync_at`
+  - `payment_date`
+  - número da parcela / total de parcelas
+- Se algum campo de parcela ainda não existir, criar via migration.
 
-Atualizar `asaas-create-charge` e `asaas-sync-charges` para preencher esses campos. Hook `useAsaasCharge` lê só do banco; nunca chama Asaas direto.
+### 3) Impressão separada do carnê
+- Substituir o menu atual de carnê por dois botões/ações:
+  1. **Imprimir parcela do mês atual**
+     - localizar a parcela cujo `data_vencimento` cai no mês atual
+     - usar PDF já salvo / caminho local / link salvo
+     - só consultar o Asaas como último fallback permitido
+     - se não houver parcela no mês atual, mostrar aviso amigável
+  2. **Imprimir carnê completo**
+     - montar o carnê com todas as parcelas ligadas ao lançamento pai
+     - reaproveitar PDFs individuais já cacheados
+     - quando necessário, gerar o PDF consolidado uma vez e salvar no storage para reuso
+- Não criar nova cobrança em nenhum fluxo de impressão.
 
-Regra de "fresco":
-- `last_sync_at < 15 min` → usa banco, não consulta Asaas
-- Status final (`RECEIVED`, `CONFIRMED`, `REFUNDED`, `CANCELED`) → nunca re-sincroniza
+### 4) Reuso real de PDFs
+- Ajustar `asaas-bank-slip-pdf` e `asaas-installment-booklet` para primeiro usar:
+  - `pdf_storage_path` salvo no banco
+  - arquivo já existente no storage
+- Atualizar o banco sempre que um PDF for persistido.
+- Quando houver 429, servir PDF antigo/cacheado se existir; caso não exista, mostrar mensagem amigável sem estourar erro bruto.
 
-## 2. Reúso do PDF do carnê/boleto (itens 2, 7)
+### 5) Ajustes na interface financeira
+- Atualizar `AsaasChargeActions` para refletir os novos dois botões do carnê.
+- Desabilitar ações repetidas enquanto houver impressão/sync em andamento.
+- Melhorar o feedback visual do estado de cache/fallback.
+- Garantir que “Atualizar status Asaas” atue só sobre cobranças elegíveis.
 
-Já feito para carnê (bucket `asaas-booklets`, chave = installmentId). Estender para boleto avulso:
-- Nova função `asaas-bank-slip-pdf` com mesma estratégia (cache em Storage, TTL 24h, fallback stale em 429), chave = `paymentId`.
-- `AsaasChargeActions` "Imprimir" chama essa função em vez de abrir `bankSlipUrl` direto.
+## Arquivos previstos
+- `src/components/financeiro/AsaasChargeActions.tsx`
+- `src/hooks/useAsaasCharge.ts`
+- `src/lib/asaas-pdf.ts`
+- `supabase/functions/_shared/asaas-client.ts`
+- `supabase/functions/asaas-sync-charges/index.ts`
+- `supabase/functions/asaas-bank-slip-pdf/index.ts`
+- `supabase/functions/asaas-installment-booklet/index.ts`
+- migration para complementar o schema de cache/parcela, se necessário
 
-## 3. Sincronização controlada (itens 3, 7)
+## Detalhes técnicos
+- Regra de frescor: `last_sync_at < 15 min` => não consultar Asaas.
+- Status finais nunca entram em re-sync manual simples.
+- Lock pós-429: backend entra em modo de contenção por 15 min e responde com fallback local.
+- Impressão do carnê completo será feita a partir das parcelas internas ligadas ao `parent_lancamento_id`, não por nova geração de cobrança.
+- A UI continuará funcionando mesmo sem resposta nova do Asaas, usando somente banco + storage.
 
-Refatorar `asaas-sync-charges`:
-- Parâmetros: `period_start`, `period_end` (default = mês atual), `only_open=true`.
-- Antes de chamar Asaas: `SELECT asaas_id FROM asaas_charges WHERE status IN ('PENDING','OVERDUE','AWAITING_PAYMENT') AND due_date BETWEEN ...`.
-- Para cada uma, GET `/payments/{id}` com fila/backoff.
-- Não percorre cobranças já pagas/canceladas.
-- Frontend: remover qualquer `useEffect` que sincronize ao abrir tela. Sync só por clique em "Atualizar status Asaas".
-
-## 4. Fila + 5. Backoff (itens 4, 5, 9)
-
-Helper `supabase/functions/_shared/asaas-client.ts`:
-- Função `asaasFetch(path, init)` com:
-  - Mutex global por execução (concorrência = 1).
-  - `await sleep(1500)` entre chamadas.
-  - Em `429`: backoff 5s → 15s → 30s, máx 3 tentativas; depois lança `AsaasRateLimitError`.
-  - Em erro: retorna detalhe estruturado.
-- Todas as edges Asaas (`asaas-create-charge`, `asaas-sync-charges`, `asaas-installment-booklet`, `asaas-bank-slip-pdf`) passam por esse helper.
-- Frontend: `getEdgeFunctionErrorMessage` reconhece `AsaasRateLimitError` e mostra: *"Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos. Tente atualizar novamente em alguns minutos."*
-
-## 6. Webhook Asaas (item 6)
-
-Já existe secret `ASAAS_WEBHOOK_TOKEN`. Criar/garantir função `asaas-webhook` (`verify_jwt = false` em `supabase/config.toml`):
-- Valida header `asaas-access-token` contra `ASAAS_WEBHOOK_TOKEN`.
-- Eventos tratados: `PAYMENT_CREATED`, `PAYMENT_RECEIVED`, `PAYMENT_CONFIRMED`, `PAYMENT_OVERDUE`, `PAYMENT_DELETED`, `PAYMENT_REFUNDED`.
-- Faz `upsert` em `asaas_charges` (status, payment_date, invoice_url, etc.) + atualiza `fin_lancamentos.status` correspondente quando aplicável.
-- URL pra colar no painel Asaas: `https://<project>.functions.supabase.co/asaas-webhook?token=...` — exibo no fim com `<presentation-link>`.
-
-## 7. UI: tela /financeiro/lancamentos (itens 7, 9)
-
-- `AsaasChargeActions`:
-  - "Imprimir boleto" → `asaas-bank-slip-pdf` (cache).
-  - "Imprimir carnê" → `asaas-installment-booklet` (já cacheado).
-  - "Atualizar status" → invoca `asaas-sync-charges` só do registro clicado (single id) ou do período visível.
-- Remover qualquer refetch automático que chame Asaas; React Query só lê do banco.
-- Toast `429` traduzido (item 9).
-
-## Estrutura técnica
-
-```text
-supabase/
-  functions/
-    _shared/
-      asaas-client.ts        (fila + backoff + erro tipado)
-    asaas-create-charge/     (usa asaas-client, grava cache)
-    asaas-sync-charges/      (only_open, periodo, idempotente)
-    asaas-installment-booklet/  (já feito)
-    asaas-bank-slip-pdf/     (NOVO — mesmo padrão de cache)
-    asaas-webhook/           (NOVO — atualização passiva)
-src/
-  hooks/useAsaasCharge.ts    (só lê do banco)
-  components/financeiro/
-    AsaasChargeActions.tsx   (botões usam PDFs cacheados)
-  lib/asaas-pdf.ts           (já feito; adiciona helper para bank slip)
-```
-
-## Migrations necessárias
-
-1. `ALTER TABLE asaas_charges ADD COLUMN last_sync_at, last_synced_status, pdf_storage_path, payment_date`.
-2. Bucket `asaas-booklets` (já existe) — apenas garantir.
-
-## Itens fora deste plano
-
-- Sem alterações de RLS além do necessário em `asaas_charges`.
-- Não toco em `fin_lancamentos` além de atualizar `status` no webhook.
-- Não implemento rate limiting de entrada nas edges (política do projeto).
-
-## Entregáveis
-
-- 2 novas edge functions (`asaas-bank-slip-pdf`, `asaas-webhook`) + 1 shared (`asaas-client`).
-- Refatoração das 2 edges existentes para usar o shared.
-- 1 migration de schema.
-- UI ajustada para não disparar sincronização automática.
-- URL do webhook + instruções de configuração no painel Asaas no fim da implementação.
+## Validação
+- Verificar que abrir `/financeiro/lancamentos` não dispara chamadas extras ao Asaas.
+- Confirmar que o botão de atualizar não reconsulta itens frescos/finais.
+- Testar “Imprimir parcela do mês atual” com e sem parcela vigente.
+- Testar “Imprimir carnê completo” reaproveitando PDFs já existentes.
+- Confirmar que, sob 429, a interface mostra aviso amigável e mantém dados salvos.
