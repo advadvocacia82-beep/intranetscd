@@ -670,7 +670,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     key={c.id}
                     type="button"
                     onClick={() => {
-                      setSelectedClient({ name: c.name, advbox_id: c.advbox_id ?? null });
+                      setSelectedClient({
+                        name: c.name,
+                        advbox_id: c.advbox_id ?? null,
+                        document: c.document ?? null,
+                        email: c.email ?? null,
+                        phone: c.phone ?? null,
+                      });
                       setPessoaSearch(c.name);
                       setProcessoId("__none__");
                     }}
@@ -682,13 +688,21 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               </div>
             )}
             {selectedClient && (
-              <button
-                type="button"
-                onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Limpar pessoa
-              </button>
+              <div className="space-y-2">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+                  <div className="font-medium">{selectedClient.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {[selectedClient.document, selectedClient.email, selectedClient.phone].filter(Boolean).join(" • ") || "Sem dados complementares"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Limpar pessoa
+                </button>
+              </div>
             )}
           </div>
 
