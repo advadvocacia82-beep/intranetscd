@@ -28,6 +28,10 @@ interface Props {
   };
 }
 
+type AsaasRawPayload = {
+  installment?: string | null;
+};
+
 // Máscara simples CPF/CNPJ (apenas dígitos no estado, exibição formatada)
 function maskCpfCnpj(v: string) {
   const digits = (v || "").replace(/\D/g, "").slice(0, 14);
@@ -135,7 +139,7 @@ export default function AsaasChargeActions({ row }: Props) {
 
         if (error) throw error;
 
-        const installmentId = data?.raw_payload?.installment;
+        const installmentId = (data?.raw_payload as AsaasRawPayload | null)?.installment;
         if (!installmentId) {
           throw new Error("O Asaas não retornou o identificador do carnê.");
         }
