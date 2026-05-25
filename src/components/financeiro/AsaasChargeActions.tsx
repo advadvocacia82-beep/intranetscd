@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
+import { openAsaasInstallmentBooklet } from "@/lib/asaas-pdf";
 
 interface Props {
   row: {
@@ -58,6 +59,7 @@ export default function AsaasChargeActions({ row }: Props) {
   const [carnePrimeiroVenc, setCarnePrimeiroVenc] = useState<string>(row.data_vencimento || "");
   const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
+  const [printingCarnet, setPrintingCarnet] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
   const isCarne = row.forma_pagamento === "carne" || (row.repetir_meses ?? 1) > 1;
@@ -117,37 +119,50 @@ export default function AsaasChargeActions({ row }: Props) {
   // Cobrança vinculada → menu de impressão
   if (isCarne && carneCharges.length > 0) {
     const printCarnet = async () => {
-      const { data, error } = await supabase
-        .from("asaas_charges")
-        .select("asaas_id, bank_slip_url, invoice_url")
-        .in("asaas_id", carneCharges.map((item: any) => item.asaas_charge_id));
-      if (error) {
-        toast.error("Não foi possível carregar os boletos do carnê.");
+      const rootChargeId = row.asaas_charge_id ?? linkedRows.find((item: any) => item.id === row.id)?.asaas_charge_id;
+      if (!rootChargeId) {
+        toast.error("Nenhuma cobrança principal do carnê foi encontrada.");
         return;
       }
-      const urls = (data ?? []).map((item: any) => item.bank_slip_url || item.invoice_url).filter(Boolean);
-      if (!urls.length) {
-        toast.error("Nenhum boleto disponível para impressão.");
-        return;
+
+      setPrintingCarnet(true);
+      try {
+        const { data, error } = await supabase
+          .from("asaas_charges")
+          .select("raw_payload")
+          .eq("asaas_id", rootChargeId)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        const installmentId = data?.raw_payload?.installment;
+        if (!installmentId) {
+          throw new Error("O Asaas não retornou o identificador do carnê.");
+        }
+
+        await openAsaasInstallmentBooklet(installmentId, `carne-${row.cliente_nome || "cliente"}-${carneCharges.length}x.pdf`);
+        toast.success("PDF do carnê aberto com sucesso.");
+      } catch (e: any) {
+        toast.error(e.message || "Não foi possível abrir o PDF do carnê.");
+      } finally {
+        setPrintingCarnet(false);
       }
-      urls.forEach((url: string) => window.open(url, "_blank", "noopener,noreferrer"));
-      toast.success(`Abrindo ${urls.length} parcela(s) do carnê.`);
     };
 
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1">
-            <Printer className="h-3.5 w-3.5" />
+          <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5">
+            {printingCarnet ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
             <span className="text-xs">Imprimir carnê</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuContent align="end" className="w-64 rounded-xl border-border/70">
           <DropdownMenuLabel className="text-xs">Carnê com {carneCharges.length} parcela(s)</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={printCarnet}>
             <Printer className="h-4 w-4 mr-2" />
-            Abrir boletos do carnê
+            Abrir PDF único do carnê
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -190,12 +205,12 @@ export default function AsaasChargeActions({ row }: Props) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1">
+          <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-border/70 bg-background/80 hover:bg-muted/60">
             <Printer className="h-3.5 w-3.5" />
             <span className="text-xs">Boleto/PIX</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuContent align="end" className="w-56 rounded-xl border-border/70">
           <DropdownMenuLabel className="text-xs">
             Cobrança Asaas • {charge.status}
           </DropdownMenuLabel>
