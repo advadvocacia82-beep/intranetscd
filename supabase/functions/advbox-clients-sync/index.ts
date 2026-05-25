@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
         name: c.name ?? null,
         document: c.cpf ?? c.cnpj ?? c.document ?? null,
         email: c.email ?? null,
-        phone: c.phone ?? c.cell_phone ?? c.mobile ?? null,
+        phone: c.cellphone ?? c.cell_phone ?? c.mobile ?? c.phone ?? null,
         type: c.type ?? (c.cnpj ? 'PJ' : c.cpf ? 'PF' : null),
         raw: c,
         updated_at: new Date().toISOString(),
