@@ -856,12 +856,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     key={c.id}
                     type="button"
                     onClick={() => {
+                      const raw = (c.raw ?? {}) as Record<string, any>;
+                      const doc = c.document || raw.document || raw.cpf || raw.cnpj || null;
+                      const email = c.email || raw.email || null;
+                      const phone =
+                        c.phone || raw.cellphone || raw.cell_phone || raw.mobile || raw.phone || null;
                       setSelectedClient({
                         name: c.name,
                         advbox_id: c.advbox_id ?? null,
-                        document: c.document ?? null,
-                        email: c.email ?? null,
-                        phone: c.phone ?? null,
+                        document: doc ? String(doc) : null,
+                        email: email ? String(email) : null,
+                        phone: phone ? String(phone) : null,
                       });
                       setPessoaSearch(c.name);
                       setProcessoId("__none__");
