@@ -123,7 +123,6 @@ export function useFinLancamentos(filters?: FinFilters) {
       let q: any = supabase
         .from("fin_lancamentos")
         .select("*")
-        .order("data_vencimento", { ascending: false, nullsFirst: false })
         .limit(5000);
       if (filters?.competenciaStart && filters?.competenciaEnd) {
         const s = filters.competenciaStart;
@@ -158,7 +157,17 @@ export function useFinLancamentos(filters?: FinFilters) {
       if (filters?.origem) q = q.eq("origem", filters.origem);
       const { data, error } = await q;
       if (error) throw error;
-      return (data || []) as FinLancamento[];
+      return ((data || []) as FinLancamento[]).sort((a, b) => {
+        const primaryA = a.created_at?.slice(0, 10) || a.data_vencimento || a.created_at || "";
+        const primaryB = b.created_at?.slice(0, 10) || b.data_vencimento || b.created_at || "";
+        if (primaryA !== primaryB) return primaryB.localeCompare(primaryA);
+
+        const dueA = a.data_vencimento || "";
+        const dueB = b.data_vencimento || "";
+        if (dueA !== dueB) return dueB.localeCompare(dueA);
+
+        return (b.created_at || "").localeCompare(a.created_at || "");
+      });
     },
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
