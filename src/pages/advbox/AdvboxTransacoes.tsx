@@ -234,9 +234,14 @@ export default function AdvboxTransacoes() {
     return [...fromInternal, ...fromAsaas];
   }, [internalQuery.data, asaasQuery.data]);
 
-  // Filtros client-side
+  // Filtros client-side (período aplicado sobre a competência financeira)
   const filtered = useMemo(() => {
     let rows = unified;
+
+    // Filtro por período usa a COMPETÊNCIA (não data de vencimento)
+    if (filters.dateStart) rows = rows.filter((r) => (r.competencia || "") >= filters.dateStart);
+    if (filters.dateEnd) rows = rows.filter((r) => (r.competencia || "") <= filters.dateEnd);
+
     if (filters.quick === "receitas") rows = rows.filter((r) => r.tipo === "receita");
     else if (filters.quick === "despesas") rows = rows.filter((r) => r.tipo === "despesa");
     else if (filters.quick === "asaas") rows = rows.filter((r) => r.source === "asaas");
@@ -255,13 +260,14 @@ export default function AdvboxTransacoes() {
     if (filters.valorMax) rows = rows.filter((r) => r.valor <= Number(filters.valorMax));
 
     const sortMap: any = {
-      venc_desc: (a: UnifiedTx, b: UnifiedTx) => (b.data_vencimento || "").localeCompare(a.data_vencimento || ""),
-      venc_asc: (a: UnifiedTx, b: UnifiedTx) => (a.data_vencimento || "").localeCompare(b.data_vencimento || ""),
+      venc_desc: (a: UnifiedTx, b: UnifiedTx) => (b.competencia || "").localeCompare(a.competencia || ""),
+      venc_asc: (a: UnifiedTx, b: UnifiedTx) => (a.competencia || "").localeCompare(b.competencia || ""),
       valor_desc: (a: UnifiedTx, b: UnifiedTx) => b.valor - a.valor,
       valor_asc: (a: UnifiedTx, b: UnifiedTx) => a.valor - b.valor,
     };
     return [...rows].sort(sortMap[filters.sort] || sortMap.venc_desc);
-  }, [unified, filters.quick, filters.forma, filters.busca, filters.valorMin, filters.valorMax, filters.sort]);
+  }, [unified, filters.quick, filters.forma, filters.busca, filters.valorMin, filters.valorMax, filters.sort, filters.dateStart, filters.dateEnd]);
+
 
   const paged = filtered.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
