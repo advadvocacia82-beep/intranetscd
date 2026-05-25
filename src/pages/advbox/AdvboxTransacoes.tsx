@@ -656,11 +656,14 @@ export default function AdvboxTransacoes() {
                 ["Cliente", detalheOpen.cliente_nome],
                 ["Descrição", detalheOpen.descricao],
                 ["Forma", detalheOpen.forma_pagamento],
+                ["Competência", detalheOpen.competencia ? format(parseISO(detalheOpen.competencia), "dd/MM/yyyy") : null],
                 ["Vencimento", detalheOpen.data_vencimento ? format(parseISO(detalheOpen.data_vencimento), "dd/MM/yyyy") : null],
                 ["Pagamento", detalheOpen.data_pagamento ? format(parseISO(detalheOpen.data_pagamento), "dd/MM/yyyy") : null],
+                ["Lançamento", detalheOpen.data_lancamento ? format(parseISO(detalheOpen.data_lancamento), "dd/MM/yyyy") : null],
                 ["Status", STATUS_BADGE[detalheOpen.status]?.label || detalheOpen.status],
                 ["Valor", fmt(detalheOpen.valor)],
               ].map(([l, v]) => (
+
                 <div key={String(l)} className="flex justify-between gap-3 border-b pb-2">
                   <span className="text-muted-foreground">{l}</span>
                   <span className="font-medium text-right">{v || "—"}</span>
