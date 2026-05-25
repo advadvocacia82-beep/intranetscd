@@ -67,7 +67,25 @@ Deno.serve(async (req) => {
 
   try {
     if (paymentIds.length > 0) {
-      targetIds = paymentIds;
+      // Mesmo no modo "botão de linha", aplica freshness + status final
+      // para não martelar o Asaas com cobranças já liquidadas ou recém-sync.
+      const { data, error } = await service
+        .from("asaas_charges")
+        .select("asaas_id, status, last_sync_at")
+        .in("asaas_id", paymentIds);
+      if (error) throw error;
+      const byId = new Map<string, any>((data ?? []).map((r: any) => [r.asaas_id, r]));
+      targetIds = paymentIds.filter((id) => {
+        const row = byId.get(id);
+        if (!row) return true; // nunca sincronizado → permitir
+        if (FINAL_STATUSES.has(row.status)) return false;
+        if (!row.last_sync_at) return true;
+        return Date.now() - new Date(row.last_sync_at).getTime() > FRESH_WINDOW_MS;
+      });
+      const skipped = paymentIds.length - targetIds.length;
+      if (skipped > 0) {
+        console.log("[asaas-sync-charges] skipped fresh/final ids:", skipped);
+      }
     } else if (fullMode) {
       // Sync completo do período antigo (cron mensal) — só pega abertos para reduzir custo
       const days = Math.max(30, Math.min(Number(body.days ?? url.searchParams.get("days") ?? 365), 3650));

@@ -125,9 +125,34 @@ export default function AsaasChargeActions({ row }: Props) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
 
-  // Cobrança vinculada → menu de impressão
+  // Cobrança vinculada → menu de impressão (parcela do mês ou carnê completo)
   if (isCarne && carneCharges.length > 0) {
-    const printCarnet = async () => {
+    const now = new Date();
+    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const parcelaDoMes = carneCharges.find((p: any) =>
+      typeof p.data_vencimento === "string" && p.data_vencimento.startsWith(currentYm),
+    );
+
+    const printParcelaDoMes = async () => {
+      if (!parcelaDoMes?.asaas_charge_id) {
+        toast.warning("Nenhuma parcela deste carnê vence no mês atual.");
+        return;
+      }
+      setPrintingSlip(true);
+      try {
+        await openAsaasBankSlipPdf(
+          parcelaDoMes.asaas_charge_id,
+          `parcela-${row.cliente_nome || "cliente"}-${currentYm}.pdf`,
+        );
+        toast.success("PDF da parcela aberto.");
+      } catch (e: any) {
+        toast.error(e?.message || "Não foi possível abrir o PDF da parcela.");
+      } finally {
+        setPrintingSlip(false);
+      }
+    };
+
+    const printCarnetCompleto = async () => {
       const rootChargeId = row.asaas_charge_id ?? linkedRows.find((item: any) => item.id === row.id)?.asaas_charge_id;
       if (!rootChargeId) {
         toast.error("Nenhuma cobrança principal do carnê foi encontrada.");
@@ -146,11 +171,11 @@ export default function AsaasChargeActions({ row }: Props) {
 
         const installmentId = (data?.raw_payload as AsaasRawPayload | null)?.installment;
         if (!installmentId) {
-          throw new Error("O Asaas não retornou o identificador do carnê.");
+          throw new Error("Identificador do carnê não encontrado no cache local.");
         }
 
         await openAsaasInstallmentBooklet(installmentId, `carne-${row.cliente_nome || "cliente"}-${carneCharges.length}x.pdf`);
-        toast.success("PDF do carnê aberto com sucesso.");
+        toast.success("PDF do carnê completo aberto.");
       } catch (e: any) {
         toast.error(e.message || "Não foi possível abrir o PDF do carnê.");
       } finally {
@@ -158,20 +183,39 @@ export default function AsaasChargeActions({ row }: Props) {
       }
     };
 
+    const busy = printingCarnet || printingSlip;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5">
-            {printingCarnet ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+          <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5" disabled={busy}>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
             <span className="text-xs">Imprimir carnê</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64 rounded-xl border-border/70">
-          <DropdownMenuLabel className="text-xs">Carnê com {carneCharges.length} parcela(s)</DropdownMenuLabel>
+        <DropdownMenuContent align="end" className="w-72 rounded-xl border-border/70">
+          <DropdownMenuLabel className="text-xs">
+            Carnê com {carneCharges.length} parcela(s)
+          </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={printCarnet}>
+          <DropdownMenuItem onClick={printParcelaDoMes} disabled={busy || !parcelaDoMes}>
             <Printer className="h-4 w-4 mr-2" />
-            Abrir PDF único do carnê
+            <div className="flex flex-col">
+              <span>Imprimir parcela do mês atual</span>
+              <span className="text-[10px] text-muted-foreground">
+                {parcelaDoMes
+                  ? `Vence ${new Date(parcelaDoMes.data_vencimento + "T00:00:00").toLocaleDateString("pt-BR")}`
+                  : "Nenhuma parcela vence neste mês"}
+              </span>
+            </div>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={printCarnetCompleto} disabled={busy}>
+            <FileText className="h-4 w-4 mr-2" />
+            <div className="flex flex-col">
+              <span>Imprimir carnê completo</span>
+              <span className="text-[10px] text-muted-foreground">
+                PDF único com todas as parcelas
+              </span>
+            </div>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
