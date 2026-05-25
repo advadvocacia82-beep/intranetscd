@@ -65,3 +65,11 @@ export async function openAsaasInstallmentBooklet(installmentId: string, filenam
     filename,
   );
 }
+
+export async function openAsaasBankSlipPdf(paymentId: string, filename: string) {
+  return openPdfFromEdgeFunction(
+    "asaas-bank-slip-pdf",
+    { payment_id: paymentId, filename },
+    filename,
+  );
+}
