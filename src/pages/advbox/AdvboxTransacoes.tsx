@@ -40,8 +40,29 @@ type UnifiedTx = {
   status: "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
   data_vencimento: string | null;
   data_pagamento: string | null;
+  data_lancamento: string | null;
+  competencia: string | null; // data usada para o filtro mensal
   raw: any;
 };
+
+// Calcula a "competência financeira":
+// pago/recebido -> data_pagamento; pendente/atrasado/cancelado -> data_vencimento;
+// manual sem pagamento -> data_lancamento (com fallback)
+function calcCompetencia(
+  status: UnifiedTx["status"],
+  dataPagamento: string | null,
+  dataVencimento: string | null,
+  dataLancamento: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") {
+    return dataPagamento || dataVencimento || dataLancamento;
+  }
+  if (status === "pendente" || status === "atrasado" || status === "cancelado") {
+    return dataVencimento || dataLancamento || dataPagamento;
+  }
+  return dataLancamento || dataVencimento || dataPagamento;
+}
+
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   pago: { label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
@@ -117,18 +138,16 @@ export default function AdvboxTransacoes() {
   const [asaasQuotaWarning, setAsaasQuotaWarning] = useState<string | null>(null);
 
   // 1) Lançamentos internos (manual + asaas — EXCLUI advbox)
+  // Não filtra por data no servidor: a competência depende do status (pago/recebido usa data_pagamento).
   const internalQuery = useQuery({
-    queryKey: ["transacoes_internas", filters.dateStart, filters.dateEnd],
+    queryKey: ["transacoes_internas"],
     queryFn: async () => {
-      let q = supabase
+      const { data, error } = await supabase
         .from("fin_lancamentos")
         .select("*")
         .neq("origem", "advbox")
         .order("data_vencimento", { ascending: false })
         .limit(5000);
-      if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
-      const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
@@ -138,22 +157,20 @@ export default function AdvboxTransacoes() {
 
   // 2) Cobranças Asaas
   const asaasQuery = useQuery({
-    queryKey: ["transacoes_asaas", filters.dateStart, filters.dateEnd],
+    queryKey: ["transacoes_asaas"],
     queryFn: async () => {
-      let q = supabase
+      const { data, error } = await supabase
         .from("asaas_charges")
         .select("*")
         .order("due_date", { ascending: false })
         .limit(5000);
-      if (filters.dateStart) q = q.gte("due_date", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("due_date", filters.dateEnd);
-      const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
+
 
   // Unifica + dedupe (fin_lancamentos com asaas_charge_id tem prioridade)
   const unified: UnifiedTx[] = useMemo(() => {
@@ -163,42 +180,68 @@ export default function AdvboxTransacoes() {
       internals.map((i: any) => i.asaas_charge_id).filter(Boolean)
     );
 
-    const fromInternal: UnifiedTx[] = internals.map((l: any) => ({
-      id: `i_${l.id}`,
-      source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
-      tipo: l.tipo,
-      descricao: l.descricao || l.categoria || "—",
-      cliente_nome: l.cliente_nome || "—",
-      forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
-      valor: Number(l.valor || 0),
-      status: l.status as UnifiedTx["status"],
-      data_vencimento: l.data_vencimento,
-      data_pagamento: l.data_pagamento,
-      raw: l,
-    }));
+    const fromInternal: UnifiedTx[] = internals.map((l: any) => {
+      const status = l.status as UnifiedTx["status"];
+      const data_vencimento = l.data_vencimento ?? null;
+      const data_pagamento = l.data_pagamento ?? null;
+      const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+      return {
+        id: `i_${l.id}`,
+        source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
+        tipo: l.tipo,
+        descricao: l.descricao || l.categoria || "—",
+        cliente_nome: l.cliente_nome || "—",
+        forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
+        valor: Number(l.valor || 0),
+        status,
+        data_vencimento,
+        data_pagamento,
+        data_lancamento,
+        competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+        raw: l,
+      };
+    });
 
     const fromAsaas: UnifiedTx[] = asaas
       .filter((c: any) => !linkedAsaasIds.has(c.asaas_id))
-      .map((c: any) => ({
-        id: `a_${c.id}`,
-        source: "asaas",
-        tipo: "receita",
-        descricao: c.description || "Cobrança Asaas",
-        cliente_nome: c.customer_name || "—",
-        forma_pagamento: mapAsaasBillingType(c.billing_type),
-        valor: Number(c.value || 0),
-        status: mapAsaasStatus(c.status, c.due_date),
-        data_vencimento: c.due_date,
-        data_pagamento: c.payment_date || c.client_payment_date,
-        raw: c,
-      }));
+      .map((c: any) => {
+        const status = mapAsaasStatus(c.status, c.due_date);
+        // Asaas pode retornar paymentDate em diferentes lugares — fallback raw_payload
+        const rp = c.raw_payload || {};
+        const data_pagamento =
+          c.payment_date || c.client_payment_date ||
+          rp.paymentDate || rp.confirmedDate || rp.clientPaymentDate || null;
+        const data_vencimento = c.due_date ?? null;
+        const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+        return {
+          id: `a_${c.id}`,
+          source: "asaas",
+          tipo: "receita",
+          descricao: c.description || "Cobrança Asaas",
+          cliente_nome: c.customer_name || "—",
+          forma_pagamento: mapAsaasBillingType(c.billing_type),
+          valor: Number(c.value || 0),
+          status,
+          data_vencimento,
+          data_pagamento,
+          data_lancamento,
+          competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+          raw: c,
+        };
+      });
+
 
     return [...fromInternal, ...fromAsaas];
   }, [internalQuery.data, asaasQuery.data]);
 
-  // Filtros client-side
+  // Filtros client-side (período aplicado sobre a competência financeira)
   const filtered = useMemo(() => {
     let rows = unified;
+
+    // Filtro por período usa a COMPETÊNCIA (não data de vencimento)
+    if (filters.dateStart) rows = rows.filter((r) => (r.competencia || "") >= filters.dateStart);
+    if (filters.dateEnd) rows = rows.filter((r) => (r.competencia || "") <= filters.dateEnd);
+
     if (filters.quick === "receitas") rows = rows.filter((r) => r.tipo === "receita");
     else if (filters.quick === "despesas") rows = rows.filter((r) => r.tipo === "despesa");
     else if (filters.quick === "asaas") rows = rows.filter((r) => r.source === "asaas");
@@ -217,13 +260,14 @@ export default function AdvboxTransacoes() {
     if (filters.valorMax) rows = rows.filter((r) => r.valor <= Number(filters.valorMax));
 
     const sortMap: any = {
-      venc_desc: (a: UnifiedTx, b: UnifiedTx) => (b.data_vencimento || "").localeCompare(a.data_vencimento || ""),
-      venc_asc: (a: UnifiedTx, b: UnifiedTx) => (a.data_vencimento || "").localeCompare(b.data_vencimento || ""),
+      venc_desc: (a: UnifiedTx, b: UnifiedTx) => (b.competencia || "").localeCompare(a.competencia || ""),
+      venc_asc: (a: UnifiedTx, b: UnifiedTx) => (a.competencia || "").localeCompare(b.competencia || ""),
       valor_desc: (a: UnifiedTx, b: UnifiedTx) => b.valor - a.valor,
       valor_asc: (a: UnifiedTx, b: UnifiedTx) => a.valor - b.valor,
     };
     return [...rows].sort(sortMap[filters.sort] || sortMap.venc_desc);
-  }, [unified, filters.quick, filters.forma, filters.busca, filters.valorMin, filters.valorMax, filters.sort]);
+  }, [unified, filters.quick, filters.forma, filters.busca, filters.valorMin, filters.valorMax, filters.sort, filters.dateStart, filters.dateEnd]);
+
 
   const paged = filtered.slice(filters.page * PAGE_SIZE, (filters.page + 1) * PAGE_SIZE);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -307,7 +351,10 @@ export default function AdvboxTransacoes() {
   };
 
   const exportCols: ExportColumn[] = [
-    { key: "data_vencimento", label: "Data", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_vencimento", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_pagamento", label: "Pagamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_lancamento", label: "Lançamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
     { key: "cliente_nome", label: "Cliente" },
     { key: "descricao", label: "Descrição" },
     { key: "source", label: "Origem", format: (v) => v === "asaas" ? "Asaas" : "Sistema" },
@@ -315,8 +362,8 @@ export default function AdvboxTransacoes() {
     { key: "forma_pagamento", label: "Forma" },
     { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
     { key: "status", label: "Status", format: (v) => STATUS_BADGE[v]?.label || v },
-    { key: "data_pagamento", label: "Pagamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
   ];
+
 
   const exportar = (kind: "all" | "receitas" | "despesas" | "asaas", fmtType: "csv" | "pdf") => {
     let data = filtered as any[];
@@ -446,14 +493,15 @@ export default function AdvboxTransacoes() {
               </SelectContent>
             </Select>
             <Select value={filters.sort} onValueChange={(v) => setFilters({ sort: v })}>
-              <SelectTrigger className="w-[200px] h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[220px] h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="venc_desc">Vencimento (recente)</SelectItem>
-                <SelectItem value="venc_asc">Vencimento (antigo)</SelectItem>
+                <SelectItem value="venc_desc">Competência (recente)</SelectItem>
+                <SelectItem value="venc_asc">Competência (antiga)</SelectItem>
                 <SelectItem value="valor_desc">Maior valor</SelectItem>
                 <SelectItem value="valor_asc">Menor valor</SelectItem>
               </SelectContent>
             </Select>
+
             <Sheet>
               <SheetTrigger asChild>
                 <Button variant="outline" size="sm"><Filter className="w-3.5 h-3.5 mr-1.5" />Mais filtros</Button>
@@ -499,7 +547,7 @@ export default function AdvboxTransacoes() {
       <Card className="rounded-2xl shadow-sm">
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="p-4"><TableSkeleton rows={8} cols={9} /></div>
+            <div className="p-4"><TableSkeleton rows={8} cols={10} /></div>
           ) : error ? (
             <EmptyState icon={XCircle} title="Erro ao carregar" subtitle={(error as Error).message} onRetry={() => { internalQuery.refetch(); asaasQuery.refetch(); }} />
           ) : paged.length === 0 ? (
@@ -509,13 +557,14 @@ export default function AdvboxTransacoes() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[100px]">Data</TableHead>
+                    <TableHead className="w-[100px]">Competência</TableHead>
+                    <TableHead className="w-[100px]">Vencimento</TableHead>
+                    <TableHead className="w-[100px]">Pagamento</TableHead>
                     <TableHead>Cliente / Descrição</TableHead>
                     <TableHead className="w-[90px]">Origem</TableHead>
                     <TableHead className="w-[90px]">Tipo</TableHead>
                     <TableHead className="w-[100px]">Forma</TableHead>
                     <TableHead className="w-[100px]">Status</TableHead>
-                    <TableHead className="w-[110px]">Pagamento</TableHead>
                     <TableHead className="text-right w-[120px]">Valor</TableHead>
                     <TableHead className="w-[100px]">Ações</TableHead>
                   </TableRow>
@@ -523,8 +572,14 @@ export default function AdvboxTransacoes() {
                 <TableBody>
                   {paged.map((t) => (
                     <TableRow key={t.id} className="cursor-pointer" onClick={() => setDetalheOpen(t)}>
-                      <TableCell className="text-xs tabular-nums">
+                      <TableCell className="text-xs tabular-nums font-medium">
+                        {t.competencia ? format(parseISO(t.competencia), "dd/MM/yy") : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
                         {t.data_vencimento ? format(parseISO(t.data_vencimento), "dd/MM/yy") : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
+                        {t.data_pagamento ? format(parseISO(t.data_pagamento), "dd/MM/yy") : "—"}
                       </TableCell>
                       <TableCell className="text-sm max-w-[280px]">
                         <div className="font-medium truncate">{t.cliente_nome}</div>
@@ -543,12 +598,10 @@ export default function AdvboxTransacoes() {
                       </TableCell>
                       <TableCell className="text-xs capitalize">{t.forma_pagamento}</TableCell>
                       <TableCell>{renderStatus(t.status)}</TableCell>
-                      <TableCell className="text-xs tabular-nums">
-                        {t.data_pagamento ? format(parseISO(t.data_pagamento), "dd/MM/yy") : "—"}
-                      </TableCell>
                       <TableCell className={`text-right font-mono text-sm tabular-nums ${t.tipo === "receita" ? "text-emerald-600" : "text-destructive"}`}>
                         {t.tipo === "receita" ? "+" : "-"}{fmt(t.valor)}
                       </TableCell>
+
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex gap-1">
                           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setDetalheOpen(t)}>
@@ -603,11 +656,14 @@ export default function AdvboxTransacoes() {
                 ["Cliente", detalheOpen.cliente_nome],
                 ["Descrição", detalheOpen.descricao],
                 ["Forma", detalheOpen.forma_pagamento],
+                ["Competência", detalheOpen.competencia ? format(parseISO(detalheOpen.competencia), "dd/MM/yyyy") : null],
                 ["Vencimento", detalheOpen.data_vencimento ? format(parseISO(detalheOpen.data_vencimento), "dd/MM/yyyy") : null],
                 ["Pagamento", detalheOpen.data_pagamento ? format(parseISO(detalheOpen.data_pagamento), "dd/MM/yyyy") : null],
+                ["Lançamento", detalheOpen.data_lancamento ? format(parseISO(detalheOpen.data_lancamento), "dd/MM/yyyy") : null],
                 ["Status", STATUS_BADGE[detalheOpen.status]?.label || detalheOpen.status],
                 ["Valor", fmt(detalheOpen.valor)],
               ].map(([l, v]) => (
+
                 <div key={String(l)} className="flex justify-between gap-3 border-b pb-2">
                   <span className="text-muted-foreground">{l}</span>
                   <span className="font-medium text-right">{v || "—"}</span>
