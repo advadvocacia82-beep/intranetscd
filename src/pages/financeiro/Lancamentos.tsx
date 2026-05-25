@@ -69,10 +69,6 @@ function calcCompetencia(
   return dataVencimento || (createdAt ? createdAt.slice(0, 10) : null) || dataPagamento || null;
 }
 
-function isInternalLancamento(origem?: string | null): boolean {
-  return origem === "manual" || origem === "asaas";
-}
-
 export default function Lancamentos() {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
@@ -118,17 +114,13 @@ export default function Lancamentos() {
 
   const filtered = useMemo(() => {
       let out = enriched.filter((r: any) => {
-        if (!isInternalLancamento(r.origem)) {
-          return false;
-        }
-
       const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
       const createdAtDate = r.created_at?.slice(0, 10) ?? null;
+      const dataCompetencia = r.status_norm === "recebido" || r.status_norm === "pago"
+        ? (r.data_pagamento || createdAtDate)
+        : (r.data_vencimento || createdAtDate);
 
-        // Regra do menu Lançamentos:
-        // mostrar no período quando a data de lançamento OU vencimento OU pagamento
-        // cair dentro da janela selecionada.
-        if (!inRange(createdAtDate) && !inRange(r.data_vencimento) && !inRange(r.data_pagamento)) {
+      if (!inRange(dataCompetencia) && !inRange(createdAtDate)) {
         return false;
       }
       return true;
