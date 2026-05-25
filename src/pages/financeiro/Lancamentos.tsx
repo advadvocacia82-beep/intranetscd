@@ -69,6 +69,10 @@ function calcCompetencia(
   return dataVencimento || (createdAt ? createdAt.slice(0, 10) : null) || dataPagamento || null;
 }
 
+function isInternalLancamento(origem?: string | null): boolean {
+  return origem === "manual" || origem === "asaas";
+}
+
 export default function Lancamentos() {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
@@ -95,14 +99,8 @@ export default function Lancamentos() {
   const [confirmDel, setConfirmDel] = useState(false);
 
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
-  // Importante: filtramos por COMPETÊNCIA (vencimento OU pagamento) no servidor
-  // e refinamos no cliente para refletir o regime de caixa correto.
   const { data: rows = [], isLoading } = useFinLancamentos({
-    competenciaStart: format(range.start, "yyyy-MM-dd"),
-    competenciaEnd: format(range.end, "yyyy-MM-dd"),
-    includeCreatedAtInCompetencia: true,
     tipo: tipoTab === "todos" ? undefined : tipoTab,
-    // Status é filtrado no cliente para suportar a normalização recebido/pago
     ...advFilters,
   });
 
@@ -119,14 +117,18 @@ export default function Lancamentos() {
   const periodEnd = format(range.end, "yyyy-MM-dd");
 
   const filtered = useMemo(() => {
-    let out = enriched.filter((r: any) => {
-      // Inclui o lançamento se QUALQUER data relevante cair no período:
-      // lançamento (created_at), vencimento, pagamento ou competência.
-      // Isso garante que o menu mostre todos os lançamentos internos do mês,
-      // mesmo sem cobrança gerada, sem pagamento ou com vencimento futuro.
+      let out = enriched.filter((r: any) => {
+        if (!isInternalLancamento(r.origem)) {
+          return false;
+        }
+
       const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
       const createdAtDate = r.created_at?.slice(0, 10) ?? null;
-      if (!inRange(createdAtDate) && !inRange(r.data_vencimento) && !inRange(r.data_pagamento) && !inRange(r.competencia)) {
+
+        // Regra do menu Lançamentos:
+        // mostrar no período quando a data de lançamento OU vencimento OU pagamento
+        // cair dentro da janela selecionada.
+        if (!inRange(createdAtDate) && !inRange(r.data_vencimento) && !inRange(r.data_pagamento)) {
         return false;
       }
       return true;
@@ -235,7 +237,7 @@ export default function Lancamentos() {
     <ModulePage
       icon={Receipt}
       title="Lançamentos"
-      description="Receitas e despesas centralizadas — Intranet + Asaas + ADVBox"
+      description="Lançamentos internos para cobrança, boletos e controle financeiro"
     >
       {/* Ações primárias — alinhadas à direita */}
       <div className="flex flex-wrap justify-end gap-2 mb-4">
