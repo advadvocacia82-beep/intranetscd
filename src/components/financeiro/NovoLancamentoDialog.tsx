@@ -891,12 +891,53 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
             {selectedClient && (
               <div className="space-y-2">
-                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm">
                   <div className="font-medium">{selectedClient.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {[selectedClient.document, selectedClient.email, selectedClient.phone].filter(Boolean).join(" • ") || "Sem dados complementares"}
+                </div>
+
+                {/* Campos editáveis vindos do ADVBox — usuário pode ajustar antes de gerar boleto/carnê */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">CPF/CNPJ</Label>
+                    <Input
+                      inputMode="numeric"
+                      placeholder="Apenas números"
+                      value={selectedClient.document ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, document: e.target.value || null })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">E-mail</Label>
+                    <Input
+                      type="email"
+                      placeholder="cliente@email.com"
+                      value={selectedClient.email ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, email: e.target.value || null })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Telefone</Label>
+                    <Input
+                      inputMode="tel"
+                      placeholder="(00) 00000-0000"
+                      value={selectedClient.phone ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, phone: e.target.value || null })
+                      }
+                    />
                   </div>
                 </div>
+
+                {!selectedClient.document && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.
+                  </p>
+                )}
+
                 <button
                   type="button"
                   onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
