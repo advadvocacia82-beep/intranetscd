@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search, Check, ChevronsUpDown, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
@@ -522,7 +523,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
           },
         });
-        if (error) throw error;
+        if (error) {
+          const msg = await getEdgeFunctionErrorMessage(error, "Falha ao gerar cobrança no Asaas");
+          if (/cota|quota|limite|requisi/i.test(msg)) {
+            throw new Error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.");
+          }
+          throw new Error(msg);
+        }
         const asaasId = data?.charge?.asaas_id;
         const link = data?.charge?.bank_slip_url || data?.charge?.invoice_url;
         if (asaasId) {
@@ -547,7 +554,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
   }
 
-  // BOTÃO 3: salvar + gerar carnê + imprimir (abre todos os boletos)
+  // BOTÃO 3: salvar + gerar carnê em UMA ÚNICA chamada Asaas + abrir PDF do carnê
   async function handleSaveAndCarne() {
     if (!selectedClient?.name) {
       toast.error("Selecione um cliente do ADVBox para gerar o carnê.");
@@ -571,89 +578,66 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const valorParcela = Number((valorBase / numParcelas).toFixed(2));
       const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
       const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
-      const venc = new Date(vencimento);
 
-      // Cria N parcelas filhas (parent_lancamento_id = rootId) e 1 cobrança Asaas para cada
-      const opened: string[] = [];
-      for (let i = 0; i < numParcelas; i++) {
-        const v = new Date(venc); v.setMonth(v.getMonth() + i);
-        const c = new Date(competencia); c.setMonth(c.getMonth() + i);
-        const vStr = v.toISOString().slice(0, 10);
-        const descParcela = `${descricao} (${i + 1}/${numParcelas})`;
-
-        const { data: parcelaIns, error: parcelaErr } = await supabase
-          .from("fin_lancamentos")
-          .insert({
-            tipo,
-            valor: valorParcela,
-            valor_juros: 0,
-            juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
-            multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
-            data_vencimento: vStr,
-            competencia: c.toISOString().slice(0, 10),
-            status: "pendente",
-            categoria: categoria || null,
-            advbox_category_id: categoriaAdvboxId,
-            subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
-            cliente_advbox_id: selectedClient?.advbox_id || null,
-            cliente_nome: selectedClient?.name || null,
-            advbox_customer_id: selectedClient?.advbox_id ?? null,
-            processo_id: processoId === "__none__" ? null : processoId,
-            descricao: descParcela,
-            observacoes: observacoes || null,
-            forma_pagamento: "carne",
-            origem: "manual",
-            pendente_sync_advbox: false,
-            repetir_meses: numParcelas,
-            parent_lancamento_id: result.rootId,
-            created_by: user!.id,
-          } as any)
-          .select("id")
-          .single();
-        if (parcelaErr) throw parcelaErr;
-
-        const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
-          "asaas-create-charge",
-          {
-            body: {
-              customer_name: selectedClient.name,
-              customer_cpf_cnpj: cpfDigits,
-              customer_email: selectedClient.email || undefined,
-              customer_phone: phoneDigits || undefined,
-              billing_type: "BOLETO",
-              value: valorParcela,
-              due_date: vStr,
-              description: descParcela,
-              fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
-              interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
-            },
+      // 1 chamada só → Asaas devolve o installment + URL nativa do carnê PDF
+      const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
+        "asaas-create-charge",
+        {
+          body: {
+            customer_name: selectedClient.name,
+            customer_cpf_cnpj: cpfDigits,
+            customer_email: selectedClient.email || undefined,
+            customer_phone: phoneDigits || undefined,
+            billing_type: "BOLETO",
+            value: valorParcela,
+            due_date: vencimento,
+            description: descricao,
+            installment_count: numParcelas,
+            installment_value: valorParcela,
+            fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
+            interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
           },
-        );
-        if (chargeErr) throw chargeErr;
-        const asaasId = chargeData?.charge?.asaas_id;
-        const link = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
-        if (asaasId && parcelaIns?.id) {
-          await supabase
-            .from("fin_lancamentos")
-            .update({ asaas_charge_id: asaasId, origem: "asaas" })
-            .eq("id", parcelaIns.id);
+        },
+      );
+
+      if (chargeErr) {
+        const msg = await getEdgeFunctionErrorMessage(chargeErr, "Falha ao gerar carnê no Asaas");
+        if (/cota|quota|limite|requisi/i.test(msg)) {
+          toast.error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.", { duration: 8000 });
+        } else {
+          toast.error(msg);
         }
-        if (link) opened.push(link);
+        return;
+      }
+
+      const asaasId = chargeData?.charge?.asaas_id;
+      const installmentId = chargeData?.charge?.installment_id;
+      const paymentBookUrl = chargeData?.charge?.payment_book_url
+        || (installmentId ? `https://www.asaas.com/installment/paymentBook/${installmentId}` : null);
+      const fallbackLink = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
+
+      // vincula o root lançamento à cobrança Asaas (carnê)
+      if (asaasId) {
+        await supabase
+          .from("fin_lancamentos")
+          .update({ asaas_charge_id: asaasId, origem: "asaas" })
+          .eq("id", result.rootId);
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
 
-      toast.success(`Carnê gerado com ${opened.length} boleto(s). Abrindo para impressão...`);
-      // Abre todos os boletos para impressão/download (cada um é PDF imprimível)
-      opened.forEach((u, idx) => {
-        // Pequeno delay entre aberturas para evitar bloqueio de pop-up agressivo
-        setTimeout(() => window.open(u, "_blank", "noopener,noreferrer"), idx * 150);
-      });
+      const finalUrl = paymentBookUrl || fallbackLink;
+      if (finalUrl) {
+        toast.success(`Carnê com ${numParcelas} parcelas gerado! Abrindo PDF...`);
+        window.open(finalUrl, "_blank", "noopener,noreferrer");
+      } else {
+        toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
+      }
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCarne]", e);
-      toast.error(e.message || "Erro ao gerar carnê");
+      toast.error(e?.message || "Erro ao gerar carnê");
     } finally {
       setSubmitting(false);
     }
@@ -661,31 +645,52 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5" />
-            Novo Lançamento
-          </DialogTitle>
-          <DialogDescription>
-            Centros de custo e categorias vindos do ADVBox. Cobranças geradas via Asaas.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border-border/60 p-0 shadow-2xl">
+        {/* Header fintech: faixa colorida por tipo */}
+        <div
+          className={cn(
+            "px-6 pt-6 pb-5 border-b border-border/60 rounded-t-2xl bg-gradient-to-br",
+            tipo === "receita"
+              ? "from-emerald-500/10 via-background to-background"
+              : "from-rose-500/10 via-background to-background",
+          )}
+        >
+          <DialogHeader className="space-y-2">
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                "h-10 w-10 rounded-xl flex items-center justify-center",
+                tipo === "receita" ? "bg-emerald-500/15 text-emerald-600" : "bg-rose-500/15 text-rose-600",
+              )}>
+                <Receipt className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-xl font-semibold tracking-tight">
+                  Novo lançamento {tipo === "receita" ? "de receita" : "de despesa"}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Categorias e centros vindos do ADVBox · cobranças geradas via Asaas
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+        </div>
+
+        <div className="px-6 py-5 space-y-5">
 
         <Tabs value={tipo} onValueChange={(v) => setTipo(v as Tipo)}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="receita" className="gap-2">
-              <ArrowUpCircle className="h-4 w-4 text-green-600" /> Receita
+          <TabsList className="grid w-full grid-cols-2 h-11 p-1 rounded-xl">
+            <TabsTrigger value="receita" className="gap-2 rounded-lg data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400">
+              <ArrowUpCircle className="h-4 w-4" /> Receita
             </TabsTrigger>
-            <TabsTrigger value="despesa" className="gap-2">
-              <ArrowDownCircle className="h-4 w-4 text-red-600" /> Despesa
+            <TabsTrigger value="despesa" className="gap-2 rounded-lg data-[state=active]:bg-rose-500/10 data-[state=active]:text-rose-700 dark:data-[state=active]:text-rose-400">
+              <ArrowDownCircle className="h-4 w-4" /> Despesa
             </TabsTrigger>
           </TabsList>
         </Tabs>
 
         {/* Receita: opção "A receber" (desmarcada por padrão, exclusiva de receita) */}
         {tipo === "receita" && (
-          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 flex items-center gap-3">
             <Checkbox
               id="chk-a-receber"
               checked={aReceber}
@@ -700,7 +705,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
         {/* Despesa: opção "A pagar" (desmarcada por padrão, exclusiva de despesa) */}
         {tipo === "despesa" && (
-          <div className="border rounded-lg p-3 bg-muted/30 flex items-center gap-3">
+          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 flex items-center gap-3">
             <Checkbox
               id="chk-a-pagar"
               checked={aPagar}
@@ -1245,13 +1250,15 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+        </div>
+
+        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-6 py-4 border-t border-border/60 bg-muted/30 rounded-b-2xl">
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancelar
           </Button>
 
           {/* Botão 1: sempre disponível — apenas salva no banco interno */}
-          <Button variant="secondary" onClick={handleSaveOnly} disabled={submitting}>
+          <Button variant="outline" onClick={handleSaveOnly} disabled={submitting} className="rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Salvar lançamento
           </Button>
@@ -1260,18 +1267,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {tipo === "receita"
             && !parcelar
             && (formaPagamento === "boleto" || formaPagamento === "pix") && (
-            <Button onClick={handleSaveAndCharge} disabled={submitting}>
-              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            <Button onClick={handleSaveAndCharge} disabled={submitting} className="rounded-xl gap-2">
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
               Salvar e gerar {formaPagamento === "pix" ? "PIX" : "boleto"}
             </Button>
           )}
 
-          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão.
-              Aparece sempre que for receita parcelada OU forma=carnê. */}
+          {/* Botão 3: gerar carnê em PDF (1 call no Asaas) */}
           {tipo === "receita" && (parcelar || formaPagamento === "carne") && (
-            <Button onClick={handleSaveAndCarne} disabled={submitting}>
-              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Salvar e imprimir carnê ({numParcelas}x)
+            <Button onClick={handleSaveAndCarne} disabled={submitting} className="rounded-xl gap-2">
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              Gerar carnê PDF ({numParcelas}x)
             </Button>
           )}
         </DialogFooter>

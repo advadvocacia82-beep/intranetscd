@@ -170,6 +170,12 @@ Deno.serve(async (req) => {
     { auth: { persistSession: false } }
   );
 
+  const installmentId = p.installment ?? null;
+  // PDF nativo do carnê do Asaas (quando há parcelamento)
+  const paymentBookUrl = installmentId
+    ? `https://www.asaas.com/installment/paymentBook/${installmentId}`
+    : null;
+
   const row = {
     asaas_id: p.id,
     asaas_customer_id: asaasCustomerId,
@@ -208,6 +214,8 @@ Deno.serve(async (req) => {
       bank_slip_url: p.bankSlipUrl,
       pix_payload: pixPayload,
       pix_image: pixEncodedImage,
+      installment_id: installmentId,
+      payment_book_url: paymentBookUrl,
     },
   });
 });
