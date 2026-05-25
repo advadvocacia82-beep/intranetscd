@@ -10,7 +10,9 @@ import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { openAsaasInstallmentBooklet } from "@/lib/asaas-pdf";
+import { openAsaasInstallmentBooklet, openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface Props {
   row: {
