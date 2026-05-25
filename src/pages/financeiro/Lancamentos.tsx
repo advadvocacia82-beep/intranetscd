@@ -109,16 +109,45 @@ export default function Lancamentos() {
   const [confirmDel, setConfirmDel] = useState(false);
 
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+  // Importante: filtramos por COMPETÊNCIA (vencimento OU pagamento) no servidor
+  // e refinamos no cliente para refletir o regime de caixa correto.
   const { data: rows = [], isLoading } = useFinLancamentos({
-    start: format(range.start, "yyyy-MM-dd"),
-    end: format(range.end, "yyyy-MM-dd"),
+    competenciaStart: format(range.start, "yyyy-MM-dd"),
+    competenciaEnd: format(range.end, "yyyy-MM-dd"),
     tipo: tipoTab === "todos" ? undefined : tipoTab,
-    status: statusFilter === "__all__" ? undefined : (statusFilter as any),
+    // Status é filtrado no cliente para suportar a normalização recebido/pago
     ...advFilters,
   });
 
+  // Enriquecemos cada row com status_norm + competencia
+  const enriched = useMemo(() => {
+    return rows.map((r: any) => {
+      const status_norm = normalizeStatus(r.tipo, r.status);
+      const competencia = calcCompetencia(status_norm, r.data_pagamento, r.data_vencimento, r.created_at);
+      return { ...r, status_norm, competencia };
+    });
+  }, [rows]);
+
+  const periodStart = format(range.start, "yyyy-MM-dd");
+  const periodEnd = format(range.end, "yyyy-MM-dd");
+
   const filtered = useMemo(() => {
-    let out = rows;
+    let out = enriched.filter((r: any) => {
+      // Filtro por competência financeira (cliente-side, definitivo)
+      if (!r.competencia) return false;
+      if (r.competencia < periodStart || r.competencia > periodEnd) return false;
+      return true;
+    });
+
+    // Filtro de status (separa receita recebida de despesa paga)
+    if (statusFilter !== "__all__") {
+      out = out.filter((r: any) => {
+        if (statusFilter === "recebido") return r.tipo === "receita" && r.status_norm === "recebido";
+        if (statusFilter === "pago") return r.tipo === "despesa" && r.status_norm === "pago";
+        return r.status_norm === statusFilter;
+      });
+    }
+
     if (busca.trim()) {
       const q = busca.toLowerCase();
       out = out.filter(
@@ -132,10 +161,16 @@ export default function Lancamentos() {
       out = out.filter((r: any) => !r.sigilo);
     }
     return out;
-  }, [rows, busca, mostrarSigilosos]);
+  }, [enriched, busca, mostrarSigilosos, statusFilter, periodStart, periodEnd]);
 
-  const totalReceitas = filtered.filter((r) => r.tipo === "receita").reduce((s, r) => s + Number(r.valor), 0);
-  const totalDespesas = filtered.filter((r) => r.tipo === "despesa").reduce((s, r) => s + Number(r.valor), 0);
+  // Cards: separar entrada (recebido) de saída (pago)
+  const totalRecebido = filtered
+    .filter((r: any) => r.tipo === "receita" && r.status_norm === "recebido")
+    .reduce((s, r) => s + Number(r.valor), 0);
+  const totalPago = filtered
+    .filter((r: any) => r.tipo === "despesa" && r.status_norm === "pago")
+    .reduce((s, r) => s + Number(r.valor), 0);
+  const saldo = totalRecebido - totalPago;
   const pendingSync = filtered.filter((r: any) => r.pendente_sync_advbox).length;
 
   function handleNew(tipo: "receita" | "despesa") {
