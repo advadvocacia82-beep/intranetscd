@@ -261,8 +261,12 @@ export default function AdvboxTransacoes() {
     if (filters.quick === "receitas") rows = rows.filter((r) => r.tipo === "receita");
     else if (filters.quick === "despesas") rows = rows.filter((r) => r.tipo === "despesa");
     else if (filters.quick === "asaas") rows = rows.filter((r) => r.source === "asaas");
-    else if (["pago", "pendente", "atrasado"].includes(filters.quick))
-      rows = rows.filter((r) => r.status === filters.quick || (filters.quick === "pago" && r.status === "recebido"));
+    else if (filters.quick === "recebido")
+      rows = rows.filter((r) => r.tipo === "receita" && r.status === "recebido");
+    else if (filters.quick === "pago")
+      rows = rows.filter((r) => r.tipo === "despesa" && r.status === "pago");
+    else if (["pendente", "atrasado"].includes(filters.quick))
+      rows = rows.filter((r) => r.status === filters.quick);
 
     if (filters.forma !== "all") rows = rows.filter((r) => r.forma_pagamento === filters.forma);
 
