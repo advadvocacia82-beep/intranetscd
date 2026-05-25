@@ -1051,8 +1051,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   {numParcelas}x de <span className="font-semibold text-foreground">
                     R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-                  {tipo === "receita" && aReceber && conta === "asaas" && (
-                    <> · gera <span className="font-semibold text-foreground">carnê no Asaas</span></>
+                  {tipo === "receita" && (
+                    <> · ativa <span className="font-semibold text-foreground">carnê no Asaas</span> automaticamente (você pode trocar a forma de pagamento abaixo)</>
                   )}
                 </p>
               </>
