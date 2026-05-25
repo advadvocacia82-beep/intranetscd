@@ -88,6 +88,13 @@ export interface FinLancamento {
 export interface FinFilters {
   start?: string;
   end?: string;
+  /**
+   * Quando preenchidos, filtra por COMPETÊNCIA financeira:
+   * inclui lançamentos cujo data_vencimento OU data_pagamento caiam na janela
+   * (substitui start/end). Útil para o regime de caixa nos relatórios.
+   */
+  competenciaStart?: string;
+  competenciaEnd?: string;
   tipo?: "receita" | "despesa";
   status?: FinLancamento["status"];
   cliente?: string;
