@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,6 +9,7 @@ import { Printer, FileText, Copy, Plus, Loader2, ExternalLink, QrCode } from "lu
 import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 
 interface Props {
   row: {
@@ -20,6 +21,9 @@ interface Props {
     descricao?: string | null;
     cliente_nome?: string | null;
     advbox_customer_id?: number | null;
+    forma_pagamento?: string | null;
+    repetir_meses?: number | null;
+    parent_lancamento_id?: string | null;
   };
 }
 
@@ -56,6 +60,27 @@ export default function AsaasChargeActions({ row }: Props) {
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
+  const isCarne = row.forma_pagamento === "carne" || (row.repetir_meses ?? 1) > 1;
+
+  const { data: linkedRows = [] } = useQuery({
+    queryKey: ["fin_lancamentos_carne", row.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("fin_lancamentos")
+        .select("id, asaas_charge_id, data_vencimento, valor, descricao")
+        .or(`id.eq.${row.id},parent_lancamento_id.eq.${row.id}`)
+        .order("data_vencimento", { ascending: true });
+      if (error) throw error;
+      return data ?? [];
+    },
+    enabled: isCarne,
+    staleTime: 60_000,
+  });
+
+  const carneCharges = useMemo(
+    () => linkedRows.filter((item: any) => item.asaas_charge_id),
+    [linkedRows],
+  );
 
   // Auto-preenche dados a partir do cliente ADVBox vinculado quando o popover abre
   useEffect(() => {
@@ -90,6 +115,45 @@ export default function AsaasChargeActions({ row }: Props) {
   }
 
   // Cobrança vinculada → menu de impressão
+  if (isCarne && carneCharges.length > 0) {
+    const printCarnet = async () => {
+      const { data, error } = await supabase
+        .from("asaas_charges")
+        .select("asaas_id, bank_slip_url, invoice_url")
+        .in("asaas_id", carneCharges.map((item: any) => item.asaas_charge_id));
+      if (error) {
+        toast.error("Não foi possível carregar os boletos do carnê.");
+        return;
+      }
+      const urls = (data ?? []).map((item: any) => item.bank_slip_url || item.invoice_url).filter(Boolean);
+      if (!urls.length) {
+        toast.error("Nenhum boleto disponível para impressão.");
+        return;
+      }
+      urls.forEach((url: string) => window.open(url, "_blank", "noopener,noreferrer"));
+      toast.success(`Abrindo ${urls.length} parcela(s) do carnê.`);
+    };
+
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" className="h-8 gap-1">
+            <Printer className="h-3.5 w-3.5" />
+            <span className="text-xs">Imprimir carnê</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="text-xs">Carnê com {carneCharges.length} parcela(s)</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={printCarnet}>
+            <Printer className="h-4 w-4 mr-2" />
+            Abrir boletos do carnê
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   if (row.asaas_charge_id) {
     if (isLoading) {
       return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
@@ -181,12 +245,12 @@ export default function AsaasChargeActions({ row }: Props) {
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs">
           <Plus className="h-3.5 w-3.5" />
-          Gerar boleto/PIX
+          {isCarne ? "Gerar carnê" : "Gerar boleto/PIX"}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
         <div className="flex items-center justify-between">
-          <div className="text-sm font-medium">Nova cobrança Asaas</div>
+            <div className="text-sm font-medium">{isCarne ? "Gerar carnê Asaas" : "Nova cobrança Asaas"}</div>
           {loadingAdvbox && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
         </div>
 
@@ -370,8 +434,7 @@ export default function AsaasChargeActions({ row }: Props) {
           size="sm"
           disabled={gerar.isPending || confirmando || !cpfCnpjValido || !nome.trim()}
           onClick={async () => {
-            // Validações específicas do Carnê
-            if (forma === "carne") {
+            if (isCarne || forma === "carne") {
               const totalNum = parseFloat(carneTotal.replace(",", ".")) || 0;
               const qtdNum = parseInt(carneQtd) || 0;
               if (qtdNum < 2) {
@@ -397,6 +460,7 @@ export default function AsaasChargeActions({ row }: Props) {
                   lancamento_id: row.id,
                   forma_pagamento: "carne",
                   valor: Number(valorParcela.toFixed(2)),
+                  valor_total: Number(totalNum.toFixed(2)),
                   vencimento: carnePrimeiroVenc,
                   descricao: row.descricao || "Cobrança parcelada",
                   cliente_nome: nome.trim() || "Cliente",
@@ -431,7 +495,7 @@ export default function AsaasChargeActions({ row }: Props) {
           }}
         >
           {(gerar.isPending || confirmando) ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-          {forma === "carne" ? `Gerar carnê (${carneQtd || 0}x) no Asaas` : "Gerar no Asaas"}
+          {isCarne || forma === "carne" ? `Gerar carnê (${carneQtd || 0}x) no Asaas` : "Gerar no Asaas"}
         </Button>
       </PopoverContent>
     </Popover>
