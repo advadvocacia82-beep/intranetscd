@@ -121,8 +121,9 @@ Deno.serve(async (req) => {
         description: p.description ?? null,
         external_reference: p.externalReference ?? null,
         status: p.status ?? "PENDING",
-        payment_date: p.paymentDate ?? null,
-        client_payment_date: p.clientPaymentDate ?? null,
+        payment_date: p.paymentDate ?? p.confirmedDate ?? p.clientPaymentDate ?? null,
+        client_payment_date: p.clientPaymentDate ?? p.paymentDate ?? p.confirmedDate ?? null,
+
         paid_value: p.netValue ?? p.value ?? null,
         invoice_url: p.invoiceUrl ?? null,
         bank_slip_url: p.bankSlipUrl ?? null,
