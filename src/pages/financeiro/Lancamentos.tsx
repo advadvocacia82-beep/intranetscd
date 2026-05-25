@@ -133,9 +133,11 @@ export default function Lancamentos() {
 
   const filtered = useMemo(() => {
     let out = enriched.filter((r: any) => {
-      // Filtro por competência financeira (cliente-side, definitivo)
-      if (!r.competencia) return false;
-      if (r.competencia < periodStart || r.competencia > periodEnd) return false;
+      // Inclui o lançamento se QUALQUER data relevante cair no período:
+      // vencimento, pagamento ou competência. Garante que receitas recebidas,
+      // despesas pagas e pendências/atrasos do mês apareçam todos juntos.
+      const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
+      if (!inRange(r.data_vencimento) && !inRange(r.data_pagamento) && !inRange(r.competencia)) return false;
       return true;
     });
 
