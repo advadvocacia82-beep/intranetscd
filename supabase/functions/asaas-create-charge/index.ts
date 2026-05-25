@@ -172,6 +172,9 @@ Deno.serve(async (req) => {
     description: p.description ?? null,
     external_reference: p.externalReference ?? null,
     status: p.status ?? "PENDING",
+    last_synced_status: p.status ?? "PENDING",
+    last_sync_at: new Date().toISOString(),
+    payment_date: p.paymentDate ?? p.confirmedDate ?? null,
     invoice_url: p.invoiceUrl ?? null,
     bank_slip_url: p.bankSlipUrl ?? null,
     pix_qr_code: pixPayload,
@@ -200,4 +203,11 @@ Deno.serve(async (req) => {
       payment_book_url: paymentBookUrl,
     },
   });
+  } catch (e) {
+    if (e instanceof AsaasRateLimitError) {
+      return json({ error: e.message }, 429);
+    }
+    console.error("[asaas-create-charge] fatal", e);
+    return json({ error: "Erro inesperado", detail: String(e) }, 500);
+  }
 });
