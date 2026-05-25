@@ -20,6 +20,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -445,7 +446,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           },
         });
         if (chErr) {
-          toast.warning("Lançamento salvo, mas cobrança Asaas falhou: " + chErr.message);
+          const friendlyMessage = await getEdgeFunctionErrorMessage(
+            chErr,
+            "Falha ao gerar cobrança no Asaas"
+          );
+          toast.warning("Lançamento salvo, mas cobrança Asaas falhou: " + friendlyMessage);
         } else if (charge?.charge?.asaas_id) {
           // Vincula a cobrança Asaas a TODAS as parcelas geradas (carnê) ou à única
           const ids = inserted.map((r: any) => r.id);
