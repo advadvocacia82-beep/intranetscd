@@ -343,7 +343,10 @@ export default function Lancamentos() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Tipo</TableHead>
+                      <TableHead>Competência</TableHead>
                       <TableHead>Vencimento</TableHead>
+                      <TableHead>Pagamento</TableHead>
+                      <TableHead>Lançamento</TableHead>
                       <TableHead>Pessoa</TableHead>
                       <TableHead>Categoria</TableHead>
                       <TableHead>Descrição</TableHead>
@@ -364,8 +367,17 @@ export default function Lancamentos() {
                             <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Despesa</Badge>
                           )}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap font-medium">
+                          {r.competencia ? format(parseISO(r.competencia), "dd/MM/yyyy") : "—"}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap">
                           {r.data_vencimento ? format(parseISO(r.data_vencimento), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {r.data_pagamento ? format(parseISO(r.data_pagamento), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {r.created_at ? format(parseISO(r.created_at), "dd/MM/yyyy") : "—"}
                         </TableCell>
                         <TableCell>{r.cliente_nome || "—"}</TableCell>
                         <TableCell>{r.categoria || "—"}</TableCell>
@@ -374,8 +386,8 @@ export default function Lancamentos() {
                           R$ {Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={STATUS_VARIANT[r.status] || "outline"}>
-                            {STATUS_LABEL[r.status] || r.status}
+                          <Badge variant={STATUS_VARIANT[r.status_norm] || "outline"}>
+                            {STATUS_LABEL[r.status_norm] || r.status_norm}
                           </Badge>
                         </TableCell>
                         <TableCell>
