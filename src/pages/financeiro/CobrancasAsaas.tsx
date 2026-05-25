@@ -209,17 +209,36 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, dateRange.from, dateRange.to]);
 
+  /**
+   * Competência financeira para cobranças Asaas:
+   * - RECEIVED/CONFIRMED → payment_date (regime de caixa)
+   * - PENDING/OVERDUE → due_date
+   * - Outros → due_date como fallback
+   */
+  function asaasCompetencia(c: Charge): string | null {
+    if (c.status === "RECEIVED" || c.status === "CONFIRMED") {
+      return c.payment_date || c.due_date || null;
+    }
+    return c.due_date || c.payment_date || null;
+  }
+
+  const enrichedCharges = useMemo(
+    () => charges.map((c) => ({ ...c, competencia: asaasCompetencia(c) })),
+    [charges],
+  );
+
   const filteredCharges = useMemo(() => {
-    return charges.filter((c) => {
-      if (!c.due_date) return false;
-      return c.due_date >= dateRange.from && c.due_date <= dateRange.to;
+    return enrichedCharges.filter((c: any) => {
+      if (!c.competencia) return false;
+      return c.competencia >= dateRange.from && c.competencia <= dateRange.to;
     });
-  }, [charges, dateRange]);
+  }, [enrichedCharges, dateRange]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
     filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
+      // Recebido conta somente entradas confirmadas (regime de caixa via payment_date)
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
