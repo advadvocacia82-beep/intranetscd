@@ -1188,12 +1188,33 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>Cancelar</Button>
-          <Button onClick={submit} disabled={submitting}>
+        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+            Cancelar
+          </Button>
+
+          {/* Botão 1: sempre disponível — apenas salva no banco interno */}
+          <Button variant="secondary" onClick={handleSaveOnly} disabled={submitting}>
             {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Salvar lançamento
           </Button>
+
+          {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê) */}
+          {tipo === "receita"
+            && (formaPagamento === "boleto" || formaPagamento === "pix") && (
+            <Button onClick={handleSaveAndCharge} disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Salvar e gerar {formaPagamento === "pix" ? "PIX" : "boleto"}
+            </Button>
+          )}
+
+          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão */}
+          {tipo === "receita" && formaPagamento === "carne" && (
+            <Button onClick={handleSaveAndCarne} disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Salvar e imprimir carnê ({numParcelas}x)
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
