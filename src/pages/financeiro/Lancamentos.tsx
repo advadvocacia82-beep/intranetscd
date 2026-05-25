@@ -245,20 +245,28 @@ export default function Lancamentos() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs text-muted-foreground">Receitas no período</div>
+            <div className="text-xs text-muted-foreground">Total Recebido (entradas)</div>
             <div className="text-xl font-semibold text-green-600">
-              R$ {totalReceitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              R$ {totalRecebido.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs text-muted-foreground">Despesas no período</div>
+            <div className="text-xs text-muted-foreground">Total Pago (saídas)</div>
             <div className="text-xl font-semibold text-red-600">
-              R$ {totalDespesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              R$ {totalPago.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-xs text-muted-foreground">Saldo do período</div>
+            <div className={`text-xl font-semibold ${saldo >= 0 ? "text-green-600" : "text-red-600"}`}>
+              R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
             </div>
           </CardContent>
         </Card>
@@ -271,6 +279,7 @@ export default function Lancamentos() {
           </CardContent>
         </Card>
       </div>
+
 
       {/* Filtros */}
       <Card className="mb-4">
