@@ -297,10 +297,12 @@ export default function AdvboxTransacoes() {
     let receitas = 0, despesas = 0, asaasRecebido = 0, asaasPendente = 0, asaasAtrasado = 0;
     let boletosCriados = 0, boletosPagos = 0, pendentes = 0, atrasadas = 0;
     filtered.forEach((t) => {
-      if (t.tipo === "receita") receitas += t.valor; else despesas += t.valor;
+      // "Recebido" só conta receita; "Pago" só conta despesa
+      if (t.tipo === "receita" && t.status === "recebido") receitas += t.valor;
+      if (t.tipo === "despesa" && t.status === "pago") despesas += t.valor;
       if (t.source === "asaas") {
         boletosCriados++;
-        if (t.status === "recebido" || t.status === "pago") { asaasRecebido += t.valor; boletosPagos++; }
+        if (t.tipo === "receita" && t.status === "recebido") { asaasRecebido += t.valor; boletosPagos++; }
         else if (t.status === "pendente") asaasPendente += t.valor;
         else if (t.status === "atrasado") asaasAtrasado += t.valor;
       }
