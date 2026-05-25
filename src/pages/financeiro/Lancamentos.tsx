@@ -26,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pago: "default",
+  recebido: "default",
   pendente: "secondary",
   atrasado: "destructive",
   cancelado: "outline",
@@ -33,10 +34,41 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 
 const STATUS_LABEL: Record<string, string> = {
   pago: "Pago",
+  recebido: "Recebido",
   pendente: "Pendente",
-  atrasado: "Atrasado",
+  atrasado: "Em atraso",
   cancelado: "Cancelado",
 };
+
+/**
+ * Normaliza status conforme tipo:
+ * - Receita quitada → "recebido"
+ * - Despesa quitada → "pago"
+ */
+function normalizeStatus(tipo: string, status: string): string {
+  if (!status) return status;
+  const quitado = status === "pago" || status === "recebido";
+  if (!quitado) return status;
+  return tipo === "receita" ? "recebido" : "pago";
+}
+
+/**
+ * Competência financeira:
+ * - recebido/pago → data_pagamento (regime de caixa)
+ * - pendente/atrasado/cancelado → data_vencimento
+ * - fallback → created_at
+ */
+function calcCompetencia(
+  status: string,
+  dataPagamento?: string | null,
+  dataVencimento?: string | null,
+  createdAt?: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") {
+    return dataPagamento || dataVencimento || (createdAt ? createdAt.slice(0, 10) : null);
+  }
+  return dataVencimento || (createdAt ? createdAt.slice(0, 10) : null) || dataPagamento || null;
+}
 
 export default function Lancamentos() {
   const qc = useQueryClient();
@@ -77,16 +109,45 @@ export default function Lancamentos() {
   const [confirmDel, setConfirmDel] = useState(false);
 
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+  // Importante: filtramos por COMPETÊNCIA (vencimento OU pagamento) no servidor
+  // e refinamos no cliente para refletir o regime de caixa correto.
   const { data: rows = [], isLoading } = useFinLancamentos({
-    start: format(range.start, "yyyy-MM-dd"),
-    end: format(range.end, "yyyy-MM-dd"),
+    competenciaStart: format(range.start, "yyyy-MM-dd"),
+    competenciaEnd: format(range.end, "yyyy-MM-dd"),
     tipo: tipoTab === "todos" ? undefined : tipoTab,
-    status: statusFilter === "__all__" ? undefined : (statusFilter as any),
+    // Status é filtrado no cliente para suportar a normalização recebido/pago
     ...advFilters,
   });
 
+  // Enriquecemos cada row com status_norm + competencia
+  const enriched = useMemo(() => {
+    return rows.map((r: any) => {
+      const status_norm = normalizeStatus(r.tipo, r.status);
+      const competencia = calcCompetencia(status_norm, r.data_pagamento, r.data_vencimento, r.created_at);
+      return { ...r, status_norm, competencia };
+    });
+  }, [rows]);
+
+  const periodStart = format(range.start, "yyyy-MM-dd");
+  const periodEnd = format(range.end, "yyyy-MM-dd");
+
   const filtered = useMemo(() => {
-    let out = rows;
+    let out = enriched.filter((r: any) => {
+      // Filtro por competência financeira (cliente-side, definitivo)
+      if (!r.competencia) return false;
+      if (r.competencia < periodStart || r.competencia > periodEnd) return false;
+      return true;
+    });
+
+    // Filtro de status (separa receita recebida de despesa paga)
+    if (statusFilter !== "__all__") {
+      out = out.filter((r: any) => {
+        if (statusFilter === "recebido") return r.tipo === "receita" && r.status_norm === "recebido";
+        if (statusFilter === "pago") return r.tipo === "despesa" && r.status_norm === "pago";
+        return r.status_norm === statusFilter;
+      });
+    }
+
     if (busca.trim()) {
       const q = busca.toLowerCase();
       out = out.filter(
@@ -100,10 +161,16 @@ export default function Lancamentos() {
       out = out.filter((r: any) => !r.sigilo);
     }
     return out;
-  }, [rows, busca, mostrarSigilosos]);
+  }, [enriched, busca, mostrarSigilosos, statusFilter, periodStart, periodEnd]);
 
-  const totalReceitas = filtered.filter((r) => r.tipo === "receita").reduce((s, r) => s + Number(r.valor), 0);
-  const totalDespesas = filtered.filter((r) => r.tipo === "despesa").reduce((s, r) => s + Number(r.valor), 0);
+  // Cards: separar entrada (recebido) de saída (pago)
+  const totalRecebido = filtered
+    .filter((r: any) => r.tipo === "receita" && r.status_norm === "recebido")
+    .reduce((s, r) => s + Number(r.valor), 0);
+  const totalPago = filtered
+    .filter((r: any) => r.tipo === "despesa" && r.status_norm === "pago")
+    .reduce((s, r) => s + Number(r.valor), 0);
+  const saldo = totalRecebido - totalPago;
   const pendingSync = filtered.filter((r: any) => r.pendente_sync_advbox).length;
 
   function handleNew(tipo: "receita" | "despesa") {
@@ -178,20 +245,28 @@ export default function Lancamentos() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs text-muted-foreground">Receitas no período</div>
+            <div className="text-xs text-muted-foreground">Total Recebido (entradas)</div>
             <div className="text-xl font-semibold text-green-600">
-              R$ {totalReceitas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              R$ {totalRecebido.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <div className="text-xs text-muted-foreground">Despesas no período</div>
+            <div className="text-xs text-muted-foreground">Total Pago (saídas)</div>
             <div className="text-xl font-semibold text-red-600">
-              R$ {totalDespesas.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              R$ {totalPago.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-xs text-muted-foreground">Saldo do período</div>
+            <div className={`text-xl font-semibold ${saldo >= 0 ? "text-green-600" : "text-red-600"}`}>
+              R$ {saldo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
             </div>
           </CardContent>
         </Card>
@@ -204,6 +279,7 @@ export default function Lancamentos() {
           </CardContent>
         </Card>
       </div>
+
 
       {/* Filtros */}
       <Card className="mb-4">
@@ -267,7 +343,10 @@ export default function Lancamentos() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Tipo</TableHead>
+                      <TableHead>Competência</TableHead>
                       <TableHead>Vencimento</TableHead>
+                      <TableHead>Pagamento</TableHead>
+                      <TableHead>Lançamento</TableHead>
                       <TableHead>Pessoa</TableHead>
                       <TableHead>Categoria</TableHead>
                       <TableHead>Descrição</TableHead>
@@ -288,8 +367,17 @@ export default function Lancamentos() {
                             <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Despesa</Badge>
                           )}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap font-medium">
+                          {r.competencia ? format(parseISO(r.competencia), "dd/MM/yyyy") : "—"}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap">
                           {r.data_vencimento ? format(parseISO(r.data_vencimento), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {r.data_pagamento ? format(parseISO(r.data_pagamento), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {r.created_at ? format(parseISO(r.created_at), "dd/MM/yyyy") : "—"}
                         </TableCell>
                         <TableCell>{r.cliente_nome || "—"}</TableCell>
                         <TableCell>{r.categoria || "—"}</TableCell>
@@ -298,8 +386,8 @@ export default function Lancamentos() {
                           R$ {Number(r.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={STATUS_VARIANT[r.status] || "outline"}>
-                            {STATUS_LABEL[r.status] || r.status}
+                          <Badge variant={STATUS_VARIANT[r.status_norm] || "outline"}>
+                            {STATUS_LABEL[r.status_norm] || r.status_norm}
                           </Badge>
                         </TableCell>
                         <TableCell>

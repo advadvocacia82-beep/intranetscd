@@ -187,8 +187,17 @@ export default function CobrancasAsaas() {
       const params = new URLSearchParams();
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
-      if (dateRange.from) params.set("date_from", dateRange.from);
-      if (dateRange.to) params.set("date_to", dateRange.to);
+      // Janela ampliada (±90 dias) para capturar pagamentos cuja data_pagamento
+      // caia no período mas o vencimento esteja fora. O filtro definitivo por
+      // competência é feito no cliente abaixo.
+      if (dateRange.from) {
+        const f = new Date(dateRange.from); f.setDate(f.getDate() - 90);
+        params.set("date_from", f.toISOString().slice(0, 10));
+      }
+      if (dateRange.to) {
+        const t = new Date(dateRange.to); t.setDate(t.getDate() + 90);
+        params.set("date_to", t.toISOString().slice(0, 10));
+      }
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
@@ -209,17 +218,36 @@ export default function CobrancasAsaas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter, dateRange.from, dateRange.to]);
 
+  /**
+   * Competência financeira para cobranças Asaas:
+   * - RECEIVED/CONFIRMED → payment_date (regime de caixa)
+   * - PENDING/OVERDUE → due_date
+   * - Outros → due_date como fallback
+   */
+  function asaasCompetencia(c: Charge): string | null {
+    if (c.status === "RECEIVED" || c.status === "CONFIRMED") {
+      return c.payment_date || c.due_date || null;
+    }
+    return c.due_date || c.payment_date || null;
+  }
+
+  const enrichedCharges = useMemo(
+    () => charges.map((c) => ({ ...c, competencia: asaasCompetencia(c) })),
+    [charges],
+  );
+
   const filteredCharges = useMemo(() => {
-    return charges.filter((c) => {
-      if (!c.due_date) return false;
-      return c.due_date >= dateRange.from && c.due_date <= dateRange.to;
+    return enrichedCharges.filter((c: any) => {
+      if (!c.competencia) return false;
+      return c.competencia >= dateRange.from && c.competencia <= dateRange.to;
     });
-  }, [charges, dateRange]);
+  }, [enrichedCharges, dateRange]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
     filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
+      // Recebido conta somente entradas confirmadas (regime de caixa via payment_date)
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
@@ -362,10 +390,13 @@ export default function CobrancasAsaas() {
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
                 { key: "billing_type", label: "Tipo" },
+                { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
-                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
-                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
                 { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "created_at", label: "Lançamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
+                { key: "value", label: "Valor", format: (v) => fmtMoney(Number(v)) },
+                { key: "net_value", label: "Valor líquido", format: (v) => v != null ? fmtMoney(Number(v)) : "" },
+                { key: "status", label: "Status", format: (v) => STATUS_LABEL[v]?.label || v },
                 { key: "description", label: "Descrição" },
               ]}
               filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
@@ -384,22 +415,24 @@ export default function CobrancasAsaas() {
                   <TableRow>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Tipo</TableHead>
+                    <TableHead>Competência</TableHead>
                     <TableHead>Vencimento</TableHead>
+                    <TableHead>Pago em</TableHead>
+                    <TableHead>Lançamento</TableHead>
                     <TableHead className="text-right">Valor</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Pago em</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredCharges.length === 0 && !loading && (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                      <TableCell colSpan={10} className="text-center py-10 text-muted-foreground">
                         Nenhuma cobrança no período selecionado.
                       </TableCell>
                     </TableRow>
                   )}
-                  {filteredCharges.map((c) => {
+                  {filteredCharges.map((c: any) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
@@ -408,14 +441,20 @@ export default function CobrancasAsaas() {
                           {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
                         </TableCell>
                         <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
+                        </TableCell>
                         <TableCell className="text-sm">
                           {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
-                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
-                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-sm">
                           {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {c.created_at ? format(parseISO(c.created_at), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
+                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                             <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
