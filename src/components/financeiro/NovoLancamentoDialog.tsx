@@ -332,131 +332,317 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     return created?.id ?? null;
   }
 
-  async function submit() {
-    if (!user) return;
+  type SaveMode = "only" | "charge" | "carne";
+
+  /**
+   * Insere o(s) lançamento(s) no banco interno conforme o modo.
+   * Retorna o id "raiz" (primeiro lançamento) e todos os ids inseridos.
+   *
+   * - mode "only" ou "charge": mantém comportamento de parcelar local (rows irmãs).
+   * - mode "carne": insere SOMENTE a linha-pai (sem parcelas locais). As parcelas
+   *   são criadas depois pelo `useGerarCobrancaParaLancamento` como filhas
+   *   (parent_lancamento_id), permitindo agrupar boletos do carnê para impressão.
+   */
+  async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
+    if (!user) return null;
     if (!valor || parseFloat(valor.replace(",", ".")) <= 0) {
-      toast.error("Informe um valor válido"); return;
+      toast.error("Informe um valor válido"); return null;
     }
     if (!descricao.trim()) {
-      toast.error("Informe uma descrição"); return;
+      toast.error("Informe uma descrição"); return null;
+    }
+
+    const centroId = await ensureCentroCustoId(
+      centroCustoNome === "__none__" || centroCustoNome === "__new__" ? null : centroCustoNome
+    );
+    const contaOrigemId = await resolveContaOrigemId();
+
+    const totalParcelas = numParcelas;
+    const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+    const valorBasePorParcela = totalParcelas > 1
+      ? Number((valorBase / totalParcelas).toFixed(2))
+      : valorBase;
+
+    const baseStatus: "pago" | "pendente" =
+      tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
+
+    const baseRow: any = {
+      tipo,
+      valor: valorBasePorParcela,
+      valor_juros: totalParcelas > 1 ? 0 : valorComJuros.juros,
+      juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
+      multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
+      data_vencimento: vencimento,
+      data_pagamento: tipo === "despesa" && aPagar ? (dataPagamentoDespesa || null) : null,
+      competencia,
+      status: baseStatus,
+      categoria: categoria || null,
+      advbox_category_id: categoriaAdvboxId,
+      subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
+      subtipo_despesa: tipo === "despesa" && subtipoDespesa ? subtipoDespesa : null,
+      reembolsavel: tipo === "despesa" ? reembolsavel : false,
+      funcionario_nome: tipo === "despesa" && subtipoDespesa === "salario" && funcionarioNome ? funcionarioNome : null,
+      sigilo: tipo === "despesa" && subtipoDespesa === "retirada_socio",
+      cliente_advbox_id: selectedClient?.advbox_id || null,
+      cliente_nome: selectedClient?.name || null,
+      advbox_customer_id: selectedClient?.advbox_id ?? null,
+      processo_id: processoId === "__none__" ? null : processoId,
+      centro_custo_id: centroId,
+      advbox_cost_center_id: centroCustoAdvboxId,
+      conta_origem_id: contaOrigemId,
+      descricao,
+      observacoes: observacoes || null,
+      forma_pagamento: mode === "carne" ? "carne" : formaPagamento,
+      origem: "manual" as const,
+      pendente_sync_advbox: true,
+      repetir_meses: totalParcelas,
+      created_by: user.id,
+    };
+
+    const rows: any[] = [];
+    if (mode === "carne") {
+      // Carnê: insere SOMENTE o lançamento-pai. Parcelas vêm depois (com parent_lancamento_id).
+      rows.push({ ...baseRow, valor: valorBase, repetir_meses: totalParcelas });
+    } else if (totalParcelas > 1) {
+      const venc = new Date(vencimento);
+      const comp = new Date(competencia);
+      for (let i = 0; i < totalParcelas; i++) {
+        const v = new Date(venc); v.setMonth(v.getMonth() + i);
+        const c = new Date(comp); c.setMonth(c.getMonth() + i);
+        rows.push({
+          ...baseRow,
+          descricao: `${descricao} (${i + 1}/${totalParcelas})`,
+          data_vencimento: v.toISOString().slice(0, 10),
+          competencia: c.toISOString().slice(0, 10),
+        });
+      }
+    } else {
+      rows.push(baseRow);
+    }
+
+    const { data: inserted, error: insErr } = await supabase
+      .from("fin_lancamentos")
+      .insert(rows)
+      .select("id");
+    if (insErr) throw insErr;
+
+    const ids = (inserted ?? []).map((r: any) => r.id);
+
+    // Sincronização com ADVBox (best-effort, não bloqueia retorno)
+    if (ids.length > 0) {
+      supabase.functions
+        .invoke("push-advbox-transaction", { body: { lancamento_ids: ids } })
+        .then(({ data: syncData, error: syncErr }) => {
+          if (syncErr) console.warn("[ADVBox sync]", syncErr);
+          else if (syncData?.pending > 0) {
+            const summary = (syncData?.missing_summary ?? []).slice(0, 3).join(" • ");
+            toast.warning(
+              `${syncData.pending} pendente(s) no ADVBox. ${summary ? "Faltando: " + summary : ""}`,
+              { duration: 7000 },
+            );
+          }
+        })
+        .catch((e) => console.warn("[ADVBox sync] exceção:", e));
+    }
+
+    qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+    return { rootId: ids[0], ids };
+  }
+
+  // BOTÃO 1: somente salvar no banco interno
+  async function handleSaveOnly() {
+    setSubmitting(true);
+    try {
+      const result = await insertLancamentos("only");
+      if (!result) return;
+      toast.success(`Lançamento salvo${numParcelas > 1 ? ` (${numParcelas}x)` : ""}.`);
+      onOpenChange(false);
+    } catch (e: any) {
+      console.error("[NovoLancamentoDialog/saveOnly]", e);
+      toast.error(e.message || "Erro ao salvar lançamento");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // BOTÃO 2: salvar + gerar boleto/PIX
+  async function handleSaveAndCharge() {
+    if (!selectedClient?.name) {
+      toast.error("Selecione um cliente do ADVBox para gerar a cobrança.");
+      return;
+    }
+    if (!selectedClient.document) {
+      toast.error("O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await insertLancamentos("charge");
+      if (!result) return;
+
+      // Para parcelado local, gera 1 cobrança por linha. Para à vista, 1 cobrança.
+      const billingForma = formaPagamento === "pix" ? "pix" : "boleto";
+      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorPorLancto = numParcelas > 1
+        ? Number((valorBase / numParcelas).toFixed(2))
+        : valorBase;
+
+      const venc = new Date(vencimento);
+      const opened: string[] = [];
+
+      for (let i = 0; i < result.ids.length; i++) {
+        const vencParcela = new Date(venc);
+        vencParcela.setMonth(vencParcela.getMonth() + i);
+        const vencStr = vencParcela.toISOString().slice(0, 10);
+
+        const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
+          body: {
+            customer_name: selectedClient.name,
+            customer_cpf_cnpj: (selectedClient.document || "").replace(/\D/g, ""),
+            customer_email: selectedClient.email || undefined,
+            customer_phone: (selectedClient.phone || "").replace(/\D/g, "") || undefined,
+            billing_type: billingForma === "pix" ? "PIX" : "BOLETO",
+            value: valorPorLancto,
+            due_date: vencStr,
+            description: result.ids.length > 1
+              ? `${descricao} (${i + 1}/${result.ids.length})`
+              : descricao,
+            fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
+            interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
+          },
+        });
+        if (error) throw error;
+        const asaasId = data?.charge?.asaas_id;
+        const link = data?.charge?.bank_slip_url || data?.charge?.invoice_url;
+        if (asaasId) {
+          await supabase
+            .from("fin_lancamentos")
+            .update({ asaas_charge_id: asaasId, origem: "asaas" })
+            .eq("id", result.ids[i]);
+        }
+        if (link) opened.push(link);
+      }
+
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      toast.success(`Cobrança gerada! Abrindo ${opened.length} link(s)...`);
+      opened.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
+      onOpenChange(false);
+    } catch (e: any) {
+      console.error("[NovoLancamentoDialog/saveAndCharge]", e);
+      toast.error(e.message || "Erro ao gerar cobrança");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // BOTÃO 3: salvar + gerar carnê + imprimir (abre todos os boletos)
+  async function handleSaveAndCarne() {
+    if (!selectedClient?.name) {
+      toast.error("Selecione um cliente do ADVBox para gerar o carnê.");
+      return;
+    }
+    if (!selectedClient.document) {
+      toast.error("O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox.");
+      return;
+    }
+    if (numParcelas < 2) {
+      toast.error("Carnê precisa de pelo menos 2 parcelas. Ative o parcelamento.");
+      return;
     }
 
     setSubmitting(true);
     try {
-      const centroId = await ensureCentroCustoId(
-        centroCustoNome === "__none__" || centroCustoNome === "__new__" ? null : centroCustoNome
-      );
-      const contaOrigemId = await resolveContaOrigemId();
+      const result = await insertLancamentos("carne");
+      if (!result) return;
 
-      const totalParcelas = numParcelas;
-      // Valor base digitado puro (sem multa/juros) — vai pra fin_lancamentos.valor e pra ADVBox
       const valorBase = parseFloat(valor.replace(",", ".")) || 0;
-      const valorBasePorParcela = totalParcelas > 1
-        ? Number((valorBase / totalParcelas).toFixed(2))
-        : valorBase;
-      // Total com multa/juros — usado SOMENTE pra exibição e cobrança Asaas
-      const valorPorParcela = totalParcelas > 1
-        ? Number((valorComJuros.total / totalParcelas).toFixed(2))
-        : valorComJuros.total;
+      const valorParcela = Number((valorBase / numParcelas).toFixed(2));
+      const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
+      const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
+      const venc = new Date(vencimento);
 
-      // status inicial: despesa pago se "a pagar" + data de pagamento; receita pago se "a receber" desligado e quitada manualmente (mantido pendente por padrão)
-      const baseStatus: "pago" | "pendente" =
-        tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
+      // Cria N parcelas filhas (parent_lancamento_id = rootId) e 1 cobrança Asaas para cada
+      const opened: string[] = [];
+      for (let i = 0; i < numParcelas; i++) {
+        const v = new Date(venc); v.setMonth(v.getMonth() + i);
+        const c = new Date(competencia); c.setMonth(c.getMonth() + i);
+        const vStr = v.toISOString().slice(0, 10);
+        const descParcela = `${descricao} (${i + 1}/${numParcelas})`;
 
-      const baseRow: any = {
-        tipo,
-        // CRÍTICO: salva o valor base puro pra ADVBox receber o mesmo valor digitado.
-        // Multa/juros ficam separados em valor_juros e nos %.
-        valor: valorBasePorParcela,
-        valor_juros: totalParcelas > 1 ? 0 : valorComJuros.juros,
-        juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
-        multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
-        data_vencimento: vencimento,
-        data_pagamento: tipo === "despesa" && aPagar ? (dataPagamentoDespesa || null) : null,
-        competencia,
-        status: baseStatus,
-        categoria: categoria || null,
-        advbox_category_id: categoriaAdvboxId,
-        subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
-        subtipo_despesa: tipo === "despesa" && subtipoDespesa ? subtipoDespesa : null,
-        reembolsavel: tipo === "despesa" ? reembolsavel : false,
-        funcionario_nome: tipo === "despesa" && subtipoDespesa === "salario" && funcionarioNome ? funcionarioNome : null,
-        sigilo: tipo === "despesa" && subtipoDespesa === "retirada_socio",
-        cliente_advbox_id: selectedClient?.advbox_id || null,
-        cliente_nome: selectedClient?.name || null,
-        advbox_customer_id: selectedClient?.advbox_id ?? null,
-        processo_id: processoId === "__none__" ? null : processoId,
-        centro_custo_id: centroId,
-        advbox_cost_center_id: centroCustoAdvboxId,
-        conta_origem_id: contaOrigemId,
-        descricao,
-        observacoes: observacoes || null,
-        forma_pagamento: formaPagamento,
-        origem: "manual" as const,
-        // Sincroniza para ADVBox automaticamente após inserir
-        pendente_sync_advbox: true,
-        repetir_meses: totalParcelas,
-        created_by: user.id,
-      };
-
-      const rows: any[] = [];
-      if (totalParcelas > 1) {
-        const venc = new Date(vencimento);
-        const comp = new Date(competencia);
-        for (let i = 0; i < totalParcelas; i++) {
-          const v = new Date(venc); v.setMonth(v.getMonth() + i);
-          const c = new Date(comp); c.setMonth(c.getMonth() + i);
-          rows.push({
-            ...baseRow,
-            descricao: `${descricao} (${i + 1}/${totalParcelas})`,
-            data_vencimento: v.toISOString().slice(0, 10),
+        const { data: parcelaIns, error: parcelaErr } = await supabase
+          .from("fin_lancamentos")
+          .insert({
+            tipo,
+            valor: valorParcela,
+            valor_juros: 0,
+            juros_percent: adicionarJuros ? parseFloat(jurosPct) || 0 : 0,
+            multa_percent: adicionarJuros ? parseFloat(multaPct) || 0 : 0,
+            data_vencimento: vStr,
             competencia: c.toISOString().slice(0, 10),
-          });
+            status: "pendente",
+            categoria: categoria || null,
+            advbox_category_id: categoriaAdvboxId,
+            subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
+            cliente_advbox_id: selectedClient?.advbox_id || null,
+            cliente_nome: selectedClient?.name || null,
+            advbox_customer_id: selectedClient?.advbox_id ?? null,
+            processo_id: processoId === "__none__" ? null : processoId,
+            descricao: descParcela,
+            observacoes: observacoes || null,
+            forma_pagamento: "carne",
+            origem: "manual",
+            pendente_sync_advbox: false,
+            repetir_meses: numParcelas,
+            parent_lancamento_id: result.rootId,
+            created_by: user!.id,
+          } as any)
+          .select("id")
+          .single();
+        if (parcelaErr) throw parcelaErr;
+
+        const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
+          "asaas-create-charge",
+          {
+            body: {
+              customer_name: selectedClient.name,
+              customer_cpf_cnpj: cpfDigits,
+              customer_email: selectedClient.email || undefined,
+              customer_phone: phoneDigits || undefined,
+              billing_type: "BOLETO",
+              value: valorParcela,
+              due_date: vStr,
+              description: descParcela,
+              fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
+              interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
+            },
+          },
+        );
+        if (chargeErr) throw chargeErr;
+        const asaasId = chargeData?.charge?.asaas_id;
+        const link = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
+        if (asaasId && parcelaIns?.id) {
+          await supabase
+            .from("fin_lancamentos")
+            .update({ asaas_charge_id: asaasId, origem: "asaas" })
+            .eq("id", parcelaIns.id);
         }
-      } else {
-        rows.push(baseRow);
-      }
-
-      const { data: inserted, error: insErr } = await supabase
-        .from("fin_lancamentos")
-        .insert(rows)
-        .select("id");
-      if (insErr) throw insErr;
-
-      toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
-
-      // Sincroniza com ADVBox (controle interno, sem boleto/carnê)
-      if (inserted && inserted.length > 0) {
-        const ids = inserted.map((r: any) => r.id);
-        console.log("[ADVBox sync] invoking push-advbox-transaction with ids:", ids);
-        try {
-          const { data: syncData, error: syncErr } = await supabase.functions.invoke(
-            "push-advbox-transaction",
-            { body: { lancamento_ids: ids } },
-          );
-          console.log("[ADVBox sync] result:", syncData, "err:", syncErr);
-          if (syncErr) {
-            toast.warning(`ADVBox: falha ao sincronizar — ${syncErr.message}`);
-          } else if (syncData?.pending > 0) {
-            const summary = (syncData?.missing_summary ?? []).slice(0, 3).join(" • ");
-            toast.warning(
-              `${syncData.pending} lançamento(s) pendente(s) no ADVBox. ${summary ? "Faltando: " + summary : ""} Configure em Sync ADVBox › Mapeamento.`,
-              { duration: 8000 },
-            );
-          } else if (syncData?.pushed > 0) {
-            toast.success(`Sincronizado com ADVBox (${syncData.pushed} lançamento(s)).`);
-          }
-        } catch (err: any) {
-          console.warn("[ADVBox sync] exceção:", err);
-          toast.warning(`ADVBox: ${err?.message || "erro inesperado"}`);
-        }
+        if (link) opened.push(link);
       }
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+
+      toast.success(`Carnê gerado com ${opened.length} boleto(s). Abrindo para impressão...`);
+      // Abre todos os boletos para impressão/download (cada um é PDF imprimível)
+      opened.forEach((u, idx) => {
+        // Pequeno delay entre aberturas para evitar bloqueio de pop-up agressivo
+        setTimeout(() => window.open(u, "_blank", "noopener,noreferrer"), idx * 150);
+      });
       onOpenChange(false);
     } catch (e: any) {
-      console.error("[NovoLancamentoDialog] erro:", e);
-      toast.error(e.message || "Erro ao criar lançamento");
+      console.error("[NovoLancamentoDialog/saveAndCarne]", e);
+      toast.error(e.message || "Erro ao gerar carnê");
     } finally {
       setSubmitting(false);
     }
