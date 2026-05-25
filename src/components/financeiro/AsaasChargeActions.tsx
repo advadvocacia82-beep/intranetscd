@@ -66,6 +66,9 @@ export default function AsaasChargeActions({ row }: Props) {
   const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const [printingCarnet, setPrintingCarnet] = useState(false);
+  const [printingSlip, setPrintingSlip] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const qc = useQueryClient();
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
   const isCarne = row.forma_pagamento === "carne" || (row.repetir_meses ?? 1) > 1;
