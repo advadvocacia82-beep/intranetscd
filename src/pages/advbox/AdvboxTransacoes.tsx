@@ -77,10 +77,25 @@ const QUICK_FILTERS = [
   { v: "receitas", l: "Receitas" },
   { v: "despesas", l: "Despesas" },
   { v: "asaas", l: "Apenas Asaas" },
+  { v: "recebido", l: "Recebidos" },
   { v: "pago", l: "Pagos" },
   { v: "pendente", l: "Pendentes" },
   { v: "atrasado", l: "Em atraso" },
 ];
+
+// Normaliza o status exibido conforme o tipo:
+// - Receita quitada (pago/recebido) => "recebido"
+// - Despesa quitada (pago/recebido) => "pago"
+// - Pendente/atrasado/cancelado mantém-se
+function normalizeStatus(
+  tipo: "receita" | "despesa",
+  status: UnifiedTx["status"],
+): UnifiedTx["status"] {
+  if (status === "pago" || status === "recebido") {
+    return tipo === "receita" ? "recebido" : "pago";
+  }
+  return status;
+}
 
 const FORMAS = ["pix", "boleto", "dinheiro", "cartao", "transferencia", "manual"];
 
