@@ -187,8 +187,17 @@ export default function CobrancasAsaas() {
       const params = new URLSearchParams();
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
-      if (dateRange.from) params.set("date_from", dateRange.from);
-      if (dateRange.to) params.set("date_to", dateRange.to);
+      // Janela ampliada (±90 dias) para capturar pagamentos cuja data_pagamento
+      // caia no período mas o vencimento esteja fora. O filtro definitivo por
+      // competência é feito no cliente abaixo.
+      if (dateRange.from) {
+        const f = new Date(dateRange.from); f.setDate(f.getDate() - 90);
+        params.set("date_from", f.toISOString().slice(0, 10));
+      }
+      if (dateRange.to) {
+        const t = new Date(dateRange.to); t.setDate(t.getDate() + 90);
+        params.set("date_to", t.toISOString().slice(0, 10));
+      }
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
