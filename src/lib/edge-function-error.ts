@@ -15,14 +15,32 @@ function normalizePayload(payload: unknown): any {
   return payload;
 }
 
+const ASAAS_RATE_LIMIT_MESSAGE =
+  "Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos. Tente atualizar novamente em alguns minutos.";
+
+function looksLikeAsaasRateLimit(payload: any, raw: unknown) {
+  const text = typeof raw === "string" ? raw.toLowerCase() : "";
+  return (
+    payload?.rate_limited === true ||
+    payload?.status === 429 ||
+    payload?.detail?.status === 429 ||
+    (typeof payload?.error === "string" && payload.error.toLowerCase().includes("limite temporário")) ||
+    text.includes("429") ||
+    text.includes("rate")
+  );
+}
+
 export function getMessageFromErrorPayload(payload: unknown, fallback = "Erro ao processar") {
   const normalized = normalizePayload(payload);
 
   if (!normalized) return fallback;
 
   if (typeof normalized === "string") {
+    if (looksLikeAsaasRateLimit(null, normalized)) return ASAAS_RATE_LIMIT_MESSAGE;
     return normalized.trim() || fallback;
   }
+
+  if (looksLikeAsaasRateLimit(normalized, null)) return ASAAS_RATE_LIMIT_MESSAGE;
 
   const quotaMessage =
     normalized?.detail?.errors?.[0]?.description ||
