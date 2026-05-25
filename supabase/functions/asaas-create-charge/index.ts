@@ -23,6 +23,8 @@ function json(body: unknown, status = 200) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  try {
+
   // Onda 1 — guardião de autenticação centralizado (já valida JWT + approved)
   let userId: string;
   try {
