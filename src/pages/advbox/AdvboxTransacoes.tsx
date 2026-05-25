@@ -444,8 +444,8 @@ export default function AdvboxTransacoes() {
       {/* Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
-          { l: "Receitas", v: fmt(stats.receitas), i: TrendingUp, c: "text-emerald-600", bg: "bg-emerald-500/10" },
-          { l: "Despesas", v: fmt(stats.despesas), i: TrendingDown, c: "text-destructive", bg: "bg-red-500/10" },
+          { l: "Total Recebido", v: fmt(stats.receitas), i: TrendingUp, c: "text-emerald-600", bg: "bg-emerald-500/10" },
+          { l: "Total Pago", v: fmt(stats.despesas), i: TrendingDown, c: "text-destructive", bg: "bg-red-500/10" },
           { l: "Saldo", v: fmt(stats.saldo), i: Wallet, c: stats.saldo >= 0 ? "text-primary" : "text-destructive", bg: "bg-primary/10" },
           { l: "Asaas recebido", v: fmt(stats.asaasRecebido), i: CheckCircle2, c: "text-emerald-600", bg: "bg-emerald-500/10" },
           { l: "Asaas pendente", v: fmt(stats.asaasPendente), i: Clock, c: "text-amber-600", bg: "bg-amber-500/10" },
