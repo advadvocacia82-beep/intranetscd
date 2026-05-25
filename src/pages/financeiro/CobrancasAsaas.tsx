@@ -415,22 +415,24 @@ export default function CobrancasAsaas() {
                   <TableRow>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Tipo</TableHead>
+                    <TableHead>Competência</TableHead>
                     <TableHead>Vencimento</TableHead>
+                    <TableHead>Pago em</TableHead>
+                    <TableHead>Lançamento</TableHead>
                     <TableHead className="text-right">Valor</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Pago em</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredCharges.length === 0 && !loading && (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                      <TableCell colSpan={10} className="text-center py-10 text-muted-foreground">
                         Nenhuma cobrança no período selecionado.
                       </TableCell>
                     </TableRow>
                   )}
-                  {filteredCharges.map((c) => {
+                  {filteredCharges.map((c: any) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
@@ -439,14 +441,20 @@ export default function CobrancasAsaas() {
                           {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
                         </TableCell>
                         <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
+                        </TableCell>
                         <TableCell className="text-sm">
                           {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
-                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
-                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-sm">
                           {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
                         </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {c.created_at ? format(parseISO(c.created_at), "dd/MM/yyyy") : "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
+                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                             <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
