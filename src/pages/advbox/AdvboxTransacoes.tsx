@@ -138,18 +138,16 @@ export default function AdvboxTransacoes() {
   const [asaasQuotaWarning, setAsaasQuotaWarning] = useState<string | null>(null);
 
   // 1) Lançamentos internos (manual + asaas — EXCLUI advbox)
+  // Não filtra por data no servidor: a competência depende do status (pago/recebido usa data_pagamento).
   const internalQuery = useQuery({
-    queryKey: ["transacoes_internas", filters.dateStart, filters.dateEnd],
+    queryKey: ["transacoes_internas"],
     queryFn: async () => {
-      let q = supabase
+      const { data, error } = await supabase
         .from("fin_lancamentos")
         .select("*")
         .neq("origem", "advbox")
         .order("data_vencimento", { ascending: false })
         .limit(5000);
-      if (filters.dateStart) q = q.gte("data_vencimento", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("data_vencimento", filters.dateEnd);
-      const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
@@ -159,22 +157,20 @@ export default function AdvboxTransacoes() {
 
   // 2) Cobranças Asaas
   const asaasQuery = useQuery({
-    queryKey: ["transacoes_asaas", filters.dateStart, filters.dateEnd],
+    queryKey: ["transacoes_asaas"],
     queryFn: async () => {
-      let q = supabase
+      const { data, error } = await supabase
         .from("asaas_charges")
         .select("*")
         .order("due_date", { ascending: false })
         .limit(5000);
-      if (filters.dateStart) q = q.gte("due_date", filters.dateStart);
-      if (filters.dateEnd) q = q.lte("due_date", filters.dateEnd);
-      const { data, error } = await q;
       if (error) throw error;
       return data ?? [];
     },
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
+
 
   // Unifica + dedupe (fin_lancamentos com asaas_charge_id tem prioridade)
   const unified: UnifiedTx[] = useMemo(() => {
