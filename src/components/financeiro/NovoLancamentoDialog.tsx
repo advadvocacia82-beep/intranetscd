@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
-import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search, Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search, Check, ChevronsUpDown, Plus, ShieldCheck, WalletCards } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
@@ -44,6 +44,59 @@ interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   defaultTipo?: Tipo;
+}
+
+async function openPdfFromFunction(functionName: string, body: Record<string, unknown>, filename: string) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+
+  if (!accessToken) {
+    throw new Error("Sua sessão expirou. Entre novamente para gerar o PDF.");
+  }
+
+  const projectUrl = import.meta.env.VITE_SUPABASE_URL;
+  const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
+  const response = await fetch(`${projectUrl}/functions/v1/${functionName}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: anonKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const contentType = response.headers.get("content-type") ?? "";
+    let message = `Falha ao gerar ${filename}.`;
+
+    if (contentType.includes("application/json")) {
+      const err = await response.json().catch(() => null);
+      message = err?.error || err?.detail?.errors?.[0]?.description || message;
+    } else {
+      const errText = await response.text().catch(() => "");
+      if (errText) message = errText;
+    }
+
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const tab = window.open(url, "_blank", "noopener,noreferrer");
+
+  if (!tab) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo = "despesa" }: Props) {
@@ -612,8 +665,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       const asaasId = chargeData?.charge?.asaas_id;
       const installmentId = chargeData?.charge?.installment_id;
-      const paymentBookUrl = chargeData?.charge?.payment_book_url
-        || (installmentId ? `https://www.asaas.com/installment/paymentBook/${installmentId}` : null);
       const fallbackLink = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
 
       // vincula o root lançamento à cobrança Asaas (carnê)
@@ -627,10 +678,19 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
 
-      const finalUrl = paymentBookUrl || fallbackLink;
-      if (finalUrl) {
+      if (installmentId) {
         toast.success(`Carnê com ${numParcelas} parcelas gerado! Abrindo PDF...`);
-        window.open(finalUrl, "_blank", "noopener,noreferrer");
+        await openPdfFromFunction(
+          "asaas-installment-booklet",
+          {
+            installment_id: installmentId,
+            filename: `carne-${selectedClient.name}-${numParcelas}x.pdf`,
+          },
+          `carne-${numParcelas}x.pdf`,
+        );
+      } else if (fallbackLink) {
+        toast.success(`Carnê gerado. Abrindo cobrança disponível...`);
+        window.open(fallbackLink, "_blank", "noopener,noreferrer");
       } else {
         toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
       }
@@ -645,22 +705,22 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border-border/60 p-0 shadow-2xl">
+      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border-border/60 bg-card p-0 shadow-2xl">
         {/* Header fintech: faixa colorida por tipo */}
         <div
-          className={cn(
-            "px-6 pt-6 pb-5 border-b border-border/60 rounded-t-2xl bg-gradient-to-br",
-            tipo === "receita"
-              ? "from-emerald-500/10 via-background to-background"
-              : "from-rose-500/10 via-background to-background",
-          )}
+            className={cn(
+              "px-6 pt-6 pb-5 border-b border-border/60 rounded-t-2xl bg-gradient-to-br",
+              tipo === "receita"
+                ? "from-primary/15 via-background to-background"
+                : "from-accent/15 via-background to-background",
+            )}
         >
           <DialogHeader className="space-y-2">
             <div className="flex items-center gap-3">
-              <div className={cn(
-                "h-10 w-10 rounded-xl flex items-center justify-center",
-                tipo === "receita" ? "bg-emerald-500/15 text-emerald-600" : "bg-rose-500/15 text-rose-600",
-              )}>
+                <div className={cn(
+                 "h-10 w-10 rounded-xl flex items-center justify-center",
+                 tipo === "receita" ? "bg-primary/15 text-primary" : "bg-accent/15 text-accent",
+               )}>
                 <Receipt className="h-5 w-5" />
               </div>
               <div>
@@ -668,8 +728,28 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   Novo lançamento {tipo === "receita" ? "de receita" : "de despesa"}
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Categorias e centros vindos do ADVBox · cobranças geradas via Asaas
+                  Fluxo financeiro integrado com ADVBox e cobrança profissional via Asaas
                 </DialogDescription>
+              </div>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-border/70 bg-background/90 px-3 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                  <WalletCards className="h-3.5 w-3.5 text-primary" /> Conta financeira
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">Crie receita, despesa, boleto, PIX ou carnê no mesmo fluxo.</p>
+              </div>
+              <div className="rounded-xl border border-border/70 bg-background/90 px-3 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Dados reais do cliente
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">Cliente puxado do ADVBox com CPF, e-mail e telefone editáveis.</p>
+              </div>
+              <div className="rounded-xl border border-border/70 bg-background/90 px-3 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                  <FileText className="h-3.5 w-3.5 text-primary" /> PDF do carnê
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">A impressão agora sai do PDF oficial do carnê, sem depender do site externo.</p>
               </div>
             </div>
           </DialogHeader>
@@ -678,11 +758,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         <div className="px-6 py-5 space-y-5">
 
         <Tabs value={tipo} onValueChange={(v) => setTipo(v as Tipo)}>
-          <TabsList className="grid w-full grid-cols-2 h-11 p-1 rounded-xl">
-            <TabsTrigger value="receita" className="gap-2 rounded-lg data-[state=active]:bg-emerald-500/10 data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400">
+          <TabsList className="grid w-full grid-cols-2 h-11 rounded-xl border border-border/70 bg-muted/40 p-1">
+            <TabsTrigger value="receita" className="gap-2 rounded-lg data-[state=active]:bg-primary/10 data-[state=active]:text-primary">
               <ArrowUpCircle className="h-4 w-4" /> Receita
             </TabsTrigger>
-            <TabsTrigger value="despesa" className="gap-2 rounded-lg data-[state=active]:bg-rose-500/10 data-[state=active]:text-rose-700 dark:data-[state=active]:text-rose-400">
+            <TabsTrigger value="despesa" className="gap-2 rounded-lg data-[state=active]:bg-accent/10 data-[state=active]:text-accent">
               <ArrowDownCircle className="h-4 w-4" /> Despesa
             </TabsTrigger>
           </TabsList>
@@ -1091,7 +1171,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           )}
 
           {/* Forma de pagamento */}
-          <div className="space-y-2">
+            <div className="space-y-2">
             <Label>Forma de pagamento *</Label>
             <Select value={formaPagamento} onValueChange={(v) => setFormaPagamento(v as FormaPagamento)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1104,6 +1184,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 <SelectItem value="transferencia">Transferência</SelectItem>
               </SelectContent>
             </Select>
+              {tipo === "receita" && parcelar && formaPagamento !== "carne" && (
+                <p className="text-xs text-warning">
+                  Parcelamento está ativo. Para emitir PDF único do carnê, mantenha a forma como <strong>Carnê</strong>.
+                </p>
+              )}
           </div>
 
           <div className="space-y-2 md:col-span-2">
@@ -1138,7 +1223,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {/* Bloco destacado: cobrança Asaas — somente Receita "a receber" */}
           {tipo === "receita" && aReceber && conta === "asaas" &&
             (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne" || parcelar) && (
-            <div className="md:col-span-2 border-2 border-primary/40 rounded-lg p-4 bg-primary/5">
+            <div className="md:col-span-2 rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-lg bg-primary/10">
@@ -1164,7 +1249,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     </p>
                   </div>
                 </div>
-                <Badge variant="outline" className="text-xs">Após salvar</Badge>
+                <Badge variant="outline" className="text-xs border-primary/30 bg-background/80">Após salvar</Badge>
               </div>
             </div>
           )}
@@ -1252,7 +1337,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
         </div>
 
-        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-6 py-4 border-t border-border/60 bg-muted/30 rounded-b-2xl">
+        <DialogFooter className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-border/60 bg-muted/30 px-6 py-4 sm:flex-row sm:justify-between">
+          <div className="flex items-center text-[11px] text-muted-foreground">
+            Lançamento profissional com cálculo real, cliente ADVBox e cobrança integrada.
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancelar
           </Button>
@@ -1280,6 +1369,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               Gerar carnê PDF ({numParcelas}x)
             </Button>
           )}
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
