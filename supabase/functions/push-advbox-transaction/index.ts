@@ -206,12 +206,23 @@ Deno.serve(async (req) => {
         l.categoria,
       );
       const user = await lookupId(supabase, "advbox_users_map", responsavelNome);
-      const cc = await resolveMappedId(
+      const cc: { id: number | null; missing: string | null; row?: any } = await resolveMappedId(
         supabase,
         "advbox_cost_centers_map",
         l.advbox_cost_center_id,
         centroNome,
       );
+
+      // Fallback automático: ADVBox exige cost_centers_id. Se nenhum CC foi mapeado,
+      // usa o centro de custo "GERAL" (advbox_id 36161) pra não bloquear o sync.
+      const DEFAULT_CC_ID = 36161;
+      let usedDefaultCC = false;
+      if (!cc.id) {
+        cc.id = DEFAULT_CC_ID;
+        cc.missing = null;
+        usedDefaultCC = true;
+        console.log(`[push-advbox] lanc=${l.id} fallback CC=GERAL (${DEFAULT_CC_ID})`);
+      }
 
       // Validação tipo categoria ↔ entry_type (regra do ADVBox que retorna 422)
       const entryType = l.tipo === "receita" ? "income" : "expense";
