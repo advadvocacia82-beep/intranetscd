@@ -23,6 +23,7 @@ import ExportButtons from "@/components/advbox/ExportButtons";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
+import { getMessageFromErrorPayload } from "@/lib/edge-function-error";
 
 // Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
 type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
@@ -571,7 +572,9 @@ function NewChargeDialog({
         }
       );
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data?.error || "Erro ao criar cobrança");
+      if (!res.ok || !data.ok) {
+        throw new Error(getMessageFromErrorPayload(data, "Erro ao criar cobrança"));
+      }
       toast.success("Cobrança criada no Asaas!");
       onOpenChange(false);
       onCreated();
