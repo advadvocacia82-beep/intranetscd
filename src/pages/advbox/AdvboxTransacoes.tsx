@@ -557,13 +557,14 @@ export default function AdvboxTransacoes() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[100px]">Data</TableHead>
+                    <TableHead className="w-[100px]">Competência</TableHead>
+                    <TableHead className="w-[100px]">Vencimento</TableHead>
+                    <TableHead className="w-[100px]">Pagamento</TableHead>
                     <TableHead>Cliente / Descrição</TableHead>
                     <TableHead className="w-[90px]">Origem</TableHead>
                     <TableHead className="w-[90px]">Tipo</TableHead>
                     <TableHead className="w-[100px]">Forma</TableHead>
                     <TableHead className="w-[100px]">Status</TableHead>
-                    <TableHead className="w-[110px]">Pagamento</TableHead>
                     <TableHead className="text-right w-[120px]">Valor</TableHead>
                     <TableHead className="w-[100px]">Ações</TableHead>
                   </TableRow>
@@ -571,8 +572,14 @@ export default function AdvboxTransacoes() {
                 <TableBody>
                   {paged.map((t) => (
                     <TableRow key={t.id} className="cursor-pointer" onClick={() => setDetalheOpen(t)}>
-                      <TableCell className="text-xs tabular-nums">
+                      <TableCell className="text-xs tabular-nums font-medium">
+                        {t.competencia ? format(parseISO(t.competencia), "dd/MM/yy") : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
                         {t.data_vencimento ? format(parseISO(t.data_vencimento), "dd/MM/yy") : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs tabular-nums text-muted-foreground">
+                        {t.data_pagamento ? format(parseISO(t.data_pagamento), "dd/MM/yy") : "—"}
                       </TableCell>
                       <TableCell className="text-sm max-w-[280px]">
                         <div className="font-medium truncate">{t.cliente_nome}</div>
@@ -591,12 +598,10 @@ export default function AdvboxTransacoes() {
                       </TableCell>
                       <TableCell className="text-xs capitalize">{t.forma_pagamento}</TableCell>
                       <TableCell>{renderStatus(t.status)}</TableCell>
-                      <TableCell className="text-xs tabular-nums">
-                        {t.data_pagamento ? format(parseISO(t.data_pagamento), "dd/MM/yy") : "—"}
-                      </TableCell>
                       <TableCell className={`text-right font-mono text-sm tabular-nums ${t.tipo === "receita" ? "text-emerald-600" : "text-destructive"}`}>
                         {t.tipo === "receita" ? "+" : "-"}{fmt(t.valor)}
                       </TableCell>
+
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <div className="flex gap-1">
                           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setDetalheOpen(t)}>
