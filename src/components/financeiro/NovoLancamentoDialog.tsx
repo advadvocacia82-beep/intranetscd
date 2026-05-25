@@ -198,6 +198,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     setCentroCustoAdvboxId(current?.advbox_id ?? null);
   }, [centroCustoNome, centrosAdvbox]);
 
+  // Parcelar -> vira Carnê automaticamente (somente receita). Editável depois.
+  useEffect(() => {
+    if (tipo !== "receita") return;
+    if (parcelar && formaPagamento !== "carne") {
+      setFormaPagamento("carne");
+    } else if (!parcelar && formaPagamento === "carne") {
+      setFormaPagamento("pix");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcelar, tipo]);
+
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
 
   // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla

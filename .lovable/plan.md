@@ -1,44 +1,54 @@
-## Diagnóstico (com evidências reais)
 
-A tela **Lançamentos** está salvando normalmente no banco (`fin_lancamentos`) — checado: os 5 últimos lançamentos manuais (de 13/05 a 22/05) estão lá. O problema é a **sincronização com o ADVBox**, que é a fonte usada pela tela **Cobranças** (`GestaoCobrancas` lê via `useAdvboxAllTransactions`).
+## Objetivo
 
-Todos os lançamentos manuais recentes têm:
-- `pendente_sync_advbox = true`
-- `advbox_transaction_id = null` (nunca chegou no ADVBox)
-- `sync_error = ADVBox 422: "cost_centers_id required"`
+Em `Novo Lançamento` (Financeiro › Lançamentos), corrigir dois comportamentos:
 
-### Causa raiz
+1. Ao marcar **Parcelar**, a forma de pagamento deve virar **Carnê (parcelado via Asaas)** automaticamente — mas o usuário ainda pode trocar manualmente.
+2. Ao selecionar um cliente do ADVBox, **CPF/CNPJ, e-mail e telefone** devem aparecer já preenchidos em campos editáveis, para o usuário ajustar antes de gerar boleto/carnê (resolvendo o erro “O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox”).
 
-1. No diálogo **Novo Lançamento**, o campo **Centro de Custo** é opcional.
-2. Quando o usuário não escolhe, a função `push-advbox-transaction` envia o payload **sem** `cost_centers_id`.
-3. O ADVBox rejeita com erro 422 → o lançamento fica eternamente "pendente" e nunca aparece em Cobranças.
-4. Hoje a função trata "cost center ausente" só como *warning*, não como *blocker*, então a Sueli nem é alertada na hora do submit.
+Sem mexer em nada do banco, edge functions, KPIs ou filtros da lista.
 
-Os 11 centros de custo já estão mapeados no `advbox_cost_centers_map` (ex.: `GERAL → 36161`, `ADMINISTRATIVO → 37487`, etc.), então o fix é só usar um deles como padrão.
+---
 
-## Correção (escopo mínimo, só pra desbloquear)
+## Arquivo único afetado
 
-### 1. `supabase/functions/push-advbox-transaction/index.ts` — fallback automático
-Se o lançamento chegar sem `centro_custo_id` e sem `advbox_cost_center_id`, usar o centro de custo **GERAL** (advbox_id `36161`) como padrão automático antes de montar o payload. Isso garante que o ADVBox aceite todo lançamento, mesmo quando a Sueli esquecer de marcar.
+- `src/components/financeiro/NovoLancamentoDialog.tsx`
 
-- Após o push bem-sucedido com fallback, atualizar o próprio `fin_lancamentos` com `advbox_cost_center_id = 36161` pra ficar consistente.
-- Logar `[push-advbox] fallback CC=GERAL` quando usar o default.
+---
 
-### 2. Reprocessar a fila atravancada
-Após deploy, chamar a função uma vez passando os IDs dos 5 lançamentos pendentes (já levantados na auditoria) pra eles aparecerem imediatamente em Cobranças sem precisar mexer um por um.
+## Mudança 1 — Parcelar vira Carnê automaticamente (editável)
 
-### 3. `src/components/financeiro/NovoLancamentoDialog.tsx` — aviso opcional
-Adicionar um pequeno texto de ajuda embaixo do select de Centro de Custo: *"Se deixar em branco, será classificado como GERAL no ADVBox."* — pra Sueli entender o comportamento. Sem mudar a lógica nem tornar obrigatório.
+- Adicionar um `useEffect` que observa `parcelar` + `tipo`:
+  - Quando `parcelar` passa para `true` em uma **Receita**, faz `setFormaPagamento("carne")` (somente se ainda não estiver em carnê).
+  - Quando `parcelar` passa para `false`, se a forma atual for `carne`, voltar para `pix` (default).
+- Manter o `Select` de “Forma de pagamento” editável: o usuário pode trocar de carnê para boleto/pix mesmo com parcelar ligado.
+- Garantir que a opção **“Carnê (parcelado via Asaas)”** apareça no Select sempre que `tipo === "receita"` (já está), e adicionar `disabled` apenas nas opções que não fazem sentido com parcelar ligado (PIX/Dinheiro/Transferência continuam selecionáveis, mas com aviso visual “— gera 1 cobrança por parcela”).
+- No bloco do `Switch` de parcelamento, atualizar o texto auxiliar para deixar claro: “Parcelar ativa carnê no Asaas automaticamente — você pode trocar a forma de pagamento abaixo.”
 
-## O que NÃO vou fazer
+## Mudança 2 — Dados do cliente do ADVBox editáveis
 
-- Não vou mexer no schema do banco (tabelas e RLS estão OK).
-- Não vou alterar a tela Cobranças (ela está correta — só está vazia porque o ADVBox não recebe os dados).
-- Não vou mexer em outras funções de sync (asaas, lawsuits, etc.).
+- Logo abaixo do card cinza com o resumo do cliente selecionado (linhas 881–897), adicionar **3 inputs editáveis**:
+  - `CPF/CNPJ` (`selectedClient.document`)
+  - `E-mail` (`selectedClient.email`)
+  - `Telefone` (`selectedClient.phone`)
+- Os campos são **pré-preenchidos** automaticamente quando o cliente é escolhido (fallbacks atuais via `raw.cpf/cnpj/cellphone/...` permanecem) e **editáveis** — qualquer alteração atualiza `selectedClient` via `setSelectedClient({...})`.
+- Adicionar máscara leve só para exibição (sem dependência externa): manter o valor cru no estado e exibir o input com `inputMode="numeric"` para CPF/telefone.
+- Mostrar um aviso amarelo discreto quando o `document` estiver vazio: “Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.”
+- Ajustar `handleSaveAndCharge` e `handleSaveAndCarne`: continuar bloqueando o envio se `selectedClient.document` estiver vazio, mas a mensagem deve sugerir “preencha o CPF/CNPJ no campo acima” (em vez de só dizer que falta no ADVBox).
 
-## Verificação pós-fix
+## Mudança 3 — Botão correto sempre visível p/ carnê
 
-1. Deploy de `push-advbox-transaction`.
-2. Reprocessar os 5 lançamentos pendentes via `supabase.functions.invoke`.
-3. Conferir no banco: `SELECT advbox_transaction_id FROM fin_lancamentos WHERE id IN (...)` — devem ter ID preenchido.
-4. Abrir `/financeiro/cobrancas` → eles devem aparecer na lista (após o próximo refresh do cache ADVBox).
+- No `DialogFooter`, hoje o botão “Salvar e imprimir carnê” só aparece quando `formaPagamento === "carne"`. Com a Mudança 1 isso já vai acontecer automaticamente ao marcar Parcelar, mas vou reforçar a condição para também considerar `parcelar === true && tipo === "receita"` — assim, mesmo se o usuário trocar a forma manualmente, o botão de carnê continua disponível enquanto o parcelamento estiver ligado.
+
+---
+
+## Fora de escopo (não vou mexer)
+
+- KPIs do mês atual, filtros da listagem, RLS, hooks de cobrança Asaas, sincronização ADVBox, edge functions.
+- Nenhuma alteração de schema ou migration.
+
+## Validação
+
+- Abrir `Nova Receita` → marcar **Parcelar** → ver Forma de pagamento mudar para “Carnê (parcelado via Asaas)” e o botão “Salvar e imprimir carnê (Nx)” aparecer.
+- Selecionar um cliente sem CPF no ADVBox → digitar CPF manualmente nos campos novos → gerar carnê com sucesso (sem o erro vermelho atual).
+- Desmarcar Parcelar → forma volta para PIX e botão de carnê some.
