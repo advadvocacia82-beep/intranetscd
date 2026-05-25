@@ -48,6 +48,11 @@ export default function AsaasChargeActions({ row }: Props) {
   const [nome, setNome] = useState(row.cliente_nome || "");
   const [multaPct, setMultaPct] = useState("");
   const [jurosPct, setJurosPct] = useState("");
+  // Carnê
+  const [carneTotal, setCarneTotal] = useState<string>(String(row.valor ?? ""));
+  const [carneQtd, setCarneQtd] = useState<string>("2");
+  const [carnePrimeiroVenc, setCarnePrimeiroVenc] = useState<string>(row.data_vencimento || "");
+  const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
   const { data: charge, isLoading } = useAsaasCharge(row.asaas_charge_id ?? undefined);
   const gerar = useGerarCobrancaParaLancamento();
