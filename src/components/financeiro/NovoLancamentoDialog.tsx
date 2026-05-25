@@ -1256,8 +1256,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             Salvar lançamento
           </Button>
 
-          {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê) */}
+          {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê e sem parcelamento) */}
           {tipo === "receita"
+            && !parcelar
             && (formaPagamento === "boleto" || formaPagamento === "pix") && (
             <Button onClick={handleSaveAndCharge} disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -1265,8 +1266,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Button>
           )}
 
-          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão */}
-          {tipo === "receita" && formaPagamento === "carne" && (
+          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão.
+              Aparece sempre que for receita parcelada OU forma=carnê. */}
+          {tipo === "receita" && (parcelar || formaPagamento === "carne") && (
             <Button onClick={handleSaveAndCarne} disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Salvar e imprimir carnê ({numParcelas}x)
