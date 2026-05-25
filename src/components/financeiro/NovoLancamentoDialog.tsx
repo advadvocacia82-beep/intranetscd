@@ -1250,13 +1250,15 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+        </div>
+
+        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 px-6 py-4 border-t border-border/60 bg-muted/30 rounded-b-2xl">
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancelar
           </Button>
 
           {/* Botão 1: sempre disponível — apenas salva no banco interno */}
-          <Button variant="secondary" onClick={handleSaveOnly} disabled={submitting}>
+          <Button variant="outline" onClick={handleSaveOnly} disabled={submitting} className="rounded-xl">
             {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Salvar lançamento
           </Button>
@@ -1265,18 +1267,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {tipo === "receita"
             && !parcelar
             && (formaPagamento === "boleto" || formaPagamento === "pix") && (
-            <Button onClick={handleSaveAndCharge} disabled={submitting}>
-              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            <Button onClick={handleSaveAndCharge} disabled={submitting} className="rounded-xl gap-2">
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
               Salvar e gerar {formaPagamento === "pix" ? "PIX" : "boleto"}
             </Button>
           )}
 
-          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão.
-              Aparece sempre que for receita parcelada OU forma=carnê. */}
+          {/* Botão 3: gerar carnê em PDF (1 call no Asaas) */}
           {tipo === "receita" && (parcelar || formaPagamento === "carne") && (
-            <Button onClick={handleSaveAndCarne} disabled={submitting}>
-              {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Salvar e imprimir carnê ({numParcelas}x)
+            <Button onClick={handleSaveAndCarne} disabled={submitting} className="rounded-xl gap-2">
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              Gerar carnê PDF ({numParcelas}x)
             </Button>
           )}
         </DialogFooter>
