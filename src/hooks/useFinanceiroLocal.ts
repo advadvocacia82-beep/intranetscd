@@ -120,8 +120,17 @@ export function useFinLancamentos(filters?: FinFilters) {
         .select("*")
         .order("data_vencimento", { ascending: false, nullsFirst: false })
         .limit(5000);
-      if (filters?.start) q = q.gte("data_vencimento", filters.start);
-      if (filters?.end) q = q.lte("data_vencimento", filters.end);
+      if (filters?.competenciaStart && filters?.competenciaEnd) {
+        const s = filters.competenciaStart;
+        const e = filters.competenciaEnd;
+        // Inclui linhas cuja data_vencimento OU data_pagamento esteja no período
+        q = q.or(
+          `and(data_vencimento.gte.${s},data_vencimento.lte.${e}),and(data_pagamento.gte.${s},data_pagamento.lte.${e})`
+        );
+      } else {
+        if (filters?.start) q = q.gte("data_vencimento", filters.start);
+        if (filters?.end) q = q.lte("data_vencimento", filters.end);
+      }
       if (filters?.tipo) q = q.eq("tipo", filters.tipo);
       if (filters?.status) q = q.eq("status", filters.status);
       if (filters?.cliente) q = q.ilike("cliente_nome", `%${filters.cliente}%`);
