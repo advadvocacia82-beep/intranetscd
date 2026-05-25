@@ -163,12 +163,18 @@ export default function Lancamentos() {
     });
   }, [enriched, busca, mostrarSigilosos, statusFilter, periodStart, periodEnd]);
 
-  // Cards: separar entrada (recebido) de saída (pago)
+  // KPIs: somam apenas o que foi de fato recebido/pago DENTRO do período
+  // selecionado (data_pagamento no intervalo). Isso evita inflar os totais
+  // com lançamentos cujo created_at ou vencimento caíram no mês mas que ainda
+  // estão pendentes (ou foram pagos em outro mês).
+  const paidInRange = (r: any) =>
+    !!r.data_pagamento && r.data_pagamento >= periodStart && r.data_pagamento <= periodEnd;
+
   const totalRecebido = filtered
-    .filter((r: any) => r.tipo === "receita" && r.status_norm === "recebido")
+    .filter((r: any) => r.tipo === "receita" && r.status_norm === "recebido" && paidInRange(r))
     .reduce((s, r) => s + Number(r.valor), 0);
   const totalPago = filtered
-    .filter((r: any) => r.tipo === "despesa" && r.status_norm === "pago")
+    .filter((r: any) => r.tipo === "despesa" && r.status_norm === "pago" && paidInRange(r))
     .reduce((s, r) => s + Number(r.valor), 0);
   const saldo = totalRecebido - totalPago;
   const pendingSync = filtered.filter((r: any) => r.pendente_sync_advbox).length;
