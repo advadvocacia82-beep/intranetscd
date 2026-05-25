@@ -351,7 +351,10 @@ export default function AdvboxTransacoes() {
   };
 
   const exportCols: ExportColumn[] = [
-    { key: "data_vencimento", label: "Data", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_vencimento", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_pagamento", label: "Pagamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
+    { key: "data_lancamento", label: "Lançamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
     { key: "cliente_nome", label: "Cliente" },
     { key: "descricao", label: "Descrição" },
     { key: "source", label: "Origem", format: (v) => v === "asaas" ? "Asaas" : "Sistema" },
@@ -359,8 +362,8 @@ export default function AdvboxTransacoes() {
     { key: "forma_pagamento", label: "Forma" },
     { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
     { key: "status", label: "Status", format: (v) => STATUS_BADGE[v]?.label || v },
-    { key: "data_pagamento", label: "Pagamento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "—" },
   ];
+
 
   const exportar = (kind: "all" | "receitas" | "despesas" | "asaas", fmtType: "csv" | "pdf") => {
     let data = filtered as any[];
