@@ -198,6 +198,17 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     setCentroCustoAdvboxId(current?.advbox_id ?? null);
   }, [centroCustoNome, centrosAdvbox]);
 
+  // Parcelar -> vira Carnê automaticamente (somente receita). Editável depois.
+  useEffect(() => {
+    if (tipo !== "receita") return;
+    if (parcelar && formaPagamento !== "carne") {
+      setFormaPagamento("carne");
+    } else if (!parcelar && formaPagamento === "carne") {
+      setFormaPagamento("pix");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parcelar, tipo]);
+
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
 
   // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla
@@ -472,7 +483,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       return;
     }
     if (!selectedClient.document) {
-      toast.error("O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox.");
+      toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar a cobrança.");
       return;
     }
     setSubmitting(true);
@@ -543,7 +554,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       return;
     }
     if (!selectedClient.document) {
-      toast.error("O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox.");
+      toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar o carnê.");
       return;
     }
     if (numParcelas < 2) {
@@ -880,12 +891,53 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
             {selectedClient && (
               <div className="space-y-2">
-                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm">
                   <div className="font-medium">{selectedClient.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {[selectedClient.document, selectedClient.email, selectedClient.phone].filter(Boolean).join(" • ") || "Sem dados complementares"}
+                </div>
+
+                {/* Campos editáveis vindos do ADVBox — usuário pode ajustar antes de gerar boleto/carnê */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">CPF/CNPJ</Label>
+                    <Input
+                      inputMode="numeric"
+                      placeholder="Apenas números"
+                      value={selectedClient.document ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, document: e.target.value || null })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">E-mail</Label>
+                    <Input
+                      type="email"
+                      placeholder="cliente@email.com"
+                      value={selectedClient.email ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, email: e.target.value || null })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Telefone</Label>
+                    <Input
+                      inputMode="tel"
+                      placeholder="(00) 00000-0000"
+                      value={selectedClient.phone ?? ""}
+                      onChange={(e) =>
+                        setSelectedClient({ ...selectedClient, phone: e.target.value || null })
+                      }
+                    />
                   </div>
                 </div>
+
+                {!selectedClient.document && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.
+                  </p>
+                )}
+
                 <button
                   type="button"
                   onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
@@ -999,8 +1051,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   {numParcelas}x de <span className="font-semibold text-foreground">
                     R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-                  {tipo === "receita" && aReceber && conta === "asaas" && (
-                    <> · gera <span className="font-semibold text-foreground">carnê no Asaas</span></>
+                  {tipo === "receita" && (
+                    <> · ativa <span className="font-semibold text-foreground">carnê no Asaas</span> automaticamente (você pode trocar a forma de pagamento abaixo)</>
                   )}
                 </p>
               </>
@@ -1204,8 +1256,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             Salvar lançamento
           </Button>
 
-          {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê) */}
+          {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê e sem parcelamento) */}
           {tipo === "receita"
+            && !parcelar
             && (formaPagamento === "boleto" || formaPagamento === "pix") && (
             <Button onClick={handleSaveAndCharge} disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -1213,8 +1266,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </Button>
           )}
 
-          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão */}
-          {tipo === "receita" && formaPagamento === "carne" && (
+          {/* Botão 3: salvar + gerar carnê + abrir boletos para impressão.
+              Aparece sempre que for receita parcelada OU forma=carnê. */}
+          {tipo === "receita" && (parcelar || formaPagamento === "carne") && (
             <Button onClick={handleSaveAndCarne} disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Salvar e imprimir carnê ({numParcelas}x)
