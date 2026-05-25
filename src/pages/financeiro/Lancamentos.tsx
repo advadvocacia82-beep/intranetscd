@@ -114,6 +114,7 @@ export default function Lancamentos() {
   const { data: rows = [], isLoading } = useFinLancamentos({
     competenciaStart: format(range.start, "yyyy-MM-dd"),
     competenciaEnd: format(range.end, "yyyy-MM-dd"),
+    includeCreatedAtInCompetencia: true,
     tipo: tipoTab === "todos" ? undefined : tipoTab,
     // Status é filtrado no cliente para suportar a normalização recebido/pago
     ...advFilters,
@@ -134,10 +135,14 @@ export default function Lancamentos() {
   const filtered = useMemo(() => {
     let out = enriched.filter((r: any) => {
       // Inclui o lançamento se QUALQUER data relevante cair no período:
-      // vencimento, pagamento ou competência. Garante que receitas recebidas,
-      // despesas pagas e pendências/atrasos do mês apareçam todos juntos.
+      // lançamento (created_at), vencimento, pagamento ou competência.
+      // Isso garante que o menu mostre todos os lançamentos internos do mês,
+      // mesmo sem cobrança gerada, sem pagamento ou com vencimento futuro.
       const inRange = (d?: string | null) => !!d && d >= periodStart && d <= periodEnd;
-      if (!inRange(r.data_vencimento) && !inRange(r.data_pagamento) && !inRange(r.competencia)) return false;
+      const createdAtDate = r.created_at?.slice(0, 10) ?? null;
+      if (!inRange(createdAtDate) && !inRange(r.data_vencimento) && !inRange(r.data_pagamento) && !inRange(r.competencia)) {
+        return false;
+      }
       return true;
     });
 
@@ -162,7 +167,17 @@ export default function Lancamentos() {
     if (!mostrarSigilosos) {
       out = out.filter((r: any) => !r.sigilo);
     }
-    return out;
+    return [...out].sort((a: any, b: any) => {
+      const primaryA = a.created_at?.slice(0, 10) || a.data_vencimento || a.created_at || "";
+      const primaryB = b.created_at?.slice(0, 10) || b.data_vencimento || b.created_at || "";
+      if (primaryA !== primaryB) return primaryB.localeCompare(primaryA);
+
+      const dueA = a.data_vencimento || "";
+      const dueB = b.data_vencimento || "";
+      if (dueA !== dueB) return dueB.localeCompare(dueA);
+
+      return (b.created_at || "").localeCompare(a.created_at || "");
+    });
   }, [enriched, busca, mostrarSigilosos, statusFilter, periodStart, periodEnd]);
 
   // Cards: separar entrada (recebido) de saída (pago)
