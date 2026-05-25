@@ -20,7 +20,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
-import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -30,6 +29,9 @@ type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
 interface SelectedClient {
   name: string;
   advbox_id?: number | null;
+  document?: string | null;
+  email?: string | null;
+  phone?: string | null;
 }
 
 interface AdvboxMappedOption {
@@ -76,7 +78,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [multaPct, setMultaPct] = useState("2");
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>("pix");
   const [submitting, setSubmitting] = useState(false);
-  const [gerarCobrancaAsaas, setGerarCobrancaAsaas] = useState(true);
 
   // Inline create
   const [showNewCentro, setShowNewCentro] = useState(false);
@@ -247,13 +248,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const numParcelas = parcelar ? Math.max(2, parseInt(parcelas) || 2) : 1;
   const valorParcela = numParcelas > 1 ? valorComJuros.total / numParcelas : valorComJuros.total;
-
-  const precisaCobrancaAsaas =
-    tipo === "receita" &&
-    aReceber &&
-    conta === "asaas" &&
-    (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne") &&
-    gerarCobrancaAsaas;
 
   async function ensureCentroCustoId(nome: string | null): Promise<string | null> {
     if (!nome || !user) return null;
@@ -429,40 +423,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         .select("id");
       if (insErr) throw insErr;
 
-      if (precisaCobrancaAsaas && inserted && inserted.length > 0) {
-        const billingType = formaPagamento === "pix" ? "PIX" : "BOLETO";
-        const usarCarne = formaPagamento === "carne" || totalParcelas > 1;
-        const { data: charge, error: chErr } = await supabase.functions.invoke("asaas-create-charge", {
-          body: {
-            customer_name: selectedClient?.name || "Cliente",
-            billing_type: billingType,
-            value: usarCarne ? valorPorParcela : valorComJuros.total,
-            due_date: vencimento,
-            description: descricao,
-            interest_percent: adicionarJuros ? parseFloat(jurosPct) : undefined,
-            fine_percent: adicionarJuros ? parseFloat(multaPct) : undefined,
-            installment_count: usarCarne ? totalParcelas : undefined,
-            installment_value: usarCarne ? valorPorParcela : undefined,
-          },
-        });
-        if (chErr) {
-          const friendlyMessage = await getEdgeFunctionErrorMessage(
-            chErr,
-            "Falha ao gerar cobrança no Asaas"
-          );
-          toast.warning("Lançamento salvo, mas cobrança Asaas falhou: " + friendlyMessage);
-        } else if (charge?.charge?.asaas_id) {
-          // Vincula a cobrança Asaas a TODAS as parcelas geradas (carnê) ou à única
-          const ids = inserted.map((r: any) => r.id);
-          await supabase
-            .from("fin_lancamentos")
-            .update({ asaas_charge_id: charge.charge.asaas_id, origem: "asaas" })
-            .in("id", ids);
-          toast.success(usarCarne ? `Carnê de ${totalParcelas}x gerado no Asaas e ${totalParcelas} parcelas registradas no Intranet!` : "Lançamento criado e cobrança Asaas gerada!");
-        }
-      } else {
-        toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
-      }
+      toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
 
       // Sincroniza com ADVBox (controle interno, sem boleto/carnê)
       if (inserted && inserted.length > 0) {
@@ -709,7 +670,13 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     key={c.id}
                     type="button"
                     onClick={() => {
-                      setSelectedClient({ name: c.name, advbox_id: c.advbox_id ?? null });
+                      setSelectedClient({
+                        name: c.name,
+                        advbox_id: c.advbox_id ?? null,
+                        document: c.document ?? null,
+                        email: c.email ?? null,
+                        phone: c.phone ?? null,
+                      });
                       setPessoaSearch(c.name);
                       setProcessoId("__none__");
                     }}
@@ -721,13 +688,21 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               </div>
             )}
             {selectedClient && (
-              <button
-                type="button"
-                onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Limpar pessoa
-              </button>
+              <div className="space-y-2">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+                  <div className="font-medium">{selectedClient.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {[selectedClient.document, selectedClient.email, selectedClient.phone].filter(Boolean).join(" • ") || "Sem dados complementares"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedClient(null); setPessoaSearch(""); setProcessoId("__none__"); }}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Limpar pessoa
+                </button>
+              </div>
             )}
           </div>
 
@@ -941,7 +916,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     </p>
                   </div>
                 </div>
-                <Switch checked={gerarCobrancaAsaas} onCheckedChange={setGerarCobrancaAsaas} />
+                <Badge variant="outline" className="text-xs">Após salvar</Badge>
               </div>
             </div>
           )}
