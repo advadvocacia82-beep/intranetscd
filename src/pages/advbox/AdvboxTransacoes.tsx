@@ -196,14 +196,15 @@ export default function AdvboxTransacoes() {
     );
 
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
-      const status = l.status as UnifiedTx["status"];
+      const tipo = l.tipo as "receita" | "despesa";
+      const status = normalizeStatus(tipo, l.status as UnifiedTx["status"]);
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento = l.data_pagamento ?? null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
-        tipo: l.tipo,
+        tipo,
         descricao: l.descricao || l.categoria || "—",
         cliente_nome: l.cliente_nome || "—",
         forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
