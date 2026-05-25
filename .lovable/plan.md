@@ -1,54 +1,99 @@
 
-## Objetivo
+# Plano — Reduzir chamadas ao Asaas e eliminar erros 429
 
-Em `Novo Lançamento` (Financeiro › Lançamentos), corrigir dois comportamentos:
+Cobre todos os 10 itens do briefing. Já existe base: tabela `asaas_charges` (cache de cobranças), edge function `asaas-installment-booklet` com cache de PDF em Storage (TTL 24h, fallback stale em 429) e `asaas-sync-charges`. Vou estender o que já existe em vez de duplicar.
 
-1. Ao marcar **Parcelar**, a forma de pagamento deve virar **Carnê (parcelado via Asaas)** automaticamente — mas o usuário ainda pode trocar manualmente.
-2. Ao selecionar um cliente do ADVBox, **CPF/CNPJ, e-mail e telefone** devem aparecer já preenchidos em campos editáveis, para o usuário ajustar antes de gerar boleto/carnê (resolvendo o erro “O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox”).
+## 1. Cache de cobrança no banco (itens 1, 8)
 
-Sem mexer em nada do banco, edge functions, KPIs ou filtros da lista.
+Acrescentar em `asaas_charges`:
+- `last_sync_at timestamptz`
+- `last_synced_status text`
+- `pdf_storage_path text` (caminho no bucket `asaas-booklets` quando já gerado)
+- `payment_date date` (data efetiva de pagamento)
 
----
+Atualizar `asaas-create-charge` e `asaas-sync-charges` para preencher esses campos. Hook `useAsaasCharge` lê só do banco; nunca chama Asaas direto.
 
-## Arquivo único afetado
+Regra de "fresco":
+- `last_sync_at < 15 min` → usa banco, não consulta Asaas
+- Status final (`RECEIVED`, `CONFIRMED`, `REFUNDED`, `CANCELED`) → nunca re-sincroniza
 
-- `src/components/financeiro/NovoLancamentoDialog.tsx`
+## 2. Reúso do PDF do carnê/boleto (itens 2, 7)
 
----
+Já feito para carnê (bucket `asaas-booklets`, chave = installmentId). Estender para boleto avulso:
+- Nova função `asaas-bank-slip-pdf` com mesma estratégia (cache em Storage, TTL 24h, fallback stale em 429), chave = `paymentId`.
+- `AsaasChargeActions` "Imprimir" chama essa função em vez de abrir `bankSlipUrl` direto.
 
-## Mudança 1 — Parcelar vira Carnê automaticamente (editável)
+## 3. Sincronização controlada (itens 3, 7)
 
-- Adicionar um `useEffect` que observa `parcelar` + `tipo`:
-  - Quando `parcelar` passa para `true` em uma **Receita**, faz `setFormaPagamento("carne")` (somente se ainda não estiver em carnê).
-  - Quando `parcelar` passa para `false`, se a forma atual for `carne`, voltar para `pix` (default).
-- Manter o `Select` de “Forma de pagamento” editável: o usuário pode trocar de carnê para boleto/pix mesmo com parcelar ligado.
-- Garantir que a opção **“Carnê (parcelado via Asaas)”** apareça no Select sempre que `tipo === "receita"` (já está), e adicionar `disabled` apenas nas opções que não fazem sentido com parcelar ligado (PIX/Dinheiro/Transferência continuam selecionáveis, mas com aviso visual “— gera 1 cobrança por parcela”).
-- No bloco do `Switch` de parcelamento, atualizar o texto auxiliar para deixar claro: “Parcelar ativa carnê no Asaas automaticamente — você pode trocar a forma de pagamento abaixo.”
+Refatorar `asaas-sync-charges`:
+- Parâmetros: `period_start`, `period_end` (default = mês atual), `only_open=true`.
+- Antes de chamar Asaas: `SELECT asaas_id FROM asaas_charges WHERE status IN ('PENDING','OVERDUE','AWAITING_PAYMENT') AND due_date BETWEEN ...`.
+- Para cada uma, GET `/payments/{id}` com fila/backoff.
+- Não percorre cobranças já pagas/canceladas.
+- Frontend: remover qualquer `useEffect` que sincronize ao abrir tela. Sync só por clique em "Atualizar status Asaas".
 
-## Mudança 2 — Dados do cliente do ADVBox editáveis
+## 4. Fila + 5. Backoff (itens 4, 5, 9)
 
-- Logo abaixo do card cinza com o resumo do cliente selecionado (linhas 881–897), adicionar **3 inputs editáveis**:
-  - `CPF/CNPJ` (`selectedClient.document`)
-  - `E-mail` (`selectedClient.email`)
-  - `Telefone` (`selectedClient.phone`)
-- Os campos são **pré-preenchidos** automaticamente quando o cliente é escolhido (fallbacks atuais via `raw.cpf/cnpj/cellphone/...` permanecem) e **editáveis** — qualquer alteração atualiza `selectedClient` via `setSelectedClient({...})`.
-- Adicionar máscara leve só para exibição (sem dependência externa): manter o valor cru no estado e exibir o input com `inputMode="numeric"` para CPF/telefone.
-- Mostrar um aviso amarelo discreto quando o `document` estiver vazio: “Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.”
-- Ajustar `handleSaveAndCharge` e `handleSaveAndCarne`: continuar bloqueando o envio se `selectedClient.document` estiver vazio, mas a mensagem deve sugerir “preencha o CPF/CNPJ no campo acima” (em vez de só dizer que falta no ADVBox).
+Helper `supabase/functions/_shared/asaas-client.ts`:
+- Função `asaasFetch(path, init)` com:
+  - Mutex global por execução (concorrência = 1).
+  - `await sleep(1500)` entre chamadas.
+  - Em `429`: backoff 5s → 15s → 30s, máx 3 tentativas; depois lança `AsaasRateLimitError`.
+  - Em erro: retorna detalhe estruturado.
+- Todas as edges Asaas (`asaas-create-charge`, `asaas-sync-charges`, `asaas-installment-booklet`, `asaas-bank-slip-pdf`) passam por esse helper.
+- Frontend: `getEdgeFunctionErrorMessage` reconhece `AsaasRateLimitError` e mostra: *"Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos. Tente atualizar novamente em alguns minutos."*
 
-## Mudança 3 — Botão correto sempre visível p/ carnê
+## 6. Webhook Asaas (item 6)
 
-- No `DialogFooter`, hoje o botão “Salvar e imprimir carnê” só aparece quando `formaPagamento === "carne"`. Com a Mudança 1 isso já vai acontecer automaticamente ao marcar Parcelar, mas vou reforçar a condição para também considerar `parcelar === true && tipo === "receita"` — assim, mesmo se o usuário trocar a forma manualmente, o botão de carnê continua disponível enquanto o parcelamento estiver ligado.
+Já existe secret `ASAAS_WEBHOOK_TOKEN`. Criar/garantir função `asaas-webhook` (`verify_jwt = false` em `supabase/config.toml`):
+- Valida header `asaas-access-token` contra `ASAAS_WEBHOOK_TOKEN`.
+- Eventos tratados: `PAYMENT_CREATED`, `PAYMENT_RECEIVED`, `PAYMENT_CONFIRMED`, `PAYMENT_OVERDUE`, `PAYMENT_DELETED`, `PAYMENT_REFUNDED`.
+- Faz `upsert` em `asaas_charges` (status, payment_date, invoice_url, etc.) + atualiza `fin_lancamentos.status` correspondente quando aplicável.
+- URL pra colar no painel Asaas: `https://<project>.functions.supabase.co/asaas-webhook?token=...` — exibo no fim com `<presentation-link>`.
 
----
+## 7. UI: tela /financeiro/lancamentos (itens 7, 9)
 
-## Fora de escopo (não vou mexer)
+- `AsaasChargeActions`:
+  - "Imprimir boleto" → `asaas-bank-slip-pdf` (cache).
+  - "Imprimir carnê" → `asaas-installment-booklet` (já cacheado).
+  - "Atualizar status" → invoca `asaas-sync-charges` só do registro clicado (single id) ou do período visível.
+- Remover qualquer refetch automático que chame Asaas; React Query só lê do banco.
+- Toast `429` traduzido (item 9).
 
-- KPIs do mês atual, filtros da listagem, RLS, hooks de cobrança Asaas, sincronização ADVBox, edge functions.
-- Nenhuma alteração de schema ou migration.
+## Estrutura técnica
 
-## Validação
+```text
+supabase/
+  functions/
+    _shared/
+      asaas-client.ts        (fila + backoff + erro tipado)
+    asaas-create-charge/     (usa asaas-client, grava cache)
+    asaas-sync-charges/      (only_open, periodo, idempotente)
+    asaas-installment-booklet/  (já feito)
+    asaas-bank-slip-pdf/     (NOVO — mesmo padrão de cache)
+    asaas-webhook/           (NOVO — atualização passiva)
+src/
+  hooks/useAsaasCharge.ts    (só lê do banco)
+  components/financeiro/
+    AsaasChargeActions.tsx   (botões usam PDFs cacheados)
+  lib/asaas-pdf.ts           (já feito; adiciona helper para bank slip)
+```
 
-- Abrir `Nova Receita` → marcar **Parcelar** → ver Forma de pagamento mudar para “Carnê (parcelado via Asaas)” e o botão “Salvar e imprimir carnê (Nx)” aparecer.
-- Selecionar um cliente sem CPF no ADVBox → digitar CPF manualmente nos campos novos → gerar carnê com sucesso (sem o erro vermelho atual).
-- Desmarcar Parcelar → forma volta para PIX e botão de carnê some.
+## Migrations necessárias
+
+1. `ALTER TABLE asaas_charges ADD COLUMN last_sync_at, last_synced_status, pdf_storage_path, payment_date`.
+2. Bucket `asaas-booklets` (já existe) — apenas garantir.
+
+## Itens fora deste plano
+
+- Sem alterações de RLS além do necessário em `asaas_charges`.
+- Não toco em `fin_lancamentos` além de atualizar `status` no webhook.
+- Não implemento rate limiting de entrada nas edges (política do projeto).
+
+## Entregáveis
+
+- 2 novas edge functions (`asaas-bank-slip-pdf`, `asaas-webhook`) + 1 shared (`asaas-client`).
+- Refatoração das 2 edges existentes para usar o shared.
+- 1 migration de schema.
+- UI ajustada para não disparar sincronização automática.
+- URL do webhook + instruções de configuração no painel Asaas no fim da implementação.

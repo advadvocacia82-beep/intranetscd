@@ -3,6 +3,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +11,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const ASAAS_BASE = "https://api.asaas.com/v3";
 const ASAAS_API_KEY = Deno.env.get("ASAAS_API_KEY");
 
 function json(body: unknown, status = 200) {
@@ -20,28 +20,10 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function asaasFetch(path: string, init: RequestInit = {}) {
-  const res = await fetch(`${ASAAS_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "IntranetSCD/1.0",
-      access_token: ASAAS_API_KEY!,
-      ...(init.headers || {}),
-    },
-  });
-  const text = await res.text();
-  let data: any = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = { raw: text };
-  }
-  return { ok: res.ok, status: res.status, data };
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
 
   // Onda 1 — guardião de autenticação centralizado (já valida JWT + approved)
   let userId: string;
@@ -190,6 +172,9 @@ Deno.serve(async (req) => {
     description: p.description ?? null,
     external_reference: p.externalReference ?? null,
     status: p.status ?? "PENDING",
+    last_synced_status: p.status ?? "PENDING",
+    last_sync_at: new Date().toISOString(),
+    payment_date: p.paymentDate ?? p.confirmedDate ?? null,
     invoice_url: p.invoiceUrl ?? null,
     bank_slip_url: p.bankSlipUrl ?? null,
     pix_qr_code: pixPayload,
@@ -218,4 +203,11 @@ Deno.serve(async (req) => {
       payment_book_url: paymentBookUrl,
     },
   });
+  } catch (e) {
+    if (e instanceof AsaasRateLimitError) {
+      return json({ error: e.message }, 429);
+    }
+    console.error("[asaas-create-charge] fatal", e);
+    return json({ error: "Erro inesperado", detail: String(e) }, 500);
+  }
 });

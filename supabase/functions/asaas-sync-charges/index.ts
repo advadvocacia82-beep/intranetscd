@@ -1,18 +1,26 @@
-// Sincroniza cobranças do Asaas para a tabela local asaas_charges.
-// - Pagina /v3/payments?limit=100 filtrando dateCreated[ge]=últimos 180 dias.
-// - Faz upsert por asaas_id mantendo o mesmo shape do webhook.
-// - Para PIX/UNDEFINED sem QR no banco, busca /payments/{id}/pixQrCode.
-// Pode ser chamada por usuário autenticado (botão Atualizar) ou pelo cron (sem JWT).
+// Sincroniza cobranças Asaas de forma controlada para evitar 429.
+//
+// Modos:
+//   - { payment_ids: ["pay_..."], ... }  → revalida só esses IDs (botão de linha).
+//   - { only_open: true, period_start, period_end } → revalida só cobranças
+//       em ABERTO (PENDING/OVERDUE/AWAITING_*) cujo vencimento cai no período.
+//   - { full: true, days: 1825 } → fallback histórico antigo (cron mensal).
+//
+// Em todos os modos:
+//   - Pula cobranças com last_sync_at < 15 min e status final.
+//   - Usa fila/backoff em 429.
+//   - Atualiza last_sync_at e last_synced_status mesmo quando nada mudou.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ASAAS_BASE = "https://api.asaas.com/v3";
-const ASAAS_API_KEY = Deno.env.get("ASAAS_API_KEY");
+const FRESH_WINDOW_MS = 15 * 60 * 1000;
+const FINAL_STATUSES = new Set(["RECEIVED", "CONFIRMED", "REFUNDED", "DELETED", "RECEIVED_IN_CASH"]);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -21,83 +29,115 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function asaasFetch(path: string) {
-  const res = await fetch(`${ASAAS_BASE}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": "IntranetSCD/1.0",
-      access_token: ASAAS_API_KEY!,
-    },
-  });
-  const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
-  return { ok: res.ok, status: res.status, data };
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function firstDayOfMonth(d = new Date()) {
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+}
+
+function lastDayOfMonth(d = new Date()) {
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  if (!ASAAS_API_KEY) return json({ error: "ASAAS_API_KEY não configurada" }, 500);
-
   const service = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false } },
   );
 
-  // Janela de busca (últimos N dias) — configurável via query
+  let body: any = {};
+  try {
+    if (req.method === "POST") body = await req.json().catch(() => ({}));
+  } catch (_) { /* ignore */ }
+
   const url = new URL(req.url);
-  const days = Math.max(1, Math.min(Number(url.searchParams.get("days") || "1825"), 3650));
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const fullMode = body.full === true || url.searchParams.get("full") === "1";
+  const onlyOpen = body.only_open !== false; // default true
+  const paymentIds: string[] = Array.isArray(body.payment_ids) ? body.payment_ids.filter(Boolean) : [];
 
-  console.log("[asaas-sync-charges] start", { since, days });
+  console.log("[asaas-sync-charges] mode", { fullMode, onlyOpen, paymentIds: paymentIds.length });
 
-  let offset = 0;
-  const limit = 100;
+  // Determina quais IDs revalidar
+  let targetIds: string[] = [];
+
+  try {
+    if (paymentIds.length > 0) {
+      targetIds = paymentIds;
+    } else if (fullMode) {
+      // Sync completo do período antigo (cron mensal) — só pega abertos para reduzir custo
+      const days = Math.max(30, Math.min(Number(body.days ?? url.searchParams.get("days") ?? 365), 3650));
+      const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+      const { data, error } = await service
+        .from("asaas_charges")
+        .select("asaas_id, status, last_sync_at")
+        .gte("due_date", since)
+        .in("status", ["PENDING", "OVERDUE", "AWAITING_RISK_ANALYSIS", "AWAITING_PAYMENT"])
+        .limit(500);
+      if (error) throw error;
+      targetIds = (data ?? []).map((r: any) => r.asaas_id).filter(Boolean);
+    } else {
+      // Modo padrão: período (default = mês atual), só abertos
+      const periodStart = body.period_start || url.searchParams.get("period_start") || firstDayOfMonth();
+      const periodEnd = body.period_end || url.searchParams.get("period_end") || lastDayOfMonth();
+      let q = service
+        .from("asaas_charges")
+        .select("asaas_id, status, last_sync_at, due_date")
+        .gte("due_date", periodStart)
+        .lte("due_date", periodEnd)
+        .order("due_date", { ascending: true })
+        .limit(200);
+      if (onlyOpen) {
+        q = q.in("status", ["PENDING", "OVERDUE", "AWAITING_RISK_ANALYSIS", "AWAITING_PAYMENT"]);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      targetIds = (data ?? [])
+        .filter((r: any) => {
+          if (FINAL_STATUSES.has(r.status)) return false;
+          if (!r.last_sync_at) return true;
+          return Date.now() - new Date(r.last_sync_at).getTime() > FRESH_WINDOW_MS;
+        })
+        .map((r: any) => r.asaas_id)
+        .filter(Boolean);
+    }
+  } catch (e) {
+    console.error("[asaas-sync-charges] select failed", e);
+    return json({ error: "Falha ao selecionar cobranças locais", detail: String(e) }, 500);
+  }
+
+  console.log("[asaas-sync-charges] targets", targetIds.length);
+
+  if (targetIds.length === 0) {
+    return json({ ok: true, fetched: 0, upserted: 0, errors: [], skipped: "nothing-to-sync" });
+  }
+
   let fetched = 0;
   let upserted = 0;
   const errors: string[] = [];
-  const customerCache = new Map<string, { name: string; phone: string | null; email: string | null; cpfCnpj: string | null }>();
+  let hitRateLimit = false;
 
-  async function getCustomer(id: string) {
-    if (!id) return null;
-    if (customerCache.has(id)) return customerCache.get(id)!;
+  for (const id of targetIds) {
+    if (hitRateLimit) break;
     try {
-      const r = await asaasFetch(`/customers/${id}`);
-      if (r.ok && r.data) {
-        const info = {
-          name: r.data.name || id,
-          phone: r.data.mobilePhone || r.data.phone || null,
-          email: r.data.email || null,
-          cpfCnpj: r.data.cpfCnpj || null,
-        };
-        customerCache.set(id, info);
-        return info;
+      const r = await asaasFetch(`/payments/${encodeURIComponent(id)}`);
+      fetched += 1;
+      if (!r.ok) {
+        errors.push(`fetch ${id}: ${r.status}`);
+        continue;
       }
-    } catch (_) { /* ignore */ }
-    return null;
-  }
+      const p = r.data;
 
-  while (true) {
-    const r = await asaasFetch(
-      `/payments?limit=${limit}&offset=${offset}&dateCreated[ge]=${since}`
-    );
-    if (!r.ok) {
-      errors.push(`fetch offset=${offset}: ${r.status} ${JSON.stringify(r.data)}`);
-      break;
-    }
-    const list: any[] = r.data?.data ?? [];
-    fetched += list.length;
-    if (list.length === 0) break;
-
-    for (const p of list) {
-      // PIX QR (apenas quando aplicável e ainda não tivermos)
+      // PIX QR só se aplicável e ainda não tiver
       let pixPayload: string | null = null;
       let pixEncodedImage: string | null = null;
-      if (p.billingType === "PIX" || p.billingType === "UNDEFINED") {
+      if ((p.billingType === "PIX" || p.billingType === "UNDEFINED") && p.status !== "RECEIVED") {
         try {
-          const pix = await asaasFetch(`/payments/${p.id}/pixQrCode`);
+          const pix = await asaasFetch(`/payments/${id}/pixQrCode`);
           if (pix.ok) {
             pixPayload = pix.data?.payload ?? null;
             pixEncodedImage = pix.data?.encodedImage ?? null;
@@ -105,52 +145,59 @@ Deno.serve(async (req) => {
         } catch (_) { /* ignore */ }
       }
 
-      const cust = await getCustomer(p.customer);
-
-      const row = {
+      const row: Record<string, unknown> = {
         asaas_id: p.id,
         asaas_customer_id: p.customer ?? null,
-        customer_name: cust?.name ?? p.customerName ?? p.customer ?? "—",
-        customer_phone: cust?.phone ?? null,
-        customer_email: cust?.email ?? null,
-        customer_cpf_cnpj: cust?.cpfCnpj ?? null,
         billing_type: p.billingType ?? "UNDEFINED",
         value: p.value ?? 0,
         net_value: p.netValue ?? null,
-        due_date: p.dueDate ?? new Date().toISOString().slice(0, 10),
+        due_date: p.dueDate ?? today(),
         description: p.description ?? null,
         external_reference: p.externalReference ?? null,
         status: p.status ?? "PENDING",
+        last_synced_status: p.status ?? null,
+        last_sync_at: new Date().toISOString(),
         payment_date: p.paymentDate ?? p.confirmedDate ?? p.clientPaymentDate ?? null,
-        client_payment_date: p.clientPaymentDate ?? p.paymentDate ?? p.confirmedDate ?? null,
-
+        client_payment_date: p.clientPaymentDate ?? p.paymentDate ?? null,
         paid_value: p.netValue ?? p.value ?? null,
         invoice_url: p.invoiceUrl ?? null,
         bank_slip_url: p.bankSlipUrl ?? null,
         transaction_receipt_url: p.transactionReceiptUrl ?? null,
-        pix_qr_code: pixPayload,
-        pix_qr_image: pixEncodedImage,
         bank_slip_barcode: p.identificationField ?? p.nossoNumero ?? null,
         raw_payload: p,
       };
+      if (pixPayload) row.pix_qr_code = pixPayload;
+      if (pixEncodedImage) row.pix_qr_image = pixEncodedImage;
 
       const { error: upErr } = await service
         .from("asaas_charges")
         .upsert(row, { onConflict: "asaas_id" });
-
-      if (upErr) {
-        errors.push(`upsert ${p.id}: ${upErr.message}`);
-      } else {
-        upserted++;
+      if (upErr) errors.push(`upsert ${id}: ${upErr.message}`);
+      else upserted += 1;
+    } catch (e) {
+      if (e instanceof AsaasRateLimitError) {
+        hitRateLimit = true;
+        errors.push("rate-limit");
+        break;
       }
+      errors.push(`${id}: ${String(e)}`);
     }
-
-    if (list.length < limit) break;
-    offset += limit;
-    if (offset > 100000) break; // hard cap defensivo
   }
 
-  console.log("[asaas-sync-charges] done", { fetched, upserted, errors: errors.length });
+  console.log("[asaas-sync-charges] done", { fetched, upserted, errors: errors.length, hitRateLimit });
 
-  return json({ ok: true, fetched, upserted, errors });
+  if (hitRateLimit && upserted === 0) {
+    return json(
+      {
+        ok: false,
+        rate_limited: true,
+        error: "Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos. Tente atualizar novamente em alguns minutos.",
+        fetched,
+        upserted,
+      },
+      429,
+    );
+  }
+
+  return json({ ok: true, fetched, upserted, errors, rate_limited: hitRateLimit });
 });

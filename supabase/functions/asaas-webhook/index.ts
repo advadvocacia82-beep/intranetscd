@@ -138,6 +138,8 @@ Deno.serve(async (req) => {
       description: payment.description ?? null,
       external_reference: payment.externalReference ?? null,
       status: newStatus,
+      last_synced_status: newStatus,
+      last_sync_at: new Date().toISOString(),
       payment_date: payment.paymentDate ?? null,
       client_payment_date: payment.clientPaymentDate ?? null,
       paid_value:
