@@ -423,40 +423,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         .select("id");
       if (insErr) throw insErr;
 
-      if (precisaCobrancaAsaas && inserted && inserted.length > 0) {
-        const billingType = formaPagamento === "pix" ? "PIX" : "BOLETO";
-        const usarCarne = formaPagamento === "carne" || totalParcelas > 1;
-        const { data: charge, error: chErr } = await supabase.functions.invoke("asaas-create-charge", {
-          body: {
-            customer_name: selectedClient?.name || "Cliente",
-            billing_type: billingType,
-            value: usarCarne ? valorPorParcela : valorComJuros.total,
-            due_date: vencimento,
-            description: descricao,
-            interest_percent: adicionarJuros ? parseFloat(jurosPct) : undefined,
-            fine_percent: adicionarJuros ? parseFloat(multaPct) : undefined,
-            installment_count: usarCarne ? totalParcelas : undefined,
-            installment_value: usarCarne ? valorPorParcela : undefined,
-          },
-        });
-        if (chErr) {
-          const friendlyMessage = await getEdgeFunctionErrorMessage(
-            chErr,
-            "Falha ao gerar cobrança no Asaas"
-          );
-          toast.warning("Lançamento salvo, mas cobrança Asaas falhou: " + friendlyMessage);
-        } else if (charge?.charge?.asaas_id) {
-          // Vincula a cobrança Asaas a TODAS as parcelas geradas (carnê) ou à única
-          const ids = inserted.map((r: any) => r.id);
-          await supabase
-            .from("fin_lancamentos")
-            .update({ asaas_charge_id: charge.charge.asaas_id, origem: "asaas" })
-            .in("id", ids);
-          toast.success(usarCarne ? `Carnê de ${totalParcelas}x gerado no Asaas e ${totalParcelas} parcelas registradas no Intranet!` : "Lançamento criado e cobrança Asaas gerada!");
-        }
-      } else {
-        toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
-      }
+      toast.success(`Lançamento de ${tipo} criado${totalParcelas > 1 ? ` em ${totalParcelas}x` : ""}!`);
 
       // Sincroniza com ADVBox (controle interno, sem boleto/carnê)
       if (inserted && inserted.length > 0) {
@@ -935,7 +902,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     </p>
                   </div>
                 </div>
-                <Switch checked={gerarCobrancaAsaas} onCheckedChange={setGerarCobrancaAsaas} />
+                <Badge variant="outline" className="text-xs">Após salvar</Badge>
               </div>
             </div>
           )}
