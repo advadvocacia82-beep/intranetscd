@@ -1198,8 +1198,42 @@ function CollectionSettingsTab() {
     );
   }
 
+  const webhookUrl = `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/asaas-webhook`;
+
   return (
     <div className="space-y-4">
+      <Card className="rounded-2xl shadow-sm border-blue-200 dark:border-blue-900/40 bg-blue-50/50 dark:bg-blue-950/20">
+        <CardContent className="pt-5 space-y-3">
+          <div>
+            <p className="text-base font-semibold">Webhook Asaas</p>
+            <p className="text-xs text-muted-foreground">
+              Configure esta URL no painel do Asaas em <strong>Integrações → Webhooks</strong> para receber
+              atualizações de cobranças em tempo real (sem consumir cota de consultas).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Input readOnly value={webhookUrl} className="font-mono text-xs" />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                navigator.clipboard.writeText(webhookUrl);
+                toast.success("URL copiada");
+              }}
+            >
+              <Copy className="w-4 h-4 mr-1" /> Copiar
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Eventos recomendados: <code>PAYMENT_CREATED</code>, <code>PAYMENT_RECEIVED</code>,{" "}
+            <code>PAYMENT_CONFIRMED</code>, <code>PAYMENT_OVERDUE</code>, <code>PAYMENT_DELETED</code>,{" "}
+            <code>PAYMENT_REFUNDED</code>. Defina um <strong>Auth Token</strong> no Asaas igual ao secret{" "}
+            <code>ASAAS_WEBHOOK_TOKEN</code>.
+          </p>
+        </CardContent>
+      </Card>
+
       <Card className="rounded-2xl shadow-sm">
         <CardContent className="pt-5 space-y-4">
           <div>
