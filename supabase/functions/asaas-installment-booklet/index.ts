@@ -1,10 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
+import { asaasFetchBinary, AsaasRateLimitError } from "../_shared/asaas-client.ts";
 
-const ASAAS_BASE = "https://api.asaas.com/v3";
-const ASAAS_API_KEY = Deno.env.get("ASAAS_API_KEY");
 const BUCKET = "asaas-booklets";
-// TTL do cache (24h). Após esse período, refazemos a busca para refletir alterações no carnê.
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 function json(body: unknown, status = 200) {
@@ -37,10 +35,6 @@ Deno.serve(async (req) => {
     throw resp;
   }
 
-  if (!ASAAS_API_KEY) {
-    return json({ error: "ASAAS_API_KEY não configurada" }, 500);
-  }
-
   let body: { installment_id?: string; filename?: string; force_refresh?: boolean };
   try {
     body = await req.json();
@@ -49,9 +43,7 @@ Deno.serve(async (req) => {
   }
 
   const installmentId = body?.installment_id?.trim();
-  if (!installmentId) {
-    return json({ error: "installment_id é obrigatório" }, 400);
-  }
+  if (!installmentId) return json({ error: "installment_id é obrigatório" }, 400);
 
   const safeFilename = (body?.filename || `carne-${installmentId}.pdf`).replace(/[^a-zA-Z0-9._-]/g, "-");
   const storagePath = `${installmentId}.pdf`;
@@ -63,7 +55,7 @@ Deno.serve(async (req) => {
     { auth: { persistSession: false } },
   );
 
-  // 1) Tenta cache no Storage (a menos que force_refresh)
+  // 1) Cache fresco
   if (!forceRefresh) {
     try {
       const { data: list } = await service.storage.from(BUCKET).list("", {
@@ -87,58 +79,62 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 2) Busca no Asaas
-  console.log("[asaas-installment-booklet] cache MISS, fetching", installmentId);
-  const asaasRes = await fetch(
-    `${ASAAS_BASE}/installments/${encodeURIComponent(installmentId)}/paymentBook`,
-    {
-      method: "GET",
-      headers: {
-        access_token: ASAAS_API_KEY,
-        Accept: "application/pdf",
-        "User-Agent": "IntranetSCD/1.0",
-      },
-    },
-  );
+  // 2) Asaas com fila/backoff
+  try {
+    const res = await asaasFetchBinary(
+      `/installments/${encodeURIComponent(installmentId)}/paymentBook`,
+      { method: "GET" },
+    );
 
-  if (!asaasRes.ok) {
-    const contentType = asaasRes.headers.get("content-type") ?? "";
-    let detail: unknown = null;
-    if (contentType.includes("application/json")) {
-      detail = await asaasRes.json().catch(() => null);
-    } else {
-      detail = await asaasRes.text().catch(() => null);
+    if (!res.ok) {
+      // Fallback stale
+      try {
+        const { data: blob } = await service.storage.from(BUCKET).download(storagePath);
+        if (blob) {
+          console.warn("[asaas-installment-booklet] returning stale cache after Asaas error", res.status);
+          return pdfResponse(await blob.arrayBuffer(), safeFilename, "HIT");
+        }
+      } catch (_) { /* ignore */ }
+
+      const contentType = res.headers.get("content-type") ?? "";
+      let detail: unknown = null;
+      if (contentType.includes("application/json")) {
+        detail = await res.json().catch(() => null);
+      } else {
+        detail = await res.text().catch(() => null);
+      }
+      return json(
+        { error: "Falha ao gerar PDF do carnê no Asaas", detail, status: res.status },
+        res.status,
+      );
     }
 
-    // Fallback: se Asaas falhou (ex.: 429) mas temos cache antigo, devolve cache antigo
+    const pdfBytes = await res.arrayBuffer();
+
+    // 3) Persiste
     try {
-      const { data: blob } = await service.storage.from(BUCKET).download(storagePath);
-      if (blob) {
-        const arr = await blob.arrayBuffer();
-        console.warn("[asaas-installment-booklet] returning stale cache after Asaas error", asaasRes.status);
-        return pdfResponse(arr, safeFilename, "HIT");
-      }
-    } catch (_e) { /* ignore */ }
+      await service.storage.from(BUCKET).upload(storagePath, new Uint8Array(pdfBytes), {
+        contentType: "application/pdf",
+        upsert: true,
+      });
+    } catch (e) {
+      console.warn("[asaas-installment-booklet] cache upload failed", e);
+    }
 
-    return json(
-      { error: "Falha ao gerar PDF do carnê no Asaas", detail, status: asaasRes.status },
-      asaasRes.status,
-    );
-  }
-
-  const pdfBytes = await asaasRes.arrayBuffer();
-
-  // 3) Guarda no cache (best-effort)
-  try {
-    const { error: upErr } = await service.storage.from(BUCKET).upload(
-      storagePath,
-      new Uint8Array(pdfBytes),
-      { contentType: "application/pdf", upsert: true },
-    );
-    if (upErr) console.warn("[asaas-installment-booklet] cache upload failed", upErr);
+    return pdfResponse(pdfBytes, safeFilename, "MISS");
   } catch (e) {
-    console.warn("[asaas-installment-booklet] cache upload exception", e);
+    if (e instanceof AsaasRateLimitError) {
+      try {
+        const { data: blob } = await service.storage.from(BUCKET).download(storagePath);
+        if (blob) {
+          return pdfResponse(await blob.arrayBuffer(), safeFilename, "HIT");
+        }
+      } catch (_) { /* ignore */ }
+      return json(
+        { error: "Limite temporário da API Asaas atingido. Estamos exibindo os últimos dados salvos. Tente atualizar novamente em alguns minutos." },
+        429,
+      );
+    }
+    throw e;
   }
-
-  return pdfResponse(pdfBytes, safeFilename, "MISS");
 });
