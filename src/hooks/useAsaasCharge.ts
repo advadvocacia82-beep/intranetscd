@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 
 export interface AsaasChargeRow {
   asaas_id: string;
@@ -80,7 +81,9 @@ export function useGerarCobrancaParaLancamento() {
           interest_percent: input.juros_percent && input.juros_percent > 0 ? input.juros_percent : undefined,
         },
       });
-      if (error) throw error;
+      if (error) {
+        throw new Error(await getEdgeFunctionErrorMessage(error, "Falha ao gerar cobrança no Asaas"));
+      }
       const asaasId = data?.charge?.asaas_id;
       if (!asaasId) throw new Error("Asaas não retornou ID da cobrança");
 
