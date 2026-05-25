@@ -26,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pago: "default",
+  recebido: "default",
   pendente: "secondary",
   atrasado: "destructive",
   cancelado: "outline",
@@ -33,10 +34,41 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 
 const STATUS_LABEL: Record<string, string> = {
   pago: "Pago",
+  recebido: "Recebido",
   pendente: "Pendente",
-  atrasado: "Atrasado",
+  atrasado: "Em atraso",
   cancelado: "Cancelado",
 };
+
+/**
+ * Normaliza status conforme tipo:
+ * - Receita quitada → "recebido"
+ * - Despesa quitada → "pago"
+ */
+function normalizeStatus(tipo: string, status: string): string {
+  if (!status) return status;
+  const quitado = status === "pago" || status === "recebido";
+  if (!quitado) return status;
+  return tipo === "receita" ? "recebido" : "pago";
+}
+
+/**
+ * Competência financeira:
+ * - recebido/pago → data_pagamento (regime de caixa)
+ * - pendente/atrasado/cancelado → data_vencimento
+ * - fallback → created_at
+ */
+function calcCompetencia(
+  status: string,
+  dataPagamento?: string | null,
+  dataVencimento?: string | null,
+  createdAt?: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") {
+    return dataPagamento || dataVencimento || (createdAt ? createdAt.slice(0, 10) : null);
+  }
+  return dataVencimento || (createdAt ? createdAt.slice(0, 10) : null) || dataPagamento || null;
+}
 
 export default function Lancamentos() {
   const qc = useQueryClient();
