@@ -201,6 +201,17 @@ export default function AsaasChargeActions({ row }: Props) {
       }
     };
 
+    const copiarBarcode = async () => {
+      if (!charge.bank_slip_barcode) return;
+      try {
+        await navigator.clipboard.writeText(charge.bank_slip_barcode);
+        toast.success("Linha digitável copiada!");
+      } catch {
+        toast.error("Não foi possível copiar");
+      }
+    };
+
+
     const imprimirBoletoPdf = async () => {
       if (!row.asaas_charge_id) return;
       setPrintingSlip(true);
