@@ -1,47 +1,44 @@
-## Diagnóstico
+## Diagnóstico (com evidências reais)
 
-O Drive global **está conectado de verdade** no banco:
-- `system_integrations.provider = 'google_drive'`
-- conta: `advadvocacia82@gmail.com`
-- `refresh_token` presente, atualizado em 22/05 19:18
+A tela **Lançamentos** está salvando normalmente no banco (`fin_lancamentos`) — checado: os 5 últimos lançamentos manuais (de 13/05 a 22/05) estão lá. O problema é a **sincronização com o ADVBox**, que é a fonte usada pela tela **Cobranças** (`GestaoCobrancas` lê via `useAdvboxAllTransactions`).
 
-Mas a tela `/arquivos-escritorio` mostra "não conectado" / "peça ao admin", porque o endpoint `google-drive-auth?action=status` está **sempre retornando `connected: false`**, independentemente de quem chame.
+Todos os lançamentos manuais recentes têm:
+- `pendente_sync_advbox = true`
+- `advbox_transaction_id = null` (nunca chegou no ADVBox)
+- `sync_error = ADVBox 422: "cost_centers_id required"`
 
 ### Causa raiz
 
-A RPC `get_drive_connection_status()` é `SECURITY DEFINER` e usa `auth.uid()` internamente para checar `is_approved(auth.uid())`. Porém a edge function chama essa RPC via `adminClient()` (Service Role) **sem repassar o JWT do usuário**. Resultado: dentro da função `auth.uid()` é `NULL` → `is_approved(NULL)` é `false` → a RPC retorna `(connected=false, email=null, folder_id=null)` para todo mundo. Confirmei rodando a RPC com service role: retorna `f, NULL, NULL`.
+1. No diálogo **Novo Lançamento**, o campo **Centro de Custo** é opcional.
+2. Quando o usuário não escolhe, a função `push-advbox-transaction` envia o payload **sem** `cost_centers_id`.
+3. O ADVBox rejeita com erro 422 → o lançamento fica eternamente "pendente" e nunca aparece em Cobranças.
+4. Hoje a função trata "cost center ausente" só como *warning*, não como *blocker*, então a Sueli nem é alertada na hora do submit.
 
-Por isso ninguém — nem admin, nem colaborador — consegue "ver" o Drive como conectado, mesmo a conexão global existindo.
+Os 11 centros de custo já estão mapeados no `advbox_cost_centers_map` (ex.: `GERAL → 36161`, `ADMINISTRATIVO → 37487`, etc.), então o fix é só usar um deles como padrão.
 
-Já a lógica de **compartilhamento global** em si está OK: o proxy (`google-drive-proxy`) usa `getGlobalDriveAccessToken()` com service role lendo direto de `system_integrations`, então uma vez que o status volte `true` todos os usuários aprovados passam a enxergar o mesmo Drive sem cada um precisar logar no Google. Não precisa mexer no proxy.
+## Correção (escopo mínimo, só pra desbloquear)
 
-## Plano de correção
+### 1. `supabase/functions/push-advbox-transaction/index.ts` — fallback automático
+Se o lançamento chegar sem `centro_custo_id` e sem `advbox_cost_center_id`, usar o centro de custo **GERAL** (advbox_id `36161`) como padrão automático antes de montar o payload. Isso garante que o ADVBox aceite todo lançamento, mesmo quando a Sueli esquecer de marcar.
 
-1. **Edge function `google-drive-auth` (action=status)** — parar de depender da RPC e calcular status diretamente:
-   - Validar JWT do usuário (já faz via `getUserId`).
-   - Checar `is_approved(userId)` via service role passando o `userId` como argumento (`sb.rpc('is_approved', { _user_id: userId })`). Se não aprovado → `{ connected: false }`.
-   - Buscar `system_integrations` (provider=`google_drive`) com service role e devolver `{ connected: !!refresh_token, email: connected_email, folder_id, is_admin }`.
-   - Isso elimina a dependência de `auth.uid()` dentro da RPC.
+- Após o push bem-sucedido com fallback, atualizar o próprio `fin_lancamentos` com `advbox_cost_center_id = 36161` pra ficar consistente.
+- Logar `[push-advbox] fallback CC=GERAL` quando usar o default.
 
-2. **Função SQL `get_drive_connection_status`** — corrigir para aceitar opcionalmente `_user_id uuid` como parâmetro (mantém o approve-check funcionando quando for chamada do front com JWT do usuário). Manter compatibilidade: sem argumento usa `auth.uid()` como antes. Esse passo é defensivo — a edge function corrigida não vai mais precisar dela, mas se algum outro consumidor chamar a RPC com service role + userId, vai funcionar.
+### 2. Reprocessar a fila atravancada
+Após deploy, chamar a função uma vez passando os IDs dos 5 lançamentos pendentes (já levantados na auditoria) pra eles aparecerem imediatamente em Cobranças sem precisar mexer um por um.
 
-3. **Deploy** das funções `google-drive-auth` e, por garantia, `google-drive-proxy` (sem alterações de lógica, só revalidar).
+### 3. `src/components/financeiro/NovoLancamentoDialog.tsx` — aviso opcional
+Adicionar um pequeno texto de ajuda embaixo do select de Centro de Custo: *"Se deixar em branco, será classificado como GERAL no ADVBox."* — pra Sueli entender o comportamento. Sem mudar a lógica nem tornar obrigatório.
 
-4. **Verificação pós-correção**:
-   - Rodar a RPC nova com userId da Sueli (admin) e de um colaborador comum → ambos devem retornar `connected=true`.
-   - Recarregar `/arquivos-escritorio` logada como admin → ver banner verde "Drive conectado (global) · advadvocacia82@gmail.com" + lista de arquivos.
-   - Confirmar que um usuário **não-admin aprovado** também vê os arquivos (sem botão Conectar/Desconectar — só o admin enxerga esses).
+## O que NÃO vou fazer
 
-### Comportamento final garantido
+- Não vou mexer no schema do banco (tabelas e RLS estão OK).
+- Não vou alterar a tela Cobranças (ela está correta — só está vazia porque o ADVBox não recebe os dados).
+- Não vou mexer em outras funções de sync (asaas, lawsuits, etc.).
 
-- 1 admin conecta uma única vez → token salvo em `system_integrations`.
-- Qualquer usuário aprovado (admin, advogado, assistente, estagiário, staff) que abrir `/arquivos-escritorio` vê automaticamente o mesmo Drive, sem popup do Google, sem OAuth individual.
-- Botões "Conectar / Desconectar / Trocar conta" continuam restritos a admin.
+## Verificação pós-fix
 
-## Detalhes técnicos
-
-- Arquivos editados:
-  - `supabase/functions/google-drive-auth/index.ts` (bloco `action === "status"`)
-  - `supabase/migrations/<novo>.sql` (atualizar `get_drive_connection_status` para aceitar `_user_id uuid DEFAULT NULL`)
-- Sem mudanças no front (`useGoogleDrive.ts` / `ArquivosEscritorio.tsx`) — a interface já está correta, só estava recebendo `false` indevidamente.
-- Sem mudanças no proxy de leitura/escrita do Drive.
+1. Deploy de `push-advbox-transaction`.
+2. Reprocessar os 5 lançamentos pendentes via `supabase.functions.invoke`.
+3. Conferir no banco: `SELECT advbox_transaction_id FROM fin_lancamentos WHERE id IN (...)` — devem ter ID preenchido.
+4. Abrir `/financeiro/cobrancas` → eles devem aparecer na lista (após o próximo refresh do cache ADVBox).

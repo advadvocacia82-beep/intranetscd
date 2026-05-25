@@ -622,6 +622,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 </PopoverContent>
               </Popover>
             )}
+            <p className="text-[11px] text-muted-foreground">
+              Se deixar em branco, o lançamento será classificado como <strong>GERAL</strong> no ADVBox automaticamente.
+            </p>
           </div>
 
           {/* Categoria (ADVBox + local) — Combobox com busca */}
