@@ -483,7 +483,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       return;
     }
     if (!selectedClient.document) {
-      toast.error("O cliente selecionado não tem CPF/CNPJ cadastrado no ADVBox.");
+      toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar a cobrança.");
       return;
     }
     setSubmitting(true);
