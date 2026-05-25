@@ -14,7 +14,6 @@ import { useFinLancamentos } from "@/hooks/useFinanceiroLocal";
 import { format, parseISO } from "date-fns";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import { FinanceiroFiltrosAvancados } from "@/components/financeiro/FinanceiroFiltrosAvancados";
-import { usePersistedFilters } from "@/hooks/usePersistedFilters";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type FinFilters } from "@/hooks/useFinanceiroLocal";
 import { Eye, EyeOff } from "lucide-react";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
@@ -72,30 +71,17 @@ function calcCompetencia(
 
 export default function Lancamentos() {
   const qc = useQueryClient();
-  // Filtros básicos persistidos (período, tipo, status, busca)
-  const { filters: persisted, setFilters: setPersisted } = usePersistedFilters("financeiro-lancamentos", {
-    period: "mes_atual" as PeriodType,
-    tipoTab: "todos" as "todos" | "receita" | "despesa",
-    statusFilter: "__all__" as string,
-    busca: "" as string,
-  });
-  const period = persisted.period;
-  const tipoTab = persisted.tipoTab;
-  const statusFilter = persisted.statusFilter;
-  const busca = persisted.busca;
-  const setPeriod = (v: PeriodType) => setPersisted({ period: v });
-  const setTipoTab = (v: "todos" | "receita" | "despesa") => setPersisted({ tipoTab: v });
-  const setStatusFilter = (v: string) => setPersisted({ statusFilter: v });
-  const setBusca = (v: string) => setPersisted({ busca: v });
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  const [tipoTab, setTipoTab] = useState<"todos" | "receita" | "despesa">("todos");
+  const [statusFilter, setStatusFilter] = useState<string>("__all__");
+  const [busca, setBusca] = useState("");
 
   // customRange continua local (datas custom não fazem sentido persistir entre sessões)
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
 
-  // Filtros avançados persistidos (subtipo, categoria, centro_custo, cliente, processo, etc.)
-  const { filters: advFilters, setFilters: setAdvFilters } = usePersistedFilters<FinFilters>(
-    "financeiro-lancamentos-adv",
-    {} as FinFilters
-  );
+  // Nesta tela os filtros avançados ficam somente na sessão atual para não esconder
+  // lançamentos involuntariamente quando o usuário volta ao menu.
+  const [advFilters, setAdvFilters] = useState<FinFilters>({});
 
   // Mostrar/ocultar valores sigilosos (toggle visual — backend já filtra via RLS para não-admins)
   const [mostrarSigilosos, setMostrarSigilosos] = useState(true);
