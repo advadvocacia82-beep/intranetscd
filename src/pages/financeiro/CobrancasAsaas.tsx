@@ -105,6 +105,29 @@ export default function CobrancasAsaas() {
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [resolvingNames, setResolvingNames] = useState(false);
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  async function handleResolveNames() {
+    setResolvingNames(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-resolve-customers", {
+        body: { limit: 50 },
+      });
+      if (error) throw error;
+      if (data?.rate_limited) {
+        toast.warning("Limite temporário da API Asaas atingido. Exibindo dados salvos. Tente novamente em alguns minutos.");
+      } else {
+        toast.success(`Nomes resolvidos: ${data?.resolved ?? 0}`);
+      }
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Falha ao resolver nomes: " + (e.message || e));
+    } finally {
+      setResolvingNames(false);
+    }
+  }
+
 
   async function handleDelete() {
     if (!openDelete) return;
