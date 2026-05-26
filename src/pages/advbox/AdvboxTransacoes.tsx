@@ -361,6 +361,31 @@ export default function AdvboxTransacoes() {
     }
   };
 
+  // Resolver nomes de clientes Asaas (backfill controlado pelo botão)
+  const [resolvingNames, setResolvingNames] = useState(false);
+  const handleResolveNames = async () => {
+    setResolvingNames(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-resolve-customers", {
+        body: { limit: 30 },
+      });
+      if (error) throw error;
+      const pending = data?.pending ?? 0;
+      toast({
+        title: "Nomes atualizados",
+        description: `${data?.resolved ?? 0} clientes resolvidos${pending ? ` (faltam ~${pending}, rode novamente)` : ""}.`,
+      });
+      qc.invalidateQueries({ queryKey: ["asaas_customers_map"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_asaas"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_internas"] });
+    } catch (e: any) {
+      const msg = await getEdgeFunctionErrorMessage(e, "Erro ao resolver nomes");
+      toast({ title: "Não foi possível resolver nomes", description: msg, variant: "destructive" });
+    } finally {
+      setResolvingNames(false);
+    }
+  };
+
   // Excluir lançamento interno
   const handleDelete = async (tx: UnifiedTx) => {
     if (tx.source !== "internal") return;
