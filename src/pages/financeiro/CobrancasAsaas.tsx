@@ -421,7 +421,7 @@ export default function CobrancasAsaas() {
             <ExportButtons
               data={filteredCharges}
               columns={[
-                { key: "customer_name", label: "Cliente" },
+                { key: "displayName", label: "Cliente" },
                 { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
