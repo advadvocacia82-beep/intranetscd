@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
-import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2 } from "lucide-react";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2, CheckCircle2 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -104,6 +104,9 @@ export default function CobrancasAsaas() {
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
+  const [openReceive, setOpenReceive] = useState<Charge | null>(null);
+  const [receiveDate, setReceiveDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [receivingNow, setReceivingNow] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [resolvingNames, setResolvingNames] = useState(false);
   const { asaasMap, advboxMap } = useCustomerNameMaps();
@@ -145,6 +148,29 @@ export default function CobrancasAsaas() {
       toast.error("Erro ao excluir: " + (e.message || e));
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleReceive() {
+    if (!openReceive) return;
+    setReceivingNow(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-update-charge", {
+        body: {
+          asaas_id: openReceive.asaas_id,
+          status: "RECEIVED",
+          payment_date: receiveDate,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança marcada como recebida!");
+      setOpenReceive(null);
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Erro ao marcar como recebida: " + (e.message || e));
+    } finally {
+      setReceivingNow(false);
     }
   }
 
@@ -497,6 +523,17 @@ export default function CobrancasAsaas() {
                         <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            {c.status !== "RECEIVED" && c.status !== "CONFIRMED" && c.status !== "RECEIVED_IN_CASH" && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-green-600 hover:text-green-700"
+                                title="Marcar como recebido (dinheiro/PIX externo)"
+                                onClick={() => setOpenReceive(c)}
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </Button>
+                            )}
                             <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
                               <Eye className="w-4 h-4" />
                             </Button>
@@ -580,6 +617,43 @@ export default function CobrancasAsaas() {
             >
               {deleting && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
               Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!openReceive}
+        onOpenChange={(v) => {
+          if (!v) setOpenReceive(null);
+          else setReceiveDate(new Date().toISOString().slice(0, 10));
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Marcar cobrança como recebida</AlertDialogTitle>
+            <AlertDialogDescription>
+              {openReceive && (
+                <span className="block mb-3 text-foreground">
+                  <strong>{resolveCustomerName({ saved: openReceive.customer_name, asaasCustomerId: openReceive.asaas_customer_id, asaasCustomerNames: asaasMap, advboxCustomerNames: advboxMap })}</strong> — {fmtMoney(openReceive.value)}
+                </span>
+              )}
+              Use quando o cliente pagar em dinheiro, PIX externo ou outro meio fora do Asaas. A baixa é enviada ao Asaas (receiveInCash).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label>Data do pagamento</Label>
+            <Input type="date" value={receiveDate} onChange={(e) => setReceiveDate(e.target.value)} />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={receivingNow}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleReceive(); }}
+              disabled={receivingNow}
+              className="bg-green-600 hover:bg-green-700"
+            >
+              {receivingNow && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Confirmar recebimento
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -878,6 +952,7 @@ function EditChargeDialog({
     billing_type: "UNDEFINED",
     status: "PENDING",
     observations: "",
+    payment_date: "",
   });
 
   useEffect(() => {
@@ -890,6 +965,7 @@ function EditChargeDialog({
         billing_type: charge.billing_type || "UNDEFINED",
         status: charge.status || "PENDING",
         observations: (charge as any).observations || "",
+        payment_date: (charge as any).payment_date || new Date().toISOString().slice(0, 10),
       });
     }
   }, [charge]);
@@ -914,6 +990,7 @@ function EditChargeDialog({
           billing_type: form.billing_type,
           status: form.status,
           observations: form.observations,
+          payment_date: form.payment_date || undefined,
         },
       });
       if (error) throw error;
@@ -964,22 +1041,34 @@ function EditChargeDialog({
             </div>
           </div>
 
-          <div>
-            <Label>Status</Label>
-            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="PENDING">Pendente</SelectItem>
-                <SelectItem value="CONFIRMED">Confirmada</SelectItem>
-                <SelectItem value="RECEIVED">Recebida</SelectItem>
-                <SelectItem value="OVERDUE">Em atraso</SelectItem>
-                <SelectItem value="REFUNDED">Estornada</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-[10px] text-muted-foreground mt-1">
-              Status reflete o estado no banco local. O Asaas continua controlando o ciclo real do pagamento.
-            </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Status</Label>
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PENDING">Pendente</SelectItem>
+                  <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+                  <SelectItem value="RECEIVED">Recebida (pago em dinheiro/PIX externo)</SelectItem>
+                  <SelectItem value="OVERDUE">Em atraso</SelectItem>
+                  <SelectItem value="REFUNDED">Estornada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {(form.status === "RECEIVED" || form.status === "CONFIRMED") && (
+              <div>
+                <Label>Data do pagamento</Label>
+                <Input
+                  type="date"
+                  value={form.payment_date}
+                  onChange={(e) => setForm({ ...form, payment_date: e.target.value })}
+                />
+              </div>
+            )}
           </div>
+          <p className="text-[10px] text-muted-foreground -mt-1">
+            Ao marcar como Recebida/Confirmada, a baixa é enviada ao Asaas (receiveInCash) e o status fica sincronizado.
+          </p>
 
           <div>
             <Label>Descrição</Label>
