@@ -473,7 +473,7 @@ export default function CobrancasAsaas() {
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
                         <TableCell>
-                          <p className="font-medium text-sm">{c.customer_name}</p>
+                          <p className="font-medium text-sm">{c.displayName}</p>
                           {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
                         </TableCell>
                         <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
