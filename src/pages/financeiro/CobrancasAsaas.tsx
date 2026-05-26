@@ -219,16 +219,28 @@ export default function CobrancasAsaas() {
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
       };
 
-      // Sync ativo: puxa as cobranças mais recentes do Asaas antes de listar
+      // Sync ativo: só revalida cobranças em aberto do período selecionado,
+      // usando o modo controlado da edge function (fila + backoff em 429).
       if (opts.sync) {
         try {
           const sres = await fetch(
-            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges?days=180`,
-            { headers }
+            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges`,
+            {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                only_open: true,
+                period_start: dateRange.from,
+                period_end: dateRange.to,
+              }),
+            }
           );
           const sdata = await sres.json();
           if (sres.ok && sdata.ok) {
-            toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas do Asaas`);
+            if (sdata.upserted > 0) toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas`);
+            else toast.info("Tudo em dia — nada para atualizar.");
+          } else if (sdata?.rate_limited) {
+            toast.warning("Limite temporário da API Asaas. Exibindo dados salvos.");
           } else {
             toast.warning("Sync parcial: " + (sdata?.error || "ver logs"));
           }
