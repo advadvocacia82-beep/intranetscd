@@ -52,14 +52,15 @@ Deno.serve(async (req) => {
     description,
     billing_type,
     observations,
-    status, // só atualiza no banco local (Asaas controla seu fluxo)
+    status, // se RECEIVED/CONFIRMED → tenta receiveInCash no Asaas
+    payment_date, // data do pagamento manual (opcional, default hoje)
   } = body || {};
 
   if (!asaas_id) return json({ error: "asaas_id é obrigatório" }, 400);
 
-  console.log("[asaas-update-charge] start", { asaas_id });
+  console.log("[asaas-update-charge] start", { asaas_id, status, payment_date });
 
-  // Atualiza no Asaas
+  // Atualiza campos editáveis no Asaas
   const payload: any = {};
   if (value != null) payload.value = Number(value);
   if (due_date) payload.dueDate = due_date;
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
   let asaasData: any = null;
   if (Object.keys(payload).length > 0) {
     const upd = await asaasFetch(`/payments/${asaas_id}`, {
-      method: "POST", // Asaas usa POST para update
+      method: "POST",
       body: JSON.stringify(payload),
     });
     if (!upd.ok) {
@@ -77,6 +78,28 @@ Deno.serve(async (req) => {
       return json({ error: "Falha ao atualizar no Asaas", detail: upd.data }, 400);
     }
     asaasData = upd.data;
+  }
+
+  // Marca como recebido manualmente no Asaas (dinheiro/PIX externo etc.)
+  let receivedInCash = false;
+  if (status === "RECEIVED" || status === "CONFIRMED") {
+    const currentStatus = asaasData?.status;
+    const alreadyPaid = currentStatus === "RECEIVED" || currentStatus === "CONFIRMED" || currentStatus === "RECEIVED_IN_CASH";
+    if (!alreadyPaid) {
+      const today = new Date().toISOString().slice(0, 10);
+      const pd = payment_date || today;
+      const pv = value != null ? Number(value) : (asaasData?.value ?? undefined);
+      const rec = await asaasFetch(`/payments/${asaas_id}/receiveInCash`, {
+        method: "POST",
+        body: JSON.stringify({ paymentDate: pd, value: pv, notifyCustomer: false }),
+      });
+      if (!rec.ok) {
+        console.error("[asaas-update-charge] receiveInCash failed", rec);
+        return json({ error: "Falha ao marcar como recebida no Asaas", detail: rec.data }, 400);
+      }
+      asaasData = rec.data;
+      receivedInCash = true;
+    }
   }
 
   // Atualiza no banco local
@@ -93,10 +116,16 @@ Deno.serve(async (req) => {
   if (description !== undefined) updateRow.description = description || null;
   if (billing_type) updateRow.billing_type = billing_type;
   if (status) updateRow.status = status;
+  if (status === "RECEIVED" || status === "CONFIRMED") {
+    updateRow.payment_date = payment_date || new Date().toISOString().slice(0, 10);
+  }
   if (asaasData) {
     updateRow.value = asaasData.value ?? updateRow.value;
     updateRow.due_date = asaasData.dueDate ?? updateRow.due_date;
     updateRow.status = asaasData.status ?? updateRow.status;
+    if (asaasData.paymentDate || asaasData.clientPaymentDate) {
+      updateRow.payment_date = asaasData.paymentDate || asaasData.clientPaymentDate;
+    }
     updateRow.invoice_url = asaasData.invoiceUrl ?? null;
     updateRow.bank_slip_url = asaasData.bankSlipUrl ?? null;
     updateRow.raw_payload = asaasData;
