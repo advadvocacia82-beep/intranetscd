@@ -24,6 +24,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { getMessageFromErrorPayload } from "@/lib/edge-function-error";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
+import { Sparkles } from "lucide-react";
 
 // Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
 type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
