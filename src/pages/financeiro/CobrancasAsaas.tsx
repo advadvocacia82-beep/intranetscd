@@ -104,6 +104,9 @@ export default function CobrancasAsaas() {
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
+  const [openReceive, setOpenReceive] = useState<Charge | null>(null);
+  const [receiveDate, setReceiveDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [receivingNow, setReceivingNow] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [resolvingNames, setResolvingNames] = useState(false);
   const { asaasMap, advboxMap } = useCustomerNameMaps();
