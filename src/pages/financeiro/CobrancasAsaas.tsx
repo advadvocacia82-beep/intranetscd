@@ -497,6 +497,17 @@ export default function CobrancasAsaas() {
                         <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                            {c.status !== "RECEIVED" && c.status !== "CONFIRMED" && c.status !== "RECEIVED_IN_CASH" && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-green-600 hover:text-green-700"
+                                title="Marcar como recebido (dinheiro/PIX externo)"
+                                onClick={() => setOpenReceive(c)}
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </Button>
+                            )}
                             <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
                               <Eye className="w-4 h-4" />
                             </Button>
