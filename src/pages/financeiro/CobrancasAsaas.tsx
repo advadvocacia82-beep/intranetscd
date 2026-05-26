@@ -621,6 +621,43 @@ export default function CobrancasAsaas() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog
+        open={!!openReceive}
+        onOpenChange={(v) => {
+          if (!v) setOpenReceive(null);
+          else setReceiveDate(new Date().toISOString().slice(0, 10));
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Marcar cobrança como recebida</AlertDialogTitle>
+            <AlertDialogDescription>
+              {openReceive && (
+                <span className="block mb-3 text-foreground">
+                  <strong>{resolveCustomerName({ saved: openReceive.customer_name, asaasCustomerId: openReceive.asaas_customer_id, asaasCustomerNames: asaasMap, advboxCustomerNames: advboxMap })}</strong> — {fmtMoney(openReceive.value)}
+                </span>
+              )}
+              Use quando o cliente pagar em dinheiro, PIX externo ou outro meio fora do Asaas. A baixa é enviada ao Asaas (receiveInCash).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label>Data do pagamento</Label>
+            <Input type="date" value={receiveDate} onChange={(e) => setReceiveDate(e.target.value)} />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={receivingNow}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleReceive(); }}
+              disabled={receivingNow}
+              className="bg-green-600 hover:bg-green-700"
+            >
+              {receivingNow && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Confirmar recebimento
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </ModulePage>
   );
 }
