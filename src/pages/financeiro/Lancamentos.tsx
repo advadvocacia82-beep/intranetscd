@@ -153,6 +153,7 @@ export default function Lancamentos() {
       const q = busca.toLowerCase();
       out = out.filter(
         (r) =>
+          r.cliente_nome_resolved?.toLowerCase().includes(q) ||
           r.cliente_nome?.toLowerCase().includes(q) ||
           r.descricao?.toLowerCase().includes(q) ||
           r.categoria?.toLowerCase().includes(q),
