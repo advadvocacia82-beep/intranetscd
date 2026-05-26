@@ -24,6 +24,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
 import { getMessageFromErrorPayload } from "@/lib/edge-function-error";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
+import { Sparkles } from "lucide-react";
 
 // Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
 type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
@@ -36,6 +39,7 @@ const PRESETS: Record<string, Preset> = {
 type Charge = {
   id: string;
   asaas_id: string;
+  asaas_customer_id: string | null;
   customer_name: string;
   customer_cpf_cnpj: string | null;
   customer_email: string | null;
@@ -101,6 +105,29 @@ export default function CobrancasAsaas() {
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [resolvingNames, setResolvingNames] = useState(false);
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  async function handleResolveNames() {
+    setResolvingNames(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-resolve-customers", {
+        body: { limit: 50 },
+      });
+      if (error) throw error;
+      if (data?.rate_limited) {
+        toast.warning("Limite temporário da API Asaas atingido. Exibindo dados salvos. Tente novamente em alguns minutos.");
+      } else {
+        toast.success(`Nomes resolvidos: ${data?.resolved ?? 0}`);
+      }
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Falha ao resolver nomes: " + (e.message || e));
+    } finally {
+      setResolvingNames(false);
+    }
+  }
+
 
   async function handleDelete() {
     if (!openDelete) return;
@@ -232,8 +259,17 @@ export default function CobrancasAsaas() {
   }
 
   const enrichedCharges = useMemo(
-    () => charges.map((c) => ({ ...c, competencia: asaasCompetencia(c) })),
-    [charges],
+    () => charges.map((c) => ({
+      ...c,
+      competencia: asaasCompetencia(c),
+      displayName: resolveCustomerName({
+        saved: c.customer_name,
+        asaasCustomerId: c.asaas_customer_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      }),
+    })),
+    [charges, asaasMap, advboxMap],
   );
 
   const filteredCharges = useMemo(() => {
@@ -382,10 +418,14 @@ export default function CobrancasAsaas() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Atualizar
             </Button>
+            <Button variant="outline" onClick={handleResolveNames} disabled={resolvingNames} className="gap-2" title="Buscar nomes reais dos clientes Asaas que estão sem nome">
+              {resolvingNames ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              Resolver nomes
+            </Button>
             <ExportButtons
               data={filteredCharges}
               columns={[
-                { key: "customer_name", label: "Cliente" },
+                { key: "displayName", label: "Cliente" },
                 { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
@@ -437,7 +477,7 @@ export default function CobrancasAsaas() {
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
                         <TableCell>
-                          <p className="font-medium text-sm">{c.customer_name}</p>
+                          <p className="font-medium text-sm">{c.displayName}</p>
                           {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
                         </TableCell>
                         <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
@@ -525,7 +565,7 @@ export default function CobrancasAsaas() {
               Tem certeza que deseja excluir esta cobrança?
               {openDelete && (
                 <span className="block mt-2 text-foreground">
-                  <strong>{openDelete.customer_name}</strong> — {fmtMoney(openDelete.value)}
+                  <strong>{resolveCustomerName({ saved: openDelete.customer_name, asaasCustomerId: openDelete.asaas_customer_id, asaasCustomerNames: asaasMap, advboxCustomerNames: advboxMap })}</strong> — {fmtMoney(openDelete.value)}
                 </span>
               )}
               <span className="block mt-2 text-xs">A cobrança será cancelada também no Asaas.</span>
@@ -756,7 +796,7 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
     <Dialog open={!!charge} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Cobrança • {charge.customer_name}</DialogTitle>
+          <DialogTitle>Cobrança • {(charge as any).displayName || charge.customer_name || "Cliente não identificado"}</DialogTitle>
           <DialogDescription>ID Asaas: {charge.asaas_id}</DialogDescription>
         </DialogHeader>
 
