@@ -311,11 +311,26 @@ export default function CobrancasAsaas() {
   );
 
   const filteredCharges = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return enrichedCharges.filter((c: any) => {
       if (!c.competencia) return false;
-      return c.competencia >= dateRange.from && c.competencia <= dateRange.to;
+      if (c.competencia < dateRange.from || c.competencia > dateRange.to) return false;
+      if (q) {
+        const hay = [
+          c.displayName,
+          c.customer_name,
+          c.customer_cpf_cnpj,
+          c.customer_email,
+          c.customer_phone,
+          c.asaas_customer_id,
+          c.asaas_id,
+          c.description,
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
-  }, [enrichedCharges, dateRange]);
+  }, [enrichedCharges, dateRange, search]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
