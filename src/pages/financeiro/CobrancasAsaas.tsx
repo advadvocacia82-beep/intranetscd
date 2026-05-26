@@ -508,7 +508,7 @@ export default function CobrancasAsaas() {
                       </TableCell>
                     </TableRow>
                   )}
-                  {filteredCharges.map((c: any) => {
+                  {pagedCharges.map((c: any) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
