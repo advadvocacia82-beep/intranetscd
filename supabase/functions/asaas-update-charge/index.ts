@@ -83,19 +83,32 @@ Deno.serve(async (req) => {
   // Marca como recebido manualmente no Asaas (dinheiro/PIX externo etc.)
   let receivedInCash = false;
   if (status === "RECEIVED" || status === "CONFIRMED") {
+    // Garante que temos os dados atuais da cobrança (valor, status)
+    if (!asaasData) {
+      const cur = await asaasFetch(`/payments/${asaas_id}`, { method: "GET" });
+      if (!cur.ok) {
+        console.error("[asaas-update-charge] fetch payment failed", cur);
+        return json({ error: "Falha ao consultar cobrança no Asaas", detail: cur.data }, 400);
+      }
+      asaasData = cur.data;
+    }
     const currentStatus = asaasData?.status;
     const alreadyPaid = currentStatus === "RECEIVED" || currentStatus === "CONFIRMED" || currentStatus === "RECEIVED_IN_CASH";
     if (!alreadyPaid) {
       const today = new Date().toISOString().slice(0, 10);
       const pd = payment_date || today;
-      const pv = value != null ? Number(value) : (asaasData?.value ?? undefined);
+      const pv = value != null ? Number(value) : Number(asaasData?.value);
+      if (!pv || pv < 1) {
+        return json({ error: "Valor inválido para baixa manual (mínimo R$ 1,00).", detail: { value: pv } }, 400);
+      }
       const rec = await asaasFetch(`/payments/${asaas_id}/receiveInCash`, {
         method: "POST",
         body: JSON.stringify({ paymentDate: pd, value: pv, notifyCustomer: false }),
       });
       if (!rec.ok) {
         console.error("[asaas-update-charge] receiveInCash failed", rec);
-        return json({ error: "Falha ao marcar como recebida no Asaas", detail: rec.data }, 400);
+        const msg = rec.data?.errors?.[0]?.description || "Falha ao marcar como recebida no Asaas";
+        return json({ error: msg, detail: rec.data }, 400);
       }
       asaasData = rec.data;
       receivedInCash = true;
