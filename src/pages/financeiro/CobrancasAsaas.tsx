@@ -967,22 +967,34 @@ function EditChargeDialog({
             </div>
           </div>
 
-          <div>
-            <Label>Status</Label>
-            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="PENDING">Pendente</SelectItem>
-                <SelectItem value="CONFIRMED">Confirmada</SelectItem>
-                <SelectItem value="RECEIVED">Recebida</SelectItem>
-                <SelectItem value="OVERDUE">Em atraso</SelectItem>
-                <SelectItem value="REFUNDED">Estornada</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-[10px] text-muted-foreground mt-1">
-              Status reflete o estado no banco local. O Asaas continua controlando o ciclo real do pagamento.
-            </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Status</Label>
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PENDING">Pendente</SelectItem>
+                  <SelectItem value="CONFIRMED">Confirmada</SelectItem>
+                  <SelectItem value="RECEIVED">Recebida (pago em dinheiro/PIX externo)</SelectItem>
+                  <SelectItem value="OVERDUE">Em atraso</SelectItem>
+                  <SelectItem value="REFUNDED">Estornada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {(form.status === "RECEIVED" || form.status === "CONFIRMED") && (
+              <div>
+                <Label>Data do pagamento</Label>
+                <Input
+                  type="date"
+                  value={form.payment_date}
+                  onChange={(e) => setForm({ ...form, payment_date: e.target.value })}
+                />
+              </div>
+            )}
           </div>
+          <p className="text-[10px] text-muted-foreground -mt-1">
+            Ao marcar como Recebida/Confirmada, a baixa é enviada ao Asaas (receiveInCash) e o status fica sincronizado.
+          </p>
 
           <div>
             <Label>Descrição</Label>
