@@ -22,6 +22,8 @@ import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pago: "default",
@@ -100,14 +102,23 @@ export default function Lancamentos() {
     ...advFilters,
   });
 
-  // Enriquecemos cada row com status_norm + competencia
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  // Enriquecemos cada row com status_norm + competencia + cliente_nome resolvido
   const enriched = useMemo(() => {
     return rows.map((r: any) => {
       const status_norm = normalizeStatus(r.tipo, r.status);
       const competencia = calcCompetencia(status_norm, r.data_pagamento, r.data_vencimento, r.created_at);
-      return { ...r, status_norm, competencia };
+      const cliente_nome_resolved = resolveCustomerName({
+        saved: r.cliente_nome,
+        asaasCustomerId: r.asaas_customer_id ?? r.raw?.asaas_customer_id ?? null,
+        advboxCustomerId: r.cliente_advbox_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
+      return { ...r, status_norm, competencia, cliente_nome_resolved };
     });
-  }, [rows]);
+  }, [rows, asaasMap, advboxMap]);
 
   const periodStart = format(range.start, "yyyy-MM-dd");
   const periodEnd = format(range.end, "yyyy-MM-dd");
@@ -142,6 +153,7 @@ export default function Lancamentos() {
       const q = busca.toLowerCase();
       out = out.filter(
         (r) =>
+          r.cliente_nome_resolved?.toLowerCase().includes(q) ||
           r.cliente_nome?.toLowerCase().includes(q) ||
           r.descricao?.toLowerCase().includes(q) ||
           r.categoria?.toLowerCase().includes(q),
@@ -385,7 +397,7 @@ export default function Lancamentos() {
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                           {r.created_at ? format(parseISO(r.created_at), "dd/MM/yyyy") : "—"}
                         </TableCell>
-                        <TableCell>{r.cliente_nome || "—"}</TableCell>
+                        <TableCell>{r.cliente_nome_resolved}</TableCell>
                         <TableCell>{r.categoria || "—"}</TableCell>
                         <TableCell className="max-w-xs truncate">{r.descricao || "—"}</TableCell>
                         <TableCell className="text-right font-medium">

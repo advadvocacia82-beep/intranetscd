@@ -24,6 +24,8 @@ import { motion } from "framer-motion";
 import { format, parseISO, startOfDay, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 const PAGE_SIZE = 50;
@@ -187,6 +189,8 @@ export default function AdvboxTransacoes() {
   });
 
 
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
   // Unifica + dedupe (fin_lancamentos com asaas_charge_id tem prioridade)
   const unified: UnifiedTx[] = useMemo(() => {
     const internals = internalQuery.data ?? [];
@@ -201,12 +205,19 @@ export default function AdvboxTransacoes() {
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento = l.data_pagamento ?? null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+      const cliente_nome = resolveCustomerName({
+        saved: l.cliente_nome,
+        asaasCustomerId: l.asaas_customer_id ?? null,
+        advboxCustomerId: l.cliente_advbox_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
         tipo,
         descricao: l.descricao || l.categoria || "—",
-        cliente_nome: l.cliente_nome || "—",
+        cliente_nome,
         forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
         valor: Number(l.valor || 0),
         status,
@@ -222,19 +233,24 @@ export default function AdvboxTransacoes() {
       .filter((c: any) => !linkedAsaasIds.has(c.asaas_id))
       .map((c: any) => {
         const status = mapAsaasStatus(c.status, c.due_date);
-        // Asaas pode retornar paymentDate em diferentes lugares — fallback raw_payload
         const rp = c.raw_payload || {};
         const data_pagamento =
           c.payment_date || c.client_payment_date ||
           rp.paymentDate || rp.confirmedDate || rp.clientPaymentDate || null;
         const data_vencimento = c.due_date ?? null;
         const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+        const cliente_nome = resolveCustomerName({
+          saved: c.customer_name,
+          asaasCustomerId: c.asaas_customer_id,
+          asaasCustomerNames: asaasMap,
+          advboxCustomerNames: advboxMap,
+        });
         return {
           id: `a_${c.id}`,
           source: "asaas",
           tipo: "receita",
           descricao: c.description || "Cobrança Asaas",
-          cliente_nome: c.customer_name || "—",
+          cliente_nome,
           forma_pagamento: mapAsaasBillingType(c.billing_type),
           valor: Number(c.value || 0),
           status,
@@ -248,7 +264,7 @@ export default function AdvboxTransacoes() {
 
 
     return [...fromInternal, ...fromAsaas];
-  }, [internalQuery.data, asaasQuery.data]);
+  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
 
   // Filtros client-side (período aplicado sobre a competência financeira)
   const filtered = useMemo(() => {
@@ -345,6 +361,31 @@ export default function AdvboxTransacoes() {
     }
   };
 
+  // Resolver nomes de clientes Asaas (backfill controlado pelo botão)
+  const [resolvingNames, setResolvingNames] = useState(false);
+  const handleResolveNames = async () => {
+    setResolvingNames(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-resolve-customers", {
+        body: { limit: 30 },
+      });
+      if (error) throw error;
+      const pending = data?.pending ?? 0;
+      toast({
+        title: "Nomes atualizados",
+        description: `${data?.resolved ?? 0} clientes resolvidos${pending ? ` (faltam ~${pending}, rode novamente)` : ""}.`,
+      });
+      qc.invalidateQueries({ queryKey: ["asaas_customers_map"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_asaas"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_internas"] });
+    } catch (e: any) {
+      const msg = await getEdgeFunctionErrorMessage(e, "Erro ao resolver nomes");
+      toast({ title: "Não foi possível resolver nomes", description: msg, variant: "destructive" });
+    } finally {
+      setResolvingNames(false);
+    }
+  };
+
   // Excluir lançamento interno
   const handleDelete = async (tx: UnifiedTx) => {
     if (tx.source !== "internal") return;
@@ -427,6 +468,10 @@ export default function AdvboxTransacoes() {
           <Button size="sm" variant="default" onClick={handleSync} disabled={syncing}>
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sincronizando..." : "Sincronizar Asaas"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleResolveNames} disabled={resolvingNames}>
+            <Sparkles className={`w-3.5 h-3.5 mr-1.5 ${resolvingNames ? "animate-pulse" : ""}`} />
+            {resolvingNames ? "Resolvendo..." : "Resolver nomes"}
           </Button>
           <Button size="sm" onClick={() => navigate("/financeiro/lancamentos")}>
             <Plus className="w-3.5 h-3.5 mr-1.5" />Novo lançamento

@@ -139,6 +139,54 @@ Deno.serve(async (req) => {
   const errors: string[] = [];
   let hitRateLimit = false;
 
+  // Cache em memória de nomes resolvidos durante esta execução
+  const nameCache = new Map<string, string>();
+
+  async function resolveCustomerName(customerId: string | null | undefined): Promise<string> {
+    if (!customerId) return "";
+    if (nameCache.has(customerId)) return nameCache.get(customerId)!;
+    // 1) cache local (asaas_customers)
+    try {
+      const { data } = await service
+        .from("asaas_customers")
+        .select("name")
+        .eq("asaas_id", customerId)
+        .maybeSingle();
+      if (data?.name && data.name.trim() && !data.name.startsWith("cus_")) {
+        nameCache.set(customerId, data.name);
+        return data.name;
+      }
+    } catch (_) { /* ignore */ }
+    // 2) Asaas API
+    try {
+      const c = await asaasFetch(`/customers/${encodeURIComponent(customerId)}`);
+      if (c.ok && c.data?.name) {
+        const name = String(c.data.name).trim();
+        await service.from("asaas_customers").upsert(
+          {
+            asaas_id: customerId,
+            name,
+            cpf_cnpj: c.data.cpfCnpj ?? null,
+            email: c.data.email ?? null,
+            phone: c.data.phone ?? null,
+            mobile_phone: c.data.mobilePhone ?? null,
+            raw_payload: c.data,
+            last_synced_at: new Date().toISOString(),
+            last_resolution_error: null,
+          },
+          { onConflict: "asaas_id" },
+        );
+        nameCache.set(customerId, name);
+        return name;
+      }
+    } catch (e) {
+      if (e instanceof AsaasRateLimitError) throw e;
+      console.warn("[asaas-sync-charges] resolveCustomerName failed", customerId, String(e));
+    }
+    nameCache.set(customerId, "");
+    return "";
+  }
+
   for (const id of targetIds) {
     if (hitRateLimit) break;
     try {
@@ -150,7 +198,6 @@ Deno.serve(async (req) => {
       }
       const p = r.data;
 
-      // PIX QR só se aplicável e ainda não tiver
       let pixPayload: string | null = null;
       let pixEncodedImage: string | null = null;
       if ((p.billingType === "PIX" || p.billingType === "UNDEFINED") && p.status !== "RECEIVED") {
@@ -162,6 +209,8 @@ Deno.serve(async (req) => {
           }
         } catch (_) { /* ignore */ }
       }
+
+      const resolvedName = await resolveCustomerName(p.customer);
 
       const row: Record<string, unknown> = {
         asaas_id: p.id,
@@ -184,6 +233,7 @@ Deno.serve(async (req) => {
         bank_slip_barcode: p.identificationField ?? p.nossoNumero ?? null,
         raw_payload: p,
       };
+      if (resolvedName) row.customer_name = resolvedName;
       if (pixPayload) row.pix_qr_code = pixPayload;
       if (pixEncodedImage) row.pix_qr_image = pixEncodedImage;
 
