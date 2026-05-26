@@ -22,6 +22,8 @@ import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   pago: "default",
