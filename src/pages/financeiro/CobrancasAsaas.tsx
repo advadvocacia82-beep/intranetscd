@@ -39,6 +39,7 @@ const PRESETS: Record<string, Preset> = {
 type Charge = {
   id: string;
   asaas_id: string;
+  asaas_customer_id: string | null;
   customer_name: string;
   customer_cpf_cnpj: string | null;
   customer_email: string | null;
