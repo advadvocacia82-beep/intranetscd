@@ -565,7 +565,7 @@ export default function CobrancasAsaas() {
               Tem certeza que deseja excluir esta cobrança?
               {openDelete && (
                 <span className="block mt-2 text-foreground">
-                  <strong>{openDelete.customer_name}</strong> — {fmtMoney(openDelete.value)}
+                  <strong>{resolveCustomerName({ saved: openDelete.customer_name, asaasCustomerId: openDelete.asaas_customer_id, asaasCustomerNames: asaasMap, advboxCustomerNames: advboxMap })}</strong> — {fmtMoney(openDelete.value)}
                 </span>
               )}
               <span className="block mt-2 text-xs">A cobrança será cancelada também no Asaas.</span>
