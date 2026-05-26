@@ -878,6 +878,7 @@ function EditChargeDialog({
     billing_type: "UNDEFINED",
     status: "PENDING",
     observations: "",
+    payment_date: "",
   });
 
   useEffect(() => {
@@ -890,6 +891,7 @@ function EditChargeDialog({
         billing_type: charge.billing_type || "UNDEFINED",
         status: charge.status || "PENDING",
         observations: (charge as any).observations || "",
+        payment_date: (charge as any).payment_date || new Date().toISOString().slice(0, 10),
       });
     }
   }, [charge]);
