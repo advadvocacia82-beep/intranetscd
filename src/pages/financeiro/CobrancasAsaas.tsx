@@ -151,6 +151,29 @@ export default function CobrancasAsaas() {
     }
   }
 
+  async function handleReceive() {
+    if (!openReceive) return;
+    setReceivingNow(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-update-charge", {
+        body: {
+          asaas_id: openReceive.asaas_id,
+          status: "RECEIVED",
+          payment_date: receiveDate,
+        },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      toast.success("Cobrança marcada como recebida!");
+      setOpenReceive(null);
+      load({ sync: false });
+    } catch (e: any) {
+      toast.error("Erro ao marcar como recebida: " + (e.message || e));
+    } finally {
+      setReceivingNow(false);
+    }
+  }
+
   // Filtro de período (default: mês atual)
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
     try {
