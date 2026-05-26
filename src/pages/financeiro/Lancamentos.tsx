@@ -102,14 +102,23 @@ export default function Lancamentos() {
     ...advFilters,
   });
 
-  // Enriquecemos cada row com status_norm + competencia
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  // Enriquecemos cada row com status_norm + competencia + cliente_nome resolvido
   const enriched = useMemo(() => {
     return rows.map((r: any) => {
       const status_norm = normalizeStatus(r.tipo, r.status);
       const competencia = calcCompetencia(status_norm, r.data_pagamento, r.data_vencimento, r.created_at);
-      return { ...r, status_norm, competencia };
+      const cliente_nome_resolved = resolveCustomerName({
+        saved: r.cliente_nome,
+        asaasCustomerId: r.asaas_customer_id ?? r.raw?.asaas_customer_id ?? null,
+        advboxCustomerId: r.cliente_advbox_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
+      return { ...r, status_norm, competencia, cliente_nome_resolved };
     });
-  }, [rows]);
+  }, [rows, asaasMap, advboxMap]);
 
   const periodStart = format(range.start, "yyyy-MM-dd");
   const periodEnd = format(range.end, "yyyy-MM-dd");
