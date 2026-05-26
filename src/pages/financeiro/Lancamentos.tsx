@@ -397,7 +397,7 @@ export default function Lancamentos() {
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                           {r.created_at ? format(parseISO(r.created_at), "dd/MM/yyyy") : "—"}
                         </TableCell>
-                        <TableCell>{r.cliente_nome || "—"}</TableCell>
+                        <TableCell>{r.cliente_nome_resolved}</TableCell>
                         <TableCell>{r.categoria || "—"}</TableCell>
                         <TableCell className="max-w-xs truncate">{r.descricao || "—"}</TableCell>
                         <TableCell className="text-right font-medium">
