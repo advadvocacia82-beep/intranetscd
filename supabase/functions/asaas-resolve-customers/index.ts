@@ -141,8 +141,20 @@ Deno.serve(async (req) => {
         .eq("asaas_customer_id", cid)
         .or("customer_name.is.null,customer_name.eq.,customer_name.like.cus_%");
 
-      // Atualiza fin_lancamentos vinculados
-      await service.rpc("noop_ignore_errors", {}).catch(() => null);
+      // Propaga o nome para fin_lancamentos vinculados a essas cobranças
+      const { data: linkedCharges } = await service
+        .from("asaas_charges")
+        .select("asaas_id")
+        .eq("asaas_customer_id", cid);
+      const chargeIds = (linkedCharges ?? []).map((r: any) => r.asaas_id).filter(Boolean);
+      if (chargeIds.length > 0) {
+        await service
+          .from("fin_lancamentos")
+          .update({ cliente_nome: name })
+          .in("asaas_charge_id", chargeIds)
+          .or("cliente_nome.is.null,cliente_nome.eq.,cliente_nome.like.cus_%");
+      }
+
       resolved += 1;
     } catch (e) {
       if (e instanceof AsaasRateLimitError) {
@@ -154,11 +166,6 @@ Deno.serve(async (req) => {
       errors.push(`${cid}: ${String(e).slice(0, 200)}`);
     }
   }
-
-  // Sincroniza nomes para fin_lancamentos via asaas_charge_id
-  try {
-    await service.rpc("sync_fin_cliente_nome_from_asaas").catch(() => null);
-  } catch (_) { /* ignore — função opcional */ }
 
   return json({
     ok: !rateLimited,
