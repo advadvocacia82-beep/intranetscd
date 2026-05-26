@@ -24,6 +24,8 @@ import { motion } from "framer-motion";
 import { format, parseISO, startOfDay, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { toast } from "@/hooks/use-toast";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 const PAGE_SIZE = 50;
