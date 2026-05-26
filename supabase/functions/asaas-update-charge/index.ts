@@ -155,5 +155,5 @@ Deno.serve(async (req) => {
     if (dbErr) return json({ error: dbErr.message }, 500);
   }
 
-  return json({ ok: true, asaas: asaasData });
+  return json({ ok: true, received_in_cash: receivedInCash, asaas: asaasData });
 });
