@@ -219,16 +219,28 @@ export default function CobrancasAsaas() {
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
       };
 
-      // Sync ativo: puxa as cobranças mais recentes do Asaas antes de listar
+      // Sync ativo: só revalida cobranças em aberto do período selecionado,
+      // usando o modo controlado da edge function (fila + backoff em 429).
       if (opts.sync) {
         try {
           const sres = await fetch(
-            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges?days=180`,
-            { headers }
+            `https://${projectId}.supabase.co/functions/v1/asaas-sync-charges`,
+            {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                only_open: true,
+                period_start: dateRange.from,
+                period_end: dateRange.to,
+              }),
+            }
           );
           const sdata = await sres.json();
           if (sres.ok && sdata.ok) {
-            toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas do Asaas`);
+            if (sdata.upserted > 0) toast.success(`Sincronizado: ${sdata.upserted} cobranças atualizadas`);
+            else toast.info("Tudo em dia — nada para atualizar.");
+          } else if (sdata?.rate_limited) {
+            toast.warning("Limite temporário da API Asaas. Exibindo dados salvos.");
           } else {
             toast.warning("Sync parcial: " + (sdata?.error || "ver logs"));
           }
@@ -309,13 +321,23 @@ export default function CobrancasAsaas() {
     let received = 0, pending = 0, overdue = 0;
     filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
-      // Recebido conta somente entradas confirmadas (regime de caixa via payment_date)
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
     });
     return { received, pending, overdue, total: filteredCharges.length };
   }, [filteredCharges]);
+
+  // Paginação client-side: renderizar 500+ linhas (cada uma com 5 botões) era
+  // a principal causa da lentidão. 25 por página mantém a UI fluida.
+  const PAGE_SIZE = 25;
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [statusFilter, search, dateRange.from, dateRange.to]);
+  const totalPages = Math.max(1, Math.ceil(filteredCharges.length / PAGE_SIZE));
+  const pagedCharges = useMemo(
+    () => filteredCharges.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredCharges, page],
+  );
 
 
   return (
@@ -498,7 +520,7 @@ export default function CobrancasAsaas() {
                       </TableCell>
                     </TableRow>
                   )}
-                  {filteredCharges.map((c: any) => {
+                  {pagedCharges.map((c: any) => {
                     const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
                     return (
                       <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
@@ -557,6 +579,23 @@ export default function CobrancasAsaas() {
               </Table>
             </CardContent>
           </Card>
+
+          {filteredCharges.length > PAGE_SIZE && (
+            <div className="flex items-center justify-between mt-3 text-sm">
+              <span className="text-muted-foreground">
+                Mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filteredCharges.length)} de {filteredCharges.length}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  Anterior
+                </Button>
+                <span className="px-2">Página {page} de {totalPages}</span>
+                <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                  Próxima
+                </Button>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="pagamentos" className="mt-0">
