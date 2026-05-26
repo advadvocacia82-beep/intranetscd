@@ -309,13 +309,23 @@ export default function CobrancasAsaas() {
     let received = 0, pending = 0, overdue = 0;
     filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
-      // Recebido conta somente entradas confirmadas (regime de caixa via payment_date)
       if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
       else if (c.status === "OVERDUE") overdue += v;
       else if (c.status === "PENDING") pending += v;
     });
     return { received, pending, overdue, total: filteredCharges.length };
   }, [filteredCharges]);
+
+  // Paginação client-side: renderizar 500+ linhas (cada uma com 5 botões) era
+  // a principal causa da lentidão. 25 por página mantém a UI fluida.
+  const PAGE_SIZE = 25;
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [statusFilter, search, dateRange.from, dateRange.to]);
+  const totalPages = Math.max(1, Math.ceil(filteredCharges.length / PAGE_SIZE));
+  const pagedCharges = useMemo(
+    () => filteredCharges.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredCharges, page],
+  );
 
 
   return (
