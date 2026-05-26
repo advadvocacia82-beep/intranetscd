@@ -259,8 +259,17 @@ export default function CobrancasAsaas() {
   }
 
   const enrichedCharges = useMemo(
-    () => charges.map((c) => ({ ...c, competencia: asaasCompetencia(c) })),
-    [charges],
+    () => charges.map((c) => ({
+      ...c,
+      competencia: asaasCompetencia(c),
+      displayName: resolveCustomerName({
+        saved: c.customer_name,
+        asaasCustomerId: c.asaas_customer_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      }),
+    })),
+    [charges, asaasMap, advboxMap],
   );
 
   const filteredCharges = useMemo(() => {
