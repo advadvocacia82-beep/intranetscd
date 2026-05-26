@@ -1567,6 +1567,48 @@ export type Database = {
         }
         Relationships: []
       }
+      asaas_customers: {
+        Row: {
+          asaas_id: string
+          cpf_cnpj: string | null
+          created_at: string
+          email: string | null
+          last_resolution_error: string | null
+          last_synced_at: string
+          mobile_phone: string | null
+          name: string | null
+          phone: string | null
+          raw_payload: Json | null
+          updated_at: string
+        }
+        Insert: {
+          asaas_id: string
+          cpf_cnpj?: string | null
+          created_at?: string
+          email?: string | null
+          last_resolution_error?: string | null
+          last_synced_at?: string
+          mobile_phone?: string | null
+          name?: string | null
+          phone?: string | null
+          raw_payload?: Json | null
+          updated_at?: string
+        }
+        Update: {
+          asaas_id?: string
+          cpf_cnpj?: string | null
+          created_at?: string
+          email?: string | null
+          last_resolution_error?: string | null
+          last_synced_at?: string
+          mobile_phone?: string | null
+          name?: string | null
+          phone?: string | null
+          raw_payload?: Json | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       asaas_payment_logs: {
         Row: {
           created_at: string
