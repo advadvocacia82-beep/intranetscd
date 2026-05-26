@@ -189,6 +189,8 @@ export default function AdvboxTransacoes() {
   });
 
 
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
   // Unifica + dedupe (fin_lancamentos com asaas_charge_id tem prioridade)
   const unified: UnifiedTx[] = useMemo(() => {
     const internals = internalQuery.data ?? [];
@@ -203,12 +205,19 @@ export default function AdvboxTransacoes() {
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento = l.data_pagamento ?? null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+      const cliente_nome = resolveCustomerName({
+        saved: l.cliente_nome,
+        asaasCustomerId: l.asaas_customer_id ?? null,
+        advboxCustomerId: l.cliente_advbox_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
         tipo,
         descricao: l.descricao || l.categoria || "—",
-        cliente_nome: l.cliente_nome || "—",
+        cliente_nome,
         forma_pagamento: (l.forma_pagamento || "manual").toLowerCase(),
         valor: Number(l.valor || 0),
         status,
@@ -224,19 +233,24 @@ export default function AdvboxTransacoes() {
       .filter((c: any) => !linkedAsaasIds.has(c.asaas_id))
       .map((c: any) => {
         const status = mapAsaasStatus(c.status, c.due_date);
-        // Asaas pode retornar paymentDate em diferentes lugares — fallback raw_payload
         const rp = c.raw_payload || {};
         const data_pagamento =
           c.payment_date || c.client_payment_date ||
           rp.paymentDate || rp.confirmedDate || rp.clientPaymentDate || null;
         const data_vencimento = c.due_date ?? null;
         const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+        const cliente_nome = resolveCustomerName({
+          saved: c.customer_name,
+          asaasCustomerId: c.asaas_customer_id,
+          asaasCustomerNames: asaasMap,
+          advboxCustomerNames: advboxMap,
+        });
         return {
           id: `a_${c.id}`,
           source: "asaas",
           tipo: "receita",
           descricao: c.description || "Cobrança Asaas",
-          cliente_nome: c.customer_name || "—",
+          cliente_nome,
           forma_pagamento: mapAsaasBillingType(c.billing_type),
           valor: Number(c.value || 0),
           status,
@@ -250,7 +264,7 @@ export default function AdvboxTransacoes() {
 
 
     return [...fromInternal, ...fromAsaas];
-  }, [internalQuery.data, asaasQuery.data]);
+  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
 
   // Filtros client-side (período aplicado sobre a competência financeira)
   const filtered = useMemo(() => {
