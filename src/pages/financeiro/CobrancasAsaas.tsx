@@ -418,6 +418,10 @@ export default function CobrancasAsaas() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Atualizar
             </Button>
+            <Button variant="outline" onClick={handleResolveNames} disabled={resolvingNames} className="gap-2" title="Buscar nomes reais dos clientes Asaas que estão sem nome">
+              {resolvingNames ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              Resolver nomes
+            </Button>
             <ExportButtons
               data={filteredCharges}
               columns={[
