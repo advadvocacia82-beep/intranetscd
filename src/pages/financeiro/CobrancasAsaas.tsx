@@ -916,6 +916,7 @@ function EditChargeDialog({
           billing_type: form.billing_type,
           status: form.status,
           observations: form.observations,
+          payment_date: form.payment_date || undefined,
         },
       });
       if (error) throw error;
