@@ -469,6 +469,10 @@ export default function AdvboxTransacoes() {
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? "Sincronizando..." : "Sincronizar Asaas"}
           </Button>
+          <Button size="sm" variant="outline" onClick={handleResolveNames} disabled={resolvingNames}>
+            <Sparkles className={`w-3.5 h-3.5 mr-1.5 ${resolvingNames ? "animate-pulse" : ""}`} />
+            {resolvingNames ? "Resolvendo..." : "Resolver nomes"}
+          </Button>
           <Button size="sm" onClick={() => navigate("/financeiro/lancamentos")}>
             <Plus className="w-3.5 h-3.5 mr-1.5" />Novo lançamento
           </Button>
