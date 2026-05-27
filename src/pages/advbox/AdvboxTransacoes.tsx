@@ -49,29 +49,36 @@ type UnifiedTx = {
   raw: any;
 };
 
-const FONTE_META: Record<Fonte, { label: string; classes: string }> = {
+const FONTE_META: Record<Fonte, { label: string; classes: string; tooltip: string }> = {
   lancamento: {
     label: "Lançamento",
     classes: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
+    tooltip: "Lançamento interno criado manualmente ou importado (planilha/PDF) na Intranet.",
   },
   cobranca_pagamento: {
     label: "Cobrança/Pagamento",
     classes: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30",
+    tooltip: "Cobrança ou pagamento originado no Asaas (boleto, PIX, cartão, TED).",
   },
   transacao_advbox: {
     label: "Transação ADVBox",
     classes: "bg-muted text-muted-foreground border-border",
+    tooltip: "Transação sincronizada do ADVBox (CRM/financeiro do escritório).",
   },
 };
 
 function renderFonte(f: Fonte) {
   const m = FONTE_META[f];
   return (
-    <span className={`inline-flex items-center text-[10px] px-2 py-0.5 rounded-full border ${m.classes}`}>
+    <span
+      title={m.tooltip}
+      className={`inline-flex items-center text-[10px] px-2 py-0.5 rounded-full border cursor-help ${m.classes}`}
+    >
       {m.label}
     </span>
   );
 }
+
 
 // Calcula a "competência financeira":
 // pago/recebido -> data_pagamento; pendente/atrasado/cancelado -> data_vencimento;
@@ -180,13 +187,13 @@ export default function AdvboxTransacoes() {
   const [detalheOpen, setDetalheOpen] = useState<UnifiedTx | null>(null);
   const [asaasQuotaWarning, setAsaasQuotaWarning] = useState<string | null>(null);
 
-  // 1) Lançamentos internos (manual + asaas — EXCLUI advbox)
-  // Não filtra por data no servidor: a competência depende do status (pago/recebido usa data_pagamento).
+  // 1) Lê do view unificado (cobre lancamento + cobranca_pagamento + transacao_advbox)
+  // Não filtra por data no servidor: a competência depende do status.
   const internalQuery = useQuery({
     queryKey: ["transacoes_internas"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fin_lancamentos")
+      const { data, error } = await (supabase as any)
+        .from("fin_view_unificada")
         .select("*")
         .order("data_vencimento", { ascending: false })
         .limit(5000);
@@ -238,9 +245,10 @@ export default function AdvboxTransacoes() {
         advboxCustomerNames: advboxMap,
       });
       const fonte: Fonte =
-        l.origem === "advbox" ? "transacao_advbox"
-        : (l.origem === "asaas" || l.asaas_charge_id) ? "cobranca_pagamento"
-        : "lancamento";
+        (l.fonte as Fonte) ??
+        (l.origem === "advbox" ? "transacao_advbox"
+          : (l.origem === "asaas" || l.asaas_charge_id) ? "cobranca_pagamento"
+          : "lancamento");
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",

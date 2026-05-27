@@ -99,6 +99,7 @@ export default function Lancamentos() {
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
   const { data: rows = [], isLoading } = useFinLancamentos({
     tipo: tipoTab === "todos" ? undefined : tipoTab,
+    fonte: "lancamento",
     ...advFilters,
   });
 

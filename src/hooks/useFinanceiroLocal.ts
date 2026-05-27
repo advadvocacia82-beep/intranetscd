@@ -85,19 +85,12 @@ export interface FinLancamento {
   updated_at: string;
 }
 
+export type FinFonte = "lancamento" | "cobranca_pagamento" | "transacao_advbox";
+
 export interface FinFilters {
   start?: string;
   end?: string;
-  /**
-   * Inclui também lançamentos cuja data de criação/lançamento caiu na janela.
-   * Usado na tela de Lançamentos para não sumir com registros internos recém-criados.
-   */
   includeCreatedAtInCompetencia?: boolean;
-  /**
-   * Quando preenchidos, filtra por COMPETÊNCIA financeira:
-   * inclui lançamentos cujo data_vencimento OU data_pagamento caiam na janela
-   * (substitui start/end). Útil para o regime de caixa nos relatórios.
-   */
   competenciaStart?: string;
   competenciaEnd?: string;
   tipo?: "receita" | "despesa";
@@ -114,16 +107,25 @@ export interface FinFilters {
   valor_max?: number;
   reembolsavel?: boolean;
   origem?: string;
+  /**
+   * Filtra pela coluna `fonte` da view `fin_view_unificada`:
+   * - "lancamento" → lançamentos internos (manual/import)
+   * - "cobranca_pagamento" → cobranças/pagamentos Asaas
+   * - "transacao_advbox" → transações sincronizadas do ADVBox
+   */
+  fonte?: FinFonte;
 }
 
 export function useFinLancamentos(filters?: FinFilters) {
   return useQuery({
     queryKey: ["fin_lancamentos", filters],
     queryFn: async () => {
-      let q: any = supabase
-        .from("fin_lancamentos")
+      // Lê do view unificado (superset de fin_lancamentos + coluna `fonte`)
+      let q: any = (supabase as any)
+        .from("fin_view_unificada")
         .select("*")
         .limit(5000);
+      if (filters?.fonte) q = q.eq("fonte", filters.fonte);
       if (filters?.competenciaStart && filters?.competenciaEnd) {
         const s = filters.competenciaStart;
         const e = filters.competenciaEnd;
