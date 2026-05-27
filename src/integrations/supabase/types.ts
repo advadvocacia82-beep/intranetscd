@@ -9288,74 +9288,167 @@ export type Database = {
       }
       fin_view_unificada: {
         Row: {
+          advbox_category_id: number | null
+          advbox_cost_center_id: number | null
           advbox_customer_id: number | null
           advbox_transaction_id: string | null
+          anexo_urls: string[] | null
           asaas_charge_id: string | null
           categoria: string | null
+          centro_custo_id: string | null
           cliente_advbox_id: number | null
           cliente_nome: string | null
+          competencia: string | null
+          conta_origem_id: string | null
           created_at: string | null
+          created_by: string | null
           data: string | null
           data_pagamento: string | null
           data_vencimento: string | null
           descricao: string | null
           fonte: string | null
+          forma_pagamento: string | null
+          funcionario_nome: string | null
           id: string | null
+          juros_percent: number | null
+          lawsuit_advbox_id: number | null
+          multa_percent: number | null
+          observacoes: string | null
           origem: string | null
           parent_lancamento_id: string | null
+          pendente_sync_advbox: boolean | null
+          processo_id: string | null
+          reembolsado_em: string | null
+          reembolsavel: boolean | null
+          repetir_meses: number | null
+          sigilo: boolean | null
           status: string | null
+          subtipo_despesa: string | null
+          subtipo_receita: string | null
+          sync_attempted_at: string | null
+          sync_error: string | null
           tipo: string | null
           updated_at: string | null
           valor: number | null
+          valor_juros: number | null
         }
         Insert: {
+          advbox_category_id?: number | null
+          advbox_cost_center_id?: number | null
           advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
+          anexo_urls?: string[] | null
           asaas_charge_id?: string | null
           categoria?: string | null
+          centro_custo_id?: string | null
           cliente_advbox_id?: number | null
           cliente_nome?: string | null
+          competencia?: string | null
+          conta_origem_id?: string | null
           created_at?: string | null
+          created_by?: string | null
           data?: never
           data_pagamento?: string | null
           data_vencimento?: string | null
           descricao?: string | null
           fonte?: never
+          forma_pagamento?: string | null
+          funcionario_nome?: string | null
           id?: string | null
+          juros_percent?: number | null
+          lawsuit_advbox_id?: number | null
+          multa_percent?: number | null
+          observacoes?: string | null
           origem?: string | null
           parent_lancamento_id?: string | null
+          pendente_sync_advbox?: boolean | null
+          processo_id?: string | null
+          reembolsado_em?: string | null
+          reembolsavel?: boolean | null
+          repetir_meses?: number | null
+          sigilo?: boolean | null
           status?: string | null
+          subtipo_despesa?: string | null
+          subtipo_receita?: string | null
+          sync_attempted_at?: string | null
+          sync_error?: string | null
           tipo?: string | null
           updated_at?: string | null
           valor?: number | null
+          valor_juros?: number | null
         }
         Update: {
+          advbox_category_id?: number | null
+          advbox_cost_center_id?: number | null
           advbox_customer_id?: number | null
           advbox_transaction_id?: string | null
+          anexo_urls?: string[] | null
           asaas_charge_id?: string | null
           categoria?: string | null
+          centro_custo_id?: string | null
           cliente_advbox_id?: number | null
           cliente_nome?: string | null
+          competencia?: string | null
+          conta_origem_id?: string | null
           created_at?: string | null
+          created_by?: string | null
           data?: never
           data_pagamento?: string | null
           data_vencimento?: string | null
           descricao?: string | null
           fonte?: never
+          forma_pagamento?: string | null
+          funcionario_nome?: string | null
           id?: string | null
+          juros_percent?: number | null
+          lawsuit_advbox_id?: number | null
+          multa_percent?: number | null
+          observacoes?: string | null
           origem?: string | null
           parent_lancamento_id?: string | null
+          pendente_sync_advbox?: boolean | null
+          processo_id?: string | null
+          reembolsado_em?: string | null
+          reembolsavel?: boolean | null
+          repetir_meses?: number | null
+          sigilo?: boolean | null
           status?: string | null
+          subtipo_despesa?: string | null
+          subtipo_receita?: string | null
+          sync_attempted_at?: string | null
+          sync_error?: string | null
           tipo?: string | null
           updated_at?: string | null
           valor?: number | null
+          valor_juros?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "fin_lancamentos_centro_custo_id_fkey"
+            columns: ["centro_custo_id"]
+            isOneToOne: false
+            referencedRelation: "centros_custo"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "fin_lancamentos_cliente_advbox_id_fkey"
             columns: ["cliente_advbox_id"]
             isOneToOne: false
             referencedRelation: "advbox_clients"
+            referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_conta_origem_id_fkey"
+            columns: ["conta_origem_id"]
+            isOneToOne: false
+            referencedRelation: "fin_contas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_lawsuit_advbox_id_fkey"
+            columns: ["lawsuit_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_lawsuits"
             referencedColumns: ["advbox_id"]
           },
           {
