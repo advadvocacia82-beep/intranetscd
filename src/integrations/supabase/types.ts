@@ -311,6 +311,13 @@ export type Database = {
             referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "advbox_financial_sync_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_view_unificada"
+            referencedColumns: ["id"]
+          },
         ]
       }
       advbox_lawsuits: {
@@ -3921,7 +3928,44 @@ export type Database = {
             referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "fin_alerts_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_view_unificada"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      fin_audit_log: {
+        Row: {
+          acao: string
+          criterio: string | null
+          detalhes: Json | null
+          executado_em: string
+          executado_por: string | null
+          id: string
+          qty_afetada: number | null
+        }
+        Insert: {
+          acao: string
+          criterio?: string | null
+          detalhes?: Json | null
+          executado_em?: string
+          executado_por?: string | null
+          id?: string
+          qty_afetada?: number | null
+        }
+        Update: {
+          acao?: string
+          criterio?: string | null
+          detalhes?: Json | null
+          executado_em?: string
+          executado_por?: string | null
+          id?: string
+          qty_afetada?: number | null
+        }
+        Relationships: []
       }
       fin_categorias: {
         Row: {
@@ -4180,6 +4224,13 @@ export type Database = {
             columns: ["parent_lancamento_id"]
             isOneToOne: false
             referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
+            columns: ["parent_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_view_unificada"
             referencedColumns: ["id"]
           },
         ]
@@ -9234,6 +9285,94 @@ export type Database = {
           total: number | null
         }
         Relationships: []
+      }
+      fin_view_unificada: {
+        Row: {
+          advbox_customer_id: number | null
+          advbox_transaction_id: string | null
+          asaas_charge_id: string | null
+          categoria: string | null
+          cliente_advbox_id: number | null
+          cliente_nome: string | null
+          created_at: string | null
+          data: string | null
+          data_pagamento: string | null
+          data_vencimento: string | null
+          descricao: string | null
+          fonte: string | null
+          id: string | null
+          origem: string | null
+          parent_lancamento_id: string | null
+          status: string | null
+          tipo: string | null
+          updated_at: string | null
+          valor: number | null
+        }
+        Insert: {
+          advbox_customer_id?: number | null
+          advbox_transaction_id?: string | null
+          asaas_charge_id?: string | null
+          categoria?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
+          created_at?: string | null
+          data?: never
+          data_pagamento?: string | null
+          data_vencimento?: string | null
+          descricao?: string | null
+          fonte?: never
+          id?: string | null
+          origem?: string | null
+          parent_lancamento_id?: string | null
+          status?: string | null
+          tipo?: string | null
+          updated_at?: string | null
+          valor?: number | null
+        }
+        Update: {
+          advbox_customer_id?: number | null
+          advbox_transaction_id?: string | null
+          asaas_charge_id?: string | null
+          categoria?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
+          created_at?: string | null
+          data?: never
+          data_pagamento?: string | null
+          data_vencimento?: string | null
+          descricao?: string | null
+          fonte?: never
+          id?: string | null
+          origem?: string | null
+          parent_lancamento_id?: string | null
+          status?: string | null
+          tipo?: string | null
+          updated_at?: string | null
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_lancamentos_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_clients"
+            referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
+            columns: ["parent_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
+            columns: ["parent_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_view_unificada"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Functions: {
