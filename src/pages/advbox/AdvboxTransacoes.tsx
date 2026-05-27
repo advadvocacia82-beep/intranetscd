@@ -659,7 +659,7 @@ export default function AdvboxTransacoes() {
                     <TableHead className="w-[100px]">Vencimento</TableHead>
                     <TableHead className="w-[100px]">Pagamento</TableHead>
                     <TableHead>Cliente / Descrição</TableHead>
-                    <TableHead className="w-[90px]">Origem</TableHead>
+                    <TableHead className="w-[150px]">Fonte</TableHead>
                     <TableHead className="w-[90px]">Tipo</TableHead>
                     <TableHead className="w-[100px]">Forma</TableHead>
                     <TableHead className="w-[100px]">Status</TableHead>
