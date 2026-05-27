@@ -187,13 +187,13 @@ export default function AdvboxTransacoes() {
   const [detalheOpen, setDetalheOpen] = useState<UnifiedTx | null>(null);
   const [asaasQuotaWarning, setAsaasQuotaWarning] = useState<string | null>(null);
 
-  // 1) Lançamentos internos (manual + asaas — EXCLUI advbox)
-  // Não filtra por data no servidor: a competência depende do status (pago/recebido usa data_pagamento).
+  // 1) Lê do view unificado (cobre lancamento + cobranca_pagamento + transacao_advbox)
+  // Não filtra por data no servidor: a competência depende do status.
   const internalQuery = useQuery({
     queryKey: ["transacoes_internas"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fin_lancamentos")
+      const { data, error } = await (supabase as any)
+        .from("fin_view_unificada")
         .select("*")
         .order("data_vencimento", { ascending: false })
         .limit(5000);
