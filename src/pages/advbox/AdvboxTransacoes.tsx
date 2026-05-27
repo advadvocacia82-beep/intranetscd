@@ -188,7 +188,6 @@ export default function AdvboxTransacoes() {
       const { data, error } = await supabase
         .from("fin_lancamentos")
         .select("*")
-        .neq("origem", "advbox")
         .order("data_vencimento", { ascending: false })
         .limit(5000);
       if (error) throw error;
