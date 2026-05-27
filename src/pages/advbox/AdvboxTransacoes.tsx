@@ -279,6 +279,7 @@ export default function AdvboxTransacoes() {
         return {
           id: `a_${c.id}`,
           source: "asaas",
+          fonte: "cobranca_pagamento" as Fonte,
           tipo: "receita",
           descricao: c.description || "Cobrança Asaas",
           cliente_nome,
