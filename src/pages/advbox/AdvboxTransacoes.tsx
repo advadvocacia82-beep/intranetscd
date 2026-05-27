@@ -238,9 +238,14 @@ export default function AdvboxTransacoes() {
         asaasCustomerNames: asaasMap,
         advboxCustomerNames: advboxMap,
       });
+      const fonte: Fonte =
+        l.origem === "advbox" ? "transacao_advbox"
+        : (l.origem === "asaas" || l.asaas_charge_id) ? "cobranca_pagamento"
+        : "lancamento";
       return {
         id: `i_${l.id}`,
         source: l.origem === "asaas" || l.asaas_charge_id ? "asaas" : "internal",
+        fonte,
         tipo,
         descricao: l.descricao || l.categoria || "—",
         cliente_nome,
