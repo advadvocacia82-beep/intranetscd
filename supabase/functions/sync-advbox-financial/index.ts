@@ -323,6 +323,38 @@ Deno.serve(async (req) => {
         const advCostCenterId = tx.cost_centers_id ? Number(tx.cost_centers_id) : null;
         const advCustomerId = tx.customers_id ? Number(tx.customers_id) : null;
 
+        // === RESOLUCAO DE CLIENTE (3 niveis): id direto -> CPF/CNPJ -> nome ===
+        let clienteAdvId: number | null = null;
+        let clienteNome: string | null = (tx.name || tx.identification || "").toString().trim() || null;
+        if (advCustomerId) {
+          const { data: c1 } = await supabase
+            .from("advbox_clients").select("advbox_id, name")
+            .eq("advbox_id", advCustomerId).maybeSingle();
+          if (c1?.advbox_id) { clienteAdvId = c1.advbox_id as number; clienteNome = c1.name || clienteNome; }
+        }
+        if (!clienteAdvId) {
+          const rawDoc = `${tx.identification ?? ""} ${tx.description ?? ""}`;
+          const onlyDigits = rawDoc.replace(/\D+/g, "");
+          if (onlyDigits.length >= 11) {
+            const { data: cands } = await supabase
+              .from("advbox_clients").select("advbox_id, name, document").limit(2000);
+            for (const c of cands || []) {
+              const d = (c.document || "").replace(/\D+/g, "");
+              if (d.length >= 11 && onlyDigits.includes(d)) {
+                clienteAdvId = c.advbox_id as number;
+                clienteNome = c.name || clienteNome;
+                break;
+              }
+            }
+          }
+        }
+        if (!clienteAdvId && clienteNome && clienteNome.length >= 6) {
+          const { data: c3 } = await supabase
+            .from("advbox_clients").select("advbox_id, name")
+            .ilike("name", clienteNome).maybeSingle();
+          if (c3?.advbox_id) { clienteAdvId = c3.advbox_id as number; clienteNome = c3.name || clienteNome; }
+        }
+
         // 1) tenta achar pelo advbox_transaction_id
         let { data: existing } = await supabase
           .from("fin_lancamentos")
@@ -364,7 +396,8 @@ Deno.serve(async (req) => {
               valor: newAmount,
               tipo,
               categoria: tx.category || null,
-              cliente_nome: tx.name || tx.identification || null,
+              cliente_nome: clienteNome,
+              cliente_advbox_id: clienteAdvId,
               descricao: tx.description || null,
               conta_origem_id: contaId,
               centro_custo_id: centroCustoId,
@@ -391,7 +424,8 @@ Deno.serve(async (req) => {
             data_pagamento: newPaymentDate,
             status: newStatus,
             categoria: tx.category || null,
-            cliente_nome: tx.name || tx.identification || null,
+            cliente_nome: clienteNome,
+            cliente_advbox_id: clienteAdvId,
             processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
             conta_origem_id: contaId,
             centro_custo_id: centroCustoId,
