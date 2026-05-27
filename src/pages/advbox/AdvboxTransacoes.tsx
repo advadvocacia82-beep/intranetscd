@@ -684,9 +684,7 @@ export default function AdvboxTransacoes() {
                         <div className="text-xs text-muted-foreground truncate">{t.descricao}</div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={t.source === "asaas" ? "default" : "outline"} className="text-[10px]">
-                          {t.source === "asaas" ? "Asaas" : "Sistema"}
-                        </Badge>
+                        {renderFonte(t.fonte)}
                       </TableCell>
                       <TableCell>
                         <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full ${t.tipo === "receita" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-red-500/15 text-red-700 dark:text-red-400"}`}>
