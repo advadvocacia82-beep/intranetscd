@@ -384,70 +384,64 @@ Deno.serve(async (req) => {
           }
         }
 
+        // Detecta no-op cedo para preservar o contador skipped++ idêntico ao comportamento anterior
         if (existing) {
           const needsUpdate = existing.status !== newStatus
             || existing.data_pagamento !== newPaymentDate
             || Number(existing.valor) !== newAmount;
-          if (needsUpdate) {
-            await supabase.from("fin_lancamentos").update({
-              status: newStatus,
-              data_pagamento: newPaymentDate,
-              data_vencimento: newDueDate,
-              valor: newAmount,
-              tipo,
-              categoria: tx.category || null,
-              cliente_nome: clienteNome,
-              cliente_advbox_id: clienteAdvId,
-              descricao: tx.description || null,
-              conta_origem_id: contaId,
-              centro_custo_id: centroCustoId,
-              advbox_category_id: advCategoryId,
-              advbox_cost_center_id: advCostCenterId,
-              advbox_customer_id: advCustomerId,
-              updated_at: new Date().toISOString(),
-            }).eq("id", existing.id);
-            updated++;
-          } else {
+          if (!needsUpdate) {
             skipped++;
-          }
-          await supabase.from("advbox_financial_sync").upsert({
-            advbox_transaction_id: advId,
-            advbox_data: tx,
-            lancamento_id: existing.id,
-            last_updated: new Date().toISOString(),
-          }, { onConflict: "advbox_transaction_id" });
-        } else {
-          const { data: ins, error: insErr } = await supabase.from("fin_lancamentos").insert({
-            tipo,
-            valor: newAmount,
-            data_vencimento: newDueDate,
-            data_pagamento: newPaymentDate,
-            status: newStatus,
-            categoria: tx.category || null,
-            cliente_nome: clienteNome,
-            cliente_advbox_id: clienteAdvId,
-            processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
-            conta_origem_id: contaId,
-            centro_custo_id: centroCustoId,
-            advbox_transaction_id: advId,
-            advbox_category_id: advCategoryId,
-            advbox_cost_center_id: advCostCenterId,
-            advbox_customer_id: advCustomerId,
-            descricao: tx.description || null,
-            origem: "advbox",
-          }).select("id").single();
-          if (insErr) {
-            console.error(`Insert error ${advId}:`, insErr.message);
-            skipped++;
-          } else {
-            created++;
             await supabase.from("advbox_financial_sync").upsert({
               advbox_transaction_id: advId,
               advbox_data: tx,
-              lancamento_id: ins!.id,
+              lancamento_id: existing.id,
               last_updated: new Date().toISOString(),
             }, { onConflict: "advbox_transaction_id" });
+            processed++;
+            continue;
           }
+        }
+
+        // UPSERT real por advbox_transaction_id (idempotente em concorrência)
+        const payload: Record<string, any> = {
+          tipo,
+          valor: newAmount,
+          data_vencimento: newDueDate,
+          data_pagamento: newPaymentDate,
+          status: newStatus,
+          categoria: tx.category || null,
+          cliente_nome: clienteNome,
+          cliente_advbox_id: clienteAdvId,
+          processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
+          conta_origem_id: contaId,
+          centro_custo_id: centroCustoId,
+          advbox_transaction_id: advId,
+          advbox_category_id: advCategoryId,
+          advbox_cost_center_id: advCostCenterId,
+          advbox_customer_id: advCustomerId,
+          descricao: tx.description || null,
+          origem: "advbox",
+          updated_at: new Date().toISOString(),
+        };
+        const { data: ups, error: upsErr } = await supabase
+          .from("fin_lancamentos")
+          .upsert(payload, { onConflict: "advbox_transaction_id", ignoreDuplicates: false })
+          .select("id, created_at, updated_at")
+          .single();
+
+        if (upsErr) {
+          console.error(`Upsert error ${advId}:`, upsErr.message);
+          skipped++;
+        } else if (ups) {
+          // INSERT novo: created_at ~= updated_at (mesma transação). UPDATE: já existia.
+          const wasInsert = !existing;
+          if (wasInsert) created++; else updated++;
+          await supabase.from("advbox_financial_sync").upsert({
+            advbox_transaction_id: advId,
+            advbox_data: tx,
+            lancamento_id: ups.id,
+            last_updated: new Date().toISOString(),
+          }, { onConflict: "advbox_transaction_id" });
         }
         processed++;
       }
