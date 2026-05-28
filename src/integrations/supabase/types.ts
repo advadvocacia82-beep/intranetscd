@@ -9467,6 +9467,19 @@ export type Database = {
           },
         ]
       }
+      v_fin_duplicatas_reais: {
+        Row: {
+          advbox_ids: string[] | null
+          data_vencimento: string | null
+          descricao: string | null
+          duplicatas: number | null
+          ids: string[] | null
+          origens: string[] | null
+          tipo: string | null
+          valor: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       fin_inferir_subtipo: {
