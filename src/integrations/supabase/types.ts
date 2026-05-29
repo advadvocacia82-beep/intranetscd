@@ -8601,6 +8601,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "fk_agents_pack_org_stage"
+            columns: ["org_stage_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_ai_org_stages"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "whatsapp_ai_agents_pack_instance_agent_id_fkey"
             columns: ["instance_agent_id"]
             isOneToOne: false
@@ -8809,6 +8816,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      whatsapp_ai_org_stages: {
+        Row: {
+          color_hint: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_builtin: boolean
+          name: string
+          order_index: number
+          sector: string
+          updated_at: string
+        }
+        Insert: {
+          color_hint?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_builtin?: boolean
+          name: string
+          order_index?: number
+          sector: string
+          updated_at?: string
+        }
+        Update: {
+          color_hint?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_builtin?: boolean
+          name?: string
+          order_index?: number
+          sector?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       whatsapp_ai_sector_defaults: {
         Row: {
