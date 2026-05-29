@@ -9155,6 +9155,56 @@ export type Database = {
           },
         ]
       }
+      whatsapp_conversation_summaries: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          generated_at: string
+          generated_by: string | null
+          id: string
+          message_count_at_generation: number
+          model_used: string | null
+          summary: string
+          token_count_input: number | null
+          token_count_output: number | null
+          updated_at: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          generated_at?: string
+          generated_by?: string | null
+          id?: string
+          message_count_at_generation?: number
+          model_used?: string | null
+          summary: string
+          token_count_input?: number | null
+          token_count_output?: number | null
+          updated_at?: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          generated_at?: string
+          generated_by?: string | null
+          id?: string
+          message_count_at_generation?: number
+          model_used?: string | null
+          summary?: string
+          token_count_input?: number | null
+          token_count_output?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_conversation_summaries_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_conversations: {
         Row: {
           agent_id: string | null
