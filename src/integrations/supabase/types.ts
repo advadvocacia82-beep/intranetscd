@@ -870,6 +870,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "agent_logs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "agent_logs_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
@@ -1034,6 +1041,13 @@ export type Database = {
             referencedRelation: "whatsapp_agents"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "ai_assistant_config_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       ai_conversations: {
@@ -1112,6 +1126,13 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_intents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
             referencedColumns: ["id"]
           },
         ]
@@ -1277,6 +1298,13 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_training_documents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
             referencedColumns: ["id"]
           },
         ]
@@ -4656,6 +4684,30 @@ export type Database = {
           title?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      internal_settings: {
+        Row: {
+          description: string | null
+          key: string
+          updated_at: string
+          updated_by: string | null
+          value: Json
+        }
+        Insert: {
+          description?: string | null
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+          value: Json
+        }
+        Update: {
+          description?: string | null
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json
         }
         Relationships: []
       }
@@ -8555,6 +8607,13 @@ export type Database = {
             referencedRelation: "whatsapp_agents"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_ai_agents_pack_instance_agent_id_fkey"
+            columns: ["instance_agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_ai_audit_log: {
@@ -8691,6 +8750,13 @@ export type Database = {
             referencedRelation: "whatsapp_agents"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_ai_config_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_ai_intents: {
@@ -8733,6 +8799,13 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_intents_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
             referencedColumns: ["id"]
           },
         ]
@@ -8851,6 +8924,13 @@ export type Database = {
             referencedRelation: "whatsapp_agents"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "whatsapp_ai_training_docs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       whatsapp_ai_usage_logs: {
@@ -8899,6 +8979,13 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_usage_logs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
             referencedColumns: ["id"]
           },
           {
@@ -9107,6 +9194,84 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversations_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_message_send_log: {
+        Row: {
+          attempted_at: string
+          error_text: string | null
+          id: string
+          instance_agent_id: string | null
+          latency_ms: number | null
+          message_id: string | null
+          payload: Json | null
+          phone_to: string | null
+          queue_id: string | null
+          status_http: number | null
+          zapi_response: Json | null
+        }
+        Insert: {
+          attempted_at?: string
+          error_text?: string | null
+          id?: string
+          instance_agent_id?: string | null
+          latency_ms?: number | null
+          message_id?: string | null
+          payload?: Json | null
+          phone_to?: string | null
+          queue_id?: string | null
+          status_http?: number | null
+          zapi_response?: Json | null
+        }
+        Update: {
+          attempted_at?: string
+          error_text?: string | null
+          id?: string
+          instance_agent_id?: string | null
+          latency_ms?: number | null
+          message_id?: string | null
+          payload?: Json | null
+          phone_to?: string | null
+          queue_id?: string | null
+          status_http?: number | null
+          zapi_response?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_message_send_log_instance_agent_id_fkey"
+            columns: ["instance_agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_message_send_log_instance_agent_id_fkey"
+            columns: ["instance_agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_message_send_log_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_message_send_log_queue_id_fkey"
+            columns: ["queue_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_send_queue"
             referencedColumns: ["id"]
           },
         ]
@@ -9632,8 +9797,77 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_agents_public: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string | null
+          is_active: boolean | null
+          is_default: boolean | null
+          name: string | null
+          phone_number: string | null
+          sector: string | null
+          webhook_configured: boolean | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          is_default?: boolean | null
+          name?: string | null
+          phone_number?: string | null
+          sector?: string | null
+          webhook_configured?: boolean | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          is_default?: boolean | null
+          name?: string | null
+          phone_number?: string | null
+          sector?: string | null
+          webhook_configured?: boolean | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      claim_queue_items: {
+        Args: { _limit?: number }
+        Returns: {
+          attempts: number
+          caption: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          dedupe_key: string | null
+          file_name: string | null
+          id: string
+          last_error: string | null
+          media_url: string | null
+          message: string | null
+          message_type: string
+          metadata: Json | null
+          origin_id: string | null
+          origin_table: string | null
+          phone: string
+          priority: number
+          scheduled_at: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+          vary_text: boolean
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "whatsapp_send_queue"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       fin_inferir_subtipo: {
         Args: { p_categoria: string; p_descricao: string; p_tipo: string }
         Returns: string
