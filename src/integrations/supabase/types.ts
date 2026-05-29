@@ -8429,6 +8429,7 @@ export type Database = {
           is_default: boolean | null
           name: string
           phone_number: string | null
+          sector: string
           updated_at: string | null
           user_id: string
           webhook_configured: boolean | null
@@ -8444,6 +8445,7 @@ export type Database = {
           is_default?: boolean | null
           name?: string
           phone_number?: string | null
+          sector?: string
           updated_at?: string | null
           user_id: string
           webhook_configured?: boolean | null
@@ -8459,6 +8461,7 @@ export type Database = {
           is_default?: boolean | null
           name?: string
           phone_number?: string | null
+          sector?: string
           updated_at?: string | null
           user_id?: string
           webhook_configured?: boolean | null
@@ -8467,6 +8470,92 @@ export type Database = {
           zapi_token?: string | null
         }
         Relationships: []
+      }
+      whatsapp_ai_agents_pack: {
+        Row: {
+          agent_color: string | null
+          communication_style: string | null
+          created_at: string
+          description: string | null
+          handoff_to_agent_ids: string[]
+          id: string
+          instance_agent_id: string
+          is_active: boolean
+          modelo: string
+          name: string
+          org_position: number
+          org_role: string | null
+          org_stage_id: string | null
+          purpose: string | null
+          response_delay_seconds: number | null
+          restrict_to_training: boolean | null
+          sector: string
+          sign_agent_name: boolean | null
+          split_long_messages: boolean | null
+          system_prompt: string
+          temperatura: number
+          updated_at: string
+          use_emojis: boolean | null
+        }
+        Insert: {
+          agent_color?: string | null
+          communication_style?: string | null
+          created_at?: string
+          description?: string | null
+          handoff_to_agent_ids?: string[]
+          id?: string
+          instance_agent_id: string
+          is_active?: boolean
+          modelo?: string
+          name: string
+          org_position?: number
+          org_role?: string | null
+          org_stage_id?: string | null
+          purpose?: string | null
+          response_delay_seconds?: number | null
+          restrict_to_training?: boolean | null
+          sector: string
+          sign_agent_name?: boolean | null
+          split_long_messages?: boolean | null
+          system_prompt: string
+          temperatura?: number
+          updated_at?: string
+          use_emojis?: boolean | null
+        }
+        Update: {
+          agent_color?: string | null
+          communication_style?: string | null
+          created_at?: string
+          description?: string | null
+          handoff_to_agent_ids?: string[]
+          id?: string
+          instance_agent_id?: string
+          is_active?: boolean
+          modelo?: string
+          name?: string
+          org_position?: number
+          org_role?: string | null
+          org_stage_id?: string | null
+          purpose?: string | null
+          response_delay_seconds?: number | null
+          restrict_to_training?: boolean | null
+          sector?: string
+          sign_agent_name?: boolean | null
+          split_long_messages?: boolean | null
+          system_prompt?: string
+          temperatura?: number
+          updated_at?: string
+          use_emojis?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_agents_pack_instance_agent_id_fkey"
+            columns: ["instance_agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_agents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       whatsapp_ai_audit_log: {
         Row: {
@@ -8647,6 +8736,69 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      whatsapp_ai_sector_defaults: {
+        Row: {
+          communication_style: string | null
+          created_at: string
+          inactivity_message: string | null
+          inactivity_timeout_minutes: number | null
+          max_split_parts: number | null
+          min_send_interval_seconds: number | null
+          purpose: string | null
+          response_delay_seconds: number | null
+          restrict_to_training: boolean | null
+          sector: string
+          send_jitter_seconds: number | null
+          sign_agent_name: boolean | null
+          split_long_messages: boolean | null
+          split_max_pause_seconds: number | null
+          split_min_pause_seconds: number | null
+          split_threshold_chars: number | null
+          updated_at: string
+          use_emojis: boolean | null
+        }
+        Insert: {
+          communication_style?: string | null
+          created_at?: string
+          inactivity_message?: string | null
+          inactivity_timeout_minutes?: number | null
+          max_split_parts?: number | null
+          min_send_interval_seconds?: number | null
+          purpose?: string | null
+          response_delay_seconds?: number | null
+          restrict_to_training?: boolean | null
+          sector: string
+          send_jitter_seconds?: number | null
+          sign_agent_name?: boolean | null
+          split_long_messages?: boolean | null
+          split_max_pause_seconds?: number | null
+          split_min_pause_seconds?: number | null
+          split_threshold_chars?: number | null
+          updated_at?: string
+          use_emojis?: boolean | null
+        }
+        Update: {
+          communication_style?: string | null
+          created_at?: string
+          inactivity_message?: string | null
+          inactivity_timeout_minutes?: number | null
+          max_split_parts?: number | null
+          min_send_interval_seconds?: number | null
+          purpose?: string | null
+          response_delay_seconds?: number | null
+          restrict_to_training?: boolean | null
+          sector?: string
+          send_jitter_seconds?: number | null
+          sign_agent_name?: boolean | null
+          split_long_messages?: boolean | null
+          split_max_pause_seconds?: number | null
+          split_min_pause_seconds?: number | null
+          split_threshold_chars?: number | null
+          updated_at?: string
+          use_emojis?: boolean | null
+        }
+        Relationships: []
       }
       whatsapp_ai_training_docs: {
         Row: {
@@ -9487,6 +9639,10 @@ export type Database = {
         Returns: string
       }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
+      get_agent_effective_config: {
+        Args: { p_agent_id: string }
+        Returns: Json
+      }
       get_all_profiles: {
         Args: never
         Returns: {
