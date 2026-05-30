@@ -9227,6 +9227,7 @@ export type Database = {
           lead_id: string | null
           lead_status: string | null
           profile_picture_url: string | null
+          sector: string
           unread_count: number
           updated_at: string
           user_id: string
@@ -9252,6 +9253,7 @@ export type Database = {
           lead_id?: string | null
           lead_status?: string | null
           profile_picture_url?: string | null
+          sector?: string
           unread_count?: number
           updated_at?: string
           user_id: string
@@ -9277,6 +9279,7 @@ export type Database = {
           lead_id?: string | null
           lead_status?: string | null
           profile_picture_url?: string | null
+          sector?: string
           unread_count?: number
           updated_at?: string
           user_id?: string
@@ -9461,6 +9464,7 @@ export type Database = {
           phone: string
           priority: number
           scheduled_at: string
+          sector: string
           sent_at: string | null
           status: string
           updated_at: string
@@ -9485,6 +9489,7 @@ export type Database = {
           phone: string
           priority?: number
           scheduled_at?: string
+          sector?: string
           sent_at?: string | null
           status?: string
           updated_at?: string
@@ -9509,6 +9514,7 @@ export type Database = {
           phone?: string
           priority?: number
           scheduled_at?: string
+          sector?: string
           sent_at?: string | null
           status?: string
           updated_at?: string
@@ -9949,6 +9955,7 @@ export type Database = {
           phone: string
           priority: number
           scheduled_at: string
+          sector: string
           sent_at: string | null
           status: string
           updated_at: string

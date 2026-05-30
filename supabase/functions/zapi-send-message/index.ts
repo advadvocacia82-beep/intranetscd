@@ -19,29 +19,54 @@ serve(async (req) => {
   }
 
   try {
-    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-    const TOKEN = Deno.env.get("ZAPI_TOKEN");
-    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
-
-    if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
-      return new Response(JSON.stringify({ error: "Z-API secrets not configured" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
-    const ZAPI_HEADERS = {
-      "Client-Token": CLIENT_TOKEN,
-      "Content-Type": "application/json",
-    };
-
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
     const body = await req.json();
+
+    // ─── Roteamento por sector (FASE 5 v2) ────────────────────────────────────
+    const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
+    const sector: "atendimento" | "comercial" =
+      sectorRaw === "comercial" ? "comercial" : "atendimento";
+
+    const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
+    const INSTANCE_ID = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);
+    const TOKEN = Deno.env.get(`ZAPI_TOKEN${SUFFIX}`);
+    const CLIENT_TOKEN = Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+
+    const missing: string[] = [];
+    if (!INSTANCE_ID) missing.push(`ZAPI_INSTANCE_ID${SUFFIX}`);
+    if (!TOKEN) missing.push(`ZAPI_TOKEN${SUFFIX}`);
+    if (!CLIENT_TOKEN) missing.push(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+
+    if (missing.length > 0) {
+      if (sector === "comercial") {
+        return new Response(JSON.stringify({
+          error: "Setor comercial nao configurado. Cadastre os secrets ZAPI_INSTANCE_ID_COMERCIAL, ZAPI_TOKEN_COMERCIAL e ZAPI_CLIENT_TOKEN_COMERCIAL na UI Lovable.",
+          sector_requested: "comercial",
+          missing_secrets: missing,
+        }), {
+          status: 503,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Z-API secrets not configured", missing_secrets: missing }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const tokenPreview = `${TOKEN!.slice(0, 8)}...`;
+    console.log(`[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`);
+
+    const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
+    const ZAPI_HEADERS = {
+      "Client-Token": CLIENT_TOKEN!,
+      "Content-Type": "application/json",
+    };
+
     const {
       action,
       conversationId,

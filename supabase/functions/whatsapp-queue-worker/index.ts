@@ -10,9 +10,21 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ZAPI_INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-const ZAPI_TOKEN = Deno.env.get("ZAPI_TOKEN");
-const ZAPI_CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+// Credenciais Z-API são resolvidas por sector dentro de sendZapi (FASE 5 v2).
+// 'atendimento' usa ZAPI_INSTANCE_ID/TOKEN/CLIENT_TOKEN (sem sufixo).
+// 'comercial' usa ZAPI_INSTANCE_ID_COMERCIAL/TOKEN_COMERCIAL/CLIENT_TOKEN_COMERCIAL.
+function resolveZapiCreds(sector: "atendimento" | "comercial") {
+  const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
+  const instanceId = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);
+  const token = Deno.env.get(`ZAPI_TOKEN${SUFFIX}`);
+  const clientToken = Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+  const missing: string[] = [];
+  if (!instanceId) missing.push(`ZAPI_INSTANCE_ID${SUFFIX}`);
+  if (!token) missing.push(`ZAPI_TOKEN${SUFFIX}`);
+  if (!clientToken) missing.push(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+  return { instanceId, token, clientToken, missing };
+}
+
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -62,14 +74,22 @@ function formatPhone(raw: string): string {
   return p;
 }
 
-async function sendZapi(item: any): Promise<{ ok: boolean; detail: any }> {
-  if (!ZAPI_INSTANCE_ID || !ZAPI_TOKEN || !ZAPI_CLIENT_TOKEN) {
-    return { ok: false, detail: "Z-API não configurado" };
+async function sendZapi(item: any, sector: "atendimento" | "comercial"): Promise<{ ok: boolean; detail: any; fatal?: boolean }> {
+  const { instanceId, token, clientToken, missing } = resolveZapiCreds(sector);
+  if (missing.length > 0) {
+    const msg = sector === "comercial"
+      ? `Setor comercial nao configurado. Faltam secrets: ${missing.join(", ")}. Cadastre na UI Lovable.`
+      : `Z-API nao configurado. Faltam secrets: ${missing.join(", ")}.`;
+    // fatal=true => não fazer retry infinito
+    return { ok: false, fatal: true, detail: msg };
   }
-  const base = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
+  const tokenPreview = `${token!.slice(0, 8)}...`;
+  console.log(`[queue-worker] sector=${sector} instanceId=${instanceId} token=${tokenPreview} item=${item.id}`);
+
+  const base = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
   const headers = {
     "Content-Type": "application/json",
-    "Client-Token": ZAPI_CLIENT_TOKEN,
+    "Client-Token": clientToken!,
   };
   const phone = formatPhone(item.phone);
   let endpoint = "/send-text";
@@ -109,6 +129,7 @@ async function sendZapi(item: any): Promise<{ ok: boolean; detail: any }> {
     return { ok: false, detail: String(e) };
   }
 }
+
 
 function inQuietHours(start: string, end: string): boolean {
   // Brasília (UTC-3)
@@ -192,6 +213,18 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Resolve sector: prioriza queue.sector; fallback para conversation.sector; fallback 'atendimento'
+  let sector: "atendimento" | "comercial" =
+    item.sector === "comercial" ? "comercial" : (item.sector === "atendimento" ? "atendimento" : "atendimento");
+  if (!item.sector && item.conversation_id) {
+    const { data: conv } = await service
+      .from("whatsapp_conversations")
+      .select("sector")
+      .eq("id", item.conversation_id)
+      .maybeSingle();
+    if (conv?.sector === "comercial") sector = "comercial";
+  }
+
   // Marca como enviando (otimista)
   await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
 
@@ -201,7 +234,7 @@ Deno.serve(async (req) => {
     finalItem.message = varyMessage(item.message, item.dedupe_key || item.id);
   }
 
-  const result = await sendZapi(finalItem);
+  const result = await sendZapi(finalItem, sector);
   const now = new Date().toISOString();
 
   if (result.ok) {
@@ -221,10 +254,11 @@ Deno.serve(async (req) => {
       }).eq("id", settings.id);
     }
 
-    return json({ ok: true, sent: item.id, category: item.category });
+    return json({ ok: true, sent: item.id, sector, category: item.category });
   } else {
     const attempts = (item.attempts || 0) + 1;
-    const failed = attempts >= 3;
+    // fatal (creds faltando) => sem retry; sobe direto pra failed
+    const failed = result.fatal === true || attempts >= 3;
     await service.from("whatsapp_send_queue").update({
       status: failed ? "failed" : "pending",
       attempts,
@@ -232,6 +266,7 @@ Deno.serve(async (req) => {
       scheduled_at: failed ? item.scheduled_at : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     }).eq("id", item.id);
 
-    return json({ ok: false, error: result.detail, item: item.id, attempts });
+    return json({ ok: false, error: result.detail, item: item.id, sector, attempts, fatal: !!result.fatal });
   }
 });
+
