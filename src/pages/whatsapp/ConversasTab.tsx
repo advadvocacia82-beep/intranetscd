@@ -907,6 +907,7 @@ export function ChatPanel({
             <div className="flex items-center gap-2">
               <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
               <LeadStatusBadge status={conv.lead_status || "novo"} />
+              <ConversationSummaryButton conversationId={conv.id} />
             </div>
             <p className="text-xs text-[hsl(var(--wa-text-muted))]">{formatPhone(conv.contact_phone)}</p>
           </div>
