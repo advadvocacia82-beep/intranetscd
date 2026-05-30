@@ -10,6 +10,7 @@ import {
   StickyNote as StickyNoteIcon, Sparkles,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
+import ConversationSummaryButton from "@/components/whatsapp/ConversationSummaryButton";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
 import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
 import WhatsAppHelpButton from "@/components/whatsapp/WhatsAppHelpButton";
@@ -907,6 +908,7 @@ export function ChatPanel({
             <div className="flex items-center gap-2">
               <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
               <LeadStatusBadge status={conv.lead_status || "novo"} />
+              <ConversationSummaryButton conversationId={conv.id} />
             </div>
             <p className="text-xs text-[hsl(var(--wa-text-muted))]">{formatPhone(conv.contact_phone)}</p>
           </div>

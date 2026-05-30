@@ -68,6 +68,9 @@ verify_jwt = true
 [functions.google-meet-create]
 verify_jwt = true
 
+[functions.whatsapp-conversation-summary]
+verify_jwt = true
+
 # Webhooks externos / crons / OAuth callback — Onda 2 (mantidos públicos por ora)
 [functions.check-deadlines]
 verify_jwt = false
