@@ -213,6 +213,18 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Resolve sector: prioriza queue.sector; fallback para conversation.sector; fallback 'atendimento'
+  let sector: "atendimento" | "comercial" =
+    item.sector === "comercial" ? "comercial" : (item.sector === "atendimento" ? "atendimento" : "atendimento");
+  if (!item.sector && item.conversation_id) {
+    const { data: conv } = await service
+      .from("whatsapp_conversations")
+      .select("sector")
+      .eq("id", item.conversation_id)
+      .maybeSingle();
+    if (conv?.sector === "comercial") sector = "comercial";
+  }
+
   // Marca como enviando (otimista)
   await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
 
@@ -222,7 +234,7 @@ Deno.serve(async (req) => {
     finalItem.message = varyMessage(item.message, item.dedupe_key || item.id);
   }
 
-  const result = await sendZapi(finalItem);
+  const result = await sendZapi(finalItem, sector);
   const now = new Date().toISOString();
 
   if (result.ok) {
@@ -242,10 +254,11 @@ Deno.serve(async (req) => {
       }).eq("id", settings.id);
     }
 
-    return json({ ok: true, sent: item.id, category: item.category });
+    return json({ ok: true, sent: item.id, sector, category: item.category });
   } else {
     const attempts = (item.attempts || 0) + 1;
-    const failed = attempts >= 3;
+    // fatal (creds faltando) => sem retry; sobe direto pra failed
+    const failed = result.fatal === true || attempts >= 3;
     await service.from("whatsapp_send_queue").update({
       status: failed ? "failed" : "pending",
       attempts,
@@ -253,6 +266,7 @@ Deno.serve(async (req) => {
       scheduled_at: failed ? item.scheduled_at : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     }).eq("id", item.id);
 
-    return json({ ok: false, error: result.detail, item: item.id, attempts });
+    return json({ ok: false, error: result.detail, item: item.id, sector, attempts, fatal: !!result.fatal });
   }
 });
+
