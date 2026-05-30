@@ -74,14 +74,22 @@ function formatPhone(raw: string): string {
   return p;
 }
 
-async function sendZapi(item: any): Promise<{ ok: boolean; detail: any }> {
-  if (!ZAPI_INSTANCE_ID || !ZAPI_TOKEN || !ZAPI_CLIENT_TOKEN) {
-    return { ok: false, detail: "Z-API não configurado" };
+async function sendZapi(item: any, sector: "atendimento" | "comercial"): Promise<{ ok: boolean; detail: any; fatal?: boolean }> {
+  const { instanceId, token, clientToken, missing } = resolveZapiCreds(sector);
+  if (missing.length > 0) {
+    const msg = sector === "comercial"
+      ? `Setor comercial nao configurado. Faltam secrets: ${missing.join(", ")}. Cadastre na UI Lovable.`
+      : `Z-API nao configurado. Faltam secrets: ${missing.join(", ")}.`;
+    // fatal=true => não fazer retry infinito
+    return { ok: false, fatal: true, detail: msg };
   }
-  const base = `https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}`;
+  const tokenPreview = `${token!.slice(0, 8)}...`;
+  console.log(`[queue-worker] sector=${sector} instanceId=${instanceId} token=${tokenPreview} item=${item.id}`);
+
+  const base = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
   const headers = {
     "Content-Type": "application/json",
-    "Client-Token": ZAPI_CLIENT_TOKEN,
+    "Client-Token": clientToken!,
   };
   const phone = formatPhone(item.phone);
   let endpoint = "/send-text";
@@ -121,6 +129,7 @@ async function sendZapi(item: any): Promise<{ ok: boolean; detail: any }> {
     return { ok: false, detail: String(e) };
   }
 }
+
 
 function inQuietHours(start: string, end: string): boolean {
   // Brasília (UTC-3)
