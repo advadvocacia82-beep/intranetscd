@@ -6,9 +6,29 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// ─── Comparação constant-time de segredos (anti timing attack) ────────────────
+function timingSafeEqual(received: string | null | undefined, expected: string | null | undefined): boolean {
+  if (!received || !expected) return false;
+  const a = new TextEncoder().encode(received);
+  const b = new TextEncoder().encode(expected);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// ─── Resolve sector a partir do instance_id do webhook ───────────────────────
+function resolveSectorFromInstance(instanceId: string | null): "atendimento" | "comercial" {
+  if (!instanceId) return "atendimento";
+  const idComercial = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+  const idAtendimento = Deno.env.get("ZAPI_INSTANCE_ID");
+  if (idComercial && timingSafeEqual(instanceId, idComercial)) return "comercial";
+  if (idAtendimento && timingSafeEqual(instanceId, idAtendimento)) return "atendimento";
+  return "atendimento"; // fallback seguro
+}
+
 // ─── Detect event type from Z-API payload ────────────────────────────────────
 function detectEventType(payload: any): string {
-  // 1. Mensagem de conteúdo — verificar PRIMEIRO
   if (
     payload.momType ||
     payload.text?.message ||
@@ -19,16 +39,13 @@ function detectEventType(payload: any): string {
     payload.sticker ||
     payload.ptt
   ) {
-    // Só é mensagem se NÃO tiver um type explícito de callback
     if (!payload.type || payload.type === "chat" || payload.type === "text") return "message";
   }
-  // 2. Callbacks com type explícito
   if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
   if (payload.type === "MessageStatusCallback") return "message_status";
   if (payload.type === "ConnectedCallback") return "connected";
   if (payload.type === "DisconnectedCallback") return "disconnected";
   if (payload.type === "Qrcode") return "qrcode";
-  // 3. Campos estruturais alternativos
   if (payload.connected !== undefined) return "connected";
   if (payload.status === "DISCONNECTED") return "disconnected";
   return "unknown";
@@ -37,12 +54,12 @@ function detectEventType(payload: any): string {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // ── Onda 2 SHADOW MODE — apenas LOGA, não rejeita ────────────────────────
+  // ── Shadow mode — apenas LOGA, comparação constant-time ────────────────────
   try {
     const SHADOW_TOKEN = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
     const _shadowUrl = new URL(req.url);
     const incomingToken = _shadowUrl.searchParams.get("token");
-    const tokenMatch = !!SHADOW_TOKEN && incomingToken === SHADOW_TOKEN;
+    const tokenMatch = timingSafeEqual(incomingToken, SHADOW_TOKEN);
     console.log(JSON.stringify({
       source: "zapi-webhook-shadow",
       fn: "zapi-multi-webhook",
@@ -61,6 +78,7 @@ serve(async (req) => {
   try {
     const url = new URL(req.url);
     const instanceId = url.searchParams.get("instanceId");
+    const sector = resolveSectorFromInstance(instanceId);
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -70,7 +88,7 @@ serve(async (req) => {
     const payload = await req.json().catch(() => ({}));
     const eventType = detectEventType(payload);
 
-    console.log(`Z-API Multi-Webhook [${eventType}] instanceId=${instanceId}:`, JSON.stringify(payload).slice(0, 300));
+    console.log(`[zapi-multi-webhook] sector=${sector} instance_id=${instanceId} event=${eventType} payload=${JSON.stringify(payload).slice(0, 300)}`);
 
     // ─── Resolver user_id pelo agente da instância ────────────────────────────
     let userId: string | null = null;
@@ -147,7 +165,7 @@ serve(async (req) => {
       // Find or create conversation
       let { data: conv } = await supabase
         .from("whatsapp_conversations")
-        .select("id, ai_disabled")
+        .select("id, ai_disabled, sector")
         .eq("user_id", userId)
         .eq("contact_phone", phone)
         .maybeSingle();
@@ -160,22 +178,29 @@ serve(async (req) => {
             contact_phone: phone,
             contact_name: senderName,
             channel: "whatsapp",
+            sector,
             last_message_at: new Date().toISOString(),
             unread_count: fromMe ? 0 : 1,
           })
-          .select("id, ai_disabled")
+          .select("id, ai_disabled, sector")
           .single();
         conv = newConv;
+        console.log(`[zapi-multi-webhook] created conversation=${conv?.id} sector=${sector}`);
       } else {
-        // Update last_message_at and unread_count
+        // Atualiza last_message_at/unread; promove sector para 'comercial' se default e webhook é comercial
+        const updates: any = {
+          last_message_at: new Date().toISOString(),
+          unread_count: fromMe ? 0 : (((conv as any).unread_count || 0) + 1),
+        };
+        if (sector === "comercial" && (conv as any).sector === "atendimento") {
+          updates.sector = "comercial";
+          console.log(`[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`);
+        }
         await supabase
           .from("whatsapp_conversations")
-          .update({
-            last_message_at: new Date().toISOString(),
-            unread_count: fromMe ? 0 : (((conv as any).unread_count || 0) + 1),
-            ...(senderName && !conv ? { contact_name: senderName } : {}),
-          })
-          .eq("id", conv.id);
+          .update(updates)
+          .eq("id", conv.id)
+          .eq("sector", (conv as any).sector); // guarda contra race
       }
 
       if (!conv?.id) {
@@ -219,12 +244,12 @@ serve(async (req) => {
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
-          body: JSON.stringify({ conversationId: conv.id, userId, phone, message: content, instanceId }),
+          body: JSON.stringify({ conversationId: conv.id, userId, phone, message: content, instanceId, sector }),
         }).catch(console.error);
       }
     }
 
-    return new Response(JSON.stringify({ ok: true }), {
+    return new Response(JSON.stringify({ ok: true, sector }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
