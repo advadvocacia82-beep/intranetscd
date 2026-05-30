@@ -10,6 +10,7 @@ import {
   StickyNote as StickyNoteIcon, Sparkles,
 } from "lucide-react";
 import WhatsAppChatDetails from "@/components/whatsapp/WhatsAppChatDetails";
+import ConversationSummaryButton from "@/components/whatsapp/ConversationSummaryButton";
 import InternalNoteBubble from "@/components/whatsapp/InternalNoteBubble";
 import { useInternalNotes, useAddInternalNote, InternalNote } from "@/hooks/useWhatsAppNotes";
 import WhatsAppHelpButton from "@/components/whatsapp/WhatsAppHelpButton";
