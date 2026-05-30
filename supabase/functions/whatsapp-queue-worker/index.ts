@@ -10,9 +10,21 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const ZAPI_INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-const ZAPI_TOKEN = Deno.env.get("ZAPI_TOKEN");
-const ZAPI_CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+// Credenciais Z-API são resolvidas por sector dentro de sendZapi (FASE 5 v2).
+// 'atendimento' usa ZAPI_INSTANCE_ID/TOKEN/CLIENT_TOKEN (sem sufixo).
+// 'comercial' usa ZAPI_INSTANCE_ID_COMERCIAL/TOKEN_COMERCIAL/CLIENT_TOKEN_COMERCIAL.
+function resolveZapiCreds(sector: "atendimento" | "comercial") {
+  const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
+  const instanceId = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);
+  const token = Deno.env.get(`ZAPI_TOKEN${SUFFIX}`);
+  const clientToken = Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+  const missing: string[] = [];
+  if (!instanceId) missing.push(`ZAPI_INSTANCE_ID${SUFFIX}`);
+  if (!token) missing.push(`ZAPI_TOKEN${SUFFIX}`);
+  if (!clientToken) missing.push(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+  return { instanceId, token, clientToken, missing };
+}
+
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
