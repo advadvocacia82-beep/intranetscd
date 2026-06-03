@@ -6,28 +6,25 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Endpoints individuais de webhook na Z-API (6 oficiais).
+// update-every-webhooks NÃO existe no painel "Comercial" novo; usamos PUTs individuais.
+const WEBHOOK_ENDPOINTS = [
+  { key: "received",      path: "update-webhook-received",          getPath: "webhook-received" },          // Ao receber
+  { key: "delivery",      path: "update-webhook-delivery",          getPath: "webhook-delivery" },          // Ao enviar (delivery)
+  { key: "messageStatus", path: "update-webhook-message-status",    getPath: "webhook-message-status" },    // Status mensagem
+  { key: "connected",     path: "update-webhook-connected",         getPath: "webhook-connected" },         // Ao conectar
+  { key: "disconnected",  path: "update-webhook-disconnected",      getPath: "webhook-disconnected" },      // Ao desconectar
+  { key: "chatPresence",  path: "update-webhook-chat-presence",     getPath: "webhook-chat-presence" },     // Presença
+];
+
+function mask(s: string | null | undefined): string {
+  if (!s) return "";
+  if (s.length <= 8) return "***";
+  return `${s.slice(0, 4)}…${s.slice(-4)}`;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
-  // ── Onda 2 SHADOW MODE — apenas LOGA, não rejeita ────────────────────────
-  try {
-    const SHADOW_TOKEN_LOG = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
-    const _shadowUrl = new URL(req.url);
-    const incomingToken = _shadowUrl.searchParams.get("token");
-    console.log(JSON.stringify({
-      source: "zapi-webhook-shadow",
-      fn: "zapi-setup-webhook",
-      shadow_mode: true,
-      has_secret_configured: !!SHADOW_TOKEN_LOG,
-      has_incoming_token: !!incomingToken,
-      token_match: !!SHADOW_TOKEN_LOG && incomingToken === SHADOW_TOKEN_LOG,
-      url_path: _shadowUrl.pathname,
-      url_search: _shadowUrl.search,
-      ts: new Date().toISOString(),
-    }));
-  } catch (_shadowErr) {
-    console.error("[zapi-webhook-shadow] log failure", _shadowErr);
-  }
 
   // Onda 1 — guardião de autenticação centralizado
   try {
@@ -38,99 +35,121 @@ serve(async (req) => {
   }
 
   try {
-    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-    const TOKEN = Deno.env.get("ZAPI_TOKEN");
-    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+    // ── Parse body para sector ─────────────────────────────────────────────
+    const body = await req.json().catch(() => ({}));
+    const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
+    const sector: "atendimento" | "comercial" =
+      sectorRaw === "comercial" ? "comercial" : "atendimento";
+
+    // ── Resolver secrets por sector ────────────────────────────────────────
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SHADOW_TOKEN = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
 
-    if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN || !SUPABASE_URL) {
-      return new Response(JSON.stringify({ error: "Z-API secrets not configured", instanceId: INSTANCE_ID }), {
-        status: 500,
+    let INSTANCE_ID: string | undefined;
+    let TOKEN: string | undefined;
+    let CLIENT_TOKEN: string | undefined;
+    let missing: string[] = [];
+
+    if (sector === "comercial") {
+      INSTANCE_ID  = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+      TOKEN        = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
+      CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
+      if (!INSTANCE_ID)  missing.push("ZAPI_INSTANCE_ID_COMERCIAL");
+      if (!TOKEN)        missing.push("ZAPI_TOKEN_COMERCIAL");
+      if (!CLIENT_TOKEN) missing.push("ZAPI_CLIENT_TOKEN_COMERCIAL");
+    } else {
+      INSTANCE_ID  = Deno.env.get("ZAPI_INSTANCE_ID");
+      TOKEN        = Deno.env.get("ZAPI_TOKEN");
+      CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+      if (!INSTANCE_ID)  missing.push("ZAPI_INSTANCE_ID");
+      if (!TOKEN)        missing.push("ZAPI_TOKEN");
+      if (!CLIENT_TOKEN) missing.push("ZAPI_CLIENT_TOKEN");
+    }
+
+    if (!SUPABASE_URL) missing.push("SUPABASE_URL");
+
+    if (missing.length > 0) {
+      return new Response(JSON.stringify({
+        error: "Missing secrets for requested sector",
+        sector_requested: sector,
+        missing_secrets: missing,
+      }), {
+        status: 503,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
-    // Onda 2 — anexa ?token=<SHADOW_TOKEN> na URL configurada na Z-API.
-    // Em shadow mode, o webhook ainda aceita chamadas sem token; após validação,
-    // será promovido a fail-closed.
-    const webhookUrl = SHADOW_TOKEN
-      ? `${SUPABASE_URL}/functions/v1/zapi-webhook?token=${encodeURIComponent(SHADOW_TOKEN)}`
-      : `${SUPABASE_URL}/functions/v1/zapi-webhook`;
+    // ── Monta URL alvo (zapi-multi-webhook + ?token=&instanceId=) ──────────
+    const qs = new URLSearchParams();
+    if (SHADOW_TOKEN) qs.set("token", SHADOW_TOKEN);
+    qs.set("instanceId", INSTANCE_ID!);
+    const webhookUrl = `${SUPABASE_URL}/functions/v1/zapi-multi-webhook?${qs.toString()}`;
+    const maskedUrl  = `${SUPABASE_URL}/functions/v1/zapi-multi-webhook?token=${mask(SHADOW_TOKEN)}&instanceId=${INSTANCE_ID}`;
 
+    const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const ZAPI_HEADERS = {
-      "Client-Token": CLIENT_TOKEN,
+      "Client-Token": CLIENT_TOKEN!,
       "Content-Type": "application/json",
     };
 
-    // 1. Verificar status atual da instância ANTES de configurar
-    const statusRes = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
-    const statusData = await statusRes.json().catch(() => null);
-    console.log("Instance status:", JSON.stringify(statusData));
+    // ── 1. Status atual (diagnóstico) ──────────────────────────────────────
+    let statusData: any = null;
+    try {
+      const statusRes = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+      statusData = await statusRes.json().catch(() => null);
+    } catch (_e) { /* não bloqueia */ }
 
-    // 2. Usar update-every-webhooks — endpoint confirmado como funcional
-    const bulkRes = await fetch(`${BASE_URL}/update-every-webhooks`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ 
-        value: webhookUrl,
-        notifySentByMe: true,
-      }),
-    });
-    const bulkData = await bulkRes.json().catch(() => null);
-    console.log("Bulk webhook update:", JSON.stringify(bulkData));
-
-    // 3. Também configurar received explicitamente (formato atual da Z-API)
-    const receivedRes = await fetch(`${BASE_URL}/update-webhook-received`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ value: webhookUrl }),
-    });
-    const receivedData = await receivedRes.json().catch(() => null);
-    console.log("Received webhook update:", JSON.stringify(receivedData));
-
-    // 4. Também configurar received-delivery (mensagens enviadas por mim)
-    const deliveryRes = await fetch(`${BASE_URL}/update-webhook-received-delivery`, {
-      method: "PUT",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify({ value: webhookUrl }),
-    });
-    const deliveryData = await deliveryRes.json().catch(() => null);
-    console.log("Delivery webhook update:", JSON.stringify(deliveryData));
-
-    // 5. Verificação pós-configuração: checar se a URL ficou gravada via GET
-    let verificationResult: Record<string, any> = {};
-    const getEndpoints = [
-      { key: "received", path: "webhook-received" },
-      { key: "delivery", path: "webhook-delivery" },
-    ];
-    
-    await Promise.all(getEndpoints.map(async ({ key, path }) => {
+    // ── 2. PUTs individuais (6 webhooks) ───────────────────────────────────
+    const results: Record<string, any> = {};
+    let okCount = 0;
+    await Promise.all(WEBHOOK_ENDPOINTS.map(async ({ key, path }) => {
       try {
-        const vRes = await fetch(`${BASE_URL}/${path}`, { headers: ZAPI_HEADERS });
-        const vData = await vRes.json().catch(() => null);
-        verificationResult[key] = { status: vRes.status, data: vData };
+        const res = await fetch(`${BASE_URL}/${path}`, {
+          method: "PUT",
+          headers: ZAPI_HEADERS,
+          body: JSON.stringify({ value: webhookUrl }),
+        });
+        const data = await res.json().catch(() => null);
+        results[key] = { status: res.status, ok: res.ok, data };
+        if (res.ok) okCount++;
       } catch (e) {
-        verificationResult[key] = { error: String(e) };
+        results[key] = { status: 0, ok: false, error: String(e) };
       }
     }));
-    
-    console.log("Post-setup verification:", JSON.stringify(verificationResult));
 
-    const allOk = bulkRes.ok || receivedRes.ok;
+    // ── 3. Verificação via GET (persistência) ──────────────────────────────
+    const verification: Record<string, any> = {};
+    await Promise.all(WEBHOOK_ENDPOINTS.map(async ({ key, getPath }) => {
+      try {
+        const vRes = await fetch(`${BASE_URL}/${getPath}`, { headers: ZAPI_HEADERS });
+        const vData = await vRes.json().catch(() => null);
+        const persistedUrl =
+          (vData && (vData.value || vData.url || vData.webhook)) || null;
+        verification[key] = {
+          status: vRes.status,
+          persisted_matches: !!persistedUrl && persistedUrl === webhookUrl,
+          persisted_url_masked: persistedUrl
+            ? persistedUrl.replace(/token=[^&]+/, `token=${mask(SHADOW_TOKEN)}`)
+            : null,
+        };
+      } catch (e) {
+        verification[key] = { error: String(e) };
+      }
+    }));
 
-    return new Response(JSON.stringify({ 
-      webhookUrl, 
-      allOk,
-      instanceId: INSTANCE_ID,
-      instanceStatus: statusData,
-      results: {
-        bulkUpdate: { status: bulkRes.status, ok: bulkRes.ok, data: bulkData },
-        received: { status: receivedRes.status, ok: receivedRes.ok, data: receivedData },
-        receivedDelivery: { status: deliveryRes.status, ok: deliveryRes.ok, data: deliveryData },
-      },
-      verification: verificationResult,
+    console.log(`[zapi-setup-webhook] sector=${sector} instanceId=${INSTANCE_ID} configured_webhooks=${okCount}/${WEBHOOK_ENDPOINTS.length} url=${maskedUrl}`);
+
+    return new Response(JSON.stringify({
+      sector,
+      instance_id: INSTANCE_ID,
+      webhook_url_configured: maskedUrl,
+      webhooks_set: Object.entries(results).filter(([_, r]: any) => r.ok).map(([k]) => k),
+      webhooks_failed: Object.entries(results).filter(([_, r]: any) => !r.ok).map(([k]) => k),
+      configured_count: okCount,
+      total_endpoints: WEBHOOK_ENDPOINTS.length,
+      instance_status: statusData,
+      zapi_response: results,
+      verification,
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
