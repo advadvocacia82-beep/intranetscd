@@ -20,15 +20,39 @@ serve(async (req) => {
   const CLIENT = which === "comercial"
     ? Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL")!
     : Deno.env.get("ZAPI_CLIENT_TOKEN")!;
+  const SUPA = Deno.env.get("SUPABASE_URL")!;
+  const SHADOW = Deno.env.get("ZAPI_WEBHOOK_TOKEN")!;
+  const target = `${SUPA}/functions/v1/zapi-multi-webhook?token=${SHADOW}&instanceId=${INSTANCE}`;
+  const H = { "Client-Token": CLIENT, "Content-Type": "application/json" };
+  const BASE = `https://api.z-api.io/instances/${INSTANCE}/token/${TOKEN}`;
 
-  const r = await fetch(`https://api.z-api.io/instances/${INSTANCE}/token/${TOKEN}/me`, {
-    headers: { "Client-Token": CLIENT },
+  // PUT update-every-webhooks
+  const putR = await fetch(`${BASE}/update-every-webhooks`, {
+    method: "PUT", headers: H, body: JSON.stringify({ value: target }),
   });
-  const j = await r.json().catch(async () => ({ raw: await r.text() }));
-  const mask = (s: any) => typeof s === "string" ? s.replace(/token=[a-f0-9]{32,}/gi, "token=***") : s;
-  for (const k of Object.keys(j)) j[k] = mask(j[k]);
+  const putBody = await putR.text();
 
-  return new Response(JSON.stringify({ sector: which, instance: INSTANCE, status: r.status, me: j }, null, 2), {
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  // GET /me to confirm all callback fields
+  const meR = await fetch(`${BASE}/me`, { headers: { "Client-Token": CLIENT } });
+  const me = await meR.json().catch(async () => ({ raw: await meR.text() }));
+
+  const mask = (v: any) => typeof v === "string" ? v.replace(/token=[a-f0-9]{32,}/gi, "token=***") : v;
+  for (const k of Object.keys(me)) me[k] = mask(me[k]);
+
+  return new Response(JSON.stringify({
+    sector: which,
+    instance: INSTANCE,
+    put_every: { status: putR.status, body: putBody },
+    me_status: meR.status,
+    callbacks: {
+      receivedCallbackUrl: me.receivedCallbackUrl,
+      deliveryCallbackUrl: me.deliveryCallbackUrl,
+      messageStatusCallbackUrl: me.messageStatusCallbackUrl,
+      connectedCallbackUrl: me.connectedCallbackUrl,
+      disconnectedCallbackUrl: me.disconnectedCallbackUrl,
+      presenceChatCallbackUrl: me.presenceChatCallbackUrl,
+      receivedAndDeliveryCallbackUrl: me.receivedAndDeliveryCallbackUrl,
+      receivedStatusCallbackUrl: me.receivedStatusCallbackUrl,
+    },
+  }, null, 2), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });
