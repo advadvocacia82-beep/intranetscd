@@ -7,6 +7,9 @@ verify_jwt = true
 [functions.ai-assistant]
 verify_jwt = true
 
+[functions.zapi-probe]
+verify_jwt = true
+
 [functions.ai-suggest-message]
 verify_jwt = true
 
