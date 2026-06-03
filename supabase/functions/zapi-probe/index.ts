@@ -10,30 +10,25 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try { await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
 
-  const INSTANCE = Deno.env.get("ZAPI_INSTANCE_ID")!;
-  const TOKEN = Deno.env.get("ZAPI_TOKEN")!;
-  const CLIENT = Deno.env.get("ZAPI_CLIENT_TOKEN")!;
-  const BASE = `https://api.z-api.io/instances/${INSTANCE}/token/${TOKEN}`;
-  const H = { "Client-Token": CLIENT };
+  const which = new URL(req.url).searchParams.get("sector") === "comercial" ? "comercial" : "atendimento";
+  const INSTANCE = which === "comercial"
+    ? Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL")!
+    : Deno.env.get("ZAPI_INSTANCE_ID")!;
+  const TOKEN = which === "comercial"
+    ? Deno.env.get("ZAPI_TOKEN_COMERCIAL")!
+    : Deno.env.get("ZAPI_TOKEN")!;
+  const CLIENT = which === "comercial"
+    ? Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL")!
+    : Deno.env.get("ZAPI_CLIENT_TOKEN")!;
 
-  const candidates = [
-    "webhook",
-    "webhooks",
-    "get-webhook-received",
-    "get-webhook",
-    "webhook-received-get",
-    "received-webhook",
-    "webhook-received-url",
-  ];
-  const out: any = {};
-  for (const p of candidates) {
-    try {
-      const r = await fetch(`${BASE}/${p}`, { headers: H });
-      const t = await r.text();
-      out[p] = { status: r.status, body: t.replace(/token=[a-f0-9]{32,}/gi, "token=***").slice(0, 500) };
-    } catch (e) { out[p] = { error: String(e) }; }
-  }
-  return new Response(JSON.stringify(out, null, 2), {
+  const r = await fetch(`https://api.z-api.io/instances/${INSTANCE}/token/${TOKEN}/me`, {
+    headers: { "Client-Token": CLIENT },
+  });
+  const j = await r.json().catch(async () => ({ raw: await r.text() }));
+  const mask = (s: any) => typeof s === "string" ? s.replace(/token=[a-f0-9]{32,}/gi, "token=***") : s;
+  for (const k of Object.keys(j)) j[k] = mask(j[k]);
+
+  return new Response(JSON.stringify({ sector: which, instance: INSTANCE, status: r.status, me: j }, null, 2), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 });
