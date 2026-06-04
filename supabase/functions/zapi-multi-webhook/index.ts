@@ -24,6 +24,7 @@ function resolveSectorFromInstance(instanceId: string | null): "atendimento" | "
   const idAtendimento = Deno.env.get("ZAPI_INSTANCE_ID");
   if (idComercial && timingSafeEqual(instanceId, idComercial)) return "comercial";
   if (idAtendimento && timingSafeEqual(instanceId, idAtendimento)) return "atendimento";
+  console.warn(`[zapi-multi-webhook] WARNING fallback: instanceId=${instanceId} nao bate nenhum secret, caindo em sector=atendimento. Verifique secrets ZAPI_INSTANCE_ID e ZAPI_INSTANCE_ID_COMERCIAL.`);
   return "atendimento"; // fallback seguro
 }
 
