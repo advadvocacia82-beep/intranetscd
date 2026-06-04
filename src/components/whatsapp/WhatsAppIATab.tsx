@@ -13,13 +13,16 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Maximize2, Plus, Pencil, Trash2, Upload, FileText, Link2, Globe, BookOpen, Zap, Sparkles } from "lucide-react";
+import { Maximize2, Plus, Pencil, Trash2, Upload, FileText, Link2, Globe, BookOpen, Zap, Sparkles, Bot, Network, Sliders } from "lucide-react";
 import { useWhatsAppAIConfig, type WAAIConfig, type WAAIDoc, type WAAIIntent } from "@/hooks/useWhatsAppAIConfig";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import WhatsAppHelpButton from "./WhatsAppHelpButton";
 import { WA_HELP_IA_PERFIL, WA_HELP_IA_TREINAMENTO, WA_HELP_IA_INTENCOES } from "./whatsappHelpContent";
+import AgentesPackTab from "./ia-config/AgentesPackTab";
+import OrgStagesTab from "./ia-config/OrgStagesTab";
+import SectorDefaultsTab from "./ia-config/SectorDefaultsTab";
 
 const PURPOSES = ["atendimento ao cliente", "qualificacao de leads", "agendamento", "suporte tecnico", "outros"];
 const STYLES = ["formal", "informal", "tecnico", "amigavel"];
@@ -37,7 +40,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 export default function WhatsAppIATab({ agentId = null }: { agentId?: string | null }) {
   const api = useWhatsAppAIConfig(agentId);
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-4">
         <h2 className="text-xl font-semibold flex items-center gap-2">
           <Sparkles size={20} className="text-primary" /> Agente IA
@@ -45,14 +48,20 @@ export default function WhatsAppIATab({ agentId = null }: { agentId?: string | n
         <p className="text-sm text-muted-foreground">Perfil, base de treinamento e intenções do seu assistente.</p>
       </div>
       <Tabs defaultValue="perfil" className="w-full">
-        <TabsList className="grid grid-cols-3 w-full">
+        <TabsList className="grid grid-cols-6 w-full">
           <TabsTrigger value="perfil" className="gap-2"><Sparkles size={14} />Perfil</TabsTrigger>
           <TabsTrigger value="treinamento" className="gap-2"><BookOpen size={14} />Treinamento</TabsTrigger>
           <TabsTrigger value="intencoes" className="gap-2"><Zap size={14} />Intenções</TabsTrigger>
+          <TabsTrigger value="agentes" className="gap-2"><Bot size={14} />Agentes IA</TabsTrigger>
+          <TabsTrigger value="organograma" className="gap-2"><Network size={14} />Organograma</TabsTrigger>
+          <TabsTrigger value="defaults" className="gap-2"><Sliders size={14} />Defaults</TabsTrigger>
         </TabsList>
         <TabsContent value="perfil" className="mt-4"><PerfilTab api={api} /></TabsContent>
         <TabsContent value="treinamento" className="mt-4"><TreinamentoTab api={api} /></TabsContent>
         <TabsContent value="intencoes" className="mt-4"><IntencoesTab api={api} /></TabsContent>
+        <TabsContent value="agentes" className="mt-4"><AgentesPackTab /></TabsContent>
+        <TabsContent value="organograma" className="mt-4"><OrgStagesTab /></TabsContent>
+        <TabsContent value="defaults" className="mt-4"><SectorDefaultsTab /></TabsContent>
       </Tabs>
     </div>
   );
