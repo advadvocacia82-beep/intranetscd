@@ -40,7 +40,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 export default function WhatsAppIATab({ agentId = null }: { agentId?: string | null }) {
   const api = useWhatsAppAIConfig(agentId);
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-4">
         <h2 className="text-xl font-semibold flex items-center gap-2">
           <Sparkles size={20} className="text-primary" /> Agente IA
