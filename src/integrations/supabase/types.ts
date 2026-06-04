@@ -8523,6 +8523,50 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_ai_agent_training_docs: {
+        Row: {
+          agent_pack_id: string
+          created_at: string
+          created_by: string | null
+          file_name: string
+          file_path: string
+          file_size: number | null
+          id: string
+          is_primary: boolean
+          mime_type: string | null
+        }
+        Insert: {
+          agent_pack_id: string
+          created_at?: string
+          created_by?: string | null
+          file_name: string
+          file_path: string
+          file_size?: number | null
+          id?: string
+          is_primary?: boolean
+          mime_type?: string | null
+        }
+        Update: {
+          agent_pack_id?: string
+          created_at?: string
+          created_by?: string | null
+          file_name?: string
+          file_path?: string
+          file_size?: number | null
+          id?: string
+          is_primary?: boolean
+          mime_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_agent_training_docs_agent_pack_id_fkey"
+            columns: ["agent_pack_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_ai_agents_pack"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_ai_agents_pack: {
         Row: {
           agent_color: string | null
@@ -8530,9 +8574,11 @@ export type Database = {
           created_at: string
           description: string | null
           handoff_to_agent_ids: string[]
+          icon_name: string | null
           id: string
           instance_agent_id: string
           is_active: boolean
+          is_public: boolean
           modelo: string
           name: string
           org_position: number
@@ -8555,9 +8601,11 @@ export type Database = {
           created_at?: string
           description?: string | null
           handoff_to_agent_ids?: string[]
+          icon_name?: string | null
           id?: string
           instance_agent_id: string
           is_active?: boolean
+          is_public?: boolean
           modelo?: string
           name: string
           org_position?: number
@@ -8580,9 +8628,11 @@ export type Database = {
           created_at?: string
           description?: string | null
           handoff_to_agent_ids?: string[]
+          icon_name?: string | null
           id?: string
           instance_agent_id?: string
           is_active?: boolean
+          is_public?: boolean
           modelo?: string
           name?: string
           org_position?: number
