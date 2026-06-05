@@ -345,6 +345,7 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Data</TableHead>
+                <TableHead>Vencimento</TableHead>
                 <TableHead>Cliente / Descrição</TableHead>
                 <TableHead>Origem</TableHead>
                 <TableHead>Tipo</TableHead>
@@ -354,7 +355,7 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                   Nenhum lançamento.
                 </TableCell></TableRow>
               ) : filtered.slice(0, 300).map((l) => (
@@ -363,6 +364,9 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
                     {l.data_pagamento || l.data_vencimento
                       ? format(parseISO((l.data_pagamento || l.data_vencimento)!), "dd/MM/yy")
                       : "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">
+                    {l.data_vencimento ? format(parseISO(l.data_vencimento), "dd/MM/yy") : "—"}
                   </TableCell>
                   <TableCell className="max-w-xs">
                     <div className="font-medium truncate">{l.cliente_nome || "—"}</div>
