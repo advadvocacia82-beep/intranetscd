@@ -97,26 +97,12 @@ const navSections: NavSection[] = [
     icon: DollarSign,
     moduleKey: "financeiro",
     children: [
-      // Visão Geral
-      { label: "Visão Geral", path: "/financeiro" },
-      { label: "Sincronizar ADVBox", path: "/financeiro/sync-advbox", badge: "via ADVBox" },
-
-      // Lançamentos (tela única — Receita/Despesa, Asaas + ADVBox)
+      { label: "Painel Financeiro", path: "/financeiro" },
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
-      { label: "Importar Histórico", path: "/financeiro/importar" },
-      { label: "Relatório por Cliente", path: "/financeiro/relatorio-clientes" },
-      { label: "Projeção de Fluxo", path: "/financeiro/projecao" },
-      { label: "Cobranças e Pagamentos Asaas", path: "/financeiro/asaas" },
-      { label: "Transações Financeiras", path: "/advbox/transacoes", badge: "via ADVBox" },
-
-      // Operacional
-      { label: "Fluxo de Caixa", path: "/financeiro/fluxo-caixa" },
-      { label: "RPV", path: "/financeiro/rpv" },
-      { label: "Precatório", path: "/financeiro/precatorio" },
-
-      // Relatórios
-      { label: "Custas e Despesas", path: "/financeiro/custas-despesas" },
-      { label: "Relatórios Financeiros", path: "/financeiro/relatorios" },
+      { label: "Cobranças Asaas", path: "/financeiro/asaas" },
+      { label: "Recebíveis & Inadimplência", path: "/financeiro/cobrancas" },
+      { label: "Relatórios", path: "/financeiro/relatorios" },
+      { label: "Configurações", path: "/financeiro/centros-custo" },
     ],
   },
   {
