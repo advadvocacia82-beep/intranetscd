@@ -131,11 +131,24 @@ export default function RelatoriosFinanceiros() {
 
   useEffect(() => {
     (async () => {
+      // FASE 4: migrado de asaas_charges → fin_view_unificada (origem='asaas') para
+      // consistência com o painel /financeiro. billing_type não existe na view; se
+      // necessário no futuro, fazer JOIN auxiliar via asaas_charge_id.
       const { data } = await supabase
-        .from("asaas_charges")
-        .select("status,billing_type,value,due_date,payment_date,customer_name,description")
+        .from("fin_view_unificada")
+        .select("status,valor,data_vencimento,data_pagamento,cliente_nome,descricao")
+        .eq("origem", "asaas")
         .limit(1000);
-      setAsaasCharges(data || []);
+      setAsaasCharges(
+        (data || []).map((r: any) => ({
+          status: r.status,
+          value: r.valor,
+          due_date: r.data_vencimento,
+          payment_date: r.data_pagamento,
+          customer_name: r.cliente_nome,
+          description: r.descricao,
+        }))
+      );
     })();
   }, []);
 
