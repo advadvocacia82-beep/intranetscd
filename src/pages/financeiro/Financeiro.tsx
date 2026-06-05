@@ -64,8 +64,8 @@ const STATUS_BADGE: Record<string, string> = {
 
 export default function Financeiro() {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState<PeriodType>("mes-atual");
-  const [customRange, setCustomRange] = useState<{ start: Date; end: Date } | undefined>();
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [novoOpen, setNovoOpen] = useState(false);
 
   const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
