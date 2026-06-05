@@ -1396,7 +1396,7 @@ export type Database = {
           created_by: string | null
           customer_cpf_cnpj: string | null
           customer_email: string | null
-          customer_name: string
+          customer_name: string | null
           customer_phone: string | null
           description: string | null
           due_date: string
@@ -1432,7 +1432,7 @@ export type Database = {
           created_by?: string | null
           customer_cpf_cnpj?: string | null
           customer_email?: string | null
-          customer_name: string
+          customer_name?: string | null
           customer_phone?: string | null
           description?: string | null
           due_date: string
@@ -1468,7 +1468,7 @@ export type Database = {
           created_by?: string | null
           customer_cpf_cnpj?: string | null
           customer_email?: string | null
-          customer_name?: string
+          customer_name?: string | null
           customer_phone?: string | null
           description?: string | null
           due_date?: string
