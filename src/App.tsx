@@ -39,6 +39,7 @@ import RotaDoc from "@/pages/ia/RotaDoc";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
+import FinanceiroLegado from "@/pages/financeiro/FinanceiroLegado";
 import ContasPagar from "@/pages/financeiro/ContasPagar";
 import ContasReceber from "@/pages/financeiro/ContasReceber";
 import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
