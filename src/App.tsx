@@ -39,6 +39,7 @@ import RotaDoc from "@/pages/ia/RotaDoc";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
+import FinanceiroLegado from "@/pages/financeiro/FinanceiroLegado";
 import ContasPagar from "@/pages/financeiro/ContasPagar";
 import ContasReceber from "@/pages/financeiro/ContasReceber";
 import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
@@ -255,6 +256,7 @@ const App = () => (
 
                 {/* Financeiro - Protected */}
                 <Route path="/financeiro" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/legado" element={<FinancialProtectedRoute><FinanceiroLegado /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/pagar" element={<FinancialProtectedRoute><ContasPagar /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/receber" element={<FinancialProtectedRoute><ContasReceber /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/fluxo-caixa" element={<FinancialProtectedRoute><FluxoCaixa /></FinancialProtectedRoute>} />
