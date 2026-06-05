@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
         const cid = row.asaas_customer_id as string;
         const name = (row.customer_name || "").trim();
         if (!cid) continue;
-        if (!name || name.startsWith("cus_")) unresolved.add(cid);
+        if (!name || name === "—" || name.startsWith("cus_")) unresolved.add(cid);
       }
 
       // Remove os que já temos em cache válido
