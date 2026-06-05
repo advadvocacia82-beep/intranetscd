@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
     const update = {
       asaas_id: asaasPaymentId,
       asaas_customer_id: payment.customer ?? null,
-      customer_name: payment.customerName ?? "—",
+      customer_name: payment.customerName ?? null,
       billing_type: payment.billingType ?? "UNDEFINED",
       value: payment.value ?? 0,
       net_value: payment.netValue ?? null,
