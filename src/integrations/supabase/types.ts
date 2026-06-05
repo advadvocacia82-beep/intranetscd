@@ -10112,6 +10112,10 @@ export type Database = {
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      sync_asaas_charge_to_fin_lancamento: {
+        Args: { p_charge_id: string }
+        Returns: undefined
+      }
       unaccent: { Args: { "": string }; Returns: string }
       whatsapp_first_contact_conversation_ids: {
         Args: never
