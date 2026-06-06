@@ -152,7 +152,7 @@ Deno.serve(async (req) => {
           .from("fin_lancamentos")
           .update({ cliente_nome: name })
           .in("asaas_charge_id", chargeIds)
-          .or("cliente_nome.is.null,cliente_nome.eq.,cliente_nome.like.cus_%");
+          .or("cliente_nome.is.null,cliente_nome.eq.,cliente_nome.eq.—,cliente_nome.eq.-,cliente_nome.like.cus_%");
       }
 
       resolved += 1;
