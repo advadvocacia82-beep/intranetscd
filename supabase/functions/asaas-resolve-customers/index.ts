@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
         .from("asaas_charges")
         .update({ customer_name: name })
         .eq("asaas_customer_id", cid)
-        .or("customer_name.is.null,customer_name.eq.,customer_name.like.cus_%");
+        .or("customer_name.is.null,customer_name.eq.,customer_name.eq.—,customer_name.eq.-,customer_name.like.cus_%");
 
       // Propaga o nome para fin_lancamentos vinculados a essas cobranças
       const { data: linkedCharges } = await service
