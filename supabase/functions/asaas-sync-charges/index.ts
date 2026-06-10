@@ -142,6 +142,16 @@ Deno.serve(async (req) => {
   // Cache em memória de nomes resolvidos durante esta execução
   const nameCache = new Map<string, string>();
 
+  function isValidName(name: string | null | undefined): boolean {
+    if (!name) return false;
+    const v = name.trim();
+    if (!v) return false;
+    if (["—", "-", "–", "null", "NULL", "Cliente não identificado"].includes(v)) return false;
+    if (/^cus_[0-9a-z]+$/i.test(v)) return false;
+    if (/^customer_[0-9a-z]+$/i.test(v)) return false;
+    return true;
+  }
+
   async function resolveCustomerName(customerId: string | null | undefined): Promise<string> {
     if (!customerId) return "";
     if (nameCache.has(customerId)) return nameCache.get(customerId)!;
@@ -152,7 +162,7 @@ Deno.serve(async (req) => {
         .select("name")
         .eq("asaas_id", customerId)
         .maybeSingle();
-      if (data?.name && data.name.trim() && !data.name.startsWith("cus_")) {
+      if (data?.name && isValidName(data.name)) {
         nameCache.set(customerId, data.name);
         return data.name;
       }
@@ -162,22 +172,35 @@ Deno.serve(async (req) => {
       const c = await asaasFetch(`/customers/${encodeURIComponent(customerId)}`);
       if (c.ok && c.data?.name) {
         const name = String(c.data.name).trim();
+        if (isValidName(name)) {
+          await service.from("asaas_customers").upsert(
+            {
+              asaas_id: customerId,
+              name,
+              cpf_cnpj: c.data.cpfCnpj ?? null,
+              email: c.data.email ?? null,
+              phone: c.data.phone ?? null,
+              mobile_phone: c.data.mobilePhone ?? null,
+              raw_payload: c.data,
+              last_synced_at: new Date().toISOString(),
+              last_resolution_error: null,
+            },
+            { onConflict: "asaas_id" },
+          );
+          nameCache.set(customerId, name);
+          return name;
+        }
+        // Asaas devolveu placeholder — registra erro, não cacheia nome ruim.
         await service.from("asaas_customers").upsert(
           {
             asaas_id: customerId,
-            name,
-            cpf_cnpj: c.data.cpfCnpj ?? null,
-            email: c.data.email ?? null,
-            phone: c.data.phone ?? null,
-            mobile_phone: c.data.mobilePhone ?? null,
+            name: null,
             raw_payload: c.data,
             last_synced_at: new Date().toISOString(),
-            last_resolution_error: null,
+            last_resolution_error: "asaas_returned_placeholder",
           },
           { onConflict: "asaas_id" },
         );
-        nameCache.set(customerId, name);
-        return name;
       }
     } catch (e) {
       if (e instanceof AsaasRateLimitError) throw e;

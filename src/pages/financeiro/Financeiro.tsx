@@ -23,6 +23,8 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -196,6 +198,7 @@ export default function Financeiro() {
 function ClientesTab({ lancs }: { lancs: FinLancamento[] }) {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("todos");
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
 
   const clientes = useMemo(() => {
     const map = new Map<string, {
@@ -206,7 +209,14 @@ function ClientesTab({ lancs }: { lancs: FinLancamento[] }) {
     for (const l of lancs) {
       if (l.tipo !== "receita") continue;
       if (l.status === "cancelado") continue;
-      const nome = (l.cliente_nome || "—").trim().toUpperCase();
+      const resolved = resolveCustomerName({
+        saved: l.cliente_nome,
+        asaasCustomerId: (l as any).asaas_customer_id ?? null,
+        advboxCustomerId: (l as any).cliente_advbox_id ?? null,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
+      const nome = resolved.trim().toUpperCase();
       const cur = map.get(nome) || { nome, totalPendente: 0, totalPago: 0, ultimaCobranca: null, inadimplente: false };
       const v = Number(l.valor || 0);
       if (l.status === "pago" || l.status === "recebido") cur.totalPago += v;
@@ -220,7 +230,7 @@ function ClientesTab({ lancs }: { lancs: FinLancamento[] }) {
       map.set(nome, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.totalPendente - a.totalPendente);
-  }, [lancs]);
+  }, [lancs, asaasMap, advboxMap]);
 
   const filtered = clientes.filter((c) => {
     if (q && !c.nome.toLowerCase().includes(q.toLowerCase())) return false;
@@ -298,12 +308,24 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
   const [origem, setOrigem] = useState<string>("todos");
   const [status, setStatus] = useState<string>("todos");
   const [q, setQ] = useState("");
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
 
-  const filtered = lancs.filter((l) => {
+  const enriched = useMemo(() => lancs.map((l: any) => ({
+    ...l,
+    cliente_nome_resolved: resolveCustomerName({
+      saved: l.cliente_nome,
+      asaasCustomerId: l.asaas_customer_id ?? null,
+      advboxCustomerId: l.cliente_advbox_id ?? null,
+      asaasCustomerNames: asaasMap,
+      advboxCustomerNames: advboxMap,
+    }),
+  })), [lancs, asaasMap, advboxMap]);
+
+  const filtered = enriched.filter((l: any) => {
     if (origem !== "todos" && (l as any).origem !== origem && (l as any).fonte !== origem) return false;
     if (status !== "todos" && l.status !== status) return false;
     if (q) {
-      const hay = `${l.cliente_nome || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
+      const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
       if (!hay.includes(q.toLowerCase())) return false;
     }
     return true;
@@ -358,7 +380,7 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
                 <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">
                   Nenhum lançamento.
                 </TableCell></TableRow>
-              ) : filtered.slice(0, 300).map((l) => (
+              ) : filtered.slice(0, 300).map((l: any) => (
                 <TableRow key={l.id}>
                   <TableCell className="whitespace-nowrap text-xs">
                     {l.data_pagamento || l.data_vencimento
@@ -369,7 +391,7 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
                     {l.data_vencimento ? format(parseISO(l.data_vencimento), "dd/MM/yy") : "—"}
                   </TableCell>
                   <TableCell className="max-w-xs">
-                    <div className="font-medium truncate">{l.cliente_nome || "—"}</div>
+                    <div className="font-medium truncate">{l.cliente_nome_resolved}</div>
                     {l.descricao && <div className="text-xs text-muted-foreground truncate">{l.descricao}</div>}
                   </TableCell>
                   <TableCell><Badge variant="outline" className="text-xs">{(l as any).origem || "—"}</Badge></TableCell>
