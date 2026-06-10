@@ -924,7 +924,7 @@ function ChargeDetailDialog({ charge, onOpenChange }: { charge: Charge | null; o
     <Dialog open={!!charge} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Cobrança • {(charge as any).displayName || charge.customer_name || "Cliente não identificado"}</DialogTitle>
+          <DialogTitle>Cobrança • {(charge as any).displayName || "Cliente não identificado"}</DialogTitle>
           <DialogDescription>ID Asaas: {charge.asaas_id}</DialogDescription>
         </DialogHeader>
 
