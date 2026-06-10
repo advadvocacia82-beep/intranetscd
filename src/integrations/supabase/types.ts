@@ -10018,6 +10018,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_inferir_subtipo: {
         Args: { p_categoria: string; p_descricao: string; p_tipo: string }
         Returns: string
