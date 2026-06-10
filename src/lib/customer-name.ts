@@ -18,7 +18,9 @@ export function isCustomerIdLike(value?: string | null): boolean {
 export function isPlaceholderName(value?: string | null): boolean {
   if (!value) return true;
   const v = value.trim();
-  if (!v || v === "—" || v === "-" || v.toLowerCase() === "null") return true;
+  if (!v) return true;
+  if (["—", "-", "–", "null", "NULL", "Cliente não identificado", "cliente não identificado"].includes(v)) return true;
+  if (v.toLowerCase() === "null") return true;
   return isCustomerIdLike(v);
 }
 

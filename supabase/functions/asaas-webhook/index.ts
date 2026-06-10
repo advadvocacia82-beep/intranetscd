@@ -127,10 +127,19 @@ Deno.serve(async (req) => {
   if (asaasPaymentId) {
     const newStatus = mapEventToStatus(eventType) ?? payment.status ?? "PENDING";
 
+    // Sanitiza nome: rejeita placeholders (—, -, null, cus_*, customer_*, vazio).
+    const rawName = (payment.customerName ?? "").toString().trim();
+    const isPlaceholder =
+      !rawName ||
+      ["—", "-", "–", "null", "NULL", "Cliente não identificado"].includes(rawName) ||
+      /^cus_[0-9a-z]+$/i.test(rawName) ||
+      /^customer_[0-9a-z]+$/i.test(rawName);
+    const cleanName = isPlaceholder ? null : rawName;
+
     const update = {
       asaas_id: asaasPaymentId,
       asaas_customer_id: payment.customer ?? null,
-      customer_name: payment.customerName ?? null,
+      customer_name: cleanName,
       billing_type: payment.billingType ?? "UNDEFINED",
       value: payment.value ?? 0,
       net_value: payment.netValue ?? null,

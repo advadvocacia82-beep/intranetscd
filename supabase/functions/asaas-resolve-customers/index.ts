@@ -44,6 +44,17 @@ Deno.serve(async (req) => {
     if (forcedIds.length > 0) {
       toResolve = Array.from(new Set(forcedIds)).slice(0, limit);
     } else {
+      // Função local que decide se um nome é "real"
+      const isPlaceholder = (n: string | null | undefined): boolean => {
+        if (!n) return true;
+        const v = n.trim();
+        if (!v) return true;
+        if (["—", "-", "–", "null", "NULL", "Cliente não identificado"].includes(v)) return true;
+        if (/^cus_[0-9a-z]+$/i.test(v)) return true;
+        if (/^customer_[0-9a-z]+$/i.test(v)) return true;
+        return false;
+      };
+
       // Pega customer_ids únicos das cobranças sem nome real
       const { data, error } = await service
         .from("asaas_charges")
@@ -53,9 +64,8 @@ Deno.serve(async (req) => {
       const unresolved = new Set<string>();
       for (const row of data ?? []) {
         const cid = row.asaas_customer_id as string;
-        const name = (row.customer_name || "").trim();
         if (!cid) continue;
-        if (!name || name === "—" || name.startsWith("cus_")) unresolved.add(cid);
+        if (isPlaceholder(row.customer_name)) unresolved.add(cid);
       }
 
       // Remove os que já temos em cache válido
@@ -71,24 +81,18 @@ Deno.serve(async (req) => {
         (cached ?? []).map((c: any) => [c.asaas_id, c.name]),
       );
       toResolve = ids
-        .filter((id) => {
-          const n = cachedMap.get(id);
-          return !n || !n.trim() || n.startsWith("cus_");
-        })
+        .filter((id) => isPlaceholder(cachedMap.get(id) ?? null))
         .slice(0, limit);
 
-      // Para os que já estavam em cache → propaga para asaas_charges
-      const okFromCache = ids.filter((id) => {
-        const n = cachedMap.get(id);
-        return n && n.trim() && !n.startsWith("cus_");
-      });
+      // Para os que já estavam em cache válido → propaga para asaas_charges
+      const okFromCache = ids.filter((id) => !isPlaceholder(cachedMap.get(id) ?? null));
       for (const id of okFromCache) {
         const name = cachedMap.get(id)!;
         await service
           .from("asaas_charges")
           .update({ customer_name: name })
           .eq("asaas_customer_id", id)
-          .or("customer_name.is.null,customer_name.eq.,customer_name.eq.—,customer_name.eq.-,customer_name.like.cus_%");
+          .or("customer_name.is.null,customer_name.eq.,customer_name.eq.—,customer_name.eq.-,customer_name.eq.–,customer_name.like.cus_%,customer_name.like.customer_%");
       }
     }
   } catch (e) {
