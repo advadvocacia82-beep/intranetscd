@@ -13,11 +13,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { motion } from "framer-motion";
 import {
   Search, CheckCircle, XCircle, Shield, Eye, Pencil, Trash2,
-  Clock, UserCheck, UserX, ShieldCheck, History,
+  Clock, UserCheck, UserX, ShieldCheck, History, KeyRound,
 } from "lucide-react";
 import { maskCPF, maskPhone } from "@/lib/masks";
 import UserProfileDialog from "@/components/admin/UserProfileDialog";
 import DeleteUserDialog from "@/components/admin/DeleteUserDialog";
+import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
 
 interface UserProfile {
   id: string;
