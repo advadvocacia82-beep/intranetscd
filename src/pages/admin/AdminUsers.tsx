@@ -13,11 +13,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { motion } from "framer-motion";
 import {
   Search, CheckCircle, XCircle, Shield, Eye, Pencil, Trash2,
-  Clock, UserCheck, UserX, ShieldCheck, History,
+  Clock, UserCheck, UserX, ShieldCheck, History, KeyRound,
 } from "lucide-react";
 import { maskCPF, maskPhone } from "@/lib/masks";
 import UserProfileDialog from "@/components/admin/UserProfileDialog";
 import DeleteUserDialog from "@/components/admin/DeleteUserDialog";
+import ResetPasswordDialog from "@/components/admin/ResetPasswordDialog";
 
 interface UserProfile {
   id: string;
@@ -82,6 +83,8 @@ export default function AdminUsers() {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [deletingUser, setDeletingUser] = useState<UserProfile | null>(null);
+  const [resetPwUser, setResetPwUser] = useState<UserProfile | null>(null);
+  const [emails, setEmails] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
   const fetchData = async () => {
@@ -102,6 +105,16 @@ export default function AdminUsers() {
       setFinancialPerms(map);
     }
     setLoading(false);
+
+    // Fetch emails via admin edge function (admin-only)
+    try {
+      const { data: emailRes } = await supabase.functions.invoke("admin-user-management", {
+        body: { action: "list_emails" },
+      });
+      if (emailRes?.emails) setEmails(emailRes.emails as Record<string, string>);
+    } catch (e) {
+      console.warn("Falha ao carregar emails:", e);
+    }
   };
 
   useEffect(() => {
@@ -306,6 +319,7 @@ export default function AdminUsers() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Colaborador</TableHead>
+                      <TableHead>Email</TableHead>
                       <TableHead>CPF</TableHead>
                       <TableHead>Perfil</TableHead>
                       <TableHead>Financeiro</TableHead>
@@ -334,6 +348,13 @@ export default function AdminUsers() {
                                 </p>
                               </div>
                             </div>
+                          </TableCell>
+                          <TableCell className="text-sm font-mono text-xs">
+                            {emails[profile.user_id] ? (
+                              <span className="text-foreground/90">{emails[profile.user_id]}</span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
                           </TableCell>
                           <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
                           <TableCell>
@@ -386,6 +407,9 @@ export default function AdminUsers() {
                               </Button>
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" onClick={() => setEditingUser(profile)} title="Editar perfil">
                                 <Pencil size={16} />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-accent hover:text-accent" onClick={() => setResetPwUser(profile)} title="Trocar senha (admin)">
+                                <KeyRound size={16} />
                               </Button>
                               {!profile.approved ? (
                                 <Button variant="ghost" size="icon" className="h-8 w-8 text-success hover:text-success" onClick={() => handleApprove(profile)} title="Aprovar">
@@ -478,6 +502,17 @@ export default function AdminUsers() {
           open={!!deletingUser}
           onOpenChange={(open) => !open && setDeletingUser(null)}
           onConfirm={() => handleDeleteUser(deletingUser)}
+        />
+      )}
+
+      {/* Reset Password Dialog (admin only) */}
+      {resetPwUser && (
+        <ResetPasswordDialog
+          userId={resetPwUser.user_id}
+          userName={resetPwUser.full_name || "Usuário"}
+          email={emails[resetPwUser.user_id] || ""}
+          open={!!resetPwUser}
+          onOpenChange={(open) => !open && setResetPwUser(null)}
         />
       )}
     </div>
