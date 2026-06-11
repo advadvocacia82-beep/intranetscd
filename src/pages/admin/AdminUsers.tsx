@@ -83,6 +83,8 @@ export default function AdminUsers() {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [deletingUser, setDeletingUser] = useState<UserProfile | null>(null);
+  const [resetPwUser, setResetPwUser] = useState<UserProfile | null>(null);
+  const [emails, setEmails] = useState<Record<string, string>>({});
   const { toast } = useToast();
 
   const fetchData = async () => {
