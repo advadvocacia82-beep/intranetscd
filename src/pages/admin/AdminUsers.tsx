@@ -319,6 +319,7 @@ export default function AdminUsers() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Colaborador</TableHead>
+                      <TableHead>Email</TableHead>
                       <TableHead>CPF</TableHead>
                       <TableHead>Perfil</TableHead>
                       <TableHead>Financeiro</TableHead>
