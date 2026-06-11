@@ -504,6 +504,17 @@ export default function AdminUsers() {
           onConfirm={() => handleDeleteUser(deletingUser)}
         />
       )}
+
+      {/* Reset Password Dialog (admin only) */}
+      {resetPwUser && (
+        <ResetPasswordDialog
+          userId={resetPwUser.user_id}
+          userName={resetPwUser.full_name || "Usuário"}
+          email={emails[resetPwUser.user_id] || ""}
+          open={!!resetPwUser}
+          onOpenChange={(open) => !open && setResetPwUser(null)}
+        />
+      )}
     </div>
   );
 }
