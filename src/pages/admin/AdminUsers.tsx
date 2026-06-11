@@ -349,6 +349,13 @@ export default function AdminUsers() {
                               </div>
                             </div>
                           </TableCell>
+                          <TableCell className="text-sm font-mono text-xs">
+                            {emails[profile.user_id] ? (
+                              <span className="text-foreground/90">{emails[profile.user_id]}</span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
                           <TableCell className="text-sm">{profile.cpf ? maskCPF(profile.cpf) : "—"}</TableCell>
                           <TableCell>
                             <Select value={role} onValueChange={(val) => handleRoleChange(profile, val)}>
