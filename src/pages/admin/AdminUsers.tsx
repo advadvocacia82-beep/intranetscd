@@ -408,6 +408,9 @@ export default function AdminUsers() {
                               <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" onClick={() => setEditingUser(profile)} title="Editar perfil">
                                 <Pencil size={16} />
                               </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-accent hover:text-accent" onClick={() => setResetPwUser(profile)} title="Trocar senha (admin)">
+                                <KeyRound size={16} />
+                              </Button>
                               {!profile.approved ? (
                                 <Button variant="ghost" size="icon" className="h-8 w-8 text-success hover:text-success" onClick={() => handleApprove(profile)} title="Aprovar">
                                   <CheckCircle size={16} />
