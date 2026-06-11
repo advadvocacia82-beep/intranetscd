@@ -105,6 +105,16 @@ export default function AdminUsers() {
       setFinancialPerms(map);
     }
     setLoading(false);
+
+    // Fetch emails via admin edge function (admin-only)
+    try {
+      const { data: emailRes } = await supabase.functions.invoke("admin-user-management", {
+        body: { action: "list_emails" },
+      });
+      if (emailRes?.emails) setEmails(emailRes.emails as Record<string, string>);
+    } catch (e) {
+      console.warn("Falha ao carregar emails:", e);
+    }
   };
 
   useEffect(() => {
