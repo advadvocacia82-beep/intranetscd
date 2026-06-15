@@ -915,6 +915,59 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_usage_history: {
+        Row: {
+          agent_id: string | null
+          conversation_id: string | null
+          cost_brl: number
+          cost_usd: number
+          created_at: string
+          id: string
+          message_id: string | null
+          model: string | null
+          provider: string | null
+          tokens_in: number
+          tokens_out: number
+          user_id: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          conversation_id?: string | null
+          cost_brl?: number
+          cost_usd?: number
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          model?: string | null
+          provider?: string | null
+          tokens_in?: number
+          tokens_out?: number
+          user_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          conversation_id?: string | null
+          cost_brl?: number
+          cost_usd?: number
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          model?: string | null
+          provider?: string | null
+          tokens_in?: number
+          tokens_out?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_usage_history_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "intranet_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
@@ -4794,6 +4847,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_public: boolean
+          max_tokens: number
           model: string
           name: string
           owner_id: string | null
@@ -4811,6 +4865,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_public?: boolean
+          max_tokens?: number
           model?: string
           name: string
           owner_id?: string | null
@@ -4828,6 +4883,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_public?: boolean
+          max_tokens?: number
           model?: string
           name?: string
           owner_id?: string | null

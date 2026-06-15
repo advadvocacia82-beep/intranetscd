@@ -81,6 +81,7 @@ interface Agent {
   system_prompt: string;
   model: string;
   temperature: number;
+  max_tokens: number;
   is_active: boolean;
   is_public: boolean;
   owner_id: string | null;
@@ -94,6 +95,7 @@ export default function AgentesIA() {
   const { isAdmin } = useUserRole();
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [providerTab, setProviderTab] = useState<"intranet" | "chatgpt">("intranet");
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -154,14 +156,18 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
   });
 
+  const isChatGPT = (model: string) => model.startsWith("openai/");
   const filtered = agents.filter((a) => {
     const matchesSearch =
       a.name.toLowerCase().includes(search.toLowerCase()) ||
       (a.description ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesCat = activeCategory === "all" || a.category === activeCategory;
+    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model);
     const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
-    return matchesSearch && matchesCat && canSee;
+    return matchesSearch && matchesCat && matchesProvider && canSee;
   });
+  const intranetCount = agents.filter((a) => !isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const chatgptCount = agents.filter((a) => isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
 
   const handleGenerate = async () => {
     if (!editing) return;
@@ -247,8 +253,9 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "claude-sonnet-4-6",
+      model: providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6",
       temperature: 0.7,
+      max_tokens: 4096,
       is_active: true,
       is_public: false,
       owner_id: user?.id ?? null,
@@ -272,10 +279,11 @@ export default function AgentesIA() {
       system_prompt: editing.system_prompt,
       model: editing.model,
       temperature: Number(editing.temperature),
+      max_tokens: Math.max(256, Math.min(32000, Number(editing.max_tokens) || 4096)),
       is_active: editing.is_active,
       is_public: editing.is_public && isAdmin,
       category: editing.category,
-    });
+    } as any);
   };
 
   return (
@@ -308,11 +316,18 @@ export default function AgentesIA() {
         </div>
       </div>
 
+      <Tabs value={providerTab} onValueChange={(v) => setProviderTab(v as "intranet" | "chatgpt")}>
+        <TabsList>
+          <TabsTrigger value="intranet">Intranet ({intranetCount})</TabsTrigger>
+          <TabsTrigger value="chatgpt">ChatGPT ({chatgptCount})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       <Tabs value={activeCategory} onValueChange={setActiveCategory}>
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="all">Todos ({agents.length})</TabsTrigger>
+          <TabsTrigger value="all">Todos ({filtered.length})</TabsTrigger>
           {CATEGORIES.map((c) => {
-            const count = agents.filter((a) => a.category === c.value).length;
+            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model))).length;
             if (count === 0) return null;
             return (
               <TabsTrigger key={c.value} value={c.value}>
@@ -517,7 +532,7 @@ export default function AgentesIA() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5 col-span-2">
+                <div className="space-y-1.5">
                   <Label>Temperatura ({editing.temperature.toFixed(2)})</Label>
                   <Input
                     type="range"
@@ -526,6 +541,17 @@ export default function AgentesIA() {
                     step={0.05}
                     value={editing.temperature}
                     onChange={(e) => setEditing({ ...editing, temperature: Number(e.target.value) })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Máx. tokens (resposta)</Label>
+                  <Input
+                    type="number"
+                    min={256}
+                    max={32000}
+                    step={256}
+                    value={editing.max_tokens ?? 4096}
+                    onChange={(e) => setEditing({ ...editing, max_tokens: Number(e.target.value) })}
                   />
                 </div>
                 <div className="space-y-1.5 col-span-2">
