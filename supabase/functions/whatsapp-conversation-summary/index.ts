@@ -15,7 +15,7 @@ const json = (status: number, body: unknown) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const ANTHROPIC_MODEL = "claude-sonnet-4-5-20250929";
+const ANTHROPIC_MODEL = "claude-sonnet-4-6";
 const SYSTEM_PROMPT =
   "Voce e um assistente que resume conversas de WhatsApp de um escritorio de advocacia (ScD Advocacia). Gere um resumo objetivo em portugues, 3-5 paragrafos, foco em: 1) demandas/duvidas do cliente, 2) decisoes tomadas, 3) pendencias e proximos passos, 4) sinais de urgencia ou risco. Nao invente informacao.";
 
