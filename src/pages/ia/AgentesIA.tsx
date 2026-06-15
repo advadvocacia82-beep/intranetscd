@@ -390,6 +390,38 @@ export default function AgentesIA() {
         </TabsList>
       </Tabs>
 
+      {allTags.length > 0 && (
+        <div className="flex items-center flex-wrap gap-1.5">
+          <span className="text-xs text-muted-foreground mr-1">Tags:</span>
+          {allTags.map((t) => {
+            const active = selectedTags.includes(t);
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedTags(active ? selectedTags.filter((x) => x !== t) : [...selectedTags, t])}
+                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${
+                  active
+                    ? "bg-violet-600 text-white border-violet-600"
+                    : "bg-transparent text-muted-foreground border-border hover:border-violet-400"
+                }`}
+              >
+                {t}
+              </button>
+            );
+          })}
+          {selectedTags.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedTags([])}
+              className="text-[11px] px-2 py-0.5 rounded-full text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+            >
+              <XIcon className="h-3 w-3" /> limpar
+            </button>
+          )}
+        </div>
+      )}
+
       {isLoading ? (
         <p className="text-muted-foreground">Carregando...</p>
       ) : filtered.length === 0 ? (
