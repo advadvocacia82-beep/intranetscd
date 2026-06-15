@@ -121,7 +121,6 @@ serve(async (req) => {
           tokens_out: usage.completion_tokens ?? null,
           cost_usd: null,
           cost_brl: null,
-          purpose: "ocr",
         });
       } catch (e) { console.warn("[ocr-document] usage log failed", e); }
     }
