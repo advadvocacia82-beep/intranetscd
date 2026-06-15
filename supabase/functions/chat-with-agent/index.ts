@@ -118,7 +118,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const model: string = agent.model || "claude-sonnet-4-5";
+    const model: string = agent.model || "claude-sonnet-4-6";
     const temperature = Number(agent.temperature ?? 0.7);
     console.log("[chat-with-agent] model:", model);
 
