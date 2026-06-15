@@ -101,6 +101,8 @@ const navSections: NavSection[] = [
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
       { label: "Cobranças Asaas", path: "/financeiro/asaas" },
       { label: "Recebíveis & Inadimplência", path: "/financeiro/cobrancas" },
+      { label: "RPV", path: "/financeiro/rpv" },
+      { label: "Precatório", path: "/financeiro/precatorios" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
     ],

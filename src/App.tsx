@@ -271,6 +271,7 @@ const App = () => (
                 <Route path="/financeiro/lancamento-despesas" element={<FinancialProtectedRoute><Lancamentos /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/rpv" element={<FinancialProtectedRoute><RpvPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorio" element={<FinancialProtectedRoute><PrecatorioPage /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/precatorios" element={<FinancialProtectedRoute><PrecatorioPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/asaas" element={<FinancialProtectedRoute><CobrancasAsaas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/sync-advbox" element={<FinancialProtectedRoute><SyncAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/lancamentos" element={<FinancialProtectedRoute><Lancamentos /></FinancialProtectedRoute>} />
