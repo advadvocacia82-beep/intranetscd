@@ -22,10 +22,11 @@ import AgentFilesSection from "@/components/ia/AgentFilesSection";
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
 const MODELS = [
+  { value: "claude-opus-4-8", label: "Claude Opus 4.8", badge: "Top" },
+  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", badge: "Recomendado" },
+  { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", badge: "Rápido" },
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", badge: "Rápido" },
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Poderoso" },
-  { value: "claude-sonnet-4-5", label: "Claude Sonnet 4", badge: "Recomendado" },
-  { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4", badge: "Econômico" },
   { value: "perplexity/sonar-pro", label: "Perplexity Sonar Pro", badge: "Com busca web" },
   { value: "perplexity/sonar", label: "Perplexity Sonar", badge: "Busca web rápida" },
   { value: "openai/gpt-5", label: "GPT-5", badge: "OpenAI" },
@@ -246,7 +247,7 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "claude-sonnet-4-5",
+      model: "claude-sonnet-4-6",
       temperature: 0.7,
       is_active: true,
       is_public: false,

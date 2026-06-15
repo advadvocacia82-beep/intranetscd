@@ -1,0 +1,1 @@
+UPDATE public.intranet_agents SET model='claude-sonnet-4-6' WHERE model='claude-sonnet-4-5' OR model LIKE 'claude-sonnet-4-5-%' OR model LIKE 'claude-sonnet-4-2025%';
