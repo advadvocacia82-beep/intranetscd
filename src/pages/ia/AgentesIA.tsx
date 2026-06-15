@@ -88,6 +88,9 @@ interface Agent {
   is_public: boolean;
   owner_id: string | null;
   category: string;
+  provider: string | null;
+  avatar_url: string | null;
+  tags: string[];
 }
 
 export default function AgentesIA() {
