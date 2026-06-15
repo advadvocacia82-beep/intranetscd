@@ -255,6 +255,7 @@ export default function AgentesIA() {
   };
 
   const openNew = () => {
+    const model = providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6";
     setEditing({
       id: "",
       name: "",
@@ -262,15 +263,54 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6",
+      model,
       temperature: 0.7,
       max_tokens: 4096,
       is_active: true,
       is_public: false,
       owner_id: user?.id ?? null,
       category: "geral",
+      provider: deriveProvider(model),
+      avatar_url: null,
+      tags: [],
     } as Agent);
     setOpen(true);
+  };
+
+  const handleModelChange = (v: string) => {
+    if (!editing) return;
+    setEditing({ ...editing, model: v, provider: deriveProvider(v) });
+  };
+
+  const handleAvatarUpload = async (file: File) => {
+    if (!editing) return;
+    if (!editing.id) {
+      toast.error("Salve o agente antes de enviar avatar");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Avatar deve ter no máximo 2MB");
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const ext = (file.name.split(".").pop() || "png").toLowerCase();
+      const path = `agents/${editing.id}/avatar.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("ai-training-files")
+        .upload(path, file, { contentType: file.type, upsert: true });
+      if (upErr) throw upErr;
+      const { data: pub } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+      const url = `${pub.publicUrl}?v=${Date.now()}`;
+      await supabase.from("intranet_agents").update({ avatar_url: url }).eq("id", editing.id);
+      setEditing({ ...editing, avatar_url: url });
+      queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
+      toast.success("Avatar atualizado");
+    } catch (e: any) {
+      toast.error(e.message || "Falha ao enviar avatar");
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -292,6 +332,9 @@ export default function AgentesIA() {
       is_active: editing.is_active,
       is_public: editing.is_public && isAdmin,
       category: editing.category,
+      provider: editing.provider ?? deriveProvider(editing.model),
+      avatar_url: editing.avatar_url,
+      tags: editing.tags ?? [],
     } as any);
   };
 
