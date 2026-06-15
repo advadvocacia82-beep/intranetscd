@@ -532,7 +532,7 @@ export default function AgentesIA() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5 col-span-2">
+                <div className="space-y-1.5">
                   <Label>Temperatura ({editing.temperature.toFixed(2)})</Label>
                   <Input
                     type="range"
@@ -541,6 +541,17 @@ export default function AgentesIA() {
                     step={0.05}
                     value={editing.temperature}
                     onChange={(e) => setEditing({ ...editing, temperature: Number(e.target.value) })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Máx. tokens (resposta)</Label>
+                  <Input
+                    type="number"
+                    min={256}
+                    max={32000}
+                    step={256}
+                    value={editing.max_tokens ?? 4096}
+                    onChange={(e) => setEditing({ ...editing, max_tokens: Number(e.target.value) })}
                   />
                 </div>
                 <div className="space-y-1.5 col-span-2">
