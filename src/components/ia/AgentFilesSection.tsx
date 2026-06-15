@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion } from "lucide-react";
+import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion, ScanText } from "lucide-react";
 
 const ACCEPTED = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -25,6 +25,8 @@ type Doc = {
   content: string | null;
   created_at: string;
   file_url: string | null;
+  ocr_status?: string | null;
+  ocr_text?: string | null;
 };
 
 function formatSize(b: number | null) {
@@ -220,6 +222,14 @@ export default function AgentFilesSection({ agentId }: Props) {
                   )}
                   {d.status === "ready" && (
                     <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/15 text-[10px] py-0">Pronto</Badge>
+                  )}
+                  {d.ocr_status === "done" && (
+                    <Badge className="bg-violet-500/15 text-violet-600 border-violet-500/30 hover:bg-violet-500/15 text-[10px] py-0" title="Texto extraído via OCR (Gemini Vision)">
+                      <ScanText className="h-2.5 w-2.5 mr-0.5" /> OCR
+                    </Badge>
+                  )}
+                  {d.ocr_status === "failed" && (
+                    <Badge variant="outline" className="text-[10px] py-0 border-amber-500/40 text-amber-600">OCR falhou</Badge>
                   )}
                   {d.status === "error" && <Badge variant="destructive" className="text-[10px] py-0">Erro</Badge>}
                 </div>

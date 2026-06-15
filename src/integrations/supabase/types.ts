@@ -1313,6 +1313,8 @@ export type Database = {
           file_url: string | null
           id: string
           is_primary: boolean
+          ocr_status: string
+          ocr_text: string | null
           status: string
           title: string
           user_id: string
@@ -1327,6 +1329,8 @@ export type Database = {
           file_url?: string | null
           id?: string
           is_primary?: boolean
+          ocr_status?: string
+          ocr_text?: string | null
           status?: string
           title: string
           user_id: string
@@ -1341,6 +1345,8 @@ export type Database = {
           file_url?: string | null
           id?: string
           is_primary?: boolean
+          ocr_status?: string
+          ocr_text?: string | null
           status?: string
           title?: string
           user_id?: string
