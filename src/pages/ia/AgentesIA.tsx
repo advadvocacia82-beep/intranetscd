@@ -101,9 +101,11 @@ export default function AgentesIA() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [providerTab, setProviderTab] = useState<"intranet" | "chatgpt">("intranet");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const { data: agents = [], isLoading } = useQuery({
     queryKey: ["intranet-agents"],
