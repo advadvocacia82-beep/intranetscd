@@ -25,6 +25,8 @@ type Doc = {
   content: string | null;
   created_at: string;
   file_url: string | null;
+  ocr_status?: string | null;
+  ocr_text?: string | null;
 };
 
 function formatSize(b: number | null) {
