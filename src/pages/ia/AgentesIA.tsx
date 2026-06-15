@@ -316,11 +316,18 @@ export default function AgentesIA() {
         </div>
       </div>
 
+      <Tabs value={providerTab} onValueChange={(v) => setProviderTab(v as "intranet" | "chatgpt")}>
+        <TabsList>
+          <TabsTrigger value="intranet">Intranet ({intranetCount})</TabsTrigger>
+          <TabsTrigger value="chatgpt">ChatGPT ({chatgptCount})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
       <Tabs value={activeCategory} onValueChange={setActiveCategory}>
         <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="all">Todos ({agents.length})</TabsTrigger>
+          <TabsTrigger value="all">Todos ({filtered.length})</TabsTrigger>
           {CATEGORIES.map((c) => {
-            const count = agents.filter((a) => a.category === c.value).length;
+            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model))).length;
             if (count === 0) return null;
             return (
               <TabsTrigger key={c.value} value={c.value}>
