@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion } from "lucide-react";
+import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion, ScanText } from "lucide-react";
 
 const ACCEPTED = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
 const MAX_BYTES = 20 * 1024 * 1024;
