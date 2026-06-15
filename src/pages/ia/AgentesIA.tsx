@@ -163,18 +163,20 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
   });
 
-  const isChatGPT = (model: string) => model.startsWith("openai/");
+  const isChatGPT = (a: Agent) => (a.provider ?? deriveProvider(a.model)) === "openai";
   const filtered = agents.filter((a) => {
     const matchesSearch =
       a.name.toLowerCase().includes(search.toLowerCase()) ||
       (a.description ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesCat = activeCategory === "all" || a.category === activeCategory;
-    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model);
+    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a);
+    const matchesTags = selectedTags.length === 0 || selectedTags.every((t) => (a.tags ?? []).includes(t));
     const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
-    return matchesSearch && matchesCat && matchesProvider && canSee;
+    return matchesSearch && matchesCat && matchesProvider && matchesTags && canSee;
   });
-  const intranetCount = agents.filter((a) => !isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
-  const chatgptCount = agents.filter((a) => isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const intranetCount = agents.filter((a) => !isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const chatgptCount = agents.filter((a) => isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const allTags = Array.from(new Set(agents.flatMap((a) => a.tags ?? []))).sort();
 
   const handleGenerate = async () => {
     if (!editing) return;
