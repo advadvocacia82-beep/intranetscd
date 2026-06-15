@@ -1,5 +1,6 @@
 // Edge function: chat-with-agent
 // Streams AI responses tied to a specific intranet_agent (Lovable AI Gateway, Anthropic, or Perplexity)
+// Logs usage (tokens + cost) to agent_usage_history at stream completion.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireApprovedUser } from "../_shared/auth.ts";
 
@@ -9,11 +10,62 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// Convert Anthropic SSE stream to OpenAI-compatible SSE stream
-function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+// USD per 1M tokens (input, output)
+const PRICING: Record<string, { in: number; out: number }> = {
+  "claude-opus-4-8": { in: 15, out: 75 },
+  "claude-sonnet-4-6": { in: 3, out: 15 },
+  "claude-haiku-4-5": { in: 1, out: 5 },
+  "openai/gpt-5": { in: 5, out: 15 },
+  "google/gemini-2.5-pro": { in: 1.25, out: 10 },
+  "google/gemini-2.5-flash": { in: 0.3, out: 2.5 },
+  "perplexity/sonar-pro": { in: 3, out: 15 },
+  "perplexity/sonar": { in: 1, out: 1 },
+};
+const USD_BRL = 5.5;
+
+type UsageInsert = {
+  agent_id: string;
+  user_id: string;
+  conversation_id: string | null;
+  model: string;
+  provider: string;
+  tokens_in: number;
+  tokens_out: number;
+};
+
+async function logUsage(supabaseAdmin: any, u: UsageInsert) {
+  try {
+    const p = PRICING[u.model] ?? { in: 0, out: 0 };
+    const cost_usd = (u.tokens_in * p.in + u.tokens_out * p.out) / 1_000_000;
+    const cost_brl = cost_usd * USD_BRL;
+    const { error } = await supabaseAdmin.from("agent_usage_history").insert({
+      agent_id: u.agent_id,
+      user_id: u.user_id,
+      conversation_id: u.conversation_id,
+      model: u.model,
+      provider: u.provider,
+      tokens_in: u.tokens_in,
+      tokens_out: u.tokens_out,
+      cost_usd,
+      cost_brl,
+    });
+    if (error) console.error("[chat-with-agent] logUsage insert error:", error);
+    else console.log("[chat-with-agent] usage logged", { model: u.model, tokens_in: u.tokens_in, tokens_out: u.tokens_out, cost_usd, cost_brl });
+  } catch (e) {
+    console.error("[chat-with-agent] logUsage failed:", e);
+  }
+}
+
+// Convert Anthropic SSE stream to OpenAI-compatible SSE stream + capture usage
+function anthropicToOpenAIStream(
+  anthropicBody: ReadableStream<Uint8Array>,
+  onDone?: (tokensIn: number, tokensOut: number) => void,
+): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
+  let tokensIn = 0;
+  let tokensOut = 0;
 
   return new ReadableStream({
     async start(controller) {
@@ -33,10 +85,14 @@ function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): Rea
             if (!json) continue;
             try {
               const evt = JSON.parse(json);
-              if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
-                const chunk = {
-                  choices: [{ delta: { content: evt.delta.text } }],
-                };
+              if (evt.type === "message_start" && evt.message?.usage) {
+                tokensIn = evt.message.usage.input_tokens ?? 0;
+                tokensOut = evt.message.usage.output_tokens ?? 0;
+              } else if (evt.type === "message_delta" && evt.usage) {
+                if (typeof evt.usage.output_tokens === "number") tokensOut = evt.usage.output_tokens;
+                if (typeof evt.usage.input_tokens === "number") tokensIn = evt.usage.input_tokens;
+              } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+                const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
               } else if (evt.type === "message_stop") {
                 controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
@@ -49,7 +105,62 @@ function anthropicToOpenAIStream(anthropicBody: ReadableStream<Uint8Array>): Rea
         controller.close();
       } catch (e) {
         controller.error(e);
+      } finally {
+        try { onDone?.(tokensIn, tokensOut); } catch (_) { /* noop */ }
       }
+    },
+  });
+}
+
+// Pass-through SSE for OpenAI-compatible providers, capturing usage from final chunk.
+function openAIPassthroughWithUsage(
+  body: ReadableStream<Uint8Array>,
+  onDone?: (tokensIn: number, tokensOut: number) => void,
+): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+  let tokensIn = 0;
+  let tokensOut = 0;
+
+  return new ReadableStream({
+    async start(controller) {
+      const reader = body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          // forward bytes verbatim
+          controller.enqueue(value);
+          // also parse for usage (best-effort)
+          buffer += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.indexOf("\n")) !== -1) {
+            let line = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 1);
+            if (line.endsWith("\r")) line = line.slice(0, -1);
+            if (!line.startsWith("data: ")) continue;
+            const json = line.slice(6).trim();
+            if (!json || json === "[DONE]") continue;
+            try {
+              const evt = JSON.parse(json);
+              if (evt.usage) {
+                if (typeof evt.usage.prompt_tokens === "number") tokensIn = evt.usage.prompt_tokens;
+                if (typeof evt.usage.completion_tokens === "number") tokensOut = evt.usage.completion_tokens;
+                if (typeof evt.usage.input_tokens === "number") tokensIn = evt.usage.input_tokens;
+                if (typeof evt.usage.output_tokens === "number") tokensOut = evt.usage.output_tokens;
+              }
+            } catch { /* ignore */ }
+          }
+        }
+        controller.close();
+      } catch (e) {
+        controller.error(e);
+      } finally {
+        try { onDone?.(tokensIn, tokensOut); } catch (_) { /* noop */ }
+      }
+      // Unused param hint
+      void encoder;
     },
   });
 }
@@ -82,6 +193,12 @@ Deno.serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
+    // Admin client for usage logging (service role, bypasses RLS)
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
     const { data: userData, error: userErr } = await supabase.auth.getUser();
     if (userErr || !userData?.user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -89,8 +206,9 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    const userId = userData.user.id;
 
-    const { agentId, messages } = await req.json();
+    const { agentId, messages, conversationId } = await req.json();
     if (!agentId || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "agentId and messages are required" }), {
         status: 400,
@@ -120,7 +238,26 @@ Deno.serve(async (req) => {
 
     const model: string = agent.model || "claude-sonnet-4-6";
     const temperature = Number(agent.temperature ?? 0.7);
-    console.log("[chat-with-agent] model:", model);
+    const maxTokens = Number((agent as any).max_tokens ?? 4096);
+    console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens);
+
+    const provider: string = model.startsWith("claude-")
+      ? "anthropic"
+      : model.startsWith("perplexity/")
+      ? "perplexity"
+      : model.startsWith("google/")
+      ? "google"
+      : model.startsWith("openai/")
+      ? "openai"
+      : "lovable";
+
+    const usageBase = {
+      agent_id: agentId as string,
+      user_id: userId,
+      conversation_id: (conversationId as string | undefined) ?? null,
+      model,
+      provider,
+    };
 
     // ===== Carregar arquivos vinculados ao agente =====
     let systemPrompt: string = agent.system_prompt || "";
@@ -221,7 +358,7 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           model,
-          max_tokens: 4096,
+          max_tokens: maxTokens,
           temperature,
           stream: true,
           system: systemPrompt,
@@ -241,7 +378,9 @@ Deno.serve(async (req) => {
         });
       }
 
-      const stream = anthropicToOpenAIStream(aiResp.body!);
+      const stream = anthropicToOpenAIStream(aiResp.body!, (tin, tout) => {
+        logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+      });
       return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
       });
@@ -257,7 +396,6 @@ Deno.serve(async (req) => {
       }
 
       let pplxModel = model.replace(/^perplexity\//, "");
-      // Normalize legacy model IDs (Perplexity descontinued llama-3.1-sonar-* in 2025)
       if (/^llama-3\.1-sonar-large/.test(pplxModel)) pplxModel = "sonar-pro";
       else if (/^llama-3\.1-sonar-small/.test(pplxModel)) pplxModel = "sonar";
       console.log("[chat-with-agent] perplexity model resolved:", pplxModel);
@@ -272,7 +410,8 @@ Deno.serve(async (req) => {
           model: pplxModel,
           temperature,
           stream: true,
-          max_tokens: 2048,
+          max_tokens: Math.min(maxTokens, 2048),
+          stream_options: { include_usage: true },
           messages: [
             { role: "system", content: systemPrompt },
             ...messages.map((m: any) => ({
@@ -292,7 +431,10 @@ Deno.serve(async (req) => {
         });
       }
 
-      return new Response(aiResp.body, {
+      const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
+        logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+      });
+      return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
       });
     }
@@ -316,6 +458,8 @@ Deno.serve(async (req) => {
         model,
         temperature,
         stream: true,
+        max_tokens: maxTokens,
+        stream_options: { include_usage: true },
         messages: [
           { role: "system", content: systemPrompt },
           ...messages,
@@ -344,7 +488,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    return new Response(aiResp.body, {
+    const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
+      logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+    });
+    return new Response(stream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
