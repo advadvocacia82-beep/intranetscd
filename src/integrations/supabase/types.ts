@@ -4845,6 +4845,7 @@ export type Database = {
       }
       intranet_agents: {
         Row: {
+          avatar_url: string | null
           category: string | null
           color: string | null
           created_at: string
@@ -4857,12 +4858,15 @@ export type Database = {
           model: string
           name: string
           owner_id: string | null
+          provider: string | null
           system_prompt: string
+          tags: string[]
           temperature: number | null
           updated_at: string
           visibility: string
         }
         Insert: {
+          avatar_url?: string | null
           category?: string | null
           color?: string | null
           created_at?: string
@@ -4875,12 +4879,15 @@ export type Database = {
           model?: string
           name: string
           owner_id?: string | null
+          provider?: string | null
           system_prompt: string
+          tags?: string[]
           temperature?: number | null
           updated_at?: string
           visibility?: string
         }
         Update: {
+          avatar_url?: string | null
           category?: string | null
           color?: string | null
           created_at?: string
@@ -4893,7 +4900,9 @@ export type Database = {
           model?: string
           name?: string
           owner_id?: string | null
+          provider?: string | null
           system_prompt?: string
+          tags?: string[]
           temperature?: number | null
           updated_at?: string
           visibility?: string
