@@ -19,7 +19,7 @@ export interface CallAIResult {
   provider: "claude" | "lovable-gemini";
 }
 
-const CLAUDE_MODEL = "claude-sonnet-4-20250514";
+const CLAUDE_MODEL = "claude-sonnet-4-5";
 const DEFAULT_FALLBACK = "google/gemini-2.5-pro";
 
 function buildMessages(opts: CallAIOptions): AIMessage[] {

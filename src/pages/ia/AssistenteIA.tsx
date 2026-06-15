@@ -76,7 +76,7 @@ const MODEL_GROUPS = [
     label: "Anthropic Claude (requer ANTHROPIC_API_KEY)",
     available: true, // secret already configured
     models: [
-      { value: "anthropic/claude-sonnet-4-20250514", label: "Claude Sonnet 4" },
+      { value: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4" },
       { value: "anthropic/claude-haiku-4-20250514", label: "Claude Haiku 4" },
     ],
   },

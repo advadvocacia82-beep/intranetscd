@@ -24,7 +24,7 @@ const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, Fi
 const MODELS = [
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", badge: "Rápido" },
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Poderoso" },
-  { value: "claude-sonnet-4-20250514", label: "Claude Sonnet 4", badge: "Recomendado" },
+  { value: "claude-sonnet-4-5", label: "Claude Sonnet 4", badge: "Recomendado" },
   { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4", badge: "Econômico" },
   { value: "perplexity/sonar-pro", label: "Perplexity Sonar Pro", badge: "Com busca web" },
   { value: "perplexity/sonar", label: "Perplexity Sonar", badge: "Busca web rápida" },
@@ -246,7 +246,7 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-4-5",
       temperature: 0.7,
       is_active: true,
       is_public: false,

@@ -1,0 +1,1 @@
+UPDATE public.intranet_agents SET model = 'claude-sonnet-4-5' WHERE model LIKE 'claude-sonnet-4-20250514%';
