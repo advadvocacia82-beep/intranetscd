@@ -106,13 +106,40 @@ serve(async (req) => {
 
     content = (content || "").trim().slice(0, MAX_CONTENT_CHARS);
 
+    // OCR fallback when text extraction is empty or too short (e.g. scanned PDFs / handwritten)
+    let ocr_text: string | null = null;
+    let ocr_status: "pending" | "done" | "failed" | "skipped" = "skipped";
+    const needsOcr = (mime.includes("pdf") || mime.startsWith("image/")) && (!content || content.length < 50);
+    if (needsOcr) {
+      try {
+        const ocrResp = await fetch(`${SUPABASE_URL}/functions/v1/ocr-document`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ file_url: doc.file_url, file_type: mime, agent_id: doc.agent_id, log_usage: false }),
+        });
+        if (ocrResp.ok) {
+          const oj = await ocrResp.json();
+          ocr_text = (oj.extracted_text || "").trim().slice(0, MAX_CONTENT_CHARS);
+          ocr_status = ocr_text ? "done" : "failed";
+          if (ocr_text && (!content || ocr_text.length > content.length)) {
+            content = ocr_text;
+          }
+        } else {
+          ocr_status = "failed";
+        }
+      } catch (e) {
+        console.error("[extract-training-doc] OCR fallback failed", e);
+        ocr_status = "failed";
+      }
+    }
+
     const { error: upErr } = await supabase
       .from("ai_training_documents")
-      .update({ content, status: content ? "ready" : "error" })
+      .update({ content, status: content ? "ready" : "error", ocr_text, ocr_status })
       .eq("id", document_id);
     if (upErr) throw upErr;
 
-    return new Response(JSON.stringify({ ok: true, length: content.length }), {
+    return new Response(JSON.stringify({ ok: true, length: content.length, ocr_status }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
