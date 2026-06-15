@@ -70,7 +70,7 @@ const EMPTY: Agent = {
   sector: "atendimento",
   name: "",
   description: "",
-  modelo: "claude-sonnet-4-5-20250929",
+  modelo: "claude-sonnet-4-6",
   temperatura: 0.7,
   system_prompt: "",
   is_active: true,
