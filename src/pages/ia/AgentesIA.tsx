@@ -456,13 +456,21 @@ export default function AgentesIA() {
                   {agent.is_public ? "Público" : "Privado"}
                 </span>
 
-                {/* Ícone */}
-                <div
-                  className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
-                  style={{ color: agent.color }}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
+                {/* Avatar customizado OU ícone */}
+                {agent.avatar_url ? (
+                  <img
+                    src={agent.avatar_url}
+                    alt={agent.name}
+                    className="h-11 w-11 rounded-full object-cover mb-0.5 border border-border"
+                  />
+                ) : (
+                  <div
+                    className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
+                    style={{ color: agent.color }}
+                  >
+                    <Icon className="h-5 w-5" />
+                  </div>
+                )}
 
                 {/* Nome */}
                 <div className="text-[13px] font-medium leading-snug text-foreground line-clamp-1">
@@ -474,10 +482,17 @@ export default function AgentesIA() {
                   {agent.description || "—"}
                 </div>
 
-                {/* Categoria */}
-                <span className={`text-[10px] px-2 py-0.5 rounded-full mt-0.5 mb-2 ${pillClass}`}>
-                  {catLabel}
-                </span>
+                {/* Categoria + tags */}
+                <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5 mb-2">
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${pillClass}`}>
+                    {catLabel}
+                  </span>
+                  {(agent.tags ?? []).slice(0, 3).map((t) => (
+                    <span key={t} className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
+                      #{t}
+                    </span>
+                  ))}
+                </div>
 
                 {/* Botões */}
                 <div className="flex gap-1.5 w-full mt-auto">
