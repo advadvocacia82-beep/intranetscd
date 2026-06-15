@@ -336,7 +336,7 @@ export default function AgentesIA() {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="all">Todos ({filtered.length})</TabsTrigger>
           {CATEGORIES.map((c) => {
-            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model))).length;
+            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a))).length;
             if (count === 0) return null;
             return (
               <TabsTrigger key={c.value} value={c.value}>
