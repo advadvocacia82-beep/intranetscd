@@ -223,6 +223,14 @@ export default function AgentFilesSection({ agentId }: Props) {
                   {d.status === "ready" && (
                     <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 hover:bg-emerald-500/15 text-[10px] py-0">Pronto</Badge>
                   )}
+                  {d.ocr_status === "done" && (
+                    <Badge className="bg-violet-500/15 text-violet-600 border-violet-500/30 hover:bg-violet-500/15 text-[10px] py-0" title="Texto extraído via OCR (Gemini Vision)">
+                      <ScanText className="h-2.5 w-2.5 mr-0.5" /> OCR
+                    </Badge>
+                  )}
+                  {d.ocr_status === "failed" && (
+                    <Badge variant="outline" className="text-[10px] py-0 border-amber-500/40 text-amber-600">OCR falhou</Badge>
+                  )}
                   {d.status === "error" && <Badge variant="destructive" className="text-[10px] py-0">Erro</Badge>}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
