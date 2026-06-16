@@ -36,6 +36,7 @@ import {
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import { processFile, type Attachment } from "@/lib/fileExtract";
+import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
 import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
 
 const ICONS: Record<string, any> = {
@@ -346,7 +347,7 @@ export default function AgenteChat() {
       if (userText) textParts.push(userText);
       for (const a of textAttachments) {
         const trimmed = (a as any).text?.slice(0, 50000) ?? "";
-        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
+        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}\n[/Anexo]`);
       }
       for (const u of uploadedImages) {
         textParts.push(`\n\n![${u.name}](${u.publicUrl})`);
@@ -641,29 +642,10 @@ export default function AgenteChat() {
               const showActions = !isUser && m.content && !isStreamingHere;
 
               if (isUser) {
-                const hasImage = /!\[[^\]]*\]\([^)]+\)/.test(m.content);
                 return (
                   <div key={i} className="flex justify-end">
                     <div className="bg-violet-600 text-white rounded-[16px_16px_4px_16px] px-3.5 py-2.5 max-w-[75%] text-sm break-words shadow-sm">
-                      {hasImage ? (
-                        <div className="prose prose-sm prose-invert max-w-none [&_img]:rounded-lg [&_img]:my-1.5 [&_img]:max-h-72 [&_p]:my-1">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={{
-                              img: (p: any) => (
-                                <a href={p.src} target="_blank" rel="noreferrer">
-                                  <img {...p} alt={p.alt || "imagem"} className="rounded-lg max-h-72" />
-                                </a>
-                              ),
-                              p: (p: any) => <p {...p} />,
-                            }}
-                          >
-                            {m.content}
-                          </ReactMarkdown>
-                        </div>
-                      ) : (
-                        <div className="whitespace-pre-wrap">{m.content}</div>
-                      )}
+                      <UserMessageWithAttachments content={m.content} />
                     </div>
                   </div>
                 );
