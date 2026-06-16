@@ -220,8 +220,8 @@ export default function AgenteChat() {
     try {
       const processed: Attachment[] = [];
       for (const f of files) {
-        if (f.size > 20 * 1024 * 1024) {
-          toast.error(`${f.name}: máximo 20MB`);
+        if (f.size > 100 * 1024 * 1024) {
+          toast.error(`${f.name}: máximo 100MB`);
           continue;
         }
         try {

@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion, ScanText } from "lucide-react";
 
 const ACCEPTED = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
-const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_BYTES = 100 * 1024 * 1024;
 
 type Doc = {
   id: string;
@@ -71,7 +71,7 @@ export default function AgentFilesSection({ agentId }: Props) {
       if (!agentId || !user) throw new Error("Salve o agente antes de enviar arquivos");
       for (const file of Array.from(files)) {
         if (file.size > MAX_BYTES) {
-          toast.error(`${file.name}: maior que 20MB`);
+          toast.error(`${file.name}: maior que 100MB`);
           continue;
         }
         const ext = file.name.split(".").pop() || "bin";
