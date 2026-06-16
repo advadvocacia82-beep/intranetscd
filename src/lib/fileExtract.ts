@@ -44,7 +44,7 @@ export async function fileToDataUrl(file: File): Promise<string> {
 
 export type Attachment =
   | { kind: "text"; name: string; mime: string; text: string }
-  | { kind: "image"; name: string; mime: string; dataUrl: string };
+  | { kind: "image"; name: string; mime: string; dataUrl: string; file?: File };
 
 export async function processFile(file: File): Promise<Attachment> {
   const name = file.name;
@@ -52,7 +52,7 @@ export async function processFile(file: File): Promise<Attachment> {
 
   if (mime.startsWith("image/")) {
     const dataUrl = await fileToDataUrl(file);
-    return { kind: "image", name, mime, dataUrl };
+    return { kind: "image", name, mime, dataUrl, file };
   }
 
   if (mime === "application/pdf" || /\.pdf$/i.test(name)) {

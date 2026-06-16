@@ -36,6 +36,7 @@ import {
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import { processFile, type Attachment } from "@/lib/fileExtract";
+import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
 
 const ICONS: Record<string, any> = {
   Bot,
@@ -316,21 +317,41 @@ export default function AgenteChat() {
     setIsStreaming(true);
 
     try {
-      // Texto consolidado para histórico/persistência
+      const imageAttachments = sentAttachments.filter((a) => a.kind === "image") as Extract<Attachment, { kind: "image" }>[];
+      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
+
+      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
+
+      // Upload images to storage so the preview persists in history
+      const uploadedImages: { name: string; publicUrl: string; dataUrl: string }[] = [];
+      for (const img of imageAttachments) {
+        try {
+          const ext = (img.name.split(".").pop() || "png").toLowerCase();
+          const path = `agents/${agentId}/chat/${convId}/${crypto.randomUUID()}.${ext}`;
+          const fileObj = img.file ?? (await (await fetch(img.dataUrl)).blob());
+          const { error: upErr } = await supabase.storage
+            .from("ai-training-files")
+            .upload(path, fileObj as any, { contentType: img.mime || "image/png", upsert: false });
+          if (upErr) throw upErr;
+          const { data: pub } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+          uploadedImages.push({ name: img.name, publicUrl: pub.publicUrl, dataUrl: img.dataUrl });
+        } catch (e: any) {
+          console.warn("[AgenteChat] image upload failed, using inline dataUrl", e);
+          uploadedImages.push({ name: img.name, publicUrl: img.dataUrl, dataUrl: img.dataUrl });
+        }
+      }
+
+      // Texto persistido com markdown de imagens + anexos textuais
       const textParts: string[] = [];
       if (userText) textParts.push(userText);
-      const imageAttachments = sentAttachments.filter((a) => a.kind === "image");
-      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
       for (const a of textAttachments) {
         const trimmed = (a as any).text?.slice(0, 50000) ?? "";
         textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
       }
-      for (const a of imageAttachments) {
-        textParts.push(`\n\n[Imagem anexada: ${a.name}]`);
+      for (const u of uploadedImages) {
+        textParts.push(`\n\n![${u.name}](${u.publicUrl})`);
       }
       const consolidatedText = textParts.join("");
-
-      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
 
       const userMsg: Msg = { role: "user", content: consolidatedText };
       const baseMessages = [...messages, userMsg];
@@ -342,25 +363,19 @@ export default function AgenteChat() {
         content: consolidatedText,
       });
 
-      // Para o gateway, enviamos a última mensagem como multimodal se houver imagem,
-      // anexando textos no campo de texto e imagens como image_url base64.
-      const supportsImages =
-        agent.model?.startsWith("claude-") ||
-        agent.model?.startsWith("google/gemini") ||
-        agent.model?.startsWith("openai/gpt");
-      if (imageAttachments.length && !supportsImages) {
-        toast.warning(
-          "Este modelo não suporta imagens. Apenas o texto será enviado."
-        );
+      const provider = (agent as any).provider ?? deriveProvider(agent.model);
+      const supportsImages = providerSupportsImages(provider, agent.model);
+      if (uploadedImages.length && !supportsImages) {
+        toast.warning("Este modelo não suporta imagens. Apenas o texto será enviado.");
       }
 
       const lastUserContent: any =
-        imageAttachments.length && supportsImages
+        uploadedImages.length && supportsImages
           ? [
-              { type: "text", text: consolidatedText || "(ver imagens em anexo)" },
-              ...imageAttachments.map((a: any) => ({
+              { type: "text", text: userText || "(ver imagens em anexo)" },
+              ...uploadedImages.map((u) => ({
                 type: "image_url",
-                image_url: { url: a.dataUrl },
+                image_url: { url: u.dataUrl },
               })),
             ]
           : consolidatedText;
@@ -567,12 +582,20 @@ export default function AgenteChat() {
               <PanelLeftOpen className="h-4 w-4" />
             )}
           </Button>
-          <div
-            className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
-          >
-            <Icon className="h-5 w-5" />
-          </div>
+          {(agent as any).avatar_url ? (
+            <img
+              src={(agent as any).avatar_url}
+              alt={agent.name}
+              className="h-9 w-9 rounded-xl object-cover shrink-0 border border-border"
+            />
+          ) : (
+            <div
+              className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
+            >
+              <Icon className="h-5 w-5" />
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <h2 className="font-semibold text-sm truncate">{agent.name}</h2>
             <p className="text-xs text-muted-foreground line-clamp-1">{agent.description}</p>
@@ -618,10 +641,29 @@ export default function AgenteChat() {
               const showActions = !isUser && m.content && !isStreamingHere;
 
               if (isUser) {
+                const hasImage = /!\[[^\]]*\]\([^)]+\)/.test(m.content);
                 return (
                   <div key={i} className="flex justify-end">
-                    <div className="bg-violet-600 text-white rounded-[16px_16px_4px_16px] px-3.5 py-2.5 max-w-[75%] text-sm whitespace-pre-wrap break-words shadow-sm">
-                      {m.content}
+                    <div className="bg-violet-600 text-white rounded-[16px_16px_4px_16px] px-3.5 py-2.5 max-w-[75%] text-sm break-words shadow-sm">
+                      {hasImage ? (
+                        <div className="prose prose-sm prose-invert max-w-none [&_img]:rounded-lg [&_img]:my-1.5 [&_img]:max-h-72 [&_p]:my-1">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                              img: (p: any) => (
+                                <a href={p.src} target="_blank" rel="noreferrer">
+                                  <img {...p} alt={p.alt || "imagem"} className="rounded-lg max-h-72" />
+                                </a>
+                              ),
+                              p: (p: any) => <p {...p} />,
+                            }}
+                          >
+                            {m.content}
+                          </ReactMarkdown>
+                        </div>
+                      ) : (
+                        <div className="whitespace-pre-wrap">{m.content}</div>
+                      )}
                     </div>
                   </div>
                 );

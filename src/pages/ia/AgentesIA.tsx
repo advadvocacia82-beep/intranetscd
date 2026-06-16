@@ -14,10 +14,12 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2 } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import AgentFilesSection from "@/components/ia/AgentFilesSection";
+import { TagsInput } from "@/components/ui/tags-input";
+import { deriveProvider } from "@/lib/aiProvider";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
@@ -86,6 +88,9 @@ interface Agent {
   is_public: boolean;
   owner_id: string | null;
   category: string;
+  provider: string | null;
+  avatar_url: string | null;
+  tags: string[];
 }
 
 export default function AgentesIA() {
@@ -96,9 +101,11 @@ export default function AgentesIA() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [providerTab, setProviderTab] = useState<"intranet" | "chatgpt">("intranet");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const { data: agents = [], isLoading } = useQuery({
     queryKey: ["intranet-agents"],
@@ -156,18 +163,20 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
   });
 
-  const isChatGPT = (model: string) => model.startsWith("openai/");
+  const isChatGPT = (a: Agent) => (a.provider ?? deriveProvider(a.model)) === "openai";
   const filtered = agents.filter((a) => {
     const matchesSearch =
       a.name.toLowerCase().includes(search.toLowerCase()) ||
       (a.description ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesCat = activeCategory === "all" || a.category === activeCategory;
-    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model);
+    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a);
+    const matchesTags = selectedTags.length === 0 || selectedTags.every((t) => (a.tags ?? []).includes(t));
     const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
-    return matchesSearch && matchesCat && matchesProvider && canSee;
+    return matchesSearch && matchesCat && matchesProvider && matchesTags && canSee;
   });
-  const intranetCount = agents.filter((a) => !isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
-  const chatgptCount = agents.filter((a) => isChatGPT(a.model) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const intranetCount = agents.filter((a) => !isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const chatgptCount = agents.filter((a) => isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
+  const allTags = Array.from(new Set(agents.flatMap((a) => a.tags ?? []))).sort();
 
   const handleGenerate = async () => {
     if (!editing) return;
@@ -246,6 +255,7 @@ export default function AgentesIA() {
   };
 
   const openNew = () => {
+    const model = providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6";
     setEditing({
       id: "",
       name: "",
@@ -253,15 +263,54 @@ export default function AgentesIA() {
       icon: "Bot",
       color: "#3b82f6",
       system_prompt: "",
-      model: providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6",
+      model,
       temperature: 0.7,
       max_tokens: 4096,
       is_active: true,
       is_public: false,
       owner_id: user?.id ?? null,
       category: "geral",
+      provider: deriveProvider(model),
+      avatar_url: null,
+      tags: [],
     } as Agent);
     setOpen(true);
+  };
+
+  const handleModelChange = (v: string) => {
+    if (!editing) return;
+    setEditing({ ...editing, model: v, provider: deriveProvider(v) });
+  };
+
+  const handleAvatarUpload = async (file: File) => {
+    if (!editing) return;
+    if (!editing.id) {
+      toast.error("Salve o agente antes de enviar avatar");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Avatar deve ter no máximo 2MB");
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const ext = (file.name.split(".").pop() || "png").toLowerCase();
+      const path = `agents/${editing.id}/avatar.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("ai-training-files")
+        .upload(path, file, { contentType: file.type, upsert: true });
+      if (upErr) throw upErr;
+      const { data: pub } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+      const url = `${pub.publicUrl}?v=${Date.now()}`;
+      await supabase.from("intranet_agents").update({ avatar_url: url }).eq("id", editing.id);
+      setEditing({ ...editing, avatar_url: url });
+      queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
+      toast.success("Avatar atualizado");
+    } catch (e: any) {
+      toast.error(e.message || "Falha ao enviar avatar");
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -283,6 +332,9 @@ export default function AgentesIA() {
       is_active: editing.is_active,
       is_public: editing.is_public && isAdmin,
       category: editing.category,
+      provider: editing.provider ?? deriveProvider(editing.model),
+      avatar_url: editing.avatar_url,
+      tags: editing.tags ?? [],
     } as any);
   };
 
@@ -327,7 +379,7 @@ export default function AgentesIA() {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="all">Todos ({filtered.length})</TabsTrigger>
           {CATEGORIES.map((c) => {
-            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a.model) : !isChatGPT(a.model))).length;
+            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a))).length;
             if (count === 0) return null;
             return (
               <TabsTrigger key={c.value} value={c.value}>
@@ -337,6 +389,38 @@ export default function AgentesIA() {
           })}
         </TabsList>
       </Tabs>
+
+      {allTags.length > 0 && (
+        <div className="flex items-center flex-wrap gap-1.5">
+          <span className="text-xs text-muted-foreground mr-1">Tags:</span>
+          {allTags.map((t) => {
+            const active = selectedTags.includes(t);
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedTags(active ? selectedTags.filter((x) => x !== t) : [...selectedTags, t])}
+                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${
+                  active
+                    ? "bg-violet-600 text-white border-violet-600"
+                    : "bg-transparent text-muted-foreground border-border hover:border-violet-400"
+                }`}
+              >
+                {t}
+              </button>
+            );
+          })}
+          {selectedTags.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedTags([])}
+              className="text-[11px] px-2 py-0.5 rounded-full text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+            >
+              <XIcon className="h-3 w-3" /> limpar
+            </button>
+          )}
+        </div>
+      )}
 
       {isLoading ? (
         <p className="text-muted-foreground">Carregando...</p>
@@ -372,13 +456,21 @@ export default function AgentesIA() {
                   {agent.is_public ? "Público" : "Privado"}
                 </span>
 
-                {/* Ícone */}
-                <div
-                  className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
-                  style={{ color: agent.color }}
-                >
-                  <Icon className="h-5 w-5" />
-                </div>
+                {/* Avatar customizado OU ícone */}
+                {agent.avatar_url ? (
+                  <img
+                    src={agent.avatar_url}
+                    alt={agent.name}
+                    className="h-11 w-11 rounded-full object-cover mb-0.5 border border-border"
+                  />
+                ) : (
+                  <div
+                    className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
+                    style={{ color: agent.color }}
+                  >
+                    <Icon className="h-5 w-5" />
+                  </div>
+                )}
 
                 {/* Nome */}
                 <div className="text-[13px] font-medium leading-snug text-foreground line-clamp-1">
@@ -390,10 +482,17 @@ export default function AgentesIA() {
                   {agent.description || "—"}
                 </div>
 
-                {/* Categoria */}
-                <span className={`text-[10px] px-2 py-0.5 rounded-full mt-0.5 mb-2 ${pillClass}`}>
-                  {catLabel}
-                </span>
+                {/* Categoria + tags */}
+                <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5 mb-2">
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${pillClass}`}>
+                    {catLabel}
+                  </span>
+                  {(agent.tags ?? []).slice(0, 3).map((t) => (
+                    <span key={t} className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
+                      #{t}
+                    </span>
+                  ))}
+                </div>
 
                 {/* Botões */}
                 <div className="flex gap-1.5 w-full mt-auto">
@@ -510,10 +609,10 @@ export default function AgentesIA() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Modelo</Label>
+                  <Label>Modelo <span className="text-[10px] text-muted-foreground">({editing.provider ?? deriveProvider(editing.model) ?? "—"})</span></Label>
                   <Select
                     value={editing.model}
-                    onValueChange={(v) => setEditing({ ...editing, model: v })}
+                    onValueChange={handleModelChange}
                   >
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -552,6 +651,68 @@ export default function AgentesIA() {
                     step={256}
                     value={editing.max_tokens ?? 4096}
                     onChange={(e) => setEditing({ ...editing, max_tokens: Number(e.target.value) })}
+                  />
+                </div>
+
+                {/* Avatar customizado */}
+                <div className="space-y-1.5 col-span-2">
+                  <Label>Avatar do agente (opcional, 256x256)</Label>
+                  <div className="flex items-center gap-3">
+                    {editing.avatar_url ? (
+                      <img src={editing.avatar_url} alt="avatar" className="h-14 w-14 rounded-full object-cover border border-border" />
+                    ) : (
+                      <div className="h-14 w-14 rounded-full flex items-center justify-center bg-muted text-muted-foreground border border-dashed border-border">
+                        <Bot className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1">
+                      <input
+                        id={`avatar-${editing.id || "new"}`}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleAvatarUpload(f);
+                          e.target.value = "";
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={uploadingAvatar || !editing.id}
+                        onClick={() => document.getElementById(`avatar-${editing.id || "new"}`)?.click()}
+                      >
+                        {uploadingAvatar ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 mr-1.5" />}
+                        {editing.avatar_url ? "Trocar avatar" : "Enviar avatar"}
+                      </Button>
+                      {editing.avatar_url && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive"
+                          onClick={() => setEditing({ ...editing, avatar_url: null })}
+                        >
+                          Remover
+                        </Button>
+                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        {!editing.id ? "Salve o agente antes de enviar o avatar." : "PNG/JPG/WebP até 2MB. Recomendado 256x256."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tags */}
+                <div className="space-y-1.5 col-span-2">
+                  <Label>Tags (filtros livres)</Label>
+                  <TagsInput
+                    value={editing.tags ?? []}
+                    onChange={(tags) => setEditing({ ...editing, tags })}
+                    suggestions={allTags}
+                    placeholder="ex.: laudo, autismo, urgente — Enter para adicionar"
                   />
                 </div>
                 <div className="space-y-1.5 col-span-2">
