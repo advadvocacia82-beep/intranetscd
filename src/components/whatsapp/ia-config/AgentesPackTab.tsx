@@ -466,7 +466,7 @@ function TriSwitch({ label, v, onChange }: { label: string; v: boolean | null; o
 }
 
 const ACCEPTED = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
-const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_BYTES = 100 * 1024 * 1024;
 const BUCKET = "whatsapp-agent-training-docs";
 
 type TrainingDoc = {
@@ -514,7 +514,7 @@ function TrainingDocsSection({ agentId }: { agentId: string | null }) {
     setUploading(true);
     try {
       for (const file of Array.from(files)) {
-        if (file.size > MAX_BYTES) { toast.error(`${file.name}: maior que 20MB`); continue; }
+        if (file.size > MAX_BYTES) { toast.error(`${file.name}: maior que 100MB`); continue; }
         const ext = file.name.split(".").pop() || "bin";
         const path = `${agentId}/${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
         const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, {
@@ -599,7 +599,7 @@ function TrainingDocsSection({ agentId }: { agentId: string | null }) {
         <div className="py-4 text-center text-muted-foreground"><Loader2 className="h-4 w-4 mx-auto animate-spin" /></div>
       ) : docs.length === 0 ? (
         <div className="py-6 text-center text-xs text-muted-foreground">
-          Nenhum arquivo vinculado. Aceita PDF, DOCX, TXT e imagens (até 20MB).
+          Nenhum arquivo vinculado. Aceita PDF, DOCX, TXT e imagens (até 100MB).
         </div>
       ) : (
         <div className="divide-y max-h-56 overflow-y-auto">
