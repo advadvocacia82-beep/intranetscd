@@ -653,6 +653,68 @@ export default function AgentesIA() {
                     onChange={(e) => setEditing({ ...editing, max_tokens: Number(e.target.value) })}
                   />
                 </div>
+
+                {/* Avatar customizado */}
+                <div className="space-y-1.5 col-span-2">
+                  <Label>Avatar do agente (opcional, 256x256)</Label>
+                  <div className="flex items-center gap-3">
+                    {editing.avatar_url ? (
+                      <img src={editing.avatar_url} alt="avatar" className="h-14 w-14 rounded-full object-cover border border-border" />
+                    ) : (
+                      <div className="h-14 w-14 rounded-full flex items-center justify-center bg-muted text-muted-foreground border border-dashed border-border">
+                        <Bot className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1">
+                      <input
+                        id={`avatar-${editing.id || "new"}`}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleAvatarUpload(f);
+                          e.target.value = "";
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={uploadingAvatar || !editing.id}
+                        onClick={() => document.getElementById(`avatar-${editing.id || "new"}`)?.click()}
+                      >
+                        {uploadingAvatar ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 mr-1.5" />}
+                        {editing.avatar_url ? "Trocar avatar" : "Enviar avatar"}
+                      </Button>
+                      {editing.avatar_url && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive"
+                          onClick={() => setEditing({ ...editing, avatar_url: null })}
+                        >
+                          Remover
+                        </Button>
+                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        {!editing.id ? "Salve o agente antes de enviar o avatar." : "PNG/JPG/WebP até 2MB. Recomendado 256x256."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tags */}
+                <div className="space-y-1.5 col-span-2">
+                  <Label>Tags (filtros livres)</Label>
+                  <TagsInput
+                    value={editing.tags ?? []}
+                    onChange={(tags) => setEditing({ ...editing, tags })}
+                    suggestions={allTags}
+                    placeholder="ex.: laudo, autismo, urgente — Enter para adicionar"
+                  />
+                </div>
                 <div className="space-y-1.5 col-span-2">
                   <div className="flex items-center justify-between">
                     <Label>Prompt do sistema *</Label>
