@@ -317,21 +317,41 @@ export default function AgenteChat() {
     setIsStreaming(true);
 
     try {
-      // Texto consolidado para histórico/persistência
+      const imageAttachments = sentAttachments.filter((a) => a.kind === "image") as Extract<Attachment, { kind: "image" }>[];
+      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
+
+      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
+
+      // Upload images to storage so the preview persists in history
+      const uploadedImages: { name: string; publicUrl: string; dataUrl: string }[] = [];
+      for (const img of imageAttachments) {
+        try {
+          const ext = (img.name.split(".").pop() || "png").toLowerCase();
+          const path = `agents/${agentId}/chat/${convId}/${crypto.randomUUID()}.${ext}`;
+          const fileObj = img.file ?? (await (await fetch(img.dataUrl)).blob());
+          const { error: upErr } = await supabase.storage
+            .from("ai-training-files")
+            .upload(path, fileObj as any, { contentType: img.mime || "image/png", upsert: false });
+          if (upErr) throw upErr;
+          const { data: pub } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+          uploadedImages.push({ name: img.name, publicUrl: pub.publicUrl, dataUrl: img.dataUrl });
+        } catch (e: any) {
+          console.warn("[AgenteChat] image upload failed, using inline dataUrl", e);
+          uploadedImages.push({ name: img.name, publicUrl: img.dataUrl, dataUrl: img.dataUrl });
+        }
+      }
+
+      // Texto persistido com markdown de imagens + anexos textuais
       const textParts: string[] = [];
       if (userText) textParts.push(userText);
-      const imageAttachments = sentAttachments.filter((a) => a.kind === "image");
-      const textAttachments = sentAttachments.filter((a) => a.kind === "text");
       for (const a of textAttachments) {
         const trimmed = (a as any).text?.slice(0, 50000) ?? "";
         textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
       }
-      for (const a of imageAttachments) {
-        textParts.push(`\n\n[Imagem anexada: ${a.name}]`);
+      for (const u of uploadedImages) {
+        textParts.push(`\n\n![${u.name}](${u.publicUrl})`);
       }
       const consolidatedText = textParts.join("");
-
-      const convId = await ensureConversation(userText || sentAttachments[0]?.name || "Anexo");
 
       const userMsg: Msg = { role: "user", content: consolidatedText };
       const baseMessages = [...messages, userMsg];
@@ -343,25 +363,19 @@ export default function AgenteChat() {
         content: consolidatedText,
       });
 
-      // Para o gateway, enviamos a última mensagem como multimodal se houver imagem,
-      // anexando textos no campo de texto e imagens como image_url base64.
-      const supportsImages =
-        agent.model?.startsWith("claude-") ||
-        agent.model?.startsWith("google/gemini") ||
-        agent.model?.startsWith("openai/gpt");
-      if (imageAttachments.length && !supportsImages) {
-        toast.warning(
-          "Este modelo não suporta imagens. Apenas o texto será enviado."
-        );
+      const provider = (agent as any).provider ?? deriveProvider(agent.model);
+      const supportsImages = providerSupportsImages(provider, agent.model);
+      if (uploadedImages.length && !supportsImages) {
+        toast.warning("Este modelo não suporta imagens. Apenas o texto será enviado.");
       }
 
       const lastUserContent: any =
-        imageAttachments.length && supportsImages
+        uploadedImages.length && supportsImages
           ? [
-              { type: "text", text: consolidatedText || "(ver imagens em anexo)" },
-              ...imageAttachments.map((a: any) => ({
+              { type: "text", text: userText || "(ver imagens em anexo)" },
+              ...uploadedImages.map((u) => ({
                 type: "image_url",
-                image_url: { url: a.dataUrl },
+                image_url: { url: u.dataUrl },
               })),
             ]
           : consolidatedText;
