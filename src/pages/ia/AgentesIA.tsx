@@ -609,10 +609,10 @@ export default function AgentesIA() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Modelo</Label>
+                  <Label>Modelo <span className="text-[10px] text-muted-foreground">({editing.provider ?? deriveProvider(editing.model) ?? "—"})</span></Label>
                   <Select
                     value={editing.model}
-                    onValueChange={(v) => setEditing({ ...editing, model: v })}
+                    onValueChange={handleModelChange}
                   >
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
