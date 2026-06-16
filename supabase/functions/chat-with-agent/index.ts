@@ -260,7 +260,20 @@ Deno.serve(async (req) => {
     };
 
     // ===== Carregar arquivos vinculados ao agente =====
-    let systemPrompt: string = agent.system_prompt || "";
+    const CAPABILITIES_BLOCK = [
+      "CAPACIDADES TÉCNICAS DO SISTEMA (leia antes de responder):",
+      "",
+      "Você roda dentro de uma plataforma jurídica que possui pipeline completo de extração de conteúdo de arquivos. Quando o usuário anexar PDFs, DOCX, imagens (escaneadas/manuscritas via OCR Gemini Vision) ou áudios, o sistema EXTRAI o conteúdo ANTES de mandar a mensagem para você, e injeta o texto extraído dentro do bloco [Anexo: nome_do_arquivo.ext] ...conteudo... [/Anexo] que aparece junto da pergunta do usuário.",
+      "",
+      "Portanto:",
+      "- VOCÊ TEM CAPACIDADE TOTAL de ler, processar e analisar PDFs, documentos e imagens anexados.",
+      "- NUNCA responda \"não consigo ler arquivos\", \"não posso receber documentos\", \"não tenho capacidade de processar PDFs\" ou variantes — o sistema já cuidou da extração.",
+      "- Se vier um anexo no contexto, analise o conteúdo extraído como se estivesse lendo o próprio documento.",
+      "- Se o conteúdo extraído vier vazio (extração falhou), diga especificamente: \"recebi o anexo mas o conteúdo extraído veio vazio, peça para subir novamente\" — jamais negue a capacidade em si.",
+      "",
+    ].join("\n");
+
+    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "");
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
