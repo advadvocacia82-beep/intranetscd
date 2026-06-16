@@ -36,6 +36,7 @@ import {
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import { processFile, type Attachment } from "@/lib/fileExtract";
+import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
 
 const ICONS: Record<string, any> = {
   Bot,
