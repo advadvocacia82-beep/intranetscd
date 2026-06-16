@@ -346,7 +346,7 @@ export default function AgenteChat() {
       if (userText) textParts.push(userText);
       for (const a of textAttachments) {
         const trimmed = (a as any).text?.slice(0, 50000) ?? "";
-        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}`);
+        textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}\n[/Anexo]`);
       }
       for (const u of uploadedImages) {
         textParts.push(`\n\n![${u.name}](${u.publicUrl})`);
