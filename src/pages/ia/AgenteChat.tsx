@@ -582,12 +582,20 @@ export default function AgenteChat() {
               <PanelLeftOpen className="h-4 w-4" />
             )}
           </Button>
-          <div
-            className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
-          >
-            <Icon className="h-5 w-5" />
-          </div>
+          {(agent as any).avatar_url ? (
+            <img
+              src={(agent as any).avatar_url}
+              alt={agent.name}
+              className="h-9 w-9 rounded-xl object-cover shrink-0 border border-border"
+            />
+          ) : (
+            <div
+              className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: `${agent.color}22`, color: agent.color }}
+            >
+              <Icon className="h-5 w-5" />
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <h2 className="font-semibold text-sm truncate">{agent.name}</h2>
             <p className="text-xs text-muted-foreground line-clamp-1">{agent.description}</p>
