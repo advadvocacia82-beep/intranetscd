@@ -11,6 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
+import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import { parseBRL, formatBRL } from "@/lib/currency-brl";
 
 interface AdvboxMappedOption {
   nome: string;
@@ -113,7 +115,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
   useEffect(() => {
     if (!lancamento) return;
     setTipo(lancamento.tipo);
-    setValor(String(lancamento.valor ?? ""));
+    setValor(lancamento.valor != null ? formatBRL(Number(lancamento.valor)) : "");
     setDataVenc(lancamento.data_vencimento ?? "");
     setDataPag(lancamento.data_pagamento ?? "");
     setStatus(lancamento.status);
@@ -191,7 +193,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
 
   async function submit() {
     if (!lancamento) return;
-    const v = parseFloat(String(valor).replace(",", "."));
+    const v = parseBRL(valor);
     if (!v || v <= 0) { toast.error("Informe um valor válido"); return; }
     if (!descricao.trim()) { toast.error("Informe uma descrição"); return; }
 
@@ -278,7 +280,10 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
           </div>
           <div>
             <Label>Valor (R$)</Label>
-            <Input type="number" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+            <CurrencyInputBRL value={valor} onChange={setValor} />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Valor a salvar: <span className="font-semibold text-foreground">R$ {formatBRL(parseBRL(valor))}</span>
+            </p>
           </div>
           <div>
             <Label>Vencimento</Label>
