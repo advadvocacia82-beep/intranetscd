@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
