@@ -58,6 +58,8 @@ import PrecatorioPage from "@/pages/financeiro/Precatorio";
 import CobrancasAsaas from "@/pages/financeiro/CobrancasAsaas";
 import SyncAdvbox from "@/pages/financeiro/SyncAdvbox";
 import LancamentosFinanceiros from "@/pages/financeiro/LancamentosFinanceiros";
+import ManualFinanceiroPage from "@/pages/financeiro/ManualFinanceiroPage";
+import ManualFinanceiroPrint from "@/pages/financeiro/ManualFinanceiroPrint";
 import Lancamentos from "@/pages/financeiro/Lancamentos";
 import ImportarFinanceiro from "@/pages/financeiro/ImportarFinanceiro";
 import ProjecaoFluxo from "@/pages/financeiro/ProjecaoFluxo";
