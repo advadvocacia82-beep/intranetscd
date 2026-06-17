@@ -65,10 +65,16 @@ const CurrencyInputBRL = forwardRef<HTMLInputElement, Props>(function CurrencyIn
   function handleBlur() {
     setFocused(false);
     if (!value) return;
-    // Se o usuário usou separador, normaliza para o formato BR canônico.
-    if (/[.,]/.test(value)) {
-      const n = parseBRL(value);
-      onChange(n > 0 ? formatBRL(n) : "");
+    const n = parseBRL(value);
+    if (n > 0) {
+      onChange(
+        n.toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }),
+      );
+    } else {
+      onChange("");
     }
   }
 
