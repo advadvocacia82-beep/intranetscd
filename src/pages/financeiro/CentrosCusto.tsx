@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { DollarSign, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
