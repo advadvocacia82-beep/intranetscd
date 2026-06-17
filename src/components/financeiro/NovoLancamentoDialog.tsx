@@ -744,7 +744,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
           <div className="space-y-2">
-            <Label>Conta/cartão *</Label>
+            <Label className="flex items-center gap-2">
+              Conta/cartão *
+              <HelpTip text="Onde o dinheiro entra ou sai: Asaas (boleto/PIX), ADVBox (conta interna), Dinheiro ou Cartão." />
+            </Label>
             <Select value={conta} onValueChange={(v) => setConta(v as Conta)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -1104,18 +1107,27 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
 
           <div className="space-y-2">
-            <Label>Vencimento *</Label>
+            <Label className="flex items-center gap-2">
+              Vencimento *
+              <HelpTip text="Data limite para pagar esta conta. Após essa data o lançamento entra como vencido." />
+            </Label>
             <Input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Competência</Label>
+            <Label className="flex items-center gap-2">
+              Competência
+              <HelpTip text="Mês/ano a que este lançamento pertence nos relatórios, mesmo se for pago em outro mês." />
+            </Label>
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
           {/* Data de pagamento — apenas despesas com "A pagar" marcado */}
           {tipo === "despesa" && aPagar && (
             <div className="space-y-2 md:col-span-2">
-              <Label>Data de pagamento *</Label>
+              <Label className="flex items-center gap-2">
+                Data de pagamento *
+                <HelpTip text="Quando esta conta foi efetivamente paga. Só preencha se já foi paga." />
+              </Label>
               <Input
                 type="date"
                 value={dataPagamentoDespesa}
