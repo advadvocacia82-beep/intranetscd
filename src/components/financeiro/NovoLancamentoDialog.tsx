@@ -1307,8 +1307,16 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         </div>
 
         <DialogFooter className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-border/60 bg-muted/30 px-6 py-4 sm:flex-row sm:justify-between">
-          <div className="flex items-center text-[11px] text-muted-foreground">
-            Lançamento profissional com cálculo real, cliente ADVBox e cobrança integrada.
+          <div className="flex flex-col items-start gap-1 text-[11px] text-muted-foreground">
+            <span>Lançamento profissional com cálculo real, cliente ADVBox e cobrança integrada.</span>
+            <span className="text-sm font-semibold text-foreground">
+              Valor a salvar: R$ {formatBRL(valorComJuros.total)}
+              {numParcelas > 1 && (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  ({numParcelas}x R$ {formatBRL(valorComJuros.total / numParcelas)})
+                </span>
+              )}
+            </span>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
