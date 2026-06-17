@@ -1056,9 +1056,22 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
           {/* Valor */}
           <div className="space-y-2">
-            <Label>Valor *</Label>
-            <Input type="number" step="0.01" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} />
+            <Label className="flex items-center gap-2">
+              Valor *
+              <HelpTip text="Digite só os números. O sistema formata como R$ automaticamente. Ex.: digitar 250000 = R$ 2.500,00." />
+            </Label>
+            <CurrencyInputBRL value={valor} onChange={setValor} placeholder="0,00" />
+            <p className="text-xs text-muted-foreground">
+              Valor a salvar:{" "}
+              <span className="font-semibold text-foreground">
+                R$ {formatBRL(parseBRL(valor))}
+              </span>
+              {parcelar && numParcelas > 1 && (
+                <> · {numParcelas}x de R$ {formatBRL(parseBRL(valor) / numParcelas)}</>
+              )}
+            </p>
           </div>
+
 
           {/* Parcelamento (logo abaixo do valor) */}
           <div className="space-y-2">
