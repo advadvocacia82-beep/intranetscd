@@ -498,7 +498,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       // Para parcelado local, gera 1 cobrança por linha. Para à vista, 1 cobrança.
       const billingForma = formaPagamento === "pix" ? "pix" : "boleto";
-      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorBase = parseBRL(valor);
       const valorPorLancto = numParcelas > 1
         ? Number((valorBase / numParcelas).toFixed(2))
         : valorBase;
@@ -578,7 +578,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const result = await insertLancamentos("carne");
       if (!result) return;
 
-      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorBase = parseBRL(valor);
       const valorParcela = Number((valorBase / numParcelas).toFixed(2));
       const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
       const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
