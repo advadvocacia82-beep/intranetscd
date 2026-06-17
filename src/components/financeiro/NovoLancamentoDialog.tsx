@@ -22,6 +22,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
+import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import HelpTip from "@/components/ui/HelpTip";
+import { parseBRL, formatBRL } from "@/lib/currency-brl";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -252,7 +255,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   }, [lawsuits, selectedClient, processoSearch]);
 
   const valorComJuros = useMemo(() => {
-    const v = parseFloat(valor.replace(",", ".")) || 0;
+    const v = parseBRL(valor);
     if (!adicionarJuros) return { total: v, juros: 0 };
     const j = (v * (parseFloat(jurosPct) || 0)) / 100;
     const m = (v * (parseFloat(multaPct) || 0)) / 100;
@@ -358,7 +361,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    */
   async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
     if (!user) return null;
-    if (!valor || parseFloat(valor.replace(",", ".")) <= 0) {
+    if (!valor || parseBRL(valor) <= 0) {
       toast.error("Informe um valor válido"); return null;
     }
     if (!descricao.trim()) {
@@ -371,7 +374,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     const contaOrigemId = await resolveContaOrigemId();
 
     const totalParcelas = numParcelas;
-    const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+    const valorBase = parseBRL(valor);
     const valorBasePorParcela = totalParcelas > 1
       ? Number((valorBase / totalParcelas).toFixed(2))
       : valorBase;
