@@ -107,6 +107,7 @@ const navSections: NavSection[] = [
       { label: "Precatório", path: "/financeiro/precatorios" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
+      { label: "Manual", path: "/financeiro/manual" },
     ],
   },
   {
