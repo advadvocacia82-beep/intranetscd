@@ -97,6 +97,15 @@ export default function RpvPage() {
 
   return (
     <ModulePage title="RPV" description="Controle e acompanhamento de Requisições de Pequeno Valor" icon={DollarSign}>
+      <HowToUseCard
+        title="Como usar — RPV (Requisição de Pequeno Valor)"
+        bullets={[
+          "Cadastre e acompanhe cada RPV: situação, fase e previsão de pagamento.",
+          "Filtre por Situação (não expedida, expedida, aguardando, pago, com pendência) e por Fase.",
+          "Use o botão 'Nova RPV' para incluir uma requisição manualmente.",
+          "Abra o histórico para registrar observações de andamento.",
+        ]}
+      />
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[

@@ -52,6 +52,15 @@ export default function CentrosCusto() {
 
   return (
     <ModulePage title="Centros de Custo" description="Agrupamento por centro de custo da ADVBOX" icon={DollarSign}>
+      <HowToUseCard
+        title="Como usar — Centros de Custo"
+        bullets={[
+          "Agrupa receitas e despesas pelo centro de custo que veio do ADVBox.",
+          "Os KPIs do topo mostram total de receitas, despesas e quantidade de centros no período.",
+          "Use o filtro de período para comparar a distribuição mês a mês.",
+          "O gráfico mostra o peso de cada centro no total movimentado.",
+        ]}
+      />
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando com ADVBOX...

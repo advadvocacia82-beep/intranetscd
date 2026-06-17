@@ -106,6 +106,15 @@ export default function PrecatorioPage() {
 
   return (
     <ModulePage title="Precatório" description="Controle e acompanhamento de Precatórios" icon={Landmark}>
+      <HowToUseCard
+        title="Como usar — Precatório"
+        bullets={[
+          "Controle e acompanhamento dos precatórios do escritório.",
+          "Filtre por Situação (inscrito, em fila, pago, com pendência) e por Fase.",
+          "Registre o ano de inscrição e o ente devedor para organizar a fila orçamentária.",
+          "Use 'Novo Precatório' para cadastrar manualmente uma nova requisição.",
+        ]}
+      />
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
