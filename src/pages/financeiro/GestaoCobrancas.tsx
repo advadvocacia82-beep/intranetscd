@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import ModulePage from "@/components/layout/ModulePage";
 import { DollarSign, Loader2, AlertTriangle, Send, Search, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";

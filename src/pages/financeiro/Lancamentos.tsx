@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { Receipt, Plus, Loader2, Search, ArrowUpCircle, ArrowDownCircle, AlertCircle, Pencil, Trash2, RefreshCw } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent } from "@/components/ui/card";

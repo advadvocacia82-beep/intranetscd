@@ -1,4 +1,5 @@
 // PAINEL FINANCEIRO UNIFICADO (FASE 3)
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 // Lê apenas de fin_view_unificada (que já inclui Asaas via trigger Fase 1).
 // 6 KPIs + 4 abas: Clientes, Lançamentos, Despesas, Resumo Mensal.
 // Rollback: a versão anterior está em /financeiro/legado (FinanceiroLegado.tsx).
