@@ -27,19 +27,25 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
   },
 
   // ─── FINANCEIRO ──────────────────────────────────────────────
-  "/financeiro/lancamentos": {
-    title: "Lançamentos Financeiros",
+  "/financeiro/lancamentos-legado": {
+    title: "Lançamentos (simples)",
     short:
-      "Lista de TODAS as movimentações financeiras (receitas e despesas). Use os filtros pra encontrar o que procura. Clique em um item pra ver detalhes ou editar.",
+      "Versão enxuta dia-a-dia. Lista limpa estilo ADVBox com filtros rápidos.",
     steps: [
-      "Use os filtros do topo pra escolher período, tipo, categoria ou cliente.",
-      "Clique em '+ Novo lançamento' pra adicionar uma receita ou despesa manual.",
-      "Clique em qualquer linha pra editar ou excluir.",
-      "Marque 'Sigilo' se for um lançamento que só o admin deve ver.",
+      "Filtros de período já no topo: Mês Atual / 3 Meses / 6 Meses / Personalizado.",
+      "Use a busca para achar por cliente, descrição ou categoria.",
+      "Os valores sincronizam automaticamente do ADVBox.",
     ],
-    tips: [
-      "Se a lista estiver vazia, clique em '+' pra criar o primeiro.",
-      "Os lançamentos vindos do ADVBox aparecem com a etiqueta 'advbox'.",
+  },
+  "/financeiro/lancamentos": {
+    title: "Lançamentos (completa)",
+    short:
+      "Lista de TODAS as movimentações (receitas e despesas) com filtros avançados.",
+    steps: [
+      "Clique em '+ Nova Receita' ou '+ Nova Despesa' para registrar manual.",
+      "Clique em qualquer linha para editar ou excluir.",
+      "Use 'Sigilo' se o lançamento só puder ser visto pelo admin.",
+      "Ao digitar valor, use vírgula (2500,00 = R$ 2.500,00) ou só números (250000 = R$ 2.500,00).",
     ],
   },
   "/financeiro/importar": {
@@ -108,22 +114,66 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
   "/financeiro/asaas": {
     title: "Cobranças Asaas",
     short:
-      "Todas as cobranças geradas no Asaas. Aqui você acompanha quem pagou, quem está atrasado e gera novos boletos/PIX.",
+      "Cobranças geradas no Asaas — quem pagou, quem está atrasado, gerar novo boleto/PIX.",
     steps: [
       "Filtre por status: pendente, pago, atrasado.",
-      "Clique numa cobrança pra ver detalhes e link de pagamento.",
-      "Use 'Reenviar cobrança' pra mandar de novo pro cliente por WhatsApp.",
+      "Clique numa cobrança para ver detalhes e link de pagamento.",
+      "Use 'Reenviar cobrança' para mandar de novo pelo WhatsApp.",
+    ],
+  },
+  "/financeiro/cobrancas": {
+    title: "Recebíveis & Inadimplência",
+    short: "Quem está devendo, sincronizado com a ADVBox. Use para cobrar.",
+    steps: [
+      "Filtre por período (mês, trimestre, ano) e veja vencidos.",
+      "Verde = em dia, amarelo = a vencer, vermelho = inadimplente.",
+      "Clique no cliente para histórico de contatos e propostas.",
+    ],
+  },
+  "/financeiro/rpv": {
+    title: "RPV (Requisição de Pequeno Valor)",
+    short: "Cadastro e acompanhamento de RPVs federais.",
+    steps: [
+      "Veja todas as RPVs com situação e fase.",
+      "Filtre por Situação (não expedida, expedida, paga, pendência) e Fase.",
+      "Use '+ Nova RPV' para incluir manualmente.",
+    ],
+  },
+  "/financeiro/precatorios": {
+    title: "Precatório",
+    short: "Cadastro e acompanhamento de precatórios federais.",
+    steps: [
+      "Veja todos os precatórios com ano de inscrição.",
+      "Filtre por Situação e Fase.",
+      "Use '+ Novo Precatório' para incluir manualmente.",
+    ],
+  },
+  "/financeiro/relatorios": {
+    title: "Relatórios Financeiros",
+    short: "Indicadores executivos: receita, despesa, margem, evolução mensal.",
+    steps: [
+      "Use as abas para alternar entre DRE, fluxo, por cliente, por categoria.",
+      "Exporte qualquer tabela em CSV ou PDF pelo botão 'Exportar'.",
+      "Os números respeitam o filtro de período no topo.",
+    ],
+  },
+  "/financeiro/centros-custo": {
+    title: "Centros de Custo",
+    short: "Agrupamento dos lançamentos por centro de custo da ADVBox.",
+    steps: [
+      "Use os filtros rápidos de período para ver evolução.",
+      "Distribuição por Centro mostra peso de cada um.",
+      "Lançamentos sem centro aparecem como 'GERAL'.",
     ],
   },
   "/financeiro": {
     title: "Painel Financeiro",
     short:
-      "Painel principal das finanças do escritório. Aqui você vê quanto entrou, saiu e seu saldo. Use os filtros pra ver períodos diferentes.",
+      "Visão geral das finanças do escritório. Aqui você vê quanto entrou, saiu e o saldo.",
     steps: [
-      "O filtro padrão é 'Mês Atual'. Mude no topo se quiser ver outro período.",
-      "KPIs: Receitas (verde), Despesas (vermelho), Saldo (azul).",
-      "Os gráficos mostram a evolução ao longo do tempo.",
-      "Use o menu lateral pra ir pra Lançamentos, Importar, Projeção, etc.",
+      "O filtro padrão é 'Mês Atual'. Mude no topo se quiser outro período.",
+      "Cards verdes (Receitas), vermelhos (Despesas) e azul (Saldo).",
+      "Use o menu lateral para abrir Lançamentos, Cobranças ou Relatórios.",
     ],
   },
 
