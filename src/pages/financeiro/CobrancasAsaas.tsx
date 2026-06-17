@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2, CheckCircle2 } from "lucide-react";
@@ -361,6 +362,13 @@ export default function CobrancasAsaas() {
       description="Cobranças (boleto/PIX/cartão) e pagamentos (PIX e TED) integrados à conta Asaas"
       icon={Banknote}
     >
+      <HowToUseCard bullets={[
+        "Aqui ficam TODAS as cobranças geradas no Asaas (boleto, PIX, carnê).",
+        "Aba 'Cobranças' lista o que foi enviado e o status atual (paga, pendente, vencida).",
+        "Aba 'Pagamentos' mostra PIX/TED enviados pela conta Asaas (saídas).",
+        "Use os logs para auditar erros de envio ou conferir notificações entregues ao cliente.",
+        "Para criar uma cobrança nova, registre o lançamento como Receita e marque 'A receber'.",
+      ]} />
       <Tabs defaultValue="cobrancas" className="w-full">
         <TabsList className="mb-4 flex-wrap h-auto">
           <TabsTrigger value="cobrancas">Cobranças</TabsTrigger>

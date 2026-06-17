@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import ModulePage from "@/components/layout/ModulePage";
 import {
   BarChart3, Download, TrendingUp, TrendingDown, DollarSign, Loader2, Search,
@@ -354,6 +355,13 @@ export default function RelatoriosFinanceiros() {
 
   return (
     <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3}>
+      <HowToUseCard bullets={[
+        "Indicadores executivos: receita, despesa, margem e evolução mensal.",
+        "Use as abas para alternar entre visões (DRE, fluxo, por cliente, por categoria).",
+        "Exporte qualquer tabela em CSV/PDF pelo botão 'Exportar' do bloco.",
+        "Os números respeitam o filtro de período no topo da tela.",
+        "Para detalhar uma linha, clique nela e veja os lançamentos que compõem o valor.",
+      ]} />
       {isLoading && (
         <div className="flex items-center gap-2 mb-3 text-xs text-muted-foreground">
           <Loader2 className="w-3.5 h-3.5 animate-spin" /> Sincronizando com ADVBOX...

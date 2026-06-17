@@ -1,4 +1,5 @@
 // PAINEL FINANCEIRO UNIFICADO (FASE 3)
+import HowToUseCard from "@/components/financeiro/HowToUseCard";
 // Lê apenas de fin_view_unificada (que já inclui Asaas via trigger Fase 1).
 // 6 KPIs + 4 abas: Clientes, Lançamentos, Despesas, Resumo Mensal.
 // Rollback: a versão anterior está em /financeiro/legado (FinanceiroLegado.tsx).
@@ -124,6 +125,13 @@ export default function Financeiro() {
       description="Visão unificada — pendentes, recebíveis, lançamentos e despesas"
       icon={DollarSign}
     >
+      <HowToUseCard bullets={[
+        "Use os KPIs no topo para ver o saldo do mês, contas a receber e despesas pendentes.",
+        "Clique em 'Nova Receita' ou 'Nova Despesa' para registrar um lançamento.",
+        "O filtro de período no canto superior afeta todos os números e gráficos.",
+        "Tudo que aparece aqui já consolida ADVBox + Asaas + lançamentos internos.",
+        "Para a tela simples (só lista, sem gráficos), use 'Lançamentos (simples)' no menu.",
+      ]} />
       {/* Header: período + ações */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <FinancePeriodFilter

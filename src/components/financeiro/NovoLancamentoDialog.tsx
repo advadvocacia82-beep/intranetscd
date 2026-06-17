@@ -22,6 +22,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
+import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import HelpTip from "@/components/ui/HelpTip";
+import { parseBRL, formatBRL } from "@/lib/currency-brl";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -252,7 +255,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   }, [lawsuits, selectedClient, processoSearch]);
 
   const valorComJuros = useMemo(() => {
-    const v = parseFloat(valor.replace(",", ".")) || 0;
+    const v = parseBRL(valor);
     if (!adicionarJuros) return { total: v, juros: 0 };
     const j = (v * (parseFloat(jurosPct) || 0)) / 100;
     const m = (v * (parseFloat(multaPct) || 0)) / 100;
@@ -358,7 +361,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    */
   async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
     if (!user) return null;
-    if (!valor || parseFloat(valor.replace(",", ".")) <= 0) {
+    if (!valor || parseBRL(valor) <= 0) {
       toast.error("Informe um valor válido"); return null;
     }
     if (!descricao.trim()) {
@@ -371,7 +374,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     const contaOrigemId = await resolveContaOrigemId();
 
     const totalParcelas = numParcelas;
-    const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+    const valorBase = parseBRL(valor);
     const valorBasePorParcela = totalParcelas > 1
       ? Number((valorBase / totalParcelas).toFixed(2))
       : valorBase;
@@ -495,7 +498,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       // Para parcelado local, gera 1 cobrança por linha. Para à vista, 1 cobrança.
       const billingForma = formaPagamento === "pix" ? "pix" : "boleto";
-      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorBase = parseBRL(valor);
       const valorPorLancto = numParcelas > 1
         ? Number((valorBase / numParcelas).toFixed(2))
         : valorBase;
@@ -575,7 +578,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const result = await insertLancamentos("carne");
       if (!result) return;
 
-      const valorBase = parseFloat(valor.replace(",", ".")) || 0;
+      const valorBase = parseBRL(valor);
       const valorParcela = Number((valorBase / numParcelas).toFixed(2));
       const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
       const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
@@ -741,7 +744,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
           <div className="space-y-2">
-            <Label>Conta/cartão *</Label>
+            <Label className="flex items-center gap-2">
+              Conta/cartão *
+              <HelpTip text="Onde o dinheiro entra ou sai: Asaas (boleto/PIX), ADVBox (conta interna), Dinheiro ou Cartão." />
+            </Label>
             <Select value={conta} onValueChange={(v) => setConta(v as Conta)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -1053,9 +1059,22 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
           {/* Valor */}
           <div className="space-y-2">
-            <Label>Valor *</Label>
-            <Input type="number" step="0.01" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} />
+            <Label className="flex items-center gap-2">
+              Valor *
+              <HelpTip text="Digite só os números. O sistema formata como R$ automaticamente. Ex.: digitar 250000 = R$ 2.500,00." />
+            </Label>
+            <CurrencyInputBRL value={valor} onChange={setValor} placeholder="0,00" />
+            <p className="text-xs text-muted-foreground">
+              Valor a salvar:{" "}
+              <span className="font-semibold text-foreground">
+                R$ {formatBRL(parseBRL(valor))}
+              </span>
+              {parcelar && numParcelas > 1 && (
+                <> · {numParcelas}x de R$ {formatBRL(parseBRL(valor) / numParcelas)}</>
+              )}
+            </p>
           </div>
+
 
           {/* Parcelamento (logo abaixo do valor) */}
           <div className="space-y-2">
@@ -1088,18 +1107,27 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
 
           <div className="space-y-2">
-            <Label>Vencimento *</Label>
+            <Label className="flex items-center gap-2">
+              Vencimento *
+              <HelpTip text="Data limite para pagar esta conta. Após essa data o lançamento entra como vencido." />
+            </Label>
             <Input type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Competência</Label>
+            <Label className="flex items-center gap-2">
+              Competência
+              <HelpTip text="Mês/ano a que este lançamento pertence nos relatórios, mesmo se for pago em outro mês." />
+            </Label>
             <Input type="date" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           </div>
 
           {/* Data de pagamento — apenas despesas com "A pagar" marcado */}
           {tipo === "despesa" && aPagar && (
             <div className="space-y-2 md:col-span-2">
-              <Label>Data de pagamento *</Label>
+              <Label className="flex items-center gap-2">
+                Data de pagamento *
+                <HelpTip text="Quando esta conta foi efetivamente paga. Só preencha se já foi paga." />
+              </Label>
               <Input
                 type="date"
                 value={dataPagamentoDespesa}
@@ -1279,8 +1307,16 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         </div>
 
         <DialogFooter className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-border/60 bg-muted/30 px-6 py-4 sm:flex-row sm:justify-between">
-          <div className="flex items-center text-[11px] text-muted-foreground">
-            Lançamento profissional com cálculo real, cliente ADVBox e cobrança integrada.
+          <div className="flex flex-col items-start gap-1 text-[11px] text-muted-foreground">
+            <span>Lançamento profissional com cálculo real, cliente ADVBox e cobrança integrada.</span>
+            <span className="text-sm font-semibold text-foreground">
+              Valor a salvar: R$ {formatBRL(valorComJuros.total)}
+              {numParcelas > 1 && (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  ({numParcelas}x R$ {formatBRL(valorComJuros.total / numParcelas)})
+                </span>
+              )}
+            </span>
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
