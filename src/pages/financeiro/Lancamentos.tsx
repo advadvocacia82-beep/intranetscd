@@ -253,6 +253,13 @@ export default function Lancamentos() {
       title="Lançamentos"
       description="Lançamentos internos para cobrança, boletos e controle financeiro"
     >
+      <HowToUseCard bullets={[
+        "Lançamento = uma conta a receber ou a pagar registrada no sistema.",
+        "Use 'Nova Receita' para registrar honorários, parcelas e recebíveis.",
+        "Use 'Nova Despesa' para custas, fornecedores, salários e reembolsos.",
+        "Ao digitar valores use só números — o sistema formata automaticamente (250000 = R$ 2.500,00).",
+        "Para emitir boleto/PIX/carnê, marque 'A receber' dentro do formulário.",
+      ]} />
       {/* Ações primárias — alinhadas à direita */}
       <div className="flex flex-wrap justify-end gap-2 mb-4">
         <Button onClick={() => handleNew("despesa")} variant="outline" className="gap-2">

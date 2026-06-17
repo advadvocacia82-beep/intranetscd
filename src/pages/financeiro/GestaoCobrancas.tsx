@@ -164,6 +164,13 @@ export default function GestaoCobrancas() {
 
   return (
     <ModulePage title="Gestão de Cobranças" description="Todas as cobranças da ADVBOX com filtros por período" icon={DollarSign}>
+      <HowToUseCard bullets={[
+        "Visão de recebíveis e inadimplência sincronizada com a ADVBox.",
+        "Use o filtro de período para focar em vencidos do mês, trimestre ou ano.",
+        "Clique em um cliente para ver histórico de contatos e propostas de negociação.",
+        "Status verde = em dia, amarelo = a vencer, vermelho = inadimplente.",
+        "Para registrar um novo contato/negociação, abra o detalhe do cliente.",
+      ]} />
       {isLoading && (
         <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
           <Loader2 className="w-4 h-4 animate-spin" /> Sincronizando com ADVBOX...

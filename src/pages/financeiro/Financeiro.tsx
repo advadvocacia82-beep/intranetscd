@@ -124,6 +124,13 @@ export default function Financeiro() {
       description="Visão unificada — pendentes, recebíveis, lançamentos e despesas"
       icon={DollarSign}
     >
+      <HowToUseCard bullets={[
+        "Use os KPIs no topo para ver o saldo do mês, contas a receber e despesas pendentes.",
+        "Clique em 'Nova Receita' ou 'Nova Despesa' para registrar um lançamento.",
+        "O filtro de período no canto superior afeta todos os números e gráficos.",
+        "Tudo que aparece aqui já consolida ADVBox + Asaas + lançamentos internos.",
+        "Para a tela simples (só lista, sem gráficos), use 'Lançamentos (simples)' no menu.",
+      ]} />
       {/* Header: período + ações */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <FinancePeriodFilter
