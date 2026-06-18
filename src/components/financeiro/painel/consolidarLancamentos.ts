@@ -28,6 +28,9 @@ export type RawFinLancamento = {
   advbox_customer_id?: number | null;
   advbox_cost_center_id?: number | null;
   advbox_category_id?: number | null;
+  parent_lancamento_id?: string | null;
+  subtipo_receita?: string | null;
+  subtipo_despesa?: string | null;
   created_at?: string | null;
   [key: string]: any;
 };
@@ -47,12 +50,17 @@ export type LancamentoConsolidado = {
   origem: "local" | "advbox" | "asaas" | "manual" | "local+advbox" | "local+asaas" | "advbox+asaas";
   origemLabel: string;
   tipo: "receita" | "despesa" | "transferencia";
+  tipoOriginal: "receita" | "despesa" | "transferencia";
+  classificacaoSistema: "Receita" | "Despesa" | "Transferência";
+  classificacaoMotivo: string;
   cliente_nome: string | null;
   descricao: string | null;
   categoria: string | null;
   centro_custo: string | null;
   conta: string | null;
   valor: number;
+  valorOriginal: number;
+  valorFoiAjustado: boolean;
   data_vencimento: string | null;
   data_pagamento: string | null;
   competencia: string | null;
@@ -63,8 +71,28 @@ export type LancamentoConsolidado = {
   boleto_url: string | null;
   pix_payload: string | null;
   pix_qrcode: string | null;
+  parent_lancamento_id: string | null;
+  isParcela: boolean;
+  parcelaInfo: string | null;
+  isPossivelLancamentoPai: boolean;
   created_at: string | null;
 };
+
+export type ConsolidationDiagnostics = {
+  duplicidadesAdvboxRemovidas: number;
+  duplicidadesAsaasRemovidas: number;
+  totalDuplicidadesRemovidas: number;
+};
+
+let lastDiagnostics: ConsolidationDiagnostics = {
+  duplicidadesAdvboxRemovidas: 0,
+  duplicidadesAsaasRemovidas: 0,
+  totalDuplicidadesRemovidas: 0,
+};
+
+export function getConsolidationDiagnostics(): ConsolidationDiagnostics {
+  return lastDiagnostics;
+}
 
 function normTipo(t: any): "receita" | "despesa" | "transferencia" {
   const s = String(t || "").toLowerCase();
