@@ -168,6 +168,7 @@ export function consolidarLancamentos(
 ): LancamentoConsolidado[] {
   const seenAdv = new Set<string>();
   const seenAsa = new Set<string>();
+  const seenExt = new Set<string>();
   const out: LancamentoConsolidado[] = [];
   let duplicidadesAdvboxRemovidas = 0;
   let duplicidadesAsaasRemovidas = 0;
@@ -187,6 +188,14 @@ export function consolidarLancamentos(
         continue;
       }
       seenAsa.add(r.asaas_charge_id);
+    }
+    const externalReference = (r as any).external_reference ?? (r as any).externalReference ?? null;
+    if (externalReference) {
+      if (seenExt.has(String(externalReference))) {
+        duplicidadesAsaasRemovidas++;
+        continue;
+      }
+      seenExt.add(String(externalReference));
     }
 
     const tipoOriginal = normTipo(r.tipo);

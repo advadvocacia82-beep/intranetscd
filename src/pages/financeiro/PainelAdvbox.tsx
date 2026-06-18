@@ -80,6 +80,35 @@ function groupByMonth(lancs: FinLancamento[]) {
   return Object.values(buckets).sort((a, b) => a.order - b.order).map(({ order: _o, ...r }) => r);
 }
 
+function dedupePainelAdvboxRows(rows: FinLancamento[]) {
+  const scored = [...rows].sort((a: any, b: any) => {
+    const score = (l: any) =>
+      (l.asaas_charge_id ? 10 : 0) +
+      (l.advbox_transaction_id ? 6 : 0) +
+      (l.external_reference ? 4 : 0) +
+      (l.origem !== "asaas" ? 3 : 0) +
+      (l.cliente_nome ? 1 : 0);
+    const diff = score(b) - score(a);
+    if (diff !== 0) return diff;
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
+
+  const seen = new Set<string>();
+  const out: FinLancamento[] = [];
+  for (const row of scored as any[]) {
+    const keys = [
+      row.id && `id:${row.id}`,
+      row.advbox_transaction_id && `adv:${row.advbox_transaction_id}`,
+      row.asaas_charge_id && `asaas:${row.asaas_charge_id}`,
+      row.external_reference && `ext:${row.external_reference}`,
+    ].filter(Boolean) as string[];
+    if (keys.some((key) => seen.has(key))) continue;
+    keys.forEach((key) => seen.add(key));
+    out.push(row as FinLancamento);
+  }
+  return out.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+
 export default function PainelAdvbox() {
   const [openDialog, setOpenDialog] = useState(false);
   const [defaultTipo, setDefaultTipo] = useState<"receita" | "despesa">("receita");
@@ -95,13 +124,14 @@ export default function PainelAdvbox() {
     competenciaStart: startStr,
     competenciaEnd: endStr,
   });
+  const lancsDeduped = useMemo(() => dedupePainelAdvboxRows(lancs), [lancs]);
 
   // Para o bloco de auditoria — mesma chamada que o Principal faz
   const { data: lancsTotal = [] } = useFinLancamentos();
 
   // KPIs — helper único compartilhado
-  const kpis = useMemo(() => computeFinKpis(lancs), [lancs]);
-  const chartData = useMemo(() => groupByMonth(lancs), [lancs]);
+  const kpis = useMemo(() => computeFinKpis(lancsDeduped), [lancsDeduped]);
+  const chartData = useMemo(() => groupByMonth(lancsDeduped), [lancsDeduped]);
 
   const sparkSaldo = useMemo(
     () => chartData.map((d) => ({ mes: d.mes, saldo: d.receita - d.despesa })),
@@ -113,7 +143,7 @@ export default function PainelAdvbox() {
   // Próximos vencimentos: pendentes com data_vencimento, ordenados por proximidade
   const proximos = useMemo(() => {
     const today = format(new Date(), "yyyy-MM-dd");
-    return lancs
+    return lancsDeduped
       .filter((l) => l.status !== "cancelado" && l.status !== "pago" && l.status !== "recebido" && l.data_vencimento)
       .sort((a, b) => {
         const da = a.data_vencimento || ""; const db = b.data_vencimento || "";
@@ -129,12 +159,12 @@ export default function PainelAdvbox() {
         valor: Number(l.valor || 0),
         tipo: l.tipo as "receita" | "despesa",
       }));
-  }, [lancs]);
+  }, [lancsDeduped]);
 
   // Top categorias (agregado por categoria, separando receita/despesa)
   const topCategorias = useMemo(() => {
     const acc: Record<string, { categoria: string; valor: number; tipo: "receita" | "despesa" }> = {};
-    for (const l of lancs) {
+    for (const l of lancsDeduped) {
       if (l.status === "cancelado") continue;
       const cat = l.categoria || "Sem categoria";
       const key = `${l.tipo}|${cat}`;
@@ -142,7 +172,7 @@ export default function PainelAdvbox() {
       acc[key].valor += Number(l.valor || 0);
     }
     return Object.values(acc).sort((a, b) => b.valor - a.valor);
-  }, [lancs]);
+  }, [lancsDeduped]);
 
   return (
     <ModulePage
@@ -205,7 +235,7 @@ export default function PainelAdvbox() {
           </div>
 
           {/* Tabela de lançamentos reais */}
-          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos do período" />
+          <LancamentosTable lancs={lancsDeduped} isLoading={isLoading} title="Lançamentos do período" />
 
           {/* Auditoria — colapsada */}
           <Collapsible>
@@ -215,7 +245,7 @@ export default function PainelAdvbox() {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-2">
-              <AuditoriaCard kpisPainel={kpis} qtdPainel={lancs.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
+              <AuditoriaCard kpisPainel={kpis} qtdPainel={lancsDeduped.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
             </CollapsibleContent>
           </Collapsible>
         </TabsContent>
@@ -238,7 +268,7 @@ export default function PainelAdvbox() {
               </Button>
             </div>
           </div>
-          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos recentes do período" />
+          <LancamentosTable lancs={lancsDeduped} isLoading={isLoading} title="Lançamentos recentes do período" />
         </TabsContent>
 
         {/* ============ TRANSAÇÕES ============ */}
