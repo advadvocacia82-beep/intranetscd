@@ -97,6 +97,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   // Cobrança
   const [billingChoice, setBillingChoice] = useState<BillingChoice>("NONE");
+  const [submitBillingChoice, setSubmitBillingChoice] = useState<BillingChoice | null>(null);
   const [gerarCarne, setGerarCarne] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -155,7 +156,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     setIsInternal(false);
     setIsRecurrent(false); setFrequencia("MENSAL");
     setIsInstallment(false); setNParcelas(2);
-    setBillingChoice("NONE"); setGerarCarne(false);
+    setBillingChoice("NONE"); setSubmitBillingChoice(null); setGerarCarne(false);
     setBoletosResult([]);
     setAsaasErrorPayload(null);
     setLastDiag(null);
@@ -205,6 +206,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     e.preventDefault();
     if (submitting) return;
 
+    const effectiveBillingChoice = submitBillingChoice ?? billingChoice;
+    const effectiveBillingActive = podeMostrarCobranca && effectiveBillingChoice !== "NONE";
+
     if (tipo === "TRANSFERÊNCIA") {
       if (!contaSaiu || !contaEntrou) { toast.error("Selecione conta de origem e destino"); return; }
     } else {
@@ -214,6 +218,8 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     }
 
     setSubmitting(true);
+    setAsaasErrorPayload(null);
+    setLoadingStep("saving");
     try {
       // 1) ADVBOX
       const payload: any = {
@@ -238,9 +244,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
         if (pessoa) payload.customers_id = Number(pessoa.advbox_id);
         if (pagamento) payload.date_payment = isoToDDMMYYYY(pagamento);
         if (isCartaoCredito && vencimentoFatura) payload.due_day = Number(vencimentoFatura);
-        if (billingActive) {
+        if (effectiveBillingActive) {
           payload.enable_ticket = true;
-          payload.billing_type = billingChoice;
+          payload.billing_type = effectiveBillingChoice;
         }
       }
 
@@ -251,9 +257,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
       // 2) fin_lancamentos (idempotente, sem duplicar) — captura ID local
       let lancamentoLocalId: string | null = null;
+      let optimisticRow: any = null;
       try {
-        const { data: upserted } = await supabase.from("fin_lancamentos").upsert(
-          {
+        const finPayload = {
             tipo: tipo === "RECEITA" ? "receita" : tipo === "DESPESA" ? "despesa" : "transferencia",
             descricao: descricao || (pessoa?.nome ? `${tipo} - ${pessoa.nome}` : tipo),
             valor: valorTotal,
@@ -268,12 +274,25 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             advbox_cost_center_id: centroCustoId ? Number(centroCustoId) : null,
             advbox_category_id: categoriaId ? Number(categoriaId) : null,
             created_by: user?.id,
-          } as any,
+          } as any;
+        const { data: upserted, error: upsertError } = await supabase.from("fin_lancamentos").upsert(
+          finPayload,
           { onConflict: "advbox_transaction_id" },
-        ).select("id").maybeSingle();
+        ).select("*").maybeSingle();
+        if (upsertError) throw upsertError;
         lancamentoLocalId = (upserted as any)?.id ?? null;
+        optimisticRow = {
+          ...finPayload,
+          ...(upserted as any),
+          id: lancamentoLocalId ?? `temp-${Date.now()}`,
+          created_at: (upserted as any)?.created_at ?? new Date().toISOString(),
+          updated_at: (upserted as any)?.updated_at ?? new Date().toISOString(),
+          status: pagamento ? "pago" : "pendente",
+        };
+        upsertLancamentoCache(optimisticRow);
       } catch (err) {
         console.warn("[novo-lanc] fin_lancamentos:", err);
+        throw new Error(`Banco local: ${(err as any)?.message || err}`);
       }
 
       // 3) Asaas (se cobrança escolhida)
@@ -284,12 +303,13 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       let valorAsaasEnviado: number | undefined;
       let valorAsaasRetornado: number | undefined;
       let lancamentosPorCobranca: number | undefined;
-      if (billingActive) {
+      if (effectiveBillingActive) {
         if (!pessoa?.nome) {
           toast.warning("Vincule uma pessoa para gerar a cobrança Asaas.");
         } else {
-          const useInstallment = isInstallment && nParcelas > 1 && billingChoice === "BOLETO";
-          externalRef = advboxTxId ? `advbox_${advboxTxId}` : null;
+          setLoadingStep("charging");
+          const useInstallment = isInstallment && nParcelas > 1 && effectiveBillingChoice === "BOLETO";
+          externalRef = advboxTxId ? `advbox_${advboxTxId}` : lancamentoLocalId ? `lanc_${lancamentoLocalId}` : null;
           valorAsaasEnviado = useInstallment ? valorPorParcela : valorTotal;
           // Timestamp ANTES de criar a cobrança — usado p/ dedupe ampliado
           const tBefore = new Date(Date.now() - 5000).toISOString();
@@ -298,7 +318,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             customer_cpf_cnpj: pessoa.cpf_cnpj || undefined,
             customer_email: pessoa.email || undefined,
             customer_phone: pessoa.telefone || undefined,
-            billing_type: billingChoice,
+            billing_type: effectiveBillingChoice,
             value: valorAsaasEnviado,
             due_date: vencimento,
             description: descricao || `Lançamento ${tipo}`,
@@ -311,8 +331,11 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           console.log("[novo-lanc] → Asaas payload:", body);
           const { data: asaasRes, error: asaasErr } = await supabase.functions.invoke("asaas-create-charge", { body });
           console.log("[novo-lanc] ← Asaas response:", asaasRes, asaasErr);
-          if (asaasErr) toast.error(`Asaas: ${asaasErr.message}`);
-          else if ((asaasRes as any)?.ok) {
+          if (asaasErr) {
+            const message = await getEdgeFunctionErrorMessage(asaasErr, "Falha ao gerar cobrança no Asaas");
+            setAsaasErrorPayload((asaasErr as any)?.context ?? asaasErr);
+            throw new Error(`Asaas: ${message}`);
+          } else if ((asaasRes as any)?.ok) {
             const c = (asaasRes as any).charge;
             asaasChargeIdSalvo = c?.asaas_id ?? null;
             valorAsaasRetornado = Number(c?.value ?? 0);
@@ -345,13 +368,22 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               // Vincula o asaas_charge_id ao lançamento ADVBOX
               if (advboxTxId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
+                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
                   .eq("advbox_transaction_id", String(advboxTxId));
               } else if (lancamentoLocalId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
+                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
                   .eq("id", lancamentoLocalId);
               }
+              optimisticRow = {
+                ...optimisticRow,
+                asaas_charge_id: asaasChargeIdSalvo,
+                forma_pagamento: effectiveBillingChoice,
+                origem: optimisticRow?.origem || "advbox",
+                boleto_url: c.bank_slip_url || c.invoice_url || null,
+                external_reference: externalRef,
+              };
+              upsertLancamentoCache(optimisticRow);
               // Validação final: conta quantos lançamentos existem para essa cobrança
               try {
                 const { count } = await supabase
@@ -371,21 +403,15 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               value: useInstallment ? valorPorParcela : valorTotal,
               dueDate: isoToDDMMYYYY(vencimento),
               status: c.status,
-              billingType: billingChoice,
+              billingType: effectiveBillingChoice,
               parcela: useInstallment ? `1/${nParcelas}` : undefined,
             }];
-            // ABERTURA AUTOMÁTICA — robusta com fallback de toast
-            const urlAuto = c.bank_slip_url || c.invoice_url;
-            if (urlAuto) {
-              let popup: Window | null = null;
-              try { popup = window.open(urlAuto, "_blank", "noopener,noreferrer"); }
-              catch (e) { console.warn("[novo-lanc] popup error:", e); }
-              if (!popup) {
-                toast.info("Popup bloqueado — clique para abrir o boleto", {
-                  action: { label: "Abrir boleto", onClick: () => window.open(urlAuto, "_blank", "noopener,noreferrer") },
-                  duration: 10000,
-                });
-              }
+            const boletoUrl = c.bank_slip_url || c.invoice_url;
+            if (boletoUrl) {
+              openBoletoNow(boletoUrl);
+            } else if (effectiveBillingChoice === "BOLETO") {
+              setAsaasErrorPayload(c);
+              toast.warning("Cobrança criada, mas o Asaas não retornou link do boleto.");
             }
           }
         }
@@ -404,12 +430,16 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       });
       toast.success("Lançamento criado!");
       setBoletosResult(resultBoletos);
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["painel-advbox-unificado"] });
       if (!resultBoletos.length) { onOpenChange(false); resetForm(); }
     } catch (err: any) {
       console.error("[novo-lanc] erro:", err);
       toast.error(err.message || "Erro ao salvar");
     } finally {
       setSubmitting(false);
+      setSubmitBillingChoice(null);
+      setLoadingStep("idle");
     }
   }
 
