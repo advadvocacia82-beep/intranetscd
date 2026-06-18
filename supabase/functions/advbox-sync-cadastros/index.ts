@@ -20,20 +20,43 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function advboxGet(endpoint: string, token: string, params?: Record<string, string>) {
+async function sleep(ms: number) { return new Promise((r) => setTimeout(r, ms)); }
+
+async function advboxGet(
+  endpoint: string,
+  token: string,
+  params?: Record<string, string>,
+  retries = 5,
+) {
   const url = new URL(`${ADVBOX_BASE_URL}/${endpoint}`);
   if (params) for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url.toString(), {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-      "User-Agent": "Mozilla/5.0 LovableIntranet",
-    },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`ADVBOX ${endpoint} ${res.status}: ${text.slice(0, 200)}`);
-  try { return JSON.parse(text); } catch { return {}; }
+
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 LovableIntranet",
+      },
+    });
+    const text = await res.text();
+
+    // 429 → backoff exponencial respeitando Retry-After
+    if (res.status === 429 && attempt < retries) {
+      const ra = Number(res.headers.get("retry-after")) || 0;
+      const wait = ra > 0 ? ra * 1000 : Math.min(60_000, 2_000 * Math.pow(2, attempt));
+      console.warn(`[advbox] 429 em ${endpoint} (tentativa ${attempt + 1}/${retries}) — aguardando ${wait}ms`);
+      await sleep(wait);
+      attempt += 1;
+      continue;
+    }
+
+    if (!res.ok) throw new Error(`ADVBOX ${endpoint} ${res.status}: ${text.slice(0, 200)}`);
+    try { return JSON.parse(text); } catch { return {}; }
+  }
 }
+
 
 function isAsaas(name: string, institution?: string | null) {
   const s = `${name ?? ""} ${institution ?? ""}`.toLowerCase();
@@ -143,11 +166,12 @@ Deno.serve(async (req) => {
       let page = 1;
       let total = 0;
       const MAX_PAGES = 500;
-      const PER_PAGE = 200;
+      const PER_PAGE = 100; // ADVBOX limita ~100; reduz risco de 429
+      const PAGE_DELAY_MS = 350; // throttle entre páginas
       let pagesFetched = 0;
+      let inserted = 0;
 
       for (let i = 0; i < MAX_PAGES; i++) {
-        // Tenta diferentes param names que ADVBOX possa aceitar
         const res = await advboxGet("customers", advToken, {
           page: String(page),
           per_page: String(PER_PAGE),
@@ -156,7 +180,7 @@ Deno.serve(async (req) => {
         const data = extractItems(res);
         pagesFetched += 1;
 
-        console.log(`[cadastros] customers page ${page}: ${data.length} items (total acumulado: ${total + data.length})`);
+        console.log(`[cadastros] customers page ${page}: ${data.length} items (acumulado: ${total + data.length})`);
 
         if (!data.length) break;
 
@@ -169,22 +193,26 @@ Deno.serve(async (req) => {
           dados_json: p,
           last_sync_at: now,
         }));
-        const { error } = await service.from("advbox_people_cache").upsert(rows, { onConflict: "advbox_id" });
-        if (error) throw new Error(`people: ${error.message}`);
+        const { error, count } = await service
+          .from("advbox_people_cache")
+          .upsert(rows, { onConflict: "advbox_id", count: "exact" });
+        if (error) throw new Error(`people page ${page}: ${error.message}`);
         total += rows.length;
+        inserted += count ?? 0;
 
-        // Critérios de parada: API retornou menos que página cheia
+        // Critério de parada robusto
         if (data.length < PER_PAGE) break;
-
-        // Meta-info: se vier total/last_page, respeita
         const lastPage = Number(res?.meta?.last_page ?? res?.last_page ?? 0);
         if (lastPage && page >= lastPage) break;
 
+        await sleep(PAGE_DELAY_MS);
         page += 1;
       }
       results.people = total;
-      console.log(`[cadastros] people TOTAL: ${total} (em ${pagesFetched} páginas)`);
+      results.people_pages = pagesFetched;
+      console.log(`[cadastros] people TOTAL: ${total} em ${pagesFetched} páginas (upsert count=${inserted})`);
     }
+
 
     return json({ ok: true, synced_at: now, results });
   } catch (e: any) {
