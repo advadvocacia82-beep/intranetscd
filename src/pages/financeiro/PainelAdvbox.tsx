@@ -54,6 +54,19 @@ export default function PainelAdvbox() {
   const totais = useMemo(() => calcTotais(list), [list]);
   const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
 
+  // Contadores de diagnóstico (Etapa 6)
+  const debug = useMemo(() => {
+    const byOrigem = { local: 0, advbox: 0, asaas: 0 };
+    for (const r of allRows) {
+      if (r.origem.includes("advbox")) byOrigem.advbox++;
+      else if (r.origem.includes("asaas")) byOrigem.asaas++;
+      else byOrigem.local++;
+    }
+    return { ...byOrigem, consolidado: allRows.length, aposFiltros: list.length };
+  }, [allRows, list]);
+
+  const mesAtualVazio = periodo === "mes_atual" && !isLoading && list.length === 0 && allRows.length > 0;
+
   return (
     <ModulePage
       title="Painel Financeiro (ADVBOX)"
