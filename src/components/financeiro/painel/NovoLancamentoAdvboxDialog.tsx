@@ -337,7 +337,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             throw new Error(`Asaas: ${message}`);
           } else if ((asaasRes as any)?.ok) {
             const c = (asaasRes as any).charge;
-            asaasChargeIdSalvo = c?.asaas_id ?? null;
+            asaasChargeIdSalvo = c?.asaas_id ?? c?.id ?? null;
+            const bankSlipUrl = c?.bank_slip_url ?? c?.bankSlipUrl ?? null;
+            const invoiceUrl = c?.invoice_url ?? c?.invoiceUrl ?? null;
             valorAsaasRetornado = Number(c?.value ?? 0);
             // ANTI-DUPLICIDADE AMPLIADA
             if (asaasChargeIdSalvo) {
@@ -380,7 +382,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                 asaas_charge_id: asaasChargeIdSalvo,
                 forma_pagamento: effectiveBillingChoice,
                 origem: optimisticRow?.origem || "advbox",
-                boleto_url: c.bank_slip_url || c.invoice_url || null,
+                boleto_url: bankSlipUrl || invoiceUrl,
                 external_reference: externalRef,
               };
               upsertLancamentoCache(optimisticRow);
@@ -394,9 +396,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               } catch (e) { console.warn("[novo-lanc] count check:", e); }
             }
             resultBoletos = [{
-              id: c.asaas_id,
-              invoiceUrl: c.invoice_url,
-              bankSlipUrl: c.bank_slip_url,
+              id: asaasChargeIdSalvo ?? c?.id,
+              invoiceUrl,
+              bankSlipUrl,
               paymentBookUrl: gerarCarne ? c.payment_book_url : null,
               pixPayload: c.pix_payload ?? c.pix_qr_code ?? null,
               pixImage: c.pix_image ?? c.pix_qr_image ?? null,
@@ -406,7 +408,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               billingType: effectiveBillingChoice,
               parcela: useInstallment ? `1/${nParcelas}` : undefined,
             }];
-            const boletoUrl = c.bank_slip_url || c.invoice_url;
+            const boletoUrl = bankSlipUrl || invoiceUrl;
             if (boletoUrl) {
               openBoletoNow(boletoUrl);
             } else if (effectiveBillingChoice === "BOLETO") {
