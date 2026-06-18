@@ -255,7 +255,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       });
       const advboxTxId = adv?.data?.id ?? adv?.id ?? adv?.transaction?.id ?? null;
 
-      // 2) fin_lancamentos (idempotente, sem duplicar) — captura ID local
+      // 2) fin_lancamentos (idempotente — pré-check evita 23505 do índice de dedupe)
       let lancamentoLocalId: string | null = null;
       let optimisticRow: any = null;
       try {
@@ -275,24 +275,70 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             advbox_category_id: categoriaId ? Number(categoriaId) : null,
             created_by: user?.id,
           } as any;
-        const { data: upserted, error: upsertError } = await supabase.from("fin_lancamentos").upsert(
-          finPayload,
-          { onConflict: "advbox_transaction_id" },
-        ).select("*").maybeSingle();
-        if (upsertError) throw upsertError;
-        lancamentoLocalId = (upserted as any)?.id ?? null;
+
+        async function buscarExistente() {
+          if (finPayload.advbox_transaction_id) {
+            const { data } = await supabase.from("fin_lancamentos").select("*")
+              .eq("advbox_transaction_id", finPayload.advbox_transaction_id).maybeSingle();
+            if (data) return data;
+          }
+          const base = supabase.from("fin_lancamentos").select("*")
+            .eq("tipo", finPayload.tipo)
+            .eq("valor", finPayload.valor)
+            .eq("descricao", finPayload.descricao);
+          const { data } = finPayload.data_vencimento
+            ? await base.eq("data_vencimento", finPayload.data_vencimento).limit(1)
+            : await base.is("data_vencimento", null).limit(1);
+          return data?.[0] || null;
+        }
+
+        let existing = await buscarExistente();
+        if (existing) {
+          const patch: any = {};
+          if (finPayload.advbox_transaction_id && !existing.advbox_transaction_id) patch.advbox_transaction_id = finPayload.advbox_transaction_id;
+          if (finPayload.cliente_advbox_id && !existing.cliente_advbox_id) patch.cliente_advbox_id = finPayload.cliente_advbox_id;
+          if (finPayload.cliente_nome && !existing.cliente_nome) patch.cliente_nome = finPayload.cliente_nome;
+          if (Object.keys(patch).length) {
+            const { data: upd } = await supabase.from("fin_lancamentos").update(patch).eq("id", existing.id).select("*").maybeSingle();
+            existing = upd || existing;
+          }
+          lancamentoLocalId = existing.id;
+          optimisticRow = { ...existing };
+          toast.info("Lançamento já existia — reaproveitado.");
+        } else {
+          const { data: inserted, error: insErr } = await supabase
+            .from("fin_lancamentos").insert(finPayload).select("*").maybeSingle();
+          if (insErr) {
+            if ((insErr as any)?.code === "23505") {
+              const dup = await buscarExistente();
+              if (dup) {
+                lancamentoLocalId = dup.id;
+                optimisticRow = { ...dup };
+                toast.info("Este lançamento já existe.");
+              } else {
+                throw new Error("Este lançamento já existe.");
+              }
+            } else {
+              throw insErr;
+            }
+          } else {
+            lancamentoLocalId = (inserted as any)?.id ?? null;
+            optimisticRow = { ...finPayload, ...(inserted as any), id: lancamentoLocalId ?? `temp-${Date.now()}` };
+          }
+        }
         optimisticRow = {
-          ...finPayload,
-          ...(upserted as any),
-          id: lancamentoLocalId ?? `temp-${Date.now()}`,
-          created_at: (upserted as any)?.created_at ?? new Date().toISOString(),
-          updated_at: (upserted as any)?.updated_at ?? new Date().toISOString(),
-          status: pagamento ? "pago" : "pendente",
+          ...optimisticRow,
+          created_at: optimisticRow?.created_at ?? new Date().toISOString(),
+          updated_at: optimisticRow?.updated_at ?? new Date().toISOString(),
+          status: optimisticRow?.status ?? (pagamento ? "pago" : "pendente"),
         };
         upsertLancamentoCache(optimisticRow);
-      } catch (err) {
+      } catch (err: any) {
         console.warn("[novo-lanc] fin_lancamentos:", err);
-        throw new Error(`Banco local: ${(err as any)?.message || err}`);
+        const friendly = err?.code === "23505" || /duplicate key/i.test(err?.message || "")
+          ? "Este lançamento já existe."
+          : (err?.message || String(err));
+        throw new Error(friendly);
       }
 
       // 3) Asaas (se cobrança escolhida)
