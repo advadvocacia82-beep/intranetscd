@@ -102,7 +102,12 @@ Deno.serve(async (req) => {
     const kind = String(body?.kind || "all");
     const now = new Date().toISOString();
     const results: Record<string, number> = {};
-    const wants = (k: string) => kind === "all" || kind === k;
+    // "settings" = accounts + categories + cost_centers (sem /customers)
+    const wants = (k: string) => {
+      if (kind === "all") return true;
+      if (kind === "settings") return k === "accounts" || k === "categories" || k === "cost_centers";
+      return kind === k;
+    };
 
     // 1) /settings → banks + categories + cost_centers
     if (wants("accounts") || wants("categories") || wants("cost_centers")) {
