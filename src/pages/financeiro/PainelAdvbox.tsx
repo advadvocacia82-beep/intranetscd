@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
   Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
-  CreditCard, ExternalLink, QrCode,
+  CreditCard, ExternalLink, QrCode, Pencil, Trash2,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,12 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import NovoLancamentoAdvboxDialog from "@/components/financeiro/painel/NovoLancamentoAdvboxDialog";
+import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
@@ -31,6 +36,9 @@ import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLoca
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerNameDetailed, type ResolveSource } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
@@ -193,7 +201,7 @@ export default function PainelAdvbox() {
         </TabsContent>
       </Tabs>
 
-      <NovoLancamentoDialog open={openDialog} onOpenChange={setOpenDialog} defaultTipo={defaultTipo} />
+      <NovoLancamentoAdvboxDialog open={openDialog} onOpenChange={setOpenDialog} />
     </ModulePage>
   );
 }
@@ -232,13 +240,34 @@ function fmtDate(s: string | null | undefined) {
 function LancamentosTable({
   lancs, isLoading, title,
 }: { lancs: FinLancamento[]; isLoading: boolean; title: string }) {
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [tipoF, setTipoF] = useState<"todos" | "receita" | "despesa">("todos");
   const [statusF, setStatusF] = useState<string>("todos");
+  const [editing, setEditing] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState<any | null>(null);
+  const [removing, setRemoving] = useState(false);
   const {
     asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap,
     advboxTransactionMap, centroCustoMap, contaMap, isLoading: nomesLoading,
   } = useCustomerNameMaps();
+
+  async function handleDelete() {
+    if (!deleting?.id) return;
+    setRemoving(true);
+    try {
+      const { error } = await supabase.from("fin_lancamentos").delete().eq("id", deleting.id);
+      if (error) throw error;
+      toast.success("Lançamento excluído");
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["painel-advbox-unificado"] });
+      setDeleting(null);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao excluir");
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   const enriched = useMemo(() => {
     return lancs.map((l: any) => {
@@ -361,13 +390,14 @@ function LancamentosTable({
                 <TableHead>Status</TableHead>
                 <TableHead>Origem</TableHead>
                 <TableHead>Boleto/Pix</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading || nomesLoading ? (
-                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
               ) : rows.slice(0, 300).map((l: any) => (
                 <TableRow key={l.id}>
                   <TableCell className="whitespace-nowrap text-xs">{fmtDate(l.data_vencimento)}</TableCell>
@@ -401,12 +431,41 @@ function LancamentosTable({
                       ) : "—"}
                     </div>
                   </TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Editar" onClick={() => setEditing(l)}>
+                        <Pencil size={13} />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" title="Excluir" onClick={() => setDeleting(l)}>
+                        <Trash2 size={13} />
+                      </Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
       </CardContent>
+
+      <EditarLancamentoDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} lancamento={editing} />
+
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lançamento</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação remove o lançamento local. Cobranças Asaas existentes não serão canceladas automaticamente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={removing} className="bg-destructive hover:bg-destructive/90">
+              {removing ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
