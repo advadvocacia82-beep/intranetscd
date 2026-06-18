@@ -50,6 +50,9 @@ import {
 } from "recharts";
 import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
 import NovoLancamentoAdvboxDialog from "@/components/financeiro/painel/NovoLancamentoAdvboxDialog";
+import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
+import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   getStatusLancamento,
   STATUS_META,
