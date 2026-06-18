@@ -689,6 +689,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             </DialogFooter>
           </form>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );
