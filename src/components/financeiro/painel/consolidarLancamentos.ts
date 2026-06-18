@@ -37,7 +37,7 @@ export type AsaasChargeRow = {
   invoice_url?: string | null;
   bank_slip_url?: string | null;
   pix_payload?: string | null;
-  pix_qrcode?: string | null;
+  pix_qr_code?: string | null;
   status?: string | null;
   payment_date?: string | null;
 };
