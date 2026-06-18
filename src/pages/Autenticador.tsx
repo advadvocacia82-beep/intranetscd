@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck, Plus, Search, QrCode } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +24,8 @@ interface TotpRecord {
 
 export default function Autenticador() {
   const { user } = useAuth();
-  const { isAdmin } = useUserRole();
   const { toast } = useToast();
+
 
   const [records, setRecords] = useState<TotpRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,12 +110,11 @@ export default function Autenticador() {
           </div>
         </div>
 
-        {isAdmin && (
-          <Button onClick={() => setAddOpen(true)} className="gap-2">
-            <Plus size={16} />
-            Adicionar Código
-          </Button>
-        )}
+        <Button onClick={() => setAddOpen(true)} className="gap-2">
+          <Plus size={16} />
+          Adicionar Código
+        </Button>
+
       </div>
 
       {/* Search */}
@@ -144,11 +142,9 @@ export default function Autenticador() {
           <p className="text-sm text-muted-foreground max-w-sm">
             {search
               ? "Tente buscar com outros termos."
-              : isAdmin
-              ? "Adicione códigos TOTP fazendo upload de um QR Code do Google Authenticator ou inserindo manualmente."
-              : "Solicite ao administrador que adicione os códigos de autenticação dos tribunais."}
+              : "Adicione códigos TOTP fazendo upload de um QR Code do Google Authenticator ou inserindo manualmente."}
           </p>
-          {isAdmin && !search && (
+          {!search && (
             <Button onClick={() => setAddOpen(true)} className="mt-4 gap-2">
               <Plus size={16} />
               Adicionar Primeiro Código
@@ -167,7 +163,8 @@ export default function Autenticador() {
               algorithm={record.algorithm}
               digits={record.digits}
               period={record.period}
-              isAdmin={isAdmin}
+              isAdmin={record.added_by === user?.id}
+
               onDelete={(id) => {
                 const target = records.find((r) => r.id === id);
                 if (target) setDeleteTarget(target);
