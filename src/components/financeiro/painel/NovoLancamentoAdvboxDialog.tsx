@@ -103,6 +103,10 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     asaasChargeId?: string | null;
     externalReference?: string | null;
     duplicadosRemovidos: number;
+    valorDigitado?: number;
+    valorAsaasEnviado?: number;
+    valorAsaasRetornado?: number;
+    lancamentosPorCobranca?: number;
   } | null>(null);
 
   const selectedAccount = useMemo(
