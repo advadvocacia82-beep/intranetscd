@@ -37,6 +37,7 @@ type BillingChoice = "NONE" | "BOLETO" | "CREDIT_CARD" | "PIX";
 type LoadingStep = "idle" | "saving" | "charging" | "opening";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
+const BRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const currentMMYYYY = () => {
   const d = new Date();
   return `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
@@ -163,6 +164,42 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   useEffect(() => { setCategoriaId(""); }, [tipo]);
   useEffect(() => { if (!podeMostrarCobranca) setBillingChoice("NONE"); }, [podeMostrarCobranca]);
+
+  function upsertLancamentoCache(row: any) {
+    qc.setQueriesData({ queryKey: ["fin_lancamentos"] }, (old: any) => {
+      if (!Array.isArray(old)) return old;
+      const merged = [row, ...old.filter((item: any) => item.id !== row.id)];
+      const seen = new Set<string>();
+      return merged.filter((item: any) => {
+        const keys = [
+          item.id && `id:${item.id}`,
+          item.advbox_transaction_id && `adv:${item.advbox_transaction_id}`,
+          item.asaas_charge_id && `asaas:${item.asaas_charge_id}`,
+          item.external_reference && `ext:${item.external_reference}`,
+        ].filter(Boolean) as string[];
+        const duplicate = keys.some((key) => seen.has(key));
+        keys.forEach((key) => seen.add(key));
+        return !duplicate;
+      });
+    });
+    qc.setQueriesData({ queryKey: ["painel-advbox-unificado"] }, (old: any) => {
+      if (!Array.isArray(old)) return old;
+      return [row, ...old.filter((item: any) => item.id !== row.id && item.asaas_charge_id !== row.asaas_charge_id && item.advbox_transaction_id !== row.advbox_transaction_id)];
+    });
+  }
+
+  function openBoletoNow(url: string) {
+    setLoadingStep("opening");
+    let popup: Window | null = null;
+    try { popup = window.open(url, "_blank", "noopener,noreferrer"); }
+    catch (e) { console.warn("[novo-lanc] popup error:", e); }
+    if (!popup) {
+      toast.info("Popup bloqueado — clique para abrir o boleto", {
+        action: { label: "Abrir boleto", onClick: () => window.open(url, "_blank", "noopener,noreferrer") },
+        duration: 10000,
+      });
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
