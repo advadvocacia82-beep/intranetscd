@@ -166,11 +166,12 @@ Deno.serve(async (req) => {
       let page = 1;
       let total = 0;
       const MAX_PAGES = 500;
-      const PER_PAGE = 200;
+      const PER_PAGE = 100; // ADVBOX limita ~100; reduz risco de 429
+      const PAGE_DELAY_MS = 350; // throttle entre páginas
       let pagesFetched = 0;
+      let inserted = 0;
 
       for (let i = 0; i < MAX_PAGES; i++) {
-        // Tenta diferentes param names que ADVBOX possa aceitar
         const res = await advboxGet("customers", advToken, {
           page: String(page),
           per_page: String(PER_PAGE),
@@ -179,7 +180,7 @@ Deno.serve(async (req) => {
         const data = extractItems(res);
         pagesFetched += 1;
 
-        console.log(`[cadastros] customers page ${page}: ${data.length} items (total acumulado: ${total + data.length})`);
+        console.log(`[cadastros] customers page ${page}: ${data.length} items (acumulado: ${total + data.length})`);
 
         if (!data.length) break;
 
@@ -192,22 +193,26 @@ Deno.serve(async (req) => {
           dados_json: p,
           last_sync_at: now,
         }));
-        const { error } = await service.from("advbox_people_cache").upsert(rows, { onConflict: "advbox_id" });
-        if (error) throw new Error(`people: ${error.message}`);
+        const { error, count } = await service
+          .from("advbox_people_cache")
+          .upsert(rows, { onConflict: "advbox_id", count: "exact" });
+        if (error) throw new Error(`people page ${page}: ${error.message}`);
         total += rows.length;
+        inserted += count ?? 0;
 
-        // Critérios de parada: API retornou menos que página cheia
+        // Critério de parada robusto
         if (data.length < PER_PAGE) break;
-
-        // Meta-info: se vier total/last_page, respeita
         const lastPage = Number(res?.meta?.last_page ?? res?.last_page ?? 0);
         if (lastPage && page >= lastPage) break;
 
+        await sleep(PAGE_DELAY_MS);
         page += 1;
       }
       results.people = total;
-      console.log(`[cadastros] people TOTAL: ${total} (em ${pagesFetched} páginas)`);
+      results.people_pages = pagesFetched;
+      console.log(`[cadastros] people TOTAL: ${total} em ${pagesFetched} páginas (upsert count=${inserted})`);
     }
+
 
     return json({ ok: true, synced_at: now, results });
   } catch (e: any) {
