@@ -52,7 +52,7 @@ export default function PainelAdvbox() {
   const kpis = useMemo(() => {
     const today = new Date();
     const todayStr = today.toISOString().slice(0, 10);
-    const ativos = list.filter((l) => l.status !== "cancelado");
+    const ativos = list.filter((l) => String(l.status) !== "cancelado");
 
     const aReceber = ativos
       .filter((l) => l.tipo === "receita" && l.status !== "pago" && l.status !== "recebido")
