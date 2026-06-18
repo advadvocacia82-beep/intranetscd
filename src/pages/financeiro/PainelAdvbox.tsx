@@ -9,6 +9,7 @@ import {
   TrendingUp,
   TrendingDown,
   Wallet,
+  LayoutDashboard,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
