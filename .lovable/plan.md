@@ -1,55 +1,65 @@
-## Plano de correção do Painel ADVBOX
+## Plano — Ajustes no Painel ADVBOX
 
-1. **Corrigir a sincronização ADVBOX**
-   - Verificar se as edge functions `advbox-sync-cadastros` e `advbox-sync-transactions` estão realmente implantadas no backend.
-   - Ajustar os endpoints usados na sincronização de cadastros, porque a falha atual indica problema na função chamada pelo botão da aba **Sincronização**.
-   - Melhorar o retorno de erro na tela para mostrar se o problema é token ausente, endpoint ADVBOX inválido, função não implantada ou falha de banco.
-   - Manter o salvamento nas tabelas locais já criadas: contas/cartões, categorias, centros de custo, pessoas/clientes e `fin_lancamentos`.
+Escopo restrito ao módulo novo (`/financeiro/painel-advbox`). Financeiro antigo intocado.
 
-2. **Garantir que a conta Asaas apareça em Conta/cartão**
-   - Ajustar a identificação da conta Asaas no cache de contas ADVBOX.
-   - Se a conta vier com outro nome/campo pela API, salvar `is_asaas = true` quando os dados do ADVBOX indicarem conta vinculada ao Asaas.
-   - Manter a regra: a seção **Gerar cobrança** aparece apenas em Receita + conta Asaas + não interno.
+### 1. Helper central de consolidação
+Criar `src/components/financeiro/painel/consolidarLancamentos.ts`:
+- Recebe `fin_lancamentos` (locais + advbox) e `asaas_charges`
+- Normaliza schema único: `{id, origem, tipo, cliente_nome, descricao, categoria, centro_custo, conta, valor, data_vencimento, data_pagamento, competencia, status, advbox_transaction_id, asaas_charge_id, boleto_url, pix_qrcode, created_at}`
+- Dedupe por: `advbox_transaction_id` → `asaas_charge_id` → `externalReference` → id local
+- Marca origem combinada: `Local + ADVBOX`, `Local + Asaas`, `ADVBOX + Asaas`
+- Status calculado por helper (recebido/pago/vencido/boleto_gerado/pendente)
+- Helpers de totais: `calcSaldo`, `calcReceitaMes`, `calcDespesaMes`, `groupByMes`
 
-3. **Gerar boleto/carnê imediatamente no mesmo fluxo**
-   - Ajustar o modal **Novo lançamento** para, após salvar, permanecer aberto e exibir imediatamente o resultado da cobrança Asaas.
-   - Para boleto único: mostrar botão/link do boleto e da fatura na mesma aba do modal, sem depender de recarregar ou ir para outra página.
-   - Para carnê: gerar o parcelamento no Asaas e exibir o link do carnê/PDF imediatamente no mesmo modal.
-   - Para Pix: manter a criação do Pix e exibir QR Code/copia-e-cola quando retornado.
-   - Salvar o vínculo `asaas_charge_id` em `fin_lancamentos` e manter o registro também em `asaas_charges`.
+### 2. Edge function — corrigir paginação de clientes
+`advbox-sync-cadastros`:
+- Aumentar loop de páginas (300+), continuar enquanto vier `data.length > 0`
+- Logar progresso por página (`console.log`)
+- Retornar `{people: total, pages: n}`
+- Aplicar mesma lógica robusta às demais entidades (categorias/contas/centros já vêm de `/settings`)
 
-4. **Criar menu principal Asaas**
-   - Adicionar **Asaas** como menu principal independente na sidebar, usando o mesmo padrão visual dos menus principais.
-   - Direcionar para a rota já existente de cobranças/transações Asaas, sem remover o menu financeiro antigo.
-   - Se necessário, ajustar o título da página para deixar claro que ali ficam as transações/cobranças do Asaas.
+`advbox-sync-transactions`:
+- Já paginado; ampliar limite e adicionar mapeamento de `competence` formato `MM/YYYY` → `YYYY-MM-01`
+- Mapear corretamente `dueDate`, `paymentDate`, `payment_date`, `accrualDate`, `referenceMonth`
 
-5. **Melhorar a aba Transações do Painel ADVBOX**
-   - Adicionar filtro de período com padrão **Mês atual**.
-   - Permitir filtro por data usando vencimento, pagamento ou competência.
-   - Exibir corretamente: vencimento, data de pagamento, competência, pessoa, descrição, categoria, centro de custo, conta, origem, status, valor e cobrança Asaas vinculada.
-   - Consolidar dados de `fin_lancamentos` com informações de `asaas_charges` quando houver `asaas_charge_id`, para mostrar status e datas atualizadas do Asaas.
+### 3. Dashboard (`PainelAdvbox` aba Dashboard)
+- Buscar `fin_lancamentos` + `asaas_charges` via hooks
+- Passar pelo `consolidarLancamentos`
+- Filtros padrão: período = mês atual, base = vencimento
+- Filtros: período (Mês atual/anterior/30d/Ano/Todos/Personalizado), tipo (Todos/Rec/Desp), origem, status, cliente, categoria, conta, centro de custo, base de data
+- Cards: Saldo, Receita prevista, Despesa prevista, com cálculo correto sem duplicidade
+- Gráfico Receita x Despesa agrupado por mês de vencimento (default), respeitando base de data
 
-6. **Sincronização Asaas para o novo menu e painel**
-   - Reaproveitar a estrutura Asaas existente do sistema.
-   - Garantir que as cobranças lançadas pelo Painel ADVBOX apareçam no menu **Asaas**.
-   - Garantir que as transações Asaas vinculadas apareçam também na aba **Transações** do Painel ADVBOX.
+### 4. Aba Transações — redesign
+Reescrever `TransacoesTab.tsx`:
+- Cabeçalho com título + subtítulo + botões Sincronizar ADVBOX / Sincronizar cadastros
+- Botões rápidos: Todos / Receitas / Despesas
+- Filtros: período, base de data, origem, status, cliente, categoria, conta, centro de custo
+- Tabela: Vencimento, Pagamento, Competência (MM/AAAA), Tipo, Pessoa, Descrição, Categoria, Centro custo, Conta, Origem, Valor (sinal), Status (badge), Boleto/Pix (ícone), Ações
+- Receitas verde, despesas negativo, vencidos destaque vermelho — somente tokens semânticos (sem hex/text-white)
+- Linhas vêm do helper consolidado (sem duplicação)
 
-7. **Validação final**
-   - Testar manualmente os botões de sincronização de cadastros e transações.
-   - Testar novo lançamento com: não gerar cobrança, boleto, carnê parcelado e Pix.
-   - Conferir se Financeiro antigo continua intacto.
-   - Conferir se Painel ADVBOX e Asaas ficam visualmente independentes na navegação.
+### 5. Modal Novo Lançamento
+`ComboboxCache` já usa busca local com trigram; ajustar:
+- Sem limite 200 (já paginamos no sync)
+- Fallback opcional: se 0 resultados locais, chamar edge `advbox-search-people` (criar leve) — ou apenas confiar no cache pós-sync. **Decisão: confiar no cache pós-sync; expor botão "Sincronizar" no combobox vazio.**
 
-## Arquivos previstos
+### 6. Status helper
+Reutilizar `statusLancamento.ts` ampliando para considerar `asaas_charge_id` + `boleto_url`.
 
-- `src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx`
-- `src/components/financeiro/painel/BoletoViewer.tsx`
-- `src/components/financeiro/painel/TransacoesTab.tsx`
-- `src/components/financeiro/painel/SincronizacaoTab.tsx`
-- `src/hooks/useAdvboxCache.ts`
-- `src/components/layout/AppSidebar.tsx`
-- `src/App.tsx` se for necessária uma rota dedicada para Asaas
-- `supabase/functions/advbox-sync-cadastros/index.ts`
-- `supabase/functions/advbox-sync-transactions/index.ts`
-- `supabase/functions/asaas-create-charge/index.ts`
-- Migração de banco apenas se faltar coluna/índice necessário para filtrar ou relacionar Asaas com `fin_lancamentos`.
+### Arquivos a criar/editar
+- **criar**: `src/components/financeiro/painel/consolidarLancamentos.ts`
+- **criar**: `src/hooks/usePainelAdvboxData.ts` (busca fin_lancamentos + asaas_charges + aplica consolidador)
+- **editar**: `src/pages/financeiro/PainelAdvbox.tsx` (Dashboard com cards/gráfico/filtros corretos)
+- **editar**: `src/components/financeiro/painel/TransacoesTab.tsx` (redesign completo + filtros + botões)
+- **editar**: `src/components/financeiro/painel/statusLancamento.ts` (status mais completo)
+- **editar**: `supabase/functions/advbox-sync-cadastros/index.ts` (paginação ampliada)
+- **editar**: `supabase/functions/advbox-sync-transactions/index.ts` (mapeamento competência/data)
+- **editar**: `src/components/financeiro/painel/SincronizacaoTab.tsx` (já bom, só ajustar mensagem de progresso)
+
+### Garantias
+- Nenhum arquivo do financeiro antigo (`/financeiro` exceto subpasta `painel/`, `CobrancasAsaas`, RPV, Precatório, relatórios) será alterado
+- Sem novas migrações (estrutura atual já suporta)
+- Tokens semânticos do design system (sem cores hex hard-coded)
+
+Posso prosseguir?
