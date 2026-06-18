@@ -257,10 +257,13 @@ export type Database = {
       advbox_clients: {
         Row: {
           advbox_id: number
+          cnpj: string | null
+          cpf: string | null
           created_at: string
           document: string | null
           email: string | null
           name: string | null
+          person_type: string | null
           phone: string | null
           raw: Json | null
           type: string | null
@@ -268,10 +271,13 @@ export type Database = {
         }
         Insert: {
           advbox_id: number
+          cnpj?: string | null
+          cpf?: string | null
           created_at?: string
           document?: string | null
           email?: string | null
           name?: string | null
+          person_type?: string | null
           phone?: string | null
           raw?: Json | null
           type?: string | null
@@ -279,10 +285,13 @@ export type Database = {
         }
         Update: {
           advbox_id?: number
+          cnpj?: string | null
+          cpf?: string | null
           created_at?: string
           document?: string | null
           email?: string | null
           name?: string | null
+          person_type?: string | null
           phone?: string | null
           raw?: Json | null
           type?: string | null
