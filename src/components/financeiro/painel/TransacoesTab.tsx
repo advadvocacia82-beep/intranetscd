@@ -1,9 +1,8 @@
-// Aba "Transações" — listagem consolidada (local + advbox + asaas) com filtros e sync.
+// Aba "Transações" — listagem consolidada (local + advbox + asaas) sem duplicação.
+// Usa fin_lancamentos como fonte unificada + enriquecimento via asaas_charges.
 
 import { useMemo, useState } from "react";
-import { RefreshCw, Loader2, ExternalLink, CreditCard } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { RefreshCw, Loader2, ExternalLink, CreditCard, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -14,8 +13,21 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
-import { useSyncAdvboxTransactions } from "@/hooks/useAdvboxCache";
+import {
+  useSyncAdvboxTransactions,
+  useSyncAdvboxCadastros,
+} from "@/hooks/useAdvboxCache";
+import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
+import {
+  computeRange,
+  filtrarLancamentos,
+  calcTotais,
+  type DateField,
+  type Periodo,
+} from "./consolidarLancamentos";
+import { STATUS_META } from "./statusLancamento";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
   Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -27,43 +39,27 @@ function fmtDate(s?: string | null) {
   return String(s);
 }
 
-const ORIGEM_LABEL: Record<string, { label: string; cls: string }> = {
-  local: { label: "Local", cls: "bg-secondary text-secondary-foreground" },
-  advbox: { label: "ADVBOX", cls: "bg-primary/15 text-primary border-primary/30" },
-  asaas: { label: "Asaas", cls: "bg-accent text-accent-foreground" },
-  manual: { label: "Manual", cls: "bg-secondary text-secondary-foreground" },
-};
-
-const STATUS_CLS: Record<string, string> = {
-  pago: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30",
-  pendente: "bg-amber-500/15 text-amber-600 border-amber-500/30",
-  vencido: "bg-destructive/15 text-destructive border-destructive/30",
-  cancelado: "bg-muted text-muted-foreground",
-};
-
-type DateField = "data_vencimento" | "data_pagamento" | "competencia";
-type Periodo = "mes_atual" | "mes_anterior" | "ultimos_30" | "ano_atual" | "todos" | "custom";
-
-function ymd(d: Date) { return d.toISOString().slice(0, 10); }
-function computeRange(p: Periodo, customFrom?: string, customTo?: string): { from?: string; to?: string } {
-  const today = new Date();
-  if (p === "todos") return {};
-  if (p === "custom") return { from: customFrom || undefined, to: customTo || undefined };
-  if (p === "ultimos_30") {
-    const f = new Date(today); f.setDate(f.getDate() - 30);
-    return { from: ymd(f), to: ymd(today) };
-  }
-  if (p === "ano_atual") {
-    return { from: `${today.getFullYear()}-01-01`, to: `${today.getFullYear()}-12-31` };
-  }
-  const ref = new Date(today);
-  if (p === "mes_anterior") ref.setMonth(ref.getMonth() - 1);
-  const f = new Date(ref.getFullYear(), ref.getMonth(), 1);
-  const t = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
-  return { from: ymd(f), to: ymd(t) };
+function fmtCompetencia(s?: string | null) {
+  if (!s) return "—";
+  const m = String(s).match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[2]}/${m[1]}`;
+  return String(s);
 }
 
+const ORIGEM_CLS: Record<string, string> = {
+  local: "bg-secondary text-secondary-foreground",
+  advbox: "bg-primary/15 text-primary border-primary/30",
+  asaas: "bg-accent text-accent-foreground",
+  manual: "bg-secondary text-secondary-foreground",
+  "local+advbox": "bg-primary/15 text-primary border-primary/30",
+  "local+asaas": "bg-accent text-accent-foreground",
+  "advbox+asaas": "bg-primary/15 text-primary border-primary/30",
+};
+
 export default function TransacoesTab() {
+  const { data: allRows = [], isLoading, refetch } = usePainelAdvboxData();
+
+  const [tipo, setTipo] = useState<"todos" | "receita" | "despesa">("todos");
   const [origem, setOrigem] = useState<string>("todos");
   const [status, setStatus] = useState<string>("todos");
   const [search, setSearch] = useState("");
@@ -71,68 +67,80 @@ export default function TransacoesTab() {
   const [periodo, setPeriodo] = useState<Periodo>("mes_atual");
   const [customFrom, setCustomFrom] = useState<string>("");
   const [customTo, setCustomTo] = useState<string>("");
-  const sync = useSyncAdvboxTransactions();
+
+  const syncTx = useSyncAdvboxTransactions();
+  const syncCad = useSyncAdvboxCadastros();
 
   const range = useMemo(() => computeRange(periodo, customFrom, customTo), [periodo, customFrom, customTo]);
 
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ["painel-transacoes", origem, status, search, dateField, range.from, range.to],
-    queryFn: async () => {
-      let q: any = supabase
-        .from("fin_lancamentos")
-        .select("*")
-        .order(dateField, { ascending: false, nullsFirst: false })
-        .limit(1000);
-      if (origem !== "todos") q = q.eq("origem", origem);
-      if (status !== "todos") q = q.eq("status", status);
-      if (range.from) q = q.gte(dateField, range.from);
-      if (range.to) q = q.lte(dateField, range.to);
-      if (search.trim()) {
-        const term = search.trim();
-        q = q.or(`cliente_nome.ilike.%${term}%,descricao.ilike.%${term}%`);
-      }
-      const { data, error } = await q;
-      if (error) throw error;
-      return data ?? [];
-    },
-    staleTime: 1000 * 60,
-    refetchOnWindowFocus: false,
-  });
-
-  const list = data ?? [];
-  const totalValor = useMemo(
-    () => list.reduce((acc: number, r: any) => acc + Number(r.valor || 0) * (r.tipo === "despesa" ? -1 : 1), 0),
-    [list],
-  );
-  const totalReceitas = useMemo(
-    () => list.filter((r: any) => r.tipo === "receita").reduce((a: number, r: any) => a + Number(r.valor || 0), 0),
-    [list],
-  );
-  const totalDespesas = useMemo(
-    () => list.filter((r: any) => r.tipo === "despesa").reduce((a: number, r: any) => a + Number(r.valor || 0), 0),
-    [list],
+  const list = useMemo(
+    () => filtrarLancamentos(allRows, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
+    [allRows, tipo, origem, status, dateField, range.from, range.to, search],
   );
 
-  async function handleSync() {
+  const totais = useMemo(() => calcTotais(list), [list]);
+
+  async function handleSyncTx() {
     try {
-      const r: any = await sync.mutateAsync();
-      toast.success(`ADVBOX sincronizado: +${r?.inserted ?? 0} novas, ${r?.updated ?? 0} atualizadas`);
+      const r: any = await syncTx.mutateAsync();
+      toast.success(`ADVBOX: +${r?.inserted ?? 0} novas, ${r?.updated ?? 0} atualizadas`);
       refetch();
-    } catch (e: any) {
-      toast.error(e?.message || "Falha ao sincronizar");
-    }
+    } catch (e: any) { toast.error(e?.message || "Falha"); }
+  }
+  async function handleSyncCad() {
+    try {
+      await syncCad.mutateAsync("all");
+      toast.success("Cadastros sincronizados");
+    } catch (e: any) { toast.error(e?.message || "Falha"); }
   }
 
   return (
     <div className="space-y-4">
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold">Transações</h3>
+          <p className="text-sm text-muted-foreground">Consolidado Local + ADVBOX + Asaas, sem duplicidade.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleSyncCad} disabled={syncCad.isPending} className="gap-2">
+            {syncCad.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            Sincronizar cadastros
+          </Button>
+          <Button size="sm" onClick={handleSyncTx} disabled={syncTx.isPending} className="gap-2">
+            {syncTx.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            Sincronizar ADVBOX
+          </Button>
+        </div>
+      </div>
+
+      {/* Filtros rápidos Todos/Receitas/Despesas */}
+      <div className="flex gap-2">
+        {([
+          { v: "todos", label: "Todos" },
+          { v: "receita", label: "Receitas" },
+          { v: "despesa", label: "Despesas" },
+        ] as const).map((b) => (
+          <Button
+            key={b.v}
+            size="sm"
+            variant={tipo === b.v ? "default" : "outline"}
+            onClick={() => setTipo(b.v)}
+          >
+            {b.label}
+          </Button>
+        ))}
+      </div>
+
+      {/* Filtros avançados */}
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 p-4">
           <div className="min-w-[180px] flex-1">
             <label className="mb-1 block text-xs text-muted-foreground">Buscar</label>
             <Input placeholder="Pessoa, descrição…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <div className="w-44">
-            <label className="mb-1 block text-xs text-muted-foreground">Filtrar por data</label>
+          <div className="w-40">
+            <label className="mb-1 block text-xs text-muted-foreground">Base de data</label>
             <Select value={dateField} onValueChange={(v) => setDateField(v as DateField)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -142,7 +150,7 @@ export default function TransacoesTab() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-44">
+          <div className="w-40">
             <label className="mb-1 block text-xs text-muted-foreground">Período</label>
             <Select value={periodo} onValueChange={(v) => setPeriodo(v as Periodo)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -158,11 +166,11 @@ export default function TransacoesTab() {
           </div>
           {periodo === "custom" && (
             <>
-              <div className="w-40">
+              <div className="w-36">
                 <label className="mb-1 block text-xs text-muted-foreground">De</label>
                 <Input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
               </div>
-              <div className="w-40">
+              <div className="w-36">
                 <label className="mb-1 block text-xs text-muted-foreground">Até</label>
                 <Input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
               </div>
@@ -177,7 +185,6 @@ export default function TransacoesTab() {
                 <SelectItem value="local">Local</SelectItem>
                 <SelectItem value="advbox">ADVBOX</SelectItem>
                 <SelectItem value="asaas">Asaas</SelectItem>
-                <SelectItem value="manual">Manual</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -187,35 +194,38 @@ export default function TransacoesTab() {
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="todos">Todos</SelectItem>
-                <SelectItem value="pago">Pago</SelectItem>
                 <SelectItem value="pendente">Pendente</SelectItem>
                 <SelectItem value="vencido">Vencido</SelectItem>
-                <SelectItem value="cancelado">Cancelado</SelectItem>
+                <SelectItem value="recebido">Recebido</SelectItem>
+                <SelectItem value="pago">Pago</SelectItem>
+                <SelectItem value="boleto_gerado">Boleto gerado</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <Button onClick={handleSync} disabled={sync.isPending} className="gap-2">
-            {sync.isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-            Sincronizar ADVBOX
-          </Button>
         </CardContent>
       </Card>
 
+      {/* Totalizadores */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Receitas</p>
-          <p className="text-xl font-semibold text-emerald-600 tabular-nums">{BRL(totalReceitas)}</p>
+          <p className="text-xl font-semibold text-success tabular-nums">{BRL(totais.receitas)}</p>
+          <p className="text-xs text-muted-foreground mt-1">Recebido: {BRL(totais.recebidas)}</p>
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Despesas</p>
-          <p className="text-xl font-semibold text-destructive tabular-nums">{BRL(totalDespesas)}</p>
+          <p className="text-xl font-semibold text-destructive tabular-nums">{BRL(totais.despesas)}</p>
+          <p className="text-xs text-muted-foreground mt-1">Pago: {BRL(totais.pagas)}</p>
         </CardContent></Card>
         <Card><CardContent className="p-4">
-          <p className="text-xs text-muted-foreground">Saldo</p>
-          <p className={`text-xl font-semibold tabular-nums ${totalValor >= 0 ? "text-emerald-600" : "text-destructive"}`}>{BRL(totalValor)}</p>
+          <p className="text-xs text-muted-foreground">Saldo (recebido − pago)</p>
+          <p className={cn("text-xl font-semibold tabular-nums", totais.saldo >= 0 ? "text-success" : "text-destructive")}>
+            {BRL(totais.saldo)}
+          </p>
         </CardContent></Card>
       </div>
 
+      {/* Tabela */}
       <Card>
         <CardContent className="p-0">
           <div className="flex items-center justify-between px-4 py-3 text-sm">
@@ -232,52 +242,60 @@ export default function TransacoesTab() {
                   <TableHead>Vencimento</TableHead>
                   <TableHead>Pagamento</TableHead>
                   <TableHead>Competência</TableHead>
+                  <TableHead>Tipo</TableHead>
                   <TableHead>Pessoa</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead>Categoria</TableHead>
                   <TableHead>Origem</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Boleto</TableHead>
+                  <TableHead>Boleto/Pix</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading && (
-                  <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
                 )}
                 {!isLoading && list.length === 0 && (
-                  <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Nenhuma transação encontrada</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Nenhuma transação encontrada</TableCell></TableRow>
                 )}
-                {list.map((r: any) => {
-                  const venc = r.data_vencimento;
-                  const overdue = venc && !r.data_pagamento && new Date(venc) < new Date(new Date().toDateString());
+                {list.map((r) => {
+                  const overdue = r.status === "vencido";
+                  const meta = STATUS_META[r.status];
                   return (
-                    <TableRow key={r.id}>
-                      <TableCell className={overdue ? "text-destructive font-medium" : ""}>{fmtDate(r.data_vencimento)}</TableCell>
-                      <TableCell className={r.data_pagamento ? "text-emerald-600 font-medium" : ""}>{fmtDate(r.data_pagamento)}</TableCell>
-                      <TableCell>{fmtDate(r.competencia)}</TableCell>
+                    <TableRow key={r.id} className={cn(overdue && "bg-destructive/5")}>
+                      <TableCell className={cn(overdue && "text-destructive font-medium")}>{fmtDate(r.data_vencimento)}</TableCell>
+                      <TableCell className={cn(r.data_pagamento && "text-success font-medium")}>{fmtDate(r.data_pagamento)}</TableCell>
+                      <TableCell>{fmtCompetencia(r.competencia)}</TableCell>
+                      <TableCell className="capitalize text-xs">{r.tipo}</TableCell>
                       <TableCell className="max-w-[180px] truncate">{r.cliente_nome || "—"}</TableCell>
                       <TableCell className="max-w-[220px] truncate">{r.descricao || "—"}</TableCell>
-                      <TableCell className="max-w-[140px] truncate">{r.categoria || "—"}</TableCell>
+                      <TableCell className="max-w-[140px] truncate text-xs">{r.categoria || "—"}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={ORIGEM_LABEL[r.origem]?.cls}>{ORIGEM_LABEL[r.origem]?.label ?? r.origem}</Badge>
+                        <Badge variant="outline" className={ORIGEM_CLS[r.origem] ?? ""}>{r.origemLabel}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={STATUS_CLS[r.status] ?? ""}>{r.status}</Badge>
+                        <Badge variant="outline" className={meta.badgeClass}>{meta.label}</Badge>
                       </TableCell>
-                      <TableCell className={`text-right tabular-nums ${r.tipo === "despesa" ? "text-destructive" : "text-emerald-600"}`}>
+                      <TableCell className={cn(
+                        "text-right tabular-nums font-mono",
+                        r.tipo === "despesa" ? "text-destructive" : r.tipo === "receita" ? "text-success" : "",
+                      )}>
                         {r.tipo === "despesa" ? "-" : ""}{BRL(r.valor)}
                       </TableCell>
                       <TableCell>
-                        {r.asaas_charge_id ? (
-                          <a
-                            href={`https://www.asaas.com/payment/show/${r.asaas_charge_id}`}
-                            target="_blank" rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-primary hover:underline"
-                          >
-                            <CreditCard size={14} /> <ExternalLink size={12} />
-                          </a>
-                        ) : "—"}
+                        <div className="flex items-center gap-1.5">
+                          {r.boleto_url && (
+                            <a href={r.boleto_url} target="_blank" rel="noreferrer"
+                               className="inline-flex items-center gap-1 text-primary hover:underline" title="Abrir boleto">
+                              <CreditCard size={14} /> <ExternalLink size={11} />
+                            </a>
+                          )}
+                          {r.pix_payload && (
+                            <QrCode size={14} className="text-primary" aria-label="Pix disponível" />
+                          )}
+                          {!r.boleto_url && !r.pix_payload && "—"}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
