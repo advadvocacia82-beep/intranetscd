@@ -228,6 +228,12 @@ export function consolidarLancamentos(
       parcelaInfo,
       isPossivelLancamentoPai: normalizeText(r.descricao).match(/valor total|parcel|consolidado|entrada/) !== null && !parcelaInfo,
       created_at: r.created_at ?? null,
+      cliente_advbox_id: (r as any).cliente_advbox_id ?? null,
+      advbox_customer_id: (r as any).advbox_customer_id ?? null,
+      lawsuit_advbox_id: (r as any).lawsuit_advbox_id ?? null,
+      asaas_customer_id: (r as any).asaas_customer_id ?? null,
+      processo_id: (r as any).processo_id ?? null,
+      funcionario_nome: (r as any).funcionario_nome ?? null,
     });
   }
 
