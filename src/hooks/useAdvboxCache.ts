@@ -133,7 +133,45 @@ export function useSyncAdvboxCadastros() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (kind: "accounts" | "cost_centers" | "categories" | "people" | "all") => {
-      const { data, error } = await supabase.functions.invoke("advbox-sync-cadastros", { body: { kind } });
+      // Para "people" e "all", paginar em chunks (ADVBOX tem 2.000+ clientes)
+      if (kind === "people" || kind === "all") {
+        if (kind === "all") {
+          // Sincroniza accounts/categories/cost_centers (rápido, single-shot)
+          const { data: d1, error: e1 } = await supabase.functions.invoke(
+            "advbox-sync-cadastros",
+            { body: { kind: "settings" } }
+          );
+          if (e1) throw new Error(e1.message);
+          if ((d1 as any)?.error) throw new Error((d1 as any).error);
+        }
+
+        let offset = 0;
+        let totalPeople = 0;
+        let chunks = 0;
+        const MAX_CHUNKS = 25;
+
+        while (chunks < MAX_CHUNKS) {
+          const { data, error } = await supabase.functions.invoke(
+            "advbox-sync-cadastros",
+            { body: { kind: "people", start_offset: offset, max_pages: 10 } }
+          );
+          if (error) throw new Error(error.message);
+          if ((data as any)?.error) throw new Error((data as any).error);
+
+          const r = (data as any)?.results ?? {};
+          totalPeople += Number(r.people || 0);
+          chunks++;
+
+          if (r.people_done || r.people_next_offset == null) break;
+          offset = Number(r.people_next_offset);
+        }
+        return { ok: true, results: { people: totalPeople, chunks } };
+      }
+
+      const { data, error } = await supabase.functions.invoke(
+        "advbox-sync-cadastros",
+        { body: { kind } }
+      );
       if (error) throw new Error(error.message);
       if ((data as any)?.error) throw new Error((data as any).error);
       return data;
