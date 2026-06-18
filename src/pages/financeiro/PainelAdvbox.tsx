@@ -29,7 +29,7 @@ import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
-import { resolveCustomerName } from "@/lib/customer-name";
+import { resolveCustomerNameDetailed, type ResolveSource } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
 import { cn } from "@/lib/utils";
 
@@ -235,30 +235,53 @@ function LancamentosTable({
   const [q, setQ] = useState("");
   const [tipoF, setTipoF] = useState<"todos" | "receita" | "despesa">("todos");
   const [statusF, setStatusF] = useState<string>("todos");
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
+  const { asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap } = useCustomerNameMaps();
 
-  const rows = useMemo(() => {
-    return lancs
-      .map((l: any) => ({
-        ...l,
-        cliente_nome_resolved: resolveCustomerName({
-          saved: l.cliente_nome,
-          asaasCustomerId: l.asaas_customer_id ?? null,
-          advboxCustomerId: l.cliente_advbox_id ?? null,
-          asaasCustomerNames: asaasMap,
-          advboxCustomerNames: advboxMap,
-        }),
-      }))
-      .filter((l: any) => {
-        if (tipoF !== "todos" && l.tipo !== tipoF) return false;
-        if (statusF !== "todos" && l.status !== statusF) return false;
-        if (q) {
-          const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
-          if (!hay.includes(q.toLowerCase())) return false;
-        }
-        return true;
+  const enriched = useMemo(() => {
+    return lancs.map((l: any) => {
+      const det = resolveCustomerNameDetailed({
+        saved: l.cliente_nome,
+        funcionarioNome: l.funcionario_nome,
+        asaasCustomerId: l.asaas_customer_id ?? null,
+        asaasChargeId: l.asaas_charge_id ?? null,
+        advboxCustomerId: l.cliente_advbox_id ?? null,
+        lawsuitAdvboxId: l.lawsuit_advbox_id ?? null,
+        asaasCustomerNames: asaasMap,
+        asaasChargeNames: asaasChargeMap,
+        advboxCustomerNames: advboxMap,
+        advboxLawsuitNames: advboxLawsuitMap,
+        fallback: l.tipo === "despesa"
+          ? (l.categoria?.trim() ? `(${l.categoria.trim()})` : "—")
+          : "⚠ Pendente de vinculação",
       });
-  }, [lancs, asaasMap, advboxMap, tipoF, statusF, q]);
+      return { ...l, cliente_nome_resolved: det.name, _resolveSource: det.source as ResolveSource };
+    });
+  }, [lancs, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap]);
+
+  const rows = useMemo(() => enriched.filter((l: any) => {
+    if (tipoF !== "todos" && l.tipo !== tipoF) return false;
+    if (statusF !== "todos" && l.status !== statusF) return false;
+    if (q) {
+      const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
+      if (!hay.includes(q.toLowerCase())) return false;
+    }
+    return true;
+  }), [enriched, tipoF, statusF, q]);
+
+  // Diagnóstico de cobertura de nomes
+  const cobertura = useMemo(() => {
+    const c: Record<ResolveSource, number> = {
+      saved: 0, funcionario: 0,
+      asaas_customer: 0, asaas_charge: 0,
+      advbox_client: 0, advbox_lawsuit: 0,
+      fallback: 0,
+    };
+    for (const r of enriched) c[r._resolveSource] = (c[r._resolveSource] || 0) + 1;
+    return c;
+  }, [enriched]);
+  const totalEnriched = enriched.length;
+  const semNome = cobertura.fallback;
+  const comNome = totalEnriched - semNome;
 
   return (
     <Card>
@@ -288,6 +311,17 @@ function LancamentosTable({
             </Select>
           </div>
         </div>
+        {/* Diagnóstico de cobertura de nomes */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground pt-2">
+          <span><strong className="text-foreground">{comNome}/{totalEnriched}</strong> com nome</span>
+          <span>Salvo: <strong className="text-foreground">{cobertura.saved}</strong></span>
+          <span>Asaas cliente: <strong className="text-foreground">{cobertura.asaas_customer}</strong></span>
+          <span>Asaas cobrança: <strong className="text-foreground">{cobertura.asaas_charge}</strong></span>
+          <span>ADVBOX cliente: <strong className="text-foreground">{cobertura.advbox_client}</strong></span>
+          <span>ADVBOX processo: <strong className="text-foreground">{cobertura.advbox_lawsuit}</strong></span>
+          <span>Funcionário: <strong className="text-foreground">{cobertura.funcionario}</strong></span>
+          <span>Sem vínculo: <strong className={cn(semNome > 0 ? "text-amber-600 dark:text-amber-400" : "text-success")}>{semNome}</strong></span>
+        </div>
       </CardHeader>
       <CardContent className="p-0">
         <div className="max-h-[500px] overflow-auto">
@@ -297,7 +331,7 @@ function LancamentosTable({
                 <TableHead>Vencimento</TableHead>
                 <TableHead>Pagamento</TableHead>
                 <TableHead>Tipo</TableHead>
-                <TableHead>Cliente</TableHead>
+                <TableHead>Cliente / Contraparte</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead>Categoria</TableHead>
                 <TableHead className="text-right">Valor</TableHead>

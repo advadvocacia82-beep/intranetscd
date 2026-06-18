@@ -1,13 +1,24 @@
-// Resolução central do nome do cliente. Nunca retorna ID cru ("cus_...");
-// se nada for resolvível, retorna "Cliente não identificado".
+// Resolução central do nome do cliente/contraparte de um lançamento financeiro.
 //
-// Ordem de prioridade:
-//   1) nome salvo no próprio lançamento/transação;
-//   2) cache de cliente Asaas (Map<string, string> opcional);
-//   3) cache de cliente ADVBox (Map<number, string> opcional);
-//   4) "Cliente não identificado" (nunca expõe o ID).
+// REGRA ABSOLUTA do projeto:
+//   NUNCA exibir "Cliente não identificado" / "Cliente desconhecido" / NULL / IDs crus.
+//
+// Ordem de busca (configurável via input):
+//   1) Nome salvo no próprio registro (cliente_nome / customer_name / payer_name)
+//   2) Nome do funcionário (despesas — folha/diárias/reembolsos)
+//   3) Cache asaas_customers por asaas_customer_id (cus_xxx)
+//   4) Cache asaas_charges por asaas_charge_id (cobrança específica)
+//   5) Cache advbox_clients por cliente_advbox_id
+//   6) Cache advbox_lawsuits → cliente, por lawsuit_advbox_id
+//   7) Fallback configurável (default: "—")
 
-const ID_PREFIXES = ["cus_", "customer_"];
+const ID_PREFIXES = ["cus_", "customer_", "pay_"];
+
+const PLACEHOLDER_VALUES = new Set([
+  "—", "-", "–", "null", "n/a", "na",
+  "cliente não identificado", "cliente nao identificado",
+  "cliente desconhecido", "cliente indefinido", "sem cliente",
+]);
 
 export function isCustomerIdLike(value?: string | null): boolean {
   if (!value) return false;
@@ -19,41 +30,77 @@ export function isPlaceholderName(value?: string | null): boolean {
   if (!value) return true;
   const v = value.trim();
   if (!v) return true;
-  if (["—", "-", "–", "null", "NULL", "Cliente não identificado", "cliente não identificado"].includes(v)) return true;
-  if (v.toLowerCase() === "null") return true;
+  if (PLACEHOLDER_VALUES.has(v.toLowerCase())) return true;
   return isCustomerIdLike(v);
 }
 
+export type ResolveSource =
+  | "saved" | "funcionario"
+  | "asaas_customer" | "asaas_charge"
+  | "advbox_client" | "advbox_lawsuit"
+  | "fallback";
+
 export interface ResolveCustomerNameInput {
-  /** Nome salvo no próprio registro (lançamento, cobrança, transação). */
   saved?: string | null;
-  /** ID do cliente no Asaas (cus_...). */
+  funcionarioNome?: string | null;
   asaasCustomerId?: string | null;
-  /** ID do cliente no ADVBox. */
+  asaasChargeId?: string | null;
   advboxCustomerId?: number | string | null;
-  /** Mapa cus_id → nome (cache em memória vindo de asaas_customers). */
+  lawsuitAdvboxId?: number | string | null;
   asaasCustomerNames?: Map<string, string>;
-  /** Mapa advbox_id → nome (cache vindo de advbox_clients). */
+  asaasChargeNames?: Map<string, string>;
   advboxCustomerNames?: Map<number, string>;
+  advboxLawsuitNames?: Map<number, string>;
+  /** Texto exibido quando nada for resolvível. Default: "—" */
+  fallback?: string;
 }
 
-export function resolveCustomerName(input: ResolveCustomerNameInput): string {
-  const { saved, asaasCustomerId, advboxCustomerId, asaasCustomerNames, advboxCustomerNames } = input;
+export interface ResolvedName {
+  name: string;
+  source: ResolveSource;
+}
 
-  if (!isPlaceholderName(saved)) return saved!.trim();
+export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): ResolvedName {
+  const {
+    saved, funcionarioNome,
+    asaasCustomerId, asaasChargeId, advboxCustomerId, lawsuitAdvboxId,
+    asaasCustomerNames, asaasChargeNames, advboxCustomerNames, advboxLawsuitNames,
+    fallback = "—",
+  } = input;
+
+  if (!isPlaceholderName(saved)) return { name: saved!.trim(), source: "saved" };
 
   if (asaasCustomerId && asaasCustomerNames) {
-    const fromAsaas = asaasCustomerNames.get(asaasCustomerId);
-    if (!isPlaceholderName(fromAsaas)) return fromAsaas!.trim();
+    const v = asaasCustomerNames.get(asaasCustomerId);
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_customer" };
+  }
+
+  if (asaasChargeId && asaasChargeNames) {
+    const v = asaasChargeNames.get(asaasChargeId);
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_charge" };
   }
 
   if (advboxCustomerId != null && advboxCustomerNames) {
     const id = typeof advboxCustomerId === "string" ? Number(advboxCustomerId) : advboxCustomerId;
     if (!Number.isNaN(id)) {
-      const fromAdvbox = advboxCustomerNames.get(id);
-      if (!isPlaceholderName(fromAdvbox)) return fromAdvbox!.trim();
+      const v = advboxCustomerNames.get(id);
+      if (!isPlaceholderName(v)) return { name: v!.trim(), source: "advbox_client" };
     }
   }
 
-  return "Cliente não identificado";
+  if (lawsuitAdvboxId != null && advboxLawsuitNames) {
+    const id = typeof lawsuitAdvboxId === "string" ? Number(lawsuitAdvboxId) : lawsuitAdvboxId;
+    if (!Number.isNaN(id)) {
+      const v = advboxLawsuitNames.get(id);
+      if (!isPlaceholderName(v)) return { name: v!.trim(), source: "advbox_lawsuit" };
+    }
+  }
+
+  if (!isPlaceholderName(funcionarioNome)) return { name: funcionarioNome!.trim(), source: "funcionario" };
+
+  return { name: fallback, source: "fallback" };
+}
+
+export function resolveCustomerName(input: ResolveCustomerNameInput): string {
+  return resolveCustomerNameDetailed(input).name;
 }
