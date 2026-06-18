@@ -320,6 +320,29 @@ function LancamentosTable({
     }
   }
 
+  async function handleViewBoleto(l: any) {
+    if (!l.asaas_charge_id) {
+      toast.info("Este lançamento não possui cobrança Asaas.");
+      return;
+    }
+    try {
+      const { data, error } = await supabase
+        .from("asaas_charges")
+        .select("bank_slip_url, invoice_url")
+        .eq("asaas_id", l.asaas_charge_id)
+        .maybeSingle();
+      if (error) throw error;
+      const url = (data as any)?.bank_slip_url || (data as any)?.invoice_url;
+      if (!url) {
+        toast.warning("Boleto ainda não disponível no Asaas.");
+        return;
+      }
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao buscar boleto");
+    }
+  }
+
   const enriched = useMemo(() => {
     return lancs.map((l: any) => {
       const det = resolveCustomerNameDetailed({
