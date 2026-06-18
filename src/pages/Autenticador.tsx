@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck, Plus, Search, QrCode } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useUserRole } from "@/hooks/useUserRole";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,8 +24,8 @@ interface TotpRecord {
 
 export default function Autenticador() {
   const { user } = useAuth();
-  const { isAdmin } = useUserRole();
   const { toast } = useToast();
+
 
   const [records, setRecords] = useState<TotpRecord[]>([]);
   const [loading, setLoading] = useState(true);
