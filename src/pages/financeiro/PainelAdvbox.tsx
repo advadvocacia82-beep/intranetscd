@@ -103,6 +103,47 @@ export default function PainelAdvbox() {
   const kpis = useMemo(() => computeFinKpis(lancs), [lancs]);
   const chartData = useMemo(() => groupByMonth(lancs), [lancs]);
 
+  const sparkSaldo = useMemo(
+    () => chartData.map((d) => ({ mes: d.mes, saldo: d.receita - d.despesa })),
+    [chartData],
+  );
+  const sparkReceita = useMemo(() => chartData.map((d) => d.receita), [chartData]);
+  const sparkDespesa = useMemo(() => chartData.map((d) => d.despesa), [chartData]);
+
+  // Próximos vencimentos: pendentes com data_vencimento, ordenados por proximidade
+  const proximos = useMemo(() => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    return lancs
+      .filter((l) => l.status !== "cancelado" && l.status !== "pago" && l.status !== "recebido" && l.data_vencimento)
+      .sort((a, b) => {
+        const da = a.data_vencimento || ""; const db = b.data_vencimento || "";
+        const overA = da < today; const overB = db < today;
+        if (overA !== overB) return overA ? -1 : 1;
+        return da.localeCompare(db);
+      })
+      .map((l: any) => ({
+        id: l.id,
+        cliente: l.cliente_nome || l.descricao || "Lançamento",
+        descricao: l.descricao,
+        data_vencimento: l.data_vencimento,
+        valor: Number(l.valor || 0),
+        tipo: l.tipo as "receita" | "despesa",
+      }));
+  }, [lancs]);
+
+  // Top categorias (agregado por categoria, separando receita/despesa)
+  const topCategorias = useMemo(() => {
+    const acc: Record<string, { categoria: string; valor: number; tipo: "receita" | "despesa" }> = {};
+    for (const l of lancs) {
+      if (l.status === "cancelado") continue;
+      const cat = l.categoria || "Sem categoria";
+      const key = `${l.tipo}|${cat}`;
+      if (!acc[key]) acc[key] = { categoria: cat, valor: 0, tipo: l.tipo as any };
+      acc[key].valor += Number(l.valor || 0);
+    }
+    return Object.values(acc).sort((a, b) => b.valor - a.valor);
+  }, [lancs]);
+
   return (
     <ModulePage
       title="Painel Financeiro (ADVBOX)"
@@ -118,7 +159,7 @@ export default function PainelAdvbox() {
         </TabsList>
 
         {/* ============ DASHBOARD ============ */}
-        <TabsContent value="dashboard" className="space-y-4">
+        <TabsContent value="dashboard" className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <FinancePeriodFilter
               period={period}
@@ -136,43 +177,47 @@ export default function PainelAdvbox() {
             </div>
           </div>
 
-          {/* KPIs — mesma regra do Financeiro Principal */}
+          {/* Hero saldo */}
+          <DashboardHero saldo={kpis.saldo} recebido={kpis.recebido} pagas={kpis.pagas} spark={sparkSaldo} />
+
+          {/* KPIs modernos */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <KpiCard icon={Wallet} label="Saldo (recebido − pago)" value={BRL(kpis.saldo)}
-                     tone={kpis.saldo >= 0 ? "success" : "destructive"} />
-            <KpiCard icon={TrendingUp} label="Receita Prevista" value={BRL(kpis.aReceber)}
-                     sub={`Recebido: ${BRL(kpis.recebido)}`} tone="success" />
-            <KpiCard icon={TrendingDown} label="Despesa Prevista" value={`- ${BRL(kpis.despesas)}`}
-                     sub={`Pago: ${BRL(kpis.pagas)}`} tone="destructive" />
-            <KpiCard icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasados.valor)}
-                     sub={`${kpis.atrasados.count} vencida(s)`} tone="destructive" />
+            <KpiCardModern icon={TrendingUp} label="Receita Prevista" value={BRL(kpis.aReceber)}
+                           sub={`Recebido: ${BRL(kpis.recebido)}`} tone="success" spark={sparkReceita} />
+            <KpiCardModern icon={TrendingDown} label="Despesa Prevista" value={`- ${BRL(kpis.despesas)}`}
+                           sub={`Pago: ${BRL(kpis.pagas)}`} tone="destructive" spark={sparkDespesa} />
+            <KpiCardModern icon={Wallet} label="A Receber Pendente" value={BRL(kpis.pendentes.valor)}
+                           sub={`${kpis.pendentes.count} lançamento(s)`} tone="primary" />
+            <KpiCardModern icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasados.valor)}
+                           sub={`${kpis.atrasados.count} vencida(s)`} tone="warning" />
           </div>
 
-          {/* Gráfico */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Receitas x Despesas — por vencimento</CardTitle>
-            </CardHeader>
-            <CardContent className="h-[280px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                  <XAxis dataKey="mes" className="text-xs" />
-                  <YAxis className="text-xs" tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-                  <Tooltip formatter={(v: any) => BRL(Number(v))} />
-                  <Legend />
-                  <Bar dataKey="receita" name="Receita" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="despesa" name="Despesa" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+          {/* Charts */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
+            <ReceitaDespesaChart data={chartData} />
+            <ComposicaoDonut recebido={kpis.recebido} aReceber={kpis.aReceber} pagas={kpis.pagas} />
+          </div>
+
+          {/* Próximos vencimentos + Top categorias */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ProximosVencimentos items={proximos} />
+            <TopCategorias items={topCategorias} />
+          </div>
 
           {/* Tabela de lançamentos reais */}
           <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos do período" />
 
-          {/* Auditoria — comparativo com Financeiro Principal */}
-          <AuditoriaCard kpisPainel={kpis} qtdPainel={lancs.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
+          {/* Auditoria — colapsada */}
+          <Collapsible>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="sm" className="gap-2 text-xs text-muted-foreground">
+                <ChevronDown size={14} /> Diagnóstico — paridade com Financeiro Principal
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pt-2">
+              <AuditoriaCard kpisPainel={kpis} qtdPainel={lancs.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
+            </CollapsibleContent>
+          </Collapsible>
         </TabsContent>
 
         {/* ============ NOVO LANÇAMENTO ============ */}
