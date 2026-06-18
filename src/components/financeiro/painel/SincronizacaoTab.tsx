@@ -10,6 +10,7 @@ import {
 } from "@/hooks/useAdvboxCache";
 import { toast } from "sonner";
 import DiagnosticoPanel from "./DiagnosticoPanel";
+import ClientesDocumentosDiag from "./ClientesDocumentosDiag";
 
 function fmtAgo(iso: string | null) {
   if (!iso) return "nunca";
@@ -54,6 +55,8 @@ export default function SincronizacaoTab() {
   return (
     <div className="space-y-4">
       <DiagnosticoPanel />
+      <ClientesDocumentosDiag />
+
 
 
       <div className="flex items-center justify-between">
