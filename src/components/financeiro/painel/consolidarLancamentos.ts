@@ -37,7 +37,7 @@ export type AsaasChargeRow = {
   invoice_url?: string | null;
   bank_slip_url?: string | null;
   pix_payload?: string | null;
-  pix_qrcode?: string | null;
+  pix_qr_code?: string | null;
   status?: string | null;
   payment_date?: string | null;
 };
@@ -146,7 +146,7 @@ export function consolidarLancamentos(
       asaas_charge_id: r.asaas_charge_id ?? null,
       boleto_url: asaas?.bank_slip_url ?? asaas?.invoice_url ?? null,
       pix_payload: asaas?.pix_payload ?? null,
-      pix_qrcode: asaas?.pix_qrcode ?? null,
+      pix_qrcode: asaas?.pix_qr_code ?? null,
       created_at: r.created_at ?? null,
     });
   }
