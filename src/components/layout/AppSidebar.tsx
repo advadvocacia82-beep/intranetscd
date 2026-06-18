@@ -93,13 +93,13 @@ const navSections: NavSection[] = [
       { label: "Histórico de Uso", path: "/ia/agentes/historico" },
     ],
   },
+  { label: "Painel ADVBOX", icon: DollarSign, path: "/financeiro/painel-advbox", moduleKey: "financeiro" },
   {
     label: "Financeiro",
     icon: DollarSign,
     moduleKey: "financeiro",
     children: [
       { label: "Painel Financeiro", path: "/financeiro" },
-      { label: "Painel ADVBOX", path: "/financeiro/painel-advbox" },
       { label: "Lançamentos (simples)", path: "/financeiro/lancamentos-legado" },
       { label: "Lançamentos", path: "/financeiro/lancamentos" },
       { label: "Cobranças Asaas", path: "/financeiro/asaas" },
