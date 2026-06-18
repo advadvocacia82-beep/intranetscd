@@ -369,14 +369,27 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     }
   }
 
+  const tipoMeta = tipo === "RECEITA"
+    ? { label: "Nova Receita", Icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-500/10" }
+    : tipo === "DESPESA"
+    ? { label: "Nova Despesa", Icon: TrendingDown, color: "text-rose-600", bg: "bg-rose-500/10" }
+    : { label: "Nova Transferência", Icon: ArrowLeftRight, color: "text-sky-600", bg: "bg-sky-500/10" };
+
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) resetForm(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Wallet size={18} className="text-primary" /> Novo lançamento
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0">
+        <DialogHeader className="border-b p-5 pb-4">
+          <DialogTitle className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tipoMeta.bg}`}>
+              <tipoMeta.Icon size={20} className={tipoMeta.color} />
+            </span>
+            <div className="flex flex-col">
+              <span className="text-base font-semibold">{tipoMeta.label}</span>
+              <span className="text-xs font-normal text-muted-foreground">Painel ADVBOX · lançamento integrado</span>
+            </div>
           </DialogTitle>
         </DialogHeader>
+        <div className="p-5">
 
         {boletosResult.length > 0 ? (
           <div className="space-y-4">
