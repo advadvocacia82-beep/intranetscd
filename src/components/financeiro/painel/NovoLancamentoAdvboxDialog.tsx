@@ -841,28 +841,38 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                 className="flex-1"
                 disabled={submitting}
                 onClick={(e) => {
-                  setBillingChoice("NONE");
+                  setSubmitBillingChoice("NONE");
                   const form = (e.currentTarget as HTMLButtonElement).closest("form");
                   setTimeout(() => form?.requestSubmit(), 0);
                 }}
               >
                 {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                Salvar
+                Salvar sem cobrança
               </Button>
               {podeMostrarCobranca && (
-                <Button
-                  type="button"
-                  className="flex-1"
-                  disabled={submitting}
-                  onClick={(e) => {
-                    if (billingChoice === "NONE") setBillingChoice("BOLETO");
-                    const form = (e.currentTarget as HTMLButtonElement).closest("form");
-                    setTimeout(() => form?.requestSubmit(), 0);
-                  }}
-                >
-                  {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                  Salvar e Gerar Cobrança
-                </Button>
+                <>
+                  {([
+                    ["BOLETO", "Salvar e gerar boleto"],
+                    ["PIX", "Salvar e gerar Pix"],
+                    ["CREDIT_CARD", "Salvar e gerar cartão"],
+                  ] as const).map(([choice, label]) => (
+                    <Button
+                      key={choice}
+                      type="button"
+                      className="flex-1"
+                      disabled={submitting}
+                      onClick={(e) => {
+                        setBillingChoice(choice);
+                        setSubmitBillingChoice(choice);
+                        const form = (e.currentTarget as HTMLButtonElement).closest("form");
+                        setTimeout(() => form?.requestSubmit(), 0);
+                      }}
+                    >
+                      {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
+                      {label}
+                    </Button>
+                  ))}
+                </>
               )}
             </DialogFooter>
           </form>
