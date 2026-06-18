@@ -107,24 +107,15 @@ function normTipo(t: any): "receita" | "despesa" | "transferencia" {
 const normalizeText = (value: any) =>
   String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-function inferTipo(row: RawFinLancamento, original: "receita" | "despesa" | "transferencia") {
-  const blob = normalizeText([row.categoria, row.descricao, row.subtipo_receita, row.subtipo_despesa].filter(Boolean).join(" "));
-  if (original === "transferencia" || blob.includes("transferencia")) {
-    return { tipo: "transferencia" as const, motivo: "Transferência identificada pelo tipo/descrição" };
-  }
-  if (blob.match(/honorario|honorarios|entrada de honor|mensalidade|sucumbenc|alvara|contratual|consultoria|aposentadoria/)) {
-    return { tipo: "receita" as const, motivo: original === "receita" ? "Receita original confirmada por texto de honorários" : "Reclassificada: texto/subtipo indica honorários/receita" };
-  }
-  if (blob.match(/pagamento|debito|supermercado|compras|despesa|diaria|agromix|bradesco|retirada|extensao|alcool|social midia|diligencia|combustivel|pgdas|darf|salario|aluguel|contador|cartao/)) {
-    return { tipo: "despesa" as const, motivo: original === "despesa" ? "Despesa original confirmada por texto/categoria" : "Reclassificada: texto indica despesa" };
-  }
-  return { tipo: original, motivo: "Classificação original mantida" };
+// UNIFICADO COM FINANCEIRO PRINCIPAL: usamos o tipo e o valor EXATAMENTE como
+// vêm de fin_view_unificada (mesma fonte usada em /financeiro). Sem reclassificação
+// nem reescalonamento — qualquer ajuste deve ser feito na origem (sync/DB).
+function inferTipo(_row: RawFinLancamento, original: "receita" | "despesa" | "transferencia") {
+  return { tipo: original, motivo: "Origem unificada (fin_view_unificada)" };
 }
 
-function normalizeAdvboxValue(row: RawFinLancamento, value: number, asaas?: AsaasChargeRow) {
-  if (row.asaas_charge_id && asaas?.value != null) return Number(asaas.value || 0);
-  const shouldScaleCents = row.origem?.toLowerCase() === "advbox" && value >= 10000;
-  return shouldScaleCents ? value / 100 : value;
+function normalizeAdvboxValue(_row: RawFinLancamento, value: number, _asaas?: AsaasChargeRow) {
+  return value;
 }
 
 function getParcelaInfo(row: RawFinLancamento): string | null {
