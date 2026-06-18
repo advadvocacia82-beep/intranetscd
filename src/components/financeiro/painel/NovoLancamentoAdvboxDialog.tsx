@@ -168,6 +168,26 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
   useEffect(() => { setCategoriaId(""); }, [tipo]);
   useEffect(() => { if (!podeMostrarCobranca) setBillingChoice("NONE"); }, [podeMostrarCobranca]);
 
+  // Extrai CPF/CNPJ do cache ADVBOX (campo direto + dados_json em vários formatos)
+  function extrairDocPessoa(p: AdvboxPersonCache | null): string {
+    if (!p) return "";
+    const direto = (p.cpf_cnpj || "").toString();
+    if (direto) return direto.replace(/\D/g, "");
+    const dj: any = p.dados_json || {};
+    const candidatos = [
+      dj.cpf_cnpj, dj.cpfCnpj, dj.cpf, dj.cnpj, dj.document, dj.documento,
+      dj.cpf_cnpj_format, dj.tax_id, dj.taxId, dj.federal_tax_id,
+      dj.person?.cpf, dj.person?.cnpj, dj.customer?.cpf_cnpj,
+    ].filter(Boolean);
+    const first = candidatos.find((v: any) => typeof v === "string" || typeof v === "number");
+    return first ? String(first).replace(/\D/g, "") : "";
+  }
+  const docPessoaAuto = useMemo(() => extrairDocPessoa(pessoa), [pessoa]);
+  // Quando pessoa muda, pré-preenche manual com o auto (mas permite edição)
+  useEffect(() => { setCpfCnpjManual(docPessoaAuto); }, [docPessoaAuto]);
+  const docFinal = (cpfCnpjManual || docPessoaAuto || "").replace(/\D/g, "");
+
+
   function upsertLancamentoCache(row: any) {
     qc.setQueriesData({ queryKey: ["fin_lancamentos"] }, (old: any) => {
       if (!Array.isArray(old)) return old;
