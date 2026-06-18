@@ -18,6 +18,8 @@ import {
   useSyncAdvboxCadastros,
 } from "@/hooks/useAdvboxCache";
 import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveNomeExibicaoLancamento } from "@/lib/customer-name";
 import {
   computeRange,
   filtrarLancamentos,
@@ -58,6 +60,28 @@ const ORIGEM_CLS: Record<string, string> = {
 
 export default function TransacoesTab() {
   const { data: allRows = [], isLoading, refetch } = usePainelAdvboxData();
+  const { asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap } = useCustomerNameMaps();
+
+  const allRowsEnriched = useMemo(() => allRows.map((r) => ({
+    ...r,
+    cliente_nome: resolveNomeExibicaoLancamento({
+      saved: r.cliente_nome,
+      funcionarioNome: r.funcionario_nome,
+      asaasCustomerId: r.asaas_customer_id,
+      asaasChargeId: r.asaas_charge_id,
+      advboxCustomerId: r.cliente_advbox_id ?? r.advbox_customer_id,
+      lawsuitAdvboxId: r.lawsuit_advbox_id,
+      processoId: r.processo_id,
+      tipo: r.tipo,
+      categoria: r.categoria,
+      descricao: r.descricao,
+      asaasCustomerNames: asaasMap,
+      asaasChargeNames: asaasChargeMap,
+      advboxCustomerNames: advboxMap,
+      advboxLawsuitNames: advboxLawsuitMap,
+      processosLocaisNames: processosLocaisMap,
+    }).name,
+  })), [allRows, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap]);
 
   const [tipo, setTipo] = useState<"todos" | "receita" | "despesa">("todos");
   const [origem, setOrigem] = useState<string>("todos");
@@ -74,21 +98,21 @@ export default function TransacoesTab() {
   const range = useMemo(() => computeRange(periodo, customFrom, customTo), [periodo, customFrom, customTo]);
 
   const list = useMemo(
-    () => filtrarLancamentos(allRows, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
-    [allRows, tipo, origem, status, dateField, range.from, range.to, search],
+    () => filtrarLancamentos(allRowsEnriched, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
+    [allRowsEnriched, tipo, origem, status, dateField, range.from, range.to, search],
   );
 
   const totais = useMemo(() => calcTotais(list), [list]);
 
   const debug = useMemo(() => {
     const byOrigem = { local: 0, advbox: 0, asaas: 0 };
-    for (const r of allRows) {
+    for (const r of allRowsEnriched) {
       if (r.origem.includes("advbox")) byOrigem.advbox++;
       else if (r.origem.includes("asaas")) byOrigem.asaas++;
       else byOrigem.local++;
     }
-    return { ...byOrigem, consolidado: allRows.length, aposFiltros: list.length };
-  }, [allRows, list]);
+    return { ...byOrigem, consolidado: allRowsEnriched.length, aposFiltros: list.length };
+  }, [allRowsEnriched, list]);
 
   async function handleSyncTx() {
     try {
@@ -291,7 +315,7 @@ export default function TransacoesTab() {
                       <TableCell className={cn(r.data_pagamento && "text-success font-medium")}>{fmtDate(r.data_pagamento)}</TableCell>
                       <TableCell>{fmtCompetencia(r.competencia)}</TableCell>
                       <TableCell className="capitalize text-xs">{r.tipo}</TableCell>
-                      <TableCell className="max-w-[180px] truncate">{r.cliente_nome || "—"}</TableCell>
+                      <TableCell className="max-w-[180px] truncate font-medium" title={r.cliente_nome || ""}>{r.cliente_nome}</TableCell>
                       <TableCell className="max-w-[220px] truncate">{r.descricao || "—"}</TableCell>
                       <TableCell className="max-w-[140px] truncate text-xs">{r.categoria || "—"}</TableCell>
                       <TableCell>
