@@ -1,110 +1,64 @@
-## Objetivo
+## Plano — Cliente obrigatório no Painel ADVBOX
 
-Tornar `/financeiro/painel-advbox` apenas uma nova interface visual sobre **exatamente os mesmos dados, hook e cálculos** do Financeiro Principal (`/financeiro` → `src/pages/financeiro/Financeiro.tsx`). Zero base paralela, zero reclassificação, zero duplicidade.
+### Escopo protegido
+- Alterar somente a resolução/exibição de Cliente/Contraparte usada pelo Painel ADVBOX e suas tabelas.
+- Não alterar Financeiro Principal, menus antigos, RPV, Precatório, Cobranças Asaas antigas ou cálculos/KPIs.
+- Não criar tabelas, cache financeiro paralelo ou lógica financeira nova.
 
----
+### Diagnóstico confirmado
+- A base `fin_view_unificada` possui 85 lançamentos no período de junho/2026 e 55 estão sem `cliente_nome` direto.
+- Vários desses registros têm IDs úteis, especialmente `advbox_customer_id`, `processo_id`, `advbox_transaction_id` e, em alguns casos, cobrança Asaas.
+- O helper atual ainda permite fallback visual proibido (`—`, `Pendente de vinculação`, `Sem vínculo`) e a aba Transações ainda imprime `r.cliente_nome || "—"`.
 
-## Etapa 1 — Mapeamento da fonte do Financeiro Principal
+### Implementação proposta
+1. **Criar helper único `resolveNomeExibicaoLancamento()`**
+   - Centralizar em `src/lib/customer-name.ts`.
+   - Substituir o fallback proibido por uma última contraparte válida de negócio, nunca vazia.
+   - Retornar `{ name, source }` para auditoria.
 
-Confirmado no código:
+2. **Ampliar a ordem de busca real**
+   - Campos do próprio lançamento: `cliente`, `cliente_nome`, `clienteName`, `nome_cliente`, `customer_name`, `person_name`, `pagador_nome`, `responsavel_nome`, `contraparte`.
+   - Financeiro Principal: usar o próprio `cliente_nome` vindo da mesma `fin_view_unificada` quando existir.
+   - Asaas: `asaas_customer_id` e `asaas_charge_id` via mapas de `asaas_customers` e `asaas_charges`.
+   - ADVBOX: resolver por `cliente_advbox_id` e também por `advbox_customer_id` (hoje vários registros têm esse campo, mas o Painel não usa).
+   - Processos ADVBOX: resolver por `lawsuit_advbox_id` e também por `processo_id` quando ele for um ID numérico de processo ADVBOX.
+   - Processos locais: resolver `processo_id` UUID na tabela `processos` quando aplicável.
+   - Responsável/contraparte: `funcionario_nome`, `responsavel_nome`, fornecedor/conta/centro/categoria/descrição quando for despesa interna.
 
-```text
-Página          : src/pages/financeiro/Financeiro.tsx
-Hook            : useFinLancamentos (src/hooks/useFinanceiroLocal.ts)
-View consultada : public.fin_view_unificada
-                  (já consolida fin_lancamentos + asaas via trigger;
-                   transações ADVBOX entram via origem='advbox' em fin_lancamentos)
-Filtro período  : FinancePeriodFilter + getPeriodRange → competenciaStart/End
-Dialog criação  : NovoLancamentoDialog (escreve em fin_lancamentos)
-Resolução nome  : useCustomerNameMaps + resolveCustomerName
-```
+3. **Expandir `useCustomerNameMaps()`**
+   - Incluir mapas adicionais necessários:
+     - `advbox_customer_id` → `advbox_clients.name`.
+     - `processo_id` numérico → `advbox_lawsuits.customer_name` / `name` / `responsible_name`.
+     - `processo_id` UUID → `processos.cliente_nome`.
+     - `asaas_charges.asaas_customer_id` → `asaas_customers.name` como fallback.
+   - Manter React Query com `staleTime` e sem `refetchOnWindowFocus`.
 
-Painel ADVBOX hoje usa `usePainelAdvboxData` (consome a mesma view, mas com filtro e KPIs próprios). Vamos **substituir** isso pelo mesmo hook do Principal.
+4. **Aplicar o helper nas tabelas do Painel ADVBOX**
+   - Dashboard: coluna `Cliente / Contraparte` passa a usar somente `resolveNomeExibicaoLancamento()`.
+   - Novo lançamento: a listagem usa a mesma tabela/helper.
+   - Transações: substituir `r.cliente_nome || "—"` pelo nome resolvido.
+   - Busca textual passa a indexar o nome resolvido.
 
----
+5. **Auditoria temporária obrigatória**
+   - Ajustar o diagnóstico para mostrar:
+     - Total de lançamentos.
+     - Nome no lançamento.
+     - Financeiro Principal.
+     - Local/processo.
+     - Asaas.
+     - ADVBOX cliente.
+     - ADVBOX processo.
+     - Cobrança.
+     - Responsável/contraparte.
+     - Sem nome.
+   - A meta visual será `Sem nome: 0`.
+   - Remover o rótulo “Sem vínculo”.
 
-## Etapa 2 — KPIs idênticos ao Financeiro Principal
+6. **Remover textos proibidos da coluna Cliente**
+   - Não exibir `—`, `NULL`, vazio, `Cliente não identificado`, `Sem cliente`, `Sem vínculo` ou `Não encontrado` na coluna Cliente/Contraparte do Painel ADVBOX.
+   - Datas, descrições e boleto/pix podem continuar usando traço quando não forem a coluna Cliente, pois o pedido é específico da coluna Cliente.
 
-Trocar os 4 cards atuais por 4 KPIs derivados **exatamente** da mesma fórmula de `Financeiro.tsx` (linhas 90-120), apenas com rótulos no estilo ADVBOX:
-
-```text
-Saldo do Período    = Recebido(período) − DespesasPagas(período)
-                      verde se ≥ 0, vermelho se < 0
-Receita Prevista    = receitas ativas com status ≠ pago/recebido
-Despesa Prevista    = todas despesas ativas (status ≠ cancelado)
-Pagamentos Atrasados= receitas com vencimento < hoje e não pagas
-```
-
-Sem reescalonar valor, sem reclassificar tipo. O que vier da view é a verdade.
-
----
-
-## Etapa 3 — Tabela de lançamentos na Dashboard
-
-Abaixo do gráfico, renderizar a **mesma tabela** do `LancamentosTab` do Principal (mesmas colunas, mesma resolução de nome via `useCustomerNameMaps`), limitada a 300 linhas e ordenada por data. Colunas: Vencimento · Pagamento · Tipo · Cliente · Descrição · Categoria · Valor · Status · Origem · Boleto/Pix (botão quando houver `asaas_charge_id`).
-
----
-
-## Etapa 4 — Aba "Novo lançamento"
-
-Substituir o placeholder atual por:
-
-1. Botão "Novo Lançamento" → abre `NovoLancamentoDialog` (mesmo do Principal).
-2. Lista dos lançamentos do período filtrado (mesma fonte da Dashboard), com filtros básicos (tipo, status, busca).
-3. Como o dialog grava em `fin_lancamentos`, o registro aparece imediatamente aqui, na Dashboard, na aba Transações e no Financeiro Principal (via React Query invalidation já presente no hook).
-
----
-
-## Etapa 5 — Aba "Transações"
-
-Refatorar `TransacoesTab` para consumir `useFinLancamentos()` (sem filtros) com os mesmos filtros visuais pedidos (Todos / Receitas / Despesas, período, cliente, categoria, conta, centro de custo, status). Remover qualquer leitura direta de `asaas_charges`/`advbox_*` que produza linhas extras — boleto/PIX continua exibido como botão a partir dos campos já presentes na view (`asaas_charge_id`) buscando `asaas_charges` só para metadados do botão, não para gerar linhas.
-
----
-
-## Etapa 6 — Deduplicação
-
-A view `fin_view_unificada` já é o ponto único de verdade. Manter dedupe defensivo por `id` no client (não por chaves compostas — não vamos inventar registros). Remover do `consolidarLancamentos` qualquer caminho que possa duplicar (já está neutralizado, conferir).
-
----
-
-## Etapa 7 — Bloco de auditoria temporário
-
-No rodapé da Dashboard, adicionar Card "Auditoria — Painel × Financeiro Principal":
-
-```text
-Painel ADVBOX (período X)     Financeiro Principal (período X)
-Receitas    : …                Receitas    : …
-Despesas    : …                Despesas    : …
-Recebido    : …                Recebido    : …
-Pago        : …                Pago        : …
-Saldo       : …                Saldo       : …
-Qtd lanç.   : …                Qtd lanç.   : …
-Diferença   : 0,00 ✅ / X ❌
-```
-
-Ambos os lados chamam `useFinLancamentos` com o **mesmo `competenciaStart/End`** e aplicam a **mesma função de KPI** (extraída para `src/lib/finKpis.ts` para garantir reuso literal). Diferença só pode ser zero.
-
----
-
-## Etapa 8 — Validação final
-
-Checklist a confirmar com o usuário após deploy:
-
-- [ ] Saldo / Receita / Despesa / Recebido / Pago batem byte a byte com `/financeiro` no mesmo período
-- [ ] Tabela da Dashboard mostra lançamentos reais
-- [ ] "Novo lançamento" cria registro que aparece nas 3 telas
-- [ ] "Transações" mostra exatamente os mesmos `id`s da view
-- [ ] Nenhuma linha duplicada (contagem = `count(distinct id)` da view no período)
-- [ ] Bloco de auditoria mostra "Diferença 0,00 ✅"
-
----
-
-## Arquivos a alterar
-
-- `src/pages/financeiro/PainelAdvbox.tsx` — trocar hook por `useFinLancamentos`, KPIs via helper compartilhado, adicionar tabela de lançamentos, conteúdo real na aba Novo, bloco de auditoria.
-- `src/components/financeiro/painel/TransacoesTab.tsx` — consumir `useFinLancamentos`, filtros pedidos.
-- `src/lib/finKpis.ts` *(novo)* — função única `computeFinKpis(lancs)` usada por `Financeiro.tsx` e por `PainelAdvbox.tsx`.
-- `src/pages/financeiro/Financeiro.tsx` — passar a usar `computeFinKpis` (mesmo cálculo de hoje, só extraído) para garantir paridade futura.
-- `src/hooks/usePainelAdvboxData.ts` — pode ser removido depois (não usar mais); manter por ora se a aba Sincronização depender.
-
-Nada será alterado em RPV, Precatório, Cobranças Asaas, Financeiro Legado, schema ou triggers.
+### Validação
+- Consultar a base novamente para confirmar que os 55 lançamentos sem `cliente_nome` direto passam a ter fonte alternativa disponível.
+- Verificar por busca no código que o Painel ADVBOX não contém mais fallback proibido na coluna Cliente.
+- Resultado esperado na auditoria: `Sem nome: 0` nas tabelas do Painel ADVBOX.
