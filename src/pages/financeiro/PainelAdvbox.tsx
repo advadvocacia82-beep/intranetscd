@@ -99,6 +99,27 @@ export default function PainelAdvbox() {
             </Button>
           </div>
 
+          {/* Contadores de diagnóstico (Etapa 6) */}
+          <Card className="border-dashed">
+            <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-xs">
+              <span className="font-medium text-muted-foreground">Diagnóstico:</span>
+              <span>Local: <strong className="text-foreground">{debug.local}</strong></span>
+              <span>ADVBOX: <strong className="text-foreground">{debug.advbox}</strong></span>
+              <span>Asaas: <strong className="text-foreground">{debug.asaas}</strong></span>
+              <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
+              <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
+              {isLoading && <span className="text-muted-foreground">(carregando…)</span>}
+            </CardContent>
+          </Card>
+
+          {mesAtualVazio && (
+            <Card className="border-warning/40 bg-warning/5">
+              <CardContent className="p-3 text-sm">
+                Não há lançamentos no mês atual com os filtros aplicados. Tente o período <button className="underline font-medium" onClick={() => setPeriodo("todos")}>"Todos"</button> ou <button className="underline font-medium" onClick={() => setPeriodo("ano_atual")}>"Ano atual"</button>.
+              </CardContent>
+            </Card>
+          )}
+
           {/* Cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <KpiCard icon={Wallet} label="Saldo (recebido − pago)" value={BRL(totais.saldo)}
