@@ -200,9 +200,10 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       });
       const advboxTxId = adv?.data?.id ?? adv?.id ?? adv?.transaction?.id ?? null;
 
-      // 2) fin_lancamentos (idempotente)
+      // 2) fin_lancamentos (idempotente, sem duplicar) — captura ID local
+      let lancamentoLocalId: string | null = null;
       try {
-        await supabase.from("fin_lancamentos").upsert(
+        const { data: upserted } = await supabase.from("fin_lancamentos").upsert(
           {
             tipo: tipo === "RECEITA" ? "receita" : tipo === "DESPESA" ? "despesa" : "transferencia",
             descricao: descricao || (pessoa?.nome ? `${tipo} - ${pessoa.nome}` : tipo),
@@ -220,18 +221,23 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             created_by: user?.id,
           } as any,
           { onConflict: "advbox_transaction_id" },
-        );
+        ).select("id").maybeSingle();
+        lancamentoLocalId = (upserted as any)?.id ?? null;
       } catch (err) {
         console.warn("[novo-lanc] fin_lancamentos:", err);
       }
 
       // 3) Asaas (se cobrança escolhida)
       let resultBoletos: BoletoInfo[] = [];
+      let asaasChargeIdSalvo: string | null = null;
+      let externalRef: string | null = null;
+      let duplicadosRemovidos = 0;
       if (billingActive) {
         if (!pessoa?.nome) {
           toast.warning("Vincule uma pessoa para gerar a cobrança Asaas.");
         } else {
           const useInstallment = isInstallment && nParcelas > 1 && billingChoice === "BOLETO";
+          externalRef = advboxTxId ? `advbox_${advboxTxId}` : null;
           const body: any = {
             customer_name: pessoa.nome,
             customer_cpf_cnpj: pessoa.cpf_cnpj || undefined,
@@ -241,7 +247,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             value: useInstallment ? valorPorParcela : valorTotal,
             due_date: vencimento,
             description: descricao || `Lançamento ${tipo}`,
-            external_reference: advboxTxId ? `advbox_${advboxTxId}` : undefined,
+            external_reference: externalRef || undefined,
           };
           if (useInstallment) {
             body.installment_count = nParcelas;
@@ -251,11 +257,34 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           if (asaasErr) toast.error(`Asaas: ${asaasErr.message}`);
           else if ((asaasRes as any)?.ok) {
             const c = (asaasRes as any).charge;
-            // grava asaas_charge_id no lançamento local
-            if (advboxTxId && c?.asaas_id) {
-              await supabase.from("fin_lancamentos")
-                .update({ asaas_charge_id: c.asaas_id, forma_pagamento: billingChoice } as any)
-                .eq("advbox_transaction_id", String(advboxTxId));
+            asaasChargeIdSalvo = c?.asaas_id ?? null;
+            // ANTI-DUPLICIDADE: o trigger sync_asaas_charge_to_fin_lancamento pode ter
+            // criado um lançamento espelho com origem='asaas'. Removemos antes de
+            // vincular o asaas_charge_id ao lançamento principal (origem='advbox').
+            if (asaasChargeIdSalvo) {
+              try {
+                const { data: dupes } = await supabase
+                  .from("fin_lancamentos")
+                  .select("id")
+                  .eq("asaas_charge_id", asaasChargeIdSalvo)
+                  .eq("origem", "asaas");
+                if (dupes && dupes.length) {
+                  await supabase.from("fin_lancamentos")
+                    .delete()
+                    .in("id", (dupes as any[]).map((d) => d.id));
+                  duplicadosRemovidos = dupes.length;
+                }
+              } catch (e) { console.warn("[novo-lanc] dedupe asaas:", e); }
+              // Agora vincula o asaas_charge_id ao lançamento ADVBOX
+              if (advboxTxId) {
+                await supabase.from("fin_lancamentos")
+                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
+                  .eq("advbox_transaction_id", String(advboxTxId));
+              } else if (lancamentoLocalId) {
+                await supabase.from("fin_lancamentos")
+                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
+                  .eq("id", lancamentoLocalId);
+              }
             }
             resultBoletos = [{
               id: c.asaas_id,
@@ -270,10 +299,23 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               billingType: billingChoice,
               parcela: useInstallment ? `1/${nParcelas}` : undefined,
             }];
+            // ABERTURA AUTOMÁTICA do boleto/cobrança (popup pode ser bloqueado).
+            const urlAuto = c.bank_slip_url || c.invoice_url;
+            if (urlAuto) {
+              try { window.open(urlAuto, "_blank", "noopener,noreferrer"); }
+              catch (e) { console.warn("[novo-lanc] popup bloqueado:", e); }
+            }
           }
         }
       }
 
+      setLastDiag({
+        lancamentoId: lancamentoLocalId,
+        advboxTxId: advboxTxId ? String(advboxTxId) : null,
+        asaasChargeId: asaasChargeIdSalvo,
+        externalReference: externalRef,
+        duplicadosRemovidos,
+      });
       toast.success("Lançamento criado!");
       setBoletosResult(resultBoletos);
       if (!resultBoletos.length) { onOpenChange(false); resetForm(); }
