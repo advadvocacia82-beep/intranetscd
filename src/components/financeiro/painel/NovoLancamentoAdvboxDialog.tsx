@@ -99,6 +99,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
   const [billingChoice, setBillingChoice] = useState<BillingChoice>("NONE");
   const [submitBillingChoice, setSubmitBillingChoice] = useState<BillingChoice | null>(null);
   const [gerarCarne, setGerarCarne] = useState(false);
+  const [cpfCnpjManual, setCpfCnpjManual] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [loadingStep, setLoadingStep] = useState<LoadingStep>("idle");
