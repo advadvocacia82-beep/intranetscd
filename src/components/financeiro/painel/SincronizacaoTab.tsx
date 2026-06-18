@@ -9,6 +9,7 @@ import {
   useSyncAdvboxTransactions,
 } from "@/hooks/useAdvboxCache";
 import { toast } from "sonner";
+import DiagnosticoPanel from "./DiagnosticoPanel";
 
 function fmtAgo(iso: string | null) {
   if (!iso) return "nunca";
@@ -52,6 +53,9 @@ export default function SincronizacaoTab() {
 
   return (
     <div className="space-y-4">
+      <DiagnosticoPanel />
+
+
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-semibold">Sincronização ADVBOX</h3>
