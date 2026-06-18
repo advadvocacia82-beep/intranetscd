@@ -110,12 +110,11 @@ export default function Autenticador() {
           </div>
         </div>
 
-        {isAdmin && (
-          <Button onClick={() => setAddOpen(true)} className="gap-2">
-            <Plus size={16} />
-            Adicionar Código
-          </Button>
-        )}
+        <Button onClick={() => setAddOpen(true)} className="gap-2">
+          <Plus size={16} />
+          Adicionar Código
+        </Button>
+
       </div>
 
       {/* Search */}
