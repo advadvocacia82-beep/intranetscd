@@ -2,8 +2,8 @@
 // Suporta cobrança Asaas: Não gerar / Boleto / Cartão / Pix + carnê.
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarIcon, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { CalendarIcon, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban, CheckCircle2, Copy, Mail, Printer } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +19,8 @@ import { parseBRL } from "@/lib/currency-brl";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdvboxCreateTransaction } from "@/hooks/useAdvbox";
+import { useQueryClient } from "@tanstack/react-query";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import {
   useAdvboxAccountsCache,
   useAdvboxCostCentersCache,
@@ -32,6 +34,7 @@ interface Props { open: boolean; onOpenChange: (open: boolean) => void; }
 
 type Tipo = "RECEITA" | "DESPESA" | "TRANSFERÊNCIA";
 type BillingChoice = "NONE" | "BOLETO" | "CREDIT_CARD" | "PIX";
+type LoadingStep = "idle" | "saving" | "charging" | "opening";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const currentMMYYYY = () => {
