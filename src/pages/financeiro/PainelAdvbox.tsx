@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
   Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
-  CreditCard, ExternalLink, QrCode,
+  CreditCard, ExternalLink, QrCode, Pencil, Trash2,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,12 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import NovoLancamentoAdvboxDialog from "@/components/financeiro/painel/NovoLancamentoAdvboxDialog";
+import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
@@ -31,6 +36,9 @@ import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLoca
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerNameDetailed, type ResolveSource } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
