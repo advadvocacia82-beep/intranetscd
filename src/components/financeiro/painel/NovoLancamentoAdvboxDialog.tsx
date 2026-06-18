@@ -99,6 +99,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
   const [billingChoice, setBillingChoice] = useState<BillingChoice>("NONE");
   const [submitBillingChoice, setSubmitBillingChoice] = useState<BillingChoice | null>(null);
   const [gerarCarne, setGerarCarne] = useState(false);
+  const [cpfCnpjManual, setCpfCnpjManual] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [loadingStep, setLoadingStep] = useState<LoadingStep>("idle");
@@ -157,6 +158,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     setIsRecurrent(false); setFrequencia("MENSAL");
     setIsInstallment(false); setNParcelas(2);
     setBillingChoice("NONE"); setSubmitBillingChoice(null); setGerarCarne(false);
+    setCpfCnpjManual("");
     setBoletosResult([]);
     setAsaasErrorPayload(null);
     setLastDiag(null);
@@ -165,6 +167,26 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   useEffect(() => { setCategoriaId(""); }, [tipo]);
   useEffect(() => { if (!podeMostrarCobranca) setBillingChoice("NONE"); }, [podeMostrarCobranca]);
+
+  // Extrai CPF/CNPJ do cache ADVBOX (campo direto + dados_json em vários formatos)
+  function extrairDocPessoa(p: AdvboxPersonCache | null): string {
+    if (!p) return "";
+    const direto = (p.cpf_cnpj || "").toString();
+    if (direto) return direto.replace(/\D/g, "");
+    const dj: any = p.dados_json || {};
+    const candidatos = [
+      dj.cpf_cnpj, dj.cpfCnpj, dj.cpf, dj.cnpj, dj.document, dj.documento,
+      dj.cpf_cnpj_format, dj.tax_id, dj.taxId, dj.federal_tax_id,
+      dj.person?.cpf, dj.person?.cnpj, dj.customer?.cpf_cnpj,
+    ].filter(Boolean);
+    const first = candidatos.find((v: any) => typeof v === "string" || typeof v === "number");
+    return first ? String(first).replace(/\D/g, "") : "";
+  }
+  const docPessoaAuto = useMemo(() => extrairDocPessoa(pessoa), [pessoa]);
+  // Quando pessoa muda, pré-preenche manual com o auto (mas permite edição)
+  useEffect(() => { setCpfCnpjManual(docPessoaAuto); }, [docPessoaAuto]);
+  const docFinal = (cpfCnpjManual || docPessoaAuto || "").replace(/\D/g, "");
+
 
   function upsertLancamentoCache(row: any) {
     qc.setQueriesData({ queryKey: ["fin_lancamentos"] }, (old: any) => {
@@ -352,6 +374,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       if (effectiveBillingActive) {
         if (!pessoa?.nome) {
           toast.warning("Vincule uma pessoa para gerar a cobrança Asaas.");
+        } else if (!docFinal || (docFinal.length !== 11 && docFinal.length !== 14)) {
+          toast.error("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para gerar a cobrança no Asaas.");
+          throw new Error("CPF/CNPJ ausente ou inválido para gerar a cobrança.");
         } else {
           setLoadingStep("charging");
           const useInstallment = isInstallment && nParcelas > 1 && effectiveBillingChoice === "BOLETO";
@@ -361,7 +386,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           const tBefore = new Date(Date.now() - 5000).toISOString();
           const body: any = {
             customer_name: pessoa.nome,
-            customer_cpf_cnpj: pessoa.cpf_cnpj || undefined,
+            customer_cpf_cnpj: docFinal,
             customer_email: pessoa.email || undefined,
             customer_phone: pessoa.telefone || undefined,
             billing_type: effectiveBillingChoice,
@@ -413,21 +438,26 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                   duplicadosRemovidos = ids.length;
                 }
               } catch (e) { console.warn("[novo-lanc] dedupe asaas:", e); }
-              // Vincula o asaas_charge_id ao lançamento ADVBOX
+              // Vincula o asaas_charge_id ao lançamento + marca origem 'asaas' (boleto vem do Asaas)
+              const updatePatch: any = {
+                asaas_charge_id: asaasChargeIdSalvo,
+                forma_pagamento: effectiveBillingChoice,
+                origem: "asaas",
+              };
               if (advboxTxId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
+                  .update(updatePatch)
                   .eq("advbox_transaction_id", String(advboxTxId));
               } else if (lancamentoLocalId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
+                  .update(updatePatch)
                   .eq("id", lancamentoLocalId);
               }
               optimisticRow = {
                 ...optimisticRow,
                 asaas_charge_id: asaasChargeIdSalvo,
                 forma_pagamento: effectiveBillingChoice,
-                origem: optimisticRow?.origem || "advbox",
+                origem: "asaas",
                 boleto_url: bankSlipUrl || invoiceUrl,
                 external_reference: externalRef,
               };
@@ -719,7 +749,27 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                       </button>
                     </p>
                   )}
+                  {pessoa && billingActive && (
+                    <div className="mt-2">
+                      <Label className="text-xs">
+                        CPF/CNPJ do cliente {!docPessoaAuto && <span className="text-destructive">*obrigatório p/ Asaas</span>}
+                      </Label>
+                      <Input
+                        value={cpfCnpjManual}
+                        onChange={(e) => setCpfCnpjManual(e.target.value.replace(/\D/g, "").slice(0, 14))}
+                        placeholder="Somente números (11 p/ CPF ou 14 p/ CNPJ)"
+                        inputMode="numeric"
+                        className={!docFinal || (docFinal.length !== 11 && docFinal.length !== 14) ? "border-destructive" : ""}
+                      />
+                      {!docPessoaAuto && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          A pessoa selecionada não tem CPF/CNPJ no cache do ADVBOX. Informe aqui para gerar o boleto.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
+
 
                 <div>
                   <Label>Descrição</Label>
