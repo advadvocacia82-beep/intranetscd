@@ -240,13 +240,34 @@ function fmtDate(s: string | null | undefined) {
 function LancamentosTable({
   lancs, isLoading, title,
 }: { lancs: FinLancamento[]; isLoading: boolean; title: string }) {
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [tipoF, setTipoF] = useState<"todos" | "receita" | "despesa">("todos");
   const [statusF, setStatusF] = useState<string>("todos");
+  const [editing, setEditing] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState<any | null>(null);
+  const [removing, setRemoving] = useState(false);
   const {
     asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap,
     advboxTransactionMap, centroCustoMap, contaMap, isLoading: nomesLoading,
   } = useCustomerNameMaps();
+
+  async function handleDelete() {
+    if (!deleting?.id) return;
+    setRemoving(true);
+    try {
+      const { error } = await supabase.from("fin_lancamentos").delete().eq("id", deleting.id);
+      if (error) throw error;
+      toast.success("Lançamento excluído");
+      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      qc.invalidateQueries({ queryKey: ["painel-advbox-unificado"] });
+      setDeleting(null);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao excluir");
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   const enriched = useMemo(() => {
     return lancs.map((l: any) => {
