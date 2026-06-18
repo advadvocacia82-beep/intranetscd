@@ -340,6 +340,27 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
         {boletosResult.length > 0 ? (
           <div className="space-y-4">
             <BoletoViewer boletos={boletosResult} />
+            {boletosResult[0]?.bankSlipUrl || boletosResult[0]?.invoiceUrl ? (
+              <Button
+                type="button" variant="outline" className="w-full"
+                onClick={() => {
+                  const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
+                  window.open(u, "_blank", "noopener,noreferrer");
+                }}
+              >
+                Abrir boleto para imprimir
+              </Button>
+            ) : null}
+            {lastDiag && (
+              <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1 font-mono">
+                <p className="font-sans font-medium text-sm mb-1">Diagnóstico</p>
+                <p>Duplicados removidos: <strong>{lastDiag.duplicadosRemovidos}</strong></p>
+                <p>ID local: {lastDiag.lancamentoId ?? "—"}</p>
+                <p>ID ADVBOX: {lastDiag.advboxTxId ?? "—"}</p>
+                <p>ID Asaas: {lastDiag.asaasChargeId ?? "—"}</p>
+                <p>External Reference: {lastDiag.externalReference ?? "—"}</p>
+              </div>
+            )}
             <Button className="w-full" onClick={() => { onOpenChange(false); resetForm(); }}>Concluir</Button>
           </div>
         ) : (
