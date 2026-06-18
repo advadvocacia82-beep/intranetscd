@@ -2,7 +2,7 @@
 // Suporta cobrança Asaas: Não gerar / Boleto / Cartão / Pix + carnê.
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarIcon, Wallet, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban } from "lucide-react";
+import { CalendarIcon, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import CurrencyInputAdvbox from "./CurrencyInputAdvbox";
 import BoletoViewer, { type BoletoInfo } from "./BoletoViewer";
