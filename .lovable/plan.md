@@ -1,132 +1,84 @@
-# Painel Financeiro estilo ADVBOX
+## Painel ADVBOX — melhorias
 
-Página única e consolidada que reproduz a tela financeira do ADVBOX (cards, gráfico, filtros, tabela, modal de novo lançamento com geração de boleto/carnê Asaas), reutilizando integrações já existentes no projeto.
+Implementação em 3 fases sequenciais. Tudo isolado do financeiro antigo. Rota `/financeiro/painel-advbox` mantida.
 
-## Nova rota
+---
 
-- `/financeiro/painel-advbox` (link no menu Financeiro). Nenhuma página atual é alterada/removida.
+### Fase 1 — Cache local dos cadastros ADVBOX
 
-## Estrutura visual (componentes novos em `src/components/financeiro/painel/`)
+**Novas tabelas** (todas com RLS `authenticated`, sem `user_id` — são cadastros compartilhados do escritório, já é o padrão usado em `advbox_categories_map`/`advbox_users_map`):
 
-- `PainelCards.tsx` — 3 cards: Saldo, Receita prevista, Despesa prevista (com % vs mês anterior e dropdown de detalhamento por conta).
-- `PainelGrafico.tsx` — Recharts BarChart 6 meses, Receitas (azul) x Despesas (vermelho), agrupado por vencimento.
-- `PainelFiltros.tsx` — regime (competência/vencimento), mês, ano, tipo, cliente (busca), categoria (multi), status, intervalo de datas, "apenas registro interno", "arquivados".
-- `PainelTabela.tsx` — colunas Vencimento/Pagamento/Competência/Lançamento/Boleto/Categoria/Valor/Status/Ações, seleção em lote, paginação, datas vencidas em vermelho, ícone 💳 quando há boleto.
-- `BoletoViewer.tsx` — exibido após criar cobrança: botões "Visualizar boleto", "Copiar link", "Enviar por e-mail".
-- `PainelAdvboxPage.tsx` — orquestra tudo.
+- `advbox_accounts_cache` — id, advbox_id (unique), nome, tipo (`conta`/`cartao`/`asaas`), is_asaas (bool), dados_json, last_sync_at, created_at, updated_at
+- `advbox_cost_centers_cache` — id, advbox_id (unique), nome, dados_json, last_sync_at, …
+- `advbox_categories_cache` — id, advbox_id (unique), nome, tipo (`receita`/`despesa`/`ambos`), dados_json, last_sync_at, …
+- `advbox_people_cache` — id, advbox_id (unique), nome, cpf_cnpj, email, telefone, dados_json, last_sync_at, …
 
-## Modal de novo lançamento
+Índices `trigram` em `nome` para busca rápida. Trigger `update_updated_at_column`. GRANT para `authenticated` e `service_role`.
 
-`NovoLancamentoAdvboxDialog.tsx` com lógica condicional completa:
+**Edge function nova `advbox-sync-cadastros`** — recebe `{ kind: 'accounts'|'cost_centers'|'categories'|'people'|'all' }`, chama ADVBOX via `ADVBOX_API_TOKEN`, faz UPSERT por `advbox_id`, retorna contadores e `last_sync_at`.
 
-- Tipo (Receita/Despesa/Transferência) controla campos.
-- Selects com busca alimentados via `useAdvbox` (customers, lawsuits, categories, cost-centers, banks).
-- Máscara monetária via `CurrencyInputBRL` já existente.
-- Seção "Repetir": recorrente (semanal/mensal/anual) ou parcelado (2–100, com preview do valor por parcela).
-- Seção "Gerar cobrança" aparece só quando Tipo=Receita + Conta=ASAAS + não-interno: escolha Boleto/Cartão.
-- Seção "Carnê" aparece quando Parcelado + ASAAS + Boleto.
-- Upload de anexos (drag & drop).
-- Botão "Salvar dados" azul full-width.
+**Hooks (`src/hooks/useAdvboxCache.ts`)**:
+- `useAdvboxAccountsCache(search?)`, `useAdvboxCostCentersCache(search?)`, `useAdvboxCategoriesCache(tipo?, search?)`, `useAdvboxPeopleCache(search?)` — leem direto das tabelas locais (instantâneo, com `ilike`).
+- `useAdvboxSyncCadastros()` — chama edge function, invalida queries.
 
-## Integração ADVBOX (via proxy seguro existente)
+---
 
-Extensão de `src/hooks/useAdvbox.ts` (não cria env vars VITE_ADVBOX_*; o token continua no backend):
+### Fase 2 — Modal "Novo lançamento" reformulado
 
-- `useAdvboxCategories(tipo)` → GET `categories?type=revenue|expense`
-- `useAdvboxCostCenters()` → GET `cost-centers`
-- `useAdvboxBanks()` → GET `banks`
-- `useAdvboxCreateTransaction()` → POST `transactions` (payload conforme spec do usuário)
-- `useAdvboxUpdateTransaction()` / `useAdvboxDeleteTransaction()`
-- `useAdvboxTransactions` já existe — adicionado suporte a filtros (mês, status, tipo, cliente).
+Reescrita de `NovoLancamentoAdvboxDialog.tsx`:
 
-Edge function `advbox-proxy` recebe esses novos endpoints automaticamente (já é genérico via `?endpoint=`).
+- Campos **Conta/cartão, Centro de custo, Categoria, Pessoa**: trocam Select por `Combobox` (cmdk) com busca em tempo real sobre o cache local; categoria refiltra ao mudar tipo (receita/despesa).
+- Pessoa: ao selecionar preenche nome/CPF/CNPJ/email/telefone (do `dados_json`) em estado interno para uso pelo Asaas.
+- Parcelamento: preview da lista de parcelas (nº, vencimento, valor).
+- **Nova seção "Gerar cobrança"** — só aparece quando `tipo=receita` AND `conta.is_asaas=true` AND `!apenas_registro_interno`:
+  - Radio: `Não gerar` | `Boleto` | `Cartão de crédito` | `Pix`
+  - Se Parcelado + Boleto: checkbox "Gerar carnê".
+- Botão Salvar:
+  1. Validar
+  2. POST `advbox-proxy` (`transactions`) → captura `advbox_transaction_id`
+  3. INSERT em `fin_lancamentos` (origem `advbox`) com idempotência (`ON CONFLICT advbox_transaction_id`)
+  4. Se cobrança escolhida → chama `asaas-create-charge` (estender para `billingType: BOLETO|CREDIT_CARD|PIX` e parcelas); salva `asaas_charge_id` no lançamento e em `fin_lancamentos` extras por parcela
+  5. Invalidar React Query, toast, fechar modal.
 
-## Integração ASAAS (nova edge function dedicada)
+**Edge function `asaas-create-charge`** — ajustar para aceitar `billingType` (`BOLETO`/`PIX`/`CREDIT_CARD`) e devolver `pixQrCode`/`pixCopiaECola` quando PIX (chamando `/payments/{id}/pixQrCode`).
 
-`supabase/functions/asaas-lancamento-boleto/index.ts`:
+---
 
-- Input: `{ lancamento_id, customer:{name,cpfCnpj,email,phone}, billingType, value, dueDate, description, parcelas?, gerarCarne? }`
-- Fluxo:
-  1. Upsert customer Asaas (reusa lógica do `asaas_customers`).
-  2. Se `parcelas>1` e `gerarCarne` → cria N pagamentos com `externalReference = lancamento_id_parcela_N`; opcional `POST /payments/{id}/sendByEmail`.
-  3. Caso contrário cria pagamento único.
-  4. Retorna `[{ id, bankSlipUrl, invoiceUrl, status, parcela }]`.
-- Valida JWT, CORS, zod no input, usa `ASAAS_API_KEY` já existente.
-- Webhook Asaas atual já atualiza `asaas_charges` → status reflete na tabela.
+### Fase 3 — Abas no Painel + aba Transações + Sincronização
 
-## Persistência dupla (ADVBOX + local)
+Reestruturar `PainelAdvbox.tsx` com `<Tabs>`:
 
-Ao salvar no modal:
+1. **Dashboard** — cards, gráfico, filtros e tabela atuais (sem mudança).
+2. **Novo lançamento** — botão que abre o modal (atalho).
+3. **Transações** — nova `TransacoesTab.tsx`:
+   - Lê `fin_lancamentos` (origem local + advbox + asaas) com filtros: origem, status, período, busca por pessoa/descrição.
+   - Colunas: vencimento, pagamento, competência, pessoa, descrição, categoria, centro custo, conta, origem (badge), valor, status, boleto (link), ações.
+   - Botão "Sincronizar ADVBOX" → chama nova edge function `advbox-sync-transactions` que importa transações e faz UPSERT em `fin_lancamentos` por `advbox_transaction_id`.
+4. **Sincronização** — `SincronizacaoTab.tsx` com 5 cards (Contas, Categorias, Centros de Custo, Pessoas, Transações). Cada card mostra `last_sync_at` (max da tabela) + contagem + botão "Sincronizar agora". Botão geral "Sincronizar cadastros" dispara as 4 primeiras em paralelo.
 
-1. POST ADVBOX via proxy → recebe `transaction.id`.
-2. INSERT em `fin_lancamentos` (origem='advbox', com `advbox_transaction_id`, `asaas_charge_id` quando houver) para refletir imediato sem aguardar sync.
-3. Se cobrança Asaas → invoca edge function e armazena `asaas_charge_id` no lançamento.
-4. Invalida queries `["advbox","transactions"]` e `["contas_financeiras"]`.
+---
 
-Migração necessária: adicionar coluna `advbox_transaction_id text` (nullable, unique parcial) em `fin_lancamentos` para idempotência. Sem novas tabelas, sem mudança de RLS.
+### Detalhes técnicos
 
-## Status do lançamento (cor)
+- **RLS**: cadastros cache = SELECT/INSERT/UPDATE para `authenticated` (dados não sensíveis do escritório, mesmo padrão dos `*_map`). `fin_lancamentos` já tem RLS via `has_financial_access`.
+- **Idempotência**: índice único parcial em `fin_lancamentos.advbox_transaction_id WHERE advbox_transaction_id IS NOT NULL` (já criado anteriormente). Reaproveitar.
+- **React Query**: keys `['advbox-cache', kind, search]`, `staleTime` 5min, invalidação após sync.
+- **Tema**: tokens semânticos (`bg-card`, `text-muted-foreground`, `text-destructive`, `bg-primary`), sem hex hard-coded, sem `text-white` fixo.
+- **Backend-only**: tokens ADVBOX e Asaas continuam exclusivos das edge functions; nada exposto ao front.
+- **Não tocar**: financeiro legado, rotas existentes, `client.ts`, `types.ts`, `config.toml`.
 
-Helper `getStatusLancamento({ tipo, dataVencimento, dataPagamento, enableTicket })` → Pendente/Vencido/Recebido/Pago/Boleto Gerado, mapeados para badges (amarelo/vermelho/verde/azul) seguindo a paleta semântica do `index.css` (sem hex hard-coded).
+### Arquivos
 
-## Regras de negócio implementadas
+Novos:
+- `supabase/migrations/<timestamp>_advbox_cache.sql`
+- `supabase/functions/advbox-sync-cadastros/index.ts`
+- `supabase/functions/advbox-sync-transactions/index.ts`
+- `src/hooks/useAdvboxCache.ts`
+- `src/components/financeiro/painel/ComboboxCache.tsx` (combobox reutilizável)
+- `src/components/financeiro/painel/TransacoesTab.tsx`
+- `src/components/financeiro/painel/SincronizacaoTab.tsx`
 
-1. Boleto só quando Receita + ASAAS + `enable_ticket`.
-2. Carnê só quando Parcelado + ASAAS + Boleto.
-3. "Apenas registro interno" oculta seção Asaas e pula edge function.
-4. Categoria recarrega ao trocar Tipo.
-5. Conta=Cartão de Crédito mostra "Vencimento da fatura".
-6. Defaults: vencimento=hoje, competência=mês/ano atual.
-7. Preview "Valor por parcela = total/N" no modal.
-8. Datas vencidas vermelhas, ícone 💳 quando há boleto.
-9. Real-time: invalida cache do React Query no sucesso (sem reload).
-
-## Design
-
-- Reaproveita tokens semânticos (`bg-card`, `text-destructive`, `bg-primary`) e shadcn (Dialog, Select com Combobox/Command, Table, Tabs, Calendar). Sem hex hard-coded, sem `text-white`.
-- Respeita tema claro/escuro existente.
-- Layout responsivo desktop/tablet.
-
-## Arquivos
-
-**Novos**
-
-- `src/pages/financeiro/PainelAdvbox.tsx`
-- `src/components/financeiro/painel/PainelCards.tsx`
-- `src/components/financeiro/painel/PainelGrafico.tsx`
-- `src/components/financeiro/painel/PainelFiltros.tsx`
-- `src/components/financeiro/painel/PainelTabela.tsx`
-- `src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx`
-- `src/components/financeiro/painel/BoletoViewer.tsx`
-- `src/components/financeiro/painel/statusLancamento.ts`
-- `supabase/functions/asaas-lancamento-boleto/index.ts`
-- Migration: `ALTER TABLE fin_lancamentos ADD COLUMN advbox_transaction_id text` + índice único parcial.
-
-**Editados**
-
-- `src/hooks/useAdvbox.ts` — novos hooks (categories, cost-centers, banks, create/update/delete transaction).
-- `src/App.tsx` — registra rota `/financeiro/painel-advbox` dentro do `ProtectedRoute` + `FinancialProtectedRoute`.
-- `src/components/layout/AppSidebar.tsx` — adiciona item "Painel ADVBOX" no grupo Financeiro.
-- `src/components/help/helpContent.ts` — entrada de ajuda para a nova tela.
-
-## Fora de escopo
-
-- Não altera/remove páginas financeiras atuais.
-- Não adiciona env vars `VITE_ADVBOX_TOKEN`/`VITE_ASAAS_TOKEN` no front (seguem no backend).
-- Webhook Asaas continua o que já existe.  
-Criar um novo módulo financeiro separado chamado “Painel ADVBOX”, sem alterar, remover ou sobrescrever nenhuma página financeira atual.  
-  
-A nova tela deve ficar na rota:  
-  
-/financeiro/painel-advbox  
-  
-Adicionar apenas um novo item no menu Financeiro com o nome “Painel ADVBOX”.  
-  
-IMPORTANTE:  
-Não mexer no financeiro atual.  
-Não remover menus existentes.  
-Não reaproveitar a rota /financeiro atual.  
-Não substituir telas já existentes.  
-Criar tudo como módulo novo, isolado e independente.  
-  
-Implementar exatamente conforme a especificação abaixo:
+Editados:
+- `src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx` (reescrita)
+- `src/pages/financeiro/PainelAdvbox.tsx` (tabs)
+- `supabase/functions/asaas-create-charge/index.ts` (suporte PIX/CREDIT_CARD + tipo billingType)

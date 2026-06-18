@@ -77,6 +77,42 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_accounts_cache: {
+        Row: {
+          advbox_id: string
+          created_at: string
+          dados_json: Json | null
+          id: string
+          is_asaas: boolean
+          last_sync_at: string
+          nome: string
+          tipo: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          is_asaas?: boolean
+          last_sync_at?: string
+          nome: string
+          tipo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          is_asaas?: boolean
+          last_sync_at?: string
+          nome?: string
+          tipo?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       advbox_bank_accounts_map: {
         Row: {
           advbox_id: number | null
@@ -155,6 +191,39 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_categories_cache: {
+        Row: {
+          advbox_id: string
+          created_at: string
+          dados_json: Json | null
+          id: string
+          last_sync_at: string
+          nome: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          last_sync_at?: string
+          nome: string
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          last_sync_at?: string
+          nome?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       advbox_categories_map: {
         Row: {
           advbox_id: number | null
@@ -217,6 +286,36 @@ export type Database = {
           phone?: string | null
           raw?: Json | null
           type?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_cost_centers_cache: {
+        Row: {
+          advbox_id: string
+          created_at: string
+          dados_json: Json | null
+          id: string
+          last_sync_at: string
+          nome: string
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          last_sync_at?: string
+          nome: string
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: string
+          created_at?: string
+          dados_json?: Json | null
+          id?: string
+          last_sync_at?: string
+          nome?: string
           updated_at?: string
         }
         Relationships: []
@@ -428,6 +527,45 @@ export type Database = {
           type?: string | null
           user_id?: number | null
           user_name?: string | null
+        }
+        Relationships: []
+      }
+      advbox_people_cache: {
+        Row: {
+          advbox_id: string
+          cpf_cnpj: string | null
+          created_at: string
+          dados_json: Json | null
+          email: string | null
+          id: string
+          last_sync_at: string
+          nome: string
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_id: string
+          cpf_cnpj?: string | null
+          created_at?: string
+          dados_json?: Json | null
+          email?: string | null
+          id?: string
+          last_sync_at?: string
+          nome: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_id?: string
+          cpf_cnpj?: string | null
+          created_at?: string
+          dados_json?: Json | null
+          email?: string | null
+          id?: string
+          last_sync_at?: string
+          nome?: string
+          telefone?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
