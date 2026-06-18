@@ -101,6 +101,34 @@ function normTipo(t: any): "receita" | "despesa" | "transferencia" {
   return "despesa";
 }
 
+const normalizeText = (value: any) =>
+  String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function inferTipo(row: RawFinLancamento, original: "receita" | "despesa" | "transferencia") {
+  const blob = normalizeText([row.categoria, row.descricao, row.subtipo_receita, row.subtipo_despesa].filter(Boolean).join(" "));
+  if (original === "transferencia" || blob.includes("transferencia")) {
+    return { tipo: "transferencia" as const, motivo: "Transferência identificada pelo tipo/descrição" };
+  }
+  if (blob.match(/honorario|honorarios|entrada de honor|mensalidade|sucumbenc|alvara|contratual|consultoria|aposentadoria/)) {
+    return { tipo: "receita" as const, motivo: original === "receita" ? "Receita original confirmada por texto de honorários" : "Reclassificada: texto/subtipo indica honorários/receita" };
+  }
+  if (blob.match(/pagamento|debito|supermercado|compras|despesa|diaria|agromix|bradesco|retirada|extensao|alcool|social midia|diligencia|combustivel|pgdas|darf|salario|aluguel|contador|cartao/)) {
+    return { tipo: "despesa" as const, motivo: original === "despesa" ? "Despesa original confirmada por texto/categoria" : "Reclassificada: texto indica despesa" };
+  }
+  return { tipo: original, motivo: "Classificação original mantida" };
+}
+
+function normalizeAdvboxValue(row: RawFinLancamento, value: number) {
+  const shouldScaleCents = row.origem?.toLowerCase() === "advbox" && value >= 10000;
+  return shouldScaleCents ? value / 100 : value;
+}
+
+function getParcelaInfo(row: RawFinLancamento): string | null {
+  const text = String(row.descricao || "");
+  const match = text.match(/(?:^|\(|\s)(\d{1,2}\s*\/\s*\d{1,2})(?:\)|\s|$)/);
+  return match ? match[1].replace(/\s/g, "") : null;
+}
+
 function origemFor(row: RawFinLancamento): LancamentoConsolidado["origem"] {
   const base = (row.origem || "manual").toLowerCase() as any;
   const hasAdv = !!row.advbox_transaction_id;
