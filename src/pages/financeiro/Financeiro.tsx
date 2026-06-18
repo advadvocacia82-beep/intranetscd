@@ -87,36 +87,16 @@ export default function Financeiro() {
 
   const today = new Date();
 
-  // ============ KPIs ============
+  // ============ KPIs ============ (helper compartilhado — paridade com Painel ADVBOX)
   const kpis = useMemo(() => {
-    const ativos = lancs.filter((l) => l.status !== "cancelado");
-
-    const pendentes = ativos.filter(
-      (l) => l.tipo === "receita" && (l.status === "pendente" || l.status === "atrasado")
-    );
-    const inadimplentes = ativos.filter((l) => {
-      if (l.tipo !== "receita") return false;
-      if (l.status === "pago" || l.status === "recebido" || l.status === "cancelado") return false;
-      if (!l.data_vencimento) return false;
-      return parseISO(l.data_vencimento) < today;
-    });
-    const recebidoMes = ativos
-      .filter((l) => l.tipo === "receita" && (l.status === "pago" || l.status === "recebido") && l.data_pagamento)
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-    const aReceberMes = ativos
-      .filter((l) => l.tipo === "receita" && l.status !== "pago" && l.status !== "recebido")
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-    const despesas = ativos
-      .filter((l) => l.tipo === "despesa")
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-
+    const k = computeFinKpis(lancs);
     return {
-      pendentes: { valor: pendentes.reduce((s, l) => s + Number(l.valor || 0), 0), count: pendentes.length },
-      inadimplentes: { valor: inadimplentes.reduce((s, l) => s + Number(l.valor || 0), 0), count: inadimplentes.length },
-      aReceberMes,
-      recebidoMes,
-      lancamentos: ativos.length,
-      despesas,
+      pendentes: k.pendentes,
+      inadimplentes: k.inadimplentes,
+      aReceberMes: k.aReceber,
+      recebidoMes: k.recebido,
+      lancamentos: k.lancamentos,
+      despesas: k.despesas,
     };
   }, [lancs]);
 
