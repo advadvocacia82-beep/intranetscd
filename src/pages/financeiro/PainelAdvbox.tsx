@@ -390,13 +390,14 @@ function LancamentosTable({
                 <TableHead>Status</TableHead>
                 <TableHead>Origem</TableHead>
                 <TableHead>Boleto/Pix</TableHead>
+                <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading || nomesLoading ? (
-                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
               ) : rows.length === 0 ? (
-                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
               ) : rows.slice(0, 300).map((l: any) => (
                 <TableRow key={l.id}>
                   <TableCell className="whitespace-nowrap text-xs">{fmtDate(l.data_vencimento)}</TableCell>
@@ -430,12 +431,41 @@ function LancamentosTable({
                       ) : "—"}
                     </div>
                   </TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Editar" onClick={() => setEditing(l)}>
+                        <Pencil size={13} />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" title="Excluir" onClick={() => setDeleting(l)}>
+                        <Trash2 size={13} />
+                      </Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
       </CardContent>
+
+      <EditarLancamentoDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} lancamento={editing} />
+
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lançamento</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta ação remove o lançamento local. Cobranças Asaas existentes não serão canceladas automaticamente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={removing} className="bg-destructive hover:bg-destructive/90">
+              {removing ? "Excluindo…" : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
