@@ -60,6 +60,28 @@ const ORIGEM_CLS: Record<string, string> = {
 
 export default function TransacoesTab() {
   const { data: allRows = [], isLoading, refetch } = usePainelAdvboxData();
+  const { asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap } = useCustomerNameMaps();
+
+  const allRowsEnriched = useMemo(() => allRows.map((r) => ({
+    ...r,
+    cliente_nome: resolveNomeExibicaoLancamento({
+      saved: r.cliente_nome,
+      funcionarioNome: r.funcionario_nome,
+      asaasCustomerId: r.asaas_customer_id,
+      asaasChargeId: r.asaas_charge_id,
+      advboxCustomerId: r.cliente_advbox_id ?? r.advbox_customer_id,
+      lawsuitAdvboxId: r.lawsuit_advbox_id,
+      processoId: r.processo_id,
+      tipo: r.tipo,
+      categoria: r.categoria,
+      descricao: r.descricao,
+      asaasCustomerNames: asaasMap,
+      asaasChargeNames: asaasChargeMap,
+      advboxCustomerNames: advboxMap,
+      advboxLawsuitNames: advboxLawsuitMap,
+      processosLocaisNames: processosLocaisMap,
+    }).name,
+  })), [allRows, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap]);
 
   const [tipo, setTipo] = useState<"todos" | "receita" | "despesa">("todos");
   const [origem, setOrigem] = useState<string>("todos");
