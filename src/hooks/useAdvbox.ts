@@ -12,22 +12,49 @@ async function advboxFetch(endpoint: string, params?: Record<string, string>, me
   const queryParams = new URLSearchParams({ endpoint, ...params });
   const url = `https://${projectId}.supabase.co/functions/v1/advbox-proxy?${queryParams.toString()}`;
 
-  const response = await fetch(url, {
-    method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(err.error || err.message || "Erro ao consultar ADVBOX");
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch (netErr: any) {
+    console.error("[advboxFetch] network error", { url, method, message: netErr?.message });
+    throw new Error(`Falha de rede ao chamar ADVBOX (${endpoint}): ${netErr?.message || netErr}`);
   }
 
-  return response.json();
+  const contentType = response.headers.get("content-type") || "";
+  const isJson = contentType.includes("application/json");
+
+  // Lê uma única vez — depois tenta parsear
+  const raw = await response.text();
+  let parsed: any = null;
+  if (isJson && raw) {
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  }
+
+  if (!response.ok || !isJson) {
+    console.error("[advboxFetch] resposta inválida", {
+      url, method, status: response.status, contentType,
+      preview: raw.slice(0, 300),
+    });
+    const apiMsg = parsed?.error || parsed?.message;
+    if (apiMsg) throw new Error(apiMsg);
+    if (!isJson) {
+      throw new Error(
+        `ADVBOX retornou resposta não-JSON (status ${response.status}). ` +
+        `Endpoint: ${endpoint}. Prévia: ${raw.slice(0, 200) || "(vazia)"}`,
+      );
+    }
+    throw new Error(`Erro ADVBOX (${response.status}) em ${endpoint}`);
+  }
+
+  return parsed;
 }
 
 export function useAdvboxCustomers(params?: Record<string, string>) {
