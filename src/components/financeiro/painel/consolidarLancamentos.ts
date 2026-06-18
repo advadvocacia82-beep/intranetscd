@@ -146,7 +146,7 @@ export function consolidarLancamentos(
       asaas_charge_id: r.asaas_charge_id ?? null,
       boleto_url: asaas?.bank_slip_url ?? asaas?.invoice_url ?? null,
       pix_payload: asaas?.pix_payload ?? null,
-      pix_qrcode: asaas?.pix_qrcode ?? null,
+      pix_qrcode: asaas?.pix_qr_code ?? null,
       created_at: r.created_at ?? null,
     });
   }
