@@ -27,16 +27,29 @@ Deno.serve(async (req) => {
     const CHUNK = 500;
     for (let i = 0; i < items.length; i += CHUNK) {
       const chunk = items.slice(i, i + CHUNK);
-      const rows = chunk.map((c: any) => ({
-        advbox_id: c.id,
-        name: c.name ?? null,
-        document: c.cpf ?? c.cnpj ?? c.document ?? null,
-        email: c.email ?? null,
-        phone: c.cellphone ?? c.cell_phone ?? c.mobile ?? c.phone ?? null,
-        type: c.type ?? (c.cnpj ? 'PJ' : c.cpf ? 'PF' : null),
-        raw: c,
-        updated_at: new Date().toISOString(),
-      }));
+      const rows = chunk.map((c: any) => {
+        const cpfRaw = c.cpf ?? c.CPF ?? null;
+        const cnpjRaw = c.cnpj ?? c.CNPJ ?? null;
+        const docRaw = c.document ?? c.documento ?? cpfRaw ?? cnpjRaw ?? null;
+        const onlyDigits = (v: any) => (v ? String(v).replace(/\D/g, '') : null);
+        const cpf = onlyDigits(cpfRaw);
+        const cnpj = onlyDigits(cnpjRaw);
+        const document = onlyDigits(docRaw);
+        const personType = c.type ?? c.person_type ?? (cnpj ? 'PJ' : cpf ? 'PF' : null);
+        return {
+          advbox_id: c.id,
+          name: c.name ?? null,
+          document,
+          cpf,
+          cnpj,
+          person_type: personType,
+          email: c.email ?? null,
+          phone: c.cellphone ?? c.cell_phone ?? c.mobile ?? c.phone ?? null,
+          type: personType,
+          raw: c,
+          updated_at: new Date().toISOString(),
+        };
+      });
       const { error } = await supabase.from('advbox_clients').upsert(rows, { onConflict: 'advbox_id' });
       if (error) { console.error('[clients-sync] upsert', error); errors.push(error.message); }
       else upserted += rows.length;
