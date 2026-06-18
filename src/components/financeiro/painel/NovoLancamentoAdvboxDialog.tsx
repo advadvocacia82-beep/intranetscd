@@ -467,30 +467,70 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
         {boletosResult.length > 0 ? (
           <div className="space-y-4">
-            <BoletoViewer boletos={boletosResult} />
-            {boletosResult[0]?.bankSlipUrl || boletosResult[0]?.invoiceUrl ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button" variant="outline"
-                  onClick={() => {
-                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
-                    window.open(u, "_blank", "noopener,noreferrer");
-                  }}
-                >
-                  Abrir boleto
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
-                    const w = window.open(u, "_blank", "noopener,noreferrer");
-                    setTimeout(() => { try { w?.print(); } catch {} }, 1200);
-                  }}
-                >
-                  🖨 Imprimir boleto agora
-                </Button>
+            <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-background text-success">
+                  <CheckCircle2 size={22} />
+                </span>
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div>
+                    <p className="text-base font-semibold">Boleto gerado com sucesso</p>
+                    <p className="text-sm text-muted-foreground">Cobrança criada com sucesso e lançamento atualizado na tabela.</p>
+                  </div>
+                  <div className="grid gap-2 rounded-lg border bg-background/80 p-3 text-sm sm:grid-cols-2">
+                    <div><span className="text-muted-foreground">ID da cobrança</span><p className="font-mono text-xs">{boletosResult[0].id}</p></div>
+                    <div><span className="text-muted-foreground">Status</span><p className="font-medium">{boletosResult[0].status || "PENDING"}</p></div>
+                    <div><span className="text-muted-foreground">Valor</span><p className="font-mono font-semibold">{BRL(Number(boletosResult[0].value || 0))}</p></div>
+                    <div><span className="text-muted-foreground">Vencimento</span><p className="font-medium">{boletosResult[0].dueDate || "—"}</p></div>
+                  </div>
+                  {boletosResult[0]?.bankSlipUrl || boletosResult[0]?.invoiceUrl ? (
+                    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                      <Button
+                        type="button" variant="default" className="gap-2"
+                        onClick={() => openBoletoNow((boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl)!)}
+                      >
+                        <FileText size={14} /> Abrir boleto
+                      </Button>
+                      <Button
+                        type="button" variant="outline" className="gap-2"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText((boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl)!);
+                          toast.success("Link copiado");
+                        }}
+                      >
+                        <Copy size={14} /> Copiar link
+                      </Button>
+                      <Button
+                        type="button" variant="outline" className="gap-2"
+                        onClick={() => {
+                          const u = (boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl)!;
+                          const w = window.open(u, "_blank", "noopener,noreferrer");
+                          setTimeout(() => { try { w?.print(); } catch {} }, 1200);
+                        }}
+                      >
+                        <Printer size={14} /> Imprimir
+                      </Button>
+                      <Button
+                        type="button" variant="outline" className="gap-2"
+                        onClick={() => {
+                          const u = (boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl)!;
+                          window.location.href = `mailto:?subject=${encodeURIComponent("Boleto Asaas")}&body=${encodeURIComponent(u)}`;
+                        }}
+                      >
+                        <Mail size={14} /> Enviar por e-mail
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                      <p className="font-medium text-destructive">Cobrança criada mas o Asaas não retornou link do boleto.</p>
+                      <p className="mt-1 text-xs text-muted-foreground">ID da cobrança: {boletosResult[0].id}</p>
+                      {asaasErrorPayload ? <pre className="mt-2 max-h-28 overflow-auto rounded bg-background p-2 text-[11px]">{JSON.stringify(asaasErrorPayload, null, 2)}</pre> : null}
+                    </div>
+                  )}
+                </div>
               </div>
-            ) : null}
+            </div>
+            <BoletoViewer boletos={boletosResult} />
             {lastDiag && (
               <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1 font-mono">
                 <p className="font-sans font-medium text-sm mb-1">Diagnóstico</p>
