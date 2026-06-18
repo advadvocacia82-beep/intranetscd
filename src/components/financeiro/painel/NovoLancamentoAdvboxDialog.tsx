@@ -2,7 +2,7 @@
 // Suporta cobrança Asaas: Não gerar / Boleto / Cartão / Pix + carnê.
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarIcon, Wallet, Loader2, X } from "lucide-react";
+import { CalendarIcon, Wallet, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
