@@ -382,27 +382,54 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           <div className="space-y-4">
             <BoletoViewer boletos={boletosResult} />
             {boletosResult[0]?.bankSlipUrl || boletosResult[0]?.invoiceUrl ? (
-              <Button
-                type="button" variant="outline" className="w-full"
-                onClick={() => {
-                  const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
-                  window.open(u, "_blank", "noopener,noreferrer");
-                }}
-              >
-                Abrir boleto para imprimir
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button" variant="outline"
+                  onClick={() => {
+                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
+                    window.open(u, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Abrir boleto
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
+                    const w = window.open(u, "_blank", "noopener,noreferrer");
+                    setTimeout(() => { try { w?.print(); } catch {} }, 1200);
+                  }}
+                >
+                  🖨 Imprimir boleto agora
+                </Button>
+              </div>
             ) : null}
             {lastDiag && (
               <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1 font-mono">
                 <p className="font-sans font-medium text-sm mb-1">Diagnóstico</p>
                 <p>Duplicados removidos: <strong>{lastDiag.duplicadosRemovidos}</strong></p>
+                <p>Lançamentos por cobrança: <strong className={lastDiag.lancamentosPorCobranca === 1 ? "text-success" : "text-destructive"}>
+                  {lastDiag.lancamentosPorCobranca ?? "—"} {lastDiag.lancamentosPorCobranca === 1 ? "✓" : ""}
+                </strong></p>
+                {lastDiag.valorDigitado != null && (
+                  <p>Valor digitado: <strong>R$ {lastDiag.valorDigitado.toFixed(2)}</strong></p>
+                )}
+                {lastDiag.valorAsaasEnviado != null && (
+                  <p>Enviado Asaas: <strong>R$ {lastDiag.valorAsaasEnviado.toFixed(2)}</strong></p>
+                )}
+                {lastDiag.valorAsaasRetornado != null && (
+                  <p>Retornado Asaas: <strong className={
+                    Math.abs((lastDiag.valorAsaasRetornado ?? 0) - (lastDiag.valorAsaasEnviado ?? 0)) < 0.01
+                      ? "text-success" : "text-destructive"
+                  }>R$ {lastDiag.valorAsaasRetornado.toFixed(2)}</strong></p>
+                )}
                 <p>ID local: {lastDiag.lancamentoId ?? "—"}</p>
                 <p>ID ADVBOX: {lastDiag.advboxTxId ?? "—"}</p>
                 <p>ID Asaas: {lastDiag.asaasChargeId ?? "—"}</p>
                 <p>External Reference: {lastDiag.externalReference ?? "—"}</p>
               </div>
             )}
-            <Button className="w-full" onClick={() => { onOpenChange(false); resetForm(); }}>Concluir</Button>
+            <Button className="w-full" variant="secondary" onClick={() => { onOpenChange(false); resetForm(); }}>Concluir</Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
