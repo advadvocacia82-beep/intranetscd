@@ -3,7 +3,7 @@
 // Rota: /financeiro/painel-advbox
 
 import { useMemo, useState } from "react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import {
   Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
   CreditCard, ExternalLink, Pencil, Trash2, Eye, ChevronDown,
