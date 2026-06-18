@@ -9,6 +9,10 @@ import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -24,13 +28,21 @@ import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
 import {
-  computeRange, filtrarLancamentos, calcTotais, groupByMonth,
+  computeRange, filtrarLancamentos, calcTotais, groupByMonth, getConsolidationDiagnostics,
   type DateField, type Periodo,
 } from "@/components/financeiro/painel/consolidarLancamentos";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const fmtDate = (s?: string | null) => {
+  if (!s) return "—";
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s);
+};
+
+const labelTipo = (tipo: string) => tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência";
 
 export default function PainelAdvbox() {
   const [openDialog, setOpenDialog] = useState(false);
@@ -53,6 +65,20 @@ export default function PainelAdvbox() {
 
   const totais = useMemo(() => calcTotais(list), [list]);
   const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
+  const audit = useMemo(() => {
+    const receitas = list.filter((r) => r.tipo === "receita");
+    const despesas = list.filter((r) => r.tipo === "despesa");
+    return {
+      receitasQtd: receitas.length,
+      despesasQtd: despesas.length,
+      topDespesas: despesas.slice().sort((a, b) => b.valor - a.valor).slice(0, 50),
+      parcelas: list.filter((r) => r.isParcela).length,
+      pais: list.filter((r) => r.isPossivelLancamentoPai).length,
+      corrigidosTipo: list.filter((r) => r.tipo !== r.tipoOriginal).length,
+      valoresAjustados: list.filter((r) => r.valorFoiAjustado).length,
+      dedupe: getConsolidationDiagnostics(),
+    };
+  }, [list]);
 
   // Contadores de diagnóstico (Etapa 6)
   const debug = useMemo(() => {
@@ -109,6 +135,17 @@ export default function PainelAdvbox() {
               <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
               <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
               {isLoading && <span className="text-muted-foreground">(carregando…)</span>}
+            </CardContent>
+          </Card>
+
+          <Card className="border-dashed">
+            <CardContent className="grid gap-2 p-3 text-xs md:grid-cols-3">
+              <div><span className="text-muted-foreground">Receitas consideradas:</span> <strong className="text-success">{BRL(totais.receitas)}</strong> · Qtd: <strong>{audit.receitasQtd}</strong></div>
+              <div><span className="text-muted-foreground">Despesas consideradas:</span> <strong className="text-destructive">{BRL(totais.despesas)}</strong> · Qtd: <strong>{audit.despesasQtd}</strong></div>
+              <div><span className="text-muted-foreground">Saldo calculado:</span> <strong className={totais.saldo >= 0 ? "text-success" : "text-destructive"}>{BRL(totais.saldo)}</strong></div>
+              <div><span className="text-muted-foreground">Reclassificações:</span> <strong>{audit.corrigidosTipo}</strong></div>
+              <div><span className="text-muted-foreground">Valores ADVBOX ajustados:</span> <strong>{audit.valoresAjustados}</strong></div>
+              <div><span className="text-muted-foreground">Parcelas/Pais/Duplicidades:</span> <strong>{audit.parcelas}</strong> / <strong>{audit.pais}</strong> / <strong>{audit.dedupe.totalDuplicidadesRemovidas}</strong></div>
             </CardContent>
           </Card>
 
@@ -211,6 +248,97 @@ export default function PainelAdvbox() {
               />
               <div className="col-span-2 md:col-span-6 text-xs text-muted-foreground">
                 {isLoading ? "Carregando..." : `${list.length} lançamento(s) no período`}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-dashed">
+            <CardHeader>
+              <CardTitle className="text-base">Auditoria temporária — {list.length} registros usados no cálculo</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Origem</TableHead>
+                      <TableHead>Tipo original</TableHead>
+                      <TableHead>Classificado</TableHead>
+                      <TableHead>Cliente</TableHead>
+                      <TableHead>Descrição</TableHead>
+                      <TableHead>Categoria</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                      <TableHead>Competência</TableHead>
+                      <TableHead>Vencimento</TableHead>
+                      <TableHead>Pagamento</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Parcela</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.map((r) => (
+                      <TableRow key={`audit-${r.id}`}>
+                        <TableCell className="font-mono text-[11px]">{r.advbox_transaction_id || r.asaas_charge_id || r.id.slice(0, 8)}</TableCell>
+                        <TableCell>{r.origemLabel}</TableCell>
+                        <TableCell>{labelTipo(r.tipoOriginal)}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col gap-1">
+                            <Badge variant="outline">{r.classificacaoSistema}</Badge>
+                            <span className="max-w-[220px] text-[11px] text-muted-foreground">{r.classificacaoMotivo}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-[160px] truncate">{r.cliente_nome || "—"}</TableCell>
+                        <TableCell className="max-w-[260px] truncate">{r.descricao || "—"}</TableCell>
+                        <TableCell className="max-w-[140px] truncate">{r.categoria || "—"}</TableCell>
+                        <TableCell className={cn("text-right font-mono tabular-nums", r.tipo === "receita" ? "text-success" : r.tipo === "despesa" ? "text-destructive" : "text-muted-foreground")}>
+                          {BRL(r.valor)}{r.valorFoiAjustado && <span className="ml-1 text-[10px] text-muted-foreground">(orig. {BRL(r.valorOriginal)})</span>}
+                        </TableCell>
+                        <TableCell>{fmtDate(r.competencia)}</TableCell>
+                        <TableCell>{fmtDate(r.data_vencimento)}</TableCell>
+                        <TableCell>{fmtDate(r.data_pagamento)}</TableCell>
+                        <TableCell>{r.status}</TableCell>
+                        <TableCell>{r.parcelaInfo || (r.isPossivelLancamentoPai ? "possível pai" : "—")}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-dashed">
+            <CardHeader>
+              <CardTitle className="text-base">TOP 50 maiores despesas usadas no cálculo</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>#</TableHead>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Origem</TableHead>
+                      <TableHead>Descrição</TableHead>
+                      <TableHead>Classificação</TableHead>
+                      <TableHead>Vencimento</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {audit.topDespesas.map((r, index) => (
+                      <TableRow key={`top-exp-${r.id}`}>
+                        <TableCell>{index + 1}</TableCell>
+                        <TableCell className="font-mono text-[11px]">{r.advbox_transaction_id || r.id.slice(0, 8)}</TableCell>
+                        <TableCell>{r.origemLabel}</TableCell>
+                        <TableCell className="max-w-[420px] truncate">{r.descricao || "—"}</TableCell>
+                        <TableCell className="max-w-[260px] text-xs text-muted-foreground">{r.classificacaoMotivo}</TableCell>
+                        <TableCell>{fmtDate(r.data_vencimento)}</TableCell>
+                        <TableCell className="text-right font-mono text-destructive">{BRL(r.valor)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             </CardContent>
           </Card>

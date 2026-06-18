@@ -28,12 +28,18 @@ export type RawFinLancamento = {
   advbox_customer_id?: number | null;
   advbox_cost_center_id?: number | null;
   advbox_category_id?: number | null;
+  parent_lancamento_id?: string | null;
+  subtipo_receita?: string | null;
+  subtipo_despesa?: string | null;
   created_at?: string | null;
   [key: string]: any;
 };
 
 export type AsaasChargeRow = {
   asaas_id: string;
+  value?: number | string | null;
+  description?: string | null;
+  due_date?: string | null;
   invoice_url?: string | null;
   bank_slip_url?: string | null;
   pix_payload?: string | null;
@@ -47,12 +53,17 @@ export type LancamentoConsolidado = {
   origem: "local" | "advbox" | "asaas" | "manual" | "local+advbox" | "local+asaas" | "advbox+asaas";
   origemLabel: string;
   tipo: "receita" | "despesa" | "transferencia";
+  tipoOriginal: "receita" | "despesa" | "transferencia";
+  classificacaoSistema: "Receita" | "Despesa" | "Transferência";
+  classificacaoMotivo: string;
   cliente_nome: string | null;
   descricao: string | null;
   categoria: string | null;
   centro_custo: string | null;
   conta: string | null;
   valor: number;
+  valorOriginal: number;
+  valorFoiAjustado: boolean;
   data_vencimento: string | null;
   data_pagamento: string | null;
   competencia: string | null;
@@ -63,14 +74,63 @@ export type LancamentoConsolidado = {
   boleto_url: string | null;
   pix_payload: string | null;
   pix_qrcode: string | null;
+  parent_lancamento_id: string | null;
+  isParcela: boolean;
+  parcelaInfo: string | null;
+  isPossivelLancamentoPai: boolean;
   created_at: string | null;
 };
+
+export type ConsolidationDiagnostics = {
+  duplicidadesAdvboxRemovidas: number;
+  duplicidadesAsaasRemovidas: number;
+  totalDuplicidadesRemovidas: number;
+};
+
+let lastDiagnostics: ConsolidationDiagnostics = {
+  duplicidadesAdvboxRemovidas: 0,
+  duplicidadesAsaasRemovidas: 0,
+  totalDuplicidadesRemovidas: 0,
+};
+
+export function getConsolidationDiagnostics(): ConsolidationDiagnostics {
+  return lastDiagnostics;
+}
 
 function normTipo(t: any): "receita" | "despesa" | "transferencia" {
   const s = String(t || "").toLowerCase();
   if (s.startsWith("rec")) return "receita";
   if (s.startsWith("tra")) return "transferencia";
   return "despesa";
+}
+
+const normalizeText = (value: any) =>
+  String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function inferTipo(row: RawFinLancamento, original: "receita" | "despesa" | "transferencia") {
+  const blob = normalizeText([row.categoria, row.descricao, row.subtipo_receita, row.subtipo_despesa].filter(Boolean).join(" "));
+  if (original === "transferencia" || blob.includes("transferencia")) {
+    return { tipo: "transferencia" as const, motivo: "Transferência identificada pelo tipo/descrição" };
+  }
+  if (blob.match(/honorario|honorarios|entrada de honor|mensalidade|sucumbenc|alvara|contratual|consultoria|aposentadoria/)) {
+    return { tipo: "receita" as const, motivo: original === "receita" ? "Receita original confirmada por texto de honorários" : "Reclassificada: texto/subtipo indica honorários/receita" };
+  }
+  if (blob.match(/pagamento|debito|supermercado|compras|despesa|diaria|agromix|bradesco|retirada|extensao|alcool|social midia|diligencia|combustivel|pgdas|darf|salario|aluguel|contador|cartao/)) {
+    return { tipo: "despesa" as const, motivo: original === "despesa" ? "Despesa original confirmada por texto/categoria" : "Reclassificada: texto indica despesa" };
+  }
+  return { tipo: original, motivo: "Classificação original mantida" };
+}
+
+function normalizeAdvboxValue(row: RawFinLancamento, value: number, asaas?: AsaasChargeRow) {
+  if (row.asaas_charge_id && asaas?.value != null) return Number(asaas.value || 0);
+  const shouldScaleCents = row.origem?.toLowerCase() === "advbox" && value >= 10000;
+  return shouldScaleCents ? value / 100 : value;
+}
+
+function getParcelaInfo(row: RawFinLancamento): string | null {
+  const text = String(row.descricao || "");
+  const match = text.match(/(?:^|\(|\s)(\d{1,2}\s*\/\s*\d{1,2})(?:\)|\s|$)/);
+  return match ? match[1].replace(/\s/g, "") : null;
 }
 
 function origemFor(row: RawFinLancamento): LancamentoConsolidado["origem"] {
@@ -102,20 +162,33 @@ export function consolidarLancamentos(
   const seenAdv = new Set<string>();
   const seenAsa = new Set<string>();
   const out: LancamentoConsolidado[] = [];
+  let duplicidadesAdvboxRemovidas = 0;
+  let duplicidadesAsaasRemovidas = 0;
 
   for (const r of rows) {
     // Dedupe defensivo
     if (r.advbox_transaction_id) {
-      if (seenAdv.has(r.advbox_transaction_id)) continue;
+      if (seenAdv.has(r.advbox_transaction_id)) {
+        duplicidadesAdvboxRemovidas++;
+        continue;
+      }
       seenAdv.add(r.advbox_transaction_id);
     }
     if (r.asaas_charge_id) {
-      if (seenAsa.has(r.asaas_charge_id)) continue;
+      if (seenAsa.has(r.asaas_charge_id)) {
+        duplicidadesAsaasRemovidas++;
+        continue;
+      }
       seenAsa.add(r.asaas_charge_id);
     }
 
-    const tipo = normTipo(r.tipo);
+    const tipoOriginal = normTipo(r.tipo);
+    const classificacao = inferTipo(r, tipoOriginal);
+    const tipo = classificacao.tipo;
     const asaas = r.asaas_charge_id ? asaasMap?.[r.asaas_charge_id] : undefined;
+    const valorOriginal = Number(r.valor || 0);
+    const valor = normalizeAdvboxValue(r, Math.abs(valorOriginal), asaas);
+    const parcelaInfo = getParcelaInfo(r);
     const status = getStatusLancamento({
       tipo: tipo === "receita" ? "RECEITA" : tipo === "despesa" ? "DESPESA" : "TRANSFERÊNCIA",
       dataVencimento: r.data_vencimento,
@@ -131,12 +204,17 @@ export function consolidarLancamentos(
       origem,
       origemLabel: ORIGEM_LABEL[origem] ?? origem,
       tipo,
+      tipoOriginal,
+      classificacaoSistema: tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência",
+      classificacaoMotivo: classificacao.motivo,
       cliente_nome: r.cliente_nome ?? null,
       descricao: r.descricao ?? null,
       categoria: r.categoria ?? null,
       centro_custo: r.centro_custo_nome ?? null,
       conta: r.conta_nome ?? null,
-      valor: Number(r.valor || 0),
+      valor,
+      valorOriginal: Math.abs(valorOriginal),
+      valorFoiAjustado: valor !== Math.abs(valorOriginal),
       data_vencimento: r.data_vencimento ?? null,
       data_pagamento: r.data_pagamento ?? asaas?.payment_date ?? null,
       competencia: r.competencia ?? null,
@@ -147,9 +225,19 @@ export function consolidarLancamentos(
       boleto_url: asaas?.bank_slip_url ?? asaas?.invoice_url ?? null,
       pix_payload: asaas?.pix_payload ?? null,
       pix_qrcode: asaas?.pix_qr_code ?? null,
+      parent_lancamento_id: r.parent_lancamento_id ?? null,
+      isParcela: !!parcelaInfo || !!r.parent_lancamento_id,
+      parcelaInfo,
+      isPossivelLancamentoPai: normalizeText(r.descricao).match(/valor total|parcel|consolidado|entrada/) !== null && !parcelaInfo,
       created_at: r.created_at ?? null,
     });
   }
+
+  lastDiagnostics = {
+    duplicidadesAdvboxRemovidas,
+    duplicidadesAsaasRemovidas,
+    totalDuplicidadesRemovidas: duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas,
+  };
 
   return out;
 }

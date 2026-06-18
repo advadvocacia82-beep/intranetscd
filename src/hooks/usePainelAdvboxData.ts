@@ -21,7 +21,7 @@ export function usePainelAdvboxData() {
           .limit(5000),
         supabase
           .from("asaas_charges")
-          .select("asaas_id,invoice_url,bank_slip_url,pix_payload,pix_qr_code,status,payment_date")
+          .select("asaas_id,value,description,due_date,invoice_url,bank_slip_url,pix_payload,pix_qr_code,status,payment_date")
           .limit(5000),
       ]);
       if (e1) throw e1;
