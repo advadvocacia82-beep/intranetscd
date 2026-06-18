@@ -42,16 +42,34 @@ function parseCompetencia(s: any): string | null {
   return null;
 }
 
-function mapTipo(t: any): string {
-  const v = String(t || "").toUpperCase();
-  if (v.startsWith("REC")) return "receita";
-  if (v.startsWith("TRA")) return "transferencia";
+function determineTipoFromCategory(categoryName: string, fallbackEntryType?: string): "receita" | "despesa" {
+  const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const revenue = [
+    "honorario", "honorarios", "receita", "alvara", "alvaras",
+    "reembolso de custo", "reembolso de custos", "reembolso cliente",
+    "entrada de honor", "sucumbencia", "consultoria",
+  ];
+  const expense = [
+    "gastos", "custas", "taxas", "repasses", "salario", "salarios", "ferias", "fgts", "inss",
+    "vale ", "13o salario", "distribuicao", "aluguel", "condominio", "energia", "contador",
+    "anuidade", "marketing", "anuncios", "propaganda", "simples nacional", "tributos",
+    "impostos", "iptu", "hotel", "materiais", "confraternizacoes", "informatica",
+    "investimentos", "despesa", "despesas", "pagamento", "pagamentos", "adiantamentos",
+    "retirada",
+  ];
+  for (const p of revenue) if (c.includes(p)) return "receita";
+  for (const p of expense) if (c.includes(p)) return "despesa";
+  if (fallbackEntryType === "income") return "receita";
+  if (fallbackEntryType === "expense" || fallbackEntryType === "outcome") return "despesa";
   return "despesa";
 }
 
 function mapStatus(t: any): string {
   const dt = parseDate(t.date_payment ?? t.payment_date ?? t.paid_at);
   if (dt) return "pago";
+  if (t.paid === true) return "pago";
+  const s = String(t.status || "").toLowerCase();
+  if (s === "paid" || s === "pago") return "pago";
   return "pendente";
 }
 
@@ -101,9 +119,12 @@ Deno.serve(async (req) => {
       const existingSet = new Set((existing ?? []).map((r: any) => String(r.advbox_transaction_id)));
 
       const rows = items.map((t: any) => {
-        const tipo = mapTipo(t.type ?? t.tipo);
-        const valor = Number(t.amount ?? t.value ?? t.valor ?? 0) || 0;
-        const cliente = t.customer?.name ?? t.customers?.[0]?.name ?? t.customer_name ?? null;
+        const categoria = typeof t.category === "string" ? t.category : (t.category?.name ?? null);
+        const costCenter = typeof t.cost_center === "string" ? t.cost_center : (t.cost_center?.name ?? null);
+        const tipo = determineTipoFromCategory(categoria || "", t.entry_type || t.type);
+        const valor = Math.abs(Number(t.amount ?? t.value ?? t.valor ?? 0) || 0);
+        const cliente =
+          t.customer?.name ?? t.customers?.[0]?.name ?? t.customer_name ?? t.name ?? t.identification ?? null;
         return {
           advbox_transaction_id: String(t.id),
           tipo,
@@ -115,11 +136,11 @@ Deno.serve(async (req) => {
             t.competence ?? t.competencia ?? t.accrualDate ?? t.referenceMonth ?? t.reference_month,
           ),
           descricao: t.description ?? null,
-          categoria: t.category?.name ?? null,
-          cliente_nome: cliente,
+          categoria,
+          cliente_nome: cliente ? String(cliente).trim() || null : null,
           cliente_advbox_id: t.customers_id ?? t.customer?.id ?? null,
           advbox_cost_center_id: t.cost_centers_id ?? t.cost_center?.id ?? null,
-          advbox_category_id: t.categories_revenue ?? t.categories_expense ?? t.category?.id ?? null,
+          advbox_category_id: t.categories_id ?? t.categories_revenue ?? t.categories_expense ?? t.category?.id ?? null,
           origem: "advbox",
           pendente_sync_advbox: false,
         };
