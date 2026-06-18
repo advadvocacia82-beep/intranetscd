@@ -3,46 +3,31 @@
 
 import { useMemo, useState } from "react";
 import {
-  Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard,
+  Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from "recharts";
-import NovoLancamentoAdvboxDialog from "@/components/financeiro/painel/NovoLancamentoAdvboxDialog";
+import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
 import {
-  computeRange, filtrarLancamentos, calcTotais, groupByMonth, getConsolidationDiagnostics,
+  computeRange, filtrarLancamentos, groupByMonth,
   type DateField, type Periodo,
 } from "@/components/financeiro/painel/consolidarLancamentos";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
-const fmtDate = (s?: string | null) => {
-  if (!s) return "—";
-  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s);
-};
-
-const labelTipo = (tipo: string) => tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência";
 
 export default function PainelAdvbox() {
   const [openDialog, setOpenDialog] = useState(false);
@@ -63,24 +48,45 @@ export default function PainelAdvbox() {
     [allRows, tipo, origem, status, dateField, range.from, range.to, search],
   );
 
-  const totais = useMemo(() => calcTotais(list), [list]);
-  const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
-  const audit = useMemo(() => {
-    const receitas = list.filter((r) => r.tipo === "receita");
-    const despesas = list.filter((r) => r.tipo === "despesa");
+  // KPIs com a MESMA REGRA do Financeiro Principal (src/pages/financeiro/Financeiro.tsx)
+  const kpis = useMemo(() => {
+    const today = new Date();
+    const todayStr = today.toISOString().slice(0, 10);
+    const ativos = list.filter((l) => l.status !== "cancelado");
+
+    const aReceber = ativos
+      .filter((l) => l.tipo === "receita" && l.status !== "pago" && l.status !== "recebido")
+      .reduce((s, l) => s + Number(l.valor || 0), 0);
+
+    const recebido = ativos
+      .filter((l) => l.tipo === "receita" && (l.status === "pago" || l.status === "recebido") && l.data_pagamento)
+      .reduce((s, l) => s + Number(l.valor || 0), 0);
+
+    const despesas = ativos
+      .filter((l) => l.tipo === "despesa")
+      .reduce((s, l) => s + Number(l.valor || 0), 0);
+
+    const despesasPagas = ativos
+      .filter((l) => l.tipo === "despesa" && l.data_pagamento)
+      .reduce((s, l) => s + Number(l.valor || 0), 0);
+
+    const atrasados = ativos.filter((l) =>
+      l.tipo === "receita" &&
+      l.status !== "pago" && l.status !== "recebido" &&
+      l.data_vencimento && l.data_vencimento < todayStr,
+    );
+    const atrasadosValor = atrasados.reduce((s, l) => s + Number(l.valor || 0), 0);
+
     return {
-      receitasQtd: receitas.length,
-      despesasQtd: despesas.length,
-      topDespesas: despesas.slice().sort((a, b) => b.valor - a.valor).slice(0, 50),
-      parcelas: list.filter((r) => r.isParcela).length,
-      pais: list.filter((r) => r.isPossivelLancamentoPai).length,
-      corrigidosTipo: list.filter((r) => r.tipo !== r.tipoOriginal).length,
-      valoresAjustados: list.filter((r) => r.valorFoiAjustado).length,
-      dedupe: getConsolidationDiagnostics(),
+      saldo: recebido - despesasPagas,
+      aReceber, recebido,
+      despesas, despesasPagas,
+      atrasadosValor, atrasadosCount: atrasados.length,
     };
   }, [list]);
 
-  // Contadores de diagnóstico (Etapa 6)
+  const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
+
   const debug = useMemo(() => {
     const byOrigem = { local: 0, advbox: 0, asaas: 0 };
     for (const r of allRows) {
@@ -92,6 +98,7 @@ export default function PainelAdvbox() {
   }, [allRows, list]);
 
   const mesAtualVazio = periodo === "mes_atual" && !isLoading && list.length === 0 && allRows.length > 0;
+
 
   return (
     <ModulePage
