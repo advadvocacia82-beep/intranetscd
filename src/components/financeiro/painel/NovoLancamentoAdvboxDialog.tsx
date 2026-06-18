@@ -158,6 +158,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     setIsRecurrent(false); setFrequencia("MENSAL");
     setIsInstallment(false); setNParcelas(2);
     setBillingChoice("NONE"); setSubmitBillingChoice(null); setGerarCarne(false);
+    setCpfCnpjManual("");
     setBoletosResult([]);
     setAsaasErrorPayload(null);
     setLastDiag(null);
