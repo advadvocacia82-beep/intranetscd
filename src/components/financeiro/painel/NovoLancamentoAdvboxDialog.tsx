@@ -97,6 +97,13 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   const [submitting, setSubmitting] = useState(false);
   const [boletosResult, setBoletosResult] = useState<BoletoInfo[]>([]);
+  const [lastDiag, setLastDiag] = useState<{
+    lancamentoId?: string | null;
+    advboxTxId?: string | null;
+    asaasChargeId?: string | null;
+    externalReference?: string | null;
+    duplicadosRemovidos: number;
+  } | null>(null);
 
   const selectedAccount = useMemo(
     () => accounts.find((a) => a.advbox_id === contaId),
