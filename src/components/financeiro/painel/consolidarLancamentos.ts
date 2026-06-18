@@ -57,6 +57,13 @@ export type LancamentoConsolidado = {
   classificacaoSistema: "Receita" | "Despesa" | "Transferência";
   classificacaoMotivo: string;
   cliente_nome: string | null;
+  cliente?: string | null;
+  customer_name?: string | null;
+  person_name?: string | null;
+  nome_cliente?: string | null;
+  pagador_nome?: string | null;
+  responsavel_nome?: string | null;
+  contraparte?: string | null;
   descricao: string | null;
   categoria: string | null;
   centro_custo: string | null;
@@ -85,6 +92,8 @@ export type LancamentoConsolidado = {
   lawsuit_advbox_id: number | null;
   asaas_customer_id: string | null;
   processo_id: string | null;
+  centro_custo_id: string | null;
+  conta_origem_id: string | null;
   funcionario_nome: string | null;
 };
 
@@ -206,6 +215,13 @@ export function consolidarLancamentos(
       classificacaoSistema: tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência",
       classificacaoMotivo: classificacao.motivo,
       cliente_nome: r.cliente_nome ?? null,
+      cliente: (r as any).cliente ?? null,
+      customer_name: (r as any).customer_name ?? null,
+      person_name: (r as any).person_name ?? null,
+      nome_cliente: (r as any).nome_cliente ?? null,
+      pagador_nome: (r as any).pagador_nome ?? null,
+      responsavel_nome: (r as any).responsavel_nome ?? null,
+      contraparte: (r as any).contraparte ?? null,
       descricao: r.descricao ?? null,
       categoria: r.categoria ?? null,
       centro_custo: r.centro_custo_nome ?? null,
@@ -233,6 +249,8 @@ export function consolidarLancamentos(
       lawsuit_advbox_id: (r as any).lawsuit_advbox_id ?? null,
       asaas_customer_id: (r as any).asaas_customer_id ?? null,
       processo_id: (r as any).processo_id ?? null,
+      centro_custo_id: (r as any).centro_custo_id ?? null,
+      conta_origem_id: (r as any).conta_origem_id ?? null,
       funcionario_nome: (r as any).funcionario_nome ?? null,
     });
   }

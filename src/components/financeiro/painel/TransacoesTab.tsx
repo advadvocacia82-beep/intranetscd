@@ -60,28 +60,44 @@ const ORIGEM_CLS: Record<string, string> = {
 
 export default function TransacoesTab() {
   const { data: allRows = [], isLoading, refetch } = usePainelAdvboxData();
-  const { asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap } = useCustomerNameMaps();
+  const {
+    asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap,
+    advboxTransactionMap, centroCustoMap, contaMap, isLoading: nomesLoading,
+  } = useCustomerNameMaps();
 
   const allRowsEnriched = useMemo(() => allRows.map((r) => ({
     ...r,
     cliente_nome: resolveNomeExibicaoLancamento({
       saved: r.cliente_nome,
+      cliente: (r as any).cliente,
+      customerName: (r as any).customer_name,
+      personName: (r as any).person_name,
+      nomeCliente: (r as any).nome_cliente,
+      pagadorNome: (r as any).pagador_nome,
+      responsavelNome: (r as any).responsavel_nome,
+      contraparte: (r as any).contraparte,
       funcionarioNome: r.funcionario_nome,
       asaasCustomerId: r.asaas_customer_id,
       asaasChargeId: r.asaas_charge_id,
       advboxCustomerId: r.cliente_advbox_id ?? r.advbox_customer_id,
+      advboxTransactionId: r.advbox_transaction_id,
       lawsuitAdvboxId: r.lawsuit_advbox_id,
       processoId: r.processo_id,
       tipo: r.tipo,
       categoria: r.categoria,
       descricao: r.descricao,
+      centroCustoId: (r as any).centro_custo_id,
+      contaId: (r as any).conta_origem_id,
       asaasCustomerNames: asaasMap,
       asaasChargeNames: asaasChargeMap,
       advboxCustomerNames: advboxMap,
+      advboxTransactionNames: advboxTransactionMap,
       advboxLawsuitNames: advboxLawsuitMap,
       processosLocaisNames: processosLocaisMap,
+      centroCustoNames: centroCustoMap,
+      contaNames: contaMap,
     }).name,
-  })), [allRows, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap]);
+  })), [allRows, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap, advboxTransactionMap, centroCustoMap, contaMap]);
 
   const [tipo, setTipo] = useState<"todos" | "receita" | "despesa">("todos");
   const [origem, setOrigem] = useState<string>("todos");
@@ -157,7 +173,7 @@ export default function TransacoesTab() {
           <span>Asaas: <strong className="text-foreground">{debug.asaas}</strong></span>
           <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
           <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
-          {isLoading && <span className="text-muted-foreground">(carregando…)</span>}
+          {(isLoading || nomesLoading) && <span className="text-muted-foreground">(carregando…)</span>}
         </CardContent>
       </Card>
 
@@ -300,13 +316,13 @@ export default function TransacoesTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading && (
+                {(isLoading || nomesLoading) && (
                   <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
                 )}
-                {!isLoading && list.length === 0 && (
+                {!isLoading && !nomesLoading && list.length === 0 && (
                   <TableRow><TableCell colSpan={11} className="py-6 text-center text-muted-foreground">Nenhuma transação encontrada</TableCell></TableRow>
                 )}
-                {list.map((r) => {
+                {!isLoading && !nomesLoading && list.map((r) => {
                   const overdue = r.status === "vencido";
                   const meta = STATUS_META[r.status];
                   return (
