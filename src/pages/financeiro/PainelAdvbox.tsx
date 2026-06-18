@@ -138,6 +138,17 @@ export default function PainelAdvbox() {
             </CardContent>
           </Card>
 
+          <Card className="border-dashed">
+            <CardContent className="grid gap-2 p-3 text-xs md:grid-cols-3">
+              <div><span className="text-muted-foreground">Receitas consideradas:</span> <strong className="text-success">{BRL(totais.receitas)}</strong> · Qtd: <strong>{audit.receitasQtd}</strong></div>
+              <div><span className="text-muted-foreground">Despesas consideradas:</span> <strong className="text-destructive">{BRL(totais.despesas)}</strong> · Qtd: <strong>{audit.despesasQtd}</strong></div>
+              <div><span className="text-muted-foreground">Saldo calculado:</span> <strong className={totais.saldo >= 0 ? "text-success" : "text-destructive"}>{BRL(totais.saldo)}</strong></div>
+              <div><span className="text-muted-foreground">Reclassificações:</span> <strong>{audit.corrigidosTipo}</strong></div>
+              <div><span className="text-muted-foreground">Valores ADVBOX ajustados:</span> <strong>{audit.valoresAjustados}</strong></div>
+              <div><span className="text-muted-foreground">Parcelas/Pais/Duplicidades:</span> <strong>{audit.parcelas}</strong> / <strong>{audit.pais}</strong> / <strong>{audit.dedupe.totalDuplicidadesRemovidas}</strong></div>
+            </CardContent>
+          </Card>
+
           {mesAtualVazio && (
             <Card className="border-warning/40 bg-warning/5">
               <CardContent className="p-3 text-sm">
