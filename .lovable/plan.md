@@ -1,64 +1,98 @@
-## Plano — Cliente obrigatório no Painel ADVBOX
+## Escopo
+Mexer **apenas** em `/financeiro/painel-advbox`. Não toco em Financeiro Principal, RPV, Precatório, Cobranças Asaas, hooks compartilhados ou cálculos.
 
-### Escopo protegido
-- Alterar somente a resolução/exibição de Cliente/Contraparte usada pelo Painel ADVBOX e suas tabelas.
-- Não alterar Financeiro Principal, menus antigos, RPV, Precatório, Cobranças Asaas antigas ou cálculos/KPIs.
-- Não criar tabelas, cache financeiro paralelo ou lógica financeira nova.
+## Parte 1 — Correções de fluxo no Novo Lançamento
 
-### Diagnóstico confirmado
-- A base `fin_view_unificada` possui 85 lançamentos no período de junho/2026 e 55 estão sem `cliente_nome` direto.
-- Vários desses registros têm IDs úteis, especialmente `advbox_customer_id`, `processo_id`, `advbox_transaction_id` e, em alguns casos, cobrança Asaas.
-- O helper atual ainda permite fallback visual proibido (`—`, `Pendente de vinculação`, `Sem vínculo`) e a aba Transações ainda imprime `r.cliente_nome || "—"`.
+Arquivo: `src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx`
 
-### Implementação proposta
-1. **Criar helper único `resolveNomeExibicaoLancamento()`**
-   - Centralizar em `src/lib/customer-name.ts`.
-   - Substituir o fallback proibido por uma última contraparte válida de negócio, nunca vazia.
-   - Retornar `{ name, source }` para auditoria.
+1. **Duplicidade definitiva**
+   - Antes de criar a cobrança Asaas, capturar timestamp `tBefore = new Date().toISOString()`.
+   - Após receber `asaas_charge_id`, fazer dedupe ampliado:
+     - Apagar registros `origem='asaas'` com mesmo `asaas_charge_id`.
+     - Apagar registros `origem='asaas'` criados após `tBefore` que apontem para o mesmo `customer_id` Asaas e valor — cobrindo o caso em que o trigger insere antes do nosso update.
+   - Após dedupe, vincular `asaas_charge_id` ao lançamento ADVBOX em uma única linha.
+   - Contabilizar e exibir `duplicadosRemovidos` no diagnóstico.
 
-2. **Ampliar a ordem de busca real**
-   - Campos do próprio lançamento: `cliente`, `cliente_nome`, `clienteName`, `nome_cliente`, `customer_name`, `person_name`, `pagador_nome`, `responsavel_nome`, `contraparte`.
-   - Financeiro Principal: usar o próprio `cliente_nome` vindo da mesma `fin_view_unificada` quando existir.
-   - Asaas: `asaas_customer_id` e `asaas_charge_id` via mapas de `asaas_customers` e `asaas_charges`.
-   - ADVBOX: resolver por `cliente_advbox_id` e também por `advbox_customer_id` (hoje vários registros têm esse campo, mas o Painel não usa).
-   - Processos ADVBOX: resolver por `lawsuit_advbox_id` e também por `processo_id` quando ele for um ID numérico de processo ADVBOX.
-   - Processos locais: resolver `processo_id` UUID na tabela `processos` quando aplicável.
-   - Responsável/contraparte: `funcionario_nome`, `responsavel_nome`, fornecedor/conta/centro/categoria/descrição quando for despesa interna.
+2. **Validação de valor**
+   - Logar no console o valor recebido pelo Asaas (`value` enviado e `value` retornado).
+   - Garantir que `parseBRL(valor)` está produzindo o número correto antes de enviar (já está, mas adicionar guard `if (valorTotal <= 0) abort`).
+   - Adicionar bloco de diagnóstico mostrando: valor digitado, valor enviado ADVBOX, valor enviado Asaas, valor retornado Asaas — para auditoria visual.
 
-3. **Expandir `useCustomerNameMaps()`**
-   - Incluir mapas adicionais necessários:
-     - `advbox_customer_id` → `advbox_clients.name`.
-     - `processo_id` numérico → `advbox_lawsuits.customer_name` / `name` / `responsible_name`.
-     - `processo_id` UUID → `processos.cliente_nome`.
-     - `asaas_charges.asaas_customer_id` → `asaas_customers.name` como fallback.
-   - Manter React Query com `staleTime` e sem `refetchOnWindowFocus`.
+3. **Abertura automática do boleto**
+   - Já existe `window.open` — adicionar fallback robusto:
+     - Tentar `window.open` imediatamente após `await` (mesmo gesto do usuário ainda é válido em browsers modernos).
+     - Se `window.open` retornar `null` (popup bloqueado), mostrar toast destacado **"Clique aqui para abrir o boleto"** com `action` clicável no toast (sonner action).
+   - Mostrar no painel de resultado um botão grande **"Imprimir boleto agora"** que faz `window.open(...)` + `window.print()` via novo tab.
 
-4. **Aplicar o helper nas tabelas do Painel ADVBOX**
-   - Dashboard: coluna `Cliente / Contraparte` passa a usar somente `resolveNomeExibicaoLancamento()`.
-   - Novo lançamento: a listagem usa a mesma tabela/helper.
-   - Transações: substituir `r.cliente_nome || "—"` pelo nome resolvido.
-   - Busca textual passa a indexar o nome resolvido.
+4. **Único lançamento consolidado por cobrança**
+   - Após o salvamento, fazer um `SELECT count(*) FROM fin_lancamentos WHERE asaas_charge_id = ?` e exibir no diagnóstico ("Lançamentos por cobrança: 1 ✓").
 
-5. **Auditoria temporária obrigatória**
-   - Ajustar o diagnóstico para mostrar:
-     - Total de lançamentos.
-     - Nome no lançamento.
-     - Financeiro Principal.
-     - Local/processo.
-     - Asaas.
-     - ADVBOX cliente.
-     - ADVBOX processo.
-     - Cobrança.
-     - Responsável/contraparte.
-     - Sem nome.
-   - A meta visual será `Sem nome: 0`.
-   - Remover o rótulo “Sem vínculo”.
+## Parte 2 — Ações de linha na tabela (Painel ADVBOX → Dashboard e Transações)
 
-6. **Remover textos proibidos da coluna Cliente**
-   - Não exibir `—`, `NULL`, vazio, `Cliente não identificado`, `Sem cliente`, `Sem vínculo` ou `Não encontrado` na coluna Cliente/Contraparte do Painel ADVBOX.
-   - Datas, descrições e boleto/pix podem continuar usando traço quando não forem a coluna Cliente, pois o pedido é específico da coluna Cliente.
+Arquivo: `src/pages/financeiro/PainelAdvbox.tsx` (LancamentosTable)
 
-### Validação
-- Consultar a base novamente para confirmar que os 55 lançamentos sem `cliente_nome` direto passam a ter fonte alternativa disponível.
-- Verificar por busca no código que o Painel ADVBOX não contém mais fallback proibido na coluna Cliente.
-- Resultado esperado na auditoria: `Sem nome: 0` nas tabelas do Painel ADVBOX.
+Adicionar coluna **Ações** com 3 botões `icon-only` por linha:
+- 👁 **Visualizar boleto** — abre `boleto_url`/`invoice_url`/`bank_slip_url` em nova aba; oculto se não houver.
+- ✏️ **Editar** — abre `EditarLancamentoDialog` (já importado).
+- 🗑 **Excluir** — abre `AlertDialog` de confirmação e deleta de `fin_lancamentos`.
+
+Os handlers e dialogs (edit/delete) já existem parcialmente — completar e conectar.
+
+## Parte 3 — Dashboard fintech moderna
+
+Substituir o layout atual da aba **Dashboard** por um visual fintech premium, **mantendo os dados e cálculos atuais** (`computeFinKpis` e `groupByMonth`).
+
+### Estrutura visual nova
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ HERO: Saldo do período (grande)  + delta vs período anterior │
+│       sparkline mini à direita                               │
+└──────────────────────────────────────────────────────────────┘
+┌─────────────┬─────────────┬─────────────┬─────────────┐
+│ Receita     │ Despesa     │ A receber   │ Atrasados   │
+│ recebida    │ paga        │ pendente    │ (alerta)    │
+│ + sparkline │ + sparkline │ + barra %   │ + contador  │
+└─────────────┴─────────────┴─────────────┴─────────────┘
+┌──────────────────────────────┬───────────────────────────┐
+│ Gráfico Receitas × Despesas  │ Donut: composição do mês  │
+│ (Area chart suave, gradient) │ (receita vs despesa vs    │
+│ — período completo           │  saldo pendente)          │
+└──────────────────────────────┴───────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│ Próximos vencimentos (timeline lateral, top 5)           │
+│ + Top categorias do período (barra horizontal monotone)  │
+└──────────────────────────────────────────────────────────┘
+│ Tabela de lançamentos (mantida, com nova coluna Ações)   │
+│ Bloco de auditoria/cobertura (compactado, collapsible)   │
+```
+
+### Estilo
+- Cards `rounded-2xl border bg-card/60 backdrop-blur` com sombras `shadow-sm`, hover `shadow-md`.
+- Tipografia: KPIs em `font-mono tabular-nums`, labels em `text-[11px] uppercase tracking-wider text-muted-foreground`.
+- Cores tokens do design system: `--success`, `--destructive`, `--primary`. **Sem hardcode.**
+- Sparklines com `recharts <AreaChart>` sem eixos, gradient `from-primary/40 to-transparent`.
+- Donut com `recharts <PieChart>` monotone (tons de primary + muted).
+- Ícones `lucide-react` em circle background `bg-primary/10 text-primary p-2 rounded-xl`.
+- Animação suave de entrada nos cards (`animate-in fade-in slide-in-from-bottom-2 duration-500`).
+
+### Componentes novos (todos em `src/components/financeiro/painel/`)
+- `DashboardHero.tsx` — saldo grande + delta + sparkline
+- `KpiCardModern.tsx` — KPI com sparkline embutida
+- `ReceitaDespesaChart.tsx` — area chart com gradient
+- `ComposicaoDonut.tsx` — donut composição
+- `ProximosVencimentos.tsx` — timeline lateral
+- `TopCategorias.tsx` — barras horizontais
+
+Cada componente recebe `lancs` ou KPIs já calculados — **zero mudança de cálculo**.
+
+### Bloco de auditoria
+- Colapsado por padrão dentro de `<Collapsible>` com título "Diagnóstico de cobertura de nomes".
+
+## Resultado esperado
+- ✅ Boleto abre automaticamente; botão "Imprimir agora" no resultado.
+- ✅ Nenhum lançamento duplicado após gerar cobrança (validado pelo contador no diagnóstico).
+- ✅ Tabela com botões Visualizar boleto / Editar / Excluir em cada linha.
+- ✅ Valor salvo = valor digitado = valor no Asaas (validado no diagnóstico).
+- ✅ Dashboard com visual fintech moderno: hero de saldo, KPIs com sparkline, area chart, donut, timeline de vencimentos, top categorias.
+- ✅ Nenhuma outra tela do sistema é alterada.
