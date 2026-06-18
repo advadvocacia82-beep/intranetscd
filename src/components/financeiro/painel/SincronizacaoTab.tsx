@@ -10,6 +10,7 @@ import {
 } from "@/hooks/useAdvboxCache";
 import { toast } from "sonner";
 import DiagnosticoPanel from "./DiagnosticoPanel";
+import ClientesDocumentosDiag from "./ClientesDocumentosDiag";
 
 function fmtAgo(iso: string | null) {
   if (!iso) return "nunca";
