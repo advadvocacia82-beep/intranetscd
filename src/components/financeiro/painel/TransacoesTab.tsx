@@ -18,6 +18,8 @@ import {
   useSyncAdvboxCadastros,
 } from "@/hooks/useAdvboxCache";
 import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveNomeExibicaoLancamento } from "@/lib/customer-name";
 import {
   computeRange,
   filtrarLancamentos,
