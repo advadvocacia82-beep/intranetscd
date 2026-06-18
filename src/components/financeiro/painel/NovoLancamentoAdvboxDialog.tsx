@@ -405,7 +405,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Valor *</Label>
-                <CurrencyInputBRL value={valor} onChange={setValor} showHint={false} />
+                <CurrencyInputAdvbox value={valor} onChange={setValor} />
               </div>
               <div>
                 <Label>Vencimento *</Label>
