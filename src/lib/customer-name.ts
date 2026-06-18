@@ -37,22 +37,31 @@ export function isPlaceholderName(value?: string | null): boolean {
   const v = value.trim();
   if (!v) return true;
   if (PLACEHOLDER_VALUES.has(v.toLowerCase())) return true;
+  if (/^\(?\s*\d{1,2}\s*\/\s*\d{1,2}\s*\)?$/.test(v)) return true;
   return isCustomerIdLike(v);
 }
 
 export type ResolveSource =
-  | "saved" | "funcionario"
+  | "saved" | "processo" | "funcionario"
   | "asaas_customer" | "asaas_charge"
-  | "advbox_client" | "advbox_lawsuit"
-  | "processo_local" | "categoria_descricao"
+  | "advbox_client" | "advbox_transaction" | "advbox_lawsuit"
+  | "local_tables" | "contraparte"
   | "fallback";
 
 export interface ResolveCustomerNameInput {
   saved?: string | null;
+  cliente?: string | null;
+  customerName?: string | null;
+  personName?: string | null;
+  nomeCliente?: string | null;
+  pagadorNome?: string | null;
+  responsavelNome?: string | null;
+  contraparte?: string | null;
   funcionarioNome?: string | null;
   asaasCustomerId?: string | null;
   asaasChargeId?: string | null;
   advboxCustomerId?: number | string | null;
+  advboxTransactionId?: number | string | null;
   lawsuitAdvboxId?: number | string | null;
   /** Texto/numérico/uuid — usado pra resolver processo */
   processoId?: string | number | null;
@@ -65,9 +74,14 @@ export interface ResolveCustomerNameInput {
   asaasCustomerNames?: Map<string, string>;
   asaasChargeNames?: Map<string, string>;
   advboxCustomerNames?: Map<number, string>;
+  advboxTransactionNames?: Map<string, string>;
   advboxLawsuitNames?: Map<number, string>;
   /** Map UUID processo_id → cliente_nome (tabela processos) */
   processosLocaisNames?: Map<string, string>;
+  centroCustoId?: string | null;
+  contaId?: string | null;
+  centroCustoNames?: Map<string, string>;
+  contaNames?: Map<string, string>;
 
   /** Override do fallback final — default: institucional */
   fallback?: string;
@@ -91,32 +105,27 @@ function asNumber(v: number | string | null | undefined): number | null {
 
 export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): ResolvedName {
   const {
-    saved, funcionarioNome,
-    asaasCustomerId, asaasChargeId, advboxCustomerId, lawsuitAdvboxId,
+    saved, cliente, customerName, personName, nomeCliente, pagadorNome, responsavelNome, contraparte, funcionarioNome,
+    asaasCustomerId, asaasChargeId, advboxCustomerId, advboxTransactionId, lawsuitAdvboxId,
     processoId, tipo, categoria, descricao,
     asaasCustomerNames, asaasChargeNames,
-    advboxCustomerNames, advboxLawsuitNames,
-    processosLocaisNames,
+    advboxCustomerNames, advboxTransactionNames, advboxLawsuitNames,
+    processosLocaisNames, centroCustoId, contaId, centroCustoNames, contaNames,
     fallback,
   } = input;
 
   // 1) próprio registro
-  const direct = pickFirstValid(saved);
+  const direct = pickFirstValid(saved, cliente, customerName, personName, nomeCliente, pagadorNome, responsavelNome, contraparte);
   if (direct) return { name: direct, source: "saved" };
 
-  // 2) Asaas cliente
-  if (asaasCustomerId && asaasCustomerNames) {
-    const v = asaasCustomerNames.get(asaasCustomerId);
-    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_customer" };
+  // 2) processo local (UUID) — antes de integrações para preservar vínculos internos
+  if (processoId && processosLocaisNames && typeof processoId === "string"
+      && /^[0-9a-f-]{36}$/i.test(processoId)) {
+    const v = processosLocaisNames.get(processoId);
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "processo" };
   }
 
-  // 3) Asaas cobrança
-  if (asaasChargeId && asaasChargeNames) {
-    const v = asaasChargeNames.get(asaasChargeId);
-    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_charge" };
-  }
-
-  // 4) ADVBOX cliente — tenta cliente_advbox_id e depois advbox_customer_id
+  // 3) ADVBOX cliente — cliente_advbox_id ou advbox_customer_id
   if (advboxCustomerNames) {
     const candidates = [asNumber(advboxCustomerId)].filter((x): x is number => x != null);
     for (const id of candidates) {
@@ -125,7 +134,13 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
     }
   }
 
-  // 5) ADVBOX processo — lawsuit_advbox_id e processo_id numérico
+  // 4) Transação ADVBOX — recupera nome do raw sync, incluindo parcelas sem cliente direto
+  if (advboxTransactionId && advboxTransactionNames) {
+    const v = advboxTransactionNames.get(String(advboxTransactionId));
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "advbox_transaction" };
+  }
+
+  // 5/6) ADVBOX processo — lawsuit_advbox_id e processo_id numérico
   if (advboxLawsuitNames) {
     const ids: number[] = [];
     const a = asNumber(lawsuitAdvboxId);
@@ -138,26 +153,37 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
     }
   }
 
-  // 6) processo local (UUID)
-  if (processoId && processosLocaisNames && typeof processoId === "string"
-      && /^[0-9a-f-]{36}$/i.test(processoId)) {
-    const v = processosLocaisNames.get(processoId);
-    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "processo_local" };
+  // 7) Asaas cliente
+  if (asaasCustomerId && asaasCustomerNames) {
+    const v = asaasCustomerNames.get(asaasCustomerId);
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_customer" };
   }
 
-  // 7) funcionário
-  const fnNome = pickFirstValid(funcionarioNome);
-  if (fnNome) return { name: fnNome, source: "funcionario" };
+  // 7) Asaas cobrança
+  if (asaasChargeId && asaasChargeNames) {
+    const v = asaasChargeNames.get(asaasChargeId);
+    if (!isPlaceholderName(v)) return { name: v!.trim(), source: "asaas_charge" };
+  }
 
-  // 8) despesa interna — usa categoria ou trecho da descrição
+  // 8/9) tabelas locais e contraparte válida
+  const localTableName = pickFirstValid(
+    centroCustoId ? centroCustoNames?.get(centroCustoId) : null,
+    contaId ? contaNames?.get(contaId) : null,
+  );
+  if (localTableName) return { name: localTableName, source: "local_tables" };
+
+  const counterpart = pickFirstValid(funcionarioNome, responsavelNome, contraparte);
+  if (counterpart) return { name: counterpart, source: funcionarioNome === counterpart ? "funcionario" : "contraparte" };
+
+  // 9) despesa interna — usa categoria ou trecho da descrição como contraparte operacional
   const isDespesa = String(tipo || "").toLowerCase().startsWith("desp");
   if (isDespesa) {
     const cat = pickFirstValid(categoria);
-    if (cat) return { name: cat, source: "categoria_descricao" };
+    if (cat) return { name: cat, source: "contraparte" };
     const desc = pickFirstValid(descricao);
     if (desc) {
       const short = desc.length > 60 ? desc.slice(0, 57).trimEnd() + "…" : desc;
-      return { name: short, source: "categoria_descricao" };
+      return { name: short, source: "contraparte" };
     }
   }
 

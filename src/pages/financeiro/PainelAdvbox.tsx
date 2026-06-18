@@ -237,30 +237,44 @@ function LancamentosTable({
   const [statusF, setStatusF] = useState<string>("todos");
   const {
     asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap,
+    advboxTransactionMap, centroCustoMap, contaMap, isLoading: nomesLoading,
   } = useCustomerNameMaps();
 
   const enriched = useMemo(() => {
     return lancs.map((l: any) => {
       const det = resolveCustomerNameDetailed({
         saved: l.cliente_nome,
+        cliente: l.cliente,
+        customerName: l.customer_name,
+        personName: l.person_name,
+        nomeCliente: l.nome_cliente,
+        pagadorNome: l.pagador_nome,
+        responsavelNome: l.responsavel_nome,
+        contraparte: l.contraparte,
         funcionarioNome: l.funcionario_nome,
         asaasCustomerId: l.asaas_customer_id ?? null,
         asaasChargeId: l.asaas_charge_id ?? null,
         advboxCustomerId: l.cliente_advbox_id ?? l.advbox_customer_id ?? null,
+        advboxTransactionId: l.advbox_transaction_id ?? null,
         lawsuitAdvboxId: l.lawsuit_advbox_id ?? null,
         processoId: l.processo_id ?? null,
         tipo: l.tipo,
         categoria: l.categoria,
         descricao: l.descricao,
+        centroCustoId: l.centro_custo_id ?? null,
+        contaId: l.conta_origem_id ?? null,
         asaasCustomerNames: asaasMap,
         asaasChargeNames: asaasChargeMap,
         advboxCustomerNames: advboxMap,
+        advboxTransactionNames: advboxTransactionMap,
         advboxLawsuitNames: advboxLawsuitMap,
         processosLocaisNames: processosLocaisMap,
+        centroCustoNames: centroCustoMap,
+        contaNames: contaMap,
       });
       return { ...l, cliente_nome_resolved: det.name, _resolveSource: det.source as ResolveSource };
     });
-  }, [lancs, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap]);
+  }, [lancs, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap, advboxTransactionMap, centroCustoMap, contaMap]);
 
   const rows = useMemo(() => enriched.filter((l: any) => {
     if (tipoF !== "todos" && l.tipo !== tipoF) return false;
@@ -275,10 +289,10 @@ function LancamentosTable({
   // Diagnóstico de cobertura — meta: Sem nome = 0
   const cobertura = useMemo(() => {
     const c: Record<ResolveSource, number> = {
-      saved: 0, funcionario: 0,
+      saved: 0, processo: 0, funcionario: 0,
       asaas_customer: 0, asaas_charge: 0,
-      advbox_client: 0, advbox_lawsuit: 0,
-      processo_local: 0, categoria_descricao: 0,
+      advbox_client: 0, advbox_transaction: 0, advbox_lawsuit: 0,
+      local_tables: 0, contraparte: 0,
       fallback: 0,
     };
     for (const r of enriched) c[r._resolveSource] = (c[r._resolveSource] || 0) + 1;
@@ -322,10 +336,12 @@ function LancamentosTable({
           <span>Asaas cliente: <strong className="text-foreground">{cobertura.asaas_customer}</strong></span>
           <span>Asaas cobrança: <strong className="text-foreground">{cobertura.asaas_charge}</strong></span>
           <span>ADVBOX cliente: <strong className="text-foreground">{cobertura.advbox_client}</strong></span>
+          <span>ADVBOX transação: <strong className="text-foreground">{cobertura.advbox_transaction}</strong></span>
           <span>ADVBOX processo: <strong className="text-foreground">{cobertura.advbox_lawsuit}</strong></span>
-          <span>Processo local: <strong className="text-foreground">{cobertura.processo_local}</strong></span>
+          <span>Processo/local: <strong className="text-foreground">{cobertura.processo}</strong></span>
           <span>Funcionário: <strong className="text-foreground">{cobertura.funcionario}</strong></span>
-          <span>Categoria/desc.: <strong className="text-foreground">{cobertura.categoria_descricao}</strong></span>
+          <span>Tabelas locais: <strong className="text-foreground">{cobertura.local_tables}</strong></span>
+          <span>Contraparte: <strong className="text-foreground">{cobertura.contraparte}</strong></span>
           <span>Institucional: <strong className="text-foreground">{cobertura.fallback}</strong></span>
           <span>Sem nome: <strong className={cn(semNome > 0 ? "text-destructive" : "text-success")}>{semNome}</strong></span>
         </div>
@@ -348,7 +364,7 @@ function LancamentosTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading ? (
+              {isLoading || nomesLoading ? (
                 <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
               ) : rows.length === 0 ? (
                 <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
