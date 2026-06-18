@@ -145,17 +145,6 @@ export default function PainelAdvbox() {
             </CardContent>
           </Card>
 
-          <Card className="border-dashed">
-            <CardContent className="grid gap-2 p-3 text-xs md:grid-cols-3">
-              <div><span className="text-muted-foreground">Receitas consideradas:</span> <strong className="text-success">{BRL(totais.receitas)}</strong> · Qtd: <strong>{audit.receitasQtd}</strong></div>
-              <div><span className="text-muted-foreground">Despesas consideradas:</span> <strong className="text-destructive">{BRL(totais.despesas)}</strong> · Qtd: <strong>{audit.despesasQtd}</strong></div>
-              <div><span className="text-muted-foreground">Saldo calculado:</span> <strong className={totais.saldo >= 0 ? "text-success" : "text-destructive"}>{BRL(totais.saldo)}</strong></div>
-              <div><span className="text-muted-foreground">Reclassificações:</span> <strong>{audit.corrigidosTipo}</strong></div>
-              <div><span className="text-muted-foreground">Valores ADVBOX ajustados:</span> <strong>{audit.valoresAjustados}</strong></div>
-              <div><span className="text-muted-foreground">Parcelas/Pais/Duplicidades:</span> <strong>{audit.parcelas}</strong> / <strong>{audit.pais}</strong> / <strong>{audit.dedupe.totalDuplicidadesRemovidas}</strong></div>
-            </CardContent>
-          </Card>
-
           {mesAtualVazio && (
             <Card className="border-warning/40 bg-warning/5">
               <CardContent className="p-3 text-sm">
@@ -164,15 +153,18 @@ export default function PainelAdvbox() {
             </Card>
           )}
 
-          {/* Cards */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <KpiCard icon={Wallet} label="Saldo (recebido − pago)" value={BRL(totais.saldo)}
-                     tone={totais.saldo >= 0 ? "success" : "destructive"} />
-            <KpiCard icon={TrendingUp} label="Receita prevista no período" value={BRL(totais.receitas)}
-                     sub={`Recebida: ${BRL(totais.recebidas)}`} tone="success" />
-            <KpiCard icon={TrendingDown} label="Despesa prevista no período" value={`- ${BRL(totais.despesas)}`}
-                     sub={`Paga: ${BRL(totais.pagas)}`} tone="destructive" />
+          {/* Cards — mesma regra do Financeiro Principal */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <KpiCard icon={Wallet} label="Saldo (recebido − pago)" value={BRL(kpis.saldo)}
+                     tone={kpis.saldo >= 0 ? "success" : "destructive"} />
+            <KpiCard icon={TrendingUp} label="Receita Prevista" value={BRL(kpis.aReceber)}
+                     sub={`Recebida: ${BRL(kpis.recebido)}`} tone="success" />
+            <KpiCard icon={TrendingDown} label="Despesa Prevista" value={`- ${BRL(kpis.despesas)}`}
+                     sub={`Paga: ${BRL(kpis.despesasPagas)}`} tone="destructive" />
+            <KpiCard icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasadosValor)}
+                     sub={`${kpis.atrasadosCount} vencida(s)`} tone="destructive" />
           </div>
+
 
           {/* Gráfico */}
           <Card>
