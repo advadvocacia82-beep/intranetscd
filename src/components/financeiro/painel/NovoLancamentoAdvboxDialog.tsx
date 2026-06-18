@@ -103,6 +103,10 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     asaasChargeId?: string | null;
     externalReference?: string | null;
     duplicadosRemovidos: number;
+    valorDigitado?: number;
+    valorAsaasEnviado?: number;
+    valorAsaasRetornado?: number;
+    lancamentosPorCobranca?: number;
   } | null>(null);
 
   const selectedAccount = useMemo(
@@ -233,19 +237,25 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       let asaasChargeIdSalvo: string | null = null;
       let externalRef: string | null = null;
       let duplicadosRemovidos = 0;
+      let valorAsaasEnviado: number | undefined;
+      let valorAsaasRetornado: number | undefined;
+      let lancamentosPorCobranca: number | undefined;
       if (billingActive) {
         if (!pessoa?.nome) {
           toast.warning("Vincule uma pessoa para gerar a cobrança Asaas.");
         } else {
           const useInstallment = isInstallment && nParcelas > 1 && billingChoice === "BOLETO";
           externalRef = advboxTxId ? `advbox_${advboxTxId}` : null;
+          valorAsaasEnviado = useInstallment ? valorPorParcela : valorTotal;
+          // Timestamp ANTES de criar a cobrança — usado p/ dedupe ampliado
+          const tBefore = new Date(Date.now() - 5000).toISOString();
           const body: any = {
             customer_name: pessoa.nome,
             customer_cpf_cnpj: pessoa.cpf_cnpj || undefined,
             customer_email: pessoa.email || undefined,
             customer_phone: pessoa.telefone || undefined,
             billing_type: billingChoice,
-            value: useInstallment ? valorPorParcela : valorTotal,
+            value: valorAsaasEnviado,
             due_date: vencimento,
             description: descricao || `Lançamento ${tipo}`,
             external_reference: externalRef || undefined,
@@ -254,29 +264,41 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
             body.installment_count = nParcelas;
             body.installment_value = valorPorParcela;
           }
+          console.log("[novo-lanc] → Asaas payload:", body);
           const { data: asaasRes, error: asaasErr } = await supabase.functions.invoke("asaas-create-charge", { body });
+          console.log("[novo-lanc] ← Asaas response:", asaasRes, asaasErr);
           if (asaasErr) toast.error(`Asaas: ${asaasErr.message}`);
           else if ((asaasRes as any)?.ok) {
             const c = (asaasRes as any).charge;
             asaasChargeIdSalvo = c?.asaas_id ?? null;
-            // ANTI-DUPLICIDADE: o trigger sync_asaas_charge_to_fin_lancamento pode ter
-            // criado um lançamento espelho com origem='asaas'. Removemos antes de
-            // vincular o asaas_charge_id ao lançamento principal (origem='advbox').
+            valorAsaasRetornado = Number(c?.value ?? 0);
+            // ANTI-DUPLICIDADE AMPLIADA
             if (asaasChargeIdSalvo) {
               try {
-                const { data: dupes } = await supabase
+                // (a) duplicatas com o mesmo asaas_charge_id
+                const { data: dupA } = await supabase
                   .from("fin_lancamentos")
                   .select("id")
                   .eq("asaas_charge_id", asaasChargeIdSalvo)
                   .eq("origem", "asaas");
-                if (dupes && dupes.length) {
-                  await supabase.from("fin_lancamentos")
-                    .delete()
-                    .in("id", (dupes as any[]).map((d) => d.id));
-                  duplicadosRemovidos = dupes.length;
+                // (b) espelhos criados pelo trigger no mesmo intervalo p/ mesmo cliente+valor (sem charge_id ainda)
+                const { data: dupB } = await supabase
+                  .from("fin_lancamentos")
+                  .select("id")
+                  .eq("origem", "asaas")
+                  .eq("valor", valorAsaasEnviado)
+                  .eq("cliente_nome", pessoa.nome)
+                  .gte("created_at", tBefore);
+                const ids = Array.from(new Set([
+                  ...(dupA || []).map((d: any) => d.id),
+                  ...(dupB || []).map((d: any) => d.id),
+                ]));
+                if (ids.length) {
+                  await supabase.from("fin_lancamentos").delete().in("id", ids);
+                  duplicadosRemovidos = ids.length;
                 }
               } catch (e) { console.warn("[novo-lanc] dedupe asaas:", e); }
-              // Agora vincula o asaas_charge_id ao lançamento ADVBOX
+              // Vincula o asaas_charge_id ao lançamento ADVBOX
               if (advboxTxId) {
                 await supabase.from("fin_lancamentos")
                   .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
@@ -286,6 +308,14 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                   .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: billingChoice } as any)
                   .eq("id", lancamentoLocalId);
               }
+              // Validação final: conta quantos lançamentos existem para essa cobrança
+              try {
+                const { count } = await supabase
+                  .from("fin_lancamentos")
+                  .select("id", { count: "exact", head: true })
+                  .eq("asaas_charge_id", asaasChargeIdSalvo);
+                lancamentosPorCobranca = count ?? undefined;
+              } catch (e) { console.warn("[novo-lanc] count check:", e); }
             }
             resultBoletos = [{
               id: c.asaas_id,
@@ -300,11 +330,18 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               billingType: billingChoice,
               parcela: useInstallment ? `1/${nParcelas}` : undefined,
             }];
-            // ABERTURA AUTOMÁTICA do boleto/cobrança (popup pode ser bloqueado).
+            // ABERTURA AUTOMÁTICA — robusta com fallback de toast
             const urlAuto = c.bank_slip_url || c.invoice_url;
             if (urlAuto) {
-              try { window.open(urlAuto, "_blank", "noopener,noreferrer"); }
-              catch (e) { console.warn("[novo-lanc] popup bloqueado:", e); }
+              let popup: Window | null = null;
+              try { popup = window.open(urlAuto, "_blank", "noopener,noreferrer"); }
+              catch (e) { console.warn("[novo-lanc] popup error:", e); }
+              if (!popup) {
+                toast.info("Popup bloqueado — clique para abrir o boleto", {
+                  action: { label: "Abrir boleto", onClick: () => window.open(urlAuto, "_blank", "noopener,noreferrer") },
+                  duration: 10000,
+                });
+              }
             }
           }
         }
@@ -316,6 +353,10 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
         asaasChargeId: asaasChargeIdSalvo,
         externalReference: externalRef,
         duplicadosRemovidos,
+        valorDigitado: valorTotal,
+        valorAsaasEnviado,
+        valorAsaasRetornado,
+        lancamentosPorCobranca,
       });
       toast.success("Lançamento criado!");
       setBoletosResult(resultBoletos);
@@ -341,27 +382,54 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           <div className="space-y-4">
             <BoletoViewer boletos={boletosResult} />
             {boletosResult[0]?.bankSlipUrl || boletosResult[0]?.invoiceUrl ? (
-              <Button
-                type="button" variant="outline" className="w-full"
-                onClick={() => {
-                  const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
-                  window.open(u, "_blank", "noopener,noreferrer");
-                }}
-              >
-                Abrir boleto para imprimir
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button" variant="outline"
+                  onClick={() => {
+                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
+                    window.open(u, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Abrir boleto
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const u = boletosResult[0].bankSlipUrl || boletosResult[0].invoiceUrl!;
+                    const w = window.open(u, "_blank", "noopener,noreferrer");
+                    setTimeout(() => { try { w?.print(); } catch {} }, 1200);
+                  }}
+                >
+                  🖨 Imprimir boleto agora
+                </Button>
+              </div>
             ) : null}
             {lastDiag && (
               <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1 font-mono">
                 <p className="font-sans font-medium text-sm mb-1">Diagnóstico</p>
                 <p>Duplicados removidos: <strong>{lastDiag.duplicadosRemovidos}</strong></p>
+                <p>Lançamentos por cobrança: <strong className={lastDiag.lancamentosPorCobranca === 1 ? "text-success" : "text-destructive"}>
+                  {lastDiag.lancamentosPorCobranca ?? "—"} {lastDiag.lancamentosPorCobranca === 1 ? "✓" : ""}
+                </strong></p>
+                {lastDiag.valorDigitado != null && (
+                  <p>Valor digitado: <strong>R$ {lastDiag.valorDigitado.toFixed(2)}</strong></p>
+                )}
+                {lastDiag.valorAsaasEnviado != null && (
+                  <p>Enviado Asaas: <strong>R$ {lastDiag.valorAsaasEnviado.toFixed(2)}</strong></p>
+                )}
+                {lastDiag.valorAsaasRetornado != null && (
+                  <p>Retornado Asaas: <strong className={
+                    Math.abs((lastDiag.valorAsaasRetornado ?? 0) - (lastDiag.valorAsaasEnviado ?? 0)) < 0.01
+                      ? "text-success" : "text-destructive"
+                  }>R$ {lastDiag.valorAsaasRetornado.toFixed(2)}</strong></p>
+                )}
                 <p>ID local: {lastDiag.lancamentoId ?? "—"}</p>
                 <p>ID ADVBOX: {lastDiag.advboxTxId ?? "—"}</p>
                 <p>ID Asaas: {lastDiag.asaasChargeId ?? "—"}</p>
                 <p>External Reference: {lastDiag.externalReference ?? "—"}</p>
               </div>
             )}
-            <Button className="w-full" onClick={() => { onOpenChange(false); resetForm(); }}>Concluir</Button>
+            <Button className="w-full" variant="secondary" onClick={() => { onOpenChange(false); resetForm(); }}>Concluir</Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
