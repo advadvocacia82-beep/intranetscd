@@ -1,4 +1,4 @@
-import { ExternalLink, Copy, Mail, FileText } from "lucide-react";
+import { ExternalLink, Copy, Mail, FileText, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -8,10 +8,13 @@ export interface BoletoInfo {
   invoiceUrl?: string | null;
   bankSlipUrl?: string | null;
   paymentBookUrl?: string | null;
+  pixPayload?: string | null;
+  pixImage?: string | null;
   value?: number;
   dueDate?: string;
   parcela?: string;
   status?: string;
+  billingType?: string;
 }
 
 interface Props {
