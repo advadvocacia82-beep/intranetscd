@@ -311,6 +311,17 @@ function LancamentosTable({
             </Select>
           </div>
         </div>
+        {/* Diagnóstico de cobertura de nomes */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground pt-2">
+          <span><strong className="text-foreground">{comNome}/{totalEnriched}</strong> com nome</span>
+          <span>Salvo: <strong className="text-foreground">{cobertura.saved}</strong></span>
+          <span>Asaas cliente: <strong className="text-foreground">{cobertura.asaas_customer}</strong></span>
+          <span>Asaas cobrança: <strong className="text-foreground">{cobertura.asaas_charge}</strong></span>
+          <span>ADVBOX cliente: <strong className="text-foreground">{cobertura.advbox_client}</strong></span>
+          <span>ADVBOX processo: <strong className="text-foreground">{cobertura.advbox_lawsuit}</strong></span>
+          <span>Funcionário: <strong className="text-foreground">{cobertura.funcionario}</strong></span>
+          <span>Sem vínculo: <strong className={cn(semNome > 0 ? "text-amber-600 dark:text-amber-400" : "text-success")}>{semNome}</strong></span>
+        </div>
       </CardHeader>
       <CardContent className="p-0">
         <div className="max-h-[500px] overflow-auto">
@@ -320,7 +331,7 @@ function LancamentosTable({
                 <TableHead>Vencimento</TableHead>
                 <TableHead>Pagamento</TableHead>
                 <TableHead>Tipo</TableHead>
-                <TableHead>Cliente</TableHead>
+                <TableHead>Cliente / Contraparte</TableHead>
                 <TableHead>Descrição</TableHead>
                 <TableHead>Categoria</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
