@@ -359,7 +359,7 @@ function LancamentosTable({
                     {fmtDate(l.data_pagamento)}
                   </TableCell>
                   <TableCell className="capitalize text-xs">{l.tipo}</TableCell>
-                  <TableCell className="max-w-[180px] truncate">{l.cliente_nome_resolved || "—"}</TableCell>
+                  <TableCell className="max-w-[180px] truncate font-medium" title={l.cliente_nome_resolved}>{l.cliente_nome_resolved}</TableCell>
                   <TableCell className="max-w-[220px] truncate">{l.descricao || "—"}</TableCell>
                   <TableCell className="max-w-[140px] truncate text-xs">{l.categoria || "—"}</TableCell>
                   <TableCell className={cn(
