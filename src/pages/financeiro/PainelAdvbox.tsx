@@ -201,7 +201,7 @@ export default function PainelAdvbox() {
         </TabsContent>
       </Tabs>
 
-      <NovoLancamentoDialog open={openDialog} onOpenChange={setOpenDialog} defaultTipo={defaultTipo} />
+      <NovoLancamentoAdvboxDialog open={openDialog} onOpenChange={setOpenDialog} />
     </ModulePage>
   );
 }
