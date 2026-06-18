@@ -29,7 +29,7 @@ import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
-import { resolveCustomerName } from "@/lib/customer-name";
+import { resolveCustomerNameDetailed, type ResolveSource } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
 import { cn } from "@/lib/utils";
 
@@ -235,30 +235,53 @@ function LancamentosTable({
   const [q, setQ] = useState("");
   const [tipoF, setTipoF] = useState<"todos" | "receita" | "despesa">("todos");
   const [statusF, setStatusF] = useState<string>("todos");
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
+  const { asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap } = useCustomerNameMaps();
 
-  const rows = useMemo(() => {
-    return lancs
-      .map((l: any) => ({
-        ...l,
-        cliente_nome_resolved: resolveCustomerName({
-          saved: l.cliente_nome,
-          asaasCustomerId: l.asaas_customer_id ?? null,
-          advboxCustomerId: l.cliente_advbox_id ?? null,
-          asaasCustomerNames: asaasMap,
-          advboxCustomerNames: advboxMap,
-        }),
-      }))
-      .filter((l: any) => {
-        if (tipoF !== "todos" && l.tipo !== tipoF) return false;
-        if (statusF !== "todos" && l.status !== statusF) return false;
-        if (q) {
-          const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
-          if (!hay.includes(q.toLowerCase())) return false;
-        }
-        return true;
+  const enriched = useMemo(() => {
+    return lancs.map((l: any) => {
+      const det = resolveCustomerNameDetailed({
+        saved: l.cliente_nome,
+        funcionarioNome: l.funcionario_nome,
+        asaasCustomerId: l.asaas_customer_id ?? null,
+        asaasChargeId: l.asaas_charge_id ?? null,
+        advboxCustomerId: l.cliente_advbox_id ?? null,
+        lawsuitAdvboxId: l.lawsuit_advbox_id ?? null,
+        asaasCustomerNames: asaasMap,
+        asaasChargeNames: asaasChargeMap,
+        advboxCustomerNames: advboxMap,
+        advboxLawsuitNames: advboxLawsuitMap,
+        fallback: l.tipo === "despesa"
+          ? (l.categoria?.trim() ? `(${l.categoria.trim()})` : "—")
+          : "⚠ Pendente de vinculação",
       });
-  }, [lancs, asaasMap, advboxMap, tipoF, statusF, q]);
+      return { ...l, cliente_nome_resolved: det.name, _resolveSource: det.source as ResolveSource };
+    });
+  }, [lancs, asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap]);
+
+  const rows = useMemo(() => enriched.filter((l: any) => {
+    if (tipoF !== "todos" && l.tipo !== tipoF) return false;
+    if (statusF !== "todos" && l.status !== statusF) return false;
+    if (q) {
+      const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
+      if (!hay.includes(q.toLowerCase())) return false;
+    }
+    return true;
+  }), [enriched, tipoF, statusF, q]);
+
+  // Diagnóstico de cobertura de nomes
+  const cobertura = useMemo(() => {
+    const c: Record<ResolveSource, number> = {
+      saved: 0, funcionario: 0,
+      asaas_customer: 0, asaas_charge: 0,
+      advbox_client: 0, advbox_lawsuit: 0,
+      fallback: 0,
+    };
+    for (const r of enriched) c[r._resolveSource] = (c[r._resolveSource] || 0) + 1;
+    return c;
+  }, [enriched]);
+  const totalEnriched = enriched.length;
+  const semNome = cobertura.fallback;
+  const comNome = totalEnriched - semNome;
 
   return (
     <Card>
