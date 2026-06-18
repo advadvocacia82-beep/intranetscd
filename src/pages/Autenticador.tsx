@@ -142,11 +142,9 @@ export default function Autenticador() {
           <p className="text-sm text-muted-foreground max-w-sm">
             {search
               ? "Tente buscar com outros termos."
-              : isAdmin
-              ? "Adicione códigos TOTP fazendo upload de um QR Code do Google Authenticator ou inserindo manualmente."
-              : "Solicite ao administrador que adicione os códigos de autenticação dos tribunais."}
+              : "Adicione códigos TOTP fazendo upload de um QR Code do Google Authenticator ou inserindo manualmente."}
           </p>
-          {isAdmin && !search && (
+          {!search && (
             <Button onClick={() => setAddOpen(true)} className="mt-4 gap-2">
               <Plus size={16} />
               Adicionar Primeiro Código
@@ -165,7 +163,8 @@ export default function Autenticador() {
               algorithm={record.algorithm}
               digits={record.digits}
               period={record.period}
-              isAdmin={isAdmin}
+              isAdmin={record.added_by === user?.id}
+
               onDelete={(id) => {
                 const target = records.find((r) => r.id === id);
                 if (target) setDeleteTarget(target);
