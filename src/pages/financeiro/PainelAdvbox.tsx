@@ -235,7 +235,7 @@ export default function PainelAdvbox() {
           </div>
 
           {/* Tabela de lançamentos reais */}
-          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos do período" />
+          <LancamentosTable lancs={lancsDeduped} isLoading={isLoading} title="Lançamentos do período" />
 
           {/* Auditoria — colapsada */}
           <Collapsible>
@@ -245,7 +245,7 @@ export default function PainelAdvbox() {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-2">
-              <AuditoriaCard kpisPainel={kpis} qtdPainel={lancs.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
+              <AuditoriaCard kpisPainel={kpis} qtdPainel={lancsDeduped.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
             </CollapsibleContent>
           </Collapsible>
         </TabsContent>
@@ -268,7 +268,7 @@ export default function PainelAdvbox() {
               </Button>
             </div>
           </div>
-          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos recentes do período" />
+          <LancamentosTable lancs={lancsDeduped} isLoading={isLoading} title="Lançamentos recentes do período" />
         </TabsContent>
 
         {/* ============ TRANSAÇÕES ============ */}
