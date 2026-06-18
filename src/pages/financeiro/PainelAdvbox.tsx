@@ -222,7 +222,8 @@ export default function PainelAdvbox() {
   return (
     <ModulePage
       title="Painel Financeiro (ADVBOX)"
-      subtitle="Réplica da tela financeira do ADVBOX com geração de boleto/carnê via Asaas"
+      description="Réplica da tela financeira do ADVBOX com geração de boleto/carnê via Asaas"
+      icon={LayoutDashboard}
     >
       {/* Topo: ação + cards */}
       <div className="mb-4 flex justify-end">
