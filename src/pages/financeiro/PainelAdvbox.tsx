@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
   Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
-  CreditCard, ExternalLink, QrCode, Pencil, Trash2,
+  CreditCard, ExternalLink, Pencil, Trash2, Eye, ChevronDown,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,10 +19,10 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
-} from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Collapsible, CollapsibleContent, CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -32,6 +32,12 @@ import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDial
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import DashboardHero from "@/components/financeiro/painel/dashboard/DashboardHero";
+import KpiCardModern from "@/components/financeiro/painel/dashboard/KpiCardModern";
+import ReceitaDespesaChart from "@/components/financeiro/painel/dashboard/ReceitaDespesaChart";
+import ComposicaoDonut from "@/components/financeiro/painel/dashboard/ComposicaoDonut";
+import ProximosVencimentos from "@/components/financeiro/painel/dashboard/ProximosVencimentos";
+import TopCategorias from "@/components/financeiro/painel/dashboard/TopCategorias";
 import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerNameDetailed, type ResolveSource } from "@/lib/customer-name";
