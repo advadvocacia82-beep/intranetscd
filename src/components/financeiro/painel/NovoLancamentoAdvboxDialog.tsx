@@ -255,9 +255,12 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               invoiceUrl: c.invoice_url,
               bankSlipUrl: c.bank_slip_url,
               paymentBookUrl: gerarCarne ? c.payment_book_url : null,
+              pixPayload: c.pix_payload ?? c.pix_qr_code ?? null,
+              pixImage: c.pix_image ?? c.pix_qr_image ?? null,
               value: useInstallment ? valorPorParcela : valorTotal,
               dueDate: isoToDDMMYYYY(vencimento),
               status: c.status,
+              billingType: billingChoice,
               parcela: useInstallment ? `1/${nParcelas}` : undefined,
             }];
           }
