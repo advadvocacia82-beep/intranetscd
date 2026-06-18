@@ -652,23 +652,41 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               )}
             </div>
 
-            {/* Gerar cobrança */}
+            {/* Gerar cobrança — cards clicáveis */}
             {podeMostrarCobranca && (
-              <div className="space-y-3 rounded-md border border-primary/30 bg-primary/5 p-3">
-                <p className="text-sm font-medium">Gerar cobrança</p>
-                <RadioGroup value={billingChoice} onValueChange={(v) => setBillingChoice(v as BillingChoice)} className="grid grid-cols-2 gap-2">
+              <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold">Gerar cobrança</p>
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Asaas
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                   {[
-                    { v: "NONE", l: "Não gerar cobrança" },
-                    { v: "BOLETO", l: "Boleto" },
-                    { v: "CREDIT_CARD", l: "Cartão de Crédito" },
-                    { v: "PIX", l: "Pix" },
-                  ].map((o) => (
-                    <label key={o.v} className="flex cursor-pointer items-center gap-2 rounded-md border bg-background p-2 text-sm">
-                      <RadioGroupItem value={o.v} id={`bc-${o.v}`} />
-                      <span>{o.l}</span>
-                    </label>
-                  ))}
-                </RadioGroup>
+                    { v: "NONE", l: "Não gerar", Icon: Ban },
+                    { v: "BOLETO", l: "Boleto", Icon: FileText },
+                    { v: "PIX", l: "Pix", Icon: QrCode },
+                    { v: "CREDIT_CARD", l: "Cartão", Icon: CreditCard },
+                  ].map((o) => {
+                    const active = billingChoice === (o.v as BillingChoice);
+                    return (
+                      <button
+                        key={o.v}
+                        type="button"
+                        onClick={() => setBillingChoice(o.v as BillingChoice)}
+                        className={[
+                          "flex flex-col items-center justify-center gap-1 rounded-lg border p-3 text-xs transition",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                            : "border-border bg-background hover:border-primary/50 hover:bg-primary/5",
+                        ].join(" ")}
+                      >
+                        <o.Icon size={18} />
+                        <span className="font-medium">{o.l}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 {!pessoa && billingChoice !== "NONE" && (
                   <p className="text-xs text-destructive">Selecione uma pessoa para gerar a cobrança.</p>
                 )}
@@ -681,11 +699,45 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               </div>
             )}
 
-            <DialogFooter>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting && <Loader2 size={14} className="animate-spin" />}
-                Salvar dados
+            <DialogFooter className="sticky bottom-0 -mx-5 mt-2 flex-row gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                disabled={submitting}
+                onClick={() => { onOpenChange(false); resetForm(); }}
+              >
+                Cancelar
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="flex-1"
+                disabled={submitting}
+                onClick={(e) => {
+                  setBillingChoice("NONE");
+                  const form = (e.currentTarget as HTMLButtonElement).closest("form");
+                  setTimeout(() => form?.requestSubmit(), 0);
+                }}
+              >
+                {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
+                Salvar
+              </Button>
+              {podeMostrarCobranca && (
+                <Button
+                  type="button"
+                  className="flex-1"
+                  disabled={submitting}
+                  onClick={(e) => {
+                    if (billingChoice === "NONE") setBillingChoice("BOLETO");
+                    const form = (e.currentTarget as HTMLButtonElement).closest("form");
+                    setTimeout(() => form?.requestSubmit(), 0);
+                  }}
+                >
+                  {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
+                  Salvar e Gerar Cobrança
+                </Button>
+              )}
             </DialogFooter>
           </form>
         )}
