@@ -20,20 +20,43 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function advboxGet(endpoint: string, token: string, params?: Record<string, string>) {
+async function sleep(ms: number) { return new Promise((r) => setTimeout(r, ms)); }
+
+async function advboxGet(
+  endpoint: string,
+  token: string,
+  params?: Record<string, string>,
+  retries = 5,
+) {
   const url = new URL(`${ADVBOX_BASE_URL}/${endpoint}`);
   if (params) for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url.toString(), {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-      "User-Agent": "Mozilla/5.0 LovableIntranet",
-    },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`ADVBOX ${endpoint} ${res.status}: ${text.slice(0, 200)}`);
-  try { return JSON.parse(text); } catch { return {}; }
+
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 LovableIntranet",
+      },
+    });
+    const text = await res.text();
+
+    // 429 → backoff exponencial respeitando Retry-After
+    if (res.status === 429 && attempt < retries) {
+      const ra = Number(res.headers.get("retry-after")) || 0;
+      const wait = ra > 0 ? ra * 1000 : Math.min(60_000, 2_000 * Math.pow(2, attempt));
+      console.warn(`[advbox] 429 em ${endpoint} (tentativa ${attempt + 1}/${retries}) — aguardando ${wait}ms`);
+      await sleep(wait);
+      attempt += 1;
+      continue;
+    }
+
+    if (!res.ok) throw new Error(`ADVBOX ${endpoint} ${res.status}: ${text.slice(0, 200)}`);
+    try { return JSON.parse(text); } catch { return {}; }
+  }
 }
+
 
 function isAsaas(name: string, institution?: string | null) {
   const s = `${name ?? ""} ${institution ?? ""}`.toLowerCase();
