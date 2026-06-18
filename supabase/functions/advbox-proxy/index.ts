@@ -77,6 +77,9 @@ Deno.serve(async (req) => {
       "transactions",
       "settings",
       "posts",
+      "categories",
+      "cost-centers",
+      "banks",
     ];
     const endpointBase = endpoint.split("/")[0];
     if (!allowedPrefixes.includes(endpointBase)) {

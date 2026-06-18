@@ -1,0 +1,2 @@
+ALTER TABLE public.fin_lancamentos ADD COLUMN IF NOT EXISTS advbox_transaction_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS fin_lancamentos_advbox_transaction_id_uniq ON public.fin_lancamentos(advbox_transaction_id) WHERE advbox_transaction_id IS NOT NULL;

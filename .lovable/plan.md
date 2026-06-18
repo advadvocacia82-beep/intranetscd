@@ -1,141 +1,132 @@
+# Painel Financeiro estilo ADVBOX
 
-## Diagnóstico: por que voltou
+Página única e consolidada que reproduz a tela financeira do ADVBOX (cards, gráfico, filtros, tabela, modal de novo lançamento com geração de boleto/carnê Asaas), reutilizando integrações já existentes no projeto.
 
-Auditando o fluxo Asaas → `asaas_charges` → `fin_lancamentos` → UI ("Recebidos" etc.) encontrei **4 brechas** que reintroduzem o placeholder mesmo depois das correções anteriores:
+## Nova rota
 
-1. **Webhook (`asaas-webhook/index.ts:133`)** — grava `customer_name: payment.customerName ?? null` cru. Quando o Asaas manda `"—"`, `"-"`, `""`, espaços ou eco do `cus_…`, o valor entra como nome "válido" e a UI exibe.
-2. **Sync (`asaas-sync-charges/index.ts:145-188`)** — `resolveCustomerName` valida apenas `!data.name.startsWith("cus_")`. Aceita `"—"`, `"-"`, `"null"` e cacheia em `asaas_customers`, contaminando todas as próximas cobranças do mesmo cliente.
-3. **Resolver (`asaas-resolve-customers/index.ts:73-84`)** — o filtro de quem "ainda precisa resolver" só considera `null`/`""`/`cus_%`. Linhas com `"—"`/`"-"` no cache nunca entram na fila de reconciliação.
-4. **UI** — algumas telas (`Financeiro.tsx` aba Clientes linha 209, dialog `CobrancasAsaas.tsx:927`, `Lancamentos.tsx:372`) ainda exibem `cliente_nome || "—"` sem usar `resolveCustomerName`, e a aba "Recebidos" agrupa pelo cliente cru — por isso o usuário vê o fallback voltar.
+- `/financeiro/painel-advbox` (link no menu Financeiro). Nenhuma página atual é alterada/removida.
 
-Resultado: basta 1 webhook novo com `customerName="—"` para o ciclo recomeçar. A correção tem que ser **idempotente + fail-closed em todas as camadas**.
+## Estrutura visual (componentes novos em `src/components/financeiro/painel/`)
 
----
+- `PainelCards.tsx` — 3 cards: Saldo, Receita prevista, Despesa prevista (com % vs mês anterior e dropdown de detalhamento por conta).
+- `PainelGrafico.tsx` — Recharts BarChart 6 meses, Receitas (azul) x Despesas (vermelho), agrupado por vencimento.
+- `PainelFiltros.tsx` — regime (competência/vencimento), mês, ano, tipo, cliente (busca), categoria (multi), status, intervalo de datas, "apenas registro interno", "arquivados".
+- `PainelTabela.tsx` — colunas Vencimento/Pagamento/Competência/Lançamento/Boleto/Categoria/Valor/Status/Ações, seleção em lote, paginação, datas vencidas em vermelho, ícone 💳 quando há boleto.
+- `BoletoViewer.tsx` — exibido após criar cobrança: botões "Visualizar boleto", "Copiar link", "Enviar por e-mail".
+- `PainelAdvboxPage.tsx` — orquestra tudo.
 
-## Plano (idempotente, zero quebra)
+## Modal de novo lançamento
 
-### 1) Banco — função única de saneamento + trigger no webhook (migration)
+`NovoLancamentoAdvboxDialog.tsx` com lógica condicional completa:
 
-```sql
--- Helper imutável: retorna NULL se o valor for placeholder
-CREATE OR REPLACE FUNCTION public.fin_clean_customer_name(p text)
-RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE
-    WHEN p IS NULL THEN NULL
-    WHEN btrim(p) = '' THEN NULL
-    WHEN btrim(p) IN ('—','-','–','—','null','NULL','Cliente não identificado') THEN NULL
-    WHEN btrim(p) ~* '^cus_[0-9a-z]+$' THEN NULL
-    WHEN btrim(p) ~* '^customer_[0-9a-z]+$' THEN NULL
-    ELSE btrim(p)
-  END;
-$$;
+- Tipo (Receita/Despesa/Transferência) controla campos.
+- Selects com busca alimentados via `useAdvbox` (customers, lawsuits, categories, cost-centers, banks).
+- Máscara monetária via `CurrencyInputBRL` já existente.
+- Seção "Repetir": recorrente (semanal/mensal/anual) ou parcelado (2–100, com preview do valor por parcela).
+- Seção "Gerar cobrança" aparece só quando Tipo=Receita + Conta=ASAAS + não-interno: escolha Boleto/Cartão.
+- Seção "Carnê" aparece quando Parcelado + ASAAS + Boleto.
+- Upload de anexos (drag & drop).
+- Botão "Salvar dados" azul full-width.
 
--- Trigger BEFORE INS/UPD em asaas_charges normaliza customer_name
-CREATE OR REPLACE FUNCTION public.trg_asaas_charges_clean_name()
-RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.customer_name := public.fin_clean_customer_name(NEW.customer_name);
-  -- Se ficou NULL e temos cache em asaas_customers, hidrata na hora
-  IF NEW.customer_name IS NULL AND NEW.asaas_customer_id IS NOT NULL THEN
-    SELECT public.fin_clean_customer_name(name) INTO NEW.customer_name
-    FROM public.asaas_customers WHERE asaas_id = NEW.asaas_customer_id;
-  END IF;
-  RETURN NEW;
-END $$;
+## Integração ADVBOX (via proxy seguro existente)
 
-DROP TRIGGER IF EXISTS asaas_charges_clean_name ON public.asaas_charges;
-CREATE TRIGGER asaas_charges_clean_name
-BEFORE INSERT OR UPDATE OF customer_name, asaas_customer_id
-ON public.asaas_charges
-FOR EACH ROW EXECUTE FUNCTION public.trg_asaas_charges_clean_name();
+Extensão de `src/hooks/useAdvbox.ts` (não cria env vars VITE_ADVBOX_*; o token continua no backend):
 
--- Mesma proteção em asaas_customers (cache)
-CREATE OR REPLACE FUNCTION public.trg_asaas_customers_clean_name()
-RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.name := public.fin_clean_customer_name(NEW.name);
-  RETURN NEW;
-END $$;
-DROP TRIGGER IF EXISTS asaas_customers_clean_name ON public.asaas_customers;
-CREATE TRIGGER asaas_customers_clean_name
-BEFORE INSERT OR UPDATE OF name ON public.asaas_customers
-FOR EACH ROW EXECUTE FUNCTION public.trg_asaas_customers_clean_name();
+- `useAdvboxCategories(tipo)` → GET `categories?type=revenue|expense`
+- `useAdvboxCostCenters()` → GET `cost-centers`
+- `useAdvboxBanks()` → GET `banks`
+- `useAdvboxCreateTransaction()` → POST `transactions` (payload conforme spec do usuário)
+- `useAdvboxUpdateTransaction()` / `useAdvboxDeleteTransaction()`
+- `useAdvboxTransactions` já existe — adicionado suporte a filtros (mês, status, tipo, cliente).
 
--- Backfill: zera placeholders existentes
-UPDATE public.asaas_customers
-   SET name = NULL
- WHERE public.fin_clean_customer_name(name) IS NULL AND name IS NOT NULL;
+Edge function `advbox-proxy` recebe esses novos endpoints automaticamente (já é genérico via `?endpoint=`).
 
-UPDATE public.asaas_charges
-   SET customer_name = NULL
- WHERE public.fin_clean_customer_name(customer_name) IS NULL AND customer_name IS NOT NULL;
+## Integração ASAAS (nova edge function dedicada)
 
-UPDATE public.fin_lancamentos
-   SET cliente_nome = NULL
- WHERE public.fin_clean_customer_name(cliente_nome) IS NULL AND cliente_nome IS NOT NULL;
+`supabase/functions/asaas-lancamento-boleto/index.ts`:
 
--- Propaga nomes bons do cache para charges/lançamentos vazios
-UPDATE public.asaas_charges ac
-   SET customer_name = cu.name
-  FROM public.asaas_customers cu
- WHERE ac.asaas_customer_id = cu.asaas_id
-   AND ac.customer_name IS NULL
-   AND cu.name IS NOT NULL;
+- Input: `{ lancamento_id, customer:{name,cpfCnpj,email,phone}, billingType, value, dueDate, description, parcelas?, gerarCarne? }`
+- Fluxo:
+  1. Upsert customer Asaas (reusa lógica do `asaas_customers`).
+  2. Se `parcelas>1` e `gerarCarne` → cria N pagamentos com `externalReference = lancamento_id_parcela_N`; opcional `POST /payments/{id}/sendByEmail`.
+  3. Caso contrário cria pagamento único.
+  4. Retorna `[{ id, bankSlipUrl, invoiceUrl, status, parcela }]`.
+- Valida JWT, CORS, zod no input, usa `ASAAS_API_KEY` já existente.
+- Webhook Asaas atual já atualiza `asaas_charges` → status reflete na tabela.
 
-UPDATE public.fin_lancamentos fl
-   SET cliente_nome = ac.customer_name
-  FROM public.asaas_charges ac
- WHERE fl.asaas_charge_id = ac.asaas_id
-   AND fl.cliente_nome IS NULL
-   AND ac.customer_name IS NOT NULL;
-```
+## Persistência dupla (ADVBOX + local)
 
-### 2) Edge functions — sanitização no ponto de escrita
+Ao salvar no modal:
 
-- **`asaas-webhook/index.ts`**: substituir `customer_name: payment.customerName ?? null` por uma função `cleanName(raw)` local (mesma regra do SQL); aplicar também antes de upsert.
-- **`asaas-sync-charges/index.ts` (`resolveCustomerName`)**: trocar o teste `!name.startsWith("cus_")` por `isValidName(name)` (rejeita `—`, `-`, `null`, `cus_*`, `customer_*`, vazio, espaços).
-- **`asaas-resolve-customers/index.ts`**: ampliar o filtro de "unresolved" e o `.or(...)` para incluir `—`, `-`, `–`, `null`, `customer_%`. Quando o Asaas devolver placeholder, **não** cachear o nome (apenas registrar `last_resolution_error`).
+1. POST ADVBOX via proxy → recebe `transaction.id`.
+2. INSERT em `fin_lancamentos` (origem='advbox', com `advbox_transaction_id`, `asaas_charge_id` quando houver) para refletir imediato sem aguardar sync.
+3. Se cobrança Asaas → invoca edge function e armazena `asaas_charge_id` no lançamento.
+4. Invalida queries `["advbox","transactions"]` e `["contas_financeiras"]`.
 
-Deploy das 3 functions.
+Migração necessária: adicionar coluna `advbox_transaction_id text` (nullable, unique parcial) em `fin_lancamentos` para idempotência. Sem novas tabelas, sem mudança de RLS.
 
-### 3) UI — fonte única de verdade
+## Status do lançamento (cor)
 
-- Em **todas** as telas que exibem cliente vindo de cobrança/lançamento, usar `resolveCustomerName({ saved, asaasCustomerId, advboxCustomerId, asaasCustomerNames, advboxCustomerNames })` de `src/lib/customer-name.ts`.
-- Aba "Recebidos" / agrupamento por cliente em `Financeiro.tsx` (linhas 196-223): agrupar pelo nome resolvido e ignorar registros sem cliente resolvido em "Visão por Cliente" (ou agregá-los num bucket único "Sem cliente identificado" só para visibilidade — não como nome real).
-- Dialog em `CobrancasAsaas.tsx:927`: usar `displayName` já calculado.
-- `Lancamentos.tsx:372`: trocar `l.cliente_nome || "—"` por `l.cliente_nome_resolved`.
-- `FluxoCaixa.tsx`/`FinanceiroLegado.tsx`: aplicar a mesma resolução.
+Helper `getStatusLancamento({ tipo, dataVencimento, dataPagamento, enableTicket })` → Pendente/Vencido/Recebido/Pago/Boleto Gerado, mapeados para badges (amarelo/vermelho/verde/azul) seguindo a paleta semântica do `index.css` (sem hex hard-coded).
 
-### 4) Validação automática (queries de aceite)
+## Regras de negócio implementadas
 
-```sql
-SELECT 'asaas_charges_placeholder', COUNT(*) FROM asaas_charges
- WHERE public.fin_clean_customer_name(customer_name) IS NULL AND customer_name IS NOT NULL
-UNION ALL SELECT 'asaas_customers_placeholder', COUNT(*) FROM asaas_customers
- WHERE public.fin_clean_customer_name(name) IS NULL AND name IS NOT NULL
-UNION ALL SELECT 'fin_lancamentos_placeholder', COUNT(*) FROM fin_lancamentos
- WHERE public.fin_clean_customer_name(cliente_nome) IS NULL AND cliente_nome IS NOT NULL
-UNION ALL SELECT 'charges_sem_nome_com_cache', COUNT(*) FROM asaas_charges ac
- JOIN asaas_customers cu ON cu.asaas_id = ac.asaas_customer_id
- WHERE ac.customer_name IS NULL AND cu.name IS NOT NULL;
-```
-Esperado: **todos 0** após migration. Depois disparo `asaas-resolve-customers` (limit 100) para qualquer `cus_id` que ainda não tenha nome no Asaas.
+1. Boleto só quando Receita + ASAAS + `enable_ticket`.
+2. Carnê só quando Parcelado + ASAAS + Boleto.
+3. "Apenas registro interno" oculta seção Asaas e pula edge function.
+4. Categoria recarrega ao trocar Tipo.
+5. Conta=Cartão de Crédito mostra "Vencimento da fatura".
+6. Defaults: vencimento=hoje, competência=mês/ano atual.
+7. Preview "Valor por parcela = total/N" no modal.
+8. Datas vencidas vermelhas, ícone 💳 quando há boleto.
+9. Real-time: invalida cache do React Query no sucesso (sem reload).
 
-### 5) Arquivos tocados
+## Design
 
-- `supabase/migrations/<novo>.sql` (helper + 2 triggers + backfill).
-- `supabase/functions/asaas-webhook/index.ts` (sanitiza customer_name).
-- `supabase/functions/asaas-sync-charges/index.ts` (`isValidName`).
-- `supabase/functions/asaas-resolve-customers/index.ts` (filtros ampliados + não cacheia placeholder).
-- `src/lib/customer-name.ts` (acrescentar `–`, `null`, espaço puro à `isPlaceholderName` — já cobre a maioria).
-- `src/pages/financeiro/Financeiro.tsx`, `CobrancasAsaas.tsx`, `Lancamentos.tsx`, `FluxoCaixa.tsx`, `FinanceiroLegado.tsx` (usar `resolveCustomerName` em todos os pontos de display/agrupamento).
+- Reaproveita tokens semânticos (`bg-card`, `text-destructive`, `bg-primary`) e shadcn (Dialog, Select com Combobox/Command, Table, Tabs, Calendar). Sem hex hard-coded, sem `text-white`.
+- Respeita tema claro/escuro existente.
+- Layout responsivo desktop/tablet.
 
-### 6) Garantias
+## Arquivos
 
-- **Idempotente**: triggers usam `CREATE OR REPLACE` + `DROP TRIGGER IF EXISTS`; backfill é só `UPDATE … WHERE placeholder`.
-- **Zero quebra**: triggers são `BEFORE` e só normalizam o próprio campo; `fin_lancamentos` continua via função existente `sync_asaas_charge_to_fin_lancamento` (já preparada para `NULLIF '—'`).
-- **À prova de regressão**: qualquer caminho futuro que tentar gravar `"—"` em `asaas_charges.customer_name` ou `asaas_customers.name` será silenciosamente convertido em `NULL`, e a UI cai no fallback resolvido — nunca mais aparece o placeholder cru.
+**Novos**
 
----
+- `src/pages/financeiro/PainelAdvbox.tsx`
+- `src/components/financeiro/painel/PainelCards.tsx`
+- `src/components/financeiro/painel/PainelGrafico.tsx`
+- `src/components/financeiro/painel/PainelFiltros.tsx`
+- `src/components/financeiro/painel/PainelTabela.tsx`
+- `src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx`
+- `src/components/financeiro/painel/BoletoViewer.tsx`
+- `src/components/financeiro/painel/statusLancamento.ts`
+- `supabase/functions/asaas-lancamento-boleto/index.ts`
+- Migration: `ALTER TABLE fin_lancamentos ADD COLUMN advbox_transaction_id text` + índice único parcial.
 
-Confirma que aplico exatamente isso (migration + 3 deploys + ajustes de UI) que rodo a validação e te reporto os counts.
+**Editados**
+
+- `src/hooks/useAdvbox.ts` — novos hooks (categories, cost-centers, banks, create/update/delete transaction).
+- `src/App.tsx` — registra rota `/financeiro/painel-advbox` dentro do `ProtectedRoute` + `FinancialProtectedRoute`.
+- `src/components/layout/AppSidebar.tsx` — adiciona item "Painel ADVBOX" no grupo Financeiro.
+- `src/components/help/helpContent.ts` — entrada de ajuda para a nova tela.
+
+## Fora de escopo
+
+- Não altera/remove páginas financeiras atuais.
+- Não adiciona env vars `VITE_ADVBOX_TOKEN`/`VITE_ASAAS_TOKEN` no front (seguem no backend).
+- Webhook Asaas continua o que já existe.  
+Criar um novo módulo financeiro separado chamado “Painel ADVBOX”, sem alterar, remover ou sobrescrever nenhuma página financeira atual.  
+  
+A nova tela deve ficar na rota:  
+  
+/financeiro/painel-advbox  
+  
+Adicionar apenas um novo item no menu Financeiro com o nome “Painel ADVBOX”.  
+  
+IMPORTANTE:  
+Não mexer no financeiro atual.  
+Não remover menus existentes.  
+Não reaproveitar a rota /financeiro atual.  
+Não substituir telas já existentes.  
+Criar tudo como módulo novo, isolado e independente.  
+  
+Implementar exatamente conforme a especificação abaixo:

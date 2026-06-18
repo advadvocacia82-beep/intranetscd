@@ -64,6 +64,7 @@ import Lancamentos from "@/pages/financeiro/Lancamentos";
 import ImportarFinanceiro from "@/pages/financeiro/ImportarFinanceiro";
 import ProjecaoFluxo from "@/pages/financeiro/ProjecaoFluxo";
 import RelatorioPorCliente from "@/pages/financeiro/RelatorioPorCliente";
+import PainelAdvbox from "@/pages/financeiro/PainelAdvbox";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -260,6 +261,7 @@ const App = () => (
 
                 {/* Financeiro - Protected */}
                 <Route path="/financeiro" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/painel-advbox" element={<FinancialProtectedRoute><PainelAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/legado" element={<FinancialProtectedRoute><FinanceiroLegado /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/pagar" element={<FinancialProtectedRoute><ContasPagar /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/receber" element={<FinancialProtectedRoute><ContasReceber /></FinancialProtectedRoute>} />

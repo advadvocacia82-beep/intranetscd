@@ -27,6 +27,17 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
   },
 
   // ─── FINANCEIRO ──────────────────────────────────────────────
+  "/financeiro/painel-advbox": {
+    title: "Painel ADVBOX (Financeiro)",
+    short:
+      "Réplica da tela financeira do ADVBOX, com cards, gráfico e tabela de lançamentos. Lança no ADVBOX + replica local; gera boleto/carnê via Asaas no mesmo modal.",
+    steps: [
+      "Use 'Adicionar → Nova receita/despesa' para abrir o modal completo.",
+      "Selecione Conta = ASAAS + Tipo = Receita para liberar a seção de boleto.",
+      "Em parcelado + boleto, ative 'Gerar carnê' para receber um PDF único com todas as parcelas.",
+      "Datas em vermelho na tabela = vencidas. Ícone 💳 = lançamento com cobrança Asaas.",
+    ],
+  },
   "/financeiro/lancamentos-legado": {
     title: "Lançamentos (simples)",
     short:

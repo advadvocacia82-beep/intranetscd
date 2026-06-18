@@ -192,6 +192,68 @@ export function useAdvboxAllLawsuits() {
   });
 }
 
+// ─── Painel ADVBOX (rota /financeiro/painel-advbox) ────────────────────
+// Lookups para preencher os selects do modal "Novo lançamento"
+export function useAdvboxCategories(tipo?: "revenue" | "expense") {
+  return useQuery({
+    queryKey: ["advbox", "categories", tipo],
+    queryFn: () => advboxFetch("categories", tipo ? { type: tipo } : undefined),
+    staleTime: 1000 * 60 * 30,
+  });
+}
+
+export function useAdvboxCostCenters() {
+  return useQuery({
+    queryKey: ["advbox", "cost-centers"],
+    queryFn: () => advboxFetch("cost-centers"),
+    staleTime: 1000 * 60 * 30,
+  });
+}
+
+export function useAdvboxBanks() {
+  return useQuery({
+    queryKey: ["advbox", "banks"],
+    queryFn: () => advboxFetch("banks"),
+    staleTime: 1000 * 60 * 30,
+  });
+}
+
+export function useAdvboxCreateTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: any) => advboxFetch("transactions", undefined, "POST", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["advbox", "transactions"] });
+      qc.invalidateQueries({ queryKey: ["advbox", "all-transactions"] });
+      qc.invalidateQueries({ queryKey: ["contas_financeiras"] });
+    },
+  });
+}
+
+export function useAdvboxUpdateTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string | number; body: any }) =>
+      advboxFetch(`transactions/${id}`, undefined, "PUT", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["advbox", "transactions"] });
+      qc.invalidateQueries({ queryKey: ["advbox", "all-transactions"] });
+    },
+  });
+}
+
+export function useAdvboxDeleteTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string | number) =>
+      advboxFetch(`transactions/${id}`, undefined, "DELETE"),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["advbox", "transactions"] });
+      qc.invalidateQueries({ queryKey: ["advbox", "all-transactions"] });
+    },
+  });
+}
+
 // Posts / Tasks
 export function useAdvboxPosts(params?: Record<string, string>) {
   return useQuery({
