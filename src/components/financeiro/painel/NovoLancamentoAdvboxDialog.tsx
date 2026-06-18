@@ -462,6 +462,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               <span className="text-xs font-normal text-muted-foreground">Painel ADVBOX · lançamento integrado</span>
             </div>
           </DialogTitle>
+          <DialogDescription>
+            Salve o lançamento e gere boleto, Pix ou cartão com atualização imediata na tabela.
+          </DialogDescription>
         </DialogHeader>
         <div className="p-5">
 
@@ -560,6 +563,15 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {submitting && (
+              <div className="flex items-center gap-2 rounded-lg border bg-primary/5 px-3 py-2 text-sm font-medium text-primary">
+                <Loader2 size={15} className="animate-spin" />
+                {loadingStep === "saving" && "Salvando lançamento..."}
+                {loadingStep === "charging" && "Gerando cobrança no Asaas..."}
+                {loadingStep === "opening" && "Abrindo boleto..."}
+                {loadingStep === "idle" && "Processando..."}
+              </div>
+            )}
             <div>
               <Label>Tipo *</Label>
               <Tabs value={tipo} onValueChange={(v) => setTipo(v as Tipo)}>
