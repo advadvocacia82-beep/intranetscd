@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import CurrencyInputAdvbox from "./CurrencyInputAdvbox";
 import BoletoViewer, { type BoletoInfo } from "./BoletoViewer";
 import ComboboxCache from "./ComboboxCache";
 import { parseBRL } from "@/lib/currency-brl";
