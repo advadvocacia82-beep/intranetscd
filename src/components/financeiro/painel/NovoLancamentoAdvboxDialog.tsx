@@ -54,6 +54,7 @@ function addMonths(iso: string, months: number) {
 
 export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props) {
   const { user } = useAuth();
+  const qc = useQueryClient();
   const [tipo, setTipo] = useState<Tipo>("RECEITA");
 
   // Cadastros (busca em tempo real)
@@ -98,7 +99,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
   const [gerarCarne, setGerarCarne] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [loadingStep, setLoadingStep] = useState<LoadingStep>("idle");
   const [boletosResult, setBoletosResult] = useState<BoletoInfo[]>([]);
+  const [asaasErrorPayload, setAsaasErrorPayload] = useState<unknown>(null);
   const [lastDiag, setLastDiag] = useState<{
     lancamentoId?: string | null;
     advboxTxId?: string | null;
@@ -153,7 +156,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     setIsInstallment(false); setNParcelas(2);
     setBillingChoice("NONE"); setGerarCarne(false);
     setBoletosResult([]);
+    setAsaasErrorPayload(null);
     setLastDiag(null);
+    setLoadingStep("idle");
   }
 
   useEffect(() => { setCategoriaId(""); }, [tipo]);
