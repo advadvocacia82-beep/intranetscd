@@ -438,21 +438,26 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                   duplicadosRemovidos = ids.length;
                 }
               } catch (e) { console.warn("[novo-lanc] dedupe asaas:", e); }
-              // Vincula o asaas_charge_id ao lançamento ADVBOX
+              // Vincula o asaas_charge_id ao lançamento + marca origem 'asaas' (boleto vem do Asaas)
+              const updatePatch: any = {
+                asaas_charge_id: asaasChargeIdSalvo,
+                forma_pagamento: effectiveBillingChoice,
+                origem: "asaas",
+              };
               if (advboxTxId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
+                  .update(updatePatch)
                   .eq("advbox_transaction_id", String(advboxTxId));
               } else if (lancamentoLocalId) {
                 await supabase.from("fin_lancamentos")
-                  .update({ asaas_charge_id: asaasChargeIdSalvo, forma_pagamento: effectiveBillingChoice } as any)
+                  .update(updatePatch)
                   .eq("id", lancamentoLocalId);
               }
               optimisticRow = {
                 ...optimisticRow,
                 asaas_charge_id: asaasChargeIdSalvo,
                 forma_pagamento: effectiveBillingChoice,
-                origem: optimisticRow?.origem || "advbox",
+                origem: "asaas",
                 boleto_url: bankSlipUrl || invoiceUrl,
                 external_reference: externalRef,
               };
