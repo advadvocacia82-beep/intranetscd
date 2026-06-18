@@ -37,6 +37,9 @@ export type RawFinLancamento = {
 
 export type AsaasChargeRow = {
   asaas_id: string;
+  value?: number | string | null;
+  description?: string | null;
+  due_date?: string | null;
   invoice_url?: string | null;
   bank_slip_url?: string | null;
   pix_payload?: string | null;
@@ -118,7 +121,8 @@ function inferTipo(row: RawFinLancamento, original: "receita" | "despesa" | "tra
   return { tipo: original, motivo: "Classificação original mantida" };
 }
 
-function normalizeAdvboxValue(row: RawFinLancamento, value: number) {
+function normalizeAdvboxValue(row: RawFinLancamento, value: number, asaas?: AsaasChargeRow) {
+  if (row.asaas_charge_id && asaas?.value != null) return Number(asaas.value || 0);
   const shouldScaleCents = row.origem?.toLowerCase() === "advbox" && value >= 10000;
   return shouldScaleCents ? value / 100 : value;
 }
@@ -181,10 +185,10 @@ export function consolidarLancamentos(
     const tipoOriginal = normTipo(r.tipo);
     const classificacao = inferTipo(r, tipoOriginal);
     const tipo = classificacao.tipo;
-    const valorOriginal = Number(r.valor || 0);
-    const valor = normalizeAdvboxValue(r, Math.abs(valorOriginal));
-    const parcelaInfo = getParcelaInfo(r);
     const asaas = r.asaas_charge_id ? asaasMap?.[r.asaas_charge_id] : undefined;
+    const valorOriginal = Number(r.valor || 0);
+    const valor = normalizeAdvboxValue(r, Math.abs(valorOriginal), asaas);
+    const parcelaInfo = getParcelaInfo(r);
     const status = getStatusLancamento({
       tipo: tipo === "receita" ? "RECEITA" : tipo === "despesa" ? "DESPESA" : "TRANSFERÊNCIA",
       dataVencimento: r.data_vencimento,
