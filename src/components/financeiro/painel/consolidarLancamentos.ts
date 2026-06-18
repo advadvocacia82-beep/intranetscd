@@ -158,19 +158,32 @@ export function consolidarLancamentos(
   const seenAdv = new Set<string>();
   const seenAsa = new Set<string>();
   const out: LancamentoConsolidado[] = [];
+  let duplicidadesAdvboxRemovidas = 0;
+  let duplicidadesAsaasRemovidas = 0;
 
   for (const r of rows) {
     // Dedupe defensivo
     if (r.advbox_transaction_id) {
-      if (seenAdv.has(r.advbox_transaction_id)) continue;
+      if (seenAdv.has(r.advbox_transaction_id)) {
+        duplicidadesAdvboxRemovidas++;
+        continue;
+      }
       seenAdv.add(r.advbox_transaction_id);
     }
     if (r.asaas_charge_id) {
-      if (seenAsa.has(r.asaas_charge_id)) continue;
+      if (seenAsa.has(r.asaas_charge_id)) {
+        duplicidadesAsaasRemovidas++;
+        continue;
+      }
       seenAsa.add(r.asaas_charge_id);
     }
 
-    const tipo = normTipo(r.tipo);
+    const tipoOriginal = normTipo(r.tipo);
+    const classificacao = inferTipo(r, tipoOriginal);
+    const tipo = classificacao.tipo;
+    const valorOriginal = Number(r.valor || 0);
+    const valor = normalizeAdvboxValue(r, Math.abs(valorOriginal));
+    const parcelaInfo = getParcelaInfo(r);
     const asaas = r.asaas_charge_id ? asaasMap?.[r.asaas_charge_id] : undefined;
     const status = getStatusLancamento({
       tipo: tipo === "receita" ? "RECEITA" : tipo === "despesa" ? "DESPESA" : "TRANSFERÊNCIA",
@@ -187,12 +200,17 @@ export function consolidarLancamentos(
       origem,
       origemLabel: ORIGEM_LABEL[origem] ?? origem,
       tipo,
+      tipoOriginal,
+      classificacaoSistema: tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência",
+      classificacaoMotivo: classificacao.motivo,
       cliente_nome: r.cliente_nome ?? null,
       descricao: r.descricao ?? null,
       categoria: r.categoria ?? null,
       centro_custo: r.centro_custo_nome ?? null,
       conta: r.conta_nome ?? null,
-      valor: Number(r.valor || 0),
+      valor,
+      valorOriginal: Math.abs(valorOriginal),
+      valorFoiAjustado: valor !== Math.abs(valorOriginal),
       data_vencimento: r.data_vencimento ?? null,
       data_pagamento: r.data_pagamento ?? asaas?.payment_date ?? null,
       competencia: r.competencia ?? null,
@@ -203,9 +221,19 @@ export function consolidarLancamentos(
       boleto_url: asaas?.bank_slip_url ?? asaas?.invoice_url ?? null,
       pix_payload: asaas?.pix_payload ?? null,
       pix_qrcode: asaas?.pix_qr_code ?? null,
+      parent_lancamento_id: r.parent_lancamento_id ?? null,
+      isParcela: !!parcelaInfo || !!r.parent_lancamento_id,
+      parcelaInfo,
+      isPossivelLancamentoPai: normalizeText(r.descricao).match(/valor total|parcel|consolidado|entrada/) !== null && !parcelaInfo,
       created_at: r.created_at ?? null,
     });
   }
+
+  lastDiagnostics = {
+    duplicidadesAdvboxRemovidas,
+    duplicidadesAsaasRemovidas,
+    totalDuplicidadesRemovidas: duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas,
+  };
 
   return out;
 }
