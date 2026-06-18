@@ -222,230 +222,212 @@ export default function PainelAdvbox() {
   return (
     <ModulePage
       title="Painel Financeiro (ADVBOX)"
-      description="Réplica da tela financeira do ADVBOX com geração de boleto/carnê via Asaas"
+      description="Consolidado ADVBOX + Asaas + Local, com cobrança opcional e sincronização manual"
       icon={LayoutDashboard}
     >
-      {/* Topo: ação + cards */}
-      <div className="mb-4 flex justify-end">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button>
-              <Plus size={16} /> Adicionar
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setOpenDialog(true)}>
-              Nova receita/despesa
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled>Nova tarefa</DropdownMenuItem>
-            <DropdownMenuItem disabled>Novo contato</DropdownMenuItem>
-            <DropdownMenuItem disabled>Novo processo</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <Tabs defaultValue="dashboard" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+          <TabsTrigger value="novo">Novo lançamento</TabsTrigger>
+          <TabsTrigger value="transacoes">Transações</TabsTrigger>
+          <TabsTrigger value="sync">Sincronização</TabsTrigger>
+        </TabsList>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 mb-4">
-        <KpiCard
-          icon={Wallet}
-          label="Saldo"
-          value={BRL(kpis.saldo)}
-          variacao={kpis.variacaoSaldo}
-        />
-        <KpiCard
-          icon={TrendingUp}
-          label="Receita mensal prevista"
-          value={BRL(kpis.receitaPrevista)}
-          sub={`vs realizada: ${BRL(kpis.receitaRealizada)}`}
-          tone="success"
-        />
-        <KpiCard
-          icon={TrendingDown}
-          label="Despesa mensal prevista"
-          value={`- ${BRL(kpis.despesaPrevista)}`}
-          sub={`vs realizada: ${BRL(kpis.despesaRealizada)}`}
-          tone="destructive"
-        />
-      </div>
-
-      {/* Gráfico */}
-      <Card className="mb-4">
-        <CardHeader>
-          <CardTitle className="text-base">
-            Receitas x Despesas — com base no vencimento
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="h-[260px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="mes" className="text-xs" />
-              <YAxis className="text-xs" tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(v: any) => BRL(Number(v))} />
-              <Legend />
-              <Bar dataKey="receita" name="Receita" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="despesa" name="Despesa" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      {/* Filtros */}
-      <Card className="mb-4">
-        <CardContent className="grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
-          <Select value={regime} onValueChange={(v) => setRegime(v as any)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="vencimento">Vencimento</SelectItem>
-              <SelectItem value="competencia">Competência</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={mes} onValueChange={setMes}>
-            <SelectTrigger><SelectValue placeholder="Mês" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">Todos os meses</SelectItem>
-              {MONTHS.map((m, i) => (
-                <SelectItem key={i} value={String(i + 1)}>{m}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={ano} onValueChange={setAno}>
-            <SelectTrigger><SelectValue placeholder="Ano" /></SelectTrigger>
-            <SelectContent>
-              {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((a) => (
-                <SelectItem key={a} value={String(a)}>{a}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={tipoFiltro} onValueChange={setTipoFiltro}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os tipos</SelectItem>
-              <SelectItem value="receita">Receita</SelectItem>
-              <SelectItem value="despesa">Despesa</SelectItem>
-              <SelectItem value="transferência">Transferência</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={statusFiltro} onValueChange={setStatusFiltro}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os status</SelectItem>
-              <SelectItem value="pendente">Pendente</SelectItem>
-              <SelectItem value="vencido">Vencido</SelectItem>
-              <SelectItem value="recebido">Recebido</SelectItem>
-              <SelectItem value="pago">Pago</SelectItem>
-              <SelectItem value="boleto_gerado">Boleto gerado</SelectItem>
-            </SelectContent>
-          </Select>
-          <Input
-            placeholder="Buscar cliente/descrição..."
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-          />
-          <div className="col-span-2 md:col-span-6 flex flex-wrap gap-4 pt-1">
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={apenasInterno} onCheckedChange={(c) => setApenasInterno(c === true)} />
-              Apenas registro interno
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={arquivados} onCheckedChange={(c) => setArquivados(c === true)} />
-              Mostrar arquivados
-            </label>
-            <span className="ml-auto text-xs text-muted-foreground self-center">
-              {filtered.length} lançamento(s)
-            </span>
+        <TabsContent value="dashboard" className="space-y-4">
+          <div className="flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button>
+                  <Plus size={16} /> Adicionar
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setOpenDialog(true)}>
+                  Nova receita/despesa
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled>Nova tarefa</DropdownMenuItem>
+                <DropdownMenuItem disabled>Novo contato</DropdownMenuItem>
+                <DropdownMenuItem disabled>Novo processo</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Tabela */}
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10"></TableHead>
-                <TableHead>Vencimento</TableHead>
-                <TableHead>Pagamento</TableHead>
-                <TableHead>Competência</TableHead>
-                <TableHead>Lançamento</TableHead>
-                <TableHead>Categoria</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading && (
-                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Carregando...</TableCell></TableRow>
-              )}
-              {!isLoading && paginados.length === 0 && (
-                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Nenhum lançamento encontrado</TableCell></TableRow>
-              )}
-              {paginados.map((t) => {
-                const tipo = pickType(t);
-                const val = pickAmount(t);
-                const vencDate = toDate(t.date_due ?? t.due_date);
-                const isVencida = vencDate && vencDate.getTime() < Date.now() && !(t.date_payment ?? t.payment_date);
-                const status = getStatusLancamento({
-                  tipo,
-                  dataVencimento: t.date_due ?? t.due_date,
-                  dataPagamento: t.date_payment ?? t.payment_date,
-                  enableTicket: t.enable_ticket,
-                  asaasStatus: t.asaas_status,
-                });
-                const meta = STATUS_META[status];
-                const id = String(t.id);
-                const lanc =
-                  t.description ||
-                  t.cliente_nome ||
-                  t.customers?.[0]?.name ||
-                  `${tipo}`;
-                const cat = t.category?.name || t.categoria?.nome || "—";
-                return (
-                  <TableRow key={id} className={cn(isVencida && "bg-destructive/5")}>
-                    <TableCell>
-                      <Checkbox
-                        checked={selecionados.has(id)}
-                        onCheckedChange={() => toggleSelecionado(id)}
-                      />
-                    </TableCell>
-                    <TableCell className={cn(isVencida && "text-destructive font-medium")}>
-                      {fmtDate(t.date_due ?? t.due_date)}
-                    </TableCell>
-                    <TableCell>{fmtDate(t.date_payment ?? t.payment_date)}</TableCell>
-                    <TableCell>{t.competence || "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        {t.enable_ticket && (
-                          <CreditCard size={14} className="text-primary shrink-0" aria-label="Cobrança Asaas" />
-                        )}
-                        <span className="truncate max-w-[260px]" title={lanc}>{lanc}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{cat}</TableCell>
-                    <TableCell className={cn("text-right font-mono", tipo === "RECEITA" ? "text-success" : tipo === "DESPESA" ? "text-destructive" : "")}>
-                      {tipo === "DESPESA" ? "-" : ""}{BRL(val)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={meta.badgeClass}>{meta.label}</Badge>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-          {totalPaginas > 1 && (
-            <div className="flex items-center justify-between border-t p-3 text-sm">
-              <span className="text-muted-foreground">
-                Página {pagina} de {totalPaginas}
-              </span>
-              <div className="flex gap-1">
-                <Button size="sm" variant="outline" disabled={pagina === 1} onClick={() => setPagina((p) => p - 1)}>Anterior</Button>
-                <Button size="sm" variant="outline" disabled={pagina === totalPaginas} onClick={() => setPagina((p) => p + 1)}>Próxima</Button>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <KpiCard icon={Wallet} label="Saldo" value={BRL(kpis.saldo)} variacao={kpis.variacaoSaldo} />
+            <KpiCard icon={TrendingUp} label="Receita mensal prevista" value={BRL(kpis.receitaPrevista)} sub={`vs realizada: ${BRL(kpis.receitaRealizada)}`} tone="success" />
+            <KpiCard icon={TrendingDown} label="Despesa mensal prevista" value={`- ${BRL(kpis.despesaPrevista)}`} sub={`vs realizada: ${BRL(kpis.despesaRealizada)}`} tone="destructive" />
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Receitas x Despesas — com base no vencimento</CardTitle>
+            </CardHeader>
+            <CardContent className="h-[260px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <XAxis dataKey="mes" className="text-xs" />
+                  <YAxis className="text-xs" tickFormatter={(v) => `R$ ${(v / 1000).toFixed(0)}k`} />
+                  <Tooltip formatter={(v: any) => BRL(Number(v))} />
+                  <Legend />
+                  <Bar dataKey="receita" name="Receita" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="despesa" name="Despesa" fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
+              <Select value={regime} onValueChange={(v) => setRegime(v as any)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="vencimento">Vencimento</SelectItem>
+                  <SelectItem value="competencia">Competência</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={mes} onValueChange={setMes}>
+                <SelectTrigger><SelectValue placeholder="Mês" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Todos os meses</SelectItem>
+                  {MONTHS.map((m, i) => (<SelectItem key={i} value={String(i + 1)}>{m}</SelectItem>))}
+                </SelectContent>
+              </Select>
+              <Select value={ano} onValueChange={setAno}>
+                <SelectTrigger><SelectValue placeholder="Ano" /></SelectTrigger>
+                <SelectContent>
+                  {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((a) => (<SelectItem key={a} value={String(a)}>{a}</SelectItem>))}
+                </SelectContent>
+              </Select>
+              <Select value={tipoFiltro} onValueChange={setTipoFiltro}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos os tipos</SelectItem>
+                  <SelectItem value="receita">Receita</SelectItem>
+                  <SelectItem value="despesa">Despesa</SelectItem>
+                  <SelectItem value="transferência">Transferência</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={statusFiltro} onValueChange={setStatusFiltro}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos os status</SelectItem>
+                  <SelectItem value="pendente">Pendente</SelectItem>
+                  <SelectItem value="vencido">Vencido</SelectItem>
+                  <SelectItem value="recebido">Recebido</SelectItem>
+                  <SelectItem value="pago">Pago</SelectItem>
+                  <SelectItem value="boleto_gerado">Boleto gerado</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input placeholder="Buscar cliente/descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+              <div className="col-span-2 md:col-span-6 flex flex-wrap gap-4 pt-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={apenasInterno} onCheckedChange={(c) => setApenasInterno(c === true)} />
+                  Apenas registro interno
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={arquivados} onCheckedChange={(c) => setArquivados(c === true)} />
+                  Mostrar arquivados
+                </label>
+                <span className="ml-auto text-xs text-muted-foreground self-center">
+                  {filtered.length} lançamento(s)
+                </span>
               </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10"></TableHead>
+                    <TableHead>Vencimento</TableHead>
+                    <TableHead>Pagamento</TableHead>
+                    <TableHead>Competência</TableHead>
+                    <TableHead>Lançamento</TableHead>
+                    <TableHead>Categoria</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoading && (<TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Carregando...</TableCell></TableRow>)}
+                  {!isLoading && paginados.length === 0 && (<TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Nenhum lançamento encontrado</TableCell></TableRow>)}
+                  {paginados.map((t) => {
+                    const tipo = pickType(t);
+                    const val = pickAmount(t);
+                    const vencDate = toDate(t.date_due ?? t.due_date);
+                    const isVencida = vencDate && vencDate.getTime() < Date.now() && !(t.date_payment ?? t.payment_date);
+                    const status = getStatusLancamento({
+                      tipo,
+                      dataVencimento: t.date_due ?? t.due_date,
+                      dataPagamento: t.date_payment ?? t.payment_date,
+                      enableTicket: t.enable_ticket,
+                      asaasStatus: t.asaas_status,
+                    });
+                    const meta = STATUS_META[status];
+                    const id = String(t.id);
+                    const lanc = t.description || t.cliente_nome || t.customers?.[0]?.name || `${tipo}`;
+                    const cat = t.category?.name || t.categoria?.nome || "—";
+                    return (
+                      <TableRow key={id} className={cn(isVencida && "bg-destructive/5")}>
+                        <TableCell>
+                          <Checkbox checked={selecionados.has(id)} onCheckedChange={() => toggleSelecionado(id)} />
+                        </TableCell>
+                        <TableCell className={cn(isVencida && "text-destructive font-medium")}>{fmtDate(t.date_due ?? t.due_date)}</TableCell>
+                        <TableCell>{fmtDate(t.date_payment ?? t.payment_date)}</TableCell>
+                        <TableCell>{t.competence || "—"}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            {t.enable_ticket && (<CreditCard size={14} className="text-primary shrink-0" aria-label="Cobrança Asaas" />)}
+                            <span className="truncate max-w-[260px]" title={lanc}>{lanc}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{cat}</TableCell>
+                        <TableCell className={cn("text-right font-mono", tipo === "RECEITA" ? "text-success" : tipo === "DESPESA" ? "text-destructive" : "")}>
+                          {tipo === "DESPESA" ? "-" : ""}{BRL(val)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={meta.badgeClass}>{meta.label}</Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              {totalPaginas > 1 && (
+                <div className="flex items-center justify-between border-t p-3 text-sm">
+                  <span className="text-muted-foreground">Página {pagina} de {totalPaginas}</span>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="outline" disabled={pagina === 1} onClick={() => setPagina((p) => p - 1)}>Anterior</Button>
+                    <Button size="sm" variant="outline" disabled={pagina === totalPaginas} onClick={() => setPagina((p) => p + 1)}>Próxima</Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="novo">
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 p-8">
+              <p className="text-sm text-muted-foreground">Abrir o formulário de lançamento financeiro.</p>
+              <Button onClick={() => setOpenDialog(true)} className="gap-2">
+                <Plus size={16} /> Novo lançamento
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="transacoes">
+          <TransacoesTab />
+        </TabsContent>
+
+        <TabsContent value="sync">
+          <SincronizacaoTab />
+        </TabsContent>
+      </Tabs>
 
       <NovoLancamentoAdvboxDialog open={openDialog} onOpenChange={setOpenDialog} />
     </ModulePage>
