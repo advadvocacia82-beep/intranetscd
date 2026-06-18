@@ -9,6 +9,10 @@ import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -24,13 +28,21 @@ import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
 import {
-  computeRange, filtrarLancamentos, calcTotais, groupByMonth,
+  computeRange, filtrarLancamentos, calcTotais, groupByMonth, getConsolidationDiagnostics,
   type DateField, type Periodo,
 } from "@/components/financeiro/painel/consolidarLancamentos";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const fmtDate = (s?: string | null) => {
+  if (!s) return "—";
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s);
+};
+
+const labelTipo = (tipo: string) => tipo === "receita" ? "Receita" : tipo === "despesa" ? "Despesa" : "Transferência";
 
 export default function PainelAdvbox() {
   const [openDialog, setOpenDialog] = useState(false);
@@ -53,6 +65,20 @@ export default function PainelAdvbox() {
 
   const totais = useMemo(() => calcTotais(list), [list]);
   const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
+  const audit = useMemo(() => {
+    const receitas = list.filter((r) => r.tipo === "receita");
+    const despesas = list.filter((r) => r.tipo === "despesa");
+    return {
+      receitasQtd: receitas.length,
+      despesasQtd: despesas.length,
+      topDespesas: despesas.slice().sort((a, b) => b.valor - a.valor).slice(0, 50),
+      parcelas: list.filter((r) => r.isParcela).length,
+      pais: list.filter((r) => r.isPossivelLancamentoPai).length,
+      corrigidosTipo: list.filter((r) => r.tipo !== r.tipoOriginal).length,
+      valoresAjustados: list.filter((r) => r.valorFoiAjustado).length,
+      dedupe: getConsolidationDiagnostics(),
+    };
+  }, [list]);
 
   // Contadores de diagnóstico (Etapa 6)
   const debug = useMemo(() => {
