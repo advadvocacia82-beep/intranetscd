@@ -1,4 +1,4 @@
-import { ExternalLink, Copy, Mail, FileText } from "lucide-react";
+import { ExternalLink, Copy, Mail, FileText, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -8,10 +8,13 @@ export interface BoletoInfo {
   invoiceUrl?: string | null;
   bankSlipUrl?: string | null;
   paymentBookUrl?: string | null;
+  pixPayload?: string | null;
+  pixImage?: string | null;
   value?: number;
   dueDate?: string;
   parcela?: string;
   status?: string;
+  billingType?: string;
 }
 
 interface Props {
@@ -35,10 +38,36 @@ export default function BoletoViewer({ boletos, onEnviarEmail }: Props) {
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <FileText size={16} className="text-primary" />
-          {boletos.length > 1 ? `${boletos.length} boletos gerados` : "Boleto gerado"}
+          {boletos.length > 1 ? `${boletos.length} cobranças geradas` : "Cobrança gerada"}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {boletos.filter((b) => b.pixPayload || b.pixImage).map((b) => (
+          <div key={`pix-${b.id}`} className="rounded-md border bg-primary/5 p-3 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <QrCode size={16} className="text-primary" /> Pix
+            </div>
+            {b.pixImage && (
+              <img
+                src={`data:image/png;base64,${b.pixImage}`}
+                alt="QR Code Pix"
+                className="mx-auto h-44 w-44 rounded bg-background p-2"
+              />
+            )}
+            {b.pixPayload && (
+              <div className="flex gap-2">
+                <input
+                  readOnly
+                  value={b.pixPayload}
+                  className="flex-1 truncate rounded border bg-background px-2 py-1 text-xs"
+                />
+                <Button size="sm" variant="outline" onClick={() => copy(b.pixPayload!)}>
+                  <Copy size={12} /> Copiar
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
         {carneUrl && (
           <div className="flex items-center justify-between rounded-md border bg-primary/5 px-3 py-2">
             <span className="text-sm font-medium">Carnê completo (PDF)</span>

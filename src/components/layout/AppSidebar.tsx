@@ -27,6 +27,7 @@ import {
   MessageCircle,
   HardDrive,
   Database,
+  CreditCard,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -94,6 +95,7 @@ const navSections: NavSection[] = [
     ],
   },
   { label: "Painel ADVBOX", icon: DollarSign, path: "/financeiro/painel-advbox", moduleKey: "financeiro" },
+  { label: "Asaas", icon: CreditCard, path: "/financeiro/asaas", moduleKey: "financeiro" },
   {
     label: "Financeiro",
     icon: DollarSign,
