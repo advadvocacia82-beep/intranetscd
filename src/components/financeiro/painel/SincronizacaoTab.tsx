@@ -55,6 +55,8 @@ export default function SincronizacaoTab() {
   return (
     <div className="space-y-4">
       <DiagnosticoPanel />
+      <ClientesDocumentosDiag />
+
 
 
       <div className="flex items-center justify-between">
