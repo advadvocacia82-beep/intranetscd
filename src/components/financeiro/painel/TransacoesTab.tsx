@@ -98,21 +98,21 @@ export default function TransacoesTab() {
   const range = useMemo(() => computeRange(periodo, customFrom, customTo), [periodo, customFrom, customTo]);
 
   const list = useMemo(
-    () => filtrarLancamentos(allRows, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
-    [allRows, tipo, origem, status, dateField, range.from, range.to, search],
+    () => filtrarLancamentos(allRowsEnriched, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
+    [allRowsEnriched, tipo, origem, status, dateField, range.from, range.to, search],
   );
 
   const totais = useMemo(() => calcTotais(list), [list]);
 
   const debug = useMemo(() => {
     const byOrigem = { local: 0, advbox: 0, asaas: 0 };
-    for (const r of allRows) {
+    for (const r of allRowsEnriched) {
       if (r.origem.includes("advbox")) byOrigem.advbox++;
       else if (r.origem.includes("asaas")) byOrigem.asaas++;
       else byOrigem.local++;
     }
-    return { ...byOrigem, consolidado: allRows.length, aposFiltros: list.length };
-  }, [allRows, list]);
+    return { ...byOrigem, consolidado: allRowsEnriched.length, aposFiltros: list.length };
+  }, [allRowsEnriched, list]);
 
   async function handleSyncTx() {
     try {
