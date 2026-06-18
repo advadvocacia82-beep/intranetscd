@@ -163,26 +163,32 @@ Deno.serve(async (req) => {
 
     // 2) /customers (paginado COMPLETO — não parar em 200)
     if (wants("people")) {
-      let page = 1;
-      let total = 0;
-      const MAX_PAGES = 500;
-      const PER_PAGE = 100; // ADVBOX limita ~100; reduz risco de 429
-      const PAGE_DELAY_MS = 350; // throttle entre páginas
-      let pagesFetched = 0;
-      let inserted = 0;
+      // ADVBOX usa limit/offset (não page). Vamos paginar manualmente para suportar chunks.
+      const startOffset = Math.max(0, Number(body?.start_offset) || 0);
+      const maxPages = Math.max(1, Math.min(30, Number(body?.max_pages) || 12));
+      const PER_PAGE = 200;
+      const PAGE_DELAY_MS = 250;
 
-      for (let i = 0; i < MAX_PAGES; i++) {
+      let offset = startOffset;
+      let total = 0;
+      let pagesFetched = 0;
+      let done = false;
+      let upsertCount = 0;
+      let apiTotal: number | null = null;
+
+      for (let i = 0; i < maxPages; i++) {
         const res = await advboxGet("customers", advToken, {
-          page: String(page),
-          per_page: String(PER_PAGE),
           limit: String(PER_PAGE),
+          offset: String(offset),
         });
         const data = extractItems(res);
+        if (apiTotal === null) {
+          apiTotal = Number(res?.totalCount ?? res?.total ?? 0) || null;
+        }
         pagesFetched += 1;
+        console.log(`[cadastros] customers offset=${offset}: ${data.length} items (apiTotal=${apiTotal})`);
 
-        console.log(`[cadastros] customers page ${page}: ${data.length} items (acumulado: ${total + data.length})`);
-
-        if (!data.length) break;
+        if (!data.length) { done = true; break; }
 
         const rows = data.map((p: any) => ({
           advbox_id: String(p.id),
@@ -196,22 +202,28 @@ Deno.serve(async (req) => {
         const { error, count } = await service
           .from("advbox_people_cache")
           .upsert(rows, { onConflict: "advbox_id", count: "exact" });
-        if (error) throw new Error(`people page ${page}: ${error.message}`);
+        if (error) throw new Error(`people offset ${offset}: ${error.message}`);
         total += rows.length;
-        inserted += count ?? 0;
+        upsertCount += count ?? 0;
 
-        // Critério de parada robusto
-        if (data.length < PER_PAGE) break;
-        const lastPage = Number(res?.meta?.last_page ?? res?.last_page ?? 0);
-        if (lastPage && page >= lastPage) break;
+        if (data.length < PER_PAGE) { done = true; break; }
+        offset += PER_PAGE;
+        if (apiTotal && offset >= apiTotal) { done = true; break; }
 
         await sleep(PAGE_DELAY_MS);
-        page += 1;
       }
+
       results.people = total;
       results.people_pages = pagesFetched;
-      console.log(`[cadastros] people TOTAL: ${total} em ${pagesFetched} páginas (upsert count=${inserted})`);
+      results.people_start_offset = startOffset;
+      results.people_next_offset = done ? null : offset;
+      results.people_done = done;
+      results.people_api_total = apiTotal;
+      results.people_upsert_count = upsertCount;
+      console.log(`[cadastros] people chunk: ${total} em ${pagesFetched} páginas, done=${done}, next_offset=${results.people_next_offset}, api_total=${apiTotal}`);
     }
+
+
 
 
     return json({ ok: true, synced_at: now, results });
