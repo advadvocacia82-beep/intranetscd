@@ -315,7 +315,7 @@ export default function TransacoesTab() {
                       <TableCell className={cn(r.data_pagamento && "text-success font-medium")}>{fmtDate(r.data_pagamento)}</TableCell>
                       <TableCell>{fmtCompetencia(r.competencia)}</TableCell>
                       <TableCell className="capitalize text-xs">{r.tipo}</TableCell>
-                      <TableCell className="max-w-[180px] truncate">{r.cliente_nome || "—"}</TableCell>
+                      <TableCell className="max-w-[180px] truncate font-medium" title={r.cliente_nome || ""}>{r.cliente_nome}</TableCell>
                       <TableCell className="max-w-[220px] truncate">{r.descricao || "—"}</TableCell>
                       <TableCell className="max-w-[140px] truncate text-xs">{r.categoria || "—"}</TableCell>
                       <TableCell>
