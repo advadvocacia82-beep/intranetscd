@@ -1,109 +1,98 @@
-// Painel Financeiro — espelho ADVBOX consolidado (Local + ADVBOX + Asaas)
+// Painel Financeiro (ADVBOX) — interface visual sobre a MESMA base do
+// Financeiro Principal (`/financeiro`). Mesmo hook, mesmo período, mesmos KPIs.
 // Rota: /financeiro/painel-advbox
 
 import { useMemo, useState } from "react";
+import { format, parseISO } from "date-fns";
 import {
   Plus, TrendingUp, TrendingDown, Wallet, LayoutDashboard, AlertTriangle,
+  CreditCard, ExternalLink, QrCode,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
 } from "recharts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { usePainelAdvboxData } from "@/hooks/usePainelAdvboxData";
-import {
-  computeRange, filtrarLancamentos, groupByMonth,
-  type DateField, type Periodo,
-} from "@/components/financeiro/painel/consolidarLancamentos";
+import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
+import { computeFinKpis } from "@/lib/finKpis";
 import { cn } from "@/lib/utils";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+const STATUS_BADGE: Record<string, string> = {
+  pago: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+  recebido: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+  pendente: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+  atrasado: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  cancelado: "bg-muted text-muted-foreground",
+};
+
+const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+function groupByMonth(lancs: FinLancamento[]) {
+  const buckets: Record<string, { mes: string; receita: number; despesa: number; order: number }> = {};
+  for (const l of lancs) {
+    if (l.status === "cancelado") continue;
+    const d = l.data_vencimento || l.data_pagamento;
+    if (!d) continue;
+    const m = String(d).match(/^(\d{4})-(\d{2})/);
+    if (!m) continue;
+    const key = `${m[1]}-${m[2]}`;
+    const idx = Number(m[2]) - 1;
+    if (!buckets[key]) {
+      buckets[key] = { mes: `${MONTHS[idx]}/${m[1].slice(2)}`, receita: 0, despesa: 0, order: Number(`${m[1]}${m[2]}`) };
+    }
+    const v = Number(l.valor || 0);
+    if (l.tipo === "receita") buckets[key].receita += v;
+    else if (l.tipo === "despesa") buckets[key].despesa += v;
+  }
+  return Object.values(buckets).sort((a, b) => a.order - b.order).map(({ order: _o, ...r }) => r);
+}
+
 export default function PainelAdvbox() {
   const [openDialog, setOpenDialog] = useState(false);
-  const [dateField, setDateField] = useState<DateField>("data_vencimento");
-  const [periodo, setPeriodo] = useState<Periodo>("mes_atual");
-  const [customFrom, setCustomFrom] = useState<string>("");
-  const [customTo, setCustomTo] = useState<string>("");
-  const [tipo, setTipo] = useState<"todos" | "receita" | "despesa">("todos");
-  const [origem, setOrigem] = useState<string>("todos");
-  const [status, setStatus] = useState<string>("todos");
-  const [search, setSearch] = useState("");
+  const [defaultTipo, setDefaultTipo] = useState<"receita" | "despesa">("receita");
+  const [period, setPeriod] = useState<PeriodType>("mes_atual");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
 
-  const { data: allRows = [], isLoading } = usePainelAdvboxData();
-  const range = useMemo(() => computeRange(periodo, customFrom, customTo), [periodo, customFrom, customTo]);
+  const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
+  const startStr = format(range.start, "yyyy-MM-dd");
+  const endStr = format(range.end, "yyyy-MM-dd");
 
-  const list = useMemo(
-    () => filtrarLancamentos(allRows, { tipo, origem, status, dateField, from: range.from, to: range.to, search }),
-    [allRows, tipo, origem, status, dateField, range.from, range.to, search],
-  );
+  // MESMA fonte do Financeiro Principal
+  const { data: lancs = [], isLoading } = useFinLancamentos({
+    competenciaStart: startStr,
+    competenciaEnd: endStr,
+  });
 
-  // KPIs com a MESMA REGRA do Financeiro Principal (src/pages/financeiro/Financeiro.tsx)
-  const kpis = useMemo(() => {
-    const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
-    const ativos = list.filter((l) => String(l.status) !== "cancelado");
+  // Para o bloco de auditoria — mesma chamada que o Principal faz
+  const { data: lancsTotal = [] } = useFinLancamentos();
 
-    const aReceber = ativos
-      .filter((l) => l.tipo === "receita" && l.status !== "pago" && l.status !== "recebido")
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-
-    const recebido = ativos
-      .filter((l) => l.tipo === "receita" && (l.status === "pago" || l.status === "recebido") && l.data_pagamento)
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-
-    const despesas = ativos
-      .filter((l) => l.tipo === "despesa")
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-
-    const despesasPagas = ativos
-      .filter((l) => l.tipo === "despesa" && l.data_pagamento)
-      .reduce((s, l) => s + Number(l.valor || 0), 0);
-
-    const atrasados = ativos.filter((l) =>
-      l.tipo === "receita" &&
-      l.status !== "pago" && l.status !== "recebido" &&
-      l.data_vencimento && l.data_vencimento < todayStr,
-    );
-    const atrasadosValor = atrasados.reduce((s, l) => s + Number(l.valor || 0), 0);
-
-    return {
-      saldo: recebido - despesasPagas,
-      aReceber, recebido,
-      despesas, despesasPagas,
-      atrasadosValor, atrasadosCount: atrasados.length,
-    };
-  }, [list]);
-
-  const chartData = useMemo(() => groupByMonth(list, dateField), [list, dateField]);
-
-  const debug = useMemo(() => {
-    const byOrigem = { local: 0, advbox: 0, asaas: 0 };
-    for (const r of allRows) {
-      if (r.origem.includes("advbox")) byOrigem.advbox++;
-      else if (r.origem.includes("asaas")) byOrigem.asaas++;
-      else byOrigem.local++;
-    }
-    return { ...byOrigem, consolidado: allRows.length, aposFiltros: list.length };
-  }, [allRows, list]);
-
-  const mesAtualVazio = periodo === "mes_atual" && !isLoading && list.length === 0 && allRows.length > 0;
-
+  // KPIs — helper único compartilhado
+  const kpis = useMemo(() => computeFinKpis(lancs), [lancs]);
+  const chartData = useMemo(() => groupByMonth(lancs), [lancs]);
 
   return (
     <ModulePage
       title="Painel Financeiro (ADVBOX)"
-      description="Consolidado Local + ADVBOX + Asaas, com cobrança opcional e sincronização manual"
+      description="Mesma base do Financeiro Principal — visualização no estilo ADVBOX"
       icon={LayoutDashboard}
     >
       <Tabs defaultValue="dashboard" className="space-y-4">
@@ -114,64 +103,41 @@ export default function PainelAdvbox() {
           <TabsTrigger value="sync">Sincronização</TabsTrigger>
         </TabsList>
 
+        {/* ============ DASHBOARD ============ */}
         <TabsContent value="dashboard" className="space-y-4">
-          <div className="flex flex-wrap justify-between gap-2">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <FinancePeriodFilter
+              period={period}
+              customRange={customRange}
+              onPeriodChange={setPeriod}
+              onCustomRangeChange={setCustomRange}
+            />
             <div className="flex gap-2">
-              {([
-                { v: "todos", label: "Todos" },
-                { v: "receita", label: "Receitas" },
-                { v: "despesa", label: "Despesas" },
-              ] as const).map((b) => (
-                <Button key={b.v} size="sm" variant={tipo === b.v ? "default" : "outline"} onClick={() => setTipo(b.v)}>
-                  {b.label}
-                </Button>
-              ))}
+              <Button variant="outline" size="sm" onClick={() => { setDefaultTipo("despesa"); setOpenDialog(true); }}>
+                <Plus size={14} className="mr-1" /> Nova Despesa
+              </Button>
+              <Button size="sm" onClick={() => { setDefaultTipo("receita"); setOpenDialog(true); }}>
+                <Plus size={14} className="mr-1" /> Nova Receita
+              </Button>
             </div>
-            <Button onClick={() => setOpenDialog(true)} className="gap-2">
-              <Plus size={16} /> Novo lançamento
-            </Button>
           </div>
 
-          {/* Contadores de diagnóstico (Etapa 6) */}
-          <Card className="border-dashed">
-            <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-xs">
-              <span className="font-medium text-muted-foreground">Diagnóstico:</span>
-              <span>Local: <strong className="text-foreground">{debug.local}</strong></span>
-              <span>ADVBOX: <strong className="text-foreground">{debug.advbox}</strong></span>
-              <span>Asaas: <strong className="text-foreground">{debug.asaas}</strong></span>
-              <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
-              <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
-              {isLoading && <span className="text-muted-foreground">(carregando…)</span>}
-            </CardContent>
-          </Card>
-
-          {mesAtualVazio && (
-            <Card className="border-warning/40 bg-warning/5">
-              <CardContent className="p-3 text-sm">
-                Não há lançamentos no mês atual com os filtros aplicados. Tente o período <button className="underline font-medium" onClick={() => setPeriodo("todos")}>"Todos"</button> ou <button className="underline font-medium" onClick={() => setPeriodo("ano_atual")}>"Ano atual"</button>.
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Cards — mesma regra do Financeiro Principal */}
+          {/* KPIs — mesma regra do Financeiro Principal */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             <KpiCard icon={Wallet} label="Saldo (recebido − pago)" value={BRL(kpis.saldo)}
                      tone={kpis.saldo >= 0 ? "success" : "destructive"} />
             <KpiCard icon={TrendingUp} label="Receita Prevista" value={BRL(kpis.aReceber)}
-                     sub={`Recebida: ${BRL(kpis.recebido)}`} tone="success" />
+                     sub={`Recebido: ${BRL(kpis.recebido)}`} tone="success" />
             <KpiCard icon={TrendingDown} label="Despesa Prevista" value={`- ${BRL(kpis.despesas)}`}
-                     sub={`Paga: ${BRL(kpis.despesasPagas)}`} tone="destructive" />
-            <KpiCard icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasadosValor)}
-                     sub={`${kpis.atrasadosCount} vencida(s)`} tone="destructive" />
+                     sub={`Pago: ${BRL(kpis.pagas)}`} tone="destructive" />
+            <KpiCard icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasados.valor)}
+                     sub={`${kpis.atrasados.count} vencida(s)`} tone="destructive" />
           </div>
-
 
           {/* Gráfico */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                Receitas x Despesas — por {dateField === "data_vencimento" ? "vencimento" : dateField === "data_pagamento" ? "pagamento" : "competência"}
-              </CardTitle>
+              <CardTitle className="text-base">Receitas x Despesas — por vencimento</CardTitle>
             </CardHeader>
             <CardContent className="h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -188,96 +154,51 @@ export default function PainelAdvbox() {
             </CardContent>
           </Card>
 
-          {/* Filtros */}
-          <Card>
-            <CardContent className="grid grid-cols-2 gap-3 p-4 md:grid-cols-6">
-              <Select value={dateField} onValueChange={(v) => setDateField(v as DateField)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="data_vencimento">Vencimento</SelectItem>
-                  <SelectItem value="data_pagamento">Pagamento</SelectItem>
-                  <SelectItem value="competencia">Competência</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={periodo} onValueChange={(v) => setPeriodo(v as Periodo)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="mes_atual">Mês atual</SelectItem>
-                  <SelectItem value="mes_anterior">Mês anterior</SelectItem>
-                  <SelectItem value="ultimos_30">Últimos 30 dias</SelectItem>
-                  <SelectItem value="ano_atual">Ano atual</SelectItem>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  <SelectItem value="custom">Personalizado</SelectItem>
-                </SelectContent>
-              </Select>
-              {periodo === "custom" ? (
-                <>
-                  <Input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
-                  <Input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
-                </>
-              ) : (
-                <>
-                  <Select value={origem} onValueChange={setOrigem}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todas as origens</SelectItem>
-                      <SelectItem value="local">Local</SelectItem>
-                      <SelectItem value="advbox">ADVBOX</SelectItem>
-                      <SelectItem value="asaas">Asaas</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="todos">Todos os status</SelectItem>
-                      <SelectItem value="pendente">Pendente</SelectItem>
-                      <SelectItem value="vencido">Vencido</SelectItem>
-                      <SelectItem value="recebido">Recebido</SelectItem>
-                      <SelectItem value="pago">Pago</SelectItem>
-                      <SelectItem value="boleto_gerado">Boleto gerado</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </>
-              )}
-              <Input
-                placeholder="Buscar cliente/descrição..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="col-span-2 md:col-span-2"
-              />
-              <div className="col-span-2 md:col-span-6 text-xs text-muted-foreground">
-                {isLoading ? "Carregando..." : `${list.length} lançamento(s) no período`}
-              </div>
-            </CardContent>
-          </Card>
+          {/* Tabela de lançamentos reais */}
+          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos do período" />
 
+          {/* Auditoria — comparativo com Financeiro Principal */}
+          <AuditoriaCard kpisPainel={kpis} qtdPainel={lancs.length} lancsTotal={lancsTotal} startStr={startStr} endStr={endStr} />
         </TabsContent>
 
-
-        <TabsContent value="novo">
-          <Card>
-            <CardContent className="flex flex-col items-center gap-3 p-8">
-              <p className="text-sm text-muted-foreground">Abrir o formulário de lançamento financeiro.</p>
-              <Button onClick={() => setOpenDialog(true)} className="gap-2">
-                <Plus size={16} /> Novo lançamento
+        {/* ============ NOVO LANÇAMENTO ============ */}
+        <TabsContent value="novo" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <FinancePeriodFilter
+              period={period}
+              customRange={customRange}
+              onPeriodChange={setPeriod}
+              onCustomRangeChange={setCustomRange}
+            />
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => { setDefaultTipo("despesa"); setOpenDialog(true); }}>
+                <Plus size={14} className="mr-1" /> Nova Despesa
               </Button>
-            </CardContent>
-          </Card>
+              <Button size="sm" onClick={() => { setDefaultTipo("receita"); setOpenDialog(true); }}>
+                <Plus size={14} className="mr-1" /> Nova Receita
+              </Button>
+            </div>
+          </div>
+          <LancamentosTable lancs={lancs} isLoading={isLoading} title="Lançamentos recentes do período" />
         </TabsContent>
 
+        {/* ============ TRANSAÇÕES ============ */}
         <TabsContent value="transacoes">
           <TransacoesTab />
         </TabsContent>
 
+        {/* ============ SINCRONIZAÇÃO ============ */}
         <TabsContent value="sync">
           <SincronizacaoTab />
         </TabsContent>
       </Tabs>
 
-      <NovoLancamentoDialog open={openDialog} onOpenChange={setOpenDialog} defaultTipo="receita" />
+      <NovoLancamentoDialog open={openDialog} onOpenChange={setOpenDialog} defaultTipo={defaultTipo} />
     </ModulePage>
   );
 }
+
+// ============ Componentes ============
 
 function KpiCard({
   icon: Icon, label, value, sub, tone = "default",
@@ -297,6 +218,219 @@ function KpiCard({
       <CardContent>
         <div className={cn("text-2xl font-bold font-mono", toneClass)}>{value}</div>
         {sub && <p className="text-xs text-muted-foreground mt-1">{sub}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function fmtDate(s: string | null | undefined) {
+  if (!s) return "—";
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s);
+}
+
+function LancamentosTable({
+  lancs, isLoading, title,
+}: { lancs: FinLancamento[]; isLoading: boolean; title: string }) {
+  const [q, setQ] = useState("");
+  const [tipoF, setTipoF] = useState<"todos" | "receita" | "despesa">("todos");
+  const [statusF, setStatusF] = useState<string>("todos");
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  const rows = useMemo(() => {
+    return lancs
+      .map((l: any) => ({
+        ...l,
+        cliente_nome_resolved: resolveCustomerName({
+          saved: l.cliente_nome,
+          asaasCustomerId: l.asaas_customer_id ?? null,
+          advboxCustomerId: l.cliente_advbox_id ?? null,
+          asaasCustomerNames: asaasMap,
+          advboxCustomerNames: advboxMap,
+        }),
+      }))
+      .filter((l: any) => {
+        if (tipoF !== "todos" && l.tipo !== tipoF) return false;
+        if (statusF !== "todos" && l.status !== statusF) return false;
+        if (q) {
+          const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
+          if (!hay.includes(q.toLowerCase())) return false;
+        }
+        return true;
+      });
+  }, [lancs, asaasMap, advboxMap, tipoF, statusF, q]);
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap gap-2 items-center justify-between">
+          <CardTitle className="text-base">{title} ({rows.length})</CardTitle>
+          <div className="flex gap-2 flex-wrap">
+            <Input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-48" />
+            <Select value={tipoF} onValueChange={(v) => setTipoF(v as any)}>
+              <SelectTrigger className="h-9 w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os tipos</SelectItem>
+                <SelectItem value="receita">Receitas</SelectItem>
+                <SelectItem value="despesa">Despesas</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={statusF} onValueChange={setStatusF}>
+              <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os status</SelectItem>
+                <SelectItem value="pago">Pago</SelectItem>
+                <SelectItem value="recebido">Recebido</SelectItem>
+                <SelectItem value="pendente">Pendente</SelectItem>
+                <SelectItem value="atrasado">Atrasado</SelectItem>
+                <SelectItem value="cancelado">Cancelado</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="max-h-[500px] overflow-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Vencimento</TableHead>
+                <TableHead>Pagamento</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Descrição</TableHead>
+                <TableHead>Categoria</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Origem</TableHead>
+                <TableHead>Boleto/Pix</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Carregando…</TableCell></TableRow>
+              ) : rows.length === 0 ? (
+                <TableRow><TableCell colSpan={10} className="py-6 text-center text-muted-foreground">Nenhum lançamento no período.</TableCell></TableRow>
+              ) : rows.slice(0, 300).map((l: any) => (
+                <TableRow key={l.id}>
+                  <TableCell className="whitespace-nowrap text-xs">{fmtDate(l.data_vencimento)}</TableCell>
+                  <TableCell className={cn("whitespace-nowrap text-xs", l.data_pagamento && "text-emerald-600 dark:text-emerald-400 font-medium")}>
+                    {fmtDate(l.data_pagamento)}
+                  </TableCell>
+                  <TableCell className="capitalize text-xs">{l.tipo}</TableCell>
+                  <TableCell className="max-w-[180px] truncate">{l.cliente_nome_resolved || "—"}</TableCell>
+                  <TableCell className="max-w-[220px] truncate">{l.descricao || "—"}</TableCell>
+                  <TableCell className="max-w-[140px] truncate text-xs">{l.categoria || "—"}</TableCell>
+                  <TableCell className={cn(
+                    "text-right tabular-nums font-mono",
+                    l.tipo === "despesa" ? "text-destructive" : "text-success",
+                  )}>
+                    {l.tipo === "despesa" ? "-" : ""}{BRL(Number(l.valor || 0))}
+                  </TableCell>
+                  <TableCell>
+                    <Badge className={STATUS_BADGE[l.status] ?? "bg-muted text-muted-foreground"}>{l.status}</Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground capitalize">{l.origem || l.fonte || "—"}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1.5">
+                      {l.asaas_charge_id ? (
+                        <a
+                          href={`https://www.asaas.com/i/${String(l.asaas_charge_id).replace(/^pay_/, "")}`}
+                          target="_blank" rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline" title="Abrir cobrança Asaas"
+                        >
+                          <CreditCard size={14} /> <ExternalLink size={11} />
+                        </a>
+                      ) : "—"}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AuditoriaCard({
+  kpisPainel, qtdPainel, lancsTotal, startStr, endStr,
+}: {
+  kpisPainel: ReturnType<typeof computeFinKpis>;
+  qtdPainel: number;
+  lancsTotal: FinLancamento[];
+  startStr: string; endStr: string;
+}) {
+  // Mesmo critério do Financeiro Principal: data_vencimento OU data_pagamento dentro do range.
+  const principalLancs = useMemo(() => lancsTotal.filter((l) => {
+    const dv = l.data_vencimento;
+    const dp = l.data_pagamento;
+    const inRange = (d?: string | null) => d && d >= startStr && d <= endStr;
+    return inRange(dv) || inRange(dp);
+  }), [lancsTotal, startStr, endStr]);
+
+  const kpisPrincipal = useMemo(() => computeFinKpis(principalLancs), [principalLancs]);
+
+  const linhas = [
+    ["Receitas", kpisPainel.receitas, kpisPrincipal.receitas],
+    ["Despesas", kpisPainel.despesas, kpisPrincipal.despesas],
+    ["Recebido", kpisPainel.recebido, kpisPrincipal.recebido],
+    ["Pago",     kpisPainel.pagas,    kpisPrincipal.pagas],
+    ["Saldo",    kpisPainel.saldo,    kpisPrincipal.saldo],
+  ] as const;
+
+  const qtdDiff = qtdPainel - principalLancs.length;
+  const totalDiff = linhas.reduce((s, [, a, b]) => s + Math.abs(a - b), 0);
+  const ok = totalDiff < 0.01 && qtdDiff === 0;
+
+  return (
+    <Card className="border-dashed">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm">
+          Auditoria — Painel ADVBOX × Financeiro Principal{" "}
+          {ok
+            ? <span className="text-success">✓ paridade</span>
+            : <span className="text-destructive">⚠ divergência</span>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Métrica</TableHead>
+              <TableHead className="text-right">Painel ADVBOX</TableHead>
+              <TableHead className="text-right">Financeiro Principal</TableHead>
+              <TableHead className="text-right">Diferença</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {linhas.map(([nome, a, b]) => {
+              const diff = a - b;
+              return (
+                <TableRow key={nome}>
+                  <TableCell>{nome}</TableCell>
+                  <TableCell className="text-right tabular-nums font-mono">{BRL(a)}</TableCell>
+                  <TableCell className="text-right tabular-nums font-mono">{BRL(b)}</TableCell>
+                  <TableCell className={cn("text-right tabular-nums font-mono", Math.abs(diff) < 0.01 ? "text-success" : "text-destructive")}>
+                    {BRL(diff)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            <TableRow>
+              <TableCell>Qtd lançamentos</TableCell>
+              <TableCell className="text-right tabular-nums font-mono">{qtdPainel}</TableCell>
+              <TableCell className="text-right tabular-nums font-mono">{principalLancs.length}</TableCell>
+              <TableCell className={cn("text-right tabular-nums font-mono", qtdDiff === 0 ? "text-success" : "text-destructive")}>
+                {qtdDiff}
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+        <p className="px-4 py-2 text-xs text-muted-foreground">
+          Período: {fmtDate(startStr)} → {fmtDate(endStr)} · ambos os lados usam <code>useFinLancamentos</code> + <code>computeFinKpis</code> sobre <code>fin_view_unificada</code>.
+        </p>
       </CardContent>
     </Card>
   );
