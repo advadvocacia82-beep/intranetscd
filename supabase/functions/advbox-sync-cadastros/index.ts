@@ -1,7 +1,6 @@
 // Sincroniza cadastros do ADVBOX -> tabelas locais de cache.
 // kind: 'accounts' | 'cost_centers' | 'categories' | 'people' | 'all'
-// IMPORTANTE: o ADVBOX expõe contas/categorias/centros de custo em /settings
-// (sub-objeto `financial`). Clientes vêm de /customers (paginado).
+// /settings retorna banks/categories/cost_centers. /customers é paginado.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
@@ -53,6 +52,15 @@ function mapCatTipo(t: any): "receita" | "despesa" | "ambos" {
   return "ambos";
 }
 
+function extractItems(payload: any): any[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.customers)) return payload.customers;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.results)) return payload.results;
+  return [];
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
@@ -73,7 +81,7 @@ Deno.serve(async (req) => {
     const results: Record<string, number> = {};
     const wants = (k: string) => kind === "all" || kind === k;
 
-    // 1) /settings → banks + categories + cost_centers (uma única chamada)
+    // 1) /settings → banks + categories + cost_centers
     if (wants("accounts") || wants("categories") || wants("cost_centers")) {
       const settings = await advboxGet("settings", advToken);
       const fin = settings?.financial ?? {};
@@ -93,6 +101,7 @@ Deno.serve(async (req) => {
           if (error) throw new Error(`accounts: ${error.message}`);
         }
         results.accounts = rows.length;
+        console.log(`[cadastros] accounts: ${rows.length}`);
       }
 
       if (wants("categories")) {
@@ -109,6 +118,7 @@ Deno.serve(async (req) => {
           if (error) throw new Error(`categories: ${error.message}`);
         }
         results.categories = rows.length;
+        console.log(`[cadastros] categories: ${rows.length}`);
       }
 
       if (wants("cost_centers")) {
@@ -124,17 +134,32 @@ Deno.serve(async (req) => {
           if (error) throw new Error(`cost_centers: ${error.message}`);
         }
         results.cost_centers = rows.length;
+        console.log(`[cadastros] cost_centers: ${rows.length}`);
       }
     }
 
-    // 2) /customers (paginado)
+    // 2) /customers (paginado COMPLETO — não parar em 200)
     if (wants("people")) {
       let page = 1;
       let total = 0;
-      for (let i = 0; i < 60; i++) {
-        const res = await advboxGet("customers", advToken, { page: String(page), limit: "200" });
-        const data: any[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      const MAX_PAGES = 500;
+      const PER_PAGE = 200;
+      let pagesFetched = 0;
+
+      for (let i = 0; i < MAX_PAGES; i++) {
+        // Tenta diferentes param names que ADVBOX possa aceitar
+        const res = await advboxGet("customers", advToken, {
+          page: String(page),
+          per_page: String(PER_PAGE),
+          limit: String(PER_PAGE),
+        });
+        const data = extractItems(res);
+        pagesFetched += 1;
+
+        console.log(`[cadastros] customers page ${page}: ${data.length} items (total acumulado: ${total + data.length})`);
+
         if (!data.length) break;
+
         const rows = data.map((p: any) => ({
           advbox_id: String(p.id),
           nome: String(p.name || p.full_name || `Cliente ${p.id}`),
@@ -147,10 +172,18 @@ Deno.serve(async (req) => {
         const { error } = await service.from("advbox_people_cache").upsert(rows, { onConflict: "advbox_id" });
         if (error) throw new Error(`people: ${error.message}`);
         total += rows.length;
-        if (data.length < 200) break;
+
+        // Critérios de parada: API retornou menos que página cheia
+        if (data.length < PER_PAGE) break;
+
+        // Meta-info: se vier total/last_page, respeita
+        const lastPage = Number(res?.meta?.last_page ?? res?.last_page ?? 0);
+        if (lastPage && page >= lastPage) break;
+
         page += 1;
       }
       results.people = total;
+      console.log(`[cadastros] people TOTAL: ${total} (em ${pagesFetched} páginas)`);
     }
 
     return json({ ok: true, synced_at: now, results });

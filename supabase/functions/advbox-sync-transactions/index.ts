@@ -27,6 +27,21 @@ function parseDate(s: any): string | null {
   return null;
 }
 
+// Aceita MM/YYYY, YYYY-MM, ou data completa. Retorna YYYY-MM-01.
+function parseCompetencia(s: any): string | null {
+  if (!s) return null;
+  const str = String(s).trim();
+  let m = str.match(/^(\d{2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1]}-01`;
+  m = str.match(/^(\d{4})-(\d{2})$/);
+  if (m) return `${m[1]}-${m[2]}-01`;
+  m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-01`;
+  m = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}-01`;
+  return null;
+}
+
 function mapTipo(t: any): string {
   const v = String(t || "").toUpperCase();
   if (v.startsWith("REC")) return "receita";
@@ -35,7 +50,7 @@ function mapTipo(t: any): string {
 }
 
 function mapStatus(t: any): string {
-  const dt = parseDate(t.date_payment ?? t.payment_date);
+  const dt = parseDate(t.date_payment ?? t.payment_date ?? t.paid_at);
   if (dt) return "pago";
   return "pendente";
 }
@@ -61,7 +76,7 @@ Deno.serve(async (req) => {
     let updated = 0;
     let totalFetched = 0;
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 60; i++) {
       const url = new URL(`${ADVBOX_BASE_URL}/transactions`);
       url.searchParams.set("limit", String(limit));
       url.searchParams.set("offset", String(offset));
@@ -74,10 +89,10 @@ Deno.serve(async (req) => {
       }
       const data = await res.json();
       const items: any[] = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      console.log(`[transactions] offset ${offset}: ${items.length} items`);
       if (!items.length) break;
       totalFetched += items.length;
 
-      // Idempotente: upsert por advbox_transaction_id
       const ids = items.map((t) => String(t.id)).filter(Boolean);
       const { data: existing } = await service
         .from("fin_lancamentos")
@@ -94,9 +109,11 @@ Deno.serve(async (req) => {
           tipo,
           valor,
           status: mapStatus(t),
-          data_vencimento: parseDate(t.date_due ?? t.due_date),
-          data_pagamento: parseDate(t.date_payment ?? t.payment_date),
-          competencia: parseDate(t.competence ? `${t.competence.split('/').reverse().join('-')}-01` : null) ?? null,
+          data_vencimento: parseDate(t.date_due ?? t.due_date ?? t.dueDate),
+          data_pagamento: parseDate(t.date_payment ?? t.payment_date ?? t.paid_at ?? t.paymentDate),
+          competencia: parseCompetencia(
+            t.competence ?? t.competencia ?? t.accrualDate ?? t.referenceMonth ?? t.reference_month,
+          ),
           descricao: t.description ?? null,
           categoria: t.category?.name ?? null,
           cliente_nome: cliente,
@@ -122,6 +139,7 @@ Deno.serve(async (req) => {
       offset += limit;
     }
 
+    console.log(`[transactions] FIM: ${totalFetched} fetched, ${inserted} novos, ${updated} atualizados`);
     return json({ ok: true, synced_at: now, fetched: totalFetched, inserted, updated });
   } catch (e: any) {
     console.error("[advbox-sync-transactions] fatal", e);
