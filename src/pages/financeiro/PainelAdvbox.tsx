@@ -507,6 +507,11 @@ function LancamentosTable({
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
+                      {l.asaas_charge_id && (
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-primary" title="Visualizar boleto" onClick={() => handleViewBoleto(l)}>
+                          <Eye size={13} />
+                        </Button>
+                      )}
                       <Button size="icon" variant="ghost" className="h-7 w-7" title="Editar" onClick={() => setEditing(l)}>
                         <Pencil size={13} />
                       </Button>
