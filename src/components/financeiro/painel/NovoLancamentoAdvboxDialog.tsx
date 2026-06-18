@@ -374,6 +374,9 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
       if (effectiveBillingActive) {
         if (!pessoa?.nome) {
           toast.warning("Vincule uma pessoa para gerar a cobrança Asaas.");
+        } else if (!docFinal || (docFinal.length !== 11 && docFinal.length !== 14)) {
+          toast.error("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido para gerar a cobrança no Asaas.");
+          throw new Error("CPF/CNPJ ausente ou inválido para gerar a cobrança.");
         } else {
           setLoadingStep("charging");
           const useInstallment = isInstallment && nParcelas > 1 && effectiveBillingChoice === "BOLETO";
@@ -383,7 +386,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
           const tBefore = new Date(Date.now() - 5000).toISOString();
           const body: any = {
             customer_name: pessoa.nome,
-            customer_cpf_cnpj: pessoa.cpf_cnpj || undefined,
+            customer_cpf_cnpj: docFinal,
             customer_email: pessoa.email || undefined,
             customer_phone: pessoa.telefone || undefined,
             billing_type: effectiveBillingChoice,
