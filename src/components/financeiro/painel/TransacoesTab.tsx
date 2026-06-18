@@ -80,6 +80,16 @@ export default function TransacoesTab() {
 
   const totais = useMemo(() => calcTotais(list), [list]);
 
+  const debug = useMemo(() => {
+    const byOrigem = { local: 0, advbox: 0, asaas: 0 };
+    for (const r of allRows) {
+      if (r.origem.includes("advbox")) byOrigem.advbox++;
+      else if (r.origem.includes("asaas")) byOrigem.asaas++;
+      else byOrigem.local++;
+    }
+    return { ...byOrigem, consolidado: allRows.length, aposFiltros: list.length };
+  }, [allRows, list]);
+
   async function handleSyncTx() {
     try {
       const r: any = await syncTx.mutateAsync();
@@ -113,6 +123,19 @@ export default function TransacoesTab() {
           </Button>
         </div>
       </div>
+
+      {/* Contadores de diagnóstico (Etapa 6) */}
+      <Card className="border-dashed">
+        <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-xs">
+          <span className="font-medium text-muted-foreground">Diagnóstico:</span>
+          <span>Local: <strong className="text-foreground">{debug.local}</strong></span>
+          <span>ADVBOX: <strong className="text-foreground">{debug.advbox}</strong></span>
+          <span>Asaas: <strong className="text-foreground">{debug.asaas}</strong></span>
+          <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
+          <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
+          {isLoading && <span className="text-muted-foreground">(carregando…)</span>}
+        </CardContent>
+      </Card>
 
       {/* Filtros rápidos Todos/Receitas/Despesas */}
       <div className="flex gap-2">
