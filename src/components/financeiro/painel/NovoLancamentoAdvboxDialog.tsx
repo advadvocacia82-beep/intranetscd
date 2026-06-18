@@ -147,6 +147,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
     setIsInstallment(false); setNParcelas(2);
     setBillingChoice("NONE"); setGerarCarne(false);
     setBoletosResult([]);
+    setLastDiag(null);
   }
 
   useEffect(() => { setCategoriaId(""); }, [tipo]);
