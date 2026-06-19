@@ -24,10 +24,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useProfile } from "@/hooks/useProfile";
+import { UserCheck, ListFilter, Activity } from "lucide-react";
 
 /* ── types ── */
 type Task = {
   id: string;
+  advboxTaskId: string;
   task: string;
   comments: string;
   customer: string;
@@ -119,7 +123,10 @@ function useCachedTasks() {
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
+  const { profile } = useProfile();
   const [tab, setTab] = useState("tarefas");
+  const [scopeMine, setScopeMine] = useState(true); // user comum sempre true
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [respFilter, setRespFilter] = useState("all");
@@ -173,6 +180,7 @@ export default function JuridicoTarefas() {
   const allTasks = useMemo<Task[]>(() =>
     cachedData.map((item: any) => ({
       id: item.id,
+      advboxTaskId: txt(item.advbox_task_id),
       task: txt(item.task),
       comments: txt(item.comments),
       customer: txt(item.customers_display),
@@ -199,34 +207,74 @@ export default function JuridicoTarefas() {
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
 
+  /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
+  const myColab = useMemo(() => {
+    if (!user) return null;
+    const email = norm(user.email || "");
+    const fullName = norm(profile?.full_name || "");
+    const phoneDigits = (profile?.phone || "").replace(/\D/g, "");
+    return colaboradores.find((c) => {
+      if (email && norm(c.email || "") === email) return true;
+      if (fullName && c.nome && norm(c.nome) === fullName) return true;
+      if (phoneDigits && c.whatsapp && c.whatsapp.replace(/\D/g, "").endsWith(phoneDigits.slice(-10))) return true;
+      return false;
+    }) || null;
+  }, [user, profile, colaboradores]);
+
+  const effectiveScopeMine = isAdmin ? scopeMine : true;
+  const myName = myColab?.nome || profile?.full_name || "";
+
   /* filter */
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allTasks
       .filter((t) => {
+        if (effectiveScopeMine) {
+          if (!myName || !matchesColab(t.responsible, myName)) return false;
+        }
         if (status === "pending" && t.status !== "pending") return false;
         if (status === "completed" && t.status !== "completed") return false;
         if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
-        if (respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
+        if (status === "today") {
+          const d = t.deadline; if (!d) return false;
+          if (differenceInCalendarDays(d, new Date()) !== 0) return false;
+        }
+        if (status === "next7") {
+          const d = t.deadline; if (!d) return false;
+          const diff = differenceInCalendarDays(d, new Date());
+          if (diff < 0 || diff > 7) return false;
+        }
+        if (status === "no_deadline" && t.deadline) return false;
+        if (!effectiveScopeMine && respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
         if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [allTasks, search, status, respFilter, matchesColab]);
+  }, [allTasks, search, status, respFilter, matchesColab, effectiveScopeMine, myName]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  /* metrics */
-  const baseForMetrics = useMemo(() =>
-    respFilter === "all" ? allTasks : allTasks.filter((t) => matchesColab(t.responsible, respFilter)),
-  [allTasks, respFilter, matchesColab]);
+  /* metrics — base respects scoping */
+  const baseForMetrics = useMemo(() => {
+    let base = allTasks;
+    if (effectiveScopeMine && myName) base = base.filter((t) => matchesColab(t.responsible, myName));
+    else if (respFilter !== "all") base = base.filter((t) => matchesColab(t.responsible, respFilter));
+    return base;
+  }, [allTasks, respFilter, matchesColab, effectiveScopeMine, myName]);
   const total = baseForMetrics.length;
   const pending = baseForMetrics.filter((t) => t.status === "pending").length;
   const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
   const completed = baseForMetrics.filter((t) => t.status === "completed").length;
+  const today = baseForMetrics.filter((t) => t.deadline && differenceInCalendarDays(t.deadline, new Date()) === 0).length;
+  const next7 = baseForMetrics.filter((t) => {
+    if (!t.deadline) return false;
+    const d = differenceInCalendarDays(t.deadline, new Date());
+    return d >= 0 && d <= 7;
+  }).length;
+  const semPrazo = baseForMetrics.filter((t) => !t.deadline).length;
 
   /* sync via edge function */
   const syncFromAdvbox = useCallback(async () => {
@@ -253,9 +301,56 @@ export default function JuridicoTarefas() {
   const send = async (t: Task) => {
     const c = findColab(t.responsible);
     if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${t.responsible}`); return; }
+    // Permissão: usuário comum só envia das próprias
+    if (!isAdmin && myName && !matchesColab(t.responsible, myName)) {
+      toast.error("Você só pode enviar lembretes das suas próprias tarefas");
+      return;
+    }
+    // Dedup diário: não reenviar a mesma tarefa para o mesmo colaborador no mesmo dia
+    const postId = parseInt(t.advboxTaskId || "0", 10);
+    if (postId) {
+      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      const { data: dup } = await supabase
+        .from("tarefas_whatsapp_envios" as any)
+        .select("id")
+        .eq("advbox_post_id", postId)
+        .eq("colaborador_id", c.id)
+        .gte("sent_at", todayStart.toISOString())
+        .limit(1);
+      if (dup && dup.length > 0) {
+        toast.info(`Lembrete já enviado hoje para ${c.nome}`);
+        return;
+      }
+    }
     setSendingId(t.id);
-    try { await sendWpp(c.whatsapp, buildMsg(t)); toast.success(`Enviado para ${c.nome}`); }
-    catch (e: any) { toast.error(e.message || "Erro"); }
+    const mensagem = buildMsg(t);
+    try {
+      await sendWpp(c.whatsapp, mensagem);
+      toast.success(`Enviado para ${c.nome}`);
+      if (postId) {
+        await supabase.from("tarefas_whatsapp_envios" as any).insert({
+          advbox_post_id: postId,
+          colaborador_id: c.id,
+          numero_whatsapp: c.whatsapp,
+          mensagem,
+          status_envio: "enviado",
+          enviado_por: user?.id || null,
+        } as any);
+      }
+    } catch (e: any) {
+      toast.error(e.message || "Erro");
+      if (postId) {
+        await supabase.from("tarefas_whatsapp_envios" as any).insert({
+          advbox_post_id: postId,
+          colaborador_id: c.id,
+          numero_whatsapp: c.whatsapp,
+          mensagem,
+          status_envio: "erro",
+          erro_envio: e.message || String(e),
+          enviado_por: user?.id || null,
+        } as any);
+      }
+    }
     finally { setSendingId(null); }
   };
 
@@ -388,12 +483,39 @@ export default function JuridicoTarefas() {
 
         {/* ── TAREFAS ── */}
         <TabsContent value="tarefas" className="space-y-4 mt-3">
-          {/* metrics row */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} />
-            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} />
-            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} />
-            <Metric label="Concluídas" value={completed} icon={<Check className="h-4 w-4 text-primary" />} />
+          {/* scope toggle (admin only) + identidade */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
+            <div className="flex items-center gap-2 text-sm">
+              <UserCheck className="h-4 w-4 text-primary" />
+              {isAdmin ? (
+                <>
+                  <Switch checked={scopeMine} onCheckedChange={(v) => { setScopeMine(v); setPage(0); }} />
+                  <span className="text-foreground">
+                    {scopeMine ? "Minhas tarefas" : "Todas as tarefas"}
+                  </span>
+                  {scopeMine && myName && <Badge variant="outline" className="text-[10px]">{myName}</Badge>}
+                  {!scopeMine && <Badge variant="outline" className="text-[10px]">Admin</Badge>}
+                </>
+              ) : (
+                <>
+                  <span className="text-foreground font-medium">Minhas tarefas</span>
+                  {myName ? <Badge variant="outline" className="text-[10px]">{myName}</Badge> : <Badge variant="destructive" className="text-[10px]">Sem vínculo ADVBOX</Badge>}
+                </>
+              )}
+            </div>
+            {!myColab && !isAdmin && (
+              <span className="text-xs text-destructive">Seu usuário ainda não está vinculado a um colaborador ADVBOX. Peça ao admin.</span>
+            )}
+          </div>
+
+          {/* metrics row — clicáveis filtram a tabela */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} active={status === "all"} onClick={() => { setStatus("all"); setPage(0); }} />
+            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} active={status === "pending"} onClick={() => { setStatus("pending"); setPage(0); }} />
+            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} active={status === "overdue"} onClick={() => { setStatus("overdue"); setPage(0); }} />
+            <Metric label="Hoje" value={today} icon={<Calendar className="h-4 w-4 text-primary" />} active={status === "today"} onClick={() => { setStatus("today"); setPage(0); }} />
+            <Metric label="7 dias" value={next7} icon={<Timer className="h-4 w-4 text-primary" />} active={status === "next7"} onClick={() => { setStatus("next7"); setPage(0); }} />
+            <Metric label="Sem prazo" value={semPrazo} icon={<ListFilter className="h-4 w-4 text-muted-foreground" />} active={status === "no_deadline"} onClick={() => { setStatus("no_deadline"); setPage(0); }} />
           </div>
 
           {/* filters */}
@@ -409,17 +531,22 @@ export default function JuridicoTarefas() {
                 <SelectItem value="pending">Pendentes</SelectItem>
                 <SelectItem value="completed">Concluídas</SelectItem>
                 <SelectItem value="overdue">Atrasadas</SelectItem>
+                <SelectItem value="today">Vencem hoje</SelectItem>
+                <SelectItem value="next7">Vencem em 7 dias</SelectItem>
+                <SelectItem value="no_deadline">Sem prazo</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
-              <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
-                <SelectValue placeholder="Colaborador" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os colaboradores</SelectItem>
-                {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            {isAdmin && !scopeMine && (
+              <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
+                <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
+                  <SelectValue placeholder="Colaborador" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os colaboradores</SelectItem>
+                  {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {/* table */}
@@ -505,6 +632,51 @@ export default function JuridicoTarefas() {
 
         {/* ── CONFIG ── */}
         <TabsContent value="config" className="mt-3 space-y-4">
+          {/* Diagnóstico de vínculo e dados */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <p className="font-semibold text-foreground flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />Diagnóstico</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Vínculo Intranet ↔ ADVBOX, qualidade das tarefas e WhatsApp</p>
+              </div>
+              {(() => {
+                const totalColabs = colaboradores.length;
+                const comWhats = colaboradores.filter((c) => c.whatsapp && c.whatsapp.replace(/\D/g, "").length >= 10).length;
+                const semWhats = totalColabs - comWhats;
+                const comResp = allTasks.filter((t) => t.responsible).length;
+                const semResp = allTasks.length - comResp;
+                const comCliente = allTasks.filter((t) => t.customer).length;
+                const semCliente = allTasks.length - comCliente;
+                const comProc = allTasks.filter((t) => t.process).length;
+                const semProc = allTasks.length - comProc;
+                const items = [
+                  { k: "Colaboradores ADVBOX", v: totalColabs },
+                  { k: "WhatsApp cadastrado", v: comWhats, danger: false },
+                  { k: "WhatsApp ausente", v: semWhats, danger: semWhats > 0 },
+                  { k: "Seu vínculo ADVBOX", v: myColab ? (myColab.nome || "OK") : "Sem vínculo", danger: !myColab },
+                  { k: "Tarefas sincronizadas", v: allTasks.length },
+                  { k: "Tarefas com responsável", v: comResp },
+                  { k: "Tarefas sem responsável", v: semResp, danger: semResp > 0 },
+                  { k: "Tarefas com cliente", v: comCliente },
+                  { k: "Tarefas sem cliente", v: semCliente, danger: semCliente > 0 },
+                  { k: "Tarefas com processo", v: comProc },
+                  { k: "Tarefas sem processo", v: semProc, danger: semProc > 0 },
+                ];
+                return (
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                    {items.map((it) => (
+                      <div key={it.k} className="rounded-md border border-border bg-muted/30 p-2.5">
+                        <p className="text-[11px] text-muted-foreground">{it.k}</p>
+                        <p className={`text-base font-semibold ${it.danger ? "text-destructive" : "text-foreground"}`}>{it.v}</p>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+
+
           {/* Colaboradores */}
           <Card>
             <CardContent className="p-4 space-y-4">
@@ -729,9 +901,12 @@ export default function JuridicoTarefas() {
 }
 
 /* ── small sub-components ── */
-function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
+function Metric({ label, value, icon, active, onClick }: { label: string; value: number; icon: React.ReactNode; active?: boolean; onClick?: () => void }) {
   return (
-    <Card>
+    <Card
+      className={`transition cursor-pointer hover:border-primary/60 ${active ? "border-primary ring-1 ring-primary/30" : ""}`}
+      onClick={onClick}
+    >
       <CardContent className="flex items-center gap-3 p-3">
         {icon}
         <div>
