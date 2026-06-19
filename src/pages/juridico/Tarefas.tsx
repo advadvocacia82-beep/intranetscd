@@ -177,6 +177,7 @@ export default function JuridicoTarefas() {
   const allTasks = useMemo<Task[]>(() =>
     cachedData.map((item: any) => ({
       id: item.id,
+      advboxTaskId: txt(item.advbox_task_id),
       task: txt(item.task),
       comments: txt(item.comments),
       customer: txt(item.customers_display),
