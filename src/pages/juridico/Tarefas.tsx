@@ -807,6 +807,51 @@ export default function JuridicoTarefas() {
         </DialogContent>
       </Dialog>
 
+      {/* Broadcast — send each colaborador their own tasks */}
+      <Dialog open={broadcastConfirmOpen} onOpenChange={setBroadcastConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enviar tarefas para todos os colaboradores</DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>
+                  Cada colaborador <b>ativo e com WhatsApp válido</b> receberá uma única
+                  mensagem com a lista <b>das suas próprias tarefas pendentes</b>.
+                </p>
+                <ul className="text-xs text-muted-foreground list-disc pl-5 space-y-0.5">
+                  <li>Colaboradores ativos: <b>{activeColabs.length}</b></li>
+                  <li>Com WhatsApp válido: <b>{activeColabs.filter((c) => validatePhone(c.whatsapp).ok).length}</b></li>
+                  <li>Sem WhatsApp: <b>{activeColabs.filter((c) => !c.whatsapp).length}</b></li>
+                  <li>Tarefas pendentes consideradas: <b>{allTasks.filter((t) => t.status === "pending").length}</b></li>
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Tarefas já enviadas hoje para o mesmo colaborador serão ignoradas (deduplicação diária).
+                </p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBroadcastConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={broadcastToAllColabs} disabled={broadcastSending}>
+              {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
+              Confirmar envio para todos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {broadcastSending && broadcastProgress && (
+        <div className="rounded-lg border border-border bg-card p-3 flex items-center gap-3">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <div className="text-sm">
+            Enviando para colaboradores… <b>{broadcastProgress.done}</b> de <b>{broadcastProgress.total}</b>
+            {broadcastProgress.current && <> — atual: <b>{broadcastProgress.current}</b></>}
+          </div>
+        </div>
+      )}
+
+
+
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
