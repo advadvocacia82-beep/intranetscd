@@ -31,6 +31,7 @@ import { UserCheck, ListFilter, Activity } from "lucide-react";
 /* ── types ── */
 type Task = {
   id: string;
+  advboxTaskId: string;
   task: string;
   comments: string;
   customer: string;
