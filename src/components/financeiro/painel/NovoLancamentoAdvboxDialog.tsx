@@ -930,55 +930,27 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               </div>
             )}
 
-            <DialogFooter className="sticky bottom-0 -mx-5 mt-2 flex-row gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur">
+            <DialogFooter className="sticky bottom-0 -mx-5 mt-2 flex-col-reverse gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1"
+                className="w-full sm:flex-1"
                 disabled={submitting}
                 onClick={() => { onOpenChange(false); resetForm(); }}
               >
                 Cancelar
               </Button>
               <Button
-                type="button"
-                variant="secondary"
-                className="flex-1"
+                type="submit"
+                className="w-full sm:flex-[2]"
                 disabled={submitting}
-                onClick={(e) => {
-                  setSubmitBillingChoice("NONE");
-                  const form = (e.currentTarget as HTMLButtonElement).closest("form");
-                  setTimeout(() => form?.requestSubmit(), 0);
-                }}
               >
                 {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                Salvar sem cobrança
+                {billingChoice === "NONE" && "Salvar sem cobrança"}
+                {billingChoice === "BOLETO" && (isInstallment && gerarCarne ? "Salvar e gerar carnê" : "Salvar e gerar boleto")}
+                {billingChoice === "PIX" && "Salvar e gerar Pix"}
+                {billingChoice === "CREDIT_CARD" && "Salvar e gerar cartão"}
               </Button>
-              {podeMostrarCobranca && (
-                <>
-                  {([
-                    ["BOLETO", "Salvar e gerar boleto"],
-                    ["PIX", "Salvar e gerar Pix"],
-                    ["CREDIT_CARD", "Salvar e gerar cartão"],
-                  ] as const).map(([choice, label]) => (
-                    <Button
-                      key={choice}
-                      type="button"
-                      className="flex-1"
-                      disabled={submitting}
-                      onClick={(e) => {
-                        setBillingChoice(choice);
-                        setSubmitBillingChoice(choice);
-                        const form = (e.currentTarget as HTMLButtonElement).closest("form");
-                        setTimeout(() => form?.requestSubmit(), 0);
-                      }}
-                    >
-                      {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                      {label}
-                    </Button>
-                  ))}
-                </>
-              )}
             </DialogFooter>
           </form>
         )}
