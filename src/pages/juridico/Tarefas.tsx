@@ -906,7 +906,11 @@ export default function JuridicoTarefas() {
               )}
             </CardContent>
           </Card>
+
+          {/* Logs Individuais por Colaborador */}
+          <EnviosPorColaboradorCard colaboradores={colaboradores} />
         </TabsContent>
+
       </Tabs>
 
       {/* ── Detail dialog ── */}
