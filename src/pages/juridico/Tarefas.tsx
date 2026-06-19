@@ -1390,6 +1390,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
   const [filterColab, setFilterColab] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [days, setDays] = useState("30");
+  const [logDetail, setLogDetail] = useState<any | null>(null);
 
   const { data: envios = [], isLoading, refetch, isFetching } = useQuery({
     queryKey: ["tarefas-envios-por-colab", days],
