@@ -94,8 +94,8 @@ const navSections: NavSection[] = [
       { label: "Histórico de Uso", path: "/ia/agentes/historico" },
     ],
   },
-  { label: "Painel ADVBOX", icon: DollarSign, path: "/financeiro/painel-advbox", moduleKey: "financeiro" },
-  { label: "Asaas", icon: CreditCard, path: "/financeiro/asaas", moduleKey: "financeiro" },
+  // Painel ADVBOX e Asaas são acessíveis dentro do submenu Financeiro
+  // (e via rotas diretas /financeiro/painel-advbox e /financeiro/asaas).
   {
     label: "Financeiro",
     icon: DollarSign,
