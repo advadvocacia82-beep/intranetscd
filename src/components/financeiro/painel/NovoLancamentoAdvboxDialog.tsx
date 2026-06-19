@@ -749,25 +749,32 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                       </button>
                     </p>
                   )}
-                  {pessoa && billingActive && (
-                    <div className="mt-2">
-                      <Label className="text-xs">
-                        CPF/CNPJ do cliente {!docPessoaAuto && <span className="text-destructive">*obrigatório p/ Asaas</span>}
-                      </Label>
-                      <Input
-                        value={cpfCnpjManual}
-                        onChange={(e) => setCpfCnpjManual(e.target.value.replace(/\D/g, "").slice(0, 14))}
-                        placeholder="Somente números (11 p/ CPF ou 14 p/ CNPJ)"
-                        inputMode="numeric"
-                        className={!docFinal || (docFinal.length !== 11 && docFinal.length !== 14) ? "border-destructive" : ""}
-                      />
-                      {!docPessoaAuto && (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          A pessoa selecionada não tem CPF/CNPJ no cache do ADVBOX. Informe aqui para gerar o boleto.
-                        </p>
+                  <div className="mt-2">
+                    <Label className="text-xs">
+                      CPF/CNPJ do cliente{" "}
+                      {billingActive ? (
+                        <span className="text-destructive">*obrigatório p/ Asaas</span>
+                      ) : (
+                        <span className="text-muted-foreground">(opcional)</span>
                       )}
-                    </div>
-                  )}
+                    </Label>
+                    <Input
+                      value={cpfCnpjManual}
+                      onChange={(e) => setCpfCnpjManual(e.target.value.replace(/\D/g, "").slice(0, 14))}
+                      placeholder="Somente números (11 p/ CPF ou 14 p/ CNPJ)"
+                      inputMode="numeric"
+                      className={
+                        billingActive && (!docFinal || (docFinal.length !== 11 && docFinal.length !== 14))
+                          ? "border-destructive"
+                          : ""
+                      }
+                    />
+                    {billingActive && !docPessoaAuto && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        A pessoa selecionada não tem CPF/CNPJ no cache do ADVBOX. Informe aqui para gerar o boleto.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
 
