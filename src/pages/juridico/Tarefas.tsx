@@ -1526,6 +1526,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
                             <TableHead>Status</TableHead>
                             <TableHead>Mensagem</TableHead>
                             <TableHead>Erro</TableHead>
+                            <TableHead className="text-right">Log</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1541,6 +1542,9 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
                                 <p className="line-clamp-2 text-muted-foreground">{e.mensagem || "—"}</p>
                               </TableCell>
                               <TableCell className="text-xs text-destructive max-w-[200px] truncate">{e.erro_envio || "—"}</TableCell>
+                              <TableCell className="text-right">
+                                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setLogDetail(e)}>Ver log</Button>
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -1553,6 +1557,46 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
           </div>
         )}
       </CardContent>
+
+      {/* Log completo (envio histórico) */}
+      <Dialog open={!!logDetail} onOpenChange={(o) => !o && setLogDetail(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Log completo do envio</DialogTitle>
+            <DialogDescription>Detalhes técnicos persistidos no banco</DialogDescription>
+          </DialogHeader>
+          {logDetail && (
+            <div className="space-y-3 text-sm">
+              <DL label="Data/Hora" value={logDetail.sent_at ? format(new Date(logDetail.sent_at), "dd/MM/yy HH:mm:ss") : "—"} />
+              <DL label="Colaborador" value={colabMap.get(logDetail.colaborador_id)?.nome || "—"} />
+              <DL label="Telefone" value={logDetail.numero_whatsapp || "—"} mono />
+              <DL label="ADVBOX Task ID" value={String(logDetail.advbox_post_id ?? "—")} mono />
+              <DL label="Status" value={logDetail.status_envio || "—"} />
+              {logDetail.erro_envio && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2">
+                  <p className="text-xs font-medium text-destructive mb-1">Erro</p>
+                  <p className="text-xs text-destructive whitespace-pre-wrap">{logDetail.erro_envio}</p>
+                </div>
+              )}
+              {logDetail.mensagem && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Mensagem</p>
+                  <pre className="text-[11px] whitespace-pre-wrap">{logDetail.mensagem}</pre>
+                </div>
+              )}
+              {logDetail.retorno_api && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Retorno API (HTTP {logDetail.retorno_api?.status ?? "?"} {logDetail.retorno_api?.statusText ?? ""})</p>
+                  <pre className="text-[11px] overflow-x-auto">{JSON.stringify(logDetail.retorno_api, null, 2)}</pre>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setLogDetail(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
