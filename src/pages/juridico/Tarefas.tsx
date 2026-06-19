@@ -268,6 +268,13 @@ export default function JuridicoTarefas() {
   const pending = baseForMetrics.filter((t) => t.status === "pending").length;
   const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
   const completed = baseForMetrics.filter((t) => t.status === "completed").length;
+  const today = baseForMetrics.filter((t) => t.deadline && differenceInCalendarDays(t.deadline, new Date()) === 0).length;
+  const next7 = baseForMetrics.filter((t) => {
+    if (!t.deadline) return false;
+    const d = differenceInCalendarDays(t.deadline, new Date());
+    return d >= 0 && d <= 7;
+  }).length;
+  const semPrazo = baseForMetrics.filter((t) => !t.deadline).length;
 
   /* sync via edge function */
   const syncFromAdvbox = useCallback(async () => {
@@ -294,10 +301,58 @@ export default function JuridicoTarefas() {
   const send = async (t: Task) => {
     const c = findColab(t.responsible);
     if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${t.responsible}`); return; }
+    // Permissão: usuário comum só envia das próprias
+    if (!isAdmin && myName && !matchesColab(t.responsible, myName)) {
+      toast.error("Você só pode enviar lembretes das suas próprias tarefas");
+      return;
+    }
+    // Dedup diário: não reenviar a mesma tarefa para o mesmo colaborador no mesmo dia
+    const postId = parseInt(t.advboxTaskId || "0", 10);
+    if (postId) {
+      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      const { data: dup } = await supabase
+        .from("tarefas_whatsapp_envios" as any)
+        .select("id")
+        .eq("advbox_post_id", postId)
+        .eq("colaborador_id", c.id)
+        .gte("sent_at", todayStart.toISOString())
+        .limit(1);
+      if (dup && dup.length > 0) {
+        toast.info(`Lembrete já enviado hoje para ${c.nome}`);
+        return;
+      }
+    }
     setSendingId(t.id);
-    try { await sendWpp(c.whatsapp, buildMsg(t)); toast.success(`Enviado para ${c.nome}`); }
-    catch (e: any) { toast.error(e.message || "Erro"); }
+    const mensagem = buildMsg(t);
+    try {
+      await sendWpp(c.whatsapp, mensagem);
+      toast.success(`Enviado para ${c.nome}`);
+      if (postId) {
+        await supabase.from("tarefas_whatsapp_envios" as any).insert({
+          advbox_post_id: postId,
+          colaborador_id: c.id,
+          numero_whatsapp: c.whatsapp,
+          mensagem,
+          status_envio: "enviado",
+          enviado_por: user?.id || null,
+        } as any);
+      }
+    } catch (e: any) {
+      toast.error(e.message || "Erro");
+      if (postId) {
+        await supabase.from("tarefas_whatsapp_envios" as any).insert({
+          advbox_post_id: postId,
+          colaborador_id: c.id,
+          numero_whatsapp: c.whatsapp,
+          mensagem,
+          status_envio: "erro",
+          erro_envio: e.message || String(e),
+          enviado_por: user?.id || null,
+        } as any);
+      }
+    }
     finally { setSendingId(null); }
+  };
   };
 
   const schedule = async () => {
