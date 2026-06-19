@@ -856,9 +856,12 @@ export default function JuridicoTarefas() {
 }
 
 /* ── small sub-components ── */
-function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
+function Metric({ label, value, icon, active, onClick }: { label: string; value: number; icon: React.ReactNode; active?: boolean; onClick?: () => void }) {
   return (
-    <Card>
+    <Card
+      className={`transition cursor-pointer hover:border-primary/60 ${active ? "border-primary ring-1 ring-primary/30" : ""}`}
+      onClick={onClick}
+    >
       <CardContent className="flex items-center gap-3 p-3">
         {icon}
         <div>
