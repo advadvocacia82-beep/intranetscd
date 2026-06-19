@@ -207,30 +207,63 @@ export default function JuridicoTarefas() {
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
 
+  /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
+  const myColab = useMemo(() => {
+    if (!user) return null;
+    const email = norm(user.email || "");
+    const fullName = norm(profile?.full_name || "");
+    const phoneDigits = (profile?.phone || "").replace(/\D/g, "");
+    return colaboradores.find((c) => {
+      if (email && norm(c.email || "") === email) return true;
+      if (fullName && c.nome && norm(c.nome) === fullName) return true;
+      if (phoneDigits && c.whatsapp && c.whatsapp.replace(/\D/g, "").endsWith(phoneDigits.slice(-10))) return true;
+      return false;
+    }) || null;
+  }, [user, profile, colaboradores]);
+
+  const effectiveScopeMine = isAdmin ? scopeMine : true;
+  const myName = myColab?.nome || profile?.full_name || "";
+
   /* filter */
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allTasks
       .filter((t) => {
+        if (effectiveScopeMine) {
+          if (!myName || !matchesColab(t.responsible, myName)) return false;
+        }
         if (status === "pending" && t.status !== "pending") return false;
         if (status === "completed" && t.status !== "completed") return false;
         if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
-        if (respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
+        if (status === "today") {
+          const d = t.deadline; if (!d) return false;
+          if (differenceInCalendarDays(d, new Date()) !== 0) return false;
+        }
+        if (status === "next7") {
+          const d = t.deadline; if (!d) return false;
+          const diff = differenceInCalendarDays(d, new Date());
+          if (diff < 0 || diff > 7) return false;
+        }
+        if (status === "no_deadline" && t.deadline) return false;
+        if (!effectiveScopeMine && respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
         if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [allTasks, search, status, respFilter, matchesColab]);
+  }, [allTasks, search, status, respFilter, matchesColab, effectiveScopeMine, myName]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  /* metrics */
-  const baseForMetrics = useMemo(() =>
-    respFilter === "all" ? allTasks : allTasks.filter((t) => matchesColab(t.responsible, respFilter)),
-  [allTasks, respFilter, matchesColab]);
+  /* metrics — base respects scoping */
+  const baseForMetrics = useMemo(() => {
+    let base = allTasks;
+    if (effectiveScopeMine && myName) base = base.filter((t) => matchesColab(t.responsible, myName));
+    else if (respFilter !== "all") base = base.filter((t) => matchesColab(t.responsible, respFilter));
+    return base;
+  }, [allTasks, respFilter, matchesColab, effectiveScopeMine, myName]);
   const total = baseForMetrics.length;
   const pending = baseForMetrics.filter((t) => t.status === "pending").length;
   const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
