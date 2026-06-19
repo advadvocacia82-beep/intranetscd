@@ -27,15 +27,17 @@ import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
+import HelpTip from "@/components/ui/HelpTip";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 function KPI({
-  icon: Icon, label, value, sub, tone = "default",
+  icon: Icon, label, value, sub, tone = "default", tip,
 }: {
   icon: any; label: string; value: string; sub?: string;
   tone?: "default" | "danger" | "warn" | "success" | "info";
+  tip?: string;
 }) {
   const toneClass = {
     default: "text-foreground",
@@ -48,7 +50,10 @@ function KPI({
     <Card>
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium">{label}</span>
+          <span className="text-xs text-muted-foreground font-medium inline-flex items-center gap-1">
+            {label}
+            {tip && <HelpTip text={tip} />}
+          </span>
           <Icon className={`w-4 h-4 ${toneClass}`} />
         </div>
         <div className={`text-xl font-semibold ${toneClass}`}>{value}</div>
@@ -139,14 +144,20 @@ export default function Financeiro() {
       {/* 6 KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
         <KPI icon={AlertTriangle} label="Pendentes" value={BRL(kpis.pendentes.valor)}
-          sub={`${kpis.pendentes.count} cobrança(s)`} tone="warn" />
+          sub={`${kpis.pendentes.count} cobrança(s)`} tone="warn"
+          tip="Cobranças com vencimento futuro ainda não pagas." />
         <KPI icon={AlertTriangle} label="Inadimplentes" value={BRL(kpis.inadimplentes.valor)}
-          sub={`${kpis.inadimplentes.count} vencida(s)`} tone="danger" />
-        <KPI icon={TrendingUp} label="A Receber (período)" value={BRL(kpis.aReceberMes)} tone="info" />
-        <KPI icon={DollarSign} label="Recebido (período)" value={BRL(kpis.recebidoMes)} tone="success" />
+          sub={`${kpis.inadimplentes.count} vencida(s)`} tone="danger"
+          tip="Cobranças vencidas e ainda não pagas (acumulado, todos os clientes)." />
+        <KPI icon={TrendingUp} label="A Receber (período)" value={BRL(kpis.aReceberMes)} tone="info"
+          tip="Total a receber dentro do período filtrado (recebido + pendente)." />
+        <KPI icon={DollarSign} label="Recebido (período)" value={BRL(kpis.recebidoMes)} tone="success"
+          tip="Total efetivamente recebido (entradas pagas) dentro do período filtrado." />
         <KPI icon={Receipt} label="Lançamentos" value={String(kpis.lancamentos)}
-          sub="no período" />
-        <KPI icon={TrendingDown} label="Despesas (período)" value={BRL(kpis.despesas)} tone="danger" />
+          sub="no período"
+          tip="Quantidade total de lançamentos (receitas + despesas) dentro do período filtrado." />
+        <KPI icon={TrendingDown} label="Despesas (período)" value={BRL(kpis.despesas)} tone="danger"
+          tip="Total de despesas (saídas) dentro do período filtrado." />
       </div>
 
       {isLoading && (
@@ -155,18 +166,14 @@ export default function Financeiro() {
         </div>
       )}
 
-      {/* 4 Abas */}
-      <Tabs defaultValue="clientes" className="w-full">
+      {/* 3 Abas (Visão por Cliente foi movida para a rota /financeiro) */}
+      <Tabs defaultValue="lancamentos" className="w-full">
         <TabsList>
-          <TabsTrigger value="clientes">Visão por Cliente</TabsTrigger>
           <TabsTrigger value="lancamentos">Lançamentos</TabsTrigger>
           <TabsTrigger value="despesas">Despesas</TabsTrigger>
           <TabsTrigger value="resumo">Resumo Mensal</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="clientes" className="mt-4">
-          <ClientesTab lancs={allLancs} />
-        </TabsContent>
         <TabsContent value="lancamentos" className="mt-4">
           <LancamentosTab lancs={lancs} />
         </TabsContent>

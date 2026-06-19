@@ -28,6 +28,7 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import HelpTip from "@/components/ui/HelpTip";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -231,13 +232,34 @@ export default function VisaoPorClientePage() {
   const clienteAggAtivo = clientes.find((c) => c.nome === clienteAtivo);
 
   const movsTab = useMemo(() => {
-    if (tabAtiva === "asaas") return movsCliente.filter((m) => (m.origem || "").toLowerCase() === "asaas");
-    if (tabAtiva === "manual")
-      return movsCliente.filter((m) => !m.origem || m.origem.toLowerCase() === "manual");
-    if (tabAtiva === "judicial")
-      return movsCliente.filter((m) => ["rpv", "precatorio"].includes((m.origem || "").toLowerCase()));
+    const isAsaas = (m: Mov) => {
+      const o = (m.origem || "").toLowerCase();
+      const fp = (m.forma_pagamento || "").toLowerCase();
+      if (["asaas", "pix", "boleto", "carne", "carnê"].includes(o)) return true;
+      if (["pix", "boleto", "carne", "carnê", "cartao", "cartão", "cartao_credito", "credit_card"].includes(fp)) return true;
+      return false;
+    };
+    const isManual = (m: Mov) => (m.origem || "").toLowerCase() === "manual";
+    const isJudicial = (m: Mov) => {
+      const o = (m.origem || "").toLowerCase();
+      const c = normalize(m.categoria);
+      if (["rpv", "precatorio", "precatório"].includes(o)) return true;
+      return c.includes("rpv") || c.includes("precatorio");
+    };
+    if (tabAtiva === "asaas") return movsCliente.filter(isAsaas);
+    if (tabAtiva === "manual") return movsCliente.filter(isManual);
+    if (tabAtiva === "judicial") return movsCliente.filter(isJudicial);
     return movsCliente;
   }, [movsCliente, tabAtiva]);
+
+  const emptyMsg =
+    tabAtiva === "asaas"
+      ? "Sem cobranças Asaas/PIX/Boleto para este cliente."
+      : tabAtiva === "manual"
+      ? "Sem movimentos manuais para este cliente."
+      : tabAtiva === "judicial"
+      ? "Sem RPV ou Precatório para este cliente."
+      : "Nenhum movimento para este cliente.";
 
   return (
     <ModulePage
@@ -251,6 +273,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <TrendingUp className="w-3 h-3 text-emerald-600" /> Receitas (mês)
+              <HelpTip text="Soma de todos os valores recebidos no mês atual — manual, Asaas, PIX, boleto. Não inclui pendentes." />
             </div>
             <p className="text-xl font-bold mt-1">{fmt(kpisMes.receitas)}</p>
           </CardContent>
@@ -259,6 +282,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <TrendingDown className="w-3 h-3 text-red-600" /> Despesas (mês)
+              <HelpTip text="Soma de todos os pagamentos saídos no mês atual." />
             </div>
             <p className="text-xl font-bold mt-1">{fmt(kpisMes.despesas)}</p>
           </CardContent>
@@ -267,6 +291,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Wallet className="w-3 h-3 text-primary" /> Saldo (mês)
+              <HelpTip text="Receitas menos Despesas do mês atual." />
             </div>
             <p
               className={cn(
@@ -282,6 +307,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <AlertCircle className="w-3 h-3 text-amber-600" /> Inadimplência
+              <HelpTip text="Total de cobranças vencidas e não pagas (acumulado, todos os clientes)." />
             </div>
             <p className="text-xl font-bold mt-1 text-amber-600">{fmt(kpisMes.inadimplencia)}</p>
           </CardContent>
@@ -424,18 +450,18 @@ export default function VisaoPorClientePage() {
           ) : (
             <>
               <div className="p-4 border-b">
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div>
-                    <h2 className="text-lg font-bold">{clienteAtivo}</h2>
+                <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-lg font-bold truncate" title={clienteAtivo}>{clienteAtivo}</h2>
                     <p className="text-xs text-muted-foreground">
                       {movsCliente.length} movimento(s)
                     </p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => navigate("/financeiro/relatorios")}>
+                  <div className="flex gap-2 shrink-0">
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/relatorios")}>
                       <FileText className="w-3.5 h-3.5 mr-1" /> Relatório
                     </Button>
-                    <Button size="sm" onClick={() => setNovoOpen(true)}>
+                    <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setNovoOpen(true)}>
                       <Plus className="w-3.5 h-3.5 mr-1" /> Novo lançamento
                     </Button>
                   </div>
@@ -443,25 +469,33 @@ export default function VisaoPorClientePage() {
 
                 <div className="grid grid-cols-4 gap-2 text-center">
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Recebido</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Recebido <HelpTip text="Total que esse cliente já pagou (acumulado, todos os períodos)." />
+                    </p>
                     <p className="text-sm font-bold text-emerald-600">
                       {fmt(clienteAggAtivo?.totalRecebido || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Pendente</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Pendente <HelpTip text="Total que esse cliente ainda deve, com data futura." />
+                    </p>
                     <p className="text-sm font-bold text-amber-600">
                       {fmt(clienteAggAtivo?.totalPendente || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Atrasado</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Atrasado <HelpTip text="Pendentes que já passaram do vencimento." />
+                    </p>
                     <p className="text-sm font-bold text-red-600">
                       {fmt(clienteAggAtivo?.totalAtrasado || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Saldo</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Saldo <HelpTip text="Recebido menos Pendente — quanto sobra no caixa desse cliente." />
+                    </p>
                     <p
                       className={cn(
                         "text-sm font-bold",
@@ -485,7 +519,7 @@ export default function VisaoPorClientePage() {
                 <TabsContent value={tabAtiva} className="flex-1 overflow-y-auto m-0 px-3 pb-3">
                   {movsTab.length === 0 ? (
                     <p className="text-center text-sm text-muted-foreground py-8">
-                      Nenhum movimento nesta aba.
+                      {emptyMsg}
                     </p>
                   ) : (
                     <Table>
