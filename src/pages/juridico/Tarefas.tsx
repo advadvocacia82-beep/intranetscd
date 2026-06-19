@@ -517,6 +517,129 @@ export default function JuridicoTarefas() {
     else toast.success(`Concluído: ${ok} enviadas · ${dup} já enviadas hoje`);
   };
 
+  /** Admin-only: for every active collaborator with a valid WhatsApp,
+   *  sends ONE consolidated message listing THEIR own pending tasks.
+   *  Logs one envio row per task (for audit/dedup). */
+  const broadcastToAllColabs = async () => {
+    if (!isAdmin) { toast.error("Apenas administradores"); return; }
+    setBroadcastConfirmOpen(false);
+    setBroadcastSending(true);
+    const results: SendResult[] = [];
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+
+    // Build target list: active colabs WITH valid whatsapp
+    const targets = activeColabs
+      .map((c) => {
+        const v = validatePhone(c.whatsapp);
+        const myTasks = allTasks.filter(
+          (t) => t.status === "pending" && matchesColab(t.responsible, c.nome || "")
+        );
+        return { c, v, myTasks };
+      });
+
+    // Audit rows for colabs we'll skip
+    for (const { c, v, myTasks } of targets) {
+      if (!c.whatsapp) {
+        results.push({
+          task: "—", process: "—", customer: "—",
+          responsible: c.nome || "—", colabName: c.nome || "—",
+          phone: "—", status: "sem_whatsapp", statusLabel: "WhatsApp não cadastrado",
+          errorMessage: `${c.nome} não possui WhatsApp cadastrado.`,
+          at: new Date().toISOString(),
+        });
+        continue;
+      }
+      if (!v.ok) {
+        results.push({
+          task: "—", process: "—", customer: "—",
+          responsible: c.nome || "—", colabName: c.nome || "—",
+          phone: c.whatsapp, status: "telefone_invalido", statusLabel: "Telefone inválido",
+          errorMessage: v.reason, at: new Date().toISOString(),
+        });
+        continue;
+      }
+      if (myTasks.length === 0) continue; // nothing to send, no log noise
+    }
+
+    const sendable = targets.filter(({ c, v, myTasks }) => c.whatsapp && v.ok && myTasks.length > 0);
+    setBroadcastProgress({ done: 0, total: sendable.length, current: "" });
+
+    let idx = 0;
+    for (const { c, myTasks } of sendable) {
+      idx++;
+      setBroadcastProgress({ done: idx, total: sendable.length, current: c.nome || "" });
+
+      // dedup per task (today)
+      const postIds = myTasks
+        .map((t) => parseInt(t.advboxTaskId || "0", 10))
+        .filter((n) => n > 0);
+      let dupPostIds = new Set<number>();
+      if (postIds.length > 0) {
+        const { data: dup } = await supabase
+          .from("tarefas_whatsapp_envios" as any)
+          .select("advbox_post_id")
+          .eq("colaborador_id", c.id)
+          .in("advbox_post_id", postIds)
+          .gte("sent_at", todayStart.toISOString());
+        dupPostIds = new Set(((dup || []) as any[]).map((d) => Number(d.advbox_post_id)));
+      }
+      const toSend = myTasks.filter((t) => {
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        return !pid || !dupPostIds.has(pid);
+      });
+
+      // Log skipped (dup) tasks
+      for (const t of myTasks) {
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        if (pid && dupPostIds.has(pid)) {
+          results.push(buildResult(t, c, "ignorado_dup", { errorMessage: "Já enviado hoje (deduplicação diária)." }));
+        }
+      }
+
+      if (toSend.length === 0) continue;
+
+      // Build consolidated message
+      const header = [
+        `📋 *Suas tarefas pendentes — ${c.nome || ""}*`,
+        `Total: *${toSend.length}* tarefa(s)`,
+        "",
+      ].join("\n");
+      const body = toSend.map((t, i) => [
+        `*${i + 1}.* ${show(t.task)}`,
+        `   👤 Cliente: ${show(t.customer)}`,
+        `   ⚖️ Processo: ${show(t.process)}`,
+        `   ⏰ Prazo: ${fmt(t.deadline)}`,
+        t.comments ? `   📝 Obs: ${show(t.comments)}` : null,
+      ].filter(Boolean).join("\n")).join("\n\n");
+      const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
+
+      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const baseExtra = {
+        httpStatus: r.status, httpStatusText: r.statusText,
+        errorMessage: r.errorMessage || undefined,
+        payload: r.payload, response: r.body,
+      };
+      for (const t of toSend) {
+        results.push(buildResult(t, c, r.ok ? "enviado" : "erro", baseExtra));
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        await persistEnvio(pid, c, mensagem, r, r.ok ? "enviado" : "erro");
+      }
+      await new Promise((res) => setTimeout(res, 600));
+    }
+
+    setBroadcastSending(false);
+    setBroadcastProgress(null);
+    setSendResults(results);
+    const ok = results.filter((r) => r.status === "enviado").length;
+    const fail = results.filter((r) => ["erro", "telefone_invalido"].includes(r.status)).length;
+    const sem = results.filter((r) => r.status === "sem_whatsapp").length;
+    const dup = results.filter((r) => r.status === "ignorado_dup").length;
+    if (fail + sem > 0) toast.error(`Broadcast concluído com falhas: ${ok} ok · ${fail} falha · ${sem} sem WhatsApp · ${dup} dup`);
+    else toast.success(`Broadcast concluído: ${ok} tarefa(s) enviada(s) · ${dup} já enviadas hoje`);
+  };
+
+
+
 
 
   const schedule = async () => {
