@@ -134,6 +134,8 @@ export default function JuridicoTarefas() {
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [bulkSending, setBulkSending] = useState(false);
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [scheduleTask, setScheduleTask] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -354,6 +356,64 @@ export default function JuridicoTarefas() {
     finally { setSendingId(null); }
   };
 
+  const bulkSend = async () => {
+    if (!isAdmin) { toast.error("Apenas administradores"); return; }
+    setBulkConfirmOpen(false);
+    setBulkSending(true);
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    let ok = 0, skipped = 0, failed = 0, noWpp = 0;
+    const grouped = new Map<string, { colab: any; tasks: Task[] }>();
+    for (const t of filtered) {
+      const c = findColab(t.responsible);
+      if (!c) { noWpp++; continue; }
+      if (!c.whatsapp || c.whatsapp.replace(/\D/g, "").length < 10) { noWpp++; continue; }
+      const g = grouped.get(c.id) || { colab: c, tasks: [] };
+      g.tasks.push(t);
+      grouped.set(c.id, g);
+    }
+    for (const { colab, tasks } of grouped.values()) {
+      for (const t of tasks) {
+        const postId = parseInt(t.advboxTaskId || "0", 10);
+        if (postId) {
+          const { data: dup } = await supabase
+            .from("tarefas_whatsapp_envios" as any)
+            .select("id")
+            .eq("advbox_post_id", postId)
+            .eq("colaborador_id", colab.id)
+            .gte("sent_at", todayStart.toISOString())
+            .limit(1);
+          if (dup && dup.length > 0) { skipped++; continue; }
+        }
+        const mensagem = buildMsg(t);
+        try {
+          await sendWpp(colab.whatsapp, mensagem);
+          ok++;
+          if (postId) {
+            await supabase.from("tarefas_whatsapp_envios" as any).insert({
+              advbox_post_id: postId, colaborador_id: colab.id,
+              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "enviado",
+              enviado_por: user?.id || null,
+            } as any);
+          }
+        } catch (e: any) {
+          failed++;
+          if (postId) {
+            await supabase.from("tarefas_whatsapp_envios" as any).insert({
+              advbox_post_id: postId, colaborador_id: colab.id,
+              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "erro",
+              erro_envio: e?.message || String(e), enviado_por: user?.id || null,
+            } as any);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    setBulkSending(false);
+    toast.success(`Envio concluído: ${ok} enviadas, ${skipped} já enviadas hoje, ${failed} falhas, ${noWpp} sem WhatsApp`);
+  };
+
+
+
   const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
     const c = findColab(scheduleTask.responsible);
@@ -472,8 +532,41 @@ export default function JuridicoTarefas() {
             {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
             Sincronizar
           </Button>
+          {isAdmin && (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setBulkConfirmOpen(true)}
+              disabled={bulkSending || filtered.length === 0}
+              title="Enviar todas as tarefas filtradas via WhatsApp aos respectivos responsáveis"
+            >
+              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              Enviar Manualmente
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Bulk send confirm dialog */}
+      <Dialog open={bulkConfirmOpen} onOpenChange={setBulkConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enviar tarefas manualmente</DialogTitle>
+            <DialogDescription>
+              Será enviada uma mensagem de WhatsApp para cada colaborador responsável pelas <b>{filtered.length}</b> tarefa(s) atualmente filtradas.
+              Tarefas já enviadas hoje para o mesmo colaborador serão ignoradas (deduplicação diária).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={bulkSend} disabled={bulkSending}>
+              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              Confirmar envio
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
