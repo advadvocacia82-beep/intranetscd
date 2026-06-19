@@ -148,7 +148,11 @@ export default function AgentesIA() {
         setEditing(null);
       }
     },
-    onError: (e: any) => toast.error(e.message || "Erro ao salvar"),
+    onError: (e: any) => {
+      const detail = [e?.message, e?.details, e?.hint, e?.code].filter(Boolean).join(" — ");
+      console.error("[AgentesIA] save error:", e);
+      toast.error(detail || "Erro ao salvar agente");
+    },
   });
 
   const deleteMutation = useMutation({
@@ -330,7 +334,7 @@ export default function AgentesIA() {
       temperature: Number(editing.temperature),
       max_tokens: Math.max(256, Math.min(32000, Number(editing.max_tokens) || 4096)),
       is_active: editing.is_active,
-      is_public: editing.is_public && isAdmin,
+      is_public: !!editing.is_public,
       category: editing.category,
       provider: editing.provider ?? deriveProvider(editing.model),
       avatar_url: editing.avatar_url,
@@ -752,18 +756,18 @@ export default function AgentesIA() {
                     onCheckedChange={(v) => setEditing({ ...editing, is_active: v })}
                   />
                 </div>
-                {isAdmin && (
-                  <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
-                    <div>
-                      <Label>Público para todos</Label>
-                      <p className="text-xs text-muted-foreground">Visível para toda a intranet (apenas admins)</p>
-                    </div>
-                    <Switch
-                      checked={editing.is_public}
-                      onCheckedChange={(v) => setEditing({ ...editing, is_public: v })}
-                    />
+                <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
+                  <div>
+                    <Label>Compartilhar com a equipe</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Quando ativado, o agente fica visível para todos os usuários da intranet. Desativado, somente você vê.
+                    </p>
                   </div>
-                )}
+                  <Switch
+                    checked={editing.is_public}
+                    onCheckedChange={(v) => setEditing({ ...editing, is_public: v })}
+                  />
+                </div>
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
