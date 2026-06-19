@@ -49,11 +49,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { toast } from "sonner";
-import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
-import { processFile, type Attachment } from "@/lib/fileExtract";
-import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
-import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
+
+
 
 const ICONS: Record<string, any> = {
   Bot,
