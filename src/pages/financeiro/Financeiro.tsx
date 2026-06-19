@@ -144,14 +144,20 @@ export default function Financeiro() {
       {/* 6 KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
         <KPI icon={AlertTriangle} label="Pendentes" value={BRL(kpis.pendentes.valor)}
-          sub={`${kpis.pendentes.count} cobrança(s)`} tone="warn" />
+          sub={`${kpis.pendentes.count} cobrança(s)`} tone="warn"
+          tip="Cobranças com vencimento futuro ainda não pagas." />
         <KPI icon={AlertTriangle} label="Inadimplentes" value={BRL(kpis.inadimplentes.valor)}
-          sub={`${kpis.inadimplentes.count} vencida(s)`} tone="danger" />
-        <KPI icon={TrendingUp} label="A Receber (período)" value={BRL(kpis.aReceberMes)} tone="info" />
-        <KPI icon={DollarSign} label="Recebido (período)" value={BRL(kpis.recebidoMes)} tone="success" />
+          sub={`${kpis.inadimplentes.count} vencida(s)`} tone="danger"
+          tip="Cobranças vencidas e ainda não pagas (acumulado, todos os clientes)." />
+        <KPI icon={TrendingUp} label="A Receber (período)" value={BRL(kpis.aReceberMes)} tone="info"
+          tip="Total a receber dentro do período filtrado (recebido + pendente)." />
+        <KPI icon={DollarSign} label="Recebido (período)" value={BRL(kpis.recebidoMes)} tone="success"
+          tip="Total efetivamente recebido (entradas pagas) dentro do período filtrado." />
         <KPI icon={Receipt} label="Lançamentos" value={String(kpis.lancamentos)}
-          sub="no período" />
-        <KPI icon={TrendingDown} label="Despesas (período)" value={BRL(kpis.despesas)} tone="danger" />
+          sub="no período"
+          tip="Quantidade total de lançamentos (receitas + despesas) dentro do período filtrado." />
+        <KPI icon={TrendingDown} label="Despesas (período)" value={BRL(kpis.despesas)} tone="danger"
+          tip="Total de despesas (saídas) dentro do período filtrado." />
       </div>
 
       {isLoading && (
