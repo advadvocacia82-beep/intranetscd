@@ -68,10 +68,78 @@ function dlMeta(d: Date | null) {
   return { label: `${diff}d`, cls: "bg-muted text-muted-foreground", overdue: false };
 }
 
-async function sendWpp(phone: string, content: string) {
-  const { error } = await supabase.functions.invoke("zapi-send-message", { body: { phone, content, messageType: "text" } });
-  if (error) throw error;
+/** Validates a Brazilian-style WhatsApp number. Returns normalized digits or a reason for failure. */
+function validatePhone(raw: string | null | undefined): { ok: boolean; normalized: string; reason: string } {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (!digits) return { ok: false, normalized: "", reason: "Telefone vazio" };
+  if (digits.length < 10) return { ok: false, normalized: digits, reason: `Telefone muito curto (${digits.length} dígitos)` };
+  if (digits.length > 13) return { ok: false, normalized: digits, reason: `Telefone muito longo (${digits.length} dígitos)` };
+  // Brazilian numbers should start with 55 when full; if 10-11 digits, accept (DDD+number)
+  return { ok: true, normalized: digits, reason: "" };
 }
+
+/** Sends a WhatsApp message via the edge function and returns the FULL raw HTTP response details. Never throws. */
+async function sendWppRaw(phone: string, content: string): Promise<{
+  ok: boolean;
+  status: number;
+  statusText: string;
+  body: any;
+  payload: { phone: string; content: string; messageType: string };
+  errorMessage: string | null;
+}> {
+  const payload = { phone, content, messageType: "text" };
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-send-message`;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await resp.text();
+    let body: any = text;
+    try { body = JSON.parse(text); } catch { /* keep text */ }
+    const ok = resp.ok && !(body && typeof body === "object" && (body.error || body.success === false));
+    const errorMessage = ok
+      ? null
+      : (typeof body === "object" && body !== null
+          ? (body.error || body.message || body.details || JSON.stringify(body))
+          : String(body || `${resp.status} ${resp.statusText}`));
+    return { ok, status: resp.status, statusText: resp.statusText, body, payload, errorMessage };
+  } catch (e: any) {
+    return {
+      ok: false,
+      status: 0,
+      statusText: "NETWORK_ERROR",
+      body: null,
+      payload,
+      errorMessage: e?.message || String(e),
+    };
+  }
+}
+
+/** Per-task result row used in the results modal. */
+type SendResult = {
+  task: string;
+  process: string;
+  customer: string;
+  responsible: string;
+  colabName: string;
+  phone: string;
+  status: "enviado" | "erro" | "ignorado_dup" | "sem_colab" | "sem_whatsapp" | "telefone_invalido";
+  statusLabel: string;
+  httpStatus?: number;
+  httpStatusText?: string;
+  errorMessage?: string;
+  payload?: any;
+  response?: any;
+  at: string;
+};
 
 function buildMsg(t: Task) {
   return [
