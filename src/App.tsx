@@ -65,6 +65,7 @@ import ImportarFinanceiro from "@/pages/financeiro/ImportarFinanceiro";
 import ProjecaoFluxo from "@/pages/financeiro/ProjecaoFluxo";
 import RelatorioPorCliente from "@/pages/financeiro/RelatorioPorCliente";
 import PainelAdvbox from "@/pages/financeiro/PainelAdvbox";
+import VisaoPorClientePage from "@/pages/financeiro/VisaoPorClientePage";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
@@ -260,9 +261,10 @@ const App = () => (
                 <Route path="/ia/agentes/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
 
                 {/* Financeiro - Protected */}
-                <Route path="/financeiro" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
+                <Route path="/financeiro" element={<FinancialProtectedRoute><VisaoPorClientePage /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/painel" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/painel-advbox" element={<FinancialProtectedRoute><PainelAdvbox /></FinancialProtectedRoute>} />
-                <Route path="/financeiro/legado" element={<FinancialProtectedRoute><FinanceiroLegado /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/legado" element={<Navigate to="/financeiro" replace />} />
                 <Route path="/financeiro/pagar" element={<FinancialProtectedRoute><ContasPagar /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/receber" element={<FinancialProtectedRoute><ContasReceber /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/fluxo-caixa" element={<FinancialProtectedRoute><FluxoCaixa /></FinancialProtectedRoute>} />
