@@ -756,18 +756,18 @@ export default function AgentesIA() {
                     onCheckedChange={(v) => setEditing({ ...editing, is_active: v })}
                   />
                 </div>
-                {isAdmin && (
-                  <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
-                    <div>
-                      <Label>Público para todos</Label>
-                      <p className="text-xs text-muted-foreground">Visível para toda a intranet (apenas admins)</p>
-                    </div>
-                    <Switch
-                      checked={editing.is_public}
-                      onCheckedChange={(v) => setEditing({ ...editing, is_public: v })}
-                    />
+                <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
+                  <div>
+                    <Label>Compartilhar com a equipe</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Quando ativado, o agente fica visível para todos os usuários da intranet. Desativado, somente você vê.
+                    </p>
                   </div>
-                )}
+                  <Switch
+                    checked={editing.is_public}
+                    onCheckedChange={(v) => setEditing({ ...editing, is_public: v })}
+                  />
+                </div>
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
