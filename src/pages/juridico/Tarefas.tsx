@@ -1023,3 +1023,176 @@ function DL({ label, value, bold, mono }: { label: string; value: string; bold?:
     </div>
   );
 }
+
+function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [filterColab, setFilterColab] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [days, setDays] = useState("30");
+
+  const { data: envios = [], isLoading, refetch, isFetching } = useQuery({
+    queryKey: ["tarefas-envios-por-colab", days],
+    queryFn: async () => {
+      const since = new Date();
+      since.setDate(since.getDate() - parseInt(days, 10));
+      const { data, error } = await supabase
+        .from("tarefas_whatsapp_envios" as any)
+        .select("*")
+        .gte("sent_at", since.toISOString())
+        .order("sent_at", { ascending: false })
+        .limit(2000);
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+    staleTime: 60_000,
+  });
+
+  const colabMap = useMemo(() => {
+    const m = new Map<string, any>();
+    colaboradores.forEach((c) => m.set(c.id, c));
+    return m;
+  }, [colaboradores]);
+
+  const filtered = useMemo(() => {
+    return envios.filter((e: any) => {
+      if (filterColab !== "all" && e.colaborador_id !== filterColab) return false;
+      if (statusFilter !== "all" && e.status_envio !== statusFilter) return false;
+      return true;
+    });
+  }, [envios, filterColab, statusFilter]);
+
+  const grouped = useMemo(() => {
+    const g = new Map<string, { colab: any; items: any[]; ok: number; err: number; lastAt: string | null }>();
+    for (const e of filtered) {
+      const key = e.colaborador_id || "—";
+      const cur = g.get(key) || { colab: colabMap.get(key) || null, items: [], ok: 0, err: 0, lastAt: null };
+      cur.items.push(e);
+      if (e.status_envio === "enviado") cur.ok++;
+      else if (e.status_envio === "erro") cur.err++;
+      if (!cur.lastAt || e.sent_at > cur.lastAt) cur.lastAt = e.sent_at;
+      g.set(key, cur);
+    }
+    return Array.from(g.entries())
+      .map(([k, v]) => ({ key: k, ...v }))
+      .sort((a, b) => (b.lastAt || "").localeCompare(a.lastAt || ""));
+  }, [filtered, colabMap]);
+
+  const toggle = (k: string) => setExpanded((p) => {
+    const n = new Set(p);
+    n.has(k) ? n.delete(k) : n.add(k);
+    return n;
+  });
+
+  return (
+    <Card>
+      <CardContent className="p-4 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <p className="font-semibold text-foreground flex items-center gap-2"><Send className="h-4 w-4 text-primary" />Logs individuais por colaborador</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Histórico de envios de tarefas via WhatsApp, agrupado por destinatário</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            {isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Select value={filterColab} onValueChange={setFilterColab}>
+            <SelectTrigger className="w-[220px] h-9 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os colaboradores</SelectItem>
+              {colaboradores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome || "Sem nome"}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-[140px] h-9 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos status</SelectItem>
+              <SelectItem value="enviado">Enviado</SelectItem>
+              <SelectItem value="erro">Erro</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={days} onValueChange={setDays}>
+            <SelectTrigger className="w-[140px] h-9 text-sm"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">Hoje</SelectItem>
+              <SelectItem value="7">Últimos 7 dias</SelectItem>
+              <SelectItem value="30">Últimos 30 dias</SelectItem>
+              <SelectItem value="90">Últimos 90 dias</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {isLoading ? (
+          <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+        ) : grouped.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-6">Nenhum envio no período</p>
+        ) : (
+          <div className="space-y-2">
+            {grouped.map((g) => {
+              const isOpen = expanded.has(g.key);
+              const nome = g.colab?.nome || "Colaborador desconhecido";
+              const wpp = g.colab?.whatsapp || g.items[0]?.numero_whatsapp || "—";
+              return (
+                <div key={g.key} className="rounded-md border border-border">
+                  <button
+                    type="button"
+                    onClick={() => toggle(g.key)}
+                    className="w-full flex items-center justify-between p-3 hover:bg-muted/40 transition text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {isOpen ? <ChevronLeft className="h-4 w-4 rotate-[-90deg] text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground truncate">{nome}</p>
+                        <p className="text-xs text-muted-foreground font-mono">{wpp}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="outline" className="text-xs">{g.items.length} envios</Badge>
+                      <Badge className="text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">{g.ok} ok</Badge>
+                      {g.err > 0 && <Badge variant="destructive" className="text-xs">{g.err} erro</Badge>}
+                      <span className="text-xs text-muted-foreground hidden sm:inline">
+                        {g.lastAt ? format(new Date(g.lastAt), "dd/MM/yy HH:mm") : "—"}
+                      </span>
+                    </div>
+                  </button>
+                  {isOpen && (
+                    <div className="border-t border-border bg-muted/20">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="text-xs">
+                            <TableHead>Data</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Mensagem</TableHead>
+                            <TableHead>Erro</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {g.items.map((e: any) => (
+                            <TableRow key={e.id} className="text-sm">
+                              <TableCell className="text-xs whitespace-nowrap">{e.sent_at ? format(new Date(e.sent_at), "dd/MM/yy HH:mm") : "—"}</TableCell>
+                              <TableCell>
+                                <Badge variant={e.status_envio === "enviado" ? "default" : "destructive"} className="text-xs">
+                                  {e.status_envio === "enviado" ? "Enviado" : "Erro"}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="max-w-[360px] text-xs">
+                                <p className="line-clamp-2 text-muted-foreground">{e.mensagem || "—"}</p>
+                              </TableCell>
+                              <TableCell className="text-xs text-destructive max-w-[200px] truncate">{e.erro_envio || "—"}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
