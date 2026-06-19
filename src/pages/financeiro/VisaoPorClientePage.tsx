@@ -450,18 +450,18 @@ export default function VisaoPorClientePage() {
           ) : (
             <>
               <div className="p-4 border-b">
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div>
-                    <h2 className="text-lg font-bold">{clienteAtivo}</h2>
+                <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-lg font-bold truncate" title={clienteAtivo}>{clienteAtivo}</h2>
                     <p className="text-xs text-muted-foreground">
                       {movsCliente.length} movimento(s)
                     </p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => navigate("/financeiro/relatorios")}>
+                  <div className="flex gap-2 shrink-0">
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/relatorios")}>
                       <FileText className="w-3.5 h-3.5 mr-1" /> Relatório
                     </Button>
-                    <Button size="sm" onClick={() => setNovoOpen(true)}>
+                    <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setNovoOpen(true)}>
                       <Plus className="w-3.5 h-3.5 mr-1" /> Novo lançamento
                     </Button>
                   </div>
@@ -469,25 +469,33 @@ export default function VisaoPorClientePage() {
 
                 <div className="grid grid-cols-4 gap-2 text-center">
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Recebido</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Recebido <HelpTip text="Total que esse cliente já pagou (acumulado, todos os períodos)." />
+                    </p>
                     <p className="text-sm font-bold text-emerald-600">
                       {fmt(clienteAggAtivo?.totalRecebido || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Pendente</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Pendente <HelpTip text="Total que esse cliente ainda deve, com data futura." />
+                    </p>
                     <p className="text-sm font-bold text-amber-600">
                       {fmt(clienteAggAtivo?.totalPendente || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Atrasado</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Atrasado <HelpTip text="Pendentes que já passaram do vencimento." />
+                    </p>
                     <p className="text-sm font-bold text-red-600">
                       {fmt(clienteAggAtivo?.totalAtrasado || 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border p-2">
-                    <p className="text-[10px] text-muted-foreground uppercase">Saldo</p>
+                    <p className="text-[10px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                      Saldo <HelpTip text="Recebido menos Pendente — quanto sobra no caixa desse cliente." />
+                    </p>
                     <p
                       className={cn(
                         "text-sm font-bold",
