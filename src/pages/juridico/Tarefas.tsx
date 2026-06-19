@@ -204,6 +204,9 @@ export default function JuridicoTarefas() {
   const [syncing, setSyncing] = useState(false);
   const [bulkSending, setBulkSending] = useState(false);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [broadcastConfirmOpen, setBroadcastConfirmOpen] = useState(false);
+  const [broadcastProgress, setBroadcastProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [scheduleTask, setScheduleTask] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
