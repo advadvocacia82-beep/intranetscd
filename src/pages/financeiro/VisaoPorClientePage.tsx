@@ -28,6 +28,7 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import HelpTip from "@/components/ui/HelpTip";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
