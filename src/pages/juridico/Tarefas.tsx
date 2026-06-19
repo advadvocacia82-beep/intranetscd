@@ -352,11 +352,25 @@ export default function JuridicoTarefas() {
   const syncFromAdvbox = useCallback(async () => {
     setSyncing(true);
     try {
-      const { error } = await supabase.functions.invoke("advbox-sync-history");
-      if (error) throw error;
+      const { data, error } = await supabase.functions.invoke("advbox-sync-history");
+      if (error) {
+        const ctxStatus = (error as any)?.context?.status;
+        const ctxBody = await (error as any)?.context?.text?.().catch(() => null);
+        throw new Error(`[${ctxStatus ?? "?"}] ${error.message}${ctxBody ? ` — ${ctxBody}` : ""}`);
+      }
       await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
-      toast.success("Sincronização concluída!");
+      const d: any = data || {};
+      const parts: string[] = [];
+      if (d.users_found !== undefined) parts.push(`${d.users_found} usuários`);
+      if (d.users_linked !== undefined) parts.push(`${d.users_linked} vinculados`);
+      if (d.phones_found !== undefined) parts.push(`${d.phones_found} telefones`);
+      if (d.tasks_found !== undefined) parts.push(`${d.tasks_found} tarefas`);
+      if (d.tasks_linked !== undefined) parts.push(`${d.tasks_linked} vinculadas`);
+      if (d.tasks_ignored !== undefined) parts.push(`${d.tasks_ignored} ignoradas`);
+      if (d.errors !== undefined) parts.push(`${d.errors} erros`);
+      toast.success(parts.length ? `Sincronização: ${parts.join(" · ")}` : "Sincronização concluída");
     } catch (e: any) {
+      console.error("[Tarefas] sync error:", e);
       toast.error(e.message || "Erro na sincronização");
     } finally {
       setSyncing(false);
