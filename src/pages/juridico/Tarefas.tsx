@@ -410,6 +410,9 @@ export default function JuridicoTarefas() {
     }
     setBulkSending(false);
     toast.success(`Envio concluído: ${ok} enviadas, ${skipped} já enviadas hoje, ${failed} falhas, ${noWpp} sem WhatsApp`);
+  };
+
+
 
   const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
