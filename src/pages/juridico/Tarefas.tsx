@@ -123,7 +123,10 @@ function useCachedTasks() {
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
+  const { profile } = useProfile();
   const [tab, setTab] = useState("tarefas");
+  const [scopeMine, setScopeMine] = useState(true); // user comum sempre true
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [respFilter, setRespFilter] = useState("all");
