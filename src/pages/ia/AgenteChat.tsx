@@ -32,7 +32,23 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Pencil,
+  Archive,
+  ArchiveRestore,
+  MoreHorizontal,
 } from "lucide-react";
+import { toast } from "sonner";
+import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
+import { processFile, type Attachment } from "@/lib/fileExtract";
+import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
+import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import { processFile, type Attachment } from "@/lib/fileExtract";
