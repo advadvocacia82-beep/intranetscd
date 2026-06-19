@@ -273,6 +273,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <TrendingUp className="w-3 h-3 text-emerald-600" /> Receitas (mês)
+              <HelpTip text="Soma de todos os valores recebidos no mês atual — manual, Asaas, PIX, boleto. Não inclui pendentes." />
             </div>
             <p className="text-xl font-bold mt-1">{fmt(kpisMes.receitas)}</p>
           </CardContent>
@@ -281,6 +282,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <TrendingDown className="w-3 h-3 text-red-600" /> Despesas (mês)
+              <HelpTip text="Soma de todos os pagamentos saídos no mês atual." />
             </div>
             <p className="text-xl font-bold mt-1">{fmt(kpisMes.despesas)}</p>
           </CardContent>
@@ -289,6 +291,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Wallet className="w-3 h-3 text-primary" /> Saldo (mês)
+              <HelpTip text="Receitas menos Despesas do mês atual." />
             </div>
             <p
               className={cn(
@@ -304,6 +307,7 @@ export default function VisaoPorClientePage() {
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <AlertCircle className="w-3 h-3 text-amber-600" /> Inadimplência
+              <HelpTip text="Total de cobranças vencidas e não pagas (acumulado, todos os clientes)." />
             </div>
             <p className="text-xl font-bold mt-1 text-amber-600">{fmt(kpisMes.inadimplencia)}</p>
           </CardContent>
