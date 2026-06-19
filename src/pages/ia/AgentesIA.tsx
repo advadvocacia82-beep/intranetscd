@@ -148,7 +148,11 @@ export default function AgentesIA() {
         setEditing(null);
       }
     },
-    onError: (e: any) => toast.error(e.message || "Erro ao salvar"),
+    onError: (e: any) => {
+      const detail = [e?.message, e?.details, e?.hint, e?.code].filter(Boolean).join(" — ");
+      console.error("[AgentesIA] save error:", e);
+      toast.error(detail || "Erro ao salvar agente");
+    },
   });
 
   const deleteMutation = useMutation({
