@@ -356,6 +356,61 @@ export default function JuridicoTarefas() {
     finally { setSendingId(null); }
   };
 
+  const bulkSend = async () => {
+    if (!isAdmin) { toast.error("Apenas administradores"); return; }
+    setBulkConfirmOpen(false);
+    setBulkSending(true);
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    let ok = 0, skipped = 0, failed = 0, noWpp = 0;
+    const grouped = new Map<string, { colab: any; tasks: Task[] }>();
+    for (const t of filtered) {
+      const c = findColab(t.responsible);
+      if (!c) { noWpp++; continue; }
+      if (!c.whatsapp || c.whatsapp.replace(/\D/g, "").length < 10) { noWpp++; continue; }
+      const g = grouped.get(c.id) || { colab: c, tasks: [] };
+      g.tasks.push(t);
+      grouped.set(c.id, g);
+    }
+    for (const { colab, tasks } of grouped.values()) {
+      for (const t of tasks) {
+        const postId = parseInt(t.advboxTaskId || "0", 10);
+        if (postId) {
+          const { data: dup } = await supabase
+            .from("tarefas_whatsapp_envios" as any)
+            .select("id")
+            .eq("advbox_post_id", postId)
+            .eq("colaborador_id", colab.id)
+            .gte("sent_at", todayStart.toISOString())
+            .limit(1);
+          if (dup && dup.length > 0) { skipped++; continue; }
+        }
+        const mensagem = buildMsg(t);
+        try {
+          await sendWpp(colab.whatsapp, mensagem);
+          ok++;
+          if (postId) {
+            await supabase.from("tarefas_whatsapp_envios" as any).insert({
+              advbox_post_id: postId, colaborador_id: colab.id,
+              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "enviado",
+              enviado_por: user?.id || null,
+            } as any);
+          }
+        } catch (e: any) {
+          failed++;
+          if (postId) {
+            await supabase.from("tarefas_whatsapp_envios" as any).insert({
+              advbox_post_id: postId, colaborador_id: colab.id,
+              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "erro",
+              erro_envio: e?.message || String(e), enviado_por: user?.id || null,
+            } as any);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    setBulkSending(false);
+    toast.success(`Envio concluído: ${ok} enviadas, ${skipped} já enviadas hoje, ${failed} falhas, ${noWpp} sem WhatsApp`);
+
   const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
     const c = findColab(scheduleTask.responsible);
