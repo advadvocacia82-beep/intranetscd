@@ -238,8 +238,26 @@ Deno.serve(async (req) => {
 
     const model: string = agent.model || "claude-sonnet-4-6";
     const temperature = Number(agent.temperature ?? 0.7);
-    const maxTokens = Number((agent as any).max_tokens ?? 4096);
-    console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens);
+    let maxTokens = Number((agent as any).max_tokens ?? 8192);
+
+    // Detecta pedido de peça jurídica para turbinar saída + reforçar completude.
+    const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user");
+    const lastUserText: string = (() => {
+      const c = lastUserMsg?.content;
+      if (typeof c === "string") return c;
+      if (Array.isArray(c)) return c.map((p: any) => p?.text || "").join(" ");
+      return "";
+    })();
+    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral)\b/i;
+    const isLegalDraft = LEGAL_REGEX.test(lastUserText);
+    if (isLegalDraft) {
+      const ceiling = model.startsWith("claude-") ? 8192
+        : model.startsWith("google/") ? 16384
+        : model.startsWith("openai/") ? 16384
+        : 8192;
+      maxTokens = Math.max(maxTokens, ceiling);
+    }
+    console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens, "msgs:", messages.length, "legal:", isLegalDraft);
 
     const provider: string = model.startsWith("claude-")
       ? "anthropic"
