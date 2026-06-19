@@ -40,44 +40,67 @@ const SECTIONS: Section[] = [
     id: "financeiro",
     title: "2. Financeiro",
     intro:
-      "O módulo Financeiro substitui o sistema externo Finance Adv. Tudo agora fica dentro da intranet.",
+      "O módulo Financeiro centraliza tudo dentro da intranet. O ponto de partida é sempre a tela Visão por Cliente — você escolhe o cliente e vê (e edita) tudo dele em um lugar só.",
     blocks: [
       {
         q: "Como cadastrar um lançamento manual?",
         a: [
-          "Vá em Financeiro → Lançamentos.",
-          "Clique em '+ Novo lançamento'.",
-          "Escolha receita ou despesa, preencha valor, data, categoria e cliente (opcional).",
-          "Marque 'Sigilo' se for um item privado (ex.: retirada de sócio).",
-          "Salve. Pronto, aparece na lista.",
+          "Vá em Financeiro → Visão por Cliente.",
+          "Busque ou filtre o cliente na lista da esquerda e clique no nome.",
+          "No painel da direita, clique em '+ Novo lançamento'.",
+          "Escolha Receita ou Despesa, preencha valor (digite 2500,00 para R$ 2.500,00), data e categoria.",
+          "Marque 'Sigilo' se for item privado (ex.: retirada de sócio).",
+          "Salve — o lançamento aparece imediatamente na tabela do cliente.",
         ],
       },
       {
         q: "Como importar uma planilha do sistema antigo?",
         a: [
-          "Vá em Financeiro → Importar.",
-          "Carregue o PDF (extrato bancário ou planilha exportada).",
-          "A IA processa e mostra um preview com cada lançamento.",
-          "Revise: pode editar ou descartar linhas antes de salvar.",
-          "Confirme. Lançamentos duplicados são detectados automaticamente.",
+          "Hoje a importação fica disponível só pra histórico, em Painel → Importar Histórico (rota /financeiro/legado/importar).",
+          "Para movimentação nova, a sincronização com o ADVBox roda automaticamente em background — você não precisa importar nada manualmente.",
+          "Se algum lançamento antigo não veio, peça a um administrador pra rodar a sincronização do período em Financeiro → Configurações.",
         ],
       },
       {
         q: "Como gerar uma cobrança no Asaas?",
         a: [
-          "Vá em Financeiro → Contas a Receber ou Cobranças Asaas.",
-          "Encontre o lançamento ou crie uma cobrança nova.",
-          "Clique em 'Gerar cobrança Asaas'.",
-          "O sistema cria a cobrança e envia o link de pagamento pro cliente.",
+          "Vá em Financeiro → Visão por Cliente e clique no cliente.",
+          "Clique em '+ Novo lançamento'.",
+          "Marque 'A receber — gerar cobrança no Asaas' e escolha o tipo: PIX, Boleto ou Carnê (parcelado).",
+          "Salve. O sistema cria a cobrança direto no Asaas e o link de pagamento é enviado ao cliente automaticamente.",
         ],
       },
       {
         q: "Como ver quanto cada cliente rendeu?",
-        a: "Vá em Financeiro → Relatório por Cliente. Mostra Receita, Despesa e Saldo Líquido por cliente no período escolhido.",
+        a: [
+          "Vá em Financeiro → Visão por Cliente e clique no cliente.",
+          "No topo do painel da direita aparecem 4 cartões: Recebido (verde), Pendente (amarelo), Atrasado (vermelho) e Saldo.",
+          "Para recorte por período, use Financeiro → Relatórios (aba 'Por Cliente' ou 'Honorários/RPV/Precatórios').",
+        ],
       },
       {
-        q: "Como ver projeção de saldo?",
-        a: "Vá em Financeiro → Projeção. Mostra estimativa de saldo dos próximos 90 dias. Dias com saldo negativo aparecem em vermelho.",
+        q: "Como achar quem está devendo?",
+        a: [
+          "Vá em Financeiro → Visão por Cliente.",
+          "No painel da esquerda, clique no filtro 'Inadimplentes'. A lista filtra automaticamente — clientes com vencimento atrasado aparecem ordenados pelo maior valor devido.",
+          "Clique em qualquer um para ver as parcelas em vermelho na tabela ao lado.",
+        ],
+      },
+      {
+        q: "Como editar um lançamento errado?",
+        a: [
+          "Vá em Financeiro → Visão por Cliente e selecione o cliente.",
+          "Na tabela do painel da direita, encontre a linha errada e clique em 'Editar' (coluna Ações).",
+          "Faça o ajuste de valor, data, status ou categoria e salve. A correção atualiza no banco e no ADVBox automaticamente.",
+        ],
+      },
+      {
+        q: "Como exportar relatório?",
+        a: [
+          "Vá em Financeiro → Relatórios.",
+          "No bloco 'Relatórios Rápidos', clique em PDF ou CSV no card da categoria desejada (Geral, Por Cliente, Honorários, RPV/Precatório, etc.).",
+          "O arquivo baixa direto — envie pra contadora por e-mail.",
+        ],
       },
     ],
   },
