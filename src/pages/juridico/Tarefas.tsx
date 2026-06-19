@@ -632,6 +632,51 @@ export default function JuridicoTarefas() {
 
         {/* ── CONFIG ── */}
         <TabsContent value="config" className="mt-3 space-y-4">
+          {/* Diagnóstico de vínculo e dados */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <p className="font-semibold text-foreground flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />Diagnóstico</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Vínculo Intranet ↔ ADVBOX, qualidade das tarefas e WhatsApp</p>
+              </div>
+              {(() => {
+                const totalColabs = colaboradores.length;
+                const comWhats = colaboradores.filter((c) => c.whatsapp && c.whatsapp.replace(/\D/g, "").length >= 10).length;
+                const semWhats = totalColabs - comWhats;
+                const comResp = allTasks.filter((t) => t.responsible).length;
+                const semResp = allTasks.length - comResp;
+                const comCliente = allTasks.filter((t) => t.customer).length;
+                const semCliente = allTasks.length - comCliente;
+                const comProc = allTasks.filter((t) => t.process).length;
+                const semProc = allTasks.length - comProc;
+                const items = [
+                  { k: "Colaboradores ADVBOX", v: totalColabs },
+                  { k: "WhatsApp cadastrado", v: comWhats, danger: false },
+                  { k: "WhatsApp ausente", v: semWhats, danger: semWhats > 0 },
+                  { k: "Seu vínculo ADVBOX", v: myColab ? (myColab.nome || "OK") : "Sem vínculo", danger: !myColab },
+                  { k: "Tarefas sincronizadas", v: allTasks.length },
+                  { k: "Tarefas com responsável", v: comResp },
+                  { k: "Tarefas sem responsável", v: semResp, danger: semResp > 0 },
+                  { k: "Tarefas com cliente", v: comCliente },
+                  { k: "Tarefas sem cliente", v: semCliente, danger: semCliente > 0 },
+                  { k: "Tarefas com processo", v: comProc },
+                  { k: "Tarefas sem processo", v: semProc, danger: semProc > 0 },
+                ];
+                return (
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                    {items.map((it) => (
+                      <div key={it.k} className="rounded-md border border-border bg-muted/30 p-2.5">
+                        <p className="text-[11px] text-muted-foreground">{it.k}</p>
+                        <p className={`text-base font-semibold ${it.danger ? "text-destructive" : "text-foreground"}`}>{it.v}</p>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
+
+
           {/* Colaboradores */}
           <Card>
             <CardContent className="p-4 space-y-4">
