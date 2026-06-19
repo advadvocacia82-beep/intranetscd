@@ -529,7 +529,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) resetForm(); }}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-0">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle className="flex items-center gap-3">
             <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tipoMeta.bg}`}>
