@@ -27,6 +27,7 @@ import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { computeFinKpis } from "@/lib/finKpis";
+import HelpTip from "@/components/ui/HelpTip";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
