@@ -353,7 +353,6 @@ export default function JuridicoTarefas() {
     }
     finally { setSendingId(null); }
   };
-  };
 
   const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
