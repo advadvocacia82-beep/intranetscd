@@ -496,7 +496,7 @@ export default function AgenteChat() {
   };
 
   const handleDeleteConversation = async (id: string, title: string) => {
-    if (!window.confirm(`Excluir conversa "${title}"?`)) return;
+    if (!window.confirm(`Excluir conversa "${title}"? Mensagens, memória e contexto serão removidos.`)) return;
     const { error } = await supabase
       .from("intranet_agent_conversations")
       .delete()
@@ -506,6 +506,33 @@ export default function AgenteChat() {
     if (conversationId === id) handleNewConversation();
     toast.success("Conversa excluída");
   };
+
+  const handleRenameConversation = async (id: string, currentTitle: string) => {
+    const novo = window.prompt("Renomear conversa:", currentTitle);
+    if (!novo || novo.trim() === "" || novo === currentTitle) return;
+    const { error } = await supabase
+      .from("intranet_agent_conversations")
+      .update({ title: novo.trim() })
+      .eq("id", id);
+    if (error) return toast.error(error.message);
+    queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+    toast.success("Conversa renomeada");
+  };
+
+  const handleToggleArchive = async (id: string, archived: boolean) => {
+    const { error } = await supabase
+      .from("intranet_agent_conversations")
+      .update({ archived: !archived } as any)
+      .eq("id", id);
+    if (error) return toast.error(error.message);
+    queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+    toast.success(archived ? "Conversa desarquivada" : "Conversa arquivada");
+  };
+
+  const visibleConversations = (conversations as any[]).filter((c) =>
+    showArchived ? c.archived : !c.archived
+  );
+
 
   const Icon = useMemo(() => (agent ? ICONS[agent.icon] ?? Bot : Bot), [agent]);
 
