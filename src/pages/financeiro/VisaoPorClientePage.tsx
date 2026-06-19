@@ -550,11 +550,7 @@ export default function VisaoPorClientePage() {
         </Card>
       </div>
 
-      <NovoLancamentoDialog
-        open={novoOpen}
-        onOpenChange={setNovoOpen}
-        defaultClienteNome={clienteAtivo || undefined}
-      />
+      <NovoLancamentoDialog open={novoOpen} onOpenChange={setNovoOpen} />
       <EditarLancamentoDialog
         open={!!editar}
         onOpenChange={(v) => !v && setEditar(null)}
