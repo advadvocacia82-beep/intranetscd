@@ -31,6 +31,7 @@ import NovoLancamentoAdvboxDialog from "@/components/financeiro/painel/NovoLanca
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import TransacoesTab from "@/components/financeiro/painel/TransacoesTab";
 import SincronizacaoTab from "@/components/financeiro/painel/SincronizacaoTab";
+import InadimplenciaTab from "@/components/financeiro/painel/InadimplenciaTab";
 import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
 import DashboardHero from "@/components/financeiro/painel/dashboard/DashboardHero";
 import KpiCardModern from "@/components/financeiro/painel/dashboard/KpiCardModern";
@@ -185,6 +186,7 @@ export default function PainelAdvbox() {
           <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
           <TabsTrigger value="novo">Novo lançamento</TabsTrigger>
           <TabsTrigger value="transacoes">Transações</TabsTrigger>
+          <TabsTrigger value="inadimplencia">Inadimplência</TabsTrigger>
           <TabsTrigger value="sync">Sincronização</TabsTrigger>
         </TabsList>
 
@@ -274,6 +276,11 @@ export default function PainelAdvbox() {
         {/* ============ TRANSAÇÕES ============ */}
         <TabsContent value="transacoes">
           <TransacoesTab />
+        </TabsContent>
+
+        {/* ============ INADIMPLÊNCIA ============ */}
+        <TabsContent value="inadimplencia">
+          <InadimplenciaTab />
         </TabsContent>
 
         {/* ============ SINCRONIZAÇÃO ============ */}
