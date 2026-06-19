@@ -483,12 +483,39 @@ export default function JuridicoTarefas() {
 
         {/* ── TAREFAS ── */}
         <TabsContent value="tarefas" className="space-y-4 mt-3">
-          {/* metrics row */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} />
-            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} />
-            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} />
-            <Metric label="Concluídas" value={completed} icon={<Check className="h-4 w-4 text-primary" />} />
+          {/* scope toggle (admin only) + identidade */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
+            <div className="flex items-center gap-2 text-sm">
+              <UserCheck className="h-4 w-4 text-primary" />
+              {isAdmin ? (
+                <>
+                  <Switch checked={scopeMine} onCheckedChange={(v) => { setScopeMine(v); setPage(0); }} />
+                  <span className="text-foreground">
+                    {scopeMine ? "Minhas tarefas" : "Todas as tarefas"}
+                  </span>
+                  {scopeMine && myName && <Badge variant="outline" className="text-[10px]">{myName}</Badge>}
+                  {!scopeMine && <Badge variant="outline" className="text-[10px]">Admin</Badge>}
+                </>
+              ) : (
+                <>
+                  <span className="text-foreground font-medium">Minhas tarefas</span>
+                  {myName ? <Badge variant="outline" className="text-[10px]">{myName}</Badge> : <Badge variant="destructive" className="text-[10px]">Sem vínculo ADVBOX</Badge>}
+                </>
+              )}
+            </div>
+            {!myColab && !isAdmin && (
+              <span className="text-xs text-destructive">Seu usuário ainda não está vinculado a um colaborador ADVBOX. Peça ao admin.</span>
+            )}
+          </div>
+
+          {/* metrics row — clicáveis filtram a tabela */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} active={status === "all"} onClick={() => { setStatus("all"); setPage(0); }} />
+            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} active={status === "pending"} onClick={() => { setStatus("pending"); setPage(0); }} />
+            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} active={status === "overdue"} onClick={() => { setStatus("overdue"); setPage(0); }} />
+            <Metric label="Hoje" value={today} icon={<Calendar className="h-4 w-4 text-primary" />} active={status === "today"} onClick={() => { setStatus("today"); setPage(0); }} />
+            <Metric label="7 dias" value={next7} icon={<Timer className="h-4 w-4 text-primary" />} active={status === "next7"} onClick={() => { setStatus("next7"); setPage(0); }} />
+            <Metric label="Sem prazo" value={semPrazo} icon={<ListFilter className="h-4 w-4 text-muted-foreground" />} active={status === "no_deadline"} onClick={() => { setStatus("no_deadline"); setPage(0); }} />
           </div>
 
           {/* filters */}
@@ -504,17 +531,22 @@ export default function JuridicoTarefas() {
                 <SelectItem value="pending">Pendentes</SelectItem>
                 <SelectItem value="completed">Concluídas</SelectItem>
                 <SelectItem value="overdue">Atrasadas</SelectItem>
+                <SelectItem value="today">Vencem hoje</SelectItem>
+                <SelectItem value="next7">Vencem em 7 dias</SelectItem>
+                <SelectItem value="no_deadline">Sem prazo</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
-              <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
-                <SelectValue placeholder="Colaborador" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os colaboradores</SelectItem>
-                {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            {isAdmin && !scopeMine && (
+              <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
+                <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
+                  <SelectValue placeholder="Colaborador" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os colaboradores</SelectItem>
+                  {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           {/* table */}
