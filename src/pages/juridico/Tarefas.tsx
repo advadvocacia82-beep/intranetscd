@@ -204,6 +204,9 @@ export default function JuridicoTarefas() {
   const [syncing, setSyncing] = useState(false);
   const [bulkSending, setBulkSending] = useState(false);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [broadcastConfirmOpen, setBroadcastConfirmOpen] = useState(false);
+  const [broadcastProgress, setBroadcastProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [scheduleTask, setScheduleTask] = useState<Task | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -514,6 +517,129 @@ export default function JuridicoTarefas() {
     else toast.success(`Concluído: ${ok} enviadas · ${dup} já enviadas hoje`);
   };
 
+  /** Admin-only: for every active collaborator with a valid WhatsApp,
+   *  sends ONE consolidated message listing THEIR own pending tasks.
+   *  Logs one envio row per task (for audit/dedup). */
+  const broadcastToAllColabs = async () => {
+    if (!isAdmin) { toast.error("Apenas administradores"); return; }
+    setBroadcastConfirmOpen(false);
+    setBroadcastSending(true);
+    const results: SendResult[] = [];
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+
+    // Build target list: active colabs WITH valid whatsapp
+    const targets = activeColabs
+      .map((c) => {
+        const v = validatePhone(c.whatsapp);
+        const myTasks = allTasks.filter(
+          (t) => t.status === "pending" && matchesColab(t.responsible, c.nome || "")
+        );
+        return { c, v, myTasks };
+      });
+
+    // Audit rows for colabs we'll skip
+    for (const { c, v, myTasks } of targets) {
+      if (!c.whatsapp) {
+        results.push({
+          task: "—", process: "—", customer: "—",
+          responsible: c.nome || "—", colabName: c.nome || "—",
+          phone: "—", status: "sem_whatsapp", statusLabel: "WhatsApp não cadastrado",
+          errorMessage: `${c.nome} não possui WhatsApp cadastrado.`,
+          at: new Date().toISOString(),
+        });
+        continue;
+      }
+      if (!v.ok) {
+        results.push({
+          task: "—", process: "—", customer: "—",
+          responsible: c.nome || "—", colabName: c.nome || "—",
+          phone: c.whatsapp, status: "telefone_invalido", statusLabel: "Telefone inválido",
+          errorMessage: v.reason, at: new Date().toISOString(),
+        });
+        continue;
+      }
+      if (myTasks.length === 0) continue; // nothing to send, no log noise
+    }
+
+    const sendable = targets.filter(({ c, v, myTasks }) => c.whatsapp && v.ok && myTasks.length > 0);
+    setBroadcastProgress({ done: 0, total: sendable.length, current: "" });
+
+    let idx = 0;
+    for (const { c, myTasks } of sendable) {
+      idx++;
+      setBroadcastProgress({ done: idx, total: sendable.length, current: c.nome || "" });
+
+      // dedup per task (today)
+      const postIds = myTasks
+        .map((t) => parseInt(t.advboxTaskId || "0", 10))
+        .filter((n) => n > 0);
+      let dupPostIds = new Set<number>();
+      if (postIds.length > 0) {
+        const { data: dup } = await supabase
+          .from("tarefas_whatsapp_envios" as any)
+          .select("advbox_post_id")
+          .eq("colaborador_id", c.id)
+          .in("advbox_post_id", postIds)
+          .gte("sent_at", todayStart.toISOString());
+        dupPostIds = new Set(((dup || []) as any[]).map((d) => Number(d.advbox_post_id)));
+      }
+      const toSend = myTasks.filter((t) => {
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        return !pid || !dupPostIds.has(pid);
+      });
+
+      // Log skipped (dup) tasks
+      for (const t of myTasks) {
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        if (pid && dupPostIds.has(pid)) {
+          results.push(buildResult(t, c, "ignorado_dup", { errorMessage: "Já enviado hoje (deduplicação diária)." }));
+        }
+      }
+
+      if (toSend.length === 0) continue;
+
+      // Build consolidated message
+      const header = [
+        `📋 *Suas tarefas pendentes — ${c.nome || ""}*`,
+        `Total: *${toSend.length}* tarefa(s)`,
+        "",
+      ].join("\n");
+      const body = toSend.map((t, i) => [
+        `*${i + 1}.* ${show(t.task)}`,
+        `   👤 Cliente: ${show(t.customer)}`,
+        `   ⚖️ Processo: ${show(t.process)}`,
+        `   ⏰ Prazo: ${fmt(t.deadline)}`,
+        t.comments ? `   📝 Obs: ${show(t.comments)}` : null,
+      ].filter(Boolean).join("\n")).join("\n\n");
+      const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
+
+      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const baseExtra = {
+        httpStatus: r.status, httpStatusText: r.statusText,
+        errorMessage: r.errorMessage || undefined,
+        payload: r.payload, response: r.body,
+      };
+      for (const t of toSend) {
+        results.push(buildResult(t, c, r.ok ? "enviado" : "erro", baseExtra));
+        const pid = parseInt(t.advboxTaskId || "0", 10);
+        await persistEnvio(pid, c, mensagem, r, r.ok ? "enviado" : "erro");
+      }
+      await new Promise((res) => setTimeout(res, 600));
+    }
+
+    setBroadcastSending(false);
+    setBroadcastProgress(null);
+    setSendResults(results);
+    const ok = results.filter((r) => r.status === "enviado").length;
+    const fail = results.filter((r) => ["erro", "telefone_invalido"].includes(r.status)).length;
+    const sem = results.filter((r) => r.status === "sem_whatsapp").length;
+    const dup = results.filter((r) => r.status === "ignorado_dup").length;
+    if (fail + sem > 0) toast.error(`Broadcast concluído com falhas: ${ok} ok · ${fail} falha · ${sem} sem WhatsApp · ${dup} dup`);
+    else toast.success(`Broadcast concluído: ${ok} tarefa(s) enviada(s) · ${dup} já enviadas hoje`);
+  };
+
+
+
 
 
   const schedule = async () => {
@@ -635,16 +761,28 @@ export default function JuridicoTarefas() {
             Sincronizar
           </Button>
           {isAdmin && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setBulkConfirmOpen(true)}
-              disabled={bulkSending || filtered.length === 0}
-              title="Enviar todas as tarefas filtradas via WhatsApp aos respectivos responsáveis"
-            >
-              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
-              Enviar Manualmente
-            </Button>
+            <>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setBroadcastConfirmOpen(true)}
+                disabled={broadcastSending || bulkSending || activeColabs.length === 0}
+                title="Envia para cada colaborador (com WhatsApp cadastrado) uma mensagem consolidada com as tarefas dele"
+              >
+                {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar para Colaboradores
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBulkConfirmOpen(true)}
+                disabled={bulkSending || broadcastSending || filtered.length === 0}
+                title="Enviar 1 mensagem por tarefa filtrada ao respectivo responsável"
+              >
+                {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar Manualmente
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -668,6 +806,51 @@ export default function JuridicoTarefas() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Broadcast — send each colaborador their own tasks */}
+      <Dialog open={broadcastConfirmOpen} onOpenChange={setBroadcastConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enviar tarefas para todos os colaboradores</DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>
+                  Cada colaborador <b>ativo e com WhatsApp válido</b> receberá uma única
+                  mensagem com a lista <b>das suas próprias tarefas pendentes</b>.
+                </p>
+                <ul className="text-xs text-muted-foreground list-disc pl-5 space-y-0.5">
+                  <li>Colaboradores ativos: <b>{activeColabs.length}</b></li>
+                  <li>Com WhatsApp válido: <b>{activeColabs.filter((c) => validatePhone(c.whatsapp).ok).length}</b></li>
+                  <li>Sem WhatsApp: <b>{activeColabs.filter((c) => !c.whatsapp).length}</b></li>
+                  <li>Tarefas pendentes consideradas: <b>{allTasks.filter((t) => t.status === "pending").length}</b></li>
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Tarefas já enviadas hoje para o mesmo colaborador serão ignoradas (deduplicação diária).
+                </p>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBroadcastConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={broadcastToAllColabs} disabled={broadcastSending}>
+              {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
+              Confirmar envio para todos
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {broadcastSending && broadcastProgress && (
+        <div className="rounded-lg border border-border bg-card p-3 flex items-center gap-3">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <div className="text-sm">
+            Enviando para colaboradores… <b>{broadcastProgress.done}</b> de <b>{broadcastProgress.total}</b>
+            {broadcastProgress.current && <> — atual: <b>{broadcastProgress.current}</b></>}
+          </div>
+        </div>
+      )}
+
+
 
 
       <Tabs value={tab} onValueChange={setTab}>
