@@ -32,12 +32,25 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Pencil,
+  Archive,
+  ArchiveRestore,
+  MoreHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import { processFile, type Attachment } from "@/lib/fileExtract";
 import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
 import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+
+
 
 const ICONS: Record<string, any> = {
   Bot,
@@ -117,6 +130,7 @@ export default function AgenteChat() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showArchived, setShowArchived] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -482,7 +496,7 @@ export default function AgenteChat() {
   };
 
   const handleDeleteConversation = async (id: string, title: string) => {
-    if (!window.confirm(`Excluir conversa "${title}"?`)) return;
+    if (!window.confirm(`Excluir conversa "${title}"? Mensagens, memória e contexto serão removidos.`)) return;
     const { error } = await supabase
       .from("intranet_agent_conversations")
       .delete()
@@ -492,6 +506,33 @@ export default function AgenteChat() {
     if (conversationId === id) handleNewConversation();
     toast.success("Conversa excluída");
   };
+
+  const handleRenameConversation = async (id: string, currentTitle: string) => {
+    const novo = window.prompt("Renomear conversa:", currentTitle);
+    if (!novo || novo.trim() === "" || novo === currentTitle) return;
+    const { error } = await supabase
+      .from("intranet_agent_conversations")
+      .update({ title: novo.trim() })
+      .eq("id", id);
+    if (error) return toast.error(error.message);
+    queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+    toast.success("Conversa renomeada");
+  };
+
+  const handleToggleArchive = async (id: string, archived: boolean) => {
+    const { error } = await supabase
+      .from("intranet_agent_conversations")
+      .update({ archived: !archived } as any)
+      .eq("id", id);
+    if (error) return toast.error(error.message);
+    queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+    toast.success(archived ? "Conversa desarquivada" : "Conversa arquivada");
+  };
+
+  const visibleConversations = (conversations as any[]).filter((c) =>
+    showArchived ? c.archived : !c.archived
+  );
+
 
   const Icon = useMemo(() => (agent ? ICONS[agent.icon] ?? Bot : Bot), [agent]);
 
@@ -511,7 +552,7 @@ export default function AgenteChat() {
       {/* Sidebar de conversas */}
       {sidebarOpen && (
         <aside className="w-60 border-r border-border/60 bg-muted/30 flex flex-col shrink-0">
-          <div className="p-3 border-b border-border/60">
+          <div className="p-3 border-b border-border/60 space-y-2">
             <Button
               onClick={handleNewConversation}
               variant="outline"
@@ -520,15 +561,30 @@ export default function AgenteChat() {
             >
               <Plus className="h-4 w-4" /> Nova conversa
             </Button>
+            <button
+              type="button"
+              onClick={() => setShowArchived((v) => !v)}
+              className="w-full text-[11px] text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5 py-1"
+            >
+              {showArchived ? (
+                <>
+                  <ArchiveRestore className="h-3 w-3" /> Voltar para ativas
+                </>
+              ) : (
+                <>
+                  <Archive className="h-3 w-3" /> Ver arquivadas
+                </>
+              )}
+            </button>
           </div>
           <ScrollArea className="flex-1">
             <div className="p-2 space-y-0.5">
-              {conversations.length === 0 && (
+              {visibleConversations.length === 0 && (
                 <p className="text-xs text-muted-foreground p-3 text-center">
-                  Nenhuma conversa ainda
+                  {showArchived ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda"}
                 </p>
               )}
-              {conversations.map((c: any) => (
+              {visibleConversations.map((c: any) => (
                 <div
                   key={c.id}
                   className={`group flex items-center justify-between gap-1 px-2 py-2 rounded-md cursor-pointer text-sm transition-colors ${
@@ -542,17 +598,40 @@ export default function AgenteChat() {
                     <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{c.title}</span>
                   </div>
-                  <button
-                    className="shrink-0 p-1.5 rounded hover:bg-destructive/10 transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteConversation(c.id, c.title);
-                    }}
-                    aria-label="Excluir conversa"
-                    title="Excluir conversa"
-                  >
-                    <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        className="shrink-0 p-1.5 rounded hover:bg-accent transition-colors opacity-60 group-hover:opacity-100"
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label="Ações da conversa"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenuItem onClick={() => handleRenameConversation(c.id, c.title)}>
+                        <Pencil className="h-3.5 w-3.5 mr-2" /> Renomear
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleToggleArchive(c.id, !!c.archived)}>
+                        {c.archived ? (
+                          <>
+                            <ArchiveRestore className="h-3.5 w-3.5 mr-2" /> Desarquivar
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="h-3.5 w-3.5 mr-2" /> Arquivar
+                          </>
+                        )}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={() => handleDeleteConversation(c.id, c.title)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-2" /> Excluir
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               ))}
             </div>

@@ -4920,6 +4920,7 @@ export type Database = {
       intranet_agent_conversations: {
         Row: {
           agent_id: string
+          archived: boolean
           created_at: string
           id: string
           pinned: boolean
@@ -4929,6 +4930,7 @@ export type Database = {
         }
         Insert: {
           agent_id: string
+          archived?: boolean
           created_at?: string
           id?: string
           pinned?: boolean
@@ -4938,6 +4940,7 @@ export type Database = {
         }
         Update: {
           agent_id?: string
+          archived?: boolean
           created_at?: string
           id?: string
           pinned?: boolean

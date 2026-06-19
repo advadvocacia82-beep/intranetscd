@@ -238,8 +238,26 @@ Deno.serve(async (req) => {
 
     const model: string = agent.model || "claude-sonnet-4-6";
     const temperature = Number(agent.temperature ?? 0.7);
-    const maxTokens = Number((agent as any).max_tokens ?? 4096);
-    console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens);
+    let maxTokens = Number((agent as any).max_tokens ?? 8192);
+
+    // Detecta pedido de peça jurídica para turbinar saída + reforçar completude.
+    const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user");
+    const lastUserText: string = (() => {
+      const c = lastUserMsg?.content;
+      if (typeof c === "string") return c;
+      if (Array.isArray(c)) return c.map((p: any) => p?.text || "").join(" ");
+      return "";
+    })();
+    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral)\b/i;
+    const isLegalDraft = LEGAL_REGEX.test(lastUserText);
+    if (isLegalDraft) {
+      const ceiling = model.startsWith("claude-") ? 8192
+        : model.startsWith("google/") ? 16384
+        : model.startsWith("openai/") ? 16384
+        : 8192;
+      maxTokens = Math.max(maxTokens, ceiling);
+    }
+    console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens, "msgs:", messages.length, "legal:", isLegalDraft);
 
     const provider: string = model.startsWith("claude-")
       ? "anthropic"
@@ -273,7 +291,37 @@ Deno.serve(async (req) => {
       "",
     ].join("\n");
 
-    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "");
+    const LEGAL_COMPLETENESS_BLOCK = isLegalDraft ? [
+      "",
+      "INSTRUÇÕES OBRIGATÓRIAS PARA PEÇAS JURÍDICAS:",
+      "O usuário pediu uma peça jurídica (petição, recurso, contestação, manifestação, parecer, embargos, cumprimento de sentença etc.).",
+      "Produza uma peça COMPLETA, pronta para colar no Word/PDF e protocolar — nunca um resumo, nunca um esboço.",
+      "Use TODO o orçamento de tokens disponível. Não corte por brevidade. Não diga \"resumindo\" nem \"em síntese\".",
+      "",
+      "Estrutura obrigatória (use exatamente esses cabeçalhos em MARKDOWN, na ordem; pule somente os que não se aplicarem ao tipo de peça, justificando):",
+      "1. ENDEREÇAMENTO (juízo competente)",
+      "2. QUALIFICAÇÃO DAS PARTES (quando souber; senão deixe [QUALIFICAR])",
+      "3. DOS FATOS — narrativa cronológica detalhada, com datas, valores e documentos referenciados (doc. 01, doc. 02...)",
+      "4. DO DIREITO — fundamentação aprofundada, dividida em tópicos numerados por tese",
+      "5. LEGISLAÇÃO APLICÁVEL — artigos da CF, CC, CPC, CLT, leis especiais, decretos, súmulas pertinentes (cite o artigo na íntegra ou o trecho relevante)",
+      "6. JURISPRUDÊNCIA — mínimo 3 julgados pertinentes (STF/STJ/TST/TRF/TJ conforme a matéria), com tribunal, número, relator, data e ementa resumida; sinalize entre colchetes [CONFERIR EMENTA] quando a citação não puder ser verificada literalmente",
+      "7. DOUTRINA — quando útil, cite ao menos 1-2 autores de referência (nome, obra, página/capítulo)",
+      "8. TESES JURÍDICAS — argumentação construída, ligando fatos + direito + jurisprudência",
+      "9. DOS PEDIDOS — lista completa, em itens, incluindo pedidos principais, sucessivos, liminares, antecipação de tutela, produção de provas, citação, intimação, etc.",
+      "10. DO VALOR DA CAUSA (quando aplicável)",
+      "11. REQUERIMENTOS FINAIS — protesta provar, juntada de documentos, gratuidade de justiça, prioridade de tramitação se cabível",
+      "12. FECHAMENTO — local, data, \"Nessses termos, pede deferimento\", linha para o advogado e OAB",
+      "",
+      "Regras de qualidade:",
+      "- Linguagem técnica formal, em norma culta, sem coloquialismos.",
+      "- Cada tese deve ter pelo menos um parágrafo robusto de fundamentação + base legal + jurisprudência.",
+      "- Nunca invente número de processo, parte, CPF/CNPJ ou valor: se faltar dado, use placeholder entre colchetes [PREENCHER].",
+      "- Se um dado já apareceu em mensagem anterior desta conversa, REUTILIZE-O (nomes, CPF, número do processo, datas, valores, teses já discutidas).",
+      "- Não encerre a peça abruptamente. Se perceber que vai estourar o limite, conclua o tópico atual e finalize com Requerimentos + Fechamento; nunca corte no meio de uma frase.",
+      "",
+    ].join("\n") : "";
+
+    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK;
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
