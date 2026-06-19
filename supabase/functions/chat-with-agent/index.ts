@@ -291,7 +291,37 @@ Deno.serve(async (req) => {
       "",
     ].join("\n");
 
-    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "");
+    const LEGAL_COMPLETENESS_BLOCK = isLegalDraft ? [
+      "",
+      "INSTRUÇÕES OBRIGATÓRIAS PARA PEÇAS JURÍDICAS:",
+      "O usuário pediu uma peça jurídica (petição, recurso, contestação, manifestação, parecer, embargos, cumprimento de sentença etc.).",
+      "Produza uma peça COMPLETA, pronta para colar no Word/PDF e protocolar — nunca um resumo, nunca um esboço.",
+      "Use TODO o orçamento de tokens disponível. Não corte por brevidade. Não diga \"resumindo\" nem \"em síntese\".",
+      "",
+      "Estrutura obrigatória (use exatamente esses cabeçalhos em MARKDOWN, na ordem; pule somente os que não se aplicarem ao tipo de peça, justificando):",
+      "1. ENDEREÇAMENTO (juízo competente)",
+      "2. QUALIFICAÇÃO DAS PARTES (quando souber; senão deixe [QUALIFICAR])",
+      "3. DOS FATOS — narrativa cronológica detalhada, com datas, valores e documentos referenciados (doc. 01, doc. 02...)",
+      "4. DO DIREITO — fundamentação aprofundada, dividida em tópicos numerados por tese",
+      "5. LEGISLAÇÃO APLICÁVEL — artigos da CF, CC, CPC, CLT, leis especiais, decretos, súmulas pertinentes (cite o artigo na íntegra ou o trecho relevante)",
+      "6. JURISPRUDÊNCIA — mínimo 3 julgados pertinentes (STF/STJ/TST/TRF/TJ conforme a matéria), com tribunal, número, relator, data e ementa resumida; sinalize entre colchetes [CONFERIR EMENTA] quando a citação não puder ser verificada literalmente",
+      "7. DOUTRINA — quando útil, cite ao menos 1-2 autores de referência (nome, obra, página/capítulo)",
+      "8. TESES JURÍDICAS — argumentação construída, ligando fatos + direito + jurisprudência",
+      "9. DOS PEDIDOS — lista completa, em itens, incluindo pedidos principais, sucessivos, liminares, antecipação de tutela, produção de provas, citação, intimação, etc.",
+      "10. DO VALOR DA CAUSA (quando aplicável)",
+      "11. REQUERIMENTOS FINAIS — protesta provar, juntada de documentos, gratuidade de justiça, prioridade de tramitação se cabível",
+      "12. FECHAMENTO — local, data, \"Nessses termos, pede deferimento\", linha para o advogado e OAB",
+      "",
+      "Regras de qualidade:",
+      "- Linguagem técnica formal, em norma culta, sem coloquialismos.",
+      "- Cada tese deve ter pelo menos um parágrafo robusto de fundamentação + base legal + jurisprudência.",
+      "- Nunca invente número de processo, parte, CPF/CNPJ ou valor: se faltar dado, use placeholder entre colchetes [PREENCHER].",
+      "- Se um dado já apareceu em mensagem anterior desta conversa, REUTILIZE-O (nomes, CPF, número do processo, datas, valores, teses já discutidas).",
+      "- Não encerre a peça abruptamente. Se perceber que vai estourar o limite, conclua o tópico atual e finalize com Requerimentos + Fechamento; nunca corte no meio de uma frase.",
+      "",
+    ].join("\n") : "";
+
+    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK;
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
