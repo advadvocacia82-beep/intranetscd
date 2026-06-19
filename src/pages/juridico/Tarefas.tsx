@@ -24,6 +24,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useProfile } from "@/hooks/useProfile";
+import { UserCheck, ListFilter, Activity } from "lucide-react";
 
 /* ── types ── */
 type Task = {
