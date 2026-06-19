@@ -155,18 +155,14 @@ export default function Financeiro() {
         </div>
       )}
 
-      {/* 4 Abas */}
-      <Tabs defaultValue="clientes" className="w-full">
+      {/* 3 Abas (Visão por Cliente foi movida para a rota /financeiro) */}
+      <Tabs defaultValue="lancamentos" className="w-full">
         <TabsList>
-          <TabsTrigger value="clientes">Visão por Cliente</TabsTrigger>
           <TabsTrigger value="lancamentos">Lançamentos</TabsTrigger>
           <TabsTrigger value="despesas">Despesas</TabsTrigger>
           <TabsTrigger value="resumo">Resumo Mensal</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="clientes" className="mt-4">
-          <ClientesTab lancs={allLancs} />
-        </TabsContent>
         <TabsContent value="lancamentos" className="mt-4">
           <LancamentosTab lancs={lancs} />
         </TabsContent>
