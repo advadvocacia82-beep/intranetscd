@@ -552,7 +552,7 @@ export default function AgenteChat() {
       {/* Sidebar de conversas */}
       {sidebarOpen && (
         <aside className="w-60 border-r border-border/60 bg-muted/30 flex flex-col shrink-0">
-          <div className="p-3 border-b border-border/60">
+          <div className="p-3 border-b border-border/60 space-y-2">
             <Button
               onClick={handleNewConversation}
               variant="outline"
@@ -561,15 +561,30 @@ export default function AgenteChat() {
             >
               <Plus className="h-4 w-4" /> Nova conversa
             </Button>
+            <button
+              type="button"
+              onClick={() => setShowArchived((v) => !v)}
+              className="w-full text-[11px] text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5 py-1"
+            >
+              {showArchived ? (
+                <>
+                  <ArchiveRestore className="h-3 w-3" /> Voltar para ativas
+                </>
+              ) : (
+                <>
+                  <Archive className="h-3 w-3" /> Ver arquivadas
+                </>
+              )}
+            </button>
           </div>
           <ScrollArea className="flex-1">
             <div className="p-2 space-y-0.5">
-              {conversations.length === 0 && (
+              {visibleConversations.length === 0 && (
                 <p className="text-xs text-muted-foreground p-3 text-center">
-                  Nenhuma conversa ainda
+                  {showArchived ? "Nenhuma conversa arquivada" : "Nenhuma conversa ainda"}
                 </p>
               )}
-              {conversations.map((c: any) => (
+              {visibleConversations.map((c: any) => (
                 <div
                   key={c.id}
                   className={`group flex items-center justify-between gap-1 px-2 py-2 rounded-md cursor-pointer text-sm transition-colors ${
@@ -583,17 +598,40 @@ export default function AgenteChat() {
                     <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{c.title}</span>
                   </div>
-                  <button
-                    className="shrink-0 p-1.5 rounded hover:bg-destructive/10 transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteConversation(c.id, c.title);
-                    }}
-                    aria-label="Excluir conversa"
-                    title="Excluir conversa"
-                  >
-                    <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        className="shrink-0 p-1.5 rounded hover:bg-accent transition-colors opacity-60 group-hover:opacity-100"
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label="Ações da conversa"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenuItem onClick={() => handleRenameConversation(c.id, c.title)}>
+                        <Pencil className="h-3.5 w-3.5 mr-2" /> Renomear
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleToggleArchive(c.id, !!c.archived)}>
+                        {c.archived ? (
+                          <>
+                            <ArchiveRestore className="h-3.5 w-3.5 mr-2" /> Desarquivar
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="h-3.5 w-3.5 mr-2" /> Arquivar
+                          </>
+                        )}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={() => handleDeleteConversation(c.id, c.title)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-2" /> Excluir
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               ))}
             </div>
