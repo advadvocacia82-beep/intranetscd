@@ -210,6 +210,8 @@ export default function JuridicoTarefas() {
   const [scheduleTime, setScheduleTime] = useState("09:00");
   const [scheduleMsg, setScheduleMsg] = useState("");
   const [editColab, setEditColab] = useState<{ id: string; nome: string; whatsapp: string } | null>(null);
+  const [sendResults, setSendResults] = useState<SendResult[] | null>(null);
+  const [resultDetail, setResultDetail] = useState<SendResult | null>(null);
 
   // Weekly report state
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
