@@ -543,14 +543,15 @@ export default function AgenteChat() {
                     <span className="truncate">{c.title}</span>
                   </div>
                   <button
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-destructive/10 transition-opacity"
+                    className="shrink-0 p-1.5 rounded hover:bg-destructive/10 transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDeleteConversation(c.id, c.title);
                     }}
                     aria-label="Excluir conversa"
+                    title="Excluir conversa"
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                    <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
                   </button>
                 </div>
               ))}
