@@ -532,8 +532,41 @@ export default function JuridicoTarefas() {
             {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
             Sincronizar
           </Button>
+          {isAdmin && (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setBulkConfirmOpen(true)}
+              disabled={bulkSending || filtered.length === 0}
+              title="Enviar todas as tarefas filtradas via WhatsApp aos respectivos responsáveis"
+            >
+              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              Enviar Manualmente
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Bulk send confirm dialog */}
+      <Dialog open={bulkConfirmOpen} onOpenChange={setBulkConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enviar tarefas manualmente</DialogTitle>
+            <DialogDescription>
+              Será enviada uma mensagem de WhatsApp para cada colaborador responsável pelas <b>{filtered.length}</b> tarefa(s) atualmente filtradas.
+              Tarefas já enviadas hoje para o mesmo colaborador serão ignoradas (deduplicação diária).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={bulkSend} disabled={bulkSending}>
+              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              Confirmar envio
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
