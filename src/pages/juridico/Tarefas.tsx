@@ -1088,7 +1088,259 @@ export default function JuridicoTarefas() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Send results dialog (per-task breakdown) ── */}
+      <Dialog open={!!sendResults} onOpenChange={(o) => !o && setSendResults(null)}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Resultado do envio</DialogTitle>
+            <DialogDescription>
+              Status técnico por tarefa. Clique em "Ver log" para ver payload, código HTTP e resposta da API.
+            </DialogDescription>
+          </DialogHeader>
+          {sendResults && (() => {
+            const ok = sendResults.filter((r) => r.status === "enviado").length;
+            const fail = sendResults.filter((r) => r.status === "erro" || r.status === "telefone_invalido").length;
+            const sem = sendResults.filter((r) => r.status === "sem_colab" || r.status === "sem_whatsapp").length;
+            const dup = sendResults.filter((r) => r.status === "ignorado_dup").length;
+            return (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
+                  <div className="rounded-md border bg-emerald-500/10 p-2"><p className="text-xs text-muted-foreground">Enviadas</p><p className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">{ok}</p></div>
+                  <div className="rounded-md border bg-destructive/10 p-2"><p className="text-xs text-muted-foreground">Falhas API</p><p className="text-lg font-semibold text-destructive">{fail}</p></div>
+                  <div className="rounded-md border bg-amber-500/10 p-2"><p className="text-xs text-muted-foreground">Sem WhatsApp/vínculo</p><p className="text-lg font-semibold text-amber-700 dark:text-amber-400">{sem}</p></div>
+                  <div className="rounded-md border bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Já enviadas hoje</p><p className="text-lg font-semibold">{dup}</p></div>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="text-xs">
+                      <TableHead>Usuário</TableHead>
+                      <TableHead>Telefone</TableHead>
+                      <TableHead>Tarefa</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Erro</TableHead>
+                      <TableHead className="text-right">Log</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sendResults.map((r, i) => (
+                      <TableRow key={i} className="text-sm">
+                        <TableCell className="font-medium">{r.colabName}<div className="text-xs text-muted-foreground">resp: {r.responsible}</div></TableCell>
+                        <TableCell className="font-mono text-xs">{r.phone}</TableCell>
+                        <TableCell className="max-w-[260px] truncate">{r.task}<div className="text-xs text-muted-foreground truncate">{r.process}</div></TableCell>
+                        <TableCell>
+                          <Badge variant={r.status === "enviado" ? "default" : r.status === "ignorado_dup" ? "secondary" : "destructive"} className="text-xs">
+                            {r.statusLabel}{r.httpStatus ? ` (${r.httpStatus})` : ""}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-destructive max-w-[260px]">
+                          <span className="line-clamp-2">{r.errorMessage || (r.status === "enviado" ? "OK" : "—")}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setResultDetail(r)}>Ver log</Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setSendResults(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Full log detail ── */}
+      <Dialog open={!!resultDetail} onOpenChange={(o) => !o && setResultDetail(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Log completo</DialogTitle>
+            <DialogDescription>Detalhes técnicos do envio</DialogDescription>
+          </DialogHeader>
+          {resultDetail && (
+            <div className="space-y-3 text-sm">
+              <DL label="Data/Hora" value={format(new Date(resultDetail.at), "dd/MM/yy HH:mm:ss")} />
+              <DL label="Usuário" value={resultDetail.colabName} />
+              <DL label="Telefone" value={resultDetail.phone} mono />
+              <DL label="Tarefa" value={resultDetail.task} bold />
+              <DL label="Processo" value={resultDetail.process} mono />
+              <DL label="Cliente" value={resultDetail.customer} />
+              <DL label="Status" value={resultDetail.statusLabel} />
+              {resultDetail.httpStatus !== undefined && (
+                <DL label="HTTP" value={`${resultDetail.httpStatus} ${resultDetail.httpStatusText || ""}`} mono />
+              )}
+              {resultDetail.errorMessage && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2">
+                  <p className="text-xs font-medium text-destructive mb-1">Erro</p>
+                  <p className="text-xs text-destructive whitespace-pre-wrap">{resultDetail.errorMessage}</p>
+                </div>
+              )}
+              {resultDetail.payload && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Payload enviado</p>
+                  <pre className="text-[11px] overflow-x-auto">{JSON.stringify(resultDetail.payload, null, 2)}</pre>
+                </div>
+              )}
+              {resultDetail.response !== undefined && resultDetail.response !== null && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Resposta da API</p>
+                  <pre className="text-[11px] overflow-x-auto">{typeof resultDetail.response === "string" ? resultDetail.response : JSON.stringify(resultDetail.response, null, 2)}</pre>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setResultDetail(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+/* ── Diagnóstico de Envio WhatsApp ── */
+function DiagnosticoEnvioWhatsapp({
+  colaboradores, allTasks, findColab,
+}: { colaboradores: any[]; allTasks: Task[]; findColab: (name: string) => any }) {
+  const stats = useMemo(() => {
+    const totalColabs = colaboradores.length;
+    const comWpp = colaboradores.filter((c) => validatePhone(c.whatsapp).ok).length;
+    const semWpp = colaboradores.filter((c) => !validatePhone(c.whatsapp).ok);
+    const totalTasks = allTasks.length;
+    const semResp = allTasks.filter((t) => !t.responsible);
+    const taskColabIssues = allTasks.map((t) => {
+      const c = t.responsible ? findColab(t.responsible) : null;
+      if (!t.responsible) return { t, kind: "sem_resp" as const };
+      if (!c) return { t, kind: "sem_vinculo" as const };
+      if (!validatePhone(c.whatsapp).ok) return { t, kind: "sem_wpp" as const, c };
+      return null;
+    }).filter(Boolean) as Array<{ t: Task; kind: string; c?: any }>;
+    // tasks-per-colaborador (for the audit table)
+    const tasksPerColab = new Map<string, number>();
+    allTasks.forEach((t) => {
+      const c = t.responsible ? findColab(t.responsible) : null;
+      if (c) tasksPerColab.set(c.id, (tasksPerColab.get(c.id) || 0) + 1);
+    });
+    return { totalColabs, comWpp, semWpp, totalTasks, semResp, taskColabIssues, tasksPerColab };
+  }, [colaboradores, allTasks, findColab]);
+
+  const { data: enviosStats } = useQuery({
+    queryKey: ["diag-envios-stats"],
+    queryFn: async () => {
+      const since = new Date(); since.setDate(since.getDate() - 30);
+      const { data, error } = await supabase
+        .from("tarefas_whatsapp_envios" as any)
+        .select("status_envio")
+        .gte("sent_at", since.toISOString())
+        .limit(5000);
+      if (error) throw error;
+      const arr = (data || []) as any[];
+      return {
+        enviadas: arr.filter((e) => e.status_envio === "enviado").length,
+        falhas: arr.filter((e) => e.status_envio === "erro").length,
+      };
+    },
+    staleTime: 60_000,
+  });
+
+  const kpis = [
+    { k: "Colaboradores ADVBOX", v: stats.totalColabs },
+    { k: "Usuários vinculados", v: stats.totalColabs },
+    { k: "WhatsApps encontrados", v: stats.comWpp },
+    { k: "WhatsApps ausentes", v: stats.semWpp.length, danger: stats.semWpp.length > 0 },
+    { k: "Tarefas sincronizadas", v: stats.totalTasks },
+    { k: "Tarefas sem responsável", v: stats.semResp.length, danger: stats.semResp.length > 0 },
+    { k: "Enviadas (30d)", v: enviosStats?.enviadas ?? "…" },
+    { k: "Falhas (30d)", v: enviosStats?.falhas ?? "…", danger: (enviosStats?.falhas ?? 0) > 0 },
+  ];
+
+  return (
+    <>
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div>
+            <p className="font-semibold text-foreground flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />Diagnóstico de Envio WhatsApp</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Visão técnica da fila de envio e qualidade dos dados</p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {kpis.map((it) => (
+              <div key={it.k} className="rounded-md border border-border bg-muted/30 p-2.5">
+                <p className="text-[11px] text-muted-foreground">{it.k}</p>
+                <p className={`text-base font-semibold ${it.danger ? "text-destructive" : "text-foreground"}`}>{it.v}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <p className="font-semibold text-foreground flex items-center gap-2"><Phone className="h-4 w-4 text-primary" />Usuários ADVBOX sem WhatsApp válido</p>
+          {stats.semWpp.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-3">Todos os colaboradores possuem WhatsApp válido.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow className="text-xs">
+                <TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>ADVBOX ID</TableHead>
+                <TableHead>Tarefas</TableHead><TableHead>Telefone</TableHead><TableHead>Status</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {stats.semWpp.map((c: any) => {
+                  const reason = validatePhone(c.whatsapp).reason || "Não cadastrado";
+                  return (
+                    <TableRow key={c.id} className="text-sm">
+                      <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                      <TableCell className="text-xs">{c.email || "—"}</TableCell>
+                      <TableCell className="text-xs font-mono">{c.advbox_user_id || c.advbox_id || "—"}</TableCell>
+                      <TableCell>{stats.tasksPerColab.get(c.id) || 0}</TableCell>
+                      <TableCell className="font-mono text-xs">{c.whatsapp || "—"}</TableCell>
+                      <TableCell><Badge variant="destructive" className="text-xs">{reason}</Badge></TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <p className="font-semibold text-foreground flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-primary" />Tarefas sem responsável vinculado</p>
+          {stats.taskColabIssues.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-3">Todas as tarefas possuem responsável vinculado a um colaborador ADVBOX.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow className="text-xs">
+                <TableHead>ID</TableHead><TableHead>Tarefa</TableHead><TableHead>Cliente</TableHead>
+                <TableHead>Processo</TableHead><TableHead>Responsável (origem)</TableHead><TableHead>Motivo</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {stats.taskColabIssues.slice(0, 100).map((it) => (
+                  <TableRow key={it.t.id} className="text-sm">
+                    <TableCell className="text-xs font-mono">{it.t.advboxTaskId || "—"}</TableCell>
+                    <TableCell className="max-w-[220px] truncate">{it.t.task || "—"}</TableCell>
+                    <TableCell className="max-w-[180px] truncate">{it.t.customer || "—"}</TableCell>
+                    <TableCell className="text-xs font-mono">{it.t.process || "—"}</TableCell>
+                    <TableCell>{it.t.responsible || "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="destructive" className="text-xs">
+                        {it.kind === "sem_resp" ? "Sem responsável" : it.kind === "sem_vinculo" ? "Sem vínculo ADVBOX" : "Sem WhatsApp"}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {stats.taskColabIssues.length > 100 && (
+            <p className="text-xs text-muted-foreground">Exibindo primeiras 100 de {stats.taskColabIssues.length} tarefas com problema.</p>
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }
 
