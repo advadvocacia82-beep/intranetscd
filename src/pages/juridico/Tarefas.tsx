@@ -995,6 +995,13 @@ export default function JuridicoTarefas() {
             </CardContent>
           </Card>
 
+          {/* Diagnóstico de Envio WhatsApp */}
+          <DiagnosticoEnvioWhatsapp
+            colaboradores={colaboradores}
+            allTasks={allTasks}
+            findColab={findColab}
+          />
+
           {/* Logs Individuais por Colaborador */}
           <EnviosPorColaboradorCard colaboradores={colaboradores} />
         </TabsContent>
