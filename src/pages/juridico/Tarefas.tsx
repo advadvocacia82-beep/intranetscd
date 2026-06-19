@@ -761,16 +761,28 @@ export default function JuridicoTarefas() {
             Sincronizar
           </Button>
           {isAdmin && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setBulkConfirmOpen(true)}
-              disabled={bulkSending || filtered.length === 0}
-              title="Enviar todas as tarefas filtradas via WhatsApp aos respectivos responsáveis"
-            >
-              {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
-              Enviar Manualmente
-            </Button>
+            <>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setBroadcastConfirmOpen(true)}
+                disabled={broadcastSending || bulkSending || activeColabs.length === 0}
+                title="Envia para cada colaborador (com WhatsApp cadastrado) uma mensagem consolidada com as tarefas dele"
+              >
+                {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar para Colaboradores
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBulkConfirmOpen(true)}
+                disabled={bulkSending || broadcastSending || filtered.length === 0}
+                title="Enviar 1 mensagem por tarefa filtrada ao respectivo responsável"
+              >
+                {bulkSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar Manualmente
+              </Button>
+            </>
           )}
         </div>
       </div>
