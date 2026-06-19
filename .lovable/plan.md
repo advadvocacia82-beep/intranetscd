@@ -1,41 +1,57 @@
-## Diagnóstico
+## Escopo
 
-Tabela `public.intranet_agents` e fluxo em `src/pages/ia/AgentesIA.tsx`:
+Tarefa grande envolvendo 3 fases sequenciais (A→B→C) e publish. Aprovação para começar — depois executo de ponta a ponta num único turno.
 
-- **RLS INSERT** já permite qualquer usuário autenticado criar (`owner_id = auth.uid()`). ✅
-- **RLS SELECT** mostra: agentes públicos+ativos, OU do próprio dono, OU para admin.
-- **UI bloqueia indevidamente**: o switch "Público para todos" só aparece para admin, e no `handleSubmit` o código força `is_public: editing.is_public && isAdmin`. Resultado: usuários comuns só conseguem criar agentes privados (visíveis só para eles), o que dá a sensação de "não consegui criar / sumiu".
-- **Erros silenciosos**: `toast.error(e.message)` não mostra `details/hint/code` do Postgres, dificultando diagnóstico real de falhas (RLS, NOT NULL, etc.).
-- **`ai_training_documents`** (arquivos do agente) tem RLS por `user_id = auth.uid()`. Logo, se um usuário criar um agente "público" e anexar arquivos, **outros usuários não conseguem ler os arquivos** desse agente (o chat fica sem contexto). Precisa permitir leitura quando o `agent_id` pertence a um agente visível para o leitor.
-- **GRANTs** estão OK via PUBLIC (verificado por `has_table_privilege`), mas vamos reforçar explicitamente para `authenticated`/`service_role`.
+---
 
-## Mudanças
+## FASE A — Visão por Cliente + menu enxuto
 
-### 1. Banco (migration)
-- Reescrever política SELECT de `ai_training_documents` para incluir:
-  - `user_id = auth.uid()` (mantém)
-  - OR `agent_id IN (SELECT id FROM intranet_agents WHERE is_public AND is_active)` (qualquer um pode ler arquivos de agente público)
-  - OR `agent_id IN (SELECT id FROM intranet_agents WHERE owner_id = auth.uid())` (dono do agente)
-  - OR `has_role(auth.uid(),'admin')`
-- Reforçar GRANTs explícitos em `intranet_agents` e `ai_training_documents` para `authenticated` e `service_role`.
-- Garantir que `intranet_agents.tags` default `'{}'` e `max_tokens` default `4096` continuam (já estão).
+**Novos arquivos**
+- `src/pages/financeiro/VisaoPorClientePage.tsx` — layout 2 painéis (lista 320px à esquerda + detalhe à direita), busca incremental, 4 KPIs globais do mês, filtros (Todos/Em dia/A vencer/Inadimplentes/Quitados), ordenação por nome/devido/data.
+- Painel direito: header do cliente (nome, CPF/CNPJ, telefone, processos vinculados), 4 KPIs do cliente, tabs internas **Tudo / Cobranças Asaas / Lançamentos manuais / RPV-Precatório / Histórico**, botões "+ Novo lançamento" (reusa `NovoLancamentoDialog`) e "Gerar PDF do cliente".
+- Empty state: 5 clientes mais movimentados do mês como atalho.
 
-### 2. UI — `src/pages/ia/AgentesIA.tsx`
-- Mostrar o seletor de **Visibilidade para todos os usuários** (não só admin):
-  - "Privado (somente eu)" — default
-  - "Compartilhado com a equipe" (público)
-- Remover o gate `&& isAdmin` em `is_public` no submit.
-- Mensagem clara: "Qualquer usuário pode criar agentes. Agentes compartilhados ficam visíveis para toda a equipe."
-- Melhorar `onError` da mutation para mostrar `error.message + error.details + error.hint + error.code`, para diagnóstico real quando algum usuário relatar falha.
-- Após criar, mostrar toast com instrução: "Agente criado. Abra-o pela lista para conversar ou anexar documentos."
+**Fonte de dados unificada**: `fin_lancamentos` + `asaas_charges` + `rpvs` + `precatorios`, unidos por nome/CPF normalizado, ordenados cronologicamente. Reaproveita `useFinanceiroLocal`, `useRpvs`, `usePrecatorios`.
 
-### 3. Validação
-- Conferir que um usuário não-admin consegue:
-  - Criar agente privado → aparece para ele.
-  - Criar agente compartilhado → aparece para todos.
-  - Anexar arquivos e que outro usuário consegue conversar com o agente compartilhado usando o contexto dos arquivos.
-- Logs detalhados de erro caso algum usuário ainda falhe, para próxima iteração.
+**Roteamento**
+- `/financeiro` → VisaoPorClientePage (default)
+- `/financeiro/painel` → painel atual
+- `/financeiro/relatorios` → RelatoriosFinanceiros
+- `/financeiro/centros-custo` → Configurações
+- Rotas antigas (`/lancamentos`, `/asaas`, `/cobrancas`, `/rpv`, `/precatorios`, `/lancamentos-legado`) mantidas funcionando; `/financeiro/legado` redireciona para `/financeiro`.
 
-## Fora de escopo
-- Não alterar lógica de chat (`AgenteChat.tsx`), edge functions, ou estilos globais.
-- Não mexer em `whatsapp_agents` nem nos packs.
+**Sidebar** (`AppSidebar.tsx`): submenu Financeiro reduzido a 4 itens (Visão por Cliente, Painel, Relatórios, Configurações).
+
+**Manual no header global** (`TopBar.tsx`): ícone `BookOpen` ao lado de tema/notificações apontando para `/financeiro/manual`.
+
+---
+
+## FASE B — 3 bugs
+
+Investigação + fix com causa raiz reportada no chat:
+
+- **B.1 Relatório incompleto** — auditar `RelatoriosFinanceiros.tsx` e edge functions de relatório; provável INNER JOIN com `advbox_clients`/`fin_lancamentos.cliente_id` cortando linhas sem vínculo. Fix: trocar por LEFT JOIN e fallback "Cliente não identificado" usando `cliente_nome`.
+- **B.2 PDFs iguais** — auditar edge functions de PDF (`asaas-bank-slip-pdf`, `asaas-installment-booklet`) e cache no Storage. Suspeita: nome de arquivo determinístico no bucket `asaas-booklets` com TTL de 24h servindo PDF cacheado de outro registro quando o ID muda mas o filename colide, ou frontend reusando `installmentId` entre linhas. Fix: garantir path por payment_id real + invalidar cache em divergência.
+- **B.3 Edição quebrada** — abrir `EditarLancamentoDialog.tsx` + RLS de `fin_lancamentos`. Provavelmente policy UPDATE não permite quem criou. Fix: policy UPDATE `created_by = auth.uid() OR has_role(auth.uid(),'admin')`, ou ajuste no submit handler conforme erro real.
+
+Cada fix vem com diagnóstico real (não chute) após leitura dos arquivos.
+
+---
+
+## FASE C — Manual por tarefa
+
+Reescrever `ManualFinanceiroPage.tsx`:
+- Hero + busca incremental
+- 5 categorias clicáveis (Receber/Pagar/Consultar/Cobrar/Relatórios)
+- 12 tarefas em accordion, passo-a-passo numerado, linguagem da Suzane, citando a tela exata
+- Rodapé: card "4 palavras essenciais" + contato Rafael Egg Nunes
+
+---
+
+## Fechamento
+
+1. `security--run_security_scan` — corrijo críticos novos sem perguntar.
+2. `preview_ui--publish` silencioso.
+3. Reporto: resumo Visão por Cliente, causa+fix dos 3 bugs, nº tarefas Manual, URL publicada.
+
+**Posso seguir?**

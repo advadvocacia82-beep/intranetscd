@@ -1,344 +1,399 @@
+/**
+ * Manual do Financeiro — organizado por TAREFA (não por tela).
+ * Cada tarefa traz passos numerados, em linguagem cotidiana, citando
+ * exatamente a tela onde cada ação acontece.
+ */
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import ModulePage from "@/components/layout/ModulePage";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import {
   BookOpen,
-  AlertTriangle,
-  Lightbulb,
-  LayoutDashboard,
-  ListChecks,
-  Filter,
-  PlusCircle,
-  CreditCard,
-  AlertCircle,
-  Scale,
-  FileBarChart,
-  Paperclip,
-  HelpCircle,
-  Sparkles,
-  Compass,
+  Search,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  Eye,
+  Bell,
+  BarChart3,
   MessageCircle,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
-const palavras: Array<{ t: string; d: string; ex: string }> = [
-  { t: "Lançamento", d: "Qualquer registro de dinheiro que entrou ou saiu.", ex: "Ex.: honorário recebido do cliente João." },
-  { t: "Vencimento", d: "Data limite em que a conta TEM que ser paga.", ex: "Ex.: aluguel vence todo dia 05." },
-  { t: "Pagamento", d: "Data em que a conta foi REALMENTE paga.", ex: "Ex.: aluguel pago no dia 07." },
-  { t: "Competência", d: "Mês a que a despesa/receita pertence.", ex: "Ex.: luz de novembro paga em dezembro = competência 11/2025." },
+type Categoria = "receber" | "pagar" | "consultar" | "cobrar" | "relatorios";
+
+interface Tarefa {
+  id: string;
+  categoria: Categoria;
+  titulo: string;
+  resumo: string;
+  passos: string[];
+  tela?: { label: string; path: string };
+}
+
+const CATEGORIAS: { key: Categoria; label: string; icon: any; cor: string }[] = [
+  { key: "receber", label: "Receber", icon: ArrowDownCircle, cor: "text-emerald-600 bg-emerald-500/10" },
+  { key: "pagar", label: "Pagar", icon: ArrowUpCircle, cor: "text-red-600 bg-red-500/10" },
+  { key: "consultar", label: "Consultar", icon: Eye, cor: "text-sky-600 bg-sky-500/10" },
+  { key: "cobrar", label: "Cobrar", icon: Bell, cor: "text-amber-600 bg-amber-500/10" },
+  { key: "relatorios", label: "Relatórios", icon: BarChart3, cor: "text-violet-600 bg-violet-500/10" },
 ];
 
-const abas: Array<[string, string]> = [
-  ["Painel Financeiro", "Visão geral com KPIs, gráficos e abas de clientes/lançamentos/despesas."],
-  ["Lançamentos (simples)", "Lista limpa estilo ADVBox para o dia-a-dia — RECOMENDADO."],
-  ["Lançamentos", "Versão completa com filtros avançados, edição e ações em lote."],
-  ["Cobranças Asaas", "Boletos, PIX e cartão emitidos via Asaas com logs e reenvio."],
-  ["Recebíveis & Inadimplência", "Quem está devendo, dias de atraso e régua de cobrança."],
-  ["RPV", "Requisições de Pequeno Valor — fila e acompanhamento."],
-  ["Precatório", "Precatórios — controle cronológico por orçamento."],
-  ["Relatórios", "Relatórios por cliente, fluxo de caixa, projeção e exportações."],
-  ["Configurações", "Centros de custo, contas, categorias e mapeamentos ADVBox."],
-  ["Manual", "Esta página — guia de uso do módulo."],
+const TAREFAS: Tarefa[] = [
+  {
+    id: "ver-cliente",
+    categoria: "consultar",
+    titulo: "Como ver tudo o que um cliente já pagou e o que ainda deve",
+    resumo: "Abre o histórico financeiro completo de um cliente em uma única tela.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Clique em Financeiro → Visão por Cliente no menu lateral.",
+      "Digite o nome do cliente na busca à esquerda.",
+      "Clique no nome que aparecer na lista.",
+      "À direita você vê 4 cartões: Recebido (verde), Pendente (amarelo), Atrasado (vermelho) e Saldo.",
+      "Embaixo, a tabela lista TUDO em ordem: pagamentos manuais, cobranças Asaas, PIX, parcelas e RPV/Precatório.",
+      "Use as abas (Tudo / Cobranças Asaas / Manuais / RPV-Precatório) para filtrar.",
+    ],
+  },
+  {
+    id: "baixa-pagamento",
+    categoria: "receber",
+    titulo: "Como dar baixa em pagamento que veio fora do Asaas (dinheiro, transferência, PIX direto)",
+    resumo: "Registra dinheiro que entrou por fora — em espécie, PIX direto na conta, transferência bancária.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente.",
+      "Selecione o cliente na lista da esquerda.",
+      "Clique no botão azul '+ Novo lançamento' no canto direito.",
+      "Escolha o tipo Receita.",
+      "Preencha o valor, a data do pagamento e a forma (PIX, Dinheiro, Transferência).",
+      "Confirme o status como 'Pago'.",
+      "Clique em Salvar. O lançamento aparece imediatamente na tabela do cliente.",
+    ],
+  },
+  {
+    id: "recibo-pdf",
+    categoria: "consultar",
+    titulo: "Como gerar PDF de recibo de um pagamento",
+    resumo: "Imprime/baixa o comprovante para enviar ao cliente.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente e selecione o cliente.",
+      "Encontre a linha do pagamento (status verde 'Pago').",
+      "Clique em Editar para abrir o lançamento.",
+      "Use o botão de Recibo/PDF para baixar o comprovante daquela linha específica.",
+      "Se for uma cobrança Asaas (boleto ou carnê), o PDF vem direto do Asaas com código de barras.",
+    ],
+  },
+  {
+    id: "inadimplentes",
+    categoria: "consultar",
+    titulo: "Como achar todos os clientes que estão devendo este mês",
+    resumo: "Lista de inadimplentes com valor em vermelho.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente.",
+      "Na lista da esquerda, clique no filtro 'Inadimplentes'.",
+      "A lista mostra só quem tem vencimento atrasado, ordenado por maior dívida.",
+      "Clique em qualquer cliente para ver as parcelas em atraso na tabela do meio.",
+    ],
+  },
+  {
+    id: "parcelamento-quitado",
+    categoria: "consultar",
+    titulo: "Como saber se um cliente quitou um parcelamento completo",
+    resumo: "Verifica se todas as parcelas de um carnê foram pagas.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente e selecione o cliente.",
+      "Clique na aba 'Cobranças Asaas' dentro do painel do cliente.",
+      "Cada parcela aparece como uma linha. Se todas estão com status verde 'Pago', está quitado.",
+      "O cartão 'Pendente' no topo deve mostrar R$ 0,00 quando totalmente quitado.",
+    ],
+  },
+  {
+    id: "nova-cobranca",
+    categoria: "cobrar",
+    titulo: "Como criar uma cobrança nova no Asaas (boleto, PIX ou carnê)",
+    resumo: "Gera link de boleto, QR Code PIX ou carnê parcelado.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente.",
+      "Selecione o cliente (se for novo, deixe o painel direito vazio e use o atalho).",
+      "Clique em '+ Novo lançamento'.",
+      "Escolha forma de pagamento: Boleto, PIX ou Carnê.",
+      "Para carnê, informe a quantidade de parcelas (ex: 10x).",
+      "Confirme. O sistema cria a cobrança direto no Asaas e devolve o link/PDF.",
+    ],
+  },
+  {
+    id: "reenviar-cobranca",
+    categoria: "cobrar",
+    titulo: "Como reenviar uma cobrança que o cliente não pagou",
+    resumo: "Manda novamente boleto/PIX pelo WhatsApp ou e-mail.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente e ache o cliente.",
+      "Na tabela, localize a linha em vermelho (atrasada).",
+      "Clique em Editar e use o botão 'Reenviar cobrança'.",
+      "Escolha o canal: WhatsApp (mensagem com link) ou e-mail.",
+    ],
+  },
+  {
+    id: "lancar-despesa",
+    categoria: "pagar",
+    titulo: "Como lançar uma despesa (conta de luz, salário, fornecedor)",
+    resumo: "Registra dinheiro que SAIU do escritório.",
+    tela: { label: "Financeiro → Painel", path: "/financeiro/painel" },
+    passos: [
+      "Abra Financeiro → Painel.",
+      "Clique em '+ Novo lançamento'.",
+      "Escolha o tipo Despesa.",
+      "Preencha o valor, a data, a categoria (ex: Energia, Salário, Fornecedor).",
+      "Selecione o centro de custo (Operacional, Administrativo etc).",
+      "Salve. A despesa aparece no fluxo de caixa imediatamente.",
+    ],
+  },
+  {
+    id: "resumo-mes",
+    categoria: "relatorios",
+    titulo: "Como ver o resumo financeiro do mês (quanto entrou x saiu)",
+    resumo: "Cartões com receitas, despesas, saldo e inadimplência do mês atual.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente.",
+      "No topo da página, 4 cartões mostram o resumo do mês atual: Receitas, Despesas, Saldo e Inadimplência.",
+      "Para detalhe diário, abra Financeiro → Painel.",
+    ],
+  },
+  {
+    id: "exportar-relatorio",
+    categoria: "relatorios",
+    titulo: "Como exportar relatório em PDF ou Excel para a contadora",
+    resumo: "Baixa o relatório completo do período escolhido.",
+    tela: { label: "Financeiro → Relatórios", path: "/financeiro/relatorios" },
+    passos: [
+      "Abra Financeiro → Relatórios.",
+      "Escolha o período (Hoje, 7 dias, 30 dias, mês personalizado).",
+      "Aplique os filtros: tipo (entrada/saída), status (pagos/pendentes), área (honorários, RPV, etc).",
+      "Use os botões 'Exportar PDF' ou 'Exportar Excel' no topo.",
+      "O arquivo baixa no computador. Envie pra contadora por e-mail.",
+    ],
+  },
+  {
+    id: "editar-lancamento",
+    categoria: "consultar",
+    titulo: "Como editar um lançamento errado",
+    resumo: "Corrige valor, data, cliente ou categoria de um lançamento já registrado.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente e selecione o cliente.",
+      "Na tabela, encontre a linha errada.",
+      "Clique em Editar (botão à direita da linha).",
+      "Altere o que precisar: valor, data, status, categoria, descrição.",
+      "Clique em 'Salvar e Sincronizar'. A correção atualiza no banco e no ADVBox automaticamente.",
+    ],
+  },
+  {
+    id: "rpv-precatorio",
+    categoria: "receber",
+    titulo: "Como cadastrar uma RPV ou Precatório",
+    resumo: "Registra recebível judicial com data prevista e fila.",
+    tela: { label: "Financeiro → Visão por Cliente", path: "/financeiro" },
+    passos: [
+      "Abra Financeiro → Visão por Cliente.",
+      "Clique em '+ Novo lançamento' com o cliente selecionado.",
+      "Escolha origem 'RPV' ou 'Precatório'.",
+      "Preencha valor bruto, data prevista de pagamento e número do processo.",
+      "Use a aba 'RPV/Precatório' dentro do painel do cliente para acompanhar.",
+    ],
+  },
 ];
 
-const passos: Array<[string, string]> = [
-  ["Tipo", "Receita ou Despesa."],
-  ["Cliente", "Vincule ao cliente (opcional para despesa interna)."],
-  ["Descrição", "Texto curto que aparece nos relatórios."],
-  ["Valor", "Digite só números — a máscara R$ formata sozinha."],
-  ["Vencimento", "Quando precisa ser pago (pode ser retroativo)."],
-  ["Competência", "Mês a que pertence (default = vencimento)."],
-  ["Pagamento", "Preencha SÓ quando já foi pago de fato."],
-  ["Anexos", "Até 100MB por arquivo, pode anexar vários de uma vez."],
-  ["Salvar", "Confirma e sincroniza com ADVBox automaticamente."],
-];
-
-const faq: Array<[string, string]> = [
-  ["Digitei R$ 2.500 e vai salvar R$ 2.500 mesmo?", "Sim. A máscara foi corrigida — o valor exibido é exatamente o que será salvo. O bug antigo (que virava R$ 12.250) não existe mais."],
-  ["Como ver só o que entrou este mês?", "No Painel Financeiro, o filtro já vem em 'Mês Atual'. Vá na aba Lançamentos e filtre Tipo = Receita."],
-  ["O cliente pagou no Asaas, preciso lançar manual?", "Não. A sincronização com Asaas/ADVBox é automática. Lançamento manual é só complemento (despesa interna, ajuste, etc.)."],
-  ["Como saber quem está devendo?", "Aba 'Recebíveis & Inadimplência' — mostra cada cliente, valor em aberto e dias de atraso coloridos."],
-  ["Esqueci de lançar despesa de 3 meses atrás, dá pra colocar?", "Sim. Crie um Novo Lançamento e coloque a data de vencimento retroativa. A competência também pode ser ajustada."],
-  ["Posso anexar 5 boletos de uma vez?", "Sim. O upload aceita múltiplos arquivos, até 100MB cada."],
-  ["Como gerar relatório do mês passado?", "Aba Relatórios → escolha o tipo → ajuste o período → clique em Exportar (Excel ou PDF)."],
-  ["O que faço se a IA não entender o PDF?", "Confira se o PDF não é escaneado em baixa qualidade. Se for, fotografe ou redigitalize com mais nitidez. Se persistir, avise o Rafael."],
-  ["Como mudar a categoria de um lançamento?", "Abra o lançamento na lista, clique em Editar, troque a categoria e salve."],
-  ["Onde vejo o saldo do ano todo?", "Painel Financeiro → filtro de período → escolha 'Personalizado' e selecione 01/01 até 31/12."],
-];
-
-const dicas: string[] = [
-  "Use 'Lançamentos (simples)' no dia-a-dia — é a tela mais rápida.",
-  "Toda alteração sincroniza com o ADVBox automaticamente.",
-  "Cmd/Ctrl + K abre a busca global da intranet.",
-  "Anexe comprovantes — a IA lê PDFs e ajuda no preenchimento.",
-  "Filtro padrão é 'Mês Atual' — troque para ver outros períodos.",
-];
-
-const chips = [
-  { href: "#s3", label: "Painel" },
-  { href: "#s4", label: "Lançamentos simples" },
-  { href: "#s6", label: "Novo Lançamento" },
-  { href: "#s12", label: "FAQ" },
-];
+const normalize = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function ManualFinanceiroPage() {
-  const atualizado = new Date().toLocaleDateString("pt-BR");
+  const [busca, setBusca] = useState("");
+  const [catAtiva, setCatAtiva] = useState<Categoria | "todas">("todas");
+
+  const filtradas = useMemo(() => {
+    const q = normalize(busca.trim());
+    return TAREFAS.filter((t) => {
+      if (catAtiva !== "todas" && t.categoria !== catAtiva) return false;
+      if (!q) return true;
+      return (
+        normalize(t.titulo).includes(q) ||
+        normalize(t.resumo).includes(q) ||
+        t.passos.some((p) => normalize(p).includes(q))
+      );
+    });
+  }, [busca, catAtiva]);
 
   return (
-    <div className="max-w-4xl mx-auto p-6 md:p-10 space-y-8">
-      {/* HERO */}
-      <header className="space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-primary/10 text-primary">
-            <BookOpen className="w-7 h-7" />
+    <ModulePage
+      icon={BookOpen}
+      title="Manual do Financeiro"
+      description="Como fazer cada tarefa, passo a passo. Encontre rápido o que você precisa fazer."
+    >
+      {/* Hero + busca */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-5">
+          <h2 className="text-xl font-bold mb-2">O que você quer fazer hoje?</h2>
+          <p className="text-sm text-muted-foreground mb-3">
+            Digite uma palavra-chave (ex: "recibo", "cobrança", "PIX", "atrasado") ou clique numa
+            categoria.
+          </p>
+          <div className="relative max-w-2xl">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar tarefa..."
+              className="pl-10 h-11"
+            />
           </div>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Manual do Financeiro</h1>
-            <p className="text-muted-foreground">Atualizado em {atualizado}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {chips.map((c) => (
-            <a
-              key={c.href}
-              href={c.href}
-              className="inline-flex items-center rounded-full bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1 text-xs font-medium transition-colors"
-            >
-              {c.label}
-            </a>
-          ))}
-        </div>
-      </header>
-
-      <Accordion type="multiple" defaultValue={["s1"]} className="space-y-4">
-        {/* S1 */}
-        <AccordionItem value="s1" id="s1" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><Compass className="w-5 h-5 text-primary" /> 1. Antes de começar — 4 palavras essenciais</span>
-          </AccordionTrigger>
-          <AccordionContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              {palavras.map((p) => (
-                <Card key={p.t} className="border-primary/20">
-                  <CardHeader className="pb-2">
-                    <Badge className="w-fit bg-blue-600 hover:bg-blue-700">{p.t}</Badge>
-                    <CardTitle className="text-base pt-2">{p.d}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm text-muted-foreground">{p.ex}</CardContent>
-                </Card>
-              ))}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S2 */}
-        <AccordionItem value="s2" id="s2" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><LayoutDashboard className="w-5 h-5 text-primary" /> 2. Como navegar no Financeiro</span>
-          </AccordionTrigger>
-          <AccordionContent>
-            <ul className="space-y-2 pt-2">
-              {abas.map(([n, d]) => (
-                <li key={n} className="flex gap-3 text-sm">
-                  <span className="font-semibold min-w-[200px]">{n}</span>
-                  <span className="text-muted-foreground">{d}</span>
-                </li>
-              ))}
-            </ul>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S3 */}
-        <AccordionItem value="s3" id="s3" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><LayoutDashboard className="w-5 h-5 text-primary" /> 3. Painel Financeiro</span>
-          </AccordionTrigger>
-          <AccordionContent className="space-y-3 text-sm pt-2">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <Card className="border-green-500/30 bg-green-500/5"><CardContent className="p-4"><p className="text-xs text-muted-foreground">Receitas</p><p className="text-green-600 font-semibold">Tudo que entrou</p></CardContent></Card>
-              <Card className="border-red-500/30 bg-red-500/5"><CardContent className="p-4"><p className="text-xs text-muted-foreground">Despesas</p><p className="text-red-600 font-semibold">Tudo que saiu</p></CardContent></Card>
-              <Card className="border-blue-500/30 bg-blue-500/5"><CardContent className="p-4"><p className="text-xs text-muted-foreground">Saldo</p><p className="text-blue-600 font-semibold">Receitas − Despesas</p></CardContent></Card>
-            </div>
-            <p><b>Filtros de período:</b> Mês Atual (padrão), 3 Meses, 6 Meses, Personalizado.</p>
-            <p><b>Gráficos:</b> evolução mensal, comparativo por categoria e por cliente.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S4 */}
-        <AccordionItem value="s4" id="s4" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2">
-              <ListChecks className="w-5 h-5 text-primary" /> 4. Lançamentos (simples)
-              <Badge className="bg-blue-600 hover:bg-blue-700 ml-1">Recomendado</Badge>
-            </span>
-          </AccordionTrigger>
-          <AccordionContent className="space-y-2 text-sm pt-2">
-            <p>Tela enxuta inspirada no ADVBox, ideal para o dia-a-dia.</p>
-            <p><b>Filtros rápidos:</b> Mês Atual · 3 Meses · 6 Meses · Personalizado.</p>
-            <p><b>Busca:</b> digite cliente, descrição ou valor.</p>
-            <p><b>Colunas:</b> Cliente · Parcela X/Y · Vencimento · Status · Valor.</p>
-            <p><b>Criar novo:</b> botão <i>Novo Lançamento</i> no topo.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S5 */}
-        <AccordionItem value="s5" id="s5" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><Filter className="w-5 h-5 text-primary" /> 5. Lançamentos (completa)</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p>Use quando precisar de mais controle:</p>
-            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-              <li>Filtros avançados (categoria, centro de custo, conta, status).</li>
-              <li>Edição em lote de vários lançamentos.</li>
-              <li>Exportação completa (Excel/PDF) respeitando os filtros.</li>
-            </ul>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S6 */}
-        <AccordionItem value="s6" id="s6" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><PlusCircle className="w-5 h-5 text-primary" /> 6. Novo Lançamento — passo a passo</span>
-          </AccordionTrigger>
-          <AccordionContent className="pt-2 space-y-3">
-            <Alert>
-              <Sparkles className="h-4 w-4" />
-              <AlertTitle>Máscara R$ corrigida</AlertTitle>
-              <AlertDescription>
-                O campo <b>Valor</b> formata sozinho enquanto você digita. Exemplo: digite <b>2500</b> → aparece <b>R$ 2.500,00</b>.
-                <br />O bug antigo (que transformava R$ 2.500 em R$ 12.250) <b>não existe mais</b>.
-              </AlertDescription>
-            </Alert>
-            <ol className="list-decimal pl-5 space-y-2 text-sm">
-              {passos.map(([c, d]) => (
-                <li key={c}><b>{c}:</b> <span className="text-muted-foreground">{d}</span></li>
-              ))}
-            </ol>
-            <p className="text-sm text-muted-foreground flex items-start gap-2">
-              <HelpCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              Os ícones <b>?</b> ao lado dos campos críticos explicam o que cada um faz — passe o mouse para ver.
-            </p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S7 */}
-        <AccordionItem value="s7" id="s7" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><CreditCard className="w-5 h-5 text-primary" /> 7. Cobranças Asaas</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p><b>Gerar cobrança:</b> escolha boleto, PIX ou cartão — o link é enviado por e-mail e WhatsApp.</p>
-            <p><b>Status:</b> Pendente (cinza), Pago (verde), Vencido (vermelho).</p>
-            <p><b>Sincronização automática:</b> quando o cliente paga no Asaas, o lançamento é marcado como pago sozinho — não precisa lançar manual.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S8 */}
-        <AccordionItem value="s8" id="s8" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><AlertCircle className="w-5 h-5 text-primary" /> 8. Recebíveis & Inadimplência</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p>Lista quem está devendo, com <b>dias de atraso coloridos</b> (verde &lt; 7, amarelo 7-30, vermelho &gt; 30).</p>
-            <p><b>Cobrar:</b> botão envia mensagem pelo WhatsApp ou reenvia boleto.</p>
-            <p><b>Marcar pago:</b> botão direto na linha, com confirmação.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S9 */}
-        <AccordionItem value="s9" id="s9" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><Scale className="w-5 h-5 text-primary" /> 9. RPV e Precatório</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p><b>RPV (Requisição de Pequeno Valor):</b> pagamento mais rápido, valores menores. Cadastre número, cliente, valor e data de expedição.</p>
-            <p><b>Precatório:</b> valores maiores, fila por orçamento anual. Cadastre número, ano-orçamento, cliente e valor.</p>
-            <p>Ambos têm timeline cronológica e status colorido.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S10 */}
-        <AccordionItem value="s10" id="s10" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><FileBarChart className="w-5 h-5 text-primary" /> 10. Relatórios</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p><b>Tipos:</b> por Cliente, Fluxo de Caixa, Projeção 90 dias, DRE.</p>
-            <p><b>Filtros:</b> período, cliente, categoria, centro de custo.</p>
-            <p><b>Exportação:</b> Excel ou PDF — respeita os filtros ativos na tela.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S11 */}
-        <AccordionItem value="s11" id="s11" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><Paperclip className="w-5 h-5 text-primary" /> 11. Anexar arquivos</span>
-          </AccordionTrigger>
-          <AccordionContent className="text-sm pt-2 space-y-2">
-            <p><b>Tamanho:</b> até 100 MB por arquivo.</p>
-            <p><b>Multi-upload:</b> selecione vários de uma vez (Ctrl/Cmd + clique).</p>
-            <p><b>IA lê PDFs:</b> a IA extrai dados do anexo (valor, vencimento, cliente) automaticamente.</p>
-            <p>Anexos aparecem como <b>chip + accordion</b> — não poluem o chat.</p>
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S12 */}
-        <AccordionItem value="s12" id="s12" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><HelpCircle className="w-5 h-5 text-primary" /> 12. Perguntas Frequentes (FAQ)</span>
-          </AccordionTrigger>
-          <AccordionContent className="pt-2 space-y-3">
-            {faq.map(([q, a]) => (
-              <div key={q} className="text-sm">
-                <p className="font-semibold">{q}</p>
-                <p className="text-muted-foreground">{a}</p>
-              </div>
-            ))}
-          </AccordionContent>
-        </AccordionItem>
-
-        {/* S13 */}
-        <AccordionItem value="s13" id="s13" className="border rounded-xl bg-card px-4">
-          <AccordionTrigger className="text-lg font-semibold">
-            <span className="flex items-center gap-2"><Lightbulb className="w-5 h-5 text-primary" /> 13. Dicas rápidas</span>
-          </AccordionTrigger>
-          <AccordionContent className="pt-2">
-            <Alert>
-              <Lightbulb className="h-4 w-4" />
-              <AlertTitle>5 atalhos que poupam tempo</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc pl-5 mt-2 space-y-1 text-sm">
-                  {dicas.map((d) => <li key={d}>{d}</li>)}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-
-      {/* RODAPÉ */}
-      <Card className="border-primary/30 bg-primary/5">
-        <CardHeader className="flex flex-row items-center gap-3">
-          <div className="p-2 rounded-xl bg-primary/10 text-primary">
-            <MessageCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <CardTitle className="text-lg">Precisa de ajuda?</CardTitle>
-            <CardDescription>
-              Chame o <b>Rafael Egg Nunes (IDEA)</b> pelo WhatsApp — ele responde rápido.
-            </CardDescription>
-          </div>
-        </CardHeader>
+        </CardContent>
       </Card>
 
-      <Alert variant="default" className="border-yellow-500/40 bg-yellow-500/5">
-        <AlertTriangle className="h-4 w-4 text-yellow-600" />
-        <AlertTitle>Em caso de valor errado na pré-visualização</AlertTitle>
-        <AlertDescription>
-          Se notar qualquer divergência entre o valor digitado e o exibido, <b>NÃO salve</b> e avise o Rafael imediatamente.
-        </AlertDescription>
-      </Alert>
-    </div>
+      {/* Categorias */}
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4">
+        <button
+          onClick={() => setCatAtiva("todas")}
+          className={cn(
+            "rounded-xl border p-3 text-left hover:shadow-sm transition",
+            catAtiva === "todas" ? "border-primary bg-primary/5" : "bg-card"
+          )}
+        >
+          <p className="text-xs text-muted-foreground">Categoria</p>
+          <p className="font-semibold text-sm">Todas ({TAREFAS.length})</p>
+        </button>
+        {CATEGORIAS.map((c) => {
+          const Icon = c.icon;
+          const count = TAREFAS.filter((t) => t.categoria === c.key).length;
+          return (
+            <button
+              key={c.key}
+              onClick={() => setCatAtiva(c.key)}
+              className={cn(
+                "rounded-xl border p-3 text-left hover:shadow-sm transition",
+                catAtiva === c.key ? "border-primary bg-primary/5" : "bg-card"
+              )}
+            >
+              <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center mb-1.5", c.cor)}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <p className="font-semibold text-sm">{c.label}</p>
+              <p className="text-[10px] text-muted-foreground">{count} tarefa(s)</p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Lista de tarefas */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-4">
+          {filtradas.length === 0 ? (
+            <p className="text-center text-sm text-muted-foreground py-8">
+              Nenhuma tarefa encontrada. Tente outra palavra.
+            </p>
+          ) : (
+            <Accordion type="single" collapsible className="w-full">
+              {filtradas.map((t) => (
+                <AccordionItem key={t.id} value={t.id}>
+                  <AccordionTrigger className="text-left hover:no-underline">
+                    <div className="flex-1 pr-3">
+                      <p className="font-semibold text-sm">{t.titulo}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{t.resumo}</p>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-3 pl-1">
+                      {t.tela && (
+                        <Link
+                          to={t.tela.path}
+                          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+                        >
+                          <Badge variant="outline" className="text-[10px]">
+                            Ir para: {t.tela.label}
+                          </Badge>
+                        </Link>
+                      )}
+                      <ol className="space-y-2">
+                        {t.passos.map((p, i) => (
+                          <li key={i} className="flex gap-3 text-sm">
+                            <span className="shrink-0 w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
+                              {i + 1}
+                            </span>
+                            <span className="pt-0.5">{p}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Glossário */}
+      <Card className="rounded-2xl mb-4 bg-muted/30">
+        <CardContent className="p-5">
+          <h3 className="font-semibold text-sm mb-3">Antes de começar — 4 palavras essenciais</h3>
+          <dl className="grid md:grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt className="font-semibold">Receita</dt>
+              <dd className="text-muted-foreground">Dinheiro que ENTRA (cliente pagou, honorários recebidos).</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Despesa</dt>
+              <dd className="text-muted-foreground">Dinheiro que SAI (luz, salário, fornecedor).</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Cobrança Asaas</dt>
+              <dd className="text-muted-foreground">Boleto, PIX ou carnê gerado pelo sistema do Asaas.</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Inadimplente</dt>
+              <dd className="text-muted-foreground">Cliente que tinha que pagar e a data já passou.</dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
+
+      {/* Suporte */}
+      <Card className="rounded-2xl border-primary/30">
+        <CardContent className="p-4 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <MessageCircle className="w-8 h-8 text-primary" />
+            <div>
+              <p className="font-semibold text-sm">Não achou sua dúvida?</p>
+              <p className="text-xs text-muted-foreground">
+                Chame o Rafael Egg Nunes (IDEA) no WhatsApp.
+              </p>
+            </div>
+          </div>
+          <Button asChild size="sm">
+            <a
+              href="https://wa.me/5598970227644"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Abrir WhatsApp
+            </a>
+          </Button>
+        </CardContent>
+      </Card>
+    </ModulePage>
   );
 }
