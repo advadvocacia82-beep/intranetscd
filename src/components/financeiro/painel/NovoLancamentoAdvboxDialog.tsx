@@ -529,7 +529,7 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) resetForm(); }}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden p-0">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle className="flex items-center gap-3">
             <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tipoMeta.bg}`}>
@@ -749,25 +749,32 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
                       </button>
                     </p>
                   )}
-                  {pessoa && billingActive && (
-                    <div className="mt-2">
-                      <Label className="text-xs">
-                        CPF/CNPJ do cliente {!docPessoaAuto && <span className="text-destructive">*obrigatório p/ Asaas</span>}
-                      </Label>
-                      <Input
-                        value={cpfCnpjManual}
-                        onChange={(e) => setCpfCnpjManual(e.target.value.replace(/\D/g, "").slice(0, 14))}
-                        placeholder="Somente números (11 p/ CPF ou 14 p/ CNPJ)"
-                        inputMode="numeric"
-                        className={!docFinal || (docFinal.length !== 11 && docFinal.length !== 14) ? "border-destructive" : ""}
-                      />
-                      {!docPessoaAuto && (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          A pessoa selecionada não tem CPF/CNPJ no cache do ADVBOX. Informe aqui para gerar o boleto.
-                        </p>
+                  <div className="mt-2">
+                    <Label className="text-xs">
+                      CPF/CNPJ do cliente{" "}
+                      {billingActive ? (
+                        <span className="text-destructive">*obrigatório p/ Asaas</span>
+                      ) : (
+                        <span className="text-muted-foreground">(opcional)</span>
                       )}
-                    </div>
-                  )}
+                    </Label>
+                    <Input
+                      value={cpfCnpjManual}
+                      onChange={(e) => setCpfCnpjManual(e.target.value.replace(/\D/g, "").slice(0, 14))}
+                      placeholder="Somente números (11 p/ CPF ou 14 p/ CNPJ)"
+                      inputMode="numeric"
+                      className={
+                        billingActive && (!docFinal || (docFinal.length !== 11 && docFinal.length !== 14))
+                          ? "border-destructive"
+                          : ""
+                      }
+                    />
+                    {billingActive && !docPessoaAuto && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        A pessoa selecionada não tem CPF/CNPJ no cache do ADVBOX. Informe aqui para gerar o boleto.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
 
@@ -923,55 +930,27 @@ export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props
               </div>
             )}
 
-            <DialogFooter className="sticky bottom-0 -mx-5 mt-2 flex-row gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur">
+            <DialogFooter className="sticky bottom-0 -mx-5 mt-2 flex-col-reverse gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1"
+                className="w-full sm:flex-1"
                 disabled={submitting}
                 onClick={() => { onOpenChange(false); resetForm(); }}
               >
                 Cancelar
               </Button>
               <Button
-                type="button"
-                variant="secondary"
-                className="flex-1"
+                type="submit"
+                className="w-full sm:flex-[2]"
                 disabled={submitting}
-                onClick={(e) => {
-                  setSubmitBillingChoice("NONE");
-                  const form = (e.currentTarget as HTMLButtonElement).closest("form");
-                  setTimeout(() => form?.requestSubmit(), 0);
-                }}
               >
                 {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                Salvar sem cobrança
+                {billingChoice === "NONE" && "Salvar sem cobrança"}
+                {billingChoice === "BOLETO" && (isInstallment && gerarCarne ? "Salvar e gerar carnê" : "Salvar e gerar boleto")}
+                {billingChoice === "PIX" && "Salvar e gerar Pix"}
+                {billingChoice === "CREDIT_CARD" && "Salvar e gerar cartão"}
               </Button>
-              {podeMostrarCobranca && (
-                <>
-                  {([
-                    ["BOLETO", "Salvar e gerar boleto"],
-                    ["PIX", "Salvar e gerar Pix"],
-                    ["CREDIT_CARD", "Salvar e gerar cartão"],
-                  ] as const).map(([choice, label]) => (
-                    <Button
-                      key={choice}
-                      type="button"
-                      className="flex-1"
-                      disabled={submitting}
-                      onClick={(e) => {
-                        setBillingChoice(choice);
-                        setSubmitBillingChoice(choice);
-                        const form = (e.currentTarget as HTMLButtonElement).closest("form");
-                        setTimeout(() => form?.requestSubmit(), 0);
-                      }}
-                    >
-                      {submitting && <Loader2 size={14} className="mr-1 animate-spin" />}
-                      {label}
-                    </Button>
-                  ))}
-                </>
-              )}
             </DialogFooter>
           </form>
         )}
