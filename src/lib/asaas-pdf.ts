@@ -59,9 +59,11 @@ export async function openPdfFromEdgeFunction(functionName: string, body: Record
 }
 
 export async function openAsaasInstallmentBooklet(installmentId: string, filename: string) {
+  // force_refresh=true: garante que cada chamada baixa PDF fresco do Asaas
+  // (evita servir PDF cacheado de uma cobrança anterior — bug B.2 reportado).
   return openPdfFromEdgeFunction(
     "asaas-installment-booklet",
-    { installment_id: installmentId, filename },
+    { installment_id: installmentId, filename, force_refresh: true },
     filename,
   );
 }
@@ -69,7 +71,7 @@ export async function openAsaasInstallmentBooklet(installmentId: string, filenam
 export async function openAsaasBankSlipPdf(paymentId: string, filename: string) {
   return openPdfFromEdgeFunction(
     "asaas-bank-slip-pdf",
-    { payment_id: paymentId, filename },
+    { payment_id: paymentId, filename, force_refresh: true },
     filename,
   );
 }
