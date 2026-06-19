@@ -32,10 +32,11 @@ const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 function KPI({
-  icon: Icon, label, value, sub, tone = "default",
+  icon: Icon, label, value, sub, tone = "default", tip,
 }: {
   icon: any; label: string; value: string; sub?: string;
   tone?: "default" | "danger" | "warn" | "success" | "info";
+  tip?: string;
 }) {
   const toneClass = {
     default: "text-foreground",
@@ -48,7 +49,10 @@ function KPI({
     <Card>
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium">{label}</span>
+          <span className="text-xs text-muted-foreground font-medium inline-flex items-center gap-1">
+            {label}
+            {tip && <HelpTip text={tip} />}
+          </span>
           <Icon className={`w-4 h-4 ${toneClass}`} />
         </div>
         <div className={`text-xl font-semibold ${toneClass}`}>{value}</div>
