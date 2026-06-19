@@ -25,18 +25,18 @@ export default function KpiCardModern({ icon: Icon, label, value, sub, tone = "p
   const t = TONE[tone];
   const data = (spark && spark.length ? spark : [0, 0]).map((v, i) => ({ i, v }));
   return (
-    <Card className="relative overflow-hidden rounded-2xl border bg-card/60 backdrop-blur transition-all hover:shadow-md animate-in fade-in slide-in-from-bottom-2 duration-500">
+    <Card className="relative overflow-hidden rounded-2xl border-2 border-border/60 bg-card shadow-sm transition-all hover:shadow-lg hover:border-primary/40 animate-in fade-in slide-in-from-bottom-2 duration-500">
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <span className={cn("inline-flex h-8 w-8 items-center justify-center rounded-xl", t.bg)}>
-                <Icon size={15} className={t.text} />
+              <span className={cn("inline-flex h-9 w-9 items-center justify-center rounded-xl shadow-sm", t.bg)}>
+                <Icon size={17} className={t.text} />
               </span>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
             </div>
-            <div className={cn("mt-3 text-2xl font-bold font-mono tabular-nums truncate", t.text)} title={value}>{value}</div>
-            {sub && <p className="mt-1 text-xs text-muted-foreground truncate">{sub}</p>}
+            <div className={cn("mt-3 text-[1.6rem] leading-tight font-bold font-mono tabular-nums break-words", t.text)} title={value}>{value}</div>
+            {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
             {delta && (
               <p className={cn("mt-1 text-[11px] font-medium", delta.value >= 0 ? "text-success" : "text-destructive")}>
                 {delta.value >= 0 ? "▲" : "▼"} {Math.abs(delta.value).toFixed(1)}%{delta.suffix ?? ""}
@@ -44,7 +44,7 @@ export default function KpiCardModern({ icon: Icon, label, value, sub, tone = "p
             )}
           </div>
           {spark && spark.length > 1 && (
-            <div className="h-12 w-24 shrink-0 -mr-1">
+            <div className="h-12 w-20 shrink-0 -mr-1 opacity-80">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
                   <defs>
@@ -75,3 +75,4 @@ export default function KpiCardModern({ icon: Icon, label, value, sub, tone = "p
     </Card>
   );
 }
+

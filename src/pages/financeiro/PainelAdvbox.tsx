@@ -141,7 +141,11 @@ export default function PainelAdvbox() {
   const sparkReceita = useMemo(() => chartData.map((d) => d.receita), [chartData]);
   const sparkDespesa = useMemo(() => chartData.map((d) => d.despesa), [chartData]);
 
-  // Próximos vencimentos: pendentes com data_vencimento, ordenados por proximidade
+  // Maps de resolução de nomes (compartilhados por toda a tela)
+  const nameMaps = useCustomerNameMaps();
+
+  // Próximos vencimentos: pendentes com data_vencimento, ordenados por proximidade.
+  // Resolve nome via mesma estratégia da tabela — nunca exibe "3/5" sozinho.
   const proximos = useMemo(() => {
     const today = format(new Date(), "yyyy-MM-dd");
     return lancsDeduped
@@ -152,28 +156,68 @@ export default function PainelAdvbox() {
         if (overA !== overB) return overA ? -1 : 1;
         return da.localeCompare(db);
       })
-      .map((l: any) => ({
-        id: l.id,
-        cliente: l.cliente_nome || l.descricao || "Lançamento",
-        descricao: l.descricao,
-        data_vencimento: l.data_vencimento,
-        valor: Number(l.valor || 0),
-        tipo: l.tipo as "receita" | "despesa",
-      }));
-  }, [lancsDeduped]);
+      .map((l: any) => {
+        const det = resolveCustomerNameDetailed({
+          saved: l.cliente_nome,
+          cliente: l.cliente,
+          customerName: l.customer_name,
+          personName: l.person_name,
+          nomeCliente: l.nome_cliente,
+          pagadorNome: l.pagador_nome,
+          responsavelNome: l.responsavel_nome,
+          contraparte: l.contraparte,
+          funcionarioNome: l.funcionario_nome,
+          asaasCustomerId: l.asaas_customer_id ?? null,
+          asaasChargeId: l.asaas_charge_id ?? null,
+          advboxCustomerId: l.cliente_advbox_id ?? l.advbox_customer_id ?? null,
+          advboxTransactionId: l.advbox_transaction_id ?? null,
+          lawsuitAdvboxId: l.lawsuit_advbox_id ?? null,
+          processoId: l.processo_id ?? null,
+          tipo: l.tipo,
+          categoria: l.categoria,
+          descricao: l.descricao,
+          centroCustoId: l.centro_custo_id ?? null,
+          contaId: l.conta_origem_id ?? null,
+          asaasCustomerNames: nameMaps.asaasMap,
+          asaasChargeNames: nameMaps.asaasChargeMap,
+          advboxCustomerNames: nameMaps.advboxMap,
+          advboxTransactionNames: nameMaps.advboxTransactionMap,
+          advboxLawsuitNames: nameMaps.advboxLawsuitMap,
+          processosLocaisNames: nameMaps.processosLocaisMap,
+          centroCustoNames: nameMaps.centroCustoMap,
+          contaNames: nameMaps.contaMap,
+        });
+        return {
+          id: l.id,
+          cliente: det.name,
+          descricao: l.descricao,
+          data_vencimento: l.data_vencimento,
+          valor: Number(l.valor || 0),
+          tipo: l.tipo as "receita" | "despesa",
+          status: l.status,
+        };
+      });
+  }, [lancsDeduped, nameMaps]);
 
-  // Top categorias (agregado por categoria, separando receita/despesa)
+  // Top categorias — quando categoria estiver vazia, classifica pela origem
+  // do lançamento (ADVBOX / Asaas / Local) ao invés de mostrar "Sem categoria".
   const topCategorias = useMemo(() => {
     const acc: Record<string, { categoria: string; valor: number; tipo: "receita" | "despesa" }> = {};
-    for (const l of lancsDeduped) {
+    for (const l of lancsDeduped as any[]) {
       if (l.status === "cancelado") continue;
-      const cat = l.categoria || "Sem categoria";
+      let cat: string = (l.categoria || "").trim();
+      if (!cat) {
+        if (l.advbox_transaction_id || l.origem === "advbox") cat = "ADVBOX (sem categoria)";
+        else if (l.asaas_charge_id || l.origem === "asaas") cat = "Cobrança Asaas";
+        else cat = "Lançamento manual";
+      }
       const key = `${l.tipo}|${cat}`;
       if (!acc[key]) acc[key] = { categoria: cat, valor: 0, tipo: l.tipo as any };
       acc[key].valor += Number(l.valor || 0);
     }
     return Object.values(acc).sort((a, b) => b.valor - a.valor);
   }, [lancsDeduped]);
+
 
   return (
     <ModulePage
@@ -212,17 +256,18 @@ export default function PainelAdvbox() {
           {/* Hero saldo */}
           <DashboardHero saldo={kpis.saldo} recebido={kpis.recebido} pagas={kpis.pagas} spark={sparkSaldo} />
 
-          {/* KPIs modernos */}
+          {/* KPIs modernos — Despesa Prevista = despesas - pagas (somente em aberto) */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             <KpiCardModern icon={TrendingUp} label="Receita Prevista" value={BRL(kpis.aReceber)}
                            sub={`Recebido: ${BRL(kpis.recebido)}`} tone="success" spark={sparkReceita} />
-            <KpiCardModern icon={TrendingDown} label="Despesa Prevista" value={`- ${BRL(kpis.despesas)}`}
+            <KpiCardModern icon={TrendingDown} label="Despesa Prevista" value={BRL(Math.max(0, kpis.despesas - kpis.pagas))}
                            sub={`Pago: ${BRL(kpis.pagas)}`} tone="destructive" spark={sparkDespesa} />
             <KpiCardModern icon={Wallet} label="A Receber Pendente" value={BRL(kpis.pendentes.valor)}
                            sub={`${kpis.pendentes.count} lançamento(s)`} tone="primary" />
             <KpiCardModern icon={AlertTriangle} label="Pagamentos Atrasados" value={BRL(kpis.atrasados.valor)}
                            sub={`${kpis.atrasados.count} vencida(s)`} tone="warning" />
           </div>
+
 
           {/* Charts */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
