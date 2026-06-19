@@ -68,10 +68,78 @@ function dlMeta(d: Date | null) {
   return { label: `${diff}d`, cls: "bg-muted text-muted-foreground", overdue: false };
 }
 
-async function sendWpp(phone: string, content: string) {
-  const { error } = await supabase.functions.invoke("zapi-send-message", { body: { phone, content, messageType: "text" } });
-  if (error) throw error;
+/** Validates a Brazilian-style WhatsApp number. Returns normalized digits or a reason for failure. */
+function validatePhone(raw: string | null | undefined): { ok: boolean; normalized: string; reason: string } {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (!digits) return { ok: false, normalized: "", reason: "Telefone vazio" };
+  if (digits.length < 10) return { ok: false, normalized: digits, reason: `Telefone muito curto (${digits.length} dígitos)` };
+  if (digits.length > 13) return { ok: false, normalized: digits, reason: `Telefone muito longo (${digits.length} dígitos)` };
+  // Brazilian numbers should start with 55 when full; if 10-11 digits, accept (DDD+number)
+  return { ok: true, normalized: digits, reason: "" };
 }
+
+/** Sends a WhatsApp message via the edge function and returns the FULL raw HTTP response details. Never throws. */
+async function sendWppRaw(phone: string, content: string): Promise<{
+  ok: boolean;
+  status: number;
+  statusText: string;
+  body: any;
+  payload: { phone: string; content: string; messageType: string };
+  errorMessage: string | null;
+}> {
+  const payload = { phone, content, messageType: "text" };
+  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-send-message`;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await resp.text();
+    let body: any = text;
+    try { body = JSON.parse(text); } catch { /* keep text */ }
+    const ok = resp.ok && !(body && typeof body === "object" && (body.error || body.success === false));
+    const errorMessage = ok
+      ? null
+      : (typeof body === "object" && body !== null
+          ? (body.error || body.message || body.details || JSON.stringify(body))
+          : String(body || `${resp.status} ${resp.statusText}`));
+    return { ok, status: resp.status, statusText: resp.statusText, body, payload, errorMessage };
+  } catch (e: any) {
+    return {
+      ok: false,
+      status: 0,
+      statusText: "NETWORK_ERROR",
+      body: null,
+      payload,
+      errorMessage: e?.message || String(e),
+    };
+  }
+}
+
+/** Per-task result row used in the results modal. */
+type SendResult = {
+  task: string;
+  process: string;
+  customer: string;
+  responsible: string;
+  colabName: string;
+  phone: string;
+  status: "enviado" | "erro" | "ignorado_dup" | "sem_colab" | "sem_whatsapp" | "telefone_invalido";
+  statusLabel: string;
+  httpStatus?: number;
+  httpStatusText?: string;
+  errorMessage?: string;
+  payload?: any;
+  response?: any;
+  at: string;
+};
 
 function buildMsg(t: Task) {
   return [
@@ -142,6 +210,8 @@ export default function JuridicoTarefas() {
   const [scheduleTime, setScheduleTime] = useState("09:00");
   const [scheduleMsg, setScheduleMsg] = useState("");
   const [editColab, setEditColab] = useState<{ id: string; nome: string; whatsapp: string } | null>(null);
+  const [sendResults, setSendResults] = useState<SendResult[] | null>(null);
+  const [resultDetail, setResultDetail] = useState<SendResult | null>(null);
 
   // Weekly report state
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
@@ -282,11 +352,25 @@ export default function JuridicoTarefas() {
   const syncFromAdvbox = useCallback(async () => {
     setSyncing(true);
     try {
-      const { error } = await supabase.functions.invoke("advbox-sync-history");
-      if (error) throw error;
+      const { data, error } = await supabase.functions.invoke("advbox-sync-history");
+      if (error) {
+        const ctxStatus = (error as any)?.context?.status;
+        const ctxBody = await (error as any)?.context?.text?.().catch(() => null);
+        throw new Error(`[${ctxStatus ?? "?"}] ${error.message}${ctxBody ? ` — ${ctxBody}` : ""}`);
+      }
       await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
-      toast.success("Sincronização concluída!");
+      const d: any = data || {};
+      const parts: string[] = [];
+      if (d.users_found !== undefined) parts.push(`${d.users_found} usuários`);
+      if (d.users_linked !== undefined) parts.push(`${d.users_linked} vinculados`);
+      if (d.phones_found !== undefined) parts.push(`${d.phones_found} telefones`);
+      if (d.tasks_found !== undefined) parts.push(`${d.tasks_found} tarefas`);
+      if (d.tasks_linked !== undefined) parts.push(`${d.tasks_linked} vinculadas`);
+      if (d.tasks_ignored !== undefined) parts.push(`${d.tasks_ignored} ignoradas`);
+      if (d.errors !== undefined) parts.push(`${d.errors} erros`);
+      toast.success(parts.length ? `Sincronização: ${parts.join(" · ")}` : "Sincronização concluída");
     } catch (e: any) {
+      console.error("[Tarefas] sync error:", e);
       toast.error(e.message || "Erro na sincronização");
     } finally {
       setSyncing(false);
@@ -300,116 +384,134 @@ export default function JuridicoTarefas() {
     return colaboradores.find((c) => { const cn = norm(c.nome || ""); return cn && (cn.includes(n) || n.includes(cn)); });
   };
 
+  const buildResult = (t: Task, c: any, status: SendResult["status"], extra: Partial<SendResult> = {}): SendResult => ({
+    task: t.task || "—",
+    process: t.process || "—",
+    customer: t.customer || "—",
+    responsible: t.responsible || "—",
+    colabName: c?.nome || (status === "sem_colab" ? "Não encontrado" : "—"),
+    phone: c?.whatsapp || "—",
+    status,
+    statusLabel: ({
+      enviado: "Enviado",
+      erro: "Falhou",
+      ignorado_dup: "Já enviado hoje",
+      sem_colab: "Sem vínculo ADVBOX",
+      sem_whatsapp: "WhatsApp não cadastrado",
+      telefone_invalido: "Telefone inválido",
+    } as Record<SendResult["status"], string>)[status],
+    at: new Date().toISOString(),
+    ...extra,
+  });
+
+  const persistEnvio = async (postId: number, c: any, mensagem: string, r: Awaited<ReturnType<typeof sendWppRaw>> | null, status: "enviado" | "erro", errorOverride?: string) => {
+    if (!postId) return;
+    await supabase.from("tarefas_whatsapp_envios" as any).insert({
+      advbox_post_id: postId,
+      colaborador_id: c?.id || null,
+      numero_whatsapp: c?.whatsapp || r?.payload?.phone || null,
+      mensagem,
+      status_envio: status,
+      retorno_api: r ? { status: r.status, statusText: r.statusText, body: r.body, payload: r.payload } : null,
+      erro_envio: status === "erro" ? (errorOverride || r?.errorMessage || "Erro desconhecido") : null,
+      enviado_por: user?.id || null,
+    } as any);
+  };
+
   const send = async (t: Task) => {
     const c = findColab(t.responsible);
-    if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${t.responsible}`); return; }
-    // Permissão: usuário comum só envia das próprias
+    if (!c) {
+      const r = buildResult(t, null, "sem_colab", { errorMessage: `Responsável "${t.responsible}" não vinculado a um colaborador ADVBOX.` });
+      setSendResults([r]); toast.error(r.errorMessage!); return;
+    }
+    const phoneCheck = validatePhone(c.whatsapp);
+    if (!c.whatsapp) {
+      const r = buildResult(t, c, "sem_whatsapp", { errorMessage: `${c.nome} não possui WhatsApp cadastrado.` });
+      setSendResults([r]); toast.error(r.errorMessage!); return;
+    }
+    if (!phoneCheck.ok) {
+      const r = buildResult(t, c, "telefone_invalido", { errorMessage: phoneCheck.reason });
+      setSendResults([r]); toast.error(`Telefone inválido (${c.nome}): ${phoneCheck.reason}`); return;
+    }
     if (!isAdmin && myName && !matchesColab(t.responsible, myName)) {
       toast.error("Você só pode enviar lembretes das suas próprias tarefas");
       return;
     }
-    // Dedup diário: não reenviar a mesma tarefa para o mesmo colaborador no mesmo dia
     const postId = parseInt(t.advboxTaskId || "0", 10);
     if (postId) {
       const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
       const { data: dup } = await supabase
         .from("tarefas_whatsapp_envios" as any)
-        .select("id")
-        .eq("advbox_post_id", postId)
-        .eq("colaborador_id", c.id)
-        .gte("sent_at", todayStart.toISOString())
-        .limit(1);
+        .select("id").eq("advbox_post_id", postId).eq("colaborador_id", c.id)
+        .gte("sent_at", todayStart.toISOString()).limit(1);
       if (dup && dup.length > 0) {
-        toast.info(`Lembrete já enviado hoje para ${c.nome}`);
-        return;
+        const r = buildResult(t, c, "ignorado_dup", { errorMessage: "Já enviado hoje (deduplicação diária)." });
+        setSendResults([r]); toast.info(r.errorMessage!); return;
       }
     }
     setSendingId(t.id);
     const mensagem = buildMsg(t);
-    try {
-      await sendWpp(c.whatsapp, mensagem);
-      toast.success(`Enviado para ${c.nome}`);
-      if (postId) {
-        await supabase.from("tarefas_whatsapp_envios" as any).insert({
-          advbox_post_id: postId,
-          colaborador_id: c.id,
-          numero_whatsapp: c.whatsapp,
-          mensagem,
-          status_envio: "enviado",
-          enviado_por: user?.id || null,
-        } as any);
-      }
-    } catch (e: any) {
-      toast.error(e.message || "Erro");
-      if (postId) {
-        await supabase.from("tarefas_whatsapp_envios" as any).insert({
-          advbox_post_id: postId,
-          colaborador_id: c.id,
-          numero_whatsapp: c.whatsapp,
-          mensagem,
-          status_envio: "erro",
-          erro_envio: e.message || String(e),
-          enviado_por: user?.id || null,
-        } as any);
-      }
-    }
-    finally { setSendingId(null); }
+    const r = await sendWppRaw(c.whatsapp, mensagem);
+    const result = buildResult(t, c, r.ok ? "enviado" : "erro", {
+      httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
+      payload: r.payload, response: r.body,
+    });
+    setSendResults([result]);
+    await persistEnvio(postId, c, mensagem, r, r.ok ? "enviado" : "erro");
+    if (r.ok) toast.success(`Enviado para ${c.nome}`);
+    else toast.error(`Falha [${r.status} ${r.statusText}]: ${r.errorMessage}`);
+    setSendingId(null);
   };
 
   const bulkSend = async () => {
     if (!isAdmin) { toast.error("Apenas administradores"); return; }
     setBulkConfirmOpen(false);
     setBulkSending(true);
+    const results: SendResult[] = [];
     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    let ok = 0, skipped = 0, failed = 0, noWpp = 0;
-    const grouped = new Map<string, { colab: any; tasks: Task[] }>();
+
+    // Pre-validation pass
+    type Pending = { t: Task; c: any };
+    const pending: Pending[] = [];
     for (const t of filtered) {
       const c = findColab(t.responsible);
-      if (!c) { noWpp++; continue; }
-      if (!c.whatsapp || c.whatsapp.replace(/\D/g, "").length < 10) { noWpp++; continue; }
-      const g = grouped.get(c.id) || { colab: c, tasks: [] };
-      g.tasks.push(t);
-      grouped.set(c.id, g);
+      if (!c) { results.push(buildResult(t, null, "sem_colab", { errorMessage: `Responsável "${t.responsible}" não vinculado a colaborador ADVBOX.` })); continue; }
+      if (!c.whatsapp) { results.push(buildResult(t, c, "sem_whatsapp", { errorMessage: `${c.nome} não possui WhatsApp cadastrado.` })); continue; }
+      const v = validatePhone(c.whatsapp);
+      if (!v.ok) { results.push(buildResult(t, c, "telefone_invalido", { errorMessage: v.reason })); continue; }
+      pending.push({ t, c });
     }
-    for (const { colab, tasks } of grouped.values()) {
-      for (const t of tasks) {
-        const postId = parseInt(t.advboxTaskId || "0", 10);
-        if (postId) {
-          const { data: dup } = await supabase
-            .from("tarefas_whatsapp_envios" as any)
-            .select("id")
-            .eq("advbox_post_id", postId)
-            .eq("colaborador_id", colab.id)
-            .gte("sent_at", todayStart.toISOString())
-            .limit(1);
-          if (dup && dup.length > 0) { skipped++; continue; }
+
+    for (const { t, c } of pending) {
+      const postId = parseInt(t.advboxTaskId || "0", 10);
+      if (postId) {
+        const { data: dup } = await supabase
+          .from("tarefas_whatsapp_envios" as any)
+          .select("id").eq("advbox_post_id", postId).eq("colaborador_id", c.id)
+          .gte("sent_at", todayStart.toISOString()).limit(1);
+        if (dup && dup.length > 0) {
+          results.push(buildResult(t, c, "ignorado_dup", { errorMessage: "Já enviado hoje (deduplicação diária)." }));
+          continue;
         }
-        const mensagem = buildMsg(t);
-        try {
-          await sendWpp(colab.whatsapp, mensagem);
-          ok++;
-          if (postId) {
-            await supabase.from("tarefas_whatsapp_envios" as any).insert({
-              advbox_post_id: postId, colaborador_id: colab.id,
-              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "enviado",
-              enviado_por: user?.id || null,
-            } as any);
-          }
-        } catch (e: any) {
-          failed++;
-          if (postId) {
-            await supabase.from("tarefas_whatsapp_envios" as any).insert({
-              advbox_post_id: postId, colaborador_id: colab.id,
-              numero_whatsapp: colab.whatsapp, mensagem, status_envio: "erro",
-              erro_envio: e?.message || String(e), enviado_por: user?.id || null,
-            } as any);
-          }
-        }
-        await new Promise((r) => setTimeout(r, 400));
       }
+      const mensagem = buildMsg(t);
+      const r = await sendWppRaw(c.whatsapp, mensagem);
+      results.push(buildResult(t, c, r.ok ? "enviado" : "erro", {
+        httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
+        payload: r.payload, response: r.body,
+      }));
+      await persistEnvio(postId, c, mensagem, r, r.ok ? "enviado" : "erro");
+      await new Promise((res) => setTimeout(res, 400));
     }
+
     setBulkSending(false);
-    toast.success(`Envio concluído: ${ok} enviadas, ${skipped} já enviadas hoje, ${failed} falhas, ${noWpp} sem WhatsApp`);
+    setSendResults(results);
+    const ok = results.filter((r) => r.status === "enviado").length;
+    const fail = results.filter((r) => ["erro", "telefone_invalido"].includes(r.status)).length;
+    const sem = results.filter((r) => ["sem_colab", "sem_whatsapp"].includes(r.status)).length;
+    const dup = results.filter((r) => r.status === "ignorado_dup").length;
+    if (fail + sem > 0) toast.error(`Concluído com falhas: ${ok} ok · ${fail} falha · ${sem} sem WhatsApp/vínculo · ${dup} dup`);
+    else toast.success(`Concluído: ${ok} enviadas · ${dup} já enviadas hoje`);
   };
 
 
@@ -907,6 +1009,13 @@ export default function JuridicoTarefas() {
             </CardContent>
           </Card>
 
+          {/* Diagnóstico de Envio WhatsApp */}
+          <DiagnosticoEnvioWhatsapp
+            colaboradores={colaboradores}
+            allTasks={allTasks}
+            findColab={findColab}
+          />
+
           {/* Logs Individuais por Colaborador */}
           <EnviosPorColaboradorCard colaboradores={colaboradores} />
         </TabsContent>
@@ -993,7 +1102,259 @@ export default function JuridicoTarefas() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Send results dialog (per-task breakdown) ── */}
+      <Dialog open={!!sendResults} onOpenChange={(o) => !o && setSendResults(null)}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Resultado do envio</DialogTitle>
+            <DialogDescription>
+              Status técnico por tarefa. Clique em "Ver log" para ver payload, código HTTP e resposta da API.
+            </DialogDescription>
+          </DialogHeader>
+          {sendResults && (() => {
+            const ok = sendResults.filter((r) => r.status === "enviado").length;
+            const fail = sendResults.filter((r) => r.status === "erro" || r.status === "telefone_invalido").length;
+            const sem = sendResults.filter((r) => r.status === "sem_colab" || r.status === "sem_whatsapp").length;
+            const dup = sendResults.filter((r) => r.status === "ignorado_dup").length;
+            return (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
+                  <div className="rounded-md border bg-emerald-500/10 p-2"><p className="text-xs text-muted-foreground">Enviadas</p><p className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">{ok}</p></div>
+                  <div className="rounded-md border bg-destructive/10 p-2"><p className="text-xs text-muted-foreground">Falhas API</p><p className="text-lg font-semibold text-destructive">{fail}</p></div>
+                  <div className="rounded-md border bg-amber-500/10 p-2"><p className="text-xs text-muted-foreground">Sem WhatsApp/vínculo</p><p className="text-lg font-semibold text-amber-700 dark:text-amber-400">{sem}</p></div>
+                  <div className="rounded-md border bg-muted/50 p-2"><p className="text-xs text-muted-foreground">Já enviadas hoje</p><p className="text-lg font-semibold">{dup}</p></div>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="text-xs">
+                      <TableHead>Usuário</TableHead>
+                      <TableHead>Telefone</TableHead>
+                      <TableHead>Tarefa</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Erro</TableHead>
+                      <TableHead className="text-right">Log</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sendResults.map((r, i) => (
+                      <TableRow key={i} className="text-sm">
+                        <TableCell className="font-medium">{r.colabName}<div className="text-xs text-muted-foreground">resp: {r.responsible}</div></TableCell>
+                        <TableCell className="font-mono text-xs">{r.phone}</TableCell>
+                        <TableCell className="max-w-[260px] truncate">{r.task}<div className="text-xs text-muted-foreground truncate">{r.process}</div></TableCell>
+                        <TableCell>
+                          <Badge variant={r.status === "enviado" ? "default" : r.status === "ignorado_dup" ? "secondary" : "destructive"} className="text-xs">
+                            {r.statusLabel}{r.httpStatus ? ` (${r.httpStatus})` : ""}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-destructive max-w-[260px]">
+                          <span className="line-clamp-2">{r.errorMessage || (r.status === "enviado" ? "OK" : "—")}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setResultDetail(r)}>Ver log</Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setSendResults(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Full log detail ── */}
+      <Dialog open={!!resultDetail} onOpenChange={(o) => !o && setResultDetail(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Log completo</DialogTitle>
+            <DialogDescription>Detalhes técnicos do envio</DialogDescription>
+          </DialogHeader>
+          {resultDetail && (
+            <div className="space-y-3 text-sm">
+              <DL label="Data/Hora" value={format(new Date(resultDetail.at), "dd/MM/yy HH:mm:ss")} />
+              <DL label="Usuário" value={resultDetail.colabName} />
+              <DL label="Telefone" value={resultDetail.phone} mono />
+              <DL label="Tarefa" value={resultDetail.task} bold />
+              <DL label="Processo" value={resultDetail.process} mono />
+              <DL label="Cliente" value={resultDetail.customer} />
+              <DL label="Status" value={resultDetail.statusLabel} />
+              {resultDetail.httpStatus !== undefined && (
+                <DL label="HTTP" value={`${resultDetail.httpStatus} ${resultDetail.httpStatusText || ""}`} mono />
+              )}
+              {resultDetail.errorMessage && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2">
+                  <p className="text-xs font-medium text-destructive mb-1">Erro</p>
+                  <p className="text-xs text-destructive whitespace-pre-wrap">{resultDetail.errorMessage}</p>
+                </div>
+              )}
+              {resultDetail.payload && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Payload enviado</p>
+                  <pre className="text-[11px] overflow-x-auto">{JSON.stringify(resultDetail.payload, null, 2)}</pre>
+                </div>
+              )}
+              {resultDetail.response !== undefined && resultDetail.response !== null && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Resposta da API</p>
+                  <pre className="text-[11px] overflow-x-auto">{typeof resultDetail.response === "string" ? resultDetail.response : JSON.stringify(resultDetail.response, null, 2)}</pre>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setResultDetail(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+/* ── Diagnóstico de Envio WhatsApp ── */
+function DiagnosticoEnvioWhatsapp({
+  colaboradores, allTasks, findColab,
+}: { colaboradores: any[]; allTasks: Task[]; findColab: (name: string) => any }) {
+  const stats = useMemo(() => {
+    const totalColabs = colaboradores.length;
+    const comWpp = colaboradores.filter((c) => validatePhone(c.whatsapp).ok).length;
+    const semWpp = colaboradores.filter((c) => !validatePhone(c.whatsapp).ok);
+    const totalTasks = allTasks.length;
+    const semResp = allTasks.filter((t) => !t.responsible);
+    const taskColabIssues = allTasks.map((t) => {
+      const c = t.responsible ? findColab(t.responsible) : null;
+      if (!t.responsible) return { t, kind: "sem_resp" as const };
+      if (!c) return { t, kind: "sem_vinculo" as const };
+      if (!validatePhone(c.whatsapp).ok) return { t, kind: "sem_wpp" as const, c };
+      return null;
+    }).filter(Boolean) as Array<{ t: Task; kind: string; c?: any }>;
+    // tasks-per-colaborador (for the audit table)
+    const tasksPerColab = new Map<string, number>();
+    allTasks.forEach((t) => {
+      const c = t.responsible ? findColab(t.responsible) : null;
+      if (c) tasksPerColab.set(c.id, (tasksPerColab.get(c.id) || 0) + 1);
+    });
+    return { totalColabs, comWpp, semWpp, totalTasks, semResp, taskColabIssues, tasksPerColab };
+  }, [colaboradores, allTasks, findColab]);
+
+  const { data: enviosStats } = useQuery({
+    queryKey: ["diag-envios-stats"],
+    queryFn: async () => {
+      const since = new Date(); since.setDate(since.getDate() - 30);
+      const { data, error } = await supabase
+        .from("tarefas_whatsapp_envios" as any)
+        .select("status_envio")
+        .gte("sent_at", since.toISOString())
+        .limit(5000);
+      if (error) throw error;
+      const arr = (data || []) as any[];
+      return {
+        enviadas: arr.filter((e) => e.status_envio === "enviado").length,
+        falhas: arr.filter((e) => e.status_envio === "erro").length,
+      };
+    },
+    staleTime: 60_000,
+  });
+
+  const kpis = [
+    { k: "Colaboradores ADVBOX", v: stats.totalColabs },
+    { k: "Usuários vinculados", v: stats.totalColabs },
+    { k: "WhatsApps encontrados", v: stats.comWpp },
+    { k: "WhatsApps ausentes", v: stats.semWpp.length, danger: stats.semWpp.length > 0 },
+    { k: "Tarefas sincronizadas", v: stats.totalTasks },
+    { k: "Tarefas sem responsável", v: stats.semResp.length, danger: stats.semResp.length > 0 },
+    { k: "Enviadas (30d)", v: enviosStats?.enviadas ?? "…" },
+    { k: "Falhas (30d)", v: enviosStats?.falhas ?? "…", danger: (enviosStats?.falhas ?? 0) > 0 },
+  ];
+
+  return (
+    <>
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div>
+            <p className="font-semibold text-foreground flex items-center gap-2"><Activity className="h-4 w-4 text-primary" />Diagnóstico de Envio WhatsApp</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Visão técnica da fila de envio e qualidade dos dados</p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {kpis.map((it) => (
+              <div key={it.k} className="rounded-md border border-border bg-muted/30 p-2.5">
+                <p className="text-[11px] text-muted-foreground">{it.k}</p>
+                <p className={`text-base font-semibold ${it.danger ? "text-destructive" : "text-foreground"}`}>{it.v}</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <p className="font-semibold text-foreground flex items-center gap-2"><Phone className="h-4 w-4 text-primary" />Usuários ADVBOX sem WhatsApp válido</p>
+          {stats.semWpp.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-3">Todos os colaboradores possuem WhatsApp válido.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow className="text-xs">
+                <TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>ADVBOX ID</TableHead>
+                <TableHead>Tarefas</TableHead><TableHead>Telefone</TableHead><TableHead>Status</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {stats.semWpp.map((c: any) => {
+                  const reason = validatePhone(c.whatsapp).reason || "Não cadastrado";
+                  return (
+                    <TableRow key={c.id} className="text-sm">
+                      <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                      <TableCell className="text-xs">{c.email || "—"}</TableCell>
+                      <TableCell className="text-xs font-mono">{c.advbox_user_id || c.advbox_id || "—"}</TableCell>
+                      <TableCell>{stats.tasksPerColab.get(c.id) || 0}</TableCell>
+                      <TableCell className="font-mono text-xs">{c.whatsapp || "—"}</TableCell>
+                      <TableCell><Badge variant="destructive" className="text-xs">{reason}</Badge></TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <p className="font-semibold text-foreground flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-primary" />Tarefas sem responsável vinculado</p>
+          {stats.taskColabIssues.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-3">Todas as tarefas possuem responsável vinculado a um colaborador ADVBOX.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow className="text-xs">
+                <TableHead>ID</TableHead><TableHead>Tarefa</TableHead><TableHead>Cliente</TableHead>
+                <TableHead>Processo</TableHead><TableHead>Responsável (origem)</TableHead><TableHead>Motivo</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {stats.taskColabIssues.slice(0, 100).map((it) => (
+                  <TableRow key={it.t.id} className="text-sm">
+                    <TableCell className="text-xs font-mono">{it.t.advboxTaskId || "—"}</TableCell>
+                    <TableCell className="max-w-[220px] truncate">{it.t.task || "—"}</TableCell>
+                    <TableCell className="max-w-[180px] truncate">{it.t.customer || "—"}</TableCell>
+                    <TableCell className="text-xs font-mono">{it.t.process || "—"}</TableCell>
+                    <TableCell>{it.t.responsible || "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="destructive" className="text-xs">
+                        {it.kind === "sem_resp" ? "Sem responsável" : it.kind === "sem_vinculo" ? "Sem vínculo ADVBOX" : "Sem WhatsApp"}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {stats.taskColabIssues.length > 100 && (
+            <p className="text-xs text-muted-foreground">Exibindo primeiras 100 de {stats.taskColabIssues.length} tarefas com problema.</p>
+          )}
+        </CardContent>
+      </Card>
+    </>
   );
 }
 
@@ -1029,6 +1390,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
   const [filterColab, setFilterColab] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [days, setDays] = useState("30");
+  const [logDetail, setLogDetail] = useState<any | null>(null);
 
   const { data: envios = [], isLoading, refetch, isFetching } = useQuery({
     queryKey: ["tarefas-envios-por-colab", days],
@@ -1165,6 +1527,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
                             <TableHead>Status</TableHead>
                             <TableHead>Mensagem</TableHead>
                             <TableHead>Erro</TableHead>
+                            <TableHead className="text-right">Log</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1180,6 +1543,9 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
                                 <p className="line-clamp-2 text-muted-foreground">{e.mensagem || "—"}</p>
                               </TableCell>
                               <TableCell className="text-xs text-destructive max-w-[200px] truncate">{e.erro_envio || "—"}</TableCell>
+                              <TableCell className="text-right">
+                                <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setLogDetail(e)}>Ver log</Button>
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -1192,6 +1558,46 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
           </div>
         )}
       </CardContent>
+
+      {/* Log completo (envio histórico) */}
+      <Dialog open={!!logDetail} onOpenChange={(o) => !o && setLogDetail(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Log completo do envio</DialogTitle>
+            <DialogDescription>Detalhes técnicos persistidos no banco</DialogDescription>
+          </DialogHeader>
+          {logDetail && (
+            <div className="space-y-3 text-sm">
+              <DL label="Data/Hora" value={logDetail.sent_at ? format(new Date(logDetail.sent_at), "dd/MM/yy HH:mm:ss") : "—"} />
+              <DL label="Colaborador" value={colabMap.get(logDetail.colaborador_id)?.nome || "—"} />
+              <DL label="Telefone" value={logDetail.numero_whatsapp || "—"} mono />
+              <DL label="ADVBOX Task ID" value={String(logDetail.advbox_post_id ?? "—")} mono />
+              <DL label="Status" value={logDetail.status_envio || "—"} />
+              {logDetail.erro_envio && (
+                <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2">
+                  <p className="text-xs font-medium text-destructive mb-1">Erro</p>
+                  <p className="text-xs text-destructive whitespace-pre-wrap">{logDetail.erro_envio}</p>
+                </div>
+              )}
+              {logDetail.mensagem && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Mensagem</p>
+                  <pre className="text-[11px] whitespace-pre-wrap">{logDetail.mensagem}</pre>
+                </div>
+              )}
+              {logDetail.retorno_api && (
+                <div className="rounded-md border bg-muted/30 p-2">
+                  <p className="text-xs font-medium mb-1">Retorno API (HTTP {logDetail.retorno_api?.status ?? "?"} {logDetail.retorno_api?.statusText ?? ""})</p>
+                  <pre className="text-[11px] overflow-x-auto">{JSON.stringify(logDetail.retorno_api, null, 2)}</pre>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setLogDetail(null)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
