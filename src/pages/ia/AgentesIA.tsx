@@ -334,7 +334,7 @@ export default function AgentesIA() {
       temperature: Number(editing.temperature),
       max_tokens: Math.max(256, Math.min(32000, Number(editing.max_tokens) || 4096)),
       is_active: editing.is_active,
-      is_public: editing.is_public && isAdmin,
+      is_public: !!editing.is_public,
       category: editing.category,
       provider: editing.provider ?? deriveProvider(editing.model),
       avatar_url: editing.avatar_url,
