@@ -232,13 +232,34 @@ export default function VisaoPorClientePage() {
   const clienteAggAtivo = clientes.find((c) => c.nome === clienteAtivo);
 
   const movsTab = useMemo(() => {
-    if (tabAtiva === "asaas") return movsCliente.filter((m) => (m.origem || "").toLowerCase() === "asaas");
-    if (tabAtiva === "manual")
-      return movsCliente.filter((m) => !m.origem || m.origem.toLowerCase() === "manual");
-    if (tabAtiva === "judicial")
-      return movsCliente.filter((m) => ["rpv", "precatorio"].includes((m.origem || "").toLowerCase()));
+    const isAsaas = (m: Mov) => {
+      const o = (m.origem || "").toLowerCase();
+      const fp = (m.forma_pagamento || "").toLowerCase();
+      if (["asaas", "pix", "boleto", "carne", "carnê"].includes(o)) return true;
+      if (["pix", "boleto", "carne", "carnê", "cartao", "cartão", "cartao_credito", "credit_card"].includes(fp)) return true;
+      return false;
+    };
+    const isManual = (m: Mov) => (m.origem || "").toLowerCase() === "manual";
+    const isJudicial = (m: Mov) => {
+      const o = (m.origem || "").toLowerCase();
+      const c = normalize(m.categoria);
+      if (["rpv", "precatorio", "precatório"].includes(o)) return true;
+      return c.includes("rpv") || c.includes("precatorio");
+    };
+    if (tabAtiva === "asaas") return movsCliente.filter(isAsaas);
+    if (tabAtiva === "manual") return movsCliente.filter(isManual);
+    if (tabAtiva === "judicial") return movsCliente.filter(isJudicial);
     return movsCliente;
   }, [movsCliente, tabAtiva]);
+
+  const emptyMsg =
+    tabAtiva === "asaas"
+      ? "Sem cobranças Asaas/PIX/Boleto para este cliente."
+      : tabAtiva === "manual"
+      ? "Sem movimentos manuais para este cliente."
+      : tabAtiva === "judicial"
+      ? "Sem RPV ou Precatório para este cliente."
+      : "Nenhum movimento para este cliente.";
 
   return (
     <ModulePage
