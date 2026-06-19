@@ -519,7 +519,7 @@ export default function VisaoPorClientePage() {
                 <TabsContent value={tabAtiva} className="flex-1 overflow-y-auto m-0 px-3 pb-3">
                   {movsTab.length === 0 ? (
                     <p className="text-center text-sm text-muted-foreground py-8">
-                      Nenhum movimento nesta aba.
+                      {emptyMsg}
                     </p>
                   ) : (
                     <Table>
