@@ -504,12 +504,12 @@ export default function VisaoPorClientePage() {
                 </div>
               </div>
 
-              <Tabs value={tabAtiva} onValueChange={setTabAtiva} className="flex-1 flex flex-col">
+              <Tabs value={tabAtiva} onValueChange={(value) => setTabAtiva(value as TabMovimentos)} className="flex-1 flex flex-col">
                 <TabsList className="m-3 grid grid-cols-4 w-fit">
                   <TabsTrigger value="tudo">Tudo</TabsTrigger>
                   <TabsTrigger value="asaas">Cobranças Asaas</TabsTrigger>
-                  <TabsTrigger value="manual">Manuais</TabsTrigger>
-                  <TabsTrigger value="judicial">RPV/Precatório</TabsTrigger>
+                  <TabsTrigger value="manuais">Manuais</TabsTrigger>
+                  <TabsTrigger value="rpv">RPV/Precatório</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value={tabAtiva} className="flex-1 overflow-y-auto m-0 px-3 pb-3">
