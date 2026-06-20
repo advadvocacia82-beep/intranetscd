@@ -52,6 +52,7 @@ type Mov = {
   descricao: string | null;
   origem: string | null;
   forma_pagamento: string | null;
+  asaas_charge_id: string | null;
   created_at: string;
   fonte: string | null;
 };
@@ -68,6 +69,7 @@ type ClienteAgg = {
 };
 
 type FiltroCliente = "todos" | "em_dia" | "a_vencer" | "inadimplente" | "quitado";
+type TabMovimentos = "tudo" | "asaas" | "manuais" | "rpv";
 
 function statusBadge(status: string) {
   const s = status?.toLowerCase();
@@ -102,7 +104,7 @@ export default function VisaoPorClientePage() {
   const [filtro, setFiltro] = useState<FiltroCliente>("todos");
   const [ordenacao, setOrdenacao] = useState<"nome" | "devido" | "recente">("devido");
   const [clienteAtivo, setClienteAtivo] = useState<string | null>(null);
-  const [tabAtiva, setTabAtiva] = useState("tudo");
+  const [tabAtiva, setTabAtiva] = useState<TabMovimentos>("tudo");
   const [novoOpen, setNovoOpen] = useState(false);
   const [editar, setEditar] = useState<any | null>(null);
 
@@ -113,7 +115,7 @@ export default function VisaoPorClientePage() {
       const { data, error } = await (supabase as any)
         .from("fin_view_unificada")
         .select(
-          "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,created_at,fonte"
+          "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,asaas_charge_id,created_at,fonte"
         )
         .limit(10000);
       if (error) throw error;
@@ -232,33 +234,27 @@ export default function VisaoPorClientePage() {
   const clienteAggAtivo = clientes.find((c) => c.nome === clienteAtivo);
 
   const movsTab = useMemo(() => {
-    const isAsaas = (m: Mov) => {
-      const o = (m.origem || "").toLowerCase();
-      const fp = (m.forma_pagamento || "").toLowerCase();
-      if (["asaas", "pix", "boleto", "carne", "carnê"].includes(o)) return true;
-      if (["pix", "boleto", "carne", "carnê", "cartao", "cartão", "cartao_credito", "credit_card"].includes(fp)) return true;
-      return false;
-    };
+    const isAsaas = (m: Mov) =>
+      ["asaas", "pix", "boleto", "carne"].includes((m.origem || "").toLowerCase()) ||
+      m.asaas_charge_id != null;
     const isManual = (m: Mov) => (m.origem || "").toLowerCase() === "manual";
     const isJudicial = (m: Mov) => {
-      const o = (m.origem || "").toLowerCase();
-      const c = normalize(m.categoria);
-      if (["rpv", "precatorio", "precatório"].includes(o)) return true;
-      return c.includes("rpv") || c.includes("precatorio");
+      const c = (m.categoria || "").toUpperCase();
+      return c.includes("RPV") || c.includes("PRECAT");
     };
     if (tabAtiva === "asaas") return movsCliente.filter(isAsaas);
-    if (tabAtiva === "manual") return movsCliente.filter(isManual);
-    if (tabAtiva === "judicial") return movsCliente.filter(isJudicial);
+    if (tabAtiva === "manuais") return movsCliente.filter(isManual);
+    if (tabAtiva === "rpv") return movsCliente.filter(isJudicial);
     return movsCliente;
   }, [movsCliente, tabAtiva]);
 
   const emptyMsg =
     tabAtiva === "asaas"
-      ? "Sem cobranças Asaas/PIX/Boleto para este cliente."
-      : tabAtiva === "manual"
-      ? "Sem movimentos manuais para este cliente."
-      : tabAtiva === "judicial"
-      ? "Sem RPV ou Precatório para este cliente."
+      ? "Este cliente não tem cobranças geradas no Asaas."
+      : tabAtiva === "manuais"
+      ? "Este cliente não tem lançamentos manuais."
+      : tabAtiva === "rpv"
+      ? "Este cliente não tem RPV nem Precatório vinculado."
       : "Nenhum movimento para este cliente.";
 
   return (
@@ -508,12 +504,12 @@ export default function VisaoPorClientePage() {
                 </div>
               </div>
 
-              <Tabs value={tabAtiva} onValueChange={setTabAtiva} className="flex-1 flex flex-col">
+              <Tabs value={tabAtiva} onValueChange={(value) => setTabAtiva(value as TabMovimentos)} className="flex-1 flex flex-col">
                 <TabsList className="m-3 grid grid-cols-4 w-fit">
                   <TabsTrigger value="tudo">Tudo</TabsTrigger>
                   <TabsTrigger value="asaas">Cobranças Asaas</TabsTrigger>
-                  <TabsTrigger value="manual">Manuais</TabsTrigger>
-                  <TabsTrigger value="judicial">RPV/Precatório</TabsTrigger>
+                  <TabsTrigger value="manuais">Manuais</TabsTrigger>
+                  <TabsTrigger value="rpv">RPV/Precatório</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value={tabAtiva} className="flex-1 overflow-y-auto m-0 px-3 pb-3">
