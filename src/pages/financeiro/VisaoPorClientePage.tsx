@@ -234,33 +234,27 @@ export default function VisaoPorClientePage() {
   const clienteAggAtivo = clientes.find((c) => c.nome === clienteAtivo);
 
   const movsTab = useMemo(() => {
-    const isAsaas = (m: Mov) => {
-      const o = (m.origem || "").toLowerCase();
-      const fp = (m.forma_pagamento || "").toLowerCase();
-      if (["asaas", "pix", "boleto", "carne", "carnê"].includes(o)) return true;
-      if (["pix", "boleto", "carne", "carnê", "cartao", "cartão", "cartao_credito", "credit_card"].includes(fp)) return true;
-      return false;
-    };
+    const isAsaas = (m: Mov) =>
+      ["asaas", "pix", "boleto", "carne"].includes((m.origem || "").toLowerCase()) ||
+      m.asaas_charge_id != null;
     const isManual = (m: Mov) => (m.origem || "").toLowerCase() === "manual";
     const isJudicial = (m: Mov) => {
-      const o = (m.origem || "").toLowerCase();
-      const c = normalize(m.categoria);
-      if (["rpv", "precatorio", "precatório"].includes(o)) return true;
-      return c.includes("rpv") || c.includes("precatorio");
+      const c = (m.categoria || "").toUpperCase();
+      return c.includes("RPV") || c.includes("PRECAT");
     };
     if (tabAtiva === "asaas") return movsCliente.filter(isAsaas);
-    if (tabAtiva === "manual") return movsCliente.filter(isManual);
-    if (tabAtiva === "judicial") return movsCliente.filter(isJudicial);
+    if (tabAtiva === "manuais") return movsCliente.filter(isManual);
+    if (tabAtiva === "rpv") return movsCliente.filter(isJudicial);
     return movsCliente;
   }, [movsCliente, tabAtiva]);
 
   const emptyMsg =
     tabAtiva === "asaas"
-      ? "Sem cobranças Asaas/PIX/Boleto para este cliente."
-      : tabAtiva === "manual"
-      ? "Sem movimentos manuais para este cliente."
-      : tabAtiva === "judicial"
-      ? "Sem RPV ou Precatório para este cliente."
+      ? "Este cliente não tem cobranças geradas no Asaas."
+      : tabAtiva === "manuais"
+      ? "Este cliente não tem lançamentos manuais."
+      : tabAtiva === "rpv"
+      ? "Este cliente não tem RPV nem Precatório vinculado."
       : "Nenhum movimento para este cliente.";
 
   return (
