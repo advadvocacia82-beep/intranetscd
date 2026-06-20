@@ -52,6 +52,7 @@ type Mov = {
   descricao: string | null;
   origem: string | null;
   forma_pagamento: string | null;
+  asaas_charge_id: string | null;
   created_at: string;
   fonte: string | null;
 };
@@ -68,6 +69,7 @@ type ClienteAgg = {
 };
 
 type FiltroCliente = "todos" | "em_dia" | "a_vencer" | "inadimplente" | "quitado";
+type TabMovimentos = "tudo" | "asaas" | "manuais" | "rpv";
 
 function statusBadge(status: string) {
   const s = status?.toLowerCase();
@@ -102,7 +104,7 @@ export default function VisaoPorClientePage() {
   const [filtro, setFiltro] = useState<FiltroCliente>("todos");
   const [ordenacao, setOrdenacao] = useState<"nome" | "devido" | "recente">("devido");
   const [clienteAtivo, setClienteAtivo] = useState<string | null>(null);
-  const [tabAtiva, setTabAtiva] = useState("tudo");
+  const [tabAtiva, setTabAtiva] = useState<TabMovimentos>("tudo");
   const [novoOpen, setNovoOpen] = useState(false);
   const [editar, setEditar] = useState<any | null>(null);
 
@@ -113,7 +115,7 @@ export default function VisaoPorClientePage() {
       const { data, error } = await (supabase as any)
         .from("fin_view_unificada")
         .select(
-          "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,created_at,fonte"
+          "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,asaas_charge_id,created_at,fonte"
         )
         .limit(10000);
       if (error) throw error;
