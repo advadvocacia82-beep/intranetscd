@@ -160,12 +160,13 @@ Deno.serve(async (req) => {
         else inserted++;
       }
 
-      if (items.length < limit) break;
+      // RODADA 16: NÃO quebra em página parcial — só em vazia (cap silencioso ADVBox)
       offset += limit;
     }
 
-    console.log(`[transactions] FIM: ${totalFetched} fetched, ${inserted} novos, ${updated} atualizados`);
-    return json({ ok: true, synced_at: now, fetched: totalFetched, inserted, updated });
+    console.log(`[transactions] FIM: ${pagesFetched} páginas, ${totalFetched} items, ${inserted} novos, ${updated} atualizados`);
+    return json({ ok: true, synced_at: now, pages: pagesFetched, fetched: totalFetched, inserted, updated });
+
   } catch (e: any) {
     console.error("[advbox-sync-transactions] fatal", e);
     return json({ error: e?.message || String(e) }, 500);
