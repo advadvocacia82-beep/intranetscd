@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlaceholderName } from "@/lib/customer-name";
+import { fetchAllPaginated } from "@/lib/supabase-paginate";
+
 
 /**
  * Carrega mapas em memória com nomes de clientes/contrapartes para alimentar
