@@ -35,12 +35,20 @@ export default function AnalyticsTab() {
 
   React.useEffect(() => {
     const load = async () => {
-      const { data: msgs } = await supabase.from("whatsapp_messages").select("is_ai_response").eq("is_from_contact", false);
-      if (msgs) {
-        const total = msgs.length;
-        const aiResponded = msgs.filter((m: any) => m.is_ai_response).length;
-        setAiStats({ total, aiResponded });
-      }
+      // whatsapp_messages tem dezenas de milhares de linhas — usar HEAD count em vez de baixar tudo
+      const baseFilter = supabase
+        .from("whatsapp_messages")
+        .select("*", { count: "exact", head: true })
+        .eq("is_from_contact", false);
+      const [{ count: total }, { count: aiResponded }] = await Promise.all([
+        baseFilter,
+        supabase
+          .from("whatsapp_messages")
+          .select("*", { count: "exact", head: true })
+          .eq("is_from_contact", false)
+          .eq("is_ai_response", true),
+      ]);
+      setAiStats({ total: total ?? 0, aiResponded: aiResponded ?? 0 });
     };
     load();
   }, []);

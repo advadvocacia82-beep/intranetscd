@@ -353,13 +353,17 @@ export function useConversations(channel?: string) {
   const query = useQuery({
     queryKey: ["whatsapp_conversations", channel, user?.id],
     queryFn: async () => {
-      let q = supabase
-        .from("whatsapp_conversations")
-        .select("*")
-        .order("last_message_at", { ascending: false, nullsFirst: false });
-      if (channel) q = q.eq("channel", channel);
-      const { data, error } = await q;
-      if (error) throw error;
+      // Paginação completa — whatsapp_conversations cresce >1000 (cap silencioso PostgREST)
+      const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
+      const data = await fetchAllPaginated((from, to) => {
+        let q = supabase
+          .from("whatsapp_conversations")
+          .select("*")
+          .order("last_message_at", { ascending: false, nullsFirst: false })
+          .range(from, to);
+        if (channel) q = q.eq("channel", channel);
+        return q as any;
+      });
 
       const convs = (data || []) as WConversation[];
 
@@ -631,11 +635,15 @@ export function useContacts() {
   const query = useQuery({
     queryKey: ["whatsapp_contacts", user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("whatsapp_contacts")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
+      // Paginação completa — whatsapp_contacts >1000 (cap silencioso PostgREST)
+      const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
+      const data = await fetchAllPaginated((from, to) =>
+        supabase
+          .from("whatsapp_contacts")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .range(from, to) as any
+      );
       return (data || []) as WContact[];
     },
     enabled: !!user,
