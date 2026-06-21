@@ -273,10 +273,20 @@ Deno.serve(async (req) => {
       // Cliente ADVBox (preferência: ID salvo no lançamento; fallback: lookup pelo nome)
         let customerIdToSend: number | null = l.advbox_customer_id ? Number(l.advbox_customer_id) : null;
       if (!customerIdToSend && l.cliente_nome) {
-          const { data: clients } = await supabase
-            .from("advbox_clients")
-            .select("advbox_id, name");
-          const cli = (clients ?? []).find((item: any) => norm(item.name) === norm(l.cliente_nome));
+          // Paginado: advbox_clients pode ter >1000 linhas (cap silencioso PostgREST)
+          const PAGE = 1000;
+          const clients: any[] = [];
+          for (let off = 0; off < 200000; off += PAGE) {
+            const { data: batch, error: bErr } = await supabase
+              .from("advbox_clients")
+              .select("advbox_id, name")
+              .range(off, off + PAGE - 1);
+            if (bErr) { console.error("[push-advbox] advbox_clients paginate", bErr); break; }
+            if (!batch || batch.length === 0) break;
+            clients.push(...batch);
+            if (batch.length < PAGE) break;
+          }
+          const cli = clients.find((item: any) => norm(item.name) === norm(l.cliente_nome));
           if (cli?.advbox_id) {
             customerIdToSend = Number(cli.advbox_id);
           // cache no próprio lançamento p/ próximas chamadas
