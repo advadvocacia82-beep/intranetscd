@@ -14,12 +14,13 @@
 export const SUPABASE_PG_PAGE_SIZE = 1000;
 const HARD_CAP_PAGES = 200; // defensivo: até 200k linhas
 
-type RangeResult<T> = Promise<{ data: T[] | null; error: any }>;
+type RangeResult<T> = PromiseLike<{ data: T[] | null; error: any }>;
 
 export async function fetchAllPaginated<T = any>(
   rangeFn: (from: number, to: number) => RangeResult<T>,
   pageSize = SUPABASE_PG_PAGE_SIZE,
 ): Promise<T[]> {
+
   const out: T[] = [];
   for (let page = 0; page < HARD_CAP_PAGES; page++) {
     const from = page * pageSize;
