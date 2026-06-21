@@ -233,7 +233,7 @@ export default function VisaoPorClientePage() {
 
   const clienteAggAtivo = clientes.find((c) => c.nome === clienteAtivo);
 
-  const movsTab = useMemo(() => {
+  const movimentosFiltrados = useMemo(() => {
     const isAsaas = (m: Mov) =>
       ["asaas", "pix", "boleto", "carne"].includes((m.origem || "").toLowerCase()) ||
       m.asaas_charge_id != null;
@@ -242,10 +242,16 @@ export default function VisaoPorClientePage() {
       const c = (m.categoria || "").toUpperCase();
       return c.includes("RPV") || c.includes("PRECAT");
     };
-    if (tabAtiva === "asaas") return movsCliente.filter(isAsaas);
-    if (tabAtiva === "manuais") return movsCliente.filter(isManual);
-    if (tabAtiva === "rpv") return movsCliente.filter(isJudicial);
-    return movsCliente;
+    const filtrados =
+      tabAtiva === "asaas"
+        ? movsCliente.filter(isAsaas)
+        : tabAtiva === "manuais"
+          ? movsCliente.filter(isManual)
+          : tabAtiva === "rpv"
+            ? movsCliente.filter(isJudicial)
+            : movsCliente;
+    console.log('[VisaoPorCliente] tabAtiva:', tabAtiva, 'movimentos:', movsCliente.length, 'filtrados:', filtrados.length);
+    return filtrados;
   }, [movsCliente, tabAtiva]);
 
   const emptyMsg =
@@ -506,14 +512,14 @@ export default function VisaoPorClientePage() {
 
               <Tabs value={tabAtiva} onValueChange={(value) => setTabAtiva(value as TabMovimentos)} className="flex-1 flex flex-col">
                 <TabsList className="m-3 grid grid-cols-4 w-fit">
-                  <TabsTrigger value="tudo">Tudo</TabsTrigger>
-                  <TabsTrigger value="asaas">Cobranças Asaas</TabsTrigger>
-                  <TabsTrigger value="manuais">Manuais</TabsTrigger>
-                  <TabsTrigger value="rpv">RPV/Precatório</TabsTrigger>
+                  <TabsTrigger value="tudo" onClick={() => setTabAtiva("tudo")}>Tudo</TabsTrigger>
+                  <TabsTrigger value="asaas" onClick={() => setTabAtiva("asaas")}>Cobranças Asaas</TabsTrigger>
+                  <TabsTrigger value="manuais" onClick={() => setTabAtiva("manuais")}>Manuais</TabsTrigger>
+                  <TabsTrigger value="rpv" onClick={() => setTabAtiva("rpv")}>RPV/Precatório</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value={tabAtiva} className="flex-1 overflow-y-auto m-0 px-3 pb-3">
-                  {movsTab.length === 0 ? (
+                  {movimentosFiltrados.length === 0 ? (
                     <p className="text-center text-sm text-muted-foreground py-8">
                       {emptyMsg}
                     </p>
@@ -532,7 +538,7 @@ export default function VisaoPorClientePage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {movsTab.map((m) => (
+                        {movimentosFiltrados.map((m) => (
                           <TableRow key={m.id}>
                             <TableCell className="text-xs">
                               {m.data_vencimento
