@@ -33,24 +33,25 @@ function toNumber(value: any): number | null {
 
 export function useCustomerNameMaps() {
   const maps = useQuery({
-    queryKey: ["customer_name_resolution_maps_v5"],
+    queryKey: ["customer_name_resolution_maps_v6_paginated"],
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
+      // RODADA 17: .limit(20000) era silenciosamente capado em 1000 pelo PostgREST.
+      // Tabelas com >1000 linhas (advbox_clients=2804, advbox_lawsuits=2047,
+      // advbox_financial_sync=1864) perdiam metade dos nomes. Paginação completa via fetchAllPaginated.
       const [asaas, charges, advbox, lawsuits, processos, txs, centros, contas] = await Promise.all([
-        supabase.from("asaas_customers").select("asaas_id, name").limit(20000),
-        supabase.from("asaas_charges").select("asaas_id, asaas_customer_id, customer_name").limit(20000),
-        supabase.from("advbox_clients").select("advbox_id, name, raw").limit(20000),
-        supabase.from("advbox_lawsuits").select("advbox_id, customer_id, customer_name, responsible_name, raw").limit(20000),
-        supabase.from("processos").select("id, cliente_nome").limit(20000),
-        supabase.from("advbox_financial_sync").select("advbox_transaction_id, advbox_data").limit(50000),
-        supabase.from("centros_custo").select("id, nome, descricao").limit(20000),
-        supabase.from("contas_financeiras").select("id, descricao").limit(20000),
+        fetchAllPaginated((f, t) => supabase.from("asaas_customers").select("asaas_id, name").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("asaas_charges").select("asaas_id, asaas_customer_id, customer_name").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("advbox_clients").select("advbox_id, name, raw").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("advbox_lawsuits").select("advbox_id, customer_id, customer_name, responsible_name, raw").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("processos" as any).select("id, cliente_nome").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("advbox_financial_sync").select("advbox_transaction_id, advbox_data").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("centros_custo").select("id, nome, descricao").range(f, t)),
+        fetchAllPaginated((f, t) => supabase.from("contas_financeiras").select("id, descricao").range(f, t)),
       ]);
+      console.log(`[useCustomerNameMaps] paginated counts: asaas=${asaas.length} charges=${charges.length} advbox=${advbox.length} lawsuits=${lawsuits.length} processos=${processos.length} txs=${txs.length} centros=${centros.length} contas=${contas.length}`);
 
-      for (const result of [asaas, charges, advbox, lawsuits, processos, txs, centros, contas]) {
-        if (result.error) throw result.error;
-      }
 
       const asaasMap = new Map<string, string>();
       for (const row of (asaas.data as any[]) ?? []) {
