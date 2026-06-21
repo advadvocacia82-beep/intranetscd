@@ -1,9 +1,8 @@
-// Audit: identifica lançamentos com origem='advbox' (ou import advbox) cujo
-// advbox_transaction_id NÃO existe mais na API ADVBox. Estratégia DIFF:
-// 1× lista paginada de transactions da ADVBox → Set<txid>
-// SELECT fin_lancamentos WHERE origem ~ advbox → marca fantasma se !Set.has(txid)
-//
-// NÃO deleta nada. Retorna JSON com totais + lista. UI baixa CSV no cliente.
+// Audit ADVBox ghosts — v2 (RODADA 12)
+// Filtro estrito: origem='advbox' AND advbox_transaction_id IS NOT NULL.
+// Imports de planilha NÃO entram na auditoria (eles têm endpoint próprio na UI).
+// Pagina /movements em loop while-next (limit=200) com break em página vazia.
+// Para cada órfão, faz probe direto por txid para confirmar 404 antes de marcar.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
@@ -14,6 +13,8 @@ const corsHeaders = {
 };
 
 const ADVBOX_BASE_URL = "https://app.advbox.com.br/api/v1";
+const PAGE_SIZE = 200;
+const MAX_PAGES = 200; // hard cap defensivo (40k movimentos)
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -22,14 +23,25 @@ function json(body: unknown, status = 200) {
   });
 }
 
+async function advFetch(url: string, token: string) {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    return { ok: false as const, status: res.status, body: t.slice(0, 300) };
+  }
+  return { ok: true as const, status: res.status, data: await res.json() };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method === "GET") {
     return json({
       ok: true,
       function: "audit-advbox-ghosts",
-      deployed: true,
-      note: "Use POST autenticado para rodar a auditoria ADVBox.",
+      version: "v2-2026-06-21",
+      note: "POST autenticado para rodar auditoria. Filtro: origem='advbox' AND txid NOT NULL.",
       checked_at: new Date().toISOString(),
     });
   }
@@ -51,66 +63,105 @@ Deno.serve(async (req) => {
       { auth: { persistSession: false } },
     );
 
-    // ---- 1) Coleta TODOS os txids vivos na ADVBox (paginado)
+    // ---- 1) Coleta TODOS os txids vivos na ADVBox (paginado while-next)
     const liveTxids = new Set<string>();
-    let offset = 0;
-    const limit = 500;
+    let pagesFetched = 0;
+    let totalFetched = 0;
     const t0 = Date.now();
-    for (let i = 0; i < 80; i++) {
-      const url = new URL(`${ADVBOX_BASE_URL}/transactions`);
-      url.searchParams.set("limit", String(limit));
-      url.searchParams.set("offset", String(offset));
-      const res = await fetch(url.toString(), {
-        headers: { Authorization: `Bearer ${advToken}`, "Content-Type": "application/json" },
-      });
-      if (!res.ok) {
-        const t = await res.text().catch(() => "");
-        throw new Error(`ADVBox transactions ${res.status}: ${t.slice(0, 200)}`);
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const offset = page * PAGE_SIZE;
+      const url = `${ADVBOX_BASE_URL}/transactions?limit=${PAGE_SIZE}&offset=${offset}`;
+      const r = await advFetch(url, advToken);
+      if (!r.ok) {
+        throw new Error(`ADVBox transactions page ${page} ${r.status}: ${r.body}`);
       }
-      const data = await res.json();
-      const items: any[] = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-      if (!items.length) break;
-      for (const t of items) {
-        if (t?.id != null) liveTxids.add(String(t.id));
-      }
-      if (items.length < limit) break;
-      offset += limit;
+      const items: any[] = Array.isArray(r.data?.data)
+        ? r.data.data
+        : Array.isArray(r.data) ? r.data : [];
+      pagesFetched++;
+      if (items.length === 0) break;
+      totalFetched += items.length;
+      for (const t of items) if (t?.id != null) liveTxids.add(String(t.id));
+      if (items.length < PAGE_SIZE) break;
     }
     const fetchMs = Date.now() - t0;
+    console.log(`[audit] ADVBox fetch: ${pagesFetched} páginas, ${totalFetched} movimentos, ${fetchMs}ms, ${liveTxids.size} txids únicos`);
 
-    // ---- 2) SELECT lançamentos com origem advbox/import advbox
+    // ---- 2) SELECT lançamentos com origem='advbox' EXATAMENTE + txid NOT NULL
     const { data: locals, error } = await service
       .from("fin_lancamentos")
       .select("id, advbox_transaction_id, cliente_nome, valor, tipo, status, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
-      .or("origem.eq.advbox,origem.like.import_planilha%")
+      .eq("origem", "advbox")
+      .not("advbox_transaction_id", "is", null)
       .limit(10000);
     if (error) throw error;
 
     const total = (locals || []).length;
+    const orphanCandidates = (locals || []).filter(
+      (l) => !liveTxids.has(String(l.advbox_transaction_id)),
+    );
+    console.log(`[audit] Locais origem='advbox' c/ txid: ${total}, órfãos candidatos: ${orphanCandidates.length}`);
+
+    // ---- 3) Probe individual por txid (confirma 404 antes de declarar fantasma)
     const ghosts: any[] = [];
-    let noTxid = 0;
-    for (const l of locals || []) {
-      const tx = l.advbox_transaction_id ? String(l.advbox_transaction_id) : null;
-      if (!tx) {
-        // sem txid → fantasma (não pode ser auditado pela API)
-        noTxid++;
-        ghosts.push({ ...l, motivo: "sem_advbox_transaction_id" });
-        continue;
+    const falsePositives: any[] = [];
+    for (const l of orphanCandidates) {
+      const txid = String(l.advbox_transaction_id);
+      const probeUrl = `${ADVBOX_BASE_URL}/transactions/${txid}`;
+      const r = await advFetch(probeUrl, advToken);
+      if (r.ok && (r.data?.id != null || r.data?.data?.id != null)) {
+        // existe — bug de paginação
+        console.warn(`[audit] FALSE POSITIVE txid=${txid} cliente=${l.cliente_nome} — existe na API mas não veio na paginação`);
+        falsePositives.push({ ...l, motivo: "false_positive_paginacao", status_probe: "exists" });
+      } else if (!r.ok && (r.status === 404 || r.status === 410)) {
+        ghosts.push({ ...l, motivo: "txid_nao_existe_advbox", status_probe: String(r.status) });
+      } else if (!r.ok) {
+        // erro transitório — não marca, loga
+        console.warn(`[audit] probe txid=${txid} status=${r.status} body=${r.body}`);
+        falsePositives.push({ ...l, motivo: "probe_erro_transitorio", status_probe: String(r.status) });
+      } else {
+        // 200 mas sem id reconhecível — trata como fantasma
+        ghosts.push({ ...l, motivo: "resposta_inesperada", status_probe: "200_sem_id" });
       }
-      if (!liveTxids.has(tx)) {
-        ghosts.push({ ...l, motivo: "txid_nao_existe_advbox" });
-      }
+    }
+
+    // ---- 4) Bloco extra: imports de planilha (NÃO são fantasmas — só listagem agrupada)
+    const { data: planilhaRows } = await service
+      .from("fin_lancamentos")
+      .select("id, cliente_nome, valor, tipo, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
+      .like("origem", "import_planilha%")
+      .limit(10000);
+
+    const planilhaByMonth: Record<string, { count: number; total: number; origens: Record<string, number> }> = {};
+    for (const p of planilhaRows || []) {
+      const d = p.data_pagamento || p.data_vencimento || p.created_at?.slice(0, 10) || "sem-data";
+      const mes = String(d).slice(0, 7);
+      if (!planilhaByMonth[mes]) planilhaByMonth[mes] = { count: 0, total: 0, origens: {} };
+      planilhaByMonth[mes].count++;
+      planilhaByMonth[mes].total += Number(p.valor || 0);
+      planilhaByMonth[mes].origens[p.origem] = (planilhaByMonth[mes].origens[p.origem] || 0) + 1;
     }
 
     return json({
       ok: true,
       audited_at: new Date().toISOString(),
+      version: "v2",
       advbox_live_count: liveTxids.size,
+      advbox_pages_fetched: pagesFetched,
+      advbox_total_fetched: totalFetched,
       advbox_fetch_ms: fetchMs,
       local_total: total,
-      local_sem_txid: noTxid,
+      orphan_candidates: orphanCandidates.length,
       ghost_count: ghosts.length,
+      false_positive_count: falsePositives.length,
       ghosts,
+      false_positives: falsePositives,
+      planilha_imports: {
+        total_count: (planilhaRows || []).length,
+        by_month: Object.entries(planilhaByMonth)
+          .sort(([a], [b]) => b.localeCompare(a))
+          .map(([mes, v]) => ({ mes, ...v })),
+      },
     });
   } catch (e: any) {
     console.error("[audit-advbox-ghosts] fatal", e);
