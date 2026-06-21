@@ -143,9 +143,11 @@ export default function VisaoPorClientePage() {
         });
       }
       const agg = map.get(nome)!;
-      const v = Number(m.valor || 0);
+      const v = Math.abs(Number(m.valor || 0));
       const pago = m.status === "pago" || m.status === "recebido";
-      if (m.tipo === "receita") {
+      // Considera RECEITAS e DESPESAS — clientes que são o próprio escritório
+      // só têm despesas; ignorar zeraria os KPIs.
+      if (m.tipo === "receita" || m.tipo === "despesa") {
         if (pago) {
           agg.totalRecebido += v;
         } else if (m.status !== "cancelado") {
