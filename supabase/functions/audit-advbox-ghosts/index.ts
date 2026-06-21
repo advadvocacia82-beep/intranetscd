@@ -135,12 +135,21 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ---- 4) Bloco extra: imports de planilha (NÃO são fantasmas — só listagem agrupada)
-    const { data: planilhaRows } = await service
-      .from("fin_lancamentos")
-      .select("id, cliente_nome, valor, tipo, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
-      .like("origem", "import_planilha%")
-      .limit(10000);
+    // ---- 4) Bloco extra: imports de planilha (paginado pelo mesmo motivo)
+    const planilhaRows: any[] = [];
+    for (let offset = 0; ; offset += PG_PAGE) {
+      const { data: batch, error: pErr } = await service
+        .from("fin_lancamentos")
+        .select("id, cliente_nome, valor, tipo, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
+        .like("origem", "import_planilha%")
+        .order("id", { ascending: true })
+        .range(offset, offset + PG_PAGE - 1);
+      if (pErr) throw pErr;
+      if (!batch || batch.length === 0) break;
+      planilhaRows.push(...batch);
+      if (batch.length < PG_PAGE) break;
+    }
+    console.log(`[audit] Planilha paginada: ${planilhaRows.length} linhas`);
 
     const planilhaByMonth: Record<string, { count: number; total: number; origens: Record<string, number> }> = {};
     for (const p of planilhaRows || []) {
