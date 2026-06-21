@@ -110,16 +110,36 @@ export default function VisaoPorClientePage() {
 
   // Dados unificados
   const { data: movs = [], isLoading } = useQuery({
-    queryKey: ["visao_cliente_movs"],
+    queryKey: ["visao_cliente_movs", busca],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("fin_view_unificada")
-        .select(
-          "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,asaas_charge_id,created_at,fonte"
-        )
-        .limit(10000);
-      if (error) throw error;
-      return (data || []) as Mov[];
+      const selectCols =
+        "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,asaas_charge_id,created_at,fonte";
+      const search = busca.trim();
+
+      if (search.length >= 2) {
+        const { data, error } = await (supabase as any)
+          .from("fin_view_unificada")
+          .select(selectCols)
+          .ilike("cliente_nome", `%${search}%`)
+          .order("data", { ascending: false, nullsFirst: false })
+          .limit(1000);
+        if (error) throw error;
+        return (data || []) as Mov[];
+      }
+
+      const pageSize = 1000;
+      const all: Mov[] = [];
+      for (let from = 0; from < 5000; from += pageSize) {
+        const { data, error } = await (supabase as any)
+          .from("fin_view_unificada")
+          .select(selectCols)
+          .order("data", { ascending: false, nullsFirst: false })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        all.push(...((data || []) as Mov[]));
+        if (!data || data.length < pageSize) break;
+      }
+      return all;
     },
     staleTime: 60_000,
   });
