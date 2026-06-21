@@ -281,6 +281,40 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "auditoria-advbox",
+    title: "8.1 Auditoria ADVBox (Fantasmas)",
+    intro: "Rota: /financeiro/auditoria — compara lançamentos locais com a API do ADVBox e identifica registros órfãos (\"fantasmas\").",
+    blocks: [
+      {
+        q: "O que é um lançamento fantasma?",
+        a: "É um lançamento local com origem='advbox' e transaction_id preenchido, cujo ID NÃO existe mais na API ADVBox (ex.: alguém apagou no ADVBox e a intranet não recebeu o aviso).",
+      },
+      {
+        q: "Como funciona a auditoria?",
+        a: [
+          "1. Pagina toda a API ADVBox (/transactions, limit=200, while-next, break em página vazia).",
+          "2. Filtra locais: origem='advbox' AND transaction_id IS NOT NULL.",
+          "3. Para cada candidato órfão, faz probe individual GET /transactions/<txid> — só marca FANTASMA se retornar 404.",
+          "4. Lista falsos positivos separadamente (bug paginação ou erro transitório).",
+        ],
+      },
+      {
+        q: "E os imports de planilha aparecem como fantasma?",
+        a: "Não. Imports com origem='import_planilha_*' são listados num bloco separado, agrupados por mês, com label correto — não são auditados pela API porque nunca tiveram correspondência no ADVBox por design.",
+      },
+      {
+        q: "Por que sempre sobra ~1% de drift?",
+        a: [
+          "O ADVBox não envia webhook para a intranet quando um lançamento é DELETADO lá. Só envia INSERT/UPDATE.",
+          "Recomendação arquitetural (escolha uma):",
+          "(A) Solicitar ao ADVBox cadastro de webhook transaction.deleted apontando para nossa edge function de sync.",
+          "(B) Agendar poll diário via pg_cron rodando esta auditoria e marcando automaticamente como 'cancelado' todo registro local cujo txid retorne 404.",
+        ],
+      },
+    ],
+  },
+
+  {
     id: "faq",
     title: "9. Perguntas comuns",
     blocks: [
