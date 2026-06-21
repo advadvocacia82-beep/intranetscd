@@ -88,15 +88,25 @@ Deno.serve(async (req) => {
     console.log(`[audit] ADVBox fetch: ${pagesFetched} páginas, ${totalFetched} movimentos, ${fetchMs}ms, ${liveTxids.size} txids únicos`);
 
     // ---- 2) SELECT lançamentos com origem='advbox' EXATAMENTE + txid NOT NULL
-    const { data: locals, error } = await service
-      .from("fin_lancamentos")
-      .select("id, advbox_transaction_id, cliente_nome, valor, tipo, status, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
-      .eq("origem", "advbox")
-      .not("advbox_transaction_id", "is", null)
-      .limit(10000);
-    if (error) throw error;
+    // PAGINAÇÃO: PostgREST tem cap padrão (~1000). Loop com range() até esvaziar.
+    const PG_PAGE = 1000;
+    const locals: any[] = [];
+    for (let offset = 0; ; offset += PG_PAGE) {
+      const { data: batch, error } = await service
+        .from("fin_lancamentos")
+        .select("id, advbox_transaction_id, cliente_nome, valor, tipo, status, data_vencimento, data_pagamento, descricao, categoria, origem, created_at")
+        .eq("origem", "advbox")
+        .not("advbox_transaction_id", "is", null)
+        .order("id", { ascending: true })
+        .range(offset, offset + PG_PAGE - 1);
+      if (error) throw error;
+      if (!batch || batch.length === 0) break;
+      locals.push(...batch);
+      if (batch.length < PG_PAGE) break;
+    }
+    console.log(`[audit] Locais paginados: ${locals.length} linhas`);
 
-    const total = (locals || []).length;
+    const total = locals.length;
     const orphanCandidates = (locals || []).filter(
       (l) => !liveTxids.has(String(l.advbox_transaction_id)),
     );
