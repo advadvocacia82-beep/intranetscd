@@ -110,8 +110,10 @@ Deno.serve(async (req) => {
       const data = await res.json();
       const items: any[] = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
       console.log(`[transactions] offset ${offset}: ${items.length} items`);
-      if (!items.length) break;
+      if (items.length === 0) break;
+      pagesFetched++;
       totalFetched += items.length;
+
 
       const ids = items.map((t) => String(t.id)).filter(Boolean);
       const { data: existing } = await service
