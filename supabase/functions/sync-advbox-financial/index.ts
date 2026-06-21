@@ -8,7 +8,7 @@ const corsHeaders = {
 
 const ADVBOX_API_BASE = "https://app.advbox.com.br/api/v1";
 const MAX_EXECUTION_TIME = 50_000;
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 200; // RODADA 16: cap silencioso ADVBox — forçado a 200
 const SYNC_STALE_TIMEOUT_MS = 1000 * 60 * 3;
 
 function sleep(ms: number) {
