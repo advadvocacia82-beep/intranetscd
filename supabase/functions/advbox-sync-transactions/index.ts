@@ -89,10 +89,12 @@ Deno.serve(async (req) => {
 
     const now = new Date().toISOString();
     let offset = 0;
-    const limit = 500;
+    const limit = 200; // RODADA 16: cap silencioso ADVBox — força 200 e break-on-empty
     let inserted = 0;
     let updated = 0;
     let totalFetched = 0;
+    let pagesFetched = 0;
+
 
     for (let i = 0; i < 60; i++) {
       const url = new URL(`${ADVBOX_BASE_URL}/transactions`);
@@ -108,8 +110,10 @@ Deno.serve(async (req) => {
       const data = await res.json();
       const items: any[] = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
       console.log(`[transactions] offset ${offset}: ${items.length} items`);
-      if (!items.length) break;
+      if (items.length === 0) break;
+      pagesFetched++;
       totalFetched += items.length;
+
 
       const ids = items.map((t) => String(t.id)).filter(Boolean);
       const { data: existing } = await service
@@ -156,12 +160,13 @@ Deno.serve(async (req) => {
         else inserted++;
       }
 
-      if (items.length < limit) break;
+      // RODADA 16: NÃO quebra em página parcial — só em vazia (cap silencioso ADVBox)
       offset += limit;
     }
 
-    console.log(`[transactions] FIM: ${totalFetched} fetched, ${inserted} novos, ${updated} atualizados`);
-    return json({ ok: true, synced_at: now, fetched: totalFetched, inserted, updated });
+    console.log(`[transactions] FIM: ${pagesFetched} páginas, ${totalFetched} items, ${inserted} novos, ${updated} atualizados`);
+    return json({ ok: true, synced_at: now, pages: pagesFetched, fetched: totalFetched, inserted, updated });
+
   } catch (e: any) {
     console.error("[advbox-sync-transactions] fatal", e);
     return json({ error: e?.message || String(e) }, 500);

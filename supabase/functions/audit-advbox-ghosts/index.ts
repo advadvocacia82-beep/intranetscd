@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
       if (items.length === 0) break;
       totalFetched += items.length;
       for (const t of items) if (t?.id != null) liveTxids.add(String(t.id));
-      if (items.length < PAGE_SIZE) break;
+      // RODADA 16: NÃO quebra em página parcial (cap silencioso da ADVBox). Só quebra em página vazia.
     }
     const fetchMs = Date.now() - t0;
     console.log(`[audit] ADVBox fetch: ${pagesFetched} páginas, ${totalFetched} movimentos, ${fetchMs}ms, ${liveTxids.size} txids únicos`);
