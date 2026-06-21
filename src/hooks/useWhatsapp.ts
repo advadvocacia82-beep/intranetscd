@@ -420,13 +420,17 @@ export function useMessages(conversationId: string | null) {
     queryKey: ["whatsapp_messages", conversationId],
     queryFn: async () => {
       if (!conversationId) return [];
+      // RODADA 17: PostgREST cap silencioso em 1000. Conversa pode ter 30k+ msgs.
+      // Carrega últimas 500 (DESC) e reordena ASC pra render cronológico.
       const { data, error } = await supabase
         .from("whatsapp_messages")
         .select("*")
         .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false })
+        .limit(500);
       if (error) throw error;
-      return (data || []) as WMessage[];
+      return ((data || []) as WMessage[]).reverse();
+
     },
     enabled: !!conversationId && !!user,
     staleTime: 0,
