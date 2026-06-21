@@ -105,6 +105,249 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "fin-visao-cliente",
+    title: "2.1 Financeiro → Visão por Cliente (/financeiro)",
+    intro:
+      "Tela principal do financeiro. Lista todos os clientes à esquerda; ao clicar num cliente, abre o painel à direita com KPIs e tabela de lançamentos dele.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Ver, editar e cobrar tudo de um cliente específico em uma única tela — sem precisar abrir 3 telas diferentes." },
+      { q: "Quando usar (cenários reais)", a: [
+        "Cliente liga perguntando o saldo dele — busca, clica, lê os 4 cartões no topo.",
+        "Precisa listar 'quem está devendo' — clica no filtro Inadimplentes.",
+        "Cliente renegociou — clica nele → '+ Novo lançamento' → marca Asaas pra emitir nova parcela.",
+      ]},
+      { q: "Passo a passo — buscar um cliente", a: [
+        "1. Painel da esquerda → caixa de busca no topo.",
+        "2. Digite parte do nome (mín. 3 letras). A lista filtra em tempo real.",
+        "3. Acentos e maiúsculas são ignorados (buscar 'rosidelma' acha 'ROSIDELMA Silva').",
+        "4. Clique no cliente — o painel da direita carrega em <1s.",
+      ]},
+      { q: "Passo a passo — filtrar por status", a: [
+        "Acima da lista, 4 botões de filtro:",
+        "• Todos — todo cliente com qualquer lançamento (pago, em aberto, vencido).",
+        "• A vencer — pelo menos uma parcela pendente com data futura.",
+        "• Inadimplentes — parcela vencida há ≥1 dia e não paga. Ordenados por maior valor devido.",
+        "• Quitados — TODAS as parcelas como 'pago' ou 'cancelado'.",
+      ]},
+      { q: "Passo a passo — abrir lançamentos detalhados", a: [
+        "1. Clique no nome do cliente na lista da esquerda.",
+        "2. Painel da direita: 4 KPIs no topo (Recebido / Pendente / Atrasado / Saldo) + tabela completa.",
+        "3. Ordenada por vencimento mais recente. Cada linha = 1 lançamento.",
+      ]},
+      { q: "Passo a passo — editar um lançamento", a: [
+        "1. Na tabela, encontre a linha.",
+        "2. Coluna 'Ações' (direita) → ícone de lápis amarelo.",
+        "3. Modal abre com campos preenchidos. Altere valor/data/categoria/status.",
+        "4. 'Salvar'. Persiste no banco e, se houver advbox_transaction_id (ID único da transação no ADVBox), sincroniza via API.",
+      ]},
+      { q: "Passo a passo — APAGAR um lançamento (cuidado)", a: [
+        "1. Ícone de lixeira vermelha na linha.",
+        "2. Diálogo de confirmação informa se o registro existe no ADVBox.",
+        "3. Confirmando: DELETA NA INTRANET E NO ADVBOX (via DELETE /transactions/<txid>).",
+        "4. Não tem desfazer. Cuidado dobrado.",
+      ]},
+      { q: "Passo a passo — gerar cobrança Asaas", a: [
+        "1. Com o cliente aberto → '+ Novo lançamento'.",
+        "2. Marque 'A receber — gerar cobrança no Asaas'.",
+        "3. Escolha tipo: PIX (instantâneo), Boleto (vencimento único) ou Carnê (parcelado N×).",
+        "4. Carnê: informe nº parcelas e valor de cada.",
+        "5. Salve. Cobrança criada no Asaas em ~3s + link enviado por e-mail/SMS.",
+      ]},
+      { q: "O que cada coluna significa", a: [
+        "Vencimento — data limite (DD/MM/AAAA).",
+        "Pagamento — data real de entrada. Vazio se ainda não pago.",
+        "Categoria — classificação contábil (Honorários, Sucumbência, Acordo, Despesa Operacional…).",
+        "Valor — em reais. Receita positivo, despesa negativo.",
+        "Status: Pago (verde), Pendente (amarelo — no prazo), Vencido (vermelho — passou), Cancelado (cinza riscado), Estornado (azul — devolvido).",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Apagar sem certeza — o ADVBox apaga junto.",
+        "❌ Editar valor de lançamento já pago no Asaas — a cobrança lá não atualiza, fica divergente.",
+        "❌ Mudar campo 'origem' manualmente — tem que vir da sync, não digitado.",
+      ]},
+      { q: "Erros comuns + solução", a: [
+        "Cliente não aparece na busca → confirme filtro 'Todos' (não 'Quitados'). Se sumir mesmo assim, cliente_nome vazio — peça reclassificação ao admin.",
+        "Cartão 'Recebido' não bate com Asaas → roda /financeiro/auditoria pra checar fantasmas.",
+        "'permission denied' ao editar → seu papel é Visualizador. Peça promoção pra Operador.",
+      ]},
+    ],
+  },
+  {
+    id: "fin-lancamentos",
+    title: "2.2 Financeiro → Lançamentos (/financeiro/lancamentos)",
+    intro: "Visão tabular de TODOS os lançamentos (todos os clientes, todas as origens) com filtros avançados e exportação.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Análise transversal — olhar TUDO ao mesmo tempo, com filtros de data, categoria, status e origem." },
+      { q: "Quando usar", a: [
+        "Fechamento do mês — todas receitas/despesas de Maio.",
+        "Auditoria — duplicados, valores estranhos, sem categoria.",
+        "Exportar planilha pra contadora.",
+      ]},
+      { q: "Passo a passo — aplicar filtros", a: [
+        "1. Topo: barra com 5 filtros (Período, Tipo, Categoria, Status, Origem).",
+        "2. Período padrão 'Mês Atual'. Clique pra escolher Personalizado, Mês Anterior, Últimos 90 dias…",
+        "3. Tipo: Receita / Despesa / Todos.",
+        "4. Origem: advbox (sync), asaas (cobrança), manual (digitado), import_planilha_* (planilhas antigas).",
+        "5. Filtros aplicam ao vivo — sem botão 'Filtrar'.",
+      ]},
+      { q: "Passo a passo — exportar CSV/Excel", a: [
+        "1. Aplique filtros.",
+        "2. 'Exportar' no canto superior direito.",
+        "3. CSV (Excel/Sheets) ou XLSX (Excel nativo).",
+        "4. RESPEITA filtros ativos.",
+      ]},
+      { q: "O que cada coluna significa", a: [
+        "Data Venc. / Data Pag. — vencimento e efetivação.",
+        "Cliente — nome limpo (cus_* e customer_* viram NULL automaticamente).",
+        "Descrição — texto livre digitado ou herdado.",
+        "Categoria / Subtipo — subtipo inferido pelo sistema (honorarios_sucumbencia, retirada_socio, etc.).",
+        "Valor — sempre positivo na tabela; tipo indicado pela cor.",
+        "Origem — chip (advbox, asaas, manual, import_planilha_04…).",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Delete em massa por filtro (segurança — só individual).",
+        "❌ Confundir 'manual' (digitação nova) com 'import_planilha' (histórico).",
+      ]},
+    ],
+  },
+  {
+    id: "fin-asaas",
+    title: "2.3 Financeiro → Cobranças Asaas (/financeiro/asaas)",
+    intro: "Painel exclusivo de cobranças bancárias (PIX, Boleto, Carnê) emitidas via Asaas. Espelho em tempo real, atualizado por webhook.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Acompanhar status de cobranças: quem pagou, quem não, vencidas, e reenviar lembretes." },
+      { q: "Quando usar", a: [
+        "Cliente diz que pagou mas você não tem confirmação — busca pelo nome e vê o status real.",
+        "Final do mês — listar RECEIVED pra bater com extrato bancário.",
+        "Cliente sumiu — reenviar boleto vencido.",
+      ]},
+      { q: "Passo a passo — buscar cobrança", a: [
+        "1. Busca no topo (nome do cliente ou ID Asaas).",
+        "2. Filtre por status: PENDING, RECEIVED, OVERDUE, REFUNDED, CANCELLED.",
+        "3. Clique na linha pra ver detalhes (link de pagamento, histórico de webhook, comprovante).",
+      ]},
+      { q: "Passo a passo — reenviar cobrança vencida", a: [
+        "1. Filtre OVERDUE.",
+        "2. Selecione (checkbox).",
+        "3. 'Reenviar lembrete' — dispara WhatsApp via Z-API com link Asaas atualizado.",
+      ]},
+      { q: "Passo a passo — cancelar cobrança", a: [
+        "1. Abra a cobrança.",
+        "2. 'Cancelar no Asaas'.",
+        "3. Confirma — DELETE na API + marca CANCELLED. Webhook valida.",
+      ]},
+      { q: "O que cada status significa", a: [
+        "PENDING (amarelo) — emitida, esperando pagamento.",
+        "CONFIRMED (verde claro) — pago, ainda não compensado (PIX/Boleto cai D+1).",
+        "RECEIVED (verde) — pago e compensado. Vira receita no fin_lancamentos automaticamente.",
+        "OVERDUE (vermelho) — passou da data, não pago.",
+        "REFUNDED (azul) — estornado.",
+        "CANCELLED (cinza) — cancelado antes do pagamento.",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Cancelar cobrança RECEIVED — pra devolver use 'Estornar' (REFUND), não 'Cancelar'.",
+        "❌ Emitir cobrança duplicada — confira se já tem PENDING/OVERDUE pro mesmo cliente/valor.",
+      ]},
+    ],
+  },
+  {
+    id: "fin-relatorios",
+    title: "2.4 Financeiro → Relatórios (/financeiro/relatorios)",
+    intro: "Painel de relatórios prontos (PDF e CSV) com KPIs do período, agrupados por cliente, categoria, advogado responsável e tipo de honorário.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Gerar relatório executivo em 1 clique — sem precisar montar tabela dinâmica no Excel." },
+      { q: "Quando usar", a: [
+        "Reunião mensal de gestão — DRE do mês.",
+        "Pedido da contadora — movimentações categorizadas.",
+        "Análise de sócio — quanto cada advogado captou (relatório 'Por Responsável').",
+      ]},
+      { q: "Passo a passo — gerar relatório", a: [
+        "1. Defina o período no topo (padrão: Mês Atual).",
+        "2. Localize o card desejado (Geral, Por Cliente, Honorários, RPV/Precatório…).",
+        "3. Clique PDF (vermelho) ou CSV (verde).",
+        "4. Download começa imediatamente.",
+      ]},
+      { q: "Tipos disponíveis", a: [
+        "Geral — DRE simplificado: receitas / despesas / saldo.",
+        "Por Cliente — ranking de quem mais rendeu/deve no período.",
+        "Honorários — quebra por subtipo: iniciais, mensalidade, sucumbência, acordo.",
+        "RPV/Precatório — pagamentos federais recebidos.",
+        "Custas e Despesas — gastos processuais reembolsáveis.",
+        "Por Responsável — receita atribuída a cada advogado (vem do ADVBox).",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Mandar CSV bruto pra cliente — contém dados de outros. Use PDF filtrado.",
+        "❌ Confundir 'Geral' (inclui despesas) com 'Honorários' (só receita honorária).",
+      ]},
+    ],
+  },
+  {
+    id: "fin-auditoria",
+    title: "2.5 Financeiro → Auditoria ADVBox (/financeiro/auditoria)",
+    intro: "Tela técnica que compara lançamentos locais com a API ADVBox e identifica registros 'fantasma' — locais com origem='advbox' cujo txid (ID único da transação no ADVBox) não existe mais lá.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Detectar drift entre intranet e ADVBox. Quando alguém apaga uma transação direto no ADVBox, a intranet não recebe webhook de DELETE — esta auditoria flagra esses casos." },
+      { q: "Quando usar", a: [
+        "Mensalmente — rotina de saúde do sistema.",
+        "Quando total da intranet diverge do ADVBox em >1%.",
+        "Após mudanças manuais grandes no ADVBox (limpeza de cadastros antigos).",
+      ]},
+      { q: "Passo a passo — rodar auditoria", a: [
+        "1. Botão 'Rodar auditoria' no topo direito.",
+        "2. Aguarde ~10–30s. Por baixo: pagina TODA a API ADVBox (limit=200/página, while-next), depois compara com locais filtrados (origem='advbox' AND txid NOT NULL).",
+        "3. Para cada candidato órfão, probe individual (GET /transactions/<txid>) — só marca FANTASMA se retornar 404.",
+        "4. Resultado em 5 cards: Vivos na ADVBox, Locais ADVBox, Órfãos Candidatos, Fantasmas Reais, Falsos Positivos.",
+      ]},
+      { q: "Como interpretar os números", a: [
+        "Fantasmas Reais — confirmados 404 no probe. PODEM ser deletados (ou marcados cancelado).",
+        "Falsos Positivos — vieram como candidato mas o probe retornou 200 (bug paginação) ou erro transitório. NÃO deletar.",
+        "Imports manuais (planilha) — bloco separado. NÃO são fantasmas; são planilhas Excel antigas que nunca tiveram correspondência no ADVBox por design.",
+      ]},
+      { q: "Passo a passo — confirmar 1 a 1 antes de deletar", a: [
+        "1. Exporte CSV dos fantasmas (botão 'CSV fantasmas').",
+        "2. Pra cada txid, abra o ADVBox no navegador e busque o ID na tela de transações.",
+        "3. Não existe lá → seguro deletar na intranet.",
+        "4. Existe lá → falso positivo. Roda auditoria de novo, provavelmente some.",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Delete em massa sem confirmar 1 a 1. ~1% de drift é normal.",
+        "❌ Confundir 'Falso Positivo' com 'Fantasma Real'.",
+        "❌ Usar esta auditoria pra imports de planilha — eles têm bloco próprio e NUNCA devem ser deletados aqui.",
+      ]},
+      { q: "Recomendação arquitetural pra zerar drift", a: [
+        "Hoje o ADVBox não envia webhook transaction.deleted, gerando ~1% de drift mensal.",
+        "Solução A: solicitar à ADVBox cadastro do webhook transaction.deleted apontando pra edge function de sync.",
+        "Solução B: agendar poll diário via pg_cron rodando esta auditoria e marcando como 'cancelado' todo local cujo txid retorne 404.",
+      ]},
+    ],
+  },
+  {
+    id: "fin-config",
+    title: "2.6 Financeiro → Configurações (/financeiro/configuracoes)",
+    intro: "Painel administrativo de mapeamentos (categorias, contas bancárias, centros de custo, responsáveis) entre intranet e ADVBox. Acesso restrito a admin/Gestor Financeiro.",
+    blocks: [
+      { q: "Pra quê serve?", a: "Vincular IDs do ADVBox (categoria, conta, centro de custo, responsável) aos rótulos amigáveis da intranet. Sem isso, push de lançamentos pra ADVBox falha." },
+      { q: "Quando usar", a: [
+        "ADVBox criou nova categoria/conta — aparece 'sem mapeamento' aqui.",
+        "Lançamento manual não sobe pra ADVBox — geralmente mapeamento faltando.",
+        "Trocou de banco — precisa atualizar a conta padrão.",
+      ]},
+      { q: "Passo a passo — mapear nova categoria", a: [
+        "1. Aba 'Categorias' lista todas (ADVBox + intranet).",
+        "2. Sem mapeamento aparece amarelo. 'Vincular'.",
+        "3. Selecione a categoria ADVBox equivalente no dropdown.",
+        "4. Salve. Novos lançamentos com essa categoria sobem corretamente.",
+      ]},
+      { q: "Passo a passo — forçar resync do mapping", a: [
+        "Botão 'Resincronizar do ADVBox' no topo — refaz fetch de categorias/contas/centros/responsáveis vivos.",
+      ]},
+      { q: "O que NÃO fazer", a: [
+        "❌ Deletar mapeamento em uso — quebra push de lançamentos futuros.",
+        "❌ Digitar advbox_id manualmente — sempre use o dropdown (validado por trigger).",
+      ]},
+    ],
+  },
+  {
     id: "juridico",
     title: "3. Jurídico",
     intro: "Tudo que vem do ADVBox e dos tribunais oficiais.",
