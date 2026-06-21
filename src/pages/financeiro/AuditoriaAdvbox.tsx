@@ -10,9 +10,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/currency-brl";
-import { Download, Loader2, RefreshCw, AlertTriangle } from "lucide-react";
+import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info } from "lucide-react";
 import { toast } from "sonner";
 
 interface Ghost {
@@ -28,62 +29,62 @@ interface Ghost {
   categoria: string | null;
   origem: string;
   motivo: string;
+  status_probe?: string;
+}
+
+interface PlanilhaBucket {
+  mes: string;
+  count: number;
+  total: number;
+  origens: Record<string, number>;
 }
 
 interface AuditResult {
   audited_at: string;
+  version: string;
   advbox_live_count: number;
+  advbox_pages_fetched: number;
+  advbox_total_fetched: number;
   advbox_fetch_ms: number;
   local_total: number;
-  local_sem_txid: number;
+  orphan_candidates: number;
   ghost_count: number;
+  false_positive_count: number;
   ghosts: Ghost[];
+  false_positives: Ghost[];
+  planilha_imports: {
+    total_count: number;
+    by_month: PlanilhaBucket[];
+  };
 }
 
 function toCsv(rows: Ghost[]): string {
-  const header = [
-    "id",
-    "txid",
-    "cliente",
-    "valor",
-    "tipo",
-    "status",
-    "data_vencimento",
-    "data_pagamento",
-    "categoria",
-    "descricao",
-    "origem",
-    "motivo",
-  ];
+  const header = ["id","txid","cliente","valor","tipo","status","data_vencimento","data_pagamento","categoria","descricao","origem","motivo","status_probe"];
   const esc = (v: any) => {
     const s = v == null ? "" : String(v);
-    if (s.includes(";") || s.includes('"') || s.includes("\n")) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [header.join(";")];
   for (const g of rows) {
-    lines.push(
-      [
-        g.id,
-        g.advbox_transaction_id ?? "",
-        g.cliente_nome ?? "",
-        g.valor,
-        g.tipo,
-        g.status,
-        g.data_vencimento ?? "",
-        g.data_pagamento ?? "",
-        g.categoria ?? "",
-        g.descricao ?? "",
-        g.origem,
-        g.motivo,
-      ]
-        .map(esc)
-        .join(";"),
-    );
+    lines.push([
+      g.id, g.advbox_transaction_id ?? "", g.cliente_nome ?? "", g.valor, g.tipo, g.status,
+      g.data_vencimento ?? "", g.data_pagamento ?? "", g.categoria ?? "", g.descricao ?? "",
+      g.origem, g.motivo, g.status_probe ?? "",
+    ].map(esc).join(";"));
   }
   return lines.join("\n");
+}
+
+function download(name: string, content: string) {
+  const blob = new Blob(["\uFEFF" + content], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export default function AuditoriaAdvbox() {
@@ -97,26 +98,12 @@ export default function AuditoriaAdvbox() {
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
       setResult(data as AuditResult);
-      toast.success(`${(data as AuditResult).ghost_count} fantasma(s) identificado(s)`);
+      toast.success(`${(data as AuditResult).ghost_count} fantasma(s) real(is) — ${(data as AuditResult).false_positive_count} falso(s) positivo(s)`);
     } catch (e: any) {
       toast.error(`Falha na auditoria: ${e.message}`);
     } finally {
       setLoading(false);
     }
-  }
-
-  function downloadCsv() {
-    if (!result) return;
-    const csv = toCsv(result.ghosts);
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `auditoria-advbox-fantasmas-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -127,83 +114,75 @@ export default function AuditoriaAdvbox() {
             <AlertTriangle className="h-7 w-7 text-amber-500" />
             Auditoria ADVBox — Lançamentos Fantasmas
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Compara <code>fin_lancamentos</code> (origem ADVBox) com a API ADVBox via diff de{" "}
-            <code>transaction_id</code>. Lança o flag <strong>fantasma</strong> em registros
-            locais sem correspondência viva na API. Não deleta nada.
+          <p className="text-muted-foreground mt-1 max-w-3xl">
+            Compara lançamentos locais com <code>origem='advbox'</code> e <code>transaction_id</code> preenchido
+            contra a API ADVBox. Cada candidato órfão recebe <strong>probe individual</strong> por txid
+            antes de ser declarado fantasma — evita falso positivo por bug de paginação.
+            Imports de planilha são listados separadamente.
           </p>
         </div>
         <div className="flex gap-2">
           <Button onClick={runAudit} disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Auditando...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-4 w-4 mr-2" /> Rodar auditoria
-              </>
-            )}
+            {loading ? (<><Loader2 className="h-4 w-4 mr-2 animate-spin" />Auditando...</>) : (<><RefreshCw className="h-4 w-4 mr-2" /> Rodar auditoria</>)}
           </Button>
           {result && result.ghost_count > 0 && (
-            <Button variant="outline" onClick={downloadCsv}>
-              <Download className="h-4 w-4 mr-2" /> Exportar CSV
+            <Button variant="outline" onClick={() => download(`fantasmas-${new Date().toISOString().slice(0,10)}.csv`, toCsv(result.ghosts))}>
+              <Download className="h-4 w-4 mr-2" /> CSV fantasmas
             </Button>
           )}
         </div>
       </div>
 
+      <Alert>
+        <Info className="h-4 w-4" />
+        <AlertTitle>Recomendação arquitetural</AlertTitle>
+        <AlertDescription className="text-sm">
+          ADVBox não envia webhook de DELETE para a intranet, então existe um drift natural
+          (~1% ao mês) entre os dois sistemas. Para zerar isso de vez, recomenda-se uma das duas
+          abordagens: <strong>(1)</strong> solicitar à ADVBox o cadastro de webhook
+          <code> transaction.deleted</code> apontando para a edge function de sync, ou
+          <strong> (2)</strong> agendar um poll diário desta auditoria via <code>pg_cron</code> que
+          marque automaticamente como cancelado todo registro local cujo txid retorne 404 no probe.
+        </AlertDescription>
+      </Alert>
+
       {result && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">Vivos na ADVBox</CardTitle>
-              </CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Vivos na ADVBox</CardTitle></CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold">{result.advbox_live_count}</div>
+                <div className="text-xs text-muted-foreground">{result.advbox_pages_fetched} páginas · {(result.advbox_fetch_ms/1000).toFixed(1)}s</div>
               </CardContent>
             </Card>
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">
-                  Locais (origem ADVBox)
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">{result.local_total}</div>
-              </CardContent>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Locais (origem ADVBox)</CardTitle></CardHeader>
+              <CardContent><div className="text-3xl font-bold">{result.local_total}</div></CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Órfãos candidatos</CardTitle></CardHeader>
+              <CardContent><div className="text-3xl font-bold">{result.orphan_candidates}</div></CardContent>
             </Card>
             <Card className="border-amber-500/40">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-amber-600">Fantasmas</CardTitle>
-              </CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-amber-600">Fantasmas reais</CardTitle></CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold text-amber-600">{result.ghost_count}</div>
-                <div className="text-xs text-muted-foreground">
-                  {result.local_sem_txid} sem txid · {result.ghost_count - result.local_sem_txid}{" "}
-                  txid órfão
-                </div>
+                <div className="text-xs text-muted-foreground">confirmados via probe 404</div>
               </CardContent>
             </Card>
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm text-muted-foreground">Tempo API</CardTitle>
-              </CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Falsos positivos</CardTitle></CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold">
-                  {(result.advbox_fetch_ms / 1000).toFixed(1)}s
-                </div>
+                <div className="text-3xl font-bold">{result.false_positive_count}</div>
+                <div className="text-xs text-muted-foreground">bug paginação ou probe erro</div>
               </CardContent>
             </Card>
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>
-                Fantasmas ({result.ghost_count} de {result.local_total})
-              </CardTitle>
+              <CardTitle>Fantasmas confirmados ({result.ghost_count} de {result.local_total})</CardTitle>
             </CardHeader>
             <CardContent>
               {result.ghosts.length === 0 ? (
@@ -220,7 +199,7 @@ export default function AuditoriaAdvbox() {
                         <TableHead>Tipo</TableHead>
                         <TableHead>Data</TableHead>
                         <TableHead>TxID</TableHead>
-                        <TableHead>Motivo</TableHead>
+                        <TableHead>Probe</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -229,33 +208,87 @@ export default function AuditoriaAdvbox() {
                           <TableCell className="font-medium">
                             {g.cliente_nome ?? "—"}
                             {g.descricao && (
-                              <div className="text-xs text-muted-foreground truncate max-w-[300px]">
-                                {g.descricao}
-                              </div>
+                              <div className="text-xs text-muted-foreground truncate max-w-[300px]">{g.descricao}</div>
                             )}
                           </TableCell>
                           <TableCell className="font-mono">{formatBRL(Number(g.valor))}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={g.tipo === "receita" ? "default" : "secondary"}
-                            >
-                              {g.tipo}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            {g.data_pagamento ?? g.data_vencimento ?? "—"}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">
-                            {g.advbox_transaction_id ?? "—"}
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant="destructive">{g.motivo}</Badge>
-                          </TableCell>
+                          <TableCell><Badge variant={g.tipo === "receita" ? "default" : "secondary"}>{g.tipo}</Badge></TableCell>
+                          <TableCell className="text-xs">{g.data_pagamento ?? g.data_vencimento ?? "—"}</TableCell>
+                          <TableCell className="font-mono text-xs">{g.advbox_transaction_id ?? "—"}</TableCell>
+                          <TableCell><Badge variant="destructive">{g.status_probe ?? "404"}</Badge></TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {result.false_positives.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Falsos positivos ({result.false_positives.length})</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-auto max-h-[300px]">
+                  <Table>
+                    <TableHeader><TableRow>
+                      <TableHead>Cliente</TableHead><TableHead>Valor</TableHead>
+                      <TableHead>TxID</TableHead><TableHead>Motivo</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {result.false_positives.map((g) => (
+                        <TableRow key={g.id}>
+                          <TableCell>{g.cliente_nome ?? "—"}</TableCell>
+                          <TableCell className="font-mono">{formatBRL(Number(g.valor))}</TableCell>
+                          <TableCell className="font-mono text-xs">{g.advbox_transaction_id}</TableCell>
+                          <TableCell><Badge variant="outline">{g.motivo} · {g.status_probe}</Badge></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileSpreadsheet className="h-5 w-5" />
+                Imports manuais (planilha) — {result.planilha_imports.total_count} registros
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">
+                <strong>Não são fantasmas.</strong> São lançamentos importados de planilhas Excel
+                pela Suzane que nunca tiveram correspondência na ADVBox por design.
+                Listados agrupados por mês para revisão separada se desejado.
+              </p>
+            </CardHeader>
+            <CardContent>
+              {result.planilha_imports.by_month.length === 0 ? (
+                <p className="text-muted-foreground text-center py-4">Nenhum import de planilha.</p>
+              ) : (
+                <Table>
+                  <TableHeader><TableRow>
+                    <TableHead>Mês</TableHead>
+                    <TableHead className="text-right">Qtd</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead>Origens</TableHead>
+                  </TableRow></TableHeader>
+                  <TableBody>
+                    {result.planilha_imports.by_month.map((b) => (
+                      <TableRow key={b.mes}>
+                        <TableCell className="font-medium">{b.mes}</TableCell>
+                        <TableCell className="text-right">{b.count}</TableCell>
+                        <TableCell className="text-right font-mono">{formatBRL(b.total)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {Object.entries(b.origens).map(([k, v]) => `${k} (${v})`).join(" · ")}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>
