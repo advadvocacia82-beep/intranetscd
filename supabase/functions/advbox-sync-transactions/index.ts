@@ -89,10 +89,12 @@ Deno.serve(async (req) => {
 
     const now = new Date().toISOString();
     let offset = 0;
-    const limit = 500;
+    const limit = 200; // RODADA 16: cap silencioso ADVBox — força 200 e break-on-empty
     let inserted = 0;
     let updated = 0;
     let totalFetched = 0;
+    let pagesFetched = 0;
+
 
     for (let i = 0; i < 60; i++) {
       const url = new URL(`${ADVBOX_BASE_URL}/transactions`);
