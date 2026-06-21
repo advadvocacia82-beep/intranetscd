@@ -54,26 +54,26 @@ export function useCustomerNameMaps() {
 
 
       const asaasMap = new Map<string, string>();
-      for (const row of (asaas.data as any[]) ?? []) {
+      for (const row of asaas as any[]) {
         const name = firstValid(row.name);
         if (row.asaas_id && name) asaasMap.set(String(row.asaas_id), name);
       }
 
       const asaasChargeMap = new Map<string, string>();
-      for (const row of (charges.data as any[]) ?? []) {
+      for (const row of charges as any[]) {
         const name = firstValid(row.customer_name) || (row.asaas_customer_id ? asaasMap.get(String(row.asaas_customer_id)) : null);
         if (row.asaas_id && name) asaasChargeMap.set(String(row.asaas_id), name);
       }
 
       const advboxMap = new Map<number, string>();
-      for (const row of (advbox.data as any[]) ?? []) {
+      for (const row of advbox as any[]) {
         const name = firstValid(row.name, row.raw?.full_name, row.raw?.customer_name, row.raw?.name);
         const id = toNumber(row.advbox_id);
         if (id != null && name) advboxMap.set(id, name);
       }
 
       const advboxLawsuitMap = new Map<number, string>();
-      for (const row of (lawsuits.data as any[]) ?? []) {
+      for (const row of lawsuits as any[]) {
         const customerId = toNumber(row.customer_id ?? row.raw?.customer_id ?? row.raw?.customers?.[0]?.customer_id);
         const name = firstValid(
           row.customer_name,
@@ -89,13 +89,13 @@ export function useCustomerNameMaps() {
       }
 
       const processosLocaisMap = new Map<string, string>();
-      for (const row of (processos.data as any[]) ?? []) {
+      for (const row of processos as any[]) {
         const name = firstValid(row.cliente_nome);
         if (row.id && name) processosLocaisMap.set(String(row.id), name);
       }
 
       const advboxTransactionMap = new Map<string, string>();
-      for (const row of (txs.data as any[]) ?? []) {
+      for (const row of txs as any[]) {
         const raw = row.advbox_data ?? {};
         const customerId = toNumber(raw.customer_id ?? raw.customer?.id ?? raw.client_id);
         const lawsuitId = toNumber(raw.lawsuit_id ?? raw.process_id ?? raw.processo_id);
@@ -116,13 +116,13 @@ export function useCustomerNameMaps() {
       }
 
       const centroCustoMap = new Map<string, string>();
-      for (const row of (centros.data as any[]) ?? []) {
+      for (const row of centros as any[]) {
         const name = firstValid(row.nome, row.descricao);
         if (row.id && name) centroCustoMap.set(String(row.id), name);
       }
 
       const contaMap = new Map<string, string>();
-      for (const row of (contas.data as any[]) ?? []) {
+      for (const row of contas as any[]) {
         const name = firstValid(row.descricao);
         if (row.id && name) contaMap.set(String(row.id), name);
       }
