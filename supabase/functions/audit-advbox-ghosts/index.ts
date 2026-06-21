@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
     return json({
       ok: true,
       audited_at: new Date().toISOString(),
-      version: "v2",
+      version: "v3-paginated-local",
       advbox_live_count: liveTxids.size,
       advbox_pages_fetched: pagesFetched,
       advbox_total_fetched: totalFetched,
