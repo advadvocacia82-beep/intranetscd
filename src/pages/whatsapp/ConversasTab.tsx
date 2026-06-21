@@ -1179,11 +1179,16 @@ export default function ConversasTab() {
       supabase.from("whatsapp_tags").select("id,name,color").order("name").then(({ data }) => {
         setTagOptions((data as any[]) || []);
       });
-      supabase.from("whatsapp_contacts").select("phone, tags").then(({ data }) => {
+      (async () => {
+        // Paginação completa — whatsapp_contacts >1000 (cap silencioso PostgREST)
+        const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
+        const data = await fetchAllPaginated((from, to) =>
+          supabase.from("whatsapp_contacts").select("phone, tags").range(from, to) as any
+        );
         const map: Record<string, string[]> = {};
         (data || []).forEach((c: any) => { if (c.phone) map[c.phone] = c.tags || []; });
         setContactTagsMap(map);
-      });
+      })();
     }
     if (responsavelOptions.length === 0) {
       supabase.rpc("get_all_profiles").then(({ data }) => {
