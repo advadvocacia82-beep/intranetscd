@@ -67,12 +67,9 @@ const CurrencyInputBRL = forwardRef<HTMLInputElement, Props>(function CurrencyIn
     if (!value) return;
     const n = parseBRL(value);
     if (n > 0) {
-      onChange(
-        n.toLocaleString("pt-BR", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        }),
-      );
+      // formatBRL é determinístico (regex manual) — garante separador de milhar
+      // mesmo em browsers/ambientes onde Intl pt-BR pode falhar.
+      onChange(formatBRL(n));
     } else {
       onChange("");
     }
