@@ -24,6 +24,16 @@ function json(body: unknown, status = 200) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "GET") {
+    return json({
+      ok: true,
+      function: "audit-advbox-ghosts",
+      deployed: true,
+      note: "Use POST autenticado para rodar a auditoria ADVBox.",
+      checked_at: new Date().toISOString(),
+    });
+  }
+
   try {
     try {
       await requireApprovedUser(req);
