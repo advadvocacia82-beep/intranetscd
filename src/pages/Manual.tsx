@@ -594,6 +594,25 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Manual() {
+  const { hash } = useLocation();
+  const [openSections, setOpenSections] = useState<string[]>(["bem-vindo"]);
+
+  // Quando o hash mudar (ex: navegando de outra tela com /manual#fin-visao-cliente),
+  // expande automaticamente a seção e faz scrollIntoView.
+  useEffect(() => {
+    const target = hash.replace(/^#/, "");
+    if (!target) return;
+    const known = SECTIONS.find((s) => s.id === target);
+    if (!known) return;
+    setOpenSections((prev) => (prev.includes(target) ? prev : [...prev, target]));
+    // Aguarda render do accordion antes de scrollar
+    const t = setTimeout(() => {
+      const el = document.getElementById(`manual-section-${target}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 200);
+    return () => clearTimeout(t);
+  }, [hash]);
+
   return (
     <ModulePage
       title="Manual de Uso"
@@ -601,12 +620,18 @@ export default function Manual() {
       icon={BookOpen}
     >
       <div className="max-w-4xl space-y-2">
-        <Accordion type="multiple" defaultValue={["bem-vindo"]} className="space-y-3">
+        <Accordion
+          type="multiple"
+          value={openSections}
+          onValueChange={setOpenSections}
+          className="space-y-3"
+        >
           {SECTIONS.map((sec) => (
             <AccordionItem
               key={sec.id}
               value={sec.id}
-              className="bg-card border border-border rounded-xl px-5"
+              id={`manual-section-${sec.id}`}
+              className="bg-card border border-border rounded-xl px-5 scroll-mt-24"
             >
               <AccordionTrigger className="text-left hover:no-underline">
                 <span className="font-semibold text-base">{sec.title}</span>
@@ -636,4 +661,5 @@ export default function Manual() {
       </div>
     </ModulePage>
   );
+
 }
