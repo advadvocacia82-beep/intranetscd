@@ -1,25 +1,14 @@
 // Client-side text extraction for chat attachments.
-// PDF: pdfjs-dist (sem worker externo: configura inline)
+// PDF: unpdf (zero-config, Vite-friendly, sem worker externo)
 // DOCX: mammoth
 // TXT/MD: FileReader.readAsText
 
-import * as pdfjsLib from "pdfjs-dist";
-// @ts-ignore — Vite resolve o worker como URL
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-(pdfjsLib as any).GlobalWorkerOptions.workerSrc = pdfWorker;
-
 export async function extractPdfText(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  const pdf = await (pdfjsLib as any).getDocument({ data: buf }).promise;
-  const out: string[] = [];
-  const max = Math.min(pdf.numPages, 50);
-  for (let i = 1; i <= max; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    out.push(content.items.map((it: any) => it.str).join(" "));
-  }
-  return out.join("\n\n").trim();
+  const { extractText, getDocumentProxy } = await import("unpdf");
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const pdf = await getDocumentProxy(buf);
+  const { text } = await extractText(pdf, { mergePages: true });
+  return (Array.isArray(text) ? text.join("\n\n") : text).trim();
 }
 
 export async function extractDocxText(file: File): Promise<string> {

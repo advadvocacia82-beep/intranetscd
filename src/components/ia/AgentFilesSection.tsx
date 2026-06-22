@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion, ScanText } from "lucide-react";
+import { Upload, Trash2, Star, Loader2, FileText, RefreshCw, Eye, FileQuestion, ScanText, Zap } from "lucide-react";
+import { md5OfFile, findCachedByMd5, upsertCache } from "@/lib/aiFileCache";
+import { extractPdfText, extractDocxText, extractPlainText } from "@/lib/fileExtract";
 
 const ACCEPTED = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp";
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -69,11 +71,24 @@ export default function AgentFilesSection({ agentId }: Props) {
   const upload = useMutation({
     mutationFn: async (files: FileList) => {
       if (!agentId || !user) throw new Error("Salve o agente antes de enviar arquivos");
+      let cacheHits = 0;
       for (const file of Array.from(files)) {
         if (file.size > MAX_BYTES) {
           toast.error(`${file.name}: maior que 100MB`);
           continue;
         }
+
+        // 1) MD5 + cache lookup (30 dias)
+        let md5: string | null = null;
+        let cached: Awaited<ReturnType<typeof findCachedByMd5>> = null;
+        try {
+          md5 = await md5OfFile(file);
+          cached = await findCachedByMd5(md5);
+        } catch (e) {
+          console.warn("[upload] MD5/cache falhou", e);
+        }
+
+        // 2) Upload físico (sempre — preserva preview/download)
         const ext = file.name.split(".").pop() || "bin";
         const path = `${agentId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { error: upErr } = await supabase.storage
@@ -81,6 +96,7 @@ export default function AgentFilesSection({ agentId }: Props) {
           .upload(path, file, { contentType: file.type, upsert: false });
         if (upErr) throw upErr;
 
+        // 3) Insert do documento — se cache hit, já entra com status=ready e content
         const { data: inserted, error: insErr } = await supabase
           .from("ai_training_documents")
           .insert({
@@ -91,20 +107,57 @@ export default function AgentFilesSection({ agentId }: Props) {
             file_url: path,
             content_type: file.type || null,
             file_size_bytes: file.size,
-            status: "processing",
-            content: "",
+            status: cached?.content_text ? "ready" : "processing",
+            content: cached?.content_text ?? "",
           })
           .select("id")
           .single();
         if (insErr) throw insErr;
 
+        if (cached?.content_text) {
+          cacheHits++;
+          continue; // pula extração — texto reaproveitado do cache
+        }
+
+        // 4) Cache miss → dispara edge function de extração
         supabase.functions
           .invoke("extract-training-doc", { body: { document_id: inserted.id } })
           .catch((e) => console.error("extract failed", e));
+
+        // 5) Em paralelo, extrai no browser e popula cache para próximos uploads
+        if (md5) {
+          (async () => {
+            try {
+              const mime = (file.type || "").toLowerCase();
+              const name = file.name.toLowerCase();
+              let text = "";
+              if (mime === "application/pdf" || name.endsWith(".pdf")) text = await extractPdfText(file);
+              else if (mime.includes("officedocument.wordprocessingml") || name.endsWith(".docx")) text = await extractDocxText(file);
+              else if (mime.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(name)) text = await extractPlainText(file);
+              if (text && text.trim()) {
+                await upsertCache({
+                  md5,
+                  file_name: file.name,
+                  mime_type: file.type || null,
+                  byte_size: file.size,
+                  content_text: text,
+                  extractor: "browser",
+                });
+              }
+            } catch (e) {
+              console.warn("[cache populate] falhou:", e);
+            }
+          })();
+        }
       }
+      return { cacheHits };
     },
-    onSuccess: () => {
-      toast.success("Upload iniciado — processando…");
+    onSuccess: (res) => {
+      if (res.cacheHits > 0) {
+        toast.success(`Upload concluído — ${res.cacheHits} arquivo(s) reaproveitado(s) do cache`);
+      } else {
+        toast.success("Upload iniciado — processando…");
+      }
       qc.invalidateQueries({ queryKey: ["agent-docs", agentId] });
     },
     onError: (e: any) => toast.error(e?.message || "Falha no upload"),

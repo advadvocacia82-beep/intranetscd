@@ -1108,6 +1108,51 @@ export type Database = {
           },
         ]
       }
+      ai_agent_file_cache: {
+        Row: {
+          byte_size: number | null
+          content_text: string | null
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          extractor: string | null
+          file_name: string | null
+          id: string
+          md5: string
+          mime_type: string | null
+          pages: number | null
+          updated_at: string
+        }
+        Insert: {
+          byte_size?: number | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          extractor?: string | null
+          file_name?: string | null
+          id?: string
+          md5: string
+          mime_type?: string | null
+          pages?: number | null
+          updated_at?: string
+        }
+        Update: {
+          byte_size?: number | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          extractor?: string | null
+          file_name?: string | null
+          id?: string
+          md5?: string
+          mime_type?: string | null
+          pages?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_assistant_config: {
         Row: {
           agent_id: string | null
@@ -1408,6 +1453,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ai_processing_logs: {
+        Row: {
+          agent_id: string | null
+          created_at: string
+          id: string
+          metadata: Json | null
+          percent: number | null
+          progress_text: string | null
+          run_id: string
+          stage: string
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          percent?: number | null
+          progress_text?: string | null
+          run_id: string
+          stage: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          percent?: number | null
+          progress_text?: string | null
+          run_id?: string
+          stage?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       ai_prompt_templates: {
         Row: {

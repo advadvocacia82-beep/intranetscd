@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon, Copy } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import AgentFilesSection from "@/components/ia/AgentFilesSection";
@@ -165,6 +165,79 @@ export default function AgentesIA() {
       queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
     },
     onError: (e: any) => toast.error(e.message || "Erro ao excluir"),
+  });
+
+  const duplicateMutation = useMutation({
+    mutationFn: async (orig: Agent) => {
+      if (!user) throw new Error("Sessão expirada");
+      // 1) Clona o agente (sem id/owner)
+      const { data: created, error: insErr } = await supabase
+        .from("intranet_agents")
+        .insert({
+          name: `${orig.name} (cópia)`,
+          description: orig.description,
+          icon: orig.icon,
+          color: orig.color,
+          system_prompt: orig.system_prompt,
+          model: orig.model,
+          temperature: orig.temperature,
+          max_tokens: orig.max_tokens,
+          is_active: orig.is_active,
+          is_public: false, // cópia começa privada
+          owner_id: user.id,
+          category: orig.category,
+          provider: orig.provider,
+          avatar_url: orig.avatar_url,
+          tags: orig.tags ?? [],
+        } as any)
+        .select("id")
+        .single();
+      if (insErr) throw insErr;
+      const newId = created.id as string;
+
+      // 2) Copia ai_training_documents (metadados + Storage)
+      const { data: docs } = await supabase
+        .from("ai_training_documents")
+        .select("title,file_name,file_url,content_type,file_size_bytes,status,content,is_primary,ocr_status,ocr_text")
+        .eq("agent_id", orig.id);
+      for (const d of docs ?? []) {
+        let newPath: string | null = null;
+        if (d.file_url) {
+          try {
+            const { data: blob } = await supabase.storage.from("ai-training-files").download(d.file_url);
+            if (blob) {
+              const ext = (d.file_name?.split(".").pop() || "bin");
+              newPath = `${newId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+              await supabase.storage
+                .from("ai-training-files")
+                .upload(newPath, blob, { contentType: d.content_type || undefined, upsert: false });
+            }
+          } catch (e) {
+            console.warn("[duplicate] falha ao copiar arquivo", d.file_name, e);
+          }
+        }
+        await supabase.from("ai_training_documents").insert({
+          agent_id: newId,
+          user_id: user.id,
+          title: d.title,
+          file_name: d.file_name,
+          file_url: newPath,
+          content_type: d.content_type,
+          file_size_bytes: d.file_size_bytes,
+          status: d.status,
+          content: d.content,
+          is_primary: d.is_primary,
+          ocr_status: d.ocr_status,
+          ocr_text: d.ocr_text,
+        } as any);
+      }
+      return newId;
+    },
+    onSuccess: () => {
+      toast.success("Agente duplicado");
+      queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
+    },
+    onError: (e: any) => toast.error(e?.message || "Falha ao duplicar"),
   });
 
   const isChatGPT = (a: Agent) => (a.provider ?? deriveProvider(a.model)) === "openai";
@@ -515,6 +588,14 @@ export default function AgentesIA() {
                         title="Editar"
                       >
                         <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        onClick={() => duplicateMutation.mutate(agent)}
+                        disabled={duplicateMutation.isPending}
+                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors disabled:opacity-50"
+                        title="Duplicar agente (com arquivos)"
+                      >
+                        {duplicateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
                       </button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
