@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import { BookOpen } from "lucide-react";
 import {
@@ -6,6 +8,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+
 
 interface Section {
   id: string;

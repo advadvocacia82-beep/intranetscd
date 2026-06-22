@@ -5,10 +5,12 @@ interface ModulePageProps {
   title: string;
   description: string;
   icon: LucideIcon;
+  /** Ação opcional renderizada no topo direito (ex: botão "Manual desta tela"). */
+  headerAction?: React.ReactNode;
   children?: React.ReactNode;
 }
 
-export default function ModulePage({ title, description, icon: Icon, children }: ModulePageProps) {
+export default function ModulePage({ title, description, icon: Icon, headerAction, children }: ModulePageProps) {
   return (
     <div className="max-w-[1400px] space-y-6">
       <motion.div
@@ -19,10 +21,11 @@ export default function ModulePage({ title, description, icon: Icon, children }:
         <div className="p-3 rounded-xl bg-primary/10 text-primary">
           <Icon size={24} />
         </div>
-        <div>
+        <div className="flex-1">
           <h1 className="text-2xl font-display font-bold text-foreground">{title}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
         </div>
+        {headerAction && <div className="shrink-0">{headerAction}</div>}
       </motion.div>
 
       {children || (
@@ -47,3 +50,4 @@ export default function ModulePage({ title, description, icon: Icon, children }:
     </div>
   );
 }
+
