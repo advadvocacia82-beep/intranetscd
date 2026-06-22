@@ -104,9 +104,12 @@ const navSections: NavSection[] = [
       { label: "Visão por Cliente", path: "/financeiro" },
       { label: "Painel", path: "/financeiro/painel" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
+      { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
+      { label: "Manual do Financeiro", path: "/manual#financeiro" },
     ],
   },
+
   {
     label: "CRM",
     icon: Users,

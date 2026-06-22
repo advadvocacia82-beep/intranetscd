@@ -11,6 +11,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
+
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -290,7 +292,9 @@ export default function VisaoPorClientePage() {
       icon={Users}
       title="Financeiro — Visão por Cliente"
       description="Selecione um cliente para ver tudo dele: pagamentos, cobranças, parcelas e vencimentos em um só lugar."
+      headerAction={<ManualHelpButton section="fin-visao-cliente" />}
     >
+
       {/* KPIs globais */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <Card className="rounded-2xl">

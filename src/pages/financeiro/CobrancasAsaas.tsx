@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
+
 import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2, CheckCircle2 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -361,7 +363,9 @@ export default function CobrancasAsaas() {
       title="Cobranças e Pagamentos Asaas"
       description="Cobranças (boleto/PIX/cartão) e pagamentos (PIX e TED) integrados à conta Asaas"
       icon={Banknote}
+      headerAction={<ManualHelpButton section="fin-asaas" />}
     >
+
       <HowToUseCard bullets={[
         "Aqui ficam TODAS as cobranças geradas no Asaas (boleto, PIX, carnê).",
         "Aba 'Cobranças' lista o que foi enviado e o status atual (paga, pendente, vencida).",
