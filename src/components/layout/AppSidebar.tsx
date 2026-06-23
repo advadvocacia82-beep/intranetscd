@@ -101,8 +101,10 @@ const navSections: NavSection[] = [
     icon: DollarSign,
     moduleKey: "financeiro",
     children: [
+      { label: "Transações", path: "/financeiro/transacoes" },
       { label: "Visão por Cliente", path: "/financeiro" },
       { label: "Painel", path: "/financeiro/painel" },
+      { label: "Boletos & Cobranças", path: "/financeiro/cobrancas" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
