@@ -165,7 +165,7 @@ export default function Autenticador() {
               algorithm={record.algorithm}
               digits={record.digits}
               period={record.period}
-              isAdmin={record.added_by === user?.id}
+              isAdmin={isAdmin || record.added_by === user?.id}
 
               onDelete={(id) => {
                 const target = records.find((r) => r.id === id);
