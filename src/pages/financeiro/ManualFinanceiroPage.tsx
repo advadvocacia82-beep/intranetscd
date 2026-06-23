@@ -49,6 +49,73 @@ const CATEGORIAS: { key: Categoria; label: string; icon: any; cor: string }[] = 
 
 const TAREFAS: Tarefa[] = [
   {
+    id: "transacoes-recebidos",
+    categoria: "consultar",
+    titulo: "ABA TRANSAÇÕES — Como ver tudo o que recebi no mês",
+    resumo: "A nova aba Transações reúne TUDO num só lugar: recebidos, pendentes, despesas e boletos.",
+    tela: { label: "Financeiro → Transações", path: "/financeiro/transacoes" },
+    passos: [
+      "Clique em Financeiro → Transações no menu lateral (primeiro item).",
+      "No topo, o filtro de Mês/Ano já vem com o mês atual.",
+      "Clique na sub-aba 'Recebidos no mês' — você vê todos os pagamentos que entraram (de ADVBox, Asaas e manuais).",
+      "Cada linha mostra a data, cliente, categoria, origem e valor.",
+      "Para filtrar por cliente, digite o nome no campo 'Buscar cliente' no canto direito.",
+    ],
+  },
+  {
+    id: "transacoes-imprimir-boleto",
+    categoria: "cobrar",
+    titulo: "ABA TRANSAÇÕES — Como imprimir um boleto",
+    resumo: "Em 'Boletos do mês', cada linha tem 4 ícones de ação.",
+    tela: { label: "Financeiro → Transações → Boletos do mês", path: "/financeiro/transacoes?tab=boletos" },
+    passos: [
+      "Abra Financeiro → Transações e clique na sub-aba 'Boletos do mês'.",
+      "Na coluna 'Ações' (última à direita), clique no ícone de impressora 🖨️ para abrir o PDF e imprimir.",
+      "Use o ícone de download para baixar o PDF no computador.",
+      "Use o ícone de cópia para copiar o link da fatura e colar no WhatsApp do cliente.",
+      "Use o ícone de envelope ✉️ para abrir um e-mail pronto com o link do boleto.",
+    ],
+  },
+  {
+    id: "transacoes-pdf-boletos-mes",
+    categoria: "relatorios",
+    titulo: "ABA TRANSAÇÕES — Como baixar PDF de TODOS os boletos do mês de uma vez",
+    resumo: "Gera um único PDF com a lista completa de boletos emitidos no mês.",
+    tela: { label: "Financeiro → Transações", path: "/financeiro/transacoes" },
+    passos: [
+      "Abra Financeiro → Transações.",
+      "No topo (botões azul/cinza), clique em 'PDF de TODOS os boletos do mês'.",
+      "Uma nova aba abre com o relatório formatado e a impressão dispara automaticamente.",
+      "Se quiser só salvar, escolha 'Salvar como PDF' na janela de impressão.",
+    ],
+  },
+  {
+    id: "transacoes-pdf-receitas",
+    categoria: "relatorios",
+    titulo: "ABA TRANSAÇÕES — Como gerar relatório só de Receitas",
+    resumo: "PDF separado apenas com o dinheiro que entrou no mês.",
+    tela: { label: "Financeiro → Transações", path: "/financeiro/transacoes" },
+    passos: [
+      "Abra Financeiro → Transações.",
+      "Confirme o mês/ano no filtro do topo.",
+      "Clique no botão 'Relatório PDF — só Receitas'.",
+      "O PDF abre pronto pra imprimir ou salvar.",
+    ],
+  },
+  {
+    id: "transacoes-despesas",
+    categoria: "consultar",
+    titulo: "ABA TRANSAÇÕES — Como achar as despesas (pagas e pendentes)",
+    resumo: "Duas sub-abas dedicadas: o que já saiu e o que ainda vai sair.",
+    tela: { label: "Financeiro → Transações", path: "/financeiro/transacoes" },
+    passos: [
+      "Abra Financeiro → Transações.",
+      "Clique em 'Despesas pagas' para ver o que já foi pago no mês.",
+      "Clique em 'Despesas pendentes' para ver contas em aberto (ordenadas por vencimento).",
+      "Para gerar PDF só com despesas, use o botão 'Relatório PDF — só Despesas' no topo.",
+    ],
+  },
+  {
     id: "ver-cliente",
     categoria: "consultar",
     titulo: "Como ver tudo o que um cliente já pagou e o que ainda deve",
