@@ -25,6 +25,7 @@ interface TotpRecord {
 
 export default function Autenticador() {
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
   const { toast } = useToast();
 
 
