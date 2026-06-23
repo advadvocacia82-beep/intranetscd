@@ -68,6 +68,8 @@ function anthropicToOpenAIStream(
   let buffer = "";
   let tokensIn = 0;
   let tokensOut = 0;
+  let cacheRead = 0;
+  let cacheCreation = 0;
 
   return new ReadableStream({
     async start(controller) {
@@ -90,9 +92,13 @@ function anthropicToOpenAIStream(
               if (evt.type === "message_start" && evt.message?.usage) {
                 tokensIn = evt.message.usage.input_tokens ?? 0;
                 tokensOut = evt.message.usage.output_tokens ?? 0;
+                cacheRead = evt.message.usage.cache_read_input_tokens ?? 0;
+                cacheCreation = evt.message.usage.cache_creation_input_tokens ?? 0;
               } else if (evt.type === "message_delta" && evt.usage) {
                 if (typeof evt.usage.output_tokens === "number") tokensOut = evt.usage.output_tokens;
                 if (typeof evt.usage.input_tokens === "number") tokensIn = evt.usage.input_tokens;
+                if (typeof evt.usage.cache_read_input_tokens === "number") cacheRead = evt.usage.cache_read_input_tokens;
+                if (typeof evt.usage.cache_creation_input_tokens === "number") cacheCreation = evt.usage.cache_creation_input_tokens;
               } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
                 const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
@@ -108,7 +114,7 @@ function anthropicToOpenAIStream(
       } catch (e) {
         controller.error(e);
       } finally {
-        try { onDone?.(tokensIn, tokensOut); } catch (_) { /* noop */ }
+        try { onDone?.(tokensIn, tokensOut, cacheRead, cacheCreation); } catch (_) { /* noop */ }
       }
     },
   });
