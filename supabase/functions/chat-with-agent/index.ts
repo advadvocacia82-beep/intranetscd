@@ -523,8 +523,17 @@ Deno.serve(async (req) => {
         });
       }
 
+      const tP = Date.now();
       const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
         logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+        logAiUsage(supabaseAdmin, {
+          edge_function: "chat-with-agent", model, provider,
+          input_tokens: tin, output_tokens: tout,
+          user_id: userId, agent_id: agentId,
+          conversation_id: (conversationId as string | undefined) ?? null,
+          prompt_preview: lastUserText.slice(0, 300),
+          request_ms: Date.now() - tP,
+        });
       });
       return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
@@ -580,8 +589,17 @@ Deno.serve(async (req) => {
       });
     }
 
+    const tL = Date.now();
     const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
       logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+      logAiUsage(supabaseAdmin, {
+        edge_function: "chat-with-agent", model, provider,
+        input_tokens: tin, output_tokens: tout,
+        user_id: userId, agent_id: agentId,
+        conversation_id: (conversationId as string | undefined) ?? null,
+        prompt_preview: lastUserText.slice(0, 300),
+        request_ms: Date.now() - tL,
+      });
     });
     return new Response(stream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
