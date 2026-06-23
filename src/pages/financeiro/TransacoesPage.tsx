@@ -1,0 +1,776 @@
+/**
+ * Aba Transações — restaurada na Rodada 23.
+ * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
+ * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
+ */
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { format, parseISO, startOfMonth, endOfMonth, startOfDay } from "date-fns";
+import {
+  Receipt,
+  Search,
+  FileDown,
+  Printer,
+  Copy,
+  Mail,
+  ExternalLink,
+  Wallet,
+  AlertCircle,
+  TrendingDown,
+  FileText,
+  Loader2,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import { supabase } from "@/integrations/supabase/client";
+import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
+import { resolveCustomerName } from "@/lib/customer-name";
+import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { exportToPDF, type ExportColumn } from "@/lib/export-utils";
+
+const fmt = (v: number) =>
+  `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
+const fmtDate = (d?: string | null) =>
+  d ? format(parseISO(d.slice(0, 10)), "dd/MM/yyyy") : "—";
+
+type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
+type Tipo = "receita" | "despesa";
+
+interface UnifiedTx {
+  id: string;
+  source: "internal" | "asaas";
+  tipo: Tipo;
+  descricao: string;
+  cliente_nome: string;
+  categoria: string;
+  valor: number;
+  status: Status;
+  data_vencimento: string | null;
+  data_pagamento: string | null;
+  data_lancamento: string | null;
+  competencia: string | null;
+  asaas_charge_id: string | null;
+  invoice_url: string | null;
+  bank_slip_url: string | null;
+  customer_email: string | null;
+  raw: any;
+}
+
+function mapAsaasStatus(s: string, dueDate: string | null): Status {
+  const today = startOfDay(new Date());
+  switch (s) {
+    case "RECEIVED":
+    case "RECEIVED_IN_CASH":
+    case "CONFIRMED":
+      return "recebido";
+    case "OVERDUE":
+      return "atrasado";
+    case "REFUNDED":
+    case "CANCELED":
+    case "CHARGEBACK_REQUESTED":
+    case "CHARGEBACK_DISPUTE":
+    case "DUNNING_REQUESTED":
+      return "cancelado";
+    case "PENDING":
+    default:
+      if (dueDate && parseISO(dueDate) < today) return "atrasado";
+      return "pendente";
+  }
+}
+
+function normalizeStatus(tipo: Tipo, status: Status): Status {
+  if (status === "pago" || status === "recebido") {
+    return tipo === "receita" ? "recebido" : "pago";
+  }
+  return status;
+}
+
+function calcCompetencia(
+  status: Status,
+  dp: string | null,
+  dv: string | null,
+  dl: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") return dp || dv || dl;
+  if (status === "pendente" || status === "atrasado" || status === "cancelado")
+    return dv || dl || dp;
+  return dl || dv || dp;
+}
+
+const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
+  recebido: { label: "Recebido", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
+  pago: { label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
+  pendente: { label: "Pendente", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30" },
+  atrasado: { label: "Em atraso", cls: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30" },
+  cancelado: { label: "Cancelado", cls: "bg-muted text-muted-foreground border-border" },
+};
+
+function inferCategoria(raw: any): string {
+  const c = (raw?.categoria || raw?.subtipo || "").toString().toLowerCase();
+  if (!c) return "Outros";
+  if (c.includes("rpv")) return "RPV";
+  if (c.includes("precat")) return "Precatório";
+  if (c.includes("honor")) return "Honorários";
+  return raw?.categoria || "Outros";
+}
+
+export default function TransacoesPage() {
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get("tab") || "recebidos";
+
+  const now = new Date();
+  const [mes, setMes] = useState<number>(now.getMonth() + 1);
+  const [ano, setAno] = useState<number>(now.getFullYear());
+  const [categoria, setCategoria] = useState<string>("__all__");
+  const [statusFiltro, setStatusFiltro] = useState<string>("__all__");
+  const [clienteBusca, setClienteBusca] = useState("");
+
+  const dateStart = format(startOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
+  const dateEnd = format(endOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
+
+  const internalQuery = useQuery({
+    queryKey: ["transacoes_v_unif"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("fin_view_unificada")
+        .select("*")
+        .order("data_vencimento", { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const asaasQuery = useQuery({
+    queryKey: ["transacoes_v_asaas"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("asaas_charges")
+        .select("*")
+        .order("due_date", { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const { asaasMap, advboxMap } = useCustomerNameMaps();
+
+  const unified: UnifiedTx[] = useMemo(() => {
+    const internals = internalQuery.data ?? [];
+    const asaas = asaasQuery.data ?? [];
+    const linked = new Set(
+      internals.map((i: any) => i.asaas_charge_id).filter(Boolean),
+    );
+
+    const fromInternal: UnifiedTx[] = internals.map((l: any) => {
+      const tipo = (l.tipo as Tipo) || "receita";
+      const status = normalizeStatus(tipo, (l.status as Status) || "pendente");
+      const data_vencimento = l.data_vencimento ?? null;
+      const data_pagamento = l.data_pagamento ?? null;
+      const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+      const cliente_nome = resolveCustomerName({
+        saved: l.cliente_nome,
+        asaasCustomerId: l.asaas_customer_id ?? null,
+        advboxCustomerId: l.cliente_advbox_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
+      return {
+        id: `i_${l.id}`,
+        source: l.asaas_charge_id ? "asaas" : "internal",
+        tipo,
+        descricao: l.descricao || l.categoria || "—",
+        cliente_nome,
+        categoria: inferCategoria(l),
+        valor: Number(l.valor || 0),
+        status,
+        data_vencimento,
+        data_pagamento,
+        data_lancamento,
+        competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+        asaas_charge_id: l.asaas_charge_id ?? null,
+        invoice_url: null,
+        bank_slip_url: null,
+        customer_email: null,
+        raw: l,
+      };
+    });
+
+    const fromAsaas: UnifiedTx[] = asaas
+      .filter((c: any) => !linked.has(c.asaas_id))
+      .map((c: any) => {
+        const status = mapAsaasStatus(c.status, c.due_date);
+        const rp = c.raw_payload || {};
+        const data_pagamento =
+          c.payment_date ||
+          c.client_payment_date ||
+          rp.paymentDate ||
+          rp.confirmedDate ||
+          null;
+        const data_vencimento = c.due_date ?? null;
+        const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+        const cliente_nome = resolveCustomerName({
+          saved: c.customer_name,
+          asaasCustomerId: c.asaas_customer_id,
+          asaasCustomerNames: asaasMap,
+          advboxCustomerNames: advboxMap,
+        });
+        return {
+          id: `a_${c.id}`,
+          source: "asaas",
+          tipo: "receita" as Tipo,
+          descricao: c.description || "Cobrança Asaas",
+          cliente_nome,
+          categoria: "Honorários",
+          valor: Number(c.value || 0),
+          status,
+          data_vencimento,
+          data_pagamento,
+          data_lancamento,
+          competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+          asaas_charge_id: c.asaas_id ?? null,
+          invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
+          bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
+          customer_email: rp.customerEmail ?? null,
+          raw: c,
+        };
+      });
+
+    return [...fromInternal, ...fromAsaas];
+  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+
+  // Filtros gerais (período/categoria/status/cliente busca)
+  const filteredBase = useMemo(() => {
+    return unified.filter((t) => {
+      if (categoria !== "__all__" && t.categoria !== categoria) return false;
+      if (statusFiltro !== "__all__" && t.status !== statusFiltro) return false;
+      if (clienteBusca.trim()) {
+        const b = clienteBusca.trim().toLowerCase();
+        if (
+          !t.cliente_nome.toLowerCase().includes(b) &&
+          !t.descricao.toLowerCase().includes(b)
+        )
+          return false;
+      }
+      return true;
+    });
+  }, [unified, categoria, statusFiltro, clienteBusca]);
+
+  // Helpers de janela do mês
+  const inMonthByCompetencia = (t: UnifiedTx) =>
+    (t.competencia || "") >= dateStart && (t.competencia || "") <= dateEnd;
+  const inMonthByCreation = (t: UnifiedTx) =>
+    (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
+
+  // Listas das 5 sub-abas
+  const recebidos = useMemo(
+    () =>
+      filteredBase
+        .filter((t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t))
+        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+    [filteredBase, dateStart, dateEnd],
+  );
+
+  const pendentes = useMemo(
+    () =>
+      filteredBase
+        .filter(
+          (t) =>
+            t.tipo === "receita" &&
+            (t.status === "pendente" || t.status === "atrasado"),
+        )
+        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
+    [filteredBase],
+  );
+
+  const despesasPagas = useMemo(
+    () =>
+      filteredBase
+        .filter((t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t))
+        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+    [filteredBase, dateStart, dateEnd],
+  );
+
+  const despesasPendentes = useMemo(
+    () =>
+      filteredBase
+        .filter(
+          (t) =>
+            t.tipo === "despesa" &&
+            (t.status === "pendente" || t.status === "atrasado"),
+        )
+        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
+    [filteredBase],
+  );
+
+  const boletosMes = useMemo(
+    () => filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
+    [filteredBase, dateStart, dateEnd],
+  );
+
+  // KPIs
+  const kpi = useMemo(() => {
+    const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
+    const totalPendente = pendentes.reduce((s, t) => s + t.valor, 0);
+    const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
+    return {
+      totalRecebido,
+      totalPendente,
+      totalDespesasPagas,
+      qtdBoletos: boletosMes.length,
+    };
+  }, [recebidos, pendentes, despesasPagas, boletosMes]);
+
+  // PDFs
+  const gerarPdfBoletosConsolidado = () => {
+    const cols: ExportColumn[] = [
+      { key: "data_vencimento", label: "Vencimento", format: (v) => fmtDate(v) },
+      { key: "cliente_nome", label: "Cliente" },
+      { key: "descricao", label: "Descrição" },
+      { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
+      { key: "status", label: "Status", format: (v: Status) => STATUS_BADGE[v]?.label || v },
+      { key: "invoice_url", label: "Fatura online" },
+    ];
+    exportToPDF(boletosMes, cols, `Boletos emitidos — ${String(mes).padStart(2, "0")}/${ano}`);
+  };
+
+  const gerarPdfReceitas = () => {
+    const rows = filteredBase.filter(
+      (t) => t.tipo === "receita" && inMonthByCompetencia(t),
+    );
+    const cols: ExportColumn[] = [
+      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "cliente_nome", label: "Cliente" },
+      { key: "descricao", label: "Descrição" },
+      { key: "categoria", label: "Categoria" },
+      { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
+      { key: "status", label: "Status", format: (v: Status) => STATUS_BADGE[v]?.label || v },
+    ];
+    exportToPDF(rows, cols, `Receitas — ${String(mes).padStart(2, "0")}/${ano}`);
+  };
+
+  const gerarPdfDespesas = () => {
+    const rows = filteredBase.filter(
+      (t) => t.tipo === "despesa" && inMonthByCompetencia(t),
+    );
+    const cols: ExportColumn[] = [
+      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "descricao", label: "Descrição" },
+      { key: "categoria", label: "Categoria" },
+      { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
+      { key: "status", label: "Status", format: (v: Status) => STATUS_BADGE[v]?.label || v },
+    ];
+    exportToPDF(rows, cols, `Despesas — ${String(mes).padStart(2, "0")}/${ano}`);
+  };
+
+  // Ações por boleto
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const imprimirBoleto = async (t: UnifiedTx) => {
+    if (!t.asaas_charge_id) return toast.error("Boleto sem ID Asaas.");
+    setBusyId(t.id);
+    try {
+      await openAsaasBankSlipPdf(
+        t.asaas_charge_id,
+        `boleto-${t.cliente_nome || "cliente"}.pdf`,
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Falha ao abrir boleto.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const copiarLink = async (t: UnifiedTx) => {
+    const url = t.invoice_url || t.bank_slip_url;
+    if (!url) return toast.error("Sem link disponível.");
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copiado!");
+  };
+  const reenviarEmail = (t: UnifiedTx) => {
+    const url = t.invoice_url || t.bank_slip_url || "";
+    const subject = encodeURIComponent(`Boleto/Cobrança — ${t.descricao}`);
+    const body = encodeURIComponent(
+      `Olá ${t.cliente_nome || ""},\n\nSegue o link do seu boleto:\n${url}\n\nVencimento: ${fmtDate(t.data_vencimento)}\nValor: ${fmt(t.valor)}\n\nQualquer dúvida, estamos à disposição.`,
+    );
+    const to = t.customer_email || "";
+    window.open(`mailto:${to}?subject=${subject}&body=${body}`, "_blank");
+  };
+
+  // Opções de categoria reais
+  const categoriasDisp = useMemo(() => {
+    const s = new Set<string>();
+    unified.forEach((t) => t.categoria && s.add(t.categoria));
+    return Array.from(s).sort();
+  }, [unified]);
+
+  const isLoading = internalQuery.isLoading || asaasQuery.isLoading;
+
+  const setTab = (v: string) => {
+    params.set("tab", v);
+    setParams(params, { replace: true });
+  };
+
+  return (
+    <ModulePage
+      icon={Receipt}
+      title="Transações"
+      description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
+      headerAction={<ManualHelpButton section="2.7 Transações" />}
+    >
+      {/* KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <KpiCard
+          icon={Wallet}
+          label="Total recebido no mês"
+          value={fmt(kpi.totalRecebido)}
+          tone="emerald"
+        />
+        <KpiCard
+          icon={AlertCircle}
+          label="Total pendente"
+          value={fmt(kpi.totalPendente)}
+          tone="amber"
+        />
+        <KpiCard
+          icon={TrendingDown}
+          label="Despesas pagas no mês"
+          value={fmt(kpi.totalDespesasPagas)}
+          tone="red"
+        />
+        <KpiCard
+          icon={FileText}
+          label="Boletos emitidos no mês"
+          value={String(kpi.qtdBoletos)}
+          tone="violet"
+        />
+      </div>
+
+      {/* Botões PDF */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-3 flex flex-wrap gap-2">
+          <Button onClick={gerarPdfBoletosConsolidado} variant="default" size="sm" className="gap-1.5">
+            <FileDown className="h-4 w-4" /> PDF de TODOS os boletos do mês
+          </Button>
+          <Button onClick={gerarPdfReceitas} variant="outline" size="sm" className="gap-1.5">
+            <FileDown className="h-4 w-4" /> Relatório PDF — só Receitas
+          </Button>
+          <Button onClick={gerarPdfDespesas} variant="outline" size="sm" className="gap-1.5">
+            <FileDown className="h-4 w-4" /> Relatório PDF — só Despesas
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Filtros */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-3 flex flex-wrap items-end gap-2">
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
+            <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
+              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <SelectItem key={i + 1} value={String(i + 1)}>
+                    {String(i + 1).padStart(2, "0")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Ano</label>
+            <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Categoria</label>
+            <Select value={categoria} onValueChange={setCategoria}>
+              <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todas</SelectItem>
+                {categoriasDisp.map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Status</label>
+            <Select value={statusFiltro} onValueChange={setStatusFiltro}>
+              <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todos</SelectItem>
+                <SelectItem value="recebido">Recebido</SelectItem>
+                <SelectItem value="pago">Pago</SelectItem>
+                <SelectItem value="pendente">Pendente</SelectItem>
+                <SelectItem value="atrasado">Em atraso</SelectItem>
+                <SelectItem value="cancelado">Cancelado</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ml-auto flex-1 min-w-[200px] max-w-[320px]">
+            <label className="text-[10px] text-muted-foreground block mb-1">Buscar cliente</label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={clienteBusca}
+                onChange={(e) => setClienteBusca(e.target.value)}
+                placeholder="Nome do cliente..."
+                className="pl-8 h-9"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Sub-abas */}
+      <Tabs value={tabParam} onValueChange={setTab}>
+        <TabsList className="flex flex-wrap h-auto">
+          <TabsTrigger value="recebidos">Recebidos no mês ({recebidos.length})</TabsTrigger>
+          <TabsTrigger value="pendentes">Pendentes ({pendentes.length})</TabsTrigger>
+          <TabsTrigger value="despesas_pagas">Despesas pagas ({despesasPagas.length})</TabsTrigger>
+          <TabsTrigger value="despesas_pendentes">Despesas pendentes ({despesasPendentes.length})</TabsTrigger>
+          <TabsTrigger value="boletos">Boletos do mês ({boletosMes.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="recebidos">
+          <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem />
+        </TabsContent>
+        <TabsContent value="pendentes">
+          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem />
+        </TabsContent>
+        <TabsContent value="despesas_pagas">
+          <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" />
+        </TabsContent>
+        <TabsContent value="despesas_pendentes">
+          <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" />
+        </TabsContent>
+        <TabsContent value="boletos">
+          <BoletosTable
+            rows={boletosMes}
+            loading={isLoading}
+            busyId={busyId}
+            onImprimir={imprimirBoleto}
+            onCopiar={copiarLink}
+            onEmail={reenviarEmail}
+          />
+        </TabsContent>
+      </Tabs>
+    </ModulePage>
+  );
+}
+
+function KpiCard({
+  icon: Icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: any;
+  label: string;
+  value: string;
+  tone: "emerald" | "amber" | "red" | "violet";
+}) {
+  const toneMap = {
+    emerald: "bg-emerald-500/10 text-emerald-600",
+    amber: "bg-amber-500/10 text-amber-600",
+    red: "bg-red-500/10 text-red-600",
+    violet: "bg-violet-500/10 text-violet-600",
+  };
+  return (
+    <Card className="rounded-2xl">
+      <CardContent className="p-4 flex items-center gap-3">
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${toneMap[tone]}`}>
+          <Icon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted-foreground truncate">{label}</p>
+          <p className="text-lg font-bold leading-tight truncate">{value}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TxTable({
+  rows,
+  loading,
+  dateLabel,
+  dateKey,
+  showOrigem = false,
+}: {
+  rows: UnifiedTx[];
+  loading: boolean;
+  dateLabel: string;
+  dateKey: "data_pagamento" | "data_vencimento";
+  showOrigem?: boolean;
+}) {
+  if (loading)
+    return (
+      <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Carregando...</CardContent></Card>
+    );
+  if (rows.length === 0)
+    return (
+      <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum registro encontrado.</CardContent></Card>
+    );
+  return (
+    <Card className="rounded-2xl mt-3">
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{dateLabel}</TableHead>
+              <TableHead>Cliente / Descrição</TableHead>
+              <TableHead>Categoria</TableHead>
+              {showOrigem && <TableHead>Origem</TableHead>}
+              <TableHead className="text-right">Valor</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((t) => (
+              <TableRow key={t.id}>
+                <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
+                <TableCell className="text-xs">
+                  <div className="font-medium">{t.cliente_nome || "—"}</div>
+                  <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
+                </TableCell>
+                <TableCell className="text-xs">{t.categoria}</TableCell>
+                {showOrigem && (
+                  <TableCell>
+                    <Badge variant="outline" className="text-[10px]">
+                      {t.source === "asaas" ? "Asaas" : (t.raw?.origem === "advbox" ? "ADVBox" : "Manual")}
+                    </Badge>
+                  </TableCell>
+                )}
+                <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
+                    {STATUS_BADGE[t.status]?.label || t.status}
+                  </Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+function BoletosTable({
+  rows,
+  loading,
+  busyId,
+  onImprimir,
+  onCopiar,
+  onEmail,
+}: {
+  rows: UnifiedTx[];
+  loading: boolean;
+  busyId: string | null;
+  onImprimir: (t: UnifiedTx) => void;
+  onCopiar: (t: UnifiedTx) => void;
+  onEmail: (t: UnifiedTx) => void;
+}) {
+  if (loading)
+    return (
+      <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Carregando...</CardContent></Card>
+    );
+  if (rows.length === 0)
+    return (
+      <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum boleto emitido no período.</CardContent></Card>
+    );
+  return (
+    <Card className="rounded-2xl mt-3">
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Vencimento</TableHead>
+              <TableHead>Cliente</TableHead>
+              <TableHead>Descrição</TableHead>
+              <TableHead className="text-right">Valor</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((t) => {
+              const busy = busyId === t.id;
+              return (
+                <TableRow key={t.id}>
+                  <TableCell className="text-xs">{fmtDate(t.data_vencimento)}</TableCell>
+                  <TableCell className="text-xs font-medium">{t.cliente_nome || "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground truncate max-w-[260px]">{t.descricao}</TableCell>
+                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
+                      {STATUS_BADGE[t.status]?.label || t.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Imprimir boleto" onClick={() => onImprimir(t)} disabled={busy}>
+                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Baixar PDF" onClick={() => onImprimir(t)} disabled={busy}>
+                        <FileDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Copiar link da fatura" onClick={() => onCopiar(t)}>
+                        <Copy className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Reenviar por email" onClick={() => onEmail(t)}>
+                        <Mail className="h-3.5 w-3.5" />
+                      </Button>
+                      {t.invoice_url && (
+                        <Button size="icon" variant="ghost" className="h-7 w-7" title="Abrir fatura online" asChild>
+                          <a href={t.invoice_url} target="_blank" rel="noreferrer">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
