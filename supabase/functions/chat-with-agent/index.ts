@@ -3,6 +3,8 @@
 // Logs usage (tokens + cost) to agent_usage_history at stream completion.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { logAiUsage } from "../_shared/ai-logger.ts";
+import { checkBudget } from "../_shared/ai-budget.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,7 +61,7 @@ async function logUsage(supabaseAdmin: any, u: UsageInsert) {
 // Convert Anthropic SSE stream to OpenAI-compatible SSE stream + capture usage
 function anthropicToOpenAIStream(
   anthropicBody: ReadableStream<Uint8Array>,
-  onDone?: (tokensIn: number, tokensOut: number) => void,
+  onDone?: (tokensIn: number, tokensOut: number, cacheRead: number, cacheCreation: number) => void,
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
