@@ -9,6 +9,7 @@ import TotpCard from "@/components/autenticador/TotpCard";
 import AddTotpDialog from "@/components/autenticador/AddTotpDialog";
 import DeleteTotpDialog from "@/components/autenticador/DeleteTotpDialog";
 import type { TotpEntry } from "@/lib/totp";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface TotpRecord {
   id: string;
