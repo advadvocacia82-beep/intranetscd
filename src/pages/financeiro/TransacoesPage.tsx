@@ -443,7 +443,7 @@ export default function TransacoesPage() {
       icon={Receipt}
       title="Transações"
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
-      headerActions={<ManualHelpButton section="2.7 Transações" />}
+      headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
