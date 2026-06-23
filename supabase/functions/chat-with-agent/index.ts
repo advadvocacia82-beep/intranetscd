@@ -207,6 +207,14 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    // Budget check (auto-block when configured)
+    const budget = await checkBudget(supabaseAdmin);
+    if (budget.should_block) {
+      return new Response(JSON.stringify({
+        error: "Limite mensal de IA atingido. Ajuste o orçamento em /admin/custos-ia para continuar.",
+      }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const { data: userData, error: userErr } = await supabase.auth.getUser();
     if (userErr || !userData?.user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
