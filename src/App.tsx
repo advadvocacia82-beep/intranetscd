@@ -264,6 +264,7 @@ const App = () => (
 
                 {/* Financeiro - Protected */}
                 <Route path="/financeiro" element={<FinancialProtectedRoute><VisaoPorClientePage /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/transacoes" element={<FinancialProtectedRoute><TransacoesPage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/painel" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/painel-advbox" element={<FinancialProtectedRoute><PainelAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/legado" element={<Navigate to="/financeiro" replace />} />
