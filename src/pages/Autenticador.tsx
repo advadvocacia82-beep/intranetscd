@@ -9,6 +9,7 @@ import TotpCard from "@/components/autenticador/TotpCard";
 import AddTotpDialog from "@/components/autenticador/AddTotpDialog";
 import DeleteTotpDialog from "@/components/autenticador/DeleteTotpDialog";
 import type { TotpEntry } from "@/lib/totp";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface TotpRecord {
   id: string;
@@ -24,6 +25,7 @@ interface TotpRecord {
 
 export default function Autenticador() {
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
   const { toast } = useToast();
 
 
@@ -163,7 +165,7 @@ export default function Autenticador() {
               algorithm={record.algorithm}
               digits={record.digits}
               period={record.period}
-              isAdmin={record.added_by === user?.id}
+              isAdmin={isAdmin || record.added_by === user?.id}
 
               onDelete={(id) => {
                 const target = records.find((r) => r.id === id);
