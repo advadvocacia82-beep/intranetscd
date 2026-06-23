@@ -3,6 +3,8 @@
 // Logs usage (tokens + cost) to agent_usage_history at stream completion.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { logAiUsage } from "../_shared/ai-logger.ts";
+import { checkBudget } from "../_shared/ai-budget.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,13 +61,15 @@ async function logUsage(supabaseAdmin: any, u: UsageInsert) {
 // Convert Anthropic SSE stream to OpenAI-compatible SSE stream + capture usage
 function anthropicToOpenAIStream(
   anthropicBody: ReadableStream<Uint8Array>,
-  onDone?: (tokensIn: number, tokensOut: number) => void,
+  onDone?: (tokensIn: number, tokensOut: number, cacheRead: number, cacheCreation: number) => void,
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
   let tokensIn = 0;
   let tokensOut = 0;
+  let cacheRead = 0;
+  let cacheCreation = 0;
 
   return new ReadableStream({
     async start(controller) {
@@ -88,9 +92,13 @@ function anthropicToOpenAIStream(
               if (evt.type === "message_start" && evt.message?.usage) {
                 tokensIn = evt.message.usage.input_tokens ?? 0;
                 tokensOut = evt.message.usage.output_tokens ?? 0;
+                cacheRead = evt.message.usage.cache_read_input_tokens ?? 0;
+                cacheCreation = evt.message.usage.cache_creation_input_tokens ?? 0;
               } else if (evt.type === "message_delta" && evt.usage) {
                 if (typeof evt.usage.output_tokens === "number") tokensOut = evt.usage.output_tokens;
                 if (typeof evt.usage.input_tokens === "number") tokensIn = evt.usage.input_tokens;
+                if (typeof evt.usage.cache_read_input_tokens === "number") cacheRead = evt.usage.cache_read_input_tokens;
+                if (typeof evt.usage.cache_creation_input_tokens === "number") cacheCreation = evt.usage.cache_creation_input_tokens;
               } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
                 const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
@@ -106,7 +114,7 @@ function anthropicToOpenAIStream(
       } catch (e) {
         controller.error(e);
       } finally {
-        try { onDone?.(tokensIn, tokensOut); } catch (_) { /* noop */ }
+        try { onDone?.(tokensIn, tokensOut, cacheRead, cacheCreation); } catch (_) { /* noop */ }
       }
     },
   });
@@ -198,6 +206,14 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    // Budget check (auto-block when configured)
+    const budget = await checkBudget(supabaseAdmin);
+    if (budget.should_block) {
+      return new Response(JSON.stringify({
+        error: "Limite mensal de IA atingido. Ajuste o orçamento em /admin/custos-ia para continuar.",
+      }), { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const { data: userData, error: userErr } = await supabase.auth.getUser();
     if (userErr || !userData?.user) {
@@ -422,7 +438,11 @@ Deno.serve(async (req) => {
           max_tokens: maxTokens,
           temperature,
           stream: true,
-          system: systemPrompt,
+          // Prompt caching: marca o system prompt como ephemeral (cache 5min).
+          // Economia típica ~90% no input recorrente em conversas longas com o mesmo agente.
+          system: [
+            { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
+          ],
           messages: messages.map((m: any) => ({
             role: m.role,
             content: toAnthropicContent(m.content),
@@ -439,8 +459,19 @@ Deno.serve(async (req) => {
         });
       }
 
-      const stream = anthropicToOpenAIStream(aiResp.body!, (tin, tout) => {
+      const t0 = Date.now();
+      const stream = anthropicToOpenAIStream(aiResp.body!, (tin, tout, cRead, cCreate) => {
         logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+        logAiUsage(supabaseAdmin, {
+          edge_function: "chat-with-agent",
+          model, provider,
+          input_tokens: tin, output_tokens: tout,
+          cache_read_tokens: cRead, cache_creation_tokens: cCreate,
+          user_id: userId, agent_id: agentId,
+          conversation_id: (conversationId as string | undefined) ?? null,
+          prompt_preview: lastUserText.slice(0, 300),
+          request_ms: Date.now() - t0,
+        });
       });
       return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
@@ -492,8 +523,17 @@ Deno.serve(async (req) => {
         });
       }
 
+      const tP = Date.now();
       const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
         logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+        logAiUsage(supabaseAdmin, {
+          edge_function: "chat-with-agent", model, provider,
+          input_tokens: tin, output_tokens: tout,
+          user_id: userId, agent_id: agentId,
+          conversation_id: (conversationId as string | undefined) ?? null,
+          prompt_preview: lastUserText.slice(0, 300),
+          request_ms: Date.now() - tP,
+        });
       });
       return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
@@ -549,8 +589,17 @@ Deno.serve(async (req) => {
       });
     }
 
+    const tL = Date.now();
     const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
       logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
+      logAiUsage(supabaseAdmin, {
+        edge_function: "chat-with-agent", model, provider,
+        input_tokens: tin, output_tokens: tout,
+        user_id: userId, agent_id: agentId,
+        conversation_id: (conversationId as string | undefined) ?? null,
+        prompt_preview: lastUserText.slice(0, 300),
+        request_ms: Date.now() - tL,
+      });
     });
     return new Response(stream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },

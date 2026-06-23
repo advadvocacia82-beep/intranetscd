@@ -9,6 +9,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
+import BudgetBanner from "@/components/admin/BudgetBanner";
 
 export default function AppLayout() {
   const location = useLocation();
@@ -27,6 +28,7 @@ export default function AppLayout() {
       <AppSidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar />
+        <BudgetBanner />
         <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
           <ErrorBoundary>
             {!isWhatsappPage && <RoutePageGuide />}

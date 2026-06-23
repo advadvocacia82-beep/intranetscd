@@ -1288,6 +1288,42 @@ export type Database = {
           },
         ]
       }
+      ai_budget_settings: {
+        Row: {
+          alert_threshold_pct: number
+          auto_block_at_limit: boolean
+          created_at: string
+          id: string
+          monthly_limit_usd: number
+          notification_email: string | null
+          period_start_day: number
+          singleton: boolean
+          updated_at: string
+        }
+        Insert: {
+          alert_threshold_pct?: number
+          auto_block_at_limit?: boolean
+          created_at?: string
+          id?: string
+          monthly_limit_usd?: number
+          notification_email?: string | null
+          period_start_day?: number
+          singleton?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alert_threshold_pct?: number
+          auto_block_at_limit?: boolean
+          created_at?: string
+          id?: string
+          monthly_limit_usd?: number
+          notification_email?: string | null
+          period_start_day?: number
+          singleton?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_conversations: {
         Row: {
           created_at: string
@@ -1594,6 +1630,69 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ai_usage_logs: {
+        Row: {
+          agent_id: string | null
+          cache_creation_tokens: number
+          cache_read_tokens: number
+          conversation_id: string | null
+          cost_usd: number
+          created_at: string
+          edge_function: string
+          error: string | null
+          event_type: string
+          id: string
+          input_tokens: number
+          model: string | null
+          output_tokens: number
+          prompt_preview: string | null
+          provider: string | null
+          request_ms: number | null
+          status: string
+          user_id: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          cache_creation_tokens?: number
+          cache_read_tokens?: number
+          conversation_id?: string | null
+          cost_usd?: number
+          created_at?: string
+          edge_function: string
+          error?: string | null
+          event_type?: string
+          id?: string
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          prompt_preview?: string | null
+          provider?: string | null
+          request_ms?: number | null
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          cache_creation_tokens?: number
+          cache_read_tokens?: number
+          conversation_id?: string | null
+          cost_usd?: number
+          created_at?: string
+          edge_function?: string
+          error?: string | null
+          event_type?: string
+          id?: string
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          prompt_preview?: string | null
+          provider?: string | null
+          request_ms?: number | null
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       analises_contratos: {
         Row: {
