@@ -660,16 +660,16 @@ export default function TransacoesPage() {
         </TabsList>
 
         <TabsContent value="recebidos">
-          <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem />
+          <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="pendentes">
-          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem />
+          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="despesas_pagas">
-          <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" />
+          <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="despesas_pendentes">
-          <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" />
+          <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="boletos">
           <BoletosTable
@@ -679,9 +679,17 @@ export default function TransacoesPage() {
             onImprimir={imprimirBoleto}
             onCopiar={copiarLink}
             onEmail={reenviarEmail}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            deletingId={deletingId}
           />
         </TabsContent>
       </Tabs>
+      <EditarLancamentoDialog
+        open={!!editar}
+        onOpenChange={(v) => !v && setEditar(null)}
+        lancamento={editar}
+      />
     </ModulePage>
   );
 }
@@ -724,12 +732,18 @@ function TxTable({
   dateLabel,
   dateKey,
   showOrigem = false,
+  onEdit,
+  onDelete,
+  deletingId,
 }: {
   rows: UnifiedTx[];
   loading: boolean;
   dateLabel: string;
   dateKey: "data_pagamento" | "data_vencimento";
   showOrigem?: boolean;
+  onEdit: (t: UnifiedTx) => void;
+  onDelete: (t: UnifiedTx) => void;
+  deletingId: string | null;
 }) {
   if (loading)
     return (
@@ -751,32 +765,44 @@ function TxTable({
               {showOrigem && <TableHead>Origem</TableHead>}
               <TableHead className="text-right">Valor</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead className="text-right w-[110px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((t) => (
-              <TableRow key={t.id}>
-                <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
-                <TableCell className="text-xs">
-                  <div className="font-medium">{t.cliente_nome || "—"}</div>
-                  <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
-                </TableCell>
-                <TableCell className="text-xs">{t.categoria}</TableCell>
-                {showOrigem && (
+            {rows.map((t) => {
+              const realId = t.id.replace(/^[ia]_/, "");
+              return (
+                <TableRow key={t.id}>
+                  <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
+                  <TableCell className="text-xs">
+                    <div className="font-medium">{t.cliente_nome || "—"}</div>
+                    <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
+                  </TableCell>
+                  <TableCell className="text-xs">{t.categoria}</TableCell>
+                  {showOrigem && (
+                    <TableCell>
+                      <Badge variant="outline" className="text-[10px]">
+                        {t.source === "asaas" ? "Asaas" : (t.raw?.origem === "advbox" ? "ADVBox" : "Manual")}
+                      </Badge>
+                    </TableCell>
+                  )}
+                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="text-[10px]">
-                      {t.source === "asaas" ? "Asaas" : (t.raw?.origem === "advbox" ? "ADVBox" : "Manual")}
+                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
+                      {STATUS_BADGE[t.status]?.label || t.status}
                     </Badge>
                   </TableCell>
-                )}
-                <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
-                    {STATUS_BADGE[t.status]?.label || t.status}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
+                  <TableCell className="text-right">
+                    <LancamentoRowActions
+                      row={{ id: realId, asaas_charge_id: t.asaas_charge_id }}
+                      onEdit={() => onEdit(t)}
+                      onDelete={() => onDelete(t)}
+                      deleting={deletingId === realId}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </CardContent>
