@@ -817,6 +817,9 @@ function BoletosTable({
   onImprimir,
   onCopiar,
   onEmail,
+  onEdit,
+  onDelete,
+  deletingId,
 }: {
   rows: UnifiedTx[];
   loading: boolean;
@@ -824,6 +827,9 @@ function BoletosTable({
   onImprimir: (t: UnifiedTx) => void;
   onCopiar: (t: UnifiedTx) => void;
   onEmail: (t: UnifiedTx) => void;
+  onEdit: (t: UnifiedTx) => void;
+  onDelete: (t: UnifiedTx) => void;
+  deletingId: string | null;
 }) {
   if (loading)
     return (
@@ -882,6 +888,12 @@ function BoletosTable({
                           </a>
                         </Button>
                       )}
+                      <LancamentoRowActions
+                        row={{ id: t.id.replace(/^[ia]_/, ""), asaas_charge_id: t.asaas_charge_id }}
+                        onEdit={() => onEdit(t)}
+                        onDelete={() => onDelete(t)}
+                        deleting={deletingId === t.id.replace(/^[ia]_/, "")}
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
