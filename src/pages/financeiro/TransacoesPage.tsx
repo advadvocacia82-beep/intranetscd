@@ -129,12 +129,43 @@ const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
   cancelado: { label: "Cancelado", cls: "bg-muted text-muted-foreground border-border" },
 };
 
+// Normaliza a coluna `categoria` de fin_view_unificada (mesma fonte usada por
+// TODAS as 5 sub-abas) em um rótulo canônico. Boletos Asaas sem categoria
+// explícita são contabilizados como "Honorários" — pois é o que o escritório
+// emite via Asaas.
 function inferCategoria(raw: any): string {
-  const c = (raw?.categoria || raw?.subtipo || "").toString().toLowerCase();
-  if (!c) return "Outros";
+  const c = (
+    raw?.categoria ||
+    raw?.subtipo ||
+    raw?.subtipo_receita ||
+    raw?.subtipo_despesa ||
+    ""
+  )
+    .toString()
+    .toLowerCase()
+    .trim();
+
   if (c.includes("rpv")) return "RPV";
   if (c.includes("precat")) return "Precatório";
-  if (c.includes("honor")) return "Honorários";
+  if (
+    c.includes("honor") ||
+    c.includes("sucumb") ||
+    c.includes("acordo") ||
+    c.includes("mensalidade") ||
+    c.includes("entrada")
+  )
+    return "Honorários";
+  if (c.includes("salario") || c.includes("salário")) return "Salários";
+  if (c.includes("imposto")) return "Impostos";
+  if (c.includes("internet")) return "Internet";
+  if (c.includes("combust")) return "Combustível";
+  if (c.includes("material")) return "Material de Escritório";
+
+  // Lançamento interno vinculado a uma cobrança Asaas sem categoria preenchida:
+  // tratar como Honorários (idem fromAsaas), para que o filtro Categoria=Honorários
+  // pegue Recebidos + Boletos + Pendentes consistentemente.
+  if (!c && raw?.asaas_charge_id) return "Honorários";
+
   return raw?.categoria || "Outros";
 }
 

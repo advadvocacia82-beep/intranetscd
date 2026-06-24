@@ -43,8 +43,24 @@ const SECTIONS: Section[] = [
     id: "financeiro",
     title: "2. Financeiro",
     intro:
-      "O módulo Financeiro centraliza tudo dentro da intranet. O ponto de partida é sempre a tela Visão por Cliente — você escolhe o cliente e vê (e edita) tudo dele em um lugar só.",
+      "O módulo Financeiro centraliza tudo dentro da intranet. O ponto de partida no dia a dia é a aba Transações (resumo de tudo). A Visão por Cliente continua disponível pra quando precisar olhar UM cliente específico.",
     blocks: [
+      {
+        q: "Aba Transações — ponto de partida do dia a dia",
+        a: [
+          "Onde fica: menu lateral → Financeiro → Transações. É a primeira tela que abre.",
+          "Pra que serve: ver TUDO num lugar só, sem precisar pular entre clientes.",
+          "As 5 sub-abas: Recebidos no mês (quem pagou), Pendentes (quem deve), Despesas pagas, Despesas pendentes, Boletos do mês.",
+          "Como ver quem pagou esse mês: clique na aba 'Recebidos no mês'.",
+          "Como imprimir UM boleto: aba 'Boletos do mês' → ícone da impressora 🖨️ na linha.",
+          "Como baixar PDF de UM boleto: aba 'Boletos do mês' → ícone de download na linha.",
+          "Como baixar PDF de TODOS os boletos do mês: botão azul no topo da tela.",
+          "Como gerar relatório PDF só das receitas: botão vermelho no topo.",
+          "Como ver despesas: aba 'Despesas pagas' ou 'Despesas pendentes'.",
+          "Como filtrar por categoria: dropdown 'Categoria' → escolha 'Honorários' (ou outra).",
+          "Como reenviar boleto pro cliente por e-mail: aba 'Boletos do mês' → ícone de envelope ✉️ na linha.",
+        ],
+      },
       {
         q: "Como cadastrar um lançamento manual?",
         a: [
