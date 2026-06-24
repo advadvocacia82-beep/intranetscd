@@ -134,6 +134,14 @@ const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
 // explícita são contabilizados como "Honorários" — pois é o que o escritório
 // emite via Asaas.
 function inferCategoria(raw: any): string {
+  const tipoRaw = (raw?.tipo || "").toString().toLowerCase();
+  const isDespesa =
+    tipoRaw === "despesa" ||
+    tipoRaw === "saida" ||
+    tipoRaw === "saída" ||
+    tipoRaw === "expense" ||
+    tipoRaw === "debit";
+
   const c = (
     raw?.categoria ||
     raw?.subtipo ||
@@ -144,6 +152,17 @@ function inferCategoria(raw: any): string {
     .toString()
     .toLowerCase()
     .trim();
+
+  // DESPESAS: nunca aplicar regex/fallback de Honorários. Retorna a categoria
+  // crua (ou "Outros") — Honorários é exclusivo de receitas.
+  if (isDespesa) {
+    if (c.includes("salario") || c.includes("salário")) return "Salários";
+    if (c.includes("imposto")) return "Impostos";
+    if (c.includes("internet")) return "Internet";
+    if (c.includes("combust")) return "Combustível";
+    if (c.includes("material")) return "Material de Escritório";
+    return raw?.categoria || "Outros";
+  }
 
   if (c.includes("rpv")) return "RPV";
   if (c.includes("precat")) return "Precatório";
@@ -157,17 +176,13 @@ function inferCategoria(raw: any): string {
     return "Honorários";
   if (c.includes("salario") || c.includes("salário")) return "Salários";
   if (c.includes("imposto")) return "Impostos";
-  if (c.includes("internet")) return "Internet";
-  if (c.includes("combust")) return "Combustível";
-  if (c.includes("material")) return "Material de Escritório";
 
-  // Lançamento interno vinculado a uma cobrança Asaas sem categoria preenchida:
-  // tratar como Honorários (idem fromAsaas), para que o filtro Categoria=Honorários
-  // pegue Recebidos + Boletos + Pendentes consistentemente.
+  // Receita sem categoria vinculada a cobrança Asaas → Honorários.
   if (!c && raw?.asaas_charge_id) return "Honorários";
 
   return raw?.categoria || "Outros";
 }
+
 
 export default function TransacoesPage() {
   const [params, setParams] = useSearchParams();
