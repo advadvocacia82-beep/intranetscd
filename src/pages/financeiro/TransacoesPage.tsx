@@ -51,6 +51,9 @@ import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import { exportToPDF, type ExportColumn } from "@/lib/export-utils";
+import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
+import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
