@@ -49,6 +49,28 @@ const CATEGORIAS: { key: Categoria; label: string; icon: any; cor: string }[] = 
 
 const TAREFAS: Tarefa[] = [
   {
+    id: "transacoes-ponto-de-partida",
+    categoria: "consultar",
+    titulo: "Aba Transações — ponto de partida do dia a dia",
+    resumo:
+      "É a primeira tela que abre no Financeiro. Reúne TUDO num lugar só (recebidos, pendentes, despesas e boletos), sem precisar pular entre clientes.",
+    tela: { label: "Financeiro → Transações", path: "/financeiro/transacoes" },
+    passos: [
+      "Onde fica: menu lateral → Financeiro → Transações. É a primeira tela que abre.",
+      "Pra que serve: ver TUDO num lugar só, sem precisar pular entre clientes.",
+      "As 5 sub-abas: 'Recebidos no mês' (quem pagou) · 'Pendentes' (quem deve) · 'Despesas pagas' · 'Despesas pendentes' · 'Boletos do mês'.",
+      "Como ver quem pagou esse mês: clique na aba 'Recebidos no mês'.",
+      "Como imprimir UM boleto: aba 'Boletos do mês' → ícone da impressora 🖨️ na linha do cliente.",
+      "Como baixar PDF de UM boleto: aba 'Boletos do mês' → ícone de download na linha.",
+      "Como baixar PDF de TODOS os boletos do mês: botão azul 'PDF de TODOS os boletos do mês' no topo da tela.",
+      "Como gerar relatório PDF só das receitas: botão vermelho 'Relatório PDF — só Receitas' no topo.",
+      "Como ver despesas: abra a aba 'Despesas pagas' (o que já saiu) ou 'Despesas pendentes' (contas em aberto).",
+      "Como filtrar por categoria: no topo da tela, use o dropdown 'Categoria' e escolha 'Honorários' (ou outra categoria). O filtro vale para TODAS as 5 sub-abas ao mesmo tempo.",
+      "Como reenviar boleto por e-mail: aba 'Boletos do mês' → ícone de envelope ✉️ na linha. Abre um e-mail pronto com o link da fatura.",
+      "Dica: o ponto de partida no dia a dia é esta aba Transações (resumo de tudo). A 'Visão por Cliente' continua disponível pra quando precisar olhar UM cliente específico.",
+    ],
+  },
+  {
     id: "transacoes-recebidos",
     categoria: "consultar",
     titulo: "ABA TRANSAÇÕES — Como ver tudo o que recebi no mês",
@@ -62,6 +84,7 @@ const TAREFAS: Tarefa[] = [
       "Para filtrar por cliente, digite o nome no campo 'Buscar cliente' no canto direito.",
     ],
   },
+
   {
     id: "transacoes-imprimir-boleto",
     categoria: "cobrar",
