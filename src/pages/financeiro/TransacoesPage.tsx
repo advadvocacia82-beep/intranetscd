@@ -51,6 +51,9 @@ import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import { exportToPDF, type ExportColumn } from "@/lib/export-utils";
+import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
+import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
@@ -484,6 +487,50 @@ export default function TransacoesPage() {
     setParams(params, { replace: true });
   };
 
+  const { remove: removeLancamento, deletingId } = useLancamentoActions();
+  const [editar, setEditar] = useState<any | null>(null);
+
+  // Para rows oriundas só do Asaas (sem fin_lancamentos espelho), buscamos a linha
+  // correspondente em fin_lancamentos via asaas_charge_id ao editar.
+  async function handleEdit(t: UnifiedTx) {
+    if (t.id.startsWith("i_")) {
+      setEditar(t.raw);
+      return;
+    }
+    if (t.asaas_charge_id) {
+      const { data } = await supabase
+        .from("fin_lancamentos")
+        .select("*")
+        .eq("asaas_charge_id", t.asaas_charge_id)
+        .maybeSingle();
+      if (data) setEditar(data);
+      else toast.error("Sincronize com o Asaas antes de editar este registro.");
+    }
+  }
+
+  async function handleDelete(t: UnifiedTx) {
+    // Para rows asaas-only, removeLancamento precisa de id de fin_lancamentos.
+    // Se não houver espelho local, deletamos via asaas-delete-charge e pronto.
+    if (t.id.startsWith("a_") && t.asaas_charge_id) {
+      const { data: mirror } = await supabase
+        .from("fin_lancamentos")
+        .select("id, asaas_charge_id")
+        .eq("asaas_charge_id", t.asaas_charge_id)
+        .maybeSingle();
+      if (mirror) await removeLancamento(mirror);
+      else {
+        const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
+          body: { asaas_id: t.asaas_charge_id },
+        });
+        if (error || data?.error) toast.error(error?.message || data?.error || "Falha ao excluir no Asaas");
+        else toast.success("Cobrança excluída no Asaas.");
+      }
+      return;
+    }
+    const realId = t.id.replace(/^i_/, "");
+    await removeLancamento({ id: realId, asaas_charge_id: t.asaas_charge_id });
+  }
+
   return (
     <ModulePage
       icon={Receipt}
@@ -613,16 +660,16 @@ export default function TransacoesPage() {
         </TabsList>
 
         <TabsContent value="recebidos">
-          <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem />
+          <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="pendentes">
-          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem />
+          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="despesas_pagas">
-          <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" />
+          <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="despesas_pendentes">
-          <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" />
+          <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="boletos">
           <BoletosTable
@@ -632,9 +679,17 @@ export default function TransacoesPage() {
             onImprimir={imprimirBoleto}
             onCopiar={copiarLink}
             onEmail={reenviarEmail}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            deletingId={deletingId}
           />
         </TabsContent>
       </Tabs>
+      <EditarLancamentoDialog
+        open={!!editar}
+        onOpenChange={(v) => !v && setEditar(null)}
+        lancamento={editar}
+      />
     </ModulePage>
   );
 }
@@ -677,12 +732,18 @@ function TxTable({
   dateLabel,
   dateKey,
   showOrigem = false,
+  onEdit,
+  onDelete,
+  deletingId,
 }: {
   rows: UnifiedTx[];
   loading: boolean;
   dateLabel: string;
   dateKey: "data_pagamento" | "data_vencimento";
   showOrigem?: boolean;
+  onEdit: (t: UnifiedTx) => void;
+  onDelete: (t: UnifiedTx) => void;
+  deletingId: string | null;
 }) {
   if (loading)
     return (
@@ -704,32 +765,44 @@ function TxTable({
               {showOrigem && <TableHead>Origem</TableHead>}
               <TableHead className="text-right">Valor</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead className="text-right w-[110px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((t) => (
-              <TableRow key={t.id}>
-                <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
-                <TableCell className="text-xs">
-                  <div className="font-medium">{t.cliente_nome || "—"}</div>
-                  <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
-                </TableCell>
-                <TableCell className="text-xs">{t.categoria}</TableCell>
-                {showOrigem && (
+            {rows.map((t) => {
+              const realId = t.id.replace(/^[ia]_/, "");
+              return (
+                <TableRow key={t.id}>
+                  <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
+                  <TableCell className="text-xs">
+                    <div className="font-medium">{t.cliente_nome || "—"}</div>
+                    <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
+                  </TableCell>
+                  <TableCell className="text-xs">{t.categoria}</TableCell>
+                  {showOrigem && (
+                    <TableCell>
+                      <Badge variant="outline" className="text-[10px]">
+                        {t.source === "asaas" ? "Asaas" : (t.raw?.origem === "advbox" ? "ADVBox" : "Manual")}
+                      </Badge>
+                    </TableCell>
+                  )}
+                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="text-[10px]">
-                      {t.source === "asaas" ? "Asaas" : (t.raw?.origem === "advbox" ? "ADVBox" : "Manual")}
+                    <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
+                      {STATUS_BADGE[t.status]?.label || t.status}
                     </Badge>
                   </TableCell>
-                )}
-                <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
-                    {STATUS_BADGE[t.status]?.label || t.status}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
+                  <TableCell className="text-right">
+                    <LancamentoRowActions
+                      row={{ id: realId, asaas_charge_id: t.asaas_charge_id }}
+                      onEdit={() => onEdit(t)}
+                      onDelete={() => onDelete(t)}
+                      deleting={deletingId === realId}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </CardContent>
@@ -744,6 +817,9 @@ function BoletosTable({
   onImprimir,
   onCopiar,
   onEmail,
+  onEdit,
+  onDelete,
+  deletingId,
 }: {
   rows: UnifiedTx[];
   loading: boolean;
@@ -751,6 +827,9 @@ function BoletosTable({
   onImprimir: (t: UnifiedTx) => void;
   onCopiar: (t: UnifiedTx) => void;
   onEmail: (t: UnifiedTx) => void;
+  onEdit: (t: UnifiedTx) => void;
+  onDelete: (t: UnifiedTx) => void;
+  deletingId: string | null;
 }) {
   if (loading)
     return (
@@ -809,6 +888,12 @@ function BoletosTable({
                           </a>
                         </Button>
                       )}
+                      <LancamentoRowActions
+                        row={{ id: t.id.replace(/^[ia]_/, ""), asaas_charge_id: t.asaas_charge_id }}
+                        onEdit={() => onEdit(t)}
+                        onDelete={() => onDelete(t)}
+                        deleting={deletingId === t.id.replace(/^[ia]_/, "")}
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
