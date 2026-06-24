@@ -30,6 +30,8 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import HelpTip from "@/components/ui/HelpTip";
 
 const fmt = (v: number) =>
@@ -109,6 +111,7 @@ export default function VisaoPorClientePage() {
   const [tabAtiva, setTabAtiva] = useState<TabMovimentos>("tudo");
   const [novoOpen, setNovoOpen] = useState(false);
   const [editar, setEditar] = useState<any | null>(null);
+  const { remove: removeLancamento, deletingId } = useLancamentoActions();
 
   // Dados unificados
   const { data: movs = [], isLoading } = useQuery({
@@ -590,15 +593,13 @@ export default function VisaoPorClientePage() {
                               {m.tipo === "receita" ? "+" : "−"} {fmt(Number(m.valor || 0))}
                             </TableCell>
                             <TableCell>{statusBadge(m.status)}</TableCell>
-                            <TableCell>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs"
-                                onClick={() => setEditar(m)}
-                              >
-                                Editar
-                              </Button>
+                            <TableCell className="text-right">
+                              <LancamentoRowActions
+                                row={m}
+                                onEdit={(r) => setEditar(r)}
+                                onDelete={(r) => removeLancamento(r)}
+                                deleting={deletingId === m.id}
+                              />
                             </TableCell>
                           </TableRow>
                         ))}
