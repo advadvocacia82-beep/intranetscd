@@ -231,16 +231,49 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
 
       toast.success("Lançamento atualizado!");
 
+      // Propaga para Asaas se este lançamento veio de uma cobrança Asaas
+      const asaasId: string | null = lancamento.asaas_charge_id ?? null;
+      if (asaasId) {
+        try {
+          const billingMap: Record<string, string> = {
+            boleto: "BOLETO",
+            pix: "PIX",
+            carne: "BOLETO",
+            cartao_credito: "CREDIT_CARD",
+            dinheiro: "UNDEFINED",
+            transferencia: "UNDEFINED",
+          };
+          const payload: any = {
+            asaas_id: asaasId,
+            value: v,
+            due_date: dataVenc || undefined,
+            description: descricao,
+            billing_type: billingMap[formaPagamento] || undefined,
+          };
+          // Se mudou para pago, dispara baixa manual no Asaas (receiveInCash)
+          if (status === "pago") {
+            payload.status = "RECEIVED";
+            payload.payment_date = dataPag || new Date().toISOString().slice(0, 10);
+          }
+          const { data: au, error: aerr } = await supabase.functions.invoke("asaas-update-charge", {
+            body: payload,
+          });
+          if (aerr) toast.warning(`Asaas: ${aerr.message}`);
+          else if (au?.error) toast.warning(`Asaas: ${au.error}`);
+          else if (au?.received_in_cash) toast.success("Baixa manual registrada no Asaas.");
+          else toast.success("Sincronizado com Asaas.");
+        } catch (err: any) {
+          toast.warning(`Asaas: ${err?.message || "erro ao sincronizar"}`);
+        }
+      }
+
       // Auto-sync com ADVBox (cria se ainda não existe lá, atualiza se já existe)
       try {
-        console.log("[ADVBox sync edit] invoking with id:", lancamento.id);
         const { data, error: e2 } = await supabase.functions.invoke("push-advbox-transaction", {
           body: { lancamento_ids: [lancamento.id] },
         });
-        console.log("[ADVBox sync edit] result:", data, "err:", e2);
-        if (e2) {
-          toast.warning(`ADVBox: ${e2.message}`);
-        } else if (data?.pending > 0) {
+        if (e2) toast.warning(`ADVBox: ${e2.message}`);
+        else if (data?.pending > 0) {
           const m = (data?.missing_summary ?? []).slice(0, 3).join(" • ");
           toast.warning(`Pendente no ADVBox. ${m ? "Faltando: " + m : ""} Configure em Sync ADVBox › Mapeamento.`, { duration: 8000 });
         } else if ((data?.pushed ?? 0) > 0 || (data?.updated ?? 0) > 0) {
@@ -250,7 +283,12 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         toast.warning(`ADVBox: ${err?.message || "erro ao sincronizar"}`);
       }
 
-      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),
+        qc.invalidateQueries({ queryKey: ["visao_cliente_movs"] }),
+        qc.invalidateQueries({ queryKey: ["transacoes_internal"] }),
+        qc.invalidateQueries({ queryKey: ["transacoes_asaas"] }),
+      ]);
       onOpenChange(false);
     } catch (e: any) {
       toast.error(e.message || "Erro ao salvar");
