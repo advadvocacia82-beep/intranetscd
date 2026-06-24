@@ -487,6 +487,50 @@ export default function TransacoesPage() {
     setParams(params, { replace: true });
   };
 
+  const { remove: removeLancamento, deletingId } = useLancamentoActions();
+  const [editar, setEditar] = useState<any | null>(null);
+
+  // Para rows oriundas só do Asaas (sem fin_lancamentos espelho), buscamos a linha
+  // correspondente em fin_lancamentos via asaas_charge_id ao editar.
+  async function handleEdit(t: UnifiedTx) {
+    if (t.id.startsWith("i_")) {
+      setEditar(t.raw);
+      return;
+    }
+    if (t.asaas_charge_id) {
+      const { data } = await supabase
+        .from("fin_lancamentos")
+        .select("*")
+        .eq("asaas_charge_id", t.asaas_charge_id)
+        .maybeSingle();
+      if (data) setEditar(data);
+      else toast.error("Sincronize com o Asaas antes de editar este registro.");
+    }
+  }
+
+  async function handleDelete(t: UnifiedTx) {
+    // Para rows asaas-only, removeLancamento precisa de id de fin_lancamentos.
+    // Se não houver espelho local, deletamos via asaas-delete-charge e pronto.
+    if (t.id.startsWith("a_") && t.asaas_charge_id) {
+      const { data: mirror } = await supabase
+        .from("fin_lancamentos")
+        .select("id, asaas_charge_id")
+        .eq("asaas_charge_id", t.asaas_charge_id)
+        .maybeSingle();
+      if (mirror) await removeLancamento(mirror);
+      else {
+        const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
+          body: { asaas_id: t.asaas_charge_id },
+        });
+        if (error || data?.error) toast.error(error?.message || data?.error || "Falha ao excluir no Asaas");
+        else toast.success("Cobrança excluída no Asaas.");
+      }
+      return;
+    }
+    const realId = t.id.replace(/^i_/, "");
+    await removeLancamento({ id: realId, asaas_charge_id: t.asaas_charge_id });
+  }
+
   return (
     <ModulePage
       icon={Receipt}
