@@ -142,11 +142,13 @@ serve(async (req) => {
       zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
     }
 
+    const zapiStarted = Date.now();
     const zapiRes = await fetch(`${BASE_URL}${zapiEndpoint}`, {
       method: "POST",
       headers: ZAPI_HEADERS,
       body: JSON.stringify(zapiBody),
     });
+    const latencyMs = Date.now() - zapiStarted;
 
     const zapiData = await zapiRes.json();
     console.log("Z-API response:", zapiData);
@@ -177,8 +179,9 @@ serve(async (req) => {
       }
     }
 
+    let dbMessageId: string | null = null;
     if (conversationId && userId) {
-      await supabase.from("whatsapp_messages").insert({
+      const { data: insertedMessage, error: insertMsgError } = await supabase.from("whatsapp_messages").insert({
         conversation_id: conversationId,
         user_id: userId,
         message_type: type,
@@ -188,13 +191,25 @@ serve(async (req) => {
         zapi_message_id: zapiData?.messageId || zapiData?.id || null,
         status: deliverySucceeded ? "sent" : "failed",
         channel: "whatsapp",
-      });
+      }).select("id").maybeSingle();
+      if (insertMsgError) console.error("whatsapp_messages insert error:", insertMsgError);
+      dbMessageId = insertedMessage?.id ?? null;
 
       await supabase
         .from("whatsapp_conversations")
         .update({ last_message: content || fileUrl || "", last_message_at: new Date().toISOString() })
         .eq("id", conversationId);
     }
+
+    await supabase.from("whatsapp_message_send_log" as any).insert({
+      message_id: dbMessageId,
+      phone_to: recipient,
+      payload: { sector, endpoint: zapiEndpoint, body: zapiBody },
+      zapi_response: zapiData,
+      status_http: zapiRes.status,
+      latency_ms: latencyMs,
+      error_text: deliverySucceeded ? null : JSON.stringify(zapiData).slice(0, 1000),
+    }).then(() => null, (e) => console.error("send log insert failed", e));
 
     return new Response(JSON.stringify(zapiData), {
       status: deliverySucceeded ? 200 : 400,
