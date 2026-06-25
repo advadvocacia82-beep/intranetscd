@@ -77,7 +77,15 @@ serve(async (req) => {
           if (phoneRaw.includes("@g.us") || (c.isGroup === true)) continue;
           const name = c.name || c.pushName || c.shortName || null;
           const lastTs = c.lastMessageTime || c.messageTimestamp || null;
-          const lastIso = lastTs ? new Date((lastTs > 1e12 ? lastTs : lastTs * 1000)).toISOString() : new Date().toISOString();
+          let lastIso = new Date().toISOString();
+          try {
+            if (lastTs) {
+              const ms = Number(lastTs) > 1e12 ? Number(lastTs) : Number(lastTs) * 1000;
+              const d = new Date(ms);
+              if (!isNaN(d.getTime())) lastIso = d.toISOString();
+            }
+          } catch { /* keep default */ }
+
 
           const { data: existingConv } = await supabase
             .from("whatsapp_conversations")
