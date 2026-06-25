@@ -339,9 +339,11 @@ serve(async (req) => {
     // Audit
     await supabase.from("whatsapp_ai_audit_log").insert({
       conversation_id,
-      action: `auto_agent:${action}`,
-      payload: { message_id, captured_name: capturedName, lead_id: leadId },
-    }).catch(() => null);
+      contact_phone: conv.contact_phone,
+      event_type: `auto_agent:${action}`,
+      ai_response_attempted: action.startsWith("agent_replied") || action === "welcome_sent" || action === "name_captured",
+      metadata: { message_id, captured_name: capturedName, lead_id: leadId, action },
+    }).catch((e) => { console.error("audit insert failed", e); return null; });
 
     return new Response(JSON.stringify({ ok: true, action, lead_id: leadId, captured_name: capturedName }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
