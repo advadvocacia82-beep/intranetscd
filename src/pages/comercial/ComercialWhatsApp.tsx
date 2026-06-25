@@ -704,7 +704,9 @@ export default function ComercialWhatsApp() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <SyncMessagesButton conversationId={activeId} />
+          <SetupWebhookButton />
           <ZapiTestConnectionButton />
+
           <AutoAgentToggle />
           <AutoQualifyToggle />
         </div>
