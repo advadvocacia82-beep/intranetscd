@@ -294,6 +294,35 @@ export default function VisaoPorClientePage() {
       ? "Este cliente não tem RPV nem Precatório vinculado."
       : "Nenhum movimento para este cliente.";
 
+  const exportarAnaliseCliente = async (nome: string) => {
+    try {
+      toast.loading("Gerando análise...", { id: "exp-cli" });
+      const { rows, centrosMap } = await fetchUnifiedAll();
+      const start = subMonths(startOfMonth(new Date()), 11);
+      const end = endOfMonth(new Date());
+      const linhas = aggregateByCliente(rows, centrosMap, { start, end, search: nome });
+      const apenasCliente = linhas.filter(
+        (l) => l.cliente.toLowerCase() === nome.toLowerCase()
+      );
+      const rowsCliente = rows.filter(
+        (r) => (r.cliente_nome || "").trim().toLowerCase() === nome.toLowerCase()
+      );
+      const projecao = projetar6Meses(rowsCliente);
+      const kpis = calcKPIs(apenasCliente, projecao);
+      await exportPDF({
+        titulo: `Análise individual — ${nome}`,
+        periodoLabel: `Últimos 12 meses (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`,
+        kpis,
+        linhas: apenasCliente,
+        projecao,
+        subTitulo: `Cliente: ${nome}`,
+      });
+      toast.success("Análise exportada", { id: "exp-cli" });
+    } catch (e: any) {
+      toast.error("Erro ao exportar: " + (e?.message || String(e)), { id: "exp-cli" });
+    }
+  };
+
   return (
     <ModulePage
       icon={Users}
