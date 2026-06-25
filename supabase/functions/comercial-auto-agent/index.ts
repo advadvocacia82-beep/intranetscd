@@ -148,6 +148,37 @@ serve(async (req) => {
       });
     }
 
+    const { data: autoAgentSetting } = await supabase
+      .from("system_settings")
+      .select("value")
+      .eq("key", "comercial_auto_agent")
+      .maybeSingle();
+    if ((autoAgentSetting?.value as any)?.enabled === false) {
+      await supabase.from("whatsapp_ai_audit_log").insert({
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: "auto_agent:disabled",
+        ai_response_attempted: false,
+        metadata: { message_id, action: "disabled" },
+      }).catch(() => null);
+      return new Response(JSON.stringify({ skipped: "auto_agent_disabled" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: alreadyHandled } = await supabase
+      .from("whatsapp_ai_audit_log")
+      .select("id")
+      .eq("conversation_id", conversation_id)
+      .contains("metadata", { message_id })
+      .limit(1)
+      .maybeSingle();
+    if (alreadyHandled?.id) {
+      return new Response(JSON.stringify({ skipped: "already_handled" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const state = (conv.conversation_state as any) || {};
     const hasName = (conv.contact_name || "").trim().length >= 2;
 
