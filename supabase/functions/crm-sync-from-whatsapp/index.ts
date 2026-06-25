@@ -13,14 +13,13 @@ const corsHeaders = {
 
 // Heurística de etapa baseada em sinais
 type Stage =
-  | "novo_lead" | "primeiro_contato" | "qualificacao" | "qualificado"
-  | "aguardando_agendamento" | "agendado" | "em_atendimento_humano"
-  | "proposta_enviada" | "fechado_ganho" | "fechado_perdido";
+  | "novo_lead" | "primeiro_contato" | "qualificacao" | "lead_interessado"
+  | "em_atendimento" | "agendamento" | "atendimento_humano"
+  | "convertido" | "perdido";
 
 const STAGE_ORDER: Stage[] = [
-  "novo_lead","primeiro_contato","qualificacao","qualificado",
-  "aguardando_agendamento","agendado","em_atendimento_humano",
-  "proposta_enviada","fechado_ganho","fechado_perdido",
+  "novo_lead","primeiro_contato","qualificacao","lead_interessado",
+  "em_atendimento","agendamento","atendimento_humano","convertido","perdido",
 ];
 
 function extractName(text: string): string | null {
@@ -146,15 +145,15 @@ serve(async (req) => {
 
   let nextStage: Stage = previousStage;
   if (!overrideRecent) {
-    if (handoffSent) nextStage = "aguardando_agendamento";
-    else if (hasHumanReply) nextStage = "em_atendimento_humano";
+    if (handoffSent) nextStage = "agendamento";
+    else if (hasHumanReply) nextStage = "atendimento_humano";
     else if (finalName && inboundText.length > 20) nextStage = "qualificacao";
     else if (hasBotReply) nextStage = "primeiro_contato";
     else nextStage = "novo_lead";
 
     // Não regredir
     if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
-        && !["fechado_perdido","fechado_ganho"].includes(previousStage)) {
+        && !["perdido","convertido"].includes(previousStage)) {
       nextStage = previousStage;
     }
   }
