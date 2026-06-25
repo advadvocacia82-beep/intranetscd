@@ -381,7 +381,7 @@ export default function ComercialWhatsApp() {
       </div>
 
       {/* 3-column grid — fixed widths, no reflow */}
-      <div className="flex-1 min-h-0 grid grid-cols-[320px_1fr_320px]">
+      <div className="flex-1 min-h-0 grid grid-cols-[320px_1fr]">
         {/* ── Left: conv list ── */}
         <div className="border-r flex flex-col min-h-0 bg-card">
           <div className="p-3 border-b shrink-0">
