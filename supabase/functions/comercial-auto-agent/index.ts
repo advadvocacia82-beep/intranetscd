@@ -179,6 +179,7 @@ serve(async (req) => {
       await supabase
         .from("whatsapp_conversations")
         .update({
+          last_message: WELCOME,
           last_message_at: new Date().toISOString(),
           conversation_state: { ...state, awaiting_name: true, agent_active: true },
         })
@@ -213,7 +214,7 @@ serve(async (req) => {
         });
         await supabase
           .from("whatsapp_conversations")
-          .update({ last_message_at: new Date().toISOString() })
+          .update({ last_message: ack, last_message_at: new Date().toISOString() })
           .eq("id", conversation_id);
         action = "name_captured";
       } else {
@@ -315,7 +316,7 @@ serve(async (req) => {
                   });
                   await supabase
                     .from("whatsapp_conversations")
-                    .update({ last_message_at: new Date().toISOString() })
+                    .update({ last_message: reply, last_message_at: new Date().toISOString() })
                     .eq("id", conversation_id);
                   action = `agent_replied:${agent.name || agentId}`;
                 } else {
