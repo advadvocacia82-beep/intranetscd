@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
         event_type: "auto_qualify:disabled",
         ai_response_attempted: "false",
         metadata: { action: "disabled" },
-      }).catch(() => null);
+      }).then(() => null, () => null);
       return new Response(JSON.stringify({ skipped: "auto_qualify_disabled" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
       event_type: `auto_qualify:${cls.status}`,
       ai_response_attempted: String(usedAi),
       metadata: { classification: cls, used_ai: usedAi, updated: shouldUpdate },
-    }).catch(() => null);
+    }).then(() => null, () => null);
 
     await supabase.from("agent_logs").insert({
       user_id: conv.user_id,
