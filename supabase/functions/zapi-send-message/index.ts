@@ -192,7 +192,7 @@ serve(async (req) => {
 
       await supabase
         .from("whatsapp_conversations")
-        .update({ last_message_at: new Date().toISOString() })
+        .update({ last_message: content || fileUrl || "", last_message_at: new Date().toISOString() })
         .eq("id", conversationId);
     }
 
