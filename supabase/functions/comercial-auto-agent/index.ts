@@ -230,19 +230,30 @@ serve(async (req) => {
         .maybeSingle();
       const agentId = (qualifyCfg?.value as any)?.agent_id ?? null;
 
-      if (!agentId) {
-        action = "no_agent_selected";
-      } else {
-        // Busca o agente
-        const { data: agent } = await supabase
+      let agent: any = null;
+      if (agentId) {
+        const { data } = await supabase
           .from("whatsapp_ai_agents_pack")
           .select("id, name, system_prompt, temperatura, modelo")
           .eq("id", agentId)
           .maybeSingle();
+        agent = data;
+      }
+      if (!agent) {
+        // Fallback: usa primeiro agente ativo do setor comercial
+        const { data } = await supabase
+          .from("whatsapp_ai_agents_pack")
+          .select("id, name, system_prompt, temperatura, modelo")
+          .eq("ativo", true)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        agent = data;
+      }
 
-        if (!agent) {
-          action = "agent_not_found";
-        } else {
+      if (!agent) {
+        action = "no_agent_available";
+      } else {
           // Últimas 10 mensagens da conversa em ordem cronológica
           const { data: historyRaw } = await supabase
             .from("whatsapp_messages")
