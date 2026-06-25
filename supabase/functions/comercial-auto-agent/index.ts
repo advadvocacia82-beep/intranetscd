@@ -1,0 +1,257 @@
+// Agente automático do WhatsApp Comercial
+// Acionado pelo trigger trg_comercial_auto_agent em INSERT de mensagem inbound.
+// 1) Se contact_name vazio e nenhuma outbound anterior: envia boas-vindas + marca awaiting_name
+// 2) Se awaiting_name: extrai nome via Lovable AI, atualiza conv + upsert crm_leads
+// 3) Sempre faz upsert/update do crm_leads vinculado e registra crm_lead_interacoes
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const WELCOME =
+  "Olá! Seja bem-vindo ao escritório Dra. Sueli Pereira Dias. 😊 Posso te ajudar melhor? Qual seu nome, por favor?";
+
+async function zapiSendText(phone: string, message: string) {
+  const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+  const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
+  const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
+  if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
+    throw new Error("Z-API Comercial secrets ausentes");
+  }
+  const url = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}/send-text`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
+    body: JSON.stringify({ phone, message }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function extractNameFromMessage(text: string): Promise<string | null> {
+  const key = Deno.env.get("LOVABLE_API_KEY");
+  if (!key) return null;
+  try {
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+      body: JSON.stringify({
+        model: "google/gemini-3-flash-preview",
+        messages: [
+          {
+            role: "system",
+            content:
+              "Extraia APENAS o primeiro nome (ou nome completo curto) que a pessoa informou. " +
+              "Responda em JSON: {\"name\": \"...\"} ou {\"name\": null} se não houver nome claro.",
+          },
+          { role: "user", content: text },
+        ],
+        response_format: { type: "json_object" },
+      }),
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const raw = j.choices?.[0]?.message?.content || "{}";
+    const parsed = JSON.parse(raw);
+    const name = (parsed?.name || "").toString().trim();
+    if (!name || name.length < 2 || name.length > 80) return null;
+    return name;
+  } catch {
+    return null;
+  }
+}
+
+async function upsertCrmLead(
+  supabase: any,
+  payload: { phone: string; name: string | null; conversationId: string; userId: string },
+) {
+  const phone = payload.phone;
+  // Procura por telefone
+  const { data: existing } = await supabase
+    .from("crm_leads")
+    .select("id, nome")
+    .eq("telefone", phone)
+    .maybeSingle();
+
+  let leadId: string | null = existing?.id ?? null;
+
+  if (leadId) {
+    const patch: any = { updated_at: new Date().toISOString() };
+    if (payload.name && (!existing?.nome || existing.nome.length < 2)) {
+      patch.nome = payload.name;
+    }
+    await supabase.from("crm_leads").update(patch).eq("id", leadId);
+  } else {
+    const { data: created } = await supabase
+      .from("crm_leads")
+      .insert({
+        nome: payload.name || phone,
+        telefone: phone,
+        origem: "whatsapp_comercial",
+        status: "novo",
+        created_by: payload.userId,
+      })
+      .select("id")
+      .single();
+    leadId = created?.id ?? null;
+  }
+
+  if (leadId) {
+    await supabase
+      .from("whatsapp_conversations")
+      .update({ lead_id: leadId, updated_at: new Date().toISOString() })
+      .eq("id", payload.conversationId);
+  }
+
+  return leadId;
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  try {
+    const { conversation_id, message_id } = await req.json();
+    if (!conversation_id || !message_id) {
+      return new Response(JSON.stringify({ error: "missing ids" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Carrega conversa + mensagem
+    const { data: conv } = await supabase
+      .from("whatsapp_conversations")
+      .select("id, user_id, contact_phone, contact_name, sector, ai_disabled, conversation_state, lead_id")
+      .eq("id", conversation_id)
+      .single();
+    if (!conv || conv.sector !== "comercial" || conv.ai_disabled) {
+      return new Response(JSON.stringify({ skipped: "not-comercial-or-disabled" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: msg } = await supabase
+      .from("whatsapp_messages")
+      .select("id, content, is_from_contact, created_at")
+      .eq("id", message_id)
+      .single();
+    if (!msg || !msg.is_from_contact) {
+      return new Response(JSON.stringify({ skipped: "not-inbound" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const state = (conv.conversation_state as any) || {};
+    const hasName = (conv.contact_name || "").trim().length >= 2;
+
+    // Conta outbound anteriores
+    const { count: outboundCount } = await supabase
+      .from("whatsapp_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", conversation_id)
+      .eq("is_from_contact", false);
+
+    let action = "none";
+    let capturedName: string | null = null;
+
+    // FLUXO 1 — primeira mensagem, sem nome, sem boas-vindas ainda
+    if (!hasName && (outboundCount ?? 0) === 0) {
+      const sent = await zapiSendText(conv.contact_phone, WELCOME);
+      const zapiId = sent.data?.messageId || sent.data?.id || null;
+      await supabase.from("whatsapp_messages").insert({
+        conversation_id,
+        user_id: conv.user_id,
+        message_type: "text",
+        content: WELCOME,
+        is_from_contact: false,
+        is_ai_response: true,
+        zapi_message_id: zapiId,
+        status: sent.ok ? "sent" : "failed",
+        channel: "whatsapp",
+      });
+      await supabase
+        .from("whatsapp_conversations")
+        .update({
+          last_message_at: new Date().toISOString(),
+          conversation_state: { ...state, awaiting_name: true, agent_active: true },
+        })
+        .eq("id", conversation_id);
+      action = "welcome_sent";
+    }
+    // FLUXO 2 — aguardando nome
+    else if (!hasName && state.awaiting_name) {
+      capturedName = await extractNameFromMessage(msg.content);
+      if (capturedName) {
+        await supabase
+          .from("whatsapp_conversations")
+          .update({
+            contact_name: capturedName,
+            conversation_state: { ...state, awaiting_name: false, name_captured_at: new Date().toISOString() },
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", conversation_id);
+        const ack = `Prazer em te conhecer, ${capturedName}! 🙌 Em que posso te ajudar hoje?`;
+        const sent = await zapiSendText(conv.contact_phone, ack);
+        const zapiId = sent.data?.messageId || sent.data?.id || null;
+        await supabase.from("whatsapp_messages").insert({
+          conversation_id,
+          user_id: conv.user_id,
+          message_type: "text",
+          content: ack,
+          is_from_contact: false,
+          is_ai_response: true,
+          zapi_message_id: zapiId,
+          status: sent.ok ? "sent" : "failed",
+          channel: "whatsapp",
+        });
+        await supabase
+          .from("whatsapp_conversations")
+          .update({ last_message_at: new Date().toISOString() })
+          .eq("id", conversation_id);
+        action = "name_captured";
+      } else {
+        action = "name_not_detected";
+      }
+    }
+
+    // SYNC CRM (sempre)
+    const leadId = await upsertCrmLead(supabase, {
+      phone: conv.contact_phone,
+      name: capturedName || conv.contact_name || null,
+      conversationId: conversation_id,
+      userId: conv.user_id,
+    });
+
+    if (leadId) {
+      await supabase.from("crm_lead_interacoes").insert({
+        lead_id: leadId,
+        tipo: "whatsapp",
+        descricao: (msg.content || "").slice(0, 280),
+        created_by: conv.user_id,
+      }).catch(() => null);
+    }
+
+    // Audit
+    await supabase.from("whatsapp_ai_audit_log").insert({
+      conversation_id,
+      action: `auto_agent:${action}`,
+      payload: { message_id, captured_name: capturedName, lead_id: leadId },
+    }).catch(() => null);
+
+    return new Response(JSON.stringify({ ok: true, action, lead_id: leadId, captured_name: capturedName }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (e) {
+    console.error("comercial-auto-agent error:", e);
+    return new Response(JSON.stringify({ error: String(e) }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

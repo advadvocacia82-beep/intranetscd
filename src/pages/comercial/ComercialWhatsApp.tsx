@@ -35,6 +35,8 @@ import {
   MessageCircle,
   Bot,
   Plug,
+  RefreshCw,
+  Zap,
   Loader2,
   CheckCircle2,
   XCircle,
@@ -122,6 +124,75 @@ function AutoQualifyToggle() {
     </div>
   );
 }
+
+// ─── Auto-Agent Toggle (24/7 boas-vindas + captura de nome) ────────────────
+function AutoAgentToggle() {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["comercial-auto-agent-setting"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "comercial_auto_agent")
+        .maybeSingle();
+      return (data?.value as any) || { enabled: true };
+    },
+  });
+  const enabled = data?.enabled !== false;
+  const save = useMutation({
+    mutationFn: async (v: boolean) => {
+      await supabase
+        .from("system_settings")
+        .upsert({ key: "comercial_auto_agent", value: { enabled: v } as any }, { onConflict: "key" });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["comercial-auto-agent-setting"] });
+      toast({ title: "Agente automático atualizado" });
+    },
+  });
+  return (
+    <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
+      <Zap className={`h-4 w-4 ${enabled ? "text-green-600" : "text-muted-foreground"}`} />
+      <Label className="text-xs font-medium cursor-pointer">Agente 24/7</Label>
+      <Switch checked={enabled} onCheckedChange={(v) => save.mutate(v)} />
+    </div>
+  );
+}
+
+// ─── Sync messages button ──────────────────────────────────────────────────
+function SyncMessagesButton({ conversationId }: { conversationId: string | null }) {
+  const qc = useQueryClient();
+  const [loading, setLoading] = useState(false);
+  const run = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("comercial-sync-messages", {
+        body: conversationId ? { conversation_id: conversationId } : {},
+        method: "POST",
+      });
+      if (error) throw error;
+      toast({
+        title: "Sincronização concluída",
+        description: `${data?.messagesImported ?? 0} mensagem(ns) novas em ${data?.conversationsTouched ?? 0} conversa(s).`,
+      });
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      if (conversationId)
+        qc.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+    } catch (e: any) {
+      toast({ title: "Falha ao sincronizar", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <Button variant="outline" size="sm" onClick={run} disabled={loading} className="h-8 gap-1.5">
+      {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+      <span className="text-xs">Sincronizar</span>
+    </Button>
+  );
+}
+
 
 // ─── Z-API Test Connection Button ──────────────────────────────────────────
 function ZapiTestConnectionButton() {
@@ -489,12 +560,41 @@ export default function ComercialWhatsApp() {
   );
 
   const { data: messages = [] } = useMessages(activeId);
+  const qc = useQueryClient();
+
+  // ─── REAL TIME: novas mensagens da conversa ativa + updates de conversa ──
+  useEffect(() => {
+    const channel = supabase
+      .channel("comercial-wa-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "whatsapp_messages" },
+        (payload: any) => {
+          const convId = payload.new?.conversation_id;
+          if (!convId) return;
+          qc.invalidateQueries({ queryKey: ["whatsapp_messages", convId] });
+          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "whatsapp_conversations" },
+        () => {
+          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [qc]);
 
   // scroll to bottom on new messages / conv switch
   useEffect(() => {
     if (scrollRef.current)
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages.length, activeId]);
+
 
   const handleSend = () => {
     if (!active || !draft.trim() || send.isPending) return;
@@ -525,10 +625,13 @@ export default function ComercialWhatsApp() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <SyncMessagesButton conversationId={activeId} />
           <ZapiTestConnectionButton />
+          <AutoAgentToggle />
           <AutoQualifyToggle />
         </div>
+
       </div>
 
       {/* 3-column grid — fixed widths, no reflow */}
