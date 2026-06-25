@@ -125,6 +125,16 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: "Comercial",
+    icon: Target,
+    moduleKey: "comercial",
+    children: [
+      { label: "Pipeline Visual", path: "/comercial/pipeline" },
+      { label: "Dashboard Comercial", path: "/comercial/dashboard" },
+      { label: "Automações", path: "/comercial/automacoes" },
+    ],
+  },
+  {
     label: "RH",
     icon: Users,
     moduleKey: "rh",

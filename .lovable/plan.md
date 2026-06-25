@@ -1,57 +1,76 @@
 ## Escopo
 
-Tarefa grande envolvendo 3 fases sequenciais (A→B→C) e publish. Aprovação para começar — depois executo de ponta a ponta num único turno.
+Criar grupo **Comercial** na sidebar com 3 features 100% novas, sem duplicar WhatsApp/CRM/Agenda. Reaproveita `crm_leads`, `crm_oportunidades`, `crm_clientes`, `whatsapp_conversations`, `agenda_eventos`.
 
----
+## Rotas novas
 
-## FASE A — Visão por Cliente + menu enxuto
+- `/comercial/pipeline` — Kanban visual drag-and-drop
+- `/comercial/dashboard` — KPIs cruzados
+- `/comercial/automacoes` — regras + execução
 
-**Novos arquivos**
-- `src/pages/financeiro/VisaoPorClientePage.tsx` — layout 2 painéis (lista 320px à esquerda + detalhe à direita), busca incremental, 4 KPIs globais do mês, filtros (Todos/Em dia/A vencer/Inadimplentes/Quitados), ordenação por nome/devido/data.
-- Painel direito: header do cliente (nome, CPF/CNPJ, telefone, processos vinculados), 4 KPIs do cliente, tabs internas **Tudo / Cobranças Asaas / Lançamentos manuais / RPV-Precatório / Histórico**, botões "+ Novo lançamento" (reusa `NovoLancamentoDialog`) e "Gerar PDF do cliente".
-- Empty state: 5 clientes mais movimentados do mês como atalho.
+## 1. Kanban Pipeline (`/comercial/pipeline`)
 
-**Fonte de dados unificada**: `fin_lancamentos` + `asaas_charges` + `rpvs` + `precatorios`, unidos por nome/CPF normalizado, ordenados cronologicamente. Reaproveita `useFinanceiroLocal`, `useRpvs`, `usePrecatorios`.
+- Board com 5 colunas fixas (estágios padrão CRM): Novo, Qualificado, Proposta, Negociação, Ganho/Perdido.
+- Cada card = `crm_oportunidades` (fallback `crm_leads` se vazio). Mostra: nome cliente, valor, dias parado, badge de origem (WhatsApp / Manual), avatar do responsável.
+- Drag-and-drop entre colunas (`@dnd-kit/core` já instalado) → atualiza `crm_oportunidades.estagio`.
+- Filtros topo: responsável, período, valor mínimo, origem.
+- Botão "+ Nova oportunidade" abre dialog reutilizando form existente.
+- Click no card abre drawer lateral com histórico de interações (`crm_interacoes`) + atalho pra conversa WhatsApp vinculada.
 
-**Roteamento**
-- `/financeiro` → VisaoPorClientePage (default)
-- `/financeiro/painel` → painel atual
-- `/financeiro/relatorios` → RelatoriosFinanceiros
-- `/financeiro/centros-custo` → Configurações
-- Rotas antigas (`/lancamentos`, `/asaas`, `/cobrancas`, `/rpv`, `/precatorios`, `/lancamentos-legado`) mantidas funcionando; `/financeiro/legado` redireciona para `/financeiro`.
+## 2. Dashboard Comercial (`/comercial/dashboard`)
 
-**Sidebar** (`AppSidebar.tsx`): submenu Financeiro reduzido a 4 itens (Visão por Cliente, Painel, Relatórios, Configurações).
+KPIs em cards (cruzamento tabelas existentes):
+- Leads novos no mês (`crm_leads` created_at)
+- Taxa de conversão (Ganhos / Total fechados)
+- Ticket médio (avg `valor` em Ganhos)
+- Tempo médio de fechamento (dias)
+- Previsão de fechamento mês (sum valor estágio Proposta+Negociação × prob)
+- Ranking responsável (top 5)
 
-**Manual no header global** (`TopBar.tsx`): ícone `BookOpen` ao lado de tema/notificações apontando para `/financeiro/manual`.
+Gráficos (Recharts):
+- Funil (Novo→Ganho, contagem)
+- Receita prevista vs realizada por mês (12m)
+- Origem dos leads (pizza: WhatsApp, Site, Indicação, Outro)
 
----
+## 3. Automações Comerciais (`/comercial/automacoes`)
 
-## FASE B — 3 bugs
+Tabela nova `comercial_automacoes`:
+- `nome`, `ativo`, `gatilho` (enum: lead_parado, oportunidade_ganha, estagio_mudou, sem_resposta_dias), `condicoes` (jsonb), `acoes` (jsonb: enviar_whatsapp_template, criar_tarefa, criar_evento_agenda, mover_estagio, notificar_user), `created_by`, timestamps.
+- Tabela `comercial_automacoes_logs` (execucoes).
 
-Investigação + fix com causa raiz reportada no chat:
+UI: lista de regras + dialog "Nova Automação" com builder simples (select gatilho → form de condições → seletor de ações). Toggle ativo/inativo.
 
-- **B.1 Relatório incompleto** — auditar `RelatoriosFinanceiros.tsx` e edge functions de relatório; provável INNER JOIN com `advbox_clients`/`fin_lancamentos.cliente_id` cortando linhas sem vínculo. Fix: trocar por LEFT JOIN e fallback "Cliente não identificado" usando `cliente_nome`.
-- **B.2 PDFs iguais** — auditar edge functions de PDF (`asaas-bank-slip-pdf`, `asaas-installment-booklet`) e cache no Storage. Suspeita: nome de arquivo determinístico no bucket `asaas-booklets` com TTL de 24h servindo PDF cacheado de outro registro quando o ID muda mas o filename colide, ou frontend reusando `installmentId` entre linhas. Fix: garantir path por payment_id real + invalidar cache em divergência.
-- **B.3 Edição quebrada** — abrir `EditarLancamentoDialog.tsx` + RLS de `fin_lancamentos`. Provavelmente policy UPDATE não permite quem criou. Fix: policy UPDATE `created_by = auth.uid() OR has_role(auth.uid(),'admin')`, ou ajuste no submit handler conforme erro real.
+Edge function nova `comercial-automacoes-run` (cron a cada 1h via pg_cron):
+- Varre regras ativas, avalia condições contra `crm_leads`/`crm_oportunidades`, executa ações usando funções já existentes (`whatsapp-send-message`, insert em `tarefas_processuais`, etc).
+- Loga em `comercial_automacoes_logs`.
 
-Cada fix vem com diagnóstico real (não chute) após leitura dos arquivos.
+## Sidebar
 
----
+Adicionar item `Comercial` (ícone Briefcase) em `AppSidebar.tsx` com 3 subitens. Toggle no `system_modules` pra admin esconder.
 
-## FASE C — Manual por tarefa
+## Arquivos
 
-Reescrever `ManualFinanceiroPage.tsx`:
-- Hero + busca incremental
-- 5 categorias clicáveis (Receber/Pagar/Consultar/Cobrar/Relatórios)
-- 12 tarefas em accordion, passo-a-passo numerado, linguagem da Suzane, citando a tela exata
-- Rodapé: card "4 palavras essenciais" + contato Rafael Egg Nunes
+**Novos:**
+- `src/pages/comercial/PipelinePage.tsx`
+- `src/pages/comercial/DashboardPage.tsx`
+- `src/pages/comercial/AutomacoesPage.tsx`
+- `src/components/comercial/KanbanColumn.tsx`
+- `src/components/comercial/OportunidadeCard.tsx`
+- `src/components/comercial/AutomacaoDialog.tsx`
+- `src/hooks/useComercialAutomacoes.ts`
+- `supabase/functions/comercial-automacoes-run/index.ts`
 
----
+**Editados:**
+- `src/App.tsx` — 3 rotas novas
+- `src/components/layout/AppSidebar.tsx` — grupo Comercial
+- `src/pages/Manual.tsx` — seção Comercial
 
-## Fechamento
+**Migration:**
+- `comercial_automacoes` + `comercial_automacoes_logs` + RLS + GRANTs
+- pg_cron schedule
 
-1. `security--run_security_scan` — corrijo críticos novos sem perguntar.
-2. `preview_ui--publish` silencioso.
-3. Reporto: resumo Visão por Cliente, causa+fix dos 3 bugs, nº tarefas Manual, URL publicada.
+## Fora de escopo (Fase 2 se quiser depois)
 
-**Posso seguir?**
+- Editor visual de fluxo de bot (canvas drag) — pesado, fica pra próxima
+- Templates de proposta PDF
+- Forecast com IA
