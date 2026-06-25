@@ -35,6 +35,8 @@ import {
   MessageCircle,
   Bot,
   Plug,
+  RefreshCw,
+  Zap,
   Loader2,
   CheckCircle2,
   XCircle,
