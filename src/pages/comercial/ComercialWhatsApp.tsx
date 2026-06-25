@@ -7,6 +7,7 @@ import {
   useMessages,
   useSendMessage,
   useMarkAsRead,
+  useToggleAiDisabled,
   useWhatsAppAIPackAgents,
   useUpdateLeadStatus,
   LEAD_STATUS_OPTIONS,
@@ -64,45 +65,82 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-// ─── Auto-qualify toggle ───────────────────────────────────────────────────
-function AutoQualifyToggle() {
+function useCommercialWaSettings() {
   const qc = useQueryClient();
-  const { data: agents = [], toggleAgent } = useWhatsAppAIPackAgents("comercial");
-  const { data } = useQuery({
-    queryKey: ["comercial-auto-qualify-setting"],
+  const query = useQuery({
+    queryKey: ["comercial-wa-settings"],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "comercial_auto_qualify")
-        .maybeSingle();
-      return (data?.value as any) || { enabled: true, agent_id: null };
-    },
-  });
-  const enabled = data?.enabled !== false;
-  const agentId = data?.agent_id ?? null;
-
-  const save = useMutation({
-    mutationFn: async (patch: { enabled?: boolean; agent_id?: string | null }) => {
-      const next = { enabled, agent_id: agentId, ...patch };
-      const { error } = await supabase
-        .from("system_settings")
-        .upsert(
-          { key: "comercial_auto_qualify", value: next as any },
-          { onConflict: "key" },
-        );
+      const { data, error } = await supabase.functions.invoke("comercial-wa-settings", {
+        method: "POST",
+        body: { action: "get" },
+      });
       if (error) throw error;
+      return data as {
+        settings: {
+          comercial_auto_agent?: { enabled?: boolean };
+          comercial_auto_qualify?: { enabled?: boolean; agent_id?: string | null };
+        };
+        agents: Array<{ id: string; name: string; is_active: boolean; modelo?: string | null }>;
+      };
+    },
+    staleTime: 10_000,
+  });
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["comercial-wa-settings"] });
+    qc.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+  };
+
+  const setSetting = useMutation({
+    mutationFn: async ({ key, value }: { key: "comercial_auto_agent" | "comercial_auto_qualify"; value: Record<string, any> }) => {
+      const { data, error } = await supabase.functions.invoke("comercial-wa-settings", {
+        method: "POST",
+        body: { action: "set_setting", key, value },
+      });
+      if (error) throw error;
+      return data;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["comercial-auto-qualify-setting"] });
+      invalidate();
       toast({ title: "Configuração salva" });
     },
     onError: (e: any) => toast({
-      title: "Erro ao salvar auto-qualificação",
+      title: "Erro ao salvar configuração",
       description: e?.message || "Verifique a permissão do usuário.",
       variant: "destructive",
     }),
   });
+
+  const togglePackAgent = useMutation({
+    mutationFn: async ({ agent_id, is_active }: { agent_id: string; is_active: boolean }) => {
+      const { data, error } = await supabase.functions.invoke("comercial-wa-settings", {
+        method: "POST",
+        body: { action: "toggle_agent", agent_id, is_active },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      invalidate();
+      toast({ title: "Agente atualizado" });
+    },
+    onError: (e: any) => toast({
+      title: "Erro ao alterar agente",
+      description: e?.message || "Verifique a permissão do usuário.",
+      variant: "destructive",
+    }),
+  });
+
+  return { ...query, setSetting, togglePackAgent };
+}
+
+// ─── Auto-qualify toggle ───────────────────────────────────────────────────
+function AutoQualifyToggle() {
+  const { data, setSetting, togglePackAgent } = useCommercialWaSettings();
+  const agents = data?.agents || [];
+  const qualify = data?.settings?.comercial_auto_qualify || { enabled: true, agent_id: null };
+  const enabled = qualify.enabled !== false;
+  const agentId = qualify.agent_id ?? null;
 
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-1.5">
@@ -111,7 +149,7 @@ function AutoQualifyToggle() {
         <Select
           value={agentId ?? "__none__"}
           onValueChange={(v) =>
-            save.mutate({ agent_id: v === "__none__" ? null : v })
+            setSetting.mutate({ key: "comercial_auto_qualify", value: { agent_id: v === "__none__" ? null : v } })
           }
         >
           <SelectTrigger className="h-7 w-[180px] text-xs">
@@ -135,7 +173,7 @@ function AutoQualifyToggle() {
           className="h-7 px-2 text-[11px]"
           onClick={() => {
             const agent = agents.find((a) => a.id === agentId);
-            if (agent) toggleAgent.mutate({ id: agent.id, is_active: !agent.is_active });
+            if (agent) togglePackAgent.mutate({ agent_id: agent.id, is_active: !agent.is_active });
           }}
         >
           {agents.find((a) => a.id === agentId)?.is_active === false ? "Ativar" : "Desativar"}
@@ -150,7 +188,7 @@ function AutoQualifyToggle() {
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-primary" />
         <Label className="text-xs font-medium cursor-pointer">Auto-qualificação</Label>
-        <Switch checked={enabled} onCheckedChange={(v) => save.mutate({ enabled: v })} />
+        <Switch checked={enabled} onCheckedChange={(v) => setSetting.mutate({ key: "comercial_auto_qualify", value: { enabled: v } })} />
         <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
           {enabled ? "Ativa" : "Inativa"}
         </Badge>
@@ -161,41 +199,13 @@ function AutoQualifyToggle() {
 
 // ─── Auto-Agent Toggle (24/7 boas-vindas + captura de nome) ────────────────
 function AutoAgentToggle() {
-  const qc = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ["comercial-auto-agent-setting"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "comercial_auto_agent")
-        .maybeSingle();
-      return (data?.value as any) || { enabled: true };
-    },
-  });
-  const enabled = data?.enabled !== false;
-  const save = useMutation({
-    mutationFn: async (v: boolean) => {
-      const { error } = await supabase
-        .from("system_settings")
-        .upsert({ key: "comercial_auto_agent", value: { enabled: v } as any }, { onConflict: "key" });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["comercial-auto-agent-setting"] });
-      toast({ title: "Agente automático atualizado" });
-    },
-    onError: (e: any) => toast({
-      title: "Erro ao alterar Agente 24/7",
-      description: e?.message || "Verifique a permissão do usuário.",
-      variant: "destructive",
-    }),
-  });
+  const { data, setSetting } = useCommercialWaSettings();
+  const enabled = data?.settings?.comercial_auto_agent?.enabled !== false;
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
       <Zap className={`h-4 w-4 ${enabled ? "text-green-600" : "text-muted-foreground"}`} />
       <Label className="text-xs font-medium cursor-pointer">Agente 24/7</Label>
-      <Switch checked={enabled} onCheckedChange={(v) => save.mutate(v)} />
+      <Switch checked={enabled} onCheckedChange={(v) => setSetting.mutate({ key: "comercial_auto_agent", value: { enabled: v } })} />
     </div>
   );
 }
