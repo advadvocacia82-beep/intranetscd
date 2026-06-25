@@ -3468,48 +3468,94 @@ export type Database = {
       }
       crm_leads: {
         Row: {
+          ai_paused: boolean
           created_at: string
           created_by: string
           email: string | null
+          etapa: string
           id: string
+          last_message_at: string | null
+          last_message_preview: string | null
+          manual_override_at: string | null
+          meta_ads_campaign: string | null
           nome: string
           observacoes: string | null
           origem: string
           pontuacao: number
+          profile_picture_url: string | null
           responsavel_id: string | null
           status: string
           telefone: string | null
           updated_at: string
+          whatsapp_conversation_id: string | null
         }
         Insert: {
+          ai_paused?: boolean
           created_at?: string
           created_by: string
           email?: string | null
+          etapa?: string
           id?: string
+          last_message_at?: string | null
+          last_message_preview?: string | null
+          manual_override_at?: string | null
+          meta_ads_campaign?: string | null
           nome: string
           observacoes?: string | null
           origem?: string
           pontuacao?: number
+          profile_picture_url?: string | null
           responsavel_id?: string | null
           status?: string
           telefone?: string | null
           updated_at?: string
+          whatsapp_conversation_id?: string | null
         }
         Update: {
+          ai_paused?: boolean
           created_at?: string
           created_by?: string
           email?: string | null
+          etapa?: string
           id?: string
+          last_message_at?: string | null
+          last_message_preview?: string | null
+          manual_override_at?: string | null
+          meta_ads_campaign?: string | null
           nome?: string
           observacoes?: string | null
           origem?: string
           pontuacao?: number
+          profile_picture_url?: string | null
           responsavel_id?: string | null
           status?: string
           telefone?: string | null
           updated_at?: string
+          whatsapp_conversation_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "crm_leads_whatsapp_conversation_id_fkey"
+            columns: ["whatsapp_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "crm_leads_whatsapp_conversation_id_fkey"
+            columns: ["whatsapp_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "crm_leads_whatsapp_conversation_id_fkey"
+            columns: ["whatsapp_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       crm_oportunidades: {
         Row: {
@@ -3554,6 +3600,50 @@ export type Database = {
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "crm_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_pipeline_events: {
+        Row: {
+          actor_user_id: string | null
+          created_at: string
+          from_stage: string | null
+          id: string
+          is_manual: boolean
+          lead_id: string
+          payload: Json
+          tipo: string
+          to_stage: string | null
+        }
+        Insert: {
+          actor_user_id?: string | null
+          created_at?: string
+          from_stage?: string | null
+          id?: string
+          is_manual?: boolean
+          lead_id: string
+          payload?: Json
+          tipo: string
+          to_stage?: string | null
+        }
+        Update: {
+          actor_user_id?: string | null
+          created_at?: string
+          from_stage?: string | null
+          id?: string
+          is_manual?: boolean
+          lead_id?: string
+          payload?: Json
+          tipo?: string
+          to_stage?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_pipeline_events_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "crm_leads"
             referencedColumns: ["id"]
           },
         ]
