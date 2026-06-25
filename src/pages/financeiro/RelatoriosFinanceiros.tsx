@@ -366,6 +366,26 @@ export default function RelatoriosFinanceiros() {
           "Exporte qualquer tabela em CSV ou PDF pelo botão 'Exportar' do bloco.",
         ]}
       />
+
+      {/* ===== CTA: Faturamento por Cliente (relatório executivo p/ Dra. Sueli) ===== */}
+      <Card className="rounded-2xl border-primary/30 bg-gradient-to-r from-primary/5 to-transparent mb-4">
+        <CardContent className="p-4 flex flex-wrap items-center gap-3">
+          <div className="p-2 rounded-xl bg-primary/15 text-primary">
+            <Receipt className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-[240px]">
+            <p className="text-sm font-semibold">Faturamento por Cliente</p>
+            <p className="text-xs text-muted-foreground">
+              Relatório executivo: contratado, recebido, a receber e projeção 6 meses. Exporta PDF/Excel.
+            </p>
+          </div>
+          <Button size="sm" asChild>
+            <a href="/financeiro/faturamento-cliente">
+              Abrir relatório <ArrowUpRight className="w-3 h-3 ml-1" />
+            </a>
+          </Button>
+        </CardContent>
+      </Card>
       {isLoading && (
         <div className="flex items-center gap-2 mb-3 text-xs text-muted-foreground">
           <Loader2 className="w-3.5 h-3.5 animate-spin" /> Sincronizando com ADVBOX...
