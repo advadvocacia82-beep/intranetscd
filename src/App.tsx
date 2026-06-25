@@ -83,6 +83,7 @@ import ComercialPipeline from "@/pages/comercial/PipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
 import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
+import AgentesAutomacao from "@/pages/automacao/AgentesAutomacao";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
@@ -263,6 +264,7 @@ const App = () => (
                 <Route path="/ia/pesquisa-jurisprudencial" element={<PesquisaJurisprudencial />} />
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
                 <Route path="/ia/agentes" element={<AgentesIA />} />
+                <Route path="/automacao/agentes" element={<AgentesAutomacao />} />
                 <Route path="/ia/agentes/historico" element={<AgentUsageHistoryPage />} />
                 <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
                 <Route path="/ia/rotadoc" element={<RotaDoc />} />

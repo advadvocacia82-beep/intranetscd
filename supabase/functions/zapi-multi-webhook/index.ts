@@ -30,6 +30,8 @@ function resolveSectorFromInstance(instanceId: string | null): "atendimento" | "
 
 // ─── Detect event type from Z-API payload ────────────────────────────────────
 function detectEventType(payload: any): string {
+  const hasMessageContent = !!(payload.text?.message || payload.body || payload.message || payload.image || payload.audio || payload.video || payload.document || payload.sticker || payload.ptt);
+  if (payload.type === "ReceivedCallback" && hasMessageContent) return "message";
   if (
     payload.momType ||
     payload.text?.message ||
@@ -154,6 +156,7 @@ serve(async (req) => {
       const phone = (payload.phone || "").replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
       const content = payload.text?.message || payload.body || payload.message || "";
       const senderName = payload.senderName || payload.pushName || null;
+      const profilePicUrl = payload.photo || payload.profilePicture || payload.profilePictureUrl || payload.profilePicUrl || null;
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
 
@@ -166,7 +169,7 @@ serve(async (req) => {
       // Find or create conversation
       let { data: conv } = await supabase
         .from("whatsapp_conversations")
-        .select("id, ai_disabled, sector")
+        .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url")
         .eq("user_id", userId)
         .eq("contact_phone", phone)
         .maybeSingle();
@@ -178,9 +181,11 @@ serve(async (req) => {
             user_id: userId,
             contact_phone: phone,
             contact_name: senderName,
+            profile_picture_url: profilePicUrl,
             channel: "whatsapp",
             sector,
             last_message_at: new Date().toISOString(),
+            last_message: content,
             unread_count: fromMe ? 0 : 1,
           })
           .select("id, ai_disabled, sector")
@@ -191,8 +196,11 @@ serve(async (req) => {
         // Atualiza last_message_at/unread; promove sector para 'comercial' se default e webhook é comercial
         const updates: any = {
           last_message_at: new Date().toISOString(),
+          last_message: content,
           unread_count: fromMe ? 0 : (((conv as any).unread_count || 0) + 1),
         };
+        if (senderName && senderName.length >= ((conv as any).contact_name || "").length) updates.contact_name = senderName;
+        if (profilePicUrl && profilePicUrl !== (conv as any).profile_picture_url) updates.profile_picture_url = profilePicUrl;
         if (sector === "comercial" && (conv as any).sector === "atendimento") {
           updates.sector = "comercial";
           console.log(`[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`);
@@ -225,7 +233,7 @@ serve(async (req) => {
       }
 
       // Save message
-      await supabase.from("whatsapp_messages").insert({
+      const { data: insertedMsg } = await supabase.from("whatsapp_messages").insert({
         conversation_id: conv.id,
         user_id: userId,
         message_type: "text",
@@ -236,10 +244,31 @@ serve(async (req) => {
         status: "delivered",
         channel: "whatsapp",
         created_at: new Date().toISOString(),
-      });
+      }).select("id").maybeSingle();
 
-      // Trigger AI response only if explicitly enabled for this conversation
-      if (!fromMe && (conv as any).ai_disabled === false) {
+      if (senderName || profilePicUrl) {
+        const { data: existingContact } = await supabase
+          .from("whatsapp_contacts")
+          .select("id, name, profile_picture_url")
+          .eq("user_id", userId)
+          .eq("phone", phone)
+          .maybeSingle();
+        const contactPatch: any = {
+          user_id: userId,
+          phone,
+          updated_at: new Date().toISOString(),
+        };
+        if (senderName) contactPatch.name = senderName;
+        if (profilePicUrl) contactPatch.profile_picture_url = profilePicUrl;
+        if (existingContact?.id) {
+          await supabase.from("whatsapp_contacts").update(contactPatch).eq("id", existingContact.id);
+        } else {
+          await supabase.from("whatsapp_contacts").insert(contactPatch);
+        }
+      }
+
+      // Atendimento legado usa zapi-ai-respond; comercial usa trigger trg_comercial_auto_agent em INSERT.
+      if (!fromMe && (conv as any).ai_disabled === false && sector !== "comercial") {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {

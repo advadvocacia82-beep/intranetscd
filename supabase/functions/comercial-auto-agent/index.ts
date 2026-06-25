@@ -128,7 +128,7 @@ serve(async (req) => {
     // Carrega conversa + mensagem
     const { data: conv } = await supabase
       .from("whatsapp_conversations")
-      .select("id, user_id, contact_phone, contact_name, sector, ai_disabled, conversation_state, lead_id")
+      .select("id, user_id, contact_phone, contact_name, sector, ai_disabled, conversation_state, lead_id, agent_id")
       .eq("id", conversation_id)
       .single();
     if (!conv || conv.sector !== "comercial" || conv.ai_disabled) {
@@ -179,6 +179,7 @@ serve(async (req) => {
       await supabase
         .from("whatsapp_conversations")
         .update({
+          last_message: WELCOME,
           last_message_at: new Date().toISOString(),
           conversation_state: { ...state, awaiting_name: true, agent_active: true },
         })
@@ -213,7 +214,7 @@ serve(async (req) => {
         });
         await supabase
           .from("whatsapp_conversations")
-          .update({ last_message_at: new Date().toISOString() })
+          .update({ last_message: ack, last_message_at: new Date().toISOString() })
           .eq("id", conversation_id);
         action = "name_captured";
       } else {
@@ -228,7 +229,7 @@ serve(async (req) => {
         .select("value")
         .eq("key", "comercial_auto_qualify")
         .maybeSingle();
-      const agentId = (qualifyCfg?.value as any)?.agent_id ?? null;
+      const agentId = conv.agent_id || (qualifyCfg?.value as any)?.agent_id || null;
 
       let agent: any = null;
       if (agentId) {
@@ -236,6 +237,7 @@ serve(async (req) => {
           .from("whatsapp_ai_agents_pack")
           .select("id, name, system_prompt, temperatura, modelo")
           .eq("id", agentId)
+          .eq("is_active", true)
           .maybeSingle();
         agent = data;
       }
@@ -244,7 +246,8 @@ serve(async (req) => {
         const { data } = await supabase
           .from("whatsapp_ai_agents_pack")
           .select("id, name, system_prompt, temperatura, modelo")
-          .eq("ativo", true)
+          .eq("sector", "comercial")
+          .eq("is_active", true)
           .order("created_at", { ascending: true })
           .limit(1)
           .maybeSingle();
@@ -285,7 +288,7 @@ serve(async (req) => {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
                 body: JSON.stringify({
-                  model: "google/gemini-3-flash-preview",
+                  model: agent.modelo || "google/gemini-3-flash-preview",
                   messages: chatMessages,
                   temperature: typeof agent.temperatura === "number" ? agent.temperatura : 0.6,
                 }),
@@ -313,7 +316,7 @@ serve(async (req) => {
                   });
                   await supabase
                     .from("whatsapp_conversations")
-                    .update({ last_message_at: new Date().toISOString() })
+                    .update({ last_message: reply, last_message_at: new Date().toISOString() })
                     .eq("id", conversation_id);
                   action = `agent_replied:${agent.name || agentId}`;
                 } else {

@@ -6,6 +6,8 @@ import {
   useConversations,
   useMessages,
   useSendMessage,
+  useMarkAsRead,
+  useWhatsAppAIPackAgents,
   useUpdateLeadStatus,
   LEAD_STATUS_OPTIONS,
   type WConversation,
@@ -40,9 +42,10 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  Plus,
+  Settings,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { useSidebarAgents } from "@/hooks/useSidebarAgents";
 import {
   Sheet,
   SheetContent,
@@ -60,7 +63,7 @@ import {
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
   const qc = useQueryClient();
-  const { agents } = useSidebarAgents();
+  const { data: agents = [], toggleAgent } = useWhatsAppAIPackAgents("comercial");
   const { data } = useQuery({
     queryKey: ["comercial-auto-qualify-setting"],
     queryFn: async () => {
@@ -107,11 +110,32 @@ function AutoQualifyToggle() {
           <SelectContent>
             <SelectItem value="__none__">Nenhum agente</SelectItem>
             {agents.map((a) => (
-              <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+              <SelectItem key={a.id} value={a.id} disabled={!a.is_active}>
+                {a.name}{!a.is_active ? " (inativo)" : ""}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
+      {agentId && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-[11px]"
+          onClick={() => {
+            const agent = agents.find((a) => a.id === agentId);
+            if (agent) toggleAgent.mutate({ id: agent.id, is_active: !agent.is_active });
+          }}
+        >
+          {agents.find((a) => a.id === agentId)?.is_active === false ? "Ativar" : "Desativar"}
+        </Button>
+      )}
+      <Button asChild type="button" variant="ghost" size="sm" className="h-7 px-2 text-[11px]">
+        <Link to="/automacao/agentes?sector=comercial">
+          <Plus className="h-3 w-3 mr-1" /> Criar
+        </Link>
+      </Button>
       <div className="h-5 w-px bg-border" />
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-primary" />
@@ -463,7 +487,7 @@ function ConvRow({
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <span className="text-xs text-muted-foreground truncate">
-            {c.contact_phone}
+            {c.last_message || c.contact_phone}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             <span className={`h-1.5 w-1.5 rounded-full ${leadColor(c.lead_status)}`} />
@@ -611,10 +635,12 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
 // ─── Main Page ─────────────────────────────────────────────────────────────
 export default function ComercialWhatsApp() {
   const { data: allConvs = [] } = useConversations();
+  const { data: chatAgents = [] } = useWhatsAppAIPackAgents("comercial");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
+  const markAsRead = useMarkAsRead();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // filter to comercial sector (cast for sector field not yet typed)
@@ -639,32 +665,43 @@ export default function ComercialWhatsApp() {
   const { data: messages = [] } = useMessages(activeId);
   const qc = useQueryClient();
 
-  // ─── REAL TIME: novas mensagens da conversa ativa + updates de conversa ──
+  const setConversationAgent = useMutation({
+    mutationFn: async ({ conversationId, agentId }: { conversationId: string; agentId: string | null }) => {
+      const { error } = await supabase
+        .from("whatsapp_conversations")
+        .update({ agent_id: agentId, updated_at: new Date().toISOString() })
+        .eq("id", conversationId);
+      if (error) throw error;
+    },
+    onMutate: ({ conversationId, agentId }) => {
+      qc.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+        Array.isArray(old) ? old.map((c) => c.id === conversationId ? { ...c, agent_id: agentId } : c) : old,
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({ title: "Agente da conversa atualizado" });
+    },
+    onError: (e: any) => toast({ title: "Erro ao selecionar agente", description: e?.message || String(e), variant: "destructive" }),
+  });
+
+  // Ao abrir conversa: zera badge instantâneo + busca mensagens/perfil novos sem reload.
   useEffect(() => {
-    const channel = supabase
-      .channel("comercial-wa-realtime")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "whatsapp_messages" },
-        (payload: any) => {
-          const convId = payload.new?.conversation_id;
-          if (!convId) return;
-          qc.invalidateQueries({ queryKey: ["whatsapp_messages", convId] });
-          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "whatsapp_conversations" },
-        () => {
-          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [qc]);
+    if (!activeId) return;
+    markAsRead.mutate(activeId);
+    supabase.functions.invoke("comercial-sync-messages", {
+      body: { conversation_id: activeId },
+      method: "POST",
+    }).then(() => {
+      qc.invalidateQueries({ queryKey: ["whatsapp_messages", activeId] });
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+    }).catch(() => null);
+
+    supabase.functions.invoke("comercial-sync-profile", {
+      body: { conversation_id: activeId },
+      method: "POST",
+    }).then(() => qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] })).catch(() => null);
+  }, [activeId]);
 
   // scroll to bottom on new messages / conv switch
   useEffect(() => {
@@ -739,7 +776,12 @@ export default function ComercialWhatsApp() {
                   key={c.id}
                   c={c}
                   active={c.id === activeId}
-                  onClick={() => setActiveId(c.id)}
+                  onClick={() => {
+                    setActiveId(c.id);
+                    qc.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+                      Array.isArray(old) ? old.map((x) => x.id === c.id ? { ...x, unread_count: 0, is_new_contact: false } : x) : old,
+                    );
+                  }}
                 />
               ))
             )}
@@ -775,6 +817,27 @@ export default function ComercialWhatsApp() {
                 <Badge className={`${leadColor(active.lead_status)} text-white`}>
                   {leadLabel(active.lead_status)}
                 </Badge>
+                <Select
+                  value={active.agent_id || "__global__"}
+                  onValueChange={(v) => setConversationAgent.mutate({ conversationId: active.id, agentId: v === "__global__" ? null : v })}
+                >
+                  <SelectTrigger className="h-8 w-[220px] text-xs">
+                    <SelectValue placeholder="Agente da conversa" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__global__">Agente global</SelectItem>
+                    {chatAgents.map((a) => (
+                      <SelectItem key={a.id} value={a.id} disabled={!a.is_active}>
+                        {a.name}{!a.is_active ? " (inativo)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
+                  <Link to="/automacao/agentes?sector=comercial">
+                    <Settings className="h-3.5 w-3.5" /> Agentes
+                  </Link>
+                </Button>
               </div>
 
               {/* Messages scroll */}

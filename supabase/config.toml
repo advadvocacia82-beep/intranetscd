@@ -108,6 +108,9 @@ verify_jwt = false
 [functions.whatsapp-queue-worker]
 verify_jwt = false
 
+[functions.comercial-auto-agent]
+verify_jwt = false
+
 [functions.analyze-viability]
 verify_jwt = true
 
