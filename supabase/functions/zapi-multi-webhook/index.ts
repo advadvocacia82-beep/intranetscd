@@ -282,7 +282,7 @@ serve(async (req) => {
 
       // Comercial: dispara agente também direto pelo webhook. O trigger do banco fica como fallback,
       // mas pg_net pode estourar timeout silencioso; esta chamada gera log visível da edge.
-      if (!fromMe && (conv as any).ai_disabled === false && sector === "comercial" && insertedMsg?.id) {
+      if (!fromMe && (conv as any).ai_disabled !== true && sector === "comercial" && insertedMsg?.id) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/comercial-auto-agent`, {
@@ -293,7 +293,7 @@ serve(async (req) => {
       }
 
       // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
-      if (!fromMe && (conv as any).ai_disabled === false && sector !== "comercial") {
+      if (!fromMe && (conv as any).ai_disabled !== true && sector !== "comercial") {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
