@@ -525,6 +525,14 @@ export function useMessages(conversationId: string | null) {
       }, (payload: any) => {
         if (payload.eventType === "INSERT" && payload.new) {
           const msg = payload.new as WMessage;
+          const shouldAutoRead = msg.is_from_contact && !msg.read_at;
+          if (shouldAutoRead) {
+            const now = new Date().toISOString();
+            supabase.from("whatsapp_messages").update({ read_at: now, status: "read" }).eq("id", msg.id).then(() => null);
+            supabase.from("whatsapp_conversations").update({ unread_count: 0, is_new_contact: false, updated_at: now }).eq("id", conversationId).then(() => null);
+            msg.read_at = now;
+            msg.status = "read";
+          }
           queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) => {
             const current = old || [];
             if (current.some((m) => m.id === msg.id)) return current;
@@ -537,8 +545,8 @@ export function useMessages(conversationId: string | null) {
                 ...c,
                 last_message: msg.content,
                 last_message_at: msg.created_at,
-                unread_count: msg.is_from_contact && !msg.read_at ? Math.max(0, Number(c.unread_count || 0) + 1) : c.unread_count,
-                is_new_contact: msg.is_from_contact ? true : c.is_new_contact,
+                unread_count: shouldAutoRead ? 0 : (msg.is_from_contact && !msg.read_at ? Math.max(0, Number(c.unread_count || 0) + 1) : c.unread_count),
+                is_new_contact: shouldAutoRead ? false : (msg.is_from_contact ? true : c.is_new_contact),
               } : c)
               .sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
           });
