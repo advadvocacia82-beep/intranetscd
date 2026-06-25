@@ -604,6 +604,7 @@ export function useSendMessage() {
       fileBase64?: string;
       fileUrl?: string;
       fileName?: string;
+      sector?: "atendimento" | "comercial";
     }) => {
       const { data, error } = await supabase.functions.invoke("zapi-send-message", {
         body: {
@@ -616,6 +617,7 @@ export function useSendMessage() {
           fileUrl: params.fileUrl,
           fileName: params.fileName,
           userId: user?.id,
+          sector: params.sector || "atendimento",
         },
       });
       if (error) throw error;

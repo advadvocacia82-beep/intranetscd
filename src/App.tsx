@@ -82,7 +82,7 @@ import AgentesCrmIA from "@/pages/crm/AgentesIA";
 import ComercialPipeline from "@/pages/comercial/PipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
-import ComercialIndex from "@/pages/comercial/ComercialIndex";
+import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
@@ -312,13 +312,13 @@ const App = () => (
                 <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
 
                 {/* Comercial */}
-                <Route path="/comercial" element={<ComercialIndex />} />
-                <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
-                <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
-                <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
-                <Route path="/comercial/whatsapp" element={<CentralAtendimento />} />
+                <Route path="/comercial" element={<Navigate to="/comercial/whatsapp" replace />} />
+                <Route path="/comercial/whatsapp" element={<ComercialWhatsApp />} />
                 <Route path="/comercial/crm" element={<Pipeline />} />
                 <Route path="/comercial/agenda" element={<AgendaCalendario />} />
+                <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
+                <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
+                <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />
