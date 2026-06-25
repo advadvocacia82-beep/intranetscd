@@ -625,9 +625,28 @@ export function useToggleAiDisabled() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ai_disabled }: { id: string; ai_disabled: boolean }) => {
-      await supabase.from("whatsapp_conversations").update({ ai_disabled }).eq("id", id);
+      const { error } = await supabase.from("whatsapp_conversations").update({ ai_disabled }).eq("id", id);
+      if (error) throw error;
+      return { id, ai_disabled };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+    onMutate: async ({ id, ai_disabled }) => {
+      await queryClient.cancelQueries({ queryKey: ["whatsapp_conversations"] });
+      queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+        Array.isArray(old) ? old.map((c) => (c.id === id ? { ...c, ai_disabled } : c)) : old,
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({ title: "IA da conversa atualizada" });
+    },
+    onError: (e: any) => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({
+        title: "Erro ao alterar IA da conversa",
+        description: e?.message || "Verifique a permissão do usuário.",
+        variant: "destructive",
+      });
+    },
   });
 }
 
