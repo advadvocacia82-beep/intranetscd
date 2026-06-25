@@ -635,6 +635,7 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
 // ─── Main Page ─────────────────────────────────────────────────────────────
 export default function ComercialWhatsApp() {
   const { data: allConvs = [] } = useConversations();
+  const { data: chatAgents = [] } = useWhatsAppAIPackAgents("comercial");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
@@ -663,6 +664,26 @@ export default function ComercialWhatsApp() {
 
   const { data: messages = [] } = useMessages(activeId);
   const qc = useQueryClient();
+
+  const setConversationAgent = useMutation({
+    mutationFn: async ({ conversationId, agentId }: { conversationId: string; agentId: string | null }) => {
+      const { error } = await supabase
+        .from("whatsapp_conversations")
+        .update({ agent_id: agentId, updated_at: new Date().toISOString() })
+        .eq("id", conversationId);
+      if (error) throw error;
+    },
+    onMutate: ({ conversationId, agentId }) => {
+      qc.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+        Array.isArray(old) ? old.map((c) => c.id === conversationId ? { ...c, agent_id: agentId } : c) : old,
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({ title: "Agente da conversa atualizado" });
+    },
+    onError: (e: any) => toast({ title: "Erro ao selecionar agente", description: e?.message || String(e), variant: "destructive" }),
+  });
 
   // Ao abrir conversa: zera badge instantâneo + busca mensagens/perfil novos sem reload.
   useEffect(() => {
@@ -796,6 +817,22 @@ export default function ComercialWhatsApp() {
                 <Badge className={`${leadColor(active.lead_status)} text-white`}>
                   {leadLabel(active.lead_status)}
                 </Badge>
+                <Select
+                  value={active.agent_id || "__global__"}
+                  onValueChange={(v) => setConversationAgent.mutate({ conversationId: active.id, agentId: v === "__global__" ? null : v })}
+                >
+                  <SelectTrigger className="h-8 w-[220px] text-xs">
+                    <SelectValue placeholder="Agente da conversa" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__global__">Agente global</SelectItem>
+                    {chatAgents.map((a) => (
+                      <SelectItem key={a.id} value={a.id} disabled={!a.is_active}>
+                        {a.name}{!a.is_active ? " (inativo)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
                   <Link to="/automacao/agentes?sector=comercial">
                     <Settings className="h-3.5 w-3.5" /> Agentes
