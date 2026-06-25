@@ -34,6 +34,10 @@ import {
   History,
   MessageCircle,
   Bot,
+  Plug,
+  Loader2,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { useSidebarAgents } from "@/hooks/useSidebarAgents";
@@ -43,6 +47,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
