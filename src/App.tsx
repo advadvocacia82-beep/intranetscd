@@ -312,6 +312,9 @@ const App = () => (
                 <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
                 <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
                 <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
+                <Route path="/comercial/whatsapp" element={<CentralAtendimento />} />
+                <Route path="/comercial/crm" element={<Pipeline />} />
+                <Route path="/comercial/agenda" element={<AgendaCalendario />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />
