@@ -4,7 +4,8 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 type SettingKey = "comercial_auto_agent" | "comercial_auto_qualify";
@@ -12,13 +13,18 @@ type SettingKey = "comercial_auto_agent" | "comercial_auto_qualify";
 function normalizeValue(value: any) {
   if (!value) return {};
   if (typeof value === "string") {
-    try { return JSON.parse(value); } catch { return {}; }
+    try {
+      return JSON.parse(value);
+    } catch {
+      return {};
+    }
   }
   return value;
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS")
+    return new Response(null, { headers: corsHeaders });
 
   let auth: any;
   try {
@@ -54,11 +60,15 @@ serve(async (req) => {
         comercial_auto_agent: { enabled: true },
         comercial_auto_qualify: { enabled: true, agent_id: null },
       };
-      for (const row of settingsRows || []) settings[row.key] = normalizeValue(row.value);
+      for (const row of settingsRows || [])
+        settings[row.key] = normalizeValue(row.value);
 
-      return new Response(JSON.stringify({ ok: true, settings, agents: agents || [] }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ ok: true, settings, agents: agents || [] }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
 
     if (action === "set_setting") {
@@ -81,7 +91,12 @@ serve(async (req) => {
       const { error } = await supabase
         .from("system_settings")
         .upsert(
-          { key, value: next, updated_by: auth.userId, updated_at: new Date().toISOString() },
+          {
+            key,
+            value: next,
+            updated_by: auth.userId,
+            updated_at: new Date().toISOString(),
+          },
           { onConflict: "key" },
         );
       if (error) throw error;
@@ -95,10 +110,13 @@ serve(async (req) => {
       const id = body?.agent_id as string | undefined;
       const isActive = body?.is_active;
       if (!id || typeof isActive !== "boolean") {
-        return new Response(JSON.stringify({ error: "agent_id and is_active required" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: "agent_id and is_active required" }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
 
       const { error } = await supabase
@@ -108,9 +126,12 @@ serve(async (req) => {
         .eq("sector", "comercial");
       if (error) throw error;
 
-      return new Response(JSON.stringify({ ok: true, agent_id: id, is_active: isActive }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ ok: true, agent_id: id, is_active: isActive }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
 
     return new Response(JSON.stringify({ error: "unknown action" }), {

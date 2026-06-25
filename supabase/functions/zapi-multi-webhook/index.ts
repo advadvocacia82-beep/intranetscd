@@ -3,11 +3,15 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 // ─── Comparação constant-time de segredos (anti timing attack) ────────────────
-function timingSafeEqual(received: string | null | undefined, expected: string | null | undefined): boolean {
+function timingSafeEqual(
+  received: string | null | undefined,
+  expected: string | null | undefined,
+): boolean {
   if (!received || !expected) return false;
   const a = new TextEncoder().encode(received);
   const b = new TextEncoder().encode(expected);
@@ -18,13 +22,19 @@ function timingSafeEqual(received: string | null | undefined, expected: string |
 }
 
 // ─── Resolve sector a partir do instance_id do webhook ───────────────────────
-function resolveSectorFromInstance(instanceId: string | null): "atendimento" | "comercial" {
+function resolveSectorFromInstance(
+  instanceId: string | null,
+): "atendimento" | "comercial" {
   if (!instanceId) return "atendimento";
   const idComercial = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const idAtendimento = Deno.env.get("ZAPI_INSTANCE_ID");
-  if (idComercial && timingSafeEqual(instanceId, idComercial)) return "comercial";
-  if (idAtendimento && timingSafeEqual(instanceId, idAtendimento)) return "atendimento";
-  console.warn(`[zapi-multi-webhook] WARNING fallback: instanceId=${instanceId} nao bate nenhum secret, caindo em sector=atendimento. Verifique secrets ZAPI_INSTANCE_ID e ZAPI_INSTANCE_ID_COMERCIAL.`);
+  if (idComercial && timingSafeEqual(instanceId, idComercial))
+    return "comercial";
+  if (idAtendimento && timingSafeEqual(instanceId, idAtendimento))
+    return "atendimento";
+  console.warn(
+    `[zapi-multi-webhook] WARNING fallback: instanceId=${instanceId} nao bate nenhum secret, caindo em sector=atendimento. Verifique secrets ZAPI_INSTANCE_ID e ZAPI_INSTANCE_ID_COMERCIAL.`,
+  );
   return "atendimento"; // fallback seguro
 }
 
@@ -42,7 +52,12 @@ function detectEventType(payload: any): string {
     payload.sticker ||
     payload.ptt
   );
-  if (payload.type === "ReceivedCallback" && hasMessageContent && payload.phone !== "status@broadcast") return "message";
+  if (
+    payload.type === "ReceivedCallback" &&
+    hasMessageContent &&
+    payload.phone !== "status@broadcast"
+  )
+    return "message";
   if (
     payload.momType ||
     payload.text?.message ||
@@ -53,9 +68,14 @@ function detectEventType(payload: any): string {
     payload.sticker ||
     payload.ptt
   ) {
-    if (!payload.type || payload.type === "chat" || payload.type === "text") return "message";
+    if (!payload.type || payload.type === "chat" || payload.type === "text")
+      return "message";
   }
-  if (payload.type === "DeliveryCallback" || payload.type === "ReceivedCallback") return "delivery";
+  if (
+    payload.type === "DeliveryCallback" ||
+    payload.type === "ReceivedCallback"
+  )
+    return "delivery";
   if (payload.type === "MessageStatusCallback") return "message_status";
   if (payload.type === "ConnectedCallback") return "connected";
   if (payload.type === "DisconnectedCallback") return "disconnected";
@@ -66,7 +86,8 @@ function detectEventType(payload: any): string {
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS")
+    return new Response(null, { headers: corsHeaders });
 
   // ── Shadow mode — apenas LOGA, comparação constant-time ────────────────────
   try {
@@ -74,17 +95,19 @@ serve(async (req) => {
     const _shadowUrl = new URL(req.url);
     const incomingToken = _shadowUrl.searchParams.get("token");
     const tokenMatch = timingSafeEqual(incomingToken, SHADOW_TOKEN);
-    console.log(JSON.stringify({
-      source: "zapi-webhook-shadow",
-      fn: "zapi-multi-webhook",
-      shadow_mode: true,
-      has_secret_configured: !!SHADOW_TOKEN,
-      has_incoming_token: !!incomingToken,
-      token_match: tokenMatch,
-      url_path: _shadowUrl.pathname,
-      url_search: _shadowUrl.search,
-      ts: new Date().toISOString(),
-    }));
+    console.log(
+      JSON.stringify({
+        source: "zapi-webhook-shadow",
+        fn: "zapi-multi-webhook",
+        shadow_mode: true,
+        has_secret_configured: !!SHADOW_TOKEN,
+        has_incoming_token: !!incomingToken,
+        token_match: tokenMatch,
+        url_path: _shadowUrl.pathname,
+        url_search: _shadowUrl.search,
+        ts: new Date().toISOString(),
+      }),
+    );
   } catch (_shadowErr) {
     console.error("[zapi-webhook-shadow] log failure", _shadowErr);
   }
@@ -96,13 +119,15 @@ serve(async (req) => {
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
     const payload = await req.json().catch(() => ({}));
     const eventType = detectEventType(payload);
 
-    console.log(`[zapi-multi-webhook] sector=${sector} instance_id=${instanceId} event=${eventType} payload=${JSON.stringify(payload).slice(0, 300)}`);
+    console.log(
+      `[zapi-multi-webhook] sector=${sector} instance_id=${instanceId} event=${eventType} payload=${JSON.stringify(payload).slice(0, 300)}`,
+    );
 
     // ─── Resolver user_id pelo agente da instância ────────────────────────────
     let userId: string | null = null;
@@ -117,7 +142,10 @@ serve(async (req) => {
 
       if (agent?.user_id) {
         userId = agent.user_id;
-        console.log(`Resolved user_id from agent (instanceId=${instanceId}):`, userId);
+        console.log(
+          `Resolved user_id from agent (instanceId=${instanceId}):`,
+          userId,
+        );
       }
     }
 
@@ -143,7 +171,10 @@ serve(async (req) => {
           .limit(1)
           .maybeSingle();
         userId = roleData?.user_id ?? null;
-        console.log("Resolved user_id from user_roles (most recent admin):", userId);
+        console.log(
+          "Resolved user_id from user_roles (most recent admin):",
+          userId,
+        );
       }
     }
 
@@ -164,25 +195,57 @@ serve(async (req) => {
 
     // ─── Processar mensagem recebida ──────────────────────────────────────────
     if (eventType === "message") {
-      const phone = (payload.phone || "").replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
-      const mediaCaption = payload.image?.caption || payload.video?.caption || payload.document?.caption || payload.document?.fileName || "";
-      const mediaType = payload.image ? "imagem" : payload.video ? "vídeo" : payload.audio || payload.ptt ? "áudio" : payload.document ? "documento" : payload.sticker ? "figurinha" : null;
-      const content = payload.text?.message || payload.body || payload.message || mediaCaption || (mediaType ? `[${mediaType} recebido]` : "");
+      const phone = (payload.phone || "")
+        .replace("@s.whatsapp.net", "")
+        .replace(/[^0-9]/g, "");
+      const mediaCaption =
+        payload.image?.caption ||
+        payload.video?.caption ||
+        payload.document?.caption ||
+        payload.document?.fileName ||
+        "";
+      const mediaType = payload.image
+        ? "imagem"
+        : payload.video
+          ? "vídeo"
+          : payload.audio || payload.ptt
+            ? "áudio"
+            : payload.document
+              ? "documento"
+              : payload.sticker
+                ? "figurinha"
+                : null;
+      const content =
+        payload.text?.message ||
+        payload.body ||
+        payload.message ||
+        mediaCaption ||
+        (mediaType ? `[${mediaType} recebido]` : "");
       const senderName = payload.senderName || payload.pushName || null;
-      const profilePicUrl = payload.photo || payload.profilePicture || payload.profilePictureUrl || payload.profilePicUrl || null;
+      const profilePicUrl =
+        payload.photo ||
+        payload.profilePicture ||
+        payload.profilePictureUrl ||
+        payload.profilePicUrl ||
+        null;
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
 
       if (!phone || !content) {
-        return new Response(JSON.stringify({ ok: true, skipped: "no phone or content" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ ok: true, skipped: "no phone or content" }),
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
 
       // Find or create conversation
       let { data: conv } = await supabase
         .from("whatsapp_conversations")
-        .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url")
+        .select(
+          "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url",
+        )
         .eq("user_id", userId)
         .eq("contact_phone", phone)
         .maybeSingle();
@@ -207,20 +270,32 @@ serve(async (req) => {
           .select("id, ai_disabled, sector")
           .single();
         conv = newConv;
-        console.log(`[zapi-multi-webhook] created conversation=${conv?.id} sector=${sector}`);
+        console.log(
+          `[zapi-multi-webhook] created conversation=${conv?.id} sector=${sector}`,
+        );
       } else {
         // Atualiza last_message_at/unread; promove sector para 'comercial' se default e webhook é comercial
         const updates: any = {
           last_message_at: new Date().toISOString(),
           last_message: content,
-          unread_count: fromMe ? 0 : (((conv as any).unread_count || 0) + 1),
+          unread_count: fromMe ? 0 : ((conv as any).unread_count || 0) + 1,
         };
-        if (senderName && senderName.length >= ((conv as any).contact_name || "").length) updates.contact_name = senderName;
-        if (profilePicUrl && profilePicUrl !== (conv as any).profile_picture_url) updates.profile_picture_url = profilePicUrl;
+        if (
+          senderName &&
+          senderName.length >= ((conv as any).contact_name || "").length
+        )
+          updates.contact_name = senderName;
+        if (
+          profilePicUrl &&
+          profilePicUrl !== (conv as any).profile_picture_url
+        )
+          updates.profile_picture_url = profilePicUrl;
         if (sector === "comercial" && (conv as any).sector === "atendimento") {
           updates.sector = "comercial";
           updates.ai_disabled = false;
-          console.log(`[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`);
+          console.log(
+            `[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`,
+          );
         }
         await supabase
           .from("whatsapp_conversations")
@@ -230,9 +305,12 @@ serve(async (req) => {
       }
 
       if (!conv?.id) {
-        return new Response(JSON.stringify({ ok: false, error: "Failed to create conversation" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ ok: false, error: "Failed to create conversation" }),
+          {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
 
       // Check duplicate
@@ -243,25 +321,32 @@ serve(async (req) => {
           .eq("zapi_message_id", messageId)
           .maybeSingle();
         if (existing) {
-          return new Response(JSON.stringify({ ok: true, skipped: "duplicate" }), {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ ok: true, skipped: "duplicate" }),
+            {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            },
+          );
         }
       }
 
       // Save message
-      const { data: insertedMsg } = await supabase.from("whatsapp_messages").insert({
-        conversation_id: conv.id,
-        user_id: userId,
-        message_type: "text",
-        content,
-        is_from_contact: !fromMe,
-        is_ai_response: false,
-        zapi_message_id: messageId,
-        status: "delivered",
-        channel: "whatsapp",
-        created_at: new Date().toISOString(),
-      }).select("id").maybeSingle();
+      const { data: insertedMsg } = await supabase
+        .from("whatsapp_messages")
+        .insert({
+          conversation_id: conv.id,
+          user_id: userId,
+          message_type: "text",
+          content,
+          is_from_contact: !fromMe,
+          is_ai_response: false,
+          zapi_message_id: messageId,
+          status: "delivered",
+          channel: "whatsapp",
+          created_at: new Date().toISOString(),
+        })
+        .select("id")
+        .maybeSingle();
 
       if (senderName || profilePicUrl) {
         const { data: existingContact } = await supabase
@@ -278,7 +363,10 @@ serve(async (req) => {
         if (senderName) contactPatch.name = senderName;
         if (profilePicUrl) contactPatch.profile_picture_url = profilePicUrl;
         if (existingContact?.id) {
-          await supabase.from("whatsapp_contacts").update(contactPatch).eq("id", existingContact.id);
+          await supabase
+            .from("whatsapp_contacts")
+            .update(contactPatch)
+            .eq("id", existingContact.id);
         } else {
           await supabase.from("whatsapp_contacts").insert(contactPatch);
         }
@@ -286,32 +374,83 @@ serve(async (req) => {
 
       // Comercial: dispara agente também direto pelo webhook. O trigger do banco fica como fallback,
       // mas pg_net pode estourar timeout silencioso; esta chamada gera log visível da edge.
-      if (!fromMe && (conv as any).ai_disabled !== true && sector === "comercial" && insertedMsg?.id) {
+      if (
+        !fromMe &&
+        (conv as any).ai_disabled !== true &&
+        sector === "comercial" &&
+        insertedMsg?.id
+      ) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-        const autoAgentPromise = fetch(`${supabaseUrl}/functions/v1/comercial-auto-agent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}`, "x-service-role-key": serviceKey },
-          body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id, source: "zapi-multi-webhook" }),
-        }).catch((e) => console.error("[zapi-multi-webhook] comercial-auto-agent dispatch failed", e));
+        const autoAgentPromise = fetch(
+          `${supabaseUrl}/functions/v1/comercial-auto-agent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${serviceKey}`,
+              "x-service-role-key": serviceKey,
+            },
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              message_id: insertedMsg.id,
+              source: "zapi-multi-webhook",
+            }),
+          },
+        ).catch((e) =>
+          console.error(
+            "[zapi-multi-webhook] comercial-auto-agent dispatch failed",
+            e,
+          ),
+        );
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoAgentPromise);
 
-        const autoQualifyPromise = fetch(`${supabaseUrl}/functions/v1/comercial-auto-qualify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}`, "x-service-role-key": serviceKey },
-          body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id, source: "zapi-multi-webhook" }),
-        }).catch((e) => console.error("[zapi-multi-webhook] comercial-auto-qualify dispatch failed", e));
+        const autoQualifyPromise = fetch(
+          `${supabaseUrl}/functions/v1/comercial-auto-qualify`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${serviceKey}`,
+              "x-service-role-key": serviceKey,
+            },
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              message_id: insertedMsg.id,
+              source: "zapi-multi-webhook",
+            }),
+          },
+        ).catch((e) =>
+          console.error(
+            "[zapi-multi-webhook] comercial-auto-qualify dispatch failed",
+            e,
+          ),
+        );
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoQualifyPromise);
       }
 
       // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
-      if (!fromMe && (conv as any).ai_disabled !== true && sector !== "comercial") {
+      if (
+        !fromMe &&
+        (conv as any).ai_disabled !== true &&
+        sector !== "comercial"
+      ) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
-          body: JSON.stringify({ conversationId: conv.id, userId, phone, message: content, instanceId, sector }),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${serviceKey}`,
+          },
+          body: JSON.stringify({
+            conversationId: conv.id,
+            userId,
+            phone,
+            message: content,
+            instanceId,
+            sector,
+          }),
         }).catch(console.error);
       }
     }
