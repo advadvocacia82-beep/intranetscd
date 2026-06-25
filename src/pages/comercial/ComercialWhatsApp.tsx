@@ -234,6 +234,147 @@ function SyncMessagesButton({ conversationId }: { conversationId: string | null 
 }
 
 
+// ─── Diagnóstico e logs do WhatsApp Comercial ───────────────────────────────
+function DiagnosticsButton() {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("comercial-wa-diagnostics", {
+        method: "POST",
+        body: {},
+      });
+      if (error) throw error;
+      setResult(data);
+    } catch (e: any) {
+      setResult({ ok: false, error: e?.message || String(e) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openAndLoad = () => {
+    setOpen(true);
+    load();
+  };
+
+  const kpis = result?.kpis || {};
+  const logs = result?.logs || {};
+  const settings = result?.settings || {};
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={openAndLoad} className="h-8 gap-1.5">
+        <Activity className="h-3.5 w-3.5" />
+        <span className="text-xs">Diagnóstico</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-5xl max-h-[88vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5 text-primary" /> Diagnóstico WhatsApp Comercial
+            </DialogTitle>
+          </DialogHeader>
+
+          {loading ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" /> Carregando logs...
+            </div>
+          ) : result?.error ? (
+            <div className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {result.error}
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 space-y-4">
+              <div className="grid gap-3 md:grid-cols-5">
+                <div className="rounded-lg border p-3"><div className="text-[10px] uppercase text-muted-foreground">Webhooks 24h</div><div className="text-xl font-semibold">{kpis.webhooks24h ?? 0}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-[10px] uppercase text-muted-foreground">Recebidas DB 24h</div><div className="text-xl font-semibold">{kpis.inboundMessages24h ?? 0}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-[10px] uppercase text-muted-foreground">Enviadas DB 24h</div><div className="text-xl font-semibold">{kpis.outboundMessages24h ?? 0}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-[10px] uppercase text-muted-foreground">Falhas envio 24h</div><div className="text-xl font-semibold">{kpis.failedOutbound24h ?? 0}</div></div>
+                <div className="rounded-lg border p-3"><div className="text-[10px] uppercase text-muted-foreground">Ações IA 24h</div><div className="text-xl font-semibold">{kpis.aiActions24h ?? 0}</div></div>
+              </div>
+
+              {result?.diagnosis?.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+                  <div className="font-medium flex items-center gap-2 mb-1"><AlertTriangle className="h-4 w-4" /> Achados principais</div>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {result.diagnosis.map((d: string) => <li key={d}>{d}</li>)}
+                  </ul>
+                </div>
+              )}
+
+              <Tabs defaultValue="webhooks" className="min-h-0">
+                <TabsList>
+                  <TabsTrigger value="webhooks">Recebidas/webhook</TabsTrigger>
+                  <TabsTrigger value="messages">Mensagens DB</TabsTrigger>
+                  <TabsTrigger value="send">Envios</TabsTrigger>
+                  <TabsTrigger value="ai">Agente IA</TabsTrigger>
+                  <TabsTrigger value="config">Config</TabsTrigger>
+                </TabsList>
+                <ScrollArea className="h-[380px] rounded-md border mt-3">
+                  <TabsContent value="webhooks" className="m-0 p-3 space-y-2">
+                    {(logs.webhooks || []).map((l: any) => (
+                      <div key={l.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between gap-3"><b>{l.event_type}</b><span>{fmtTime(l.received_at)}</span></div>
+                        <div className="text-muted-foreground">{l.phone || "sem telefone"} · {l.senderName || "sem nome"}</div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">{l.preview || "sem conteúdo textual"}</div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="messages" className="m-0 p-3 space-y-2">
+                    {(logs.messages || []).map((m: any) => (
+                      <div key={m.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between"><b>{m.is_from_contact ? "Lead" : m.is_ai_response ? "IA" : "Atendente"}</b><span>{fmtTime(m.created_at)}</span></div>
+                        <div className="text-muted-foreground">{m.contact_name || m.contact_phone} · {m.status}</div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">{m.content}</div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="send" className="m-0 p-3 space-y-2">
+                    {(logs.outbound || []).map((m: any) => (
+                      <div key={m.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between"><b>{m.is_ai_response ? "Resposta IA" : "Envio manual"}</b><Badge variant={m.status === "failed" ? "destructive" : "secondary"}>{m.status}</Badge></div>
+                        <div className="text-muted-foreground">{m.contact_name || m.contact_phone} · {fmtTime(m.created_at)}</div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">{m.content}</div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="ai" className="m-0 p-3 space-y-2">
+                    {(logs.ai || []).map((a: any) => (
+                      <div key={a.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between"><b>{a.event_type}</b><span>{fmtTime(a.created_at)}</span></div>
+                        <div className="text-muted-foreground">{a.contact_phone || "sem telefone"}</div>
+                        <pre className="mt-1 whitespace-pre-wrap break-words text-[10px]">{JSON.stringify(a.metadata || {}, null, 2)}</pre>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="config" className="m-0 p-3 space-y-3 text-sm">
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <div className="rounded border p-3"><div className="text-[10px] uppercase text-muted-foreground">Webhook</div><div className="font-medium">{settings.webhookConfigured ? "Configurado" : "Verificar"}</div></div>
+                      <div className="rounded border p-3"><div className="text-[10px] uppercase text-muted-foreground">Agente 24/7</div><div className="font-medium">{settings.autoAgentEnabled ? "Ativo" : "Inativo"}</div></div>
+                      <div className="rounded border p-3"><div className="text-[10px] uppercase text-muted-foreground">Auto-qualificação</div><div className="font-medium">{settings.autoQualifyEnabled ? "Ativa" : "Inativa"}</div></div>
+                    </div>
+                    <pre className="rounded border bg-muted p-3 text-xs whitespace-pre-wrap">{JSON.stringify(result?.settings || {}, null, 2)}</pre>
+                  </TabsContent>
+                </ScrollArea>
+              </Tabs>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={load} disabled={loading}>Atualizar</Button>
+            <Button size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+
 // ─── Z-API Test Connection Button ──────────────────────────────────────────
 function ZapiTestConnectionButton() {
   const [open, setOpen] = useState(false);
