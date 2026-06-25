@@ -560,12 +560,41 @@ export default function ComercialWhatsApp() {
   );
 
   const { data: messages = [] } = useMessages(activeId);
+  const qc = useQueryClient();
+
+  // ─── REAL TIME: novas mensagens da conversa ativa + updates de conversa ──
+  useEffect(() => {
+    const channel = supabase
+      .channel("comercial-wa-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "whatsapp_messages" },
+        (payload: any) => {
+          const convId = payload.new?.conversation_id;
+          if (!convId) return;
+          qc.invalidateQueries({ queryKey: ["whatsapp_messages", convId] });
+          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "whatsapp_conversations" },
+        () => {
+          qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        },
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [qc]);
 
   // scroll to bottom on new messages / conv switch
   useEffect(() => {
     if (scrollRef.current)
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages.length, activeId]);
+
 
   const handleSend = () => {
     if (!active || !draft.trim() || send.isPending) return;
