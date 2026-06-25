@@ -310,6 +310,7 @@ const App = () => (
                 <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
 
                 {/* Comercial */}
+                <Route path="/comercial" element={<ComercialIndex />} />
                 <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
                 <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
                 <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
