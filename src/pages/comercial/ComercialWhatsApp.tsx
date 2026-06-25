@@ -331,6 +331,83 @@ function ZapiTestConnectionButton() {
   );
 }
 
+// ─── Configurar webhook Z-API Comercial ────────────────────────────────────
+function SetupWebhookButton() {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const run = async () => {
+    setLoading(true);
+    setResult(null);
+    setOpen(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-setup-webhook", {
+        body: { sector: "comercial" },
+      });
+      if (error) setResult({ error: error.message || String(error) });
+      else setResult(data);
+    } catch (e: any) {
+      setResult({ error: e?.message || String(e) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const allOk = result?.all_persisted === true;
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={run} className="h-8 gap-1.5">
+        <Zap className="h-3.5 w-3.5" />
+        <span className="text-xs">Configurar webhook</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {loading ? (<><Loader2 className="h-5 w-5 animate-spin" /> Configurando…</>) :
+                allOk ? (<><CheckCircle2 className="h-5 w-5 text-green-600" /> Webhook configurado</>) :
+                (<><XCircle className="h-5 w-5 text-red-600" /> Configuração incompleta</>)}
+            </DialogTitle>
+          </DialogHeader>
+          {!loading && result && (
+            <div className="space-y-3 text-sm">
+              <div className="rounded border p-2">
+                <div className="text-[10px] uppercase text-muted-foreground">Persistidos na Z-API</div>
+                <div className="font-medium">
+                  {result.persisted_count ?? 0} / {result.total_endpoints ?? 7}
+                </div>
+              </div>
+              {result.webhook_url_configured && (
+                <div className="rounded border p-2">
+                  <div className="text-[10px] uppercase text-muted-foreground">URL</div>
+                  <div className="font-mono text-[10px] break-all">{result.webhook_url_configured}</div>
+                </div>
+              )}
+              {result.error && (
+                <div className="rounded border border-red-300 bg-red-50 dark:bg-red-950/30 p-3 text-xs text-red-900 dark:text-red-200 whitespace-pre-wrap">
+                  {result.error}
+                </div>
+              )}
+              <details className="rounded border p-2">
+                <summary className="text-xs cursor-pointer text-muted-foreground">Detalhes</summary>
+                <pre className="mt-2 text-[10px] overflow-x-auto whitespace-pre-wrap">
+                  {JSON.stringify(result, null, 2)}
+                </pre>
+              </details>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={run} disabled={loading}>Rodar de novo</Button>
+            <Button size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function initials(name: string | null | undefined, phone: string) {
   const s = (name || phone || "?").trim();
