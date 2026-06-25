@@ -1,0 +1,339 @@
+/**
+ * Faturamento por Cliente — relatório executivo para a Dra. Sueli.
+ *
+ * 3 visões:
+ *   1. KPIs no topo
+ *   2. Tabela cliente-a-cliente (Contratado / Recebido / A Receber / Atraso / Despesas / Lucro)
+ *   3. Projeção 6 meses (barras + tabela)
+ *
+ * Exporta PDF (formatado para apresentação) e Excel (3 abas).
+ */
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Badge } from "@/components/ui/badge";
+import {
+  Receipt, FileText, Search, Loader2, Download, TrendingUp, Wallet,
+  AlertTriangle, Calendar as CalendarIcon, FileSpreadsheet,
+} from "lucide-react";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList,
+} from "recharts";
+import { format } from "date-fns";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import {
+  aggregateByCliente, calcKPIs, exportExcel, exportPDF, fetchUnifiedAll,
+  fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
+} from "@/lib/faturamentoCliente";
+
+const fmtK = (v: number) =>
+  Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k` : `R$ ${v.toFixed(0)}`;
+
+function KpiCard({
+  icon: Icon, label, value, tone = "neutral",
+}: {
+  icon: any; label: string; value: string;
+  tone?: "neutral" | "positive" | "warning" | "negative" | "info";
+}) {
+  const map: Record<string, string> = {
+    positive: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    negative: "bg-red-500/10 text-red-600 dark:text-red-400",
+    warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    neutral: "bg-primary/10 text-primary",
+  };
+  return (
+    <Card className="rounded-2xl shadow-sm border-border/60">
+      <CardContent className="p-4">
+        <div className={cn("inline-flex p-2 rounded-xl", map[tone])}>
+          <Icon className="w-4 h-4" />
+        </div>
+        <p className="text-xs text-muted-foreground mt-3">{label}</p>
+        <p className="text-xl font-bold tracking-tight mt-0.5">{value}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function FaturamentoPorCliente() {
+  const [periodo, setPeriodo] = useState<Periodo>("6m");
+  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const [busca, setBusca] = useState("");
+  const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["faturamento-cliente"],
+    queryFn: fetchUnifiedAll,
+    staleTime: 60_000,
+  });
+
+  const { start, end } = useMemo(
+    () => rangeFor(periodo, customRange),
+    [periodo, customRange]
+  );
+
+  const linhas = useMemo(() => {
+    if (!data) return [];
+    return aggregateByCliente(data.rows, data.centrosMap, { start, end, search: busca });
+  }, [data, start, end, busca]);
+
+  const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
+  const kpis = useMemo(() => calcKPIs(linhas, projecao), [linhas, projecao]);
+
+  const periodoLabel = `${PERIODO_LABEL[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
+
+  const totals = useMemo(() => ({
+    contratado: linhas.reduce((a, b) => a + b.contratado, 0),
+    recebido: linhas.reduce((a, b) => a + b.recebido, 0),
+    aReceber: linhas.reduce((a, b) => a + b.aReceber, 0),
+    emAtraso: linhas.reduce((a, b) => a + b.emAtraso, 0),
+    despesas: linhas.reduce((a, b) => a + b.despesas, 0),
+    lucro: linhas.reduce((a, b) => a + b.lucro, 0),
+  }), [linhas]);
+
+  const doExport = async (kind: "pdf" | "xlsx") => {
+    try {
+      setExporting(kind);
+      const args = {
+        titulo: "Relatório executivo",
+        periodoLabel,
+        kpis,
+        linhas,
+        projecao,
+      };
+      if (kind === "pdf") await exportPDF(args);
+      else await exportExcel(args);
+      toast.success(`Exportado em ${kind.toUpperCase()}`);
+    } catch (e: any) {
+      toast.error("Erro ao exportar: " + (e?.message || String(e)));
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  return (
+    <ModulePage
+      title="Faturamento por Cliente"
+      description="Relatório executivo: valor contratado, recebido, a receber e projeção 6 meses"
+      icon={Receipt}
+      headerAction={<ManualHelpButton section="fin-faturamento-cliente" />}
+    >
+      {/* Header / exports */}
+      <Card className="rounded-2xl border-border/60 mb-4">
+        <CardContent className="p-3 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1">
+            {(Object.keys(PERIODO_LABEL) as Periodo[]).map((p) => (
+              <Button
+                key={p}
+                size="sm"
+                variant={periodo === p ? "default" : "outline"}
+                className="h-8 px-3 text-xs rounded-lg"
+                onClick={() => setPeriodo(p)}
+              >
+                {PERIODO_LABEL[p]}
+              </Button>
+            ))}
+          </div>
+
+          {periodo === "custom" && (
+            <div className="flex items-center gap-1.5">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-xs">
+                    <CalendarIcon className="w-3 h-3 mr-1" />
+                    {customRange.from ? format(customRange.from, "dd/MM/yy") : "De"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customRange.from}
+                    onSelect={(d) => setCustomRange({ ...customRange, from: d })}
+                    className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+              <span className="text-xs text-muted-foreground">até</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-xs">
+                    {customRange.to ? format(customRange.to, "dd/MM/yy") : "Até"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={customRange.to}
+                    onSelect={(d) => setCustomRange({ ...customRange, to: d })}
+                    className="p-3 pointer-events-auto" />
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+
+          <div className="relative">
+            <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente..."
+              className="h-8 pl-7 text-xs w-[200px]" />
+          </div>
+
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="default" className="h-8 text-xs"
+              disabled={!!exporting || isLoading || linhas.length === 0}
+              onClick={() => doExport("pdf")}>
+              {exporting === "pdf" ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Download className="w-3 h-3 mr-1" />}
+              Exportar PDF
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 text-xs"
+              disabled={!!exporting || isLoading || linhas.length === 0}
+              onClick={() => doExport("xlsx")}>
+              {exporting === "xlsx" ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <FileSpreadsheet className="w-3 h-3 mr-1" />}
+              Exportar Excel
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {isLoading ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
+          <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
+        </div>
+      ) : (
+        <>
+          {/* KPIs */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+            <KpiCard icon={Receipt} label="Faturamento Contratado" value={fmtBRL(kpis.contratadoTotal)} tone="info" />
+            <KpiCard icon={TrendingUp} label="Total Recebido" value={fmtBRL(kpis.recebidoTotal)} tone="positive" />
+            <KpiCard icon={Wallet} label="A Receber (próx. 6 meses)" value={fmtBRL(kpis.aReceber6m)} tone="warning" />
+            <KpiCard icon={AlertTriangle} label="Em Atraso" value={fmtBRL(kpis.emAtrasoTotal)} tone="negative" />
+          </div>
+
+          {/* Tabela por Cliente */}
+          <Card className="rounded-2xl border-border/60 mb-4">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <FileText className="w-4 h-4" /> Faturamento por Cliente
+                <Badge variant="outline" className="text-[10px] font-normal ml-1">
+                  {linhas.length} cliente(s)
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {linhas.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-12">
+                  Nenhum cliente com faturamento no período selecionado.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Cliente</TableHead>
+                        <TableHead className="text-xs text-right">Contratado</TableHead>
+                        <TableHead className="text-xs text-right">Recebido</TableHead>
+                        <TableHead className="text-xs text-right">A Receber</TableHead>
+                        <TableHead className="text-xs text-right">Em Atraso</TableHead>
+                        <TableHead className="text-xs text-right">Despesas</TableHead>
+                        <TableHead className="text-xs text-right">Lucro</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {linhas.map((l) => (
+                        <TableRow key={l.cliente}>
+                          <TableCell className="text-xs font-medium max-w-[280px] truncate" title={l.cliente}>
+                            {l.cliente}
+                          </TableCell>
+                          <TableCell className="text-xs text-right font-semibold">{fmtBRL(l.contratado)}</TableCell>
+                          <TableCell className="text-xs text-right text-emerald-600">{fmtBRL(l.recebido)}</TableCell>
+                          <TableCell className="text-xs text-right text-amber-600">{fmtBRL(l.aReceber)}</TableCell>
+                          <TableCell className="text-xs text-right text-red-600">{fmtBRL(l.emAtraso)}</TableCell>
+                          <TableCell className="text-xs text-right text-muted-foreground">{fmtBRL(l.despesas)}</TableCell>
+                          <TableCell className={cn("text-xs text-right font-semibold",
+                            l.lucro >= 0 ? "text-emerald-600" : "text-red-600")}>
+                            {fmtBRL(l.lucro)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      <TableRow className="bg-muted/40 font-bold">
+                        <TableCell className="text-xs">TOTAL</TableCell>
+                        <TableCell className="text-xs text-right">{fmtBRL(totals.contratado)}</TableCell>
+                        <TableCell className="text-xs text-right text-emerald-600">{fmtBRL(totals.recebido)}</TableCell>
+                        <TableCell className="text-xs text-right text-amber-600">{fmtBRL(totals.aReceber)}</TableCell>
+                        <TableCell className="text-xs text-right text-red-600">{fmtBRL(totals.emAtraso)}</TableCell>
+                        <TableCell className="text-xs text-right">{fmtBRL(totals.despesas)}</TableCell>
+                        <TableCell className={cn("text-xs text-right",
+                          totals.lucro >= 0 ? "text-emerald-600" : "text-red-600")}>
+                          {fmtBRL(totals.lucro)}
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Projeção 6 meses */}
+          <Card className="rounded-2xl border-border/60">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4" /> Projeção — próximos 6 meses
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={projecao} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <XAxis dataKey="mes" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                    <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                    <Tooltip
+                      formatter={(v: number) => fmtBRL(v)}
+                      contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }}
+                    />
+                    <Bar dataKey="totalPrevisto" fill="hsl(215,80%,50%)" radius={[6, 6, 0, 0]}>
+                      <LabelList dataKey="totalPrevisto" position="top" formatter={(v: number) => fmtK(v)} style={{ fontSize: 10 }} />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-xs">Mês</TableHead>
+                      <TableHead className="text-xs text-right">Parcelas</TableHead>
+                      <TableHead className="text-xs text-right">Total a Receber</TableHead>
+                      <TableHead className="text-xs text-right">Clientes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {projecao.map((p) => (
+                      <TableRow key={p.mesISO}>
+                        <TableCell className="text-xs font-medium">{p.mes}</TableCell>
+                        <TableCell className="text-xs text-right">{p.parcelas}</TableCell>
+                        <TableCell className="text-xs text-right font-semibold">{fmtBRL(p.totalPrevisto)}</TableCell>
+                        <TableCell className="text-xs text-right">{p.clientes}</TableCell>
+                      </TableRow>
+                    ))}
+                    <TableRow className="bg-muted/40 font-bold">
+                      <TableCell className="text-xs">TOTAL</TableCell>
+                      <TableCell className="text-xs text-right">
+                        {projecao.reduce((a, b) => a + b.parcelas, 0)}
+                      </TableCell>
+                      <TableCell className="text-xs text-right">
+                        {fmtBRL(projecao.reduce((a, b) => a + b.totalPrevisto, 0))}
+                      </TableCell>
+                      <TableCell className="text-xs text-right">—</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+    </ModulePage>
+  );
+}
