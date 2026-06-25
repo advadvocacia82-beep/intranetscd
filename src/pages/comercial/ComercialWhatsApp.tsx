@@ -31,15 +31,23 @@ import {
   CheckCheck,
   Sparkles,
   Calendar as CalendarIcon,
-  ExternalLink,
-  UserCheck,
+  History,
   MessageCircle,
+  Bot,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { useSidebarAgents } from "@/hooks/useSidebarAgents";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
   const qc = useQueryClient();
+  const { agents } = useSidebarAgents();
   const { data } = useQuery({
     queryKey: ["comercial-auto-qualify-setting"],
     queryFn: async () => {
@@ -48,16 +56,19 @@ function AutoQualifyToggle() {
         .select("value")
         .eq("key", "comercial_auto_qualify")
         .maybeSingle();
-      return (data?.value as any)?.enabled !== false;
+      return (data?.value as any) || { enabled: true, agent_id: null };
     },
   });
-  const enabled = data ?? true;
-  const toggle = useMutation({
-    mutationFn: async (v: boolean) => {
+  const enabled = data?.enabled !== false;
+  const agentId = data?.agent_id ?? null;
+
+  const save = useMutation({
+    mutationFn: async (patch: { enabled?: boolean; agent_id?: string | null }) => {
+      const next = { enabled, agent_id: agentId, ...patch };
       await supabase
         .from("system_settings")
         .upsert(
-          { key: "comercial_auto_qualify", value: { enabled: v } as any },
+          { key: "comercial_auto_qualify", value: next as any },
           { onConflict: "key" },
         );
     },
@@ -66,14 +77,37 @@ function AutoQualifyToggle() {
       toast({ title: "Configuração salva" });
     },
   });
+
   return (
-    <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
-      <Sparkles className="h-4 w-4 text-primary" />
-      <Label className="text-xs font-medium cursor-pointer">Auto-qualificação IA</Label>
-      <Switch checked={enabled} onCheckedChange={(v) => toggle.mutate(v)} />
-      <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
-        {enabled ? "Ativa" : "Manual"}
-      </Badge>
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-1.5">
+      <div className="flex items-center gap-2">
+        <Bot className="h-4 w-4 text-primary" />
+        <Select
+          value={agentId ?? "__none__"}
+          onValueChange={(v) =>
+            save.mutate({ agent_id: v === "__none__" ? null : v })
+          }
+        >
+          <SelectTrigger className="h-7 w-[180px] text-xs">
+            <SelectValue placeholder="Agente IA" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">Nenhum agente</SelectItem>
+            {agents.map((a) => (
+              <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="h-5 w-px bg-border" />
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-primary" />
+        <Label className="text-xs font-medium cursor-pointer">Auto-qualificação</Label>
+        <Switch checked={enabled} onCheckedChange={(v) => save.mutate({ enabled: v })} />
+        <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
+          {enabled ? "Ativa" : "Inativa"}
+        </Badge>
+      </div>
     </div>
   );
 }
@@ -183,18 +217,8 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
 // ─── Lead Panel ────────────────────────────────────────────────────────────
 function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }) | null }) {
   const updateStatus = useUpdateLeadStatus();
-  const { data: lead } = useQuery({
-    queryKey: ["comercial-lead", conv?.contact_phone],
-    enabled: !!conv?.contact_phone,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("crm_leads")
-        .select("*")
-        .eq("telefone", conv!.contact_phone)
-        .maybeSingle();
-      return data;
-    },
-  });
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const { data: history = [] } = useMessages(historyOpen ? conv?.id ?? null : null);
 
   if (!conv) {
     return (
@@ -218,7 +242,7 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
         </Badge>
       </div>
 
-      <div className="p-4 space-y-3 border-b">
+      <div className="p-4 space-y-3">
         <div>
           <Label className="text-xs text-muted-foreground">Qualificar lead</Label>
           <Select
@@ -251,36 +275,39 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
             Criar agendamento
           </Link>
         </Button>
-        <Button asChild variant="outline" className="w-full justify-start" size="sm">
-          <Link to={`/comercial/crm?phone=${encodeURIComponent(conv.contact_phone)}`}>
-            <ExternalLink className="h-4 w-4 mr-2" />
-            Abrir no CRM
-          </Link>
+        <Button
+          variant="outline"
+          className="w-full justify-start"
+          size="sm"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History className="h-4 w-4 mr-2" />
+          Ver histórico
         </Button>
       </div>
 
-      {lead && (
-        <div className="p-4 text-xs space-y-1.5">
-          <div className="font-medium text-sm mb-2 flex items-center gap-1.5">
-            <UserCheck className="h-4 w-4" /> Dados do CRM
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="right" className="w-[420px] sm:max-w-[420px]">
+          <SheetHeader>
+            <SheetTitle>Histórico — {conv.contact_name || conv.contact_phone}</SheetTitle>
+          </SheetHeader>
+          <div className="mt-4 space-y-2 overflow-y-auto max-h-[calc(100vh-8rem)] pr-2">
+            {history.length === 0 ? (
+              <div className="text-xs text-muted-foreground text-center py-6">Sem mensagens.</div>
+            ) : (
+              history.map((m) => (
+                <div key={m.id} className="text-xs border-b pb-2">
+                  <div className="flex justify-between text-[10px] text-muted-foreground mb-0.5">
+                    <span>{m.is_from_contact ? "Lead" : "Atendente"}</span>
+                    <span>{fmtTime(m.created_at)}</span>
+                  </div>
+                  <div className="whitespace-pre-wrap">{m.content}</div>
+                </div>
+              ))
+            )}
           </div>
-          {lead.email && (
-            <div><span className="text-muted-foreground">Email: </span>{lead.email}</div>
-          )}
-          {lead.origem && (
-            <div><span className="text-muted-foreground">Origem: </span>{lead.origem}</div>
-          )}
-          {lead.pontuacao != null && (
-            <div><span className="text-muted-foreground">Score: </span>{lead.pontuacao}</div>
-          )}
-          {lead.observacoes && (
-            <div className="pt-2 border-t mt-2">
-              <div className="text-muted-foreground mb-1">Observações:</div>
-              <div className="whitespace-pre-wrap">{lead.observacoes}</div>
-            </div>
-          )}
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
