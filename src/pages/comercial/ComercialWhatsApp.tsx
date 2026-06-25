@@ -85,17 +85,23 @@ function AutoQualifyToggle() {
   const save = useMutation({
     mutationFn: async (patch: { enabled?: boolean; agent_id?: string | null }) => {
       const next = { enabled, agent_id: agentId, ...patch };
-      await supabase
+      const { error } = await supabase
         .from("system_settings")
         .upsert(
           { key: "comercial_auto_qualify", value: next as any },
           { onConflict: "key" },
         );
+      if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["comercial-auto-qualify-setting"] });
       toast({ title: "Configuração salva" });
     },
+    onError: (e: any) => toast({
+      title: "Erro ao salvar auto-qualificação",
+      description: e?.message || "Verifique a permissão do usuário.",
+      variant: "destructive",
+    }),
   });
 
   return (
@@ -170,14 +176,20 @@ function AutoAgentToggle() {
   const enabled = data?.enabled !== false;
   const save = useMutation({
     mutationFn: async (v: boolean) => {
-      await supabase
+      const { error } = await supabase
         .from("system_settings")
         .upsert({ key: "comercial_auto_agent", value: { enabled: v } as any }, { onConflict: "key" });
+      if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["comercial-auto-agent-setting"] });
       toast({ title: "Agente automático atualizado" });
     },
+    onError: (e: any) => toast({
+      title: "Erro ao alterar Agente 24/7",
+      description: e?.message || "Verifique a permissão do usuário.",
+      variant: "destructive",
+    }),
   });
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
