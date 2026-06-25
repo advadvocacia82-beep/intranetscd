@@ -106,6 +106,7 @@ const navSections: NavSection[] = [
       { label: "Painel", path: "/financeiro/painel" },
       { label: "Boletos & Cobranças", path: "/financeiro/cobrancas" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
+      { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
       { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
       { label: "Manual do Financeiro", path: "/manual#financeiro" },
