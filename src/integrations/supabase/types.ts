@@ -9857,6 +9857,7 @@ export type Database = {
           is_muted_until: string | null
           is_new_contact: boolean
           is_pinned: boolean
+          last_message: string | null
           last_message_at: string | null
           lead_id: string | null
           lead_status: string | null
@@ -9883,6 +9884,7 @@ export type Database = {
           is_muted_until?: string | null
           is_new_contact?: boolean
           is_pinned?: boolean
+          last_message?: string | null
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
@@ -9909,6 +9911,7 @@ export type Database = {
           is_muted_until?: string | null
           is_new_contact?: boolean
           is_pinned?: boolean
+          last_message?: string | null
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
@@ -10350,6 +10353,7 @@ export type Database = {
           conversation_state: Json | null
           created_at: string | null
           crm_lead_id: string | null
+          last_message: string | null
           last_update: string | null
           lead_id: string | null
           lead_name: string | null
@@ -10364,6 +10368,7 @@ export type Database = {
           conversation_state?: Json | null
           created_at?: string | null
           crm_lead_id?: string | null
+          last_message?: string | null
           last_update?: string | null
           lead_id?: string | null
           lead_name?: string | null
@@ -10378,6 +10383,7 @@ export type Database = {
           conversation_state?: Json | null
           created_at?: string | null
           crm_lead_id?: string | null
+          last_message?: string | null
           last_update?: string | null
           lead_id?: string | null
           lead_name?: string | null
