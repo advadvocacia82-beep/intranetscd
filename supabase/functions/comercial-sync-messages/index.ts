@@ -59,7 +59,72 @@ serve(async (req) => {
     });
   }
 
-  // Lista de telefones a sincronizar
+  // ── STEP 1: Backfill de conversas a partir de GET /chats ──────────────────
+  // Lista chats da instância Z-API Comercial e cria/atualiza whatsapp_conversations
+  // com sector='comercial'. Sem isso, não há conversas para popular do nada.
+  let chatsImported = 0;
+  if (!onlyConvId) {
+    try {
+      const chatsRes = await fetch(`${BASE}/chats?page=1&pageSize=100`, { headers: HEADERS });
+      if (chatsRes.ok) {
+        const chatsJson = await chatsRes.json();
+        const chats = Array.isArray(chatsJson) ? chatsJson : (chatsJson.chats || chatsJson.data || []);
+        for (const c of chats) {
+          const phoneRaw = (c.phone || c.id || "").toString();
+          const phone = phoneRaw.replace("@s.whatsapp.net", "").replace("@c.us", "").replace(/[^0-9]/g, "");
+          if (!phone) continue;
+          // Ignora grupos
+          if (phoneRaw.includes("@g.us") || (c.isGroup === true)) continue;
+          const name = c.name || c.pushName || c.shortName || null;
+          const lastTs = c.lastMessageTime || c.messageTimestamp || null;
+          let lastIso = new Date().toISOString();
+          try {
+            if (lastTs) {
+              const ms = Number(lastTs) > 1e12 ? Number(lastTs) : Number(lastTs) * 1000;
+              const d = new Date(ms);
+              if (!isNaN(d.getTime())) lastIso = d.toISOString();
+            }
+          } catch { /* keep default */ }
+
+
+          const { data: existingConv } = await supabase
+            .from("whatsapp_conversations")
+            .select("id, sector, contact_name")
+            .eq("user_id", adminUserId)
+            .eq("contact_phone", phone)
+            .maybeSingle();
+
+          if (!existingConv) {
+            const { data: created } = await supabase
+              .from("whatsapp_conversations")
+              .insert({
+                user_id: adminUserId,
+                contact_phone: phone,
+                contact_name: name,
+                channel: "whatsapp",
+                sector: "comercial",
+                last_message_at: lastIso,
+                unread_count: c.unreadCount || 0,
+              })
+              .select("id")
+              .single();
+            if (created?.id) chatsImported++;
+          } else {
+            const patch: any = { last_message_at: lastIso };
+            if (!existingConv.contact_name && name) patch.contact_name = name;
+            if (existingConv.sector !== "comercial") patch.sector = "comercial";
+            await supabase.from("whatsapp_conversations").update(patch).eq("id", existingConv.id);
+          }
+        }
+      } else {
+        console.error("comercial-sync-messages: GET /chats failed", chatsRes.status, await chatsRes.text().catch(()=>""));
+      }
+    } catch (e) {
+      console.error("comercial-sync-messages: chats step error", e);
+    }
+  }
+
+  // Lista de telefones a sincronizar (agora inclui as recém-criadas)
   let targets: Array<{ id: string; phone: string }> = [];
 
   if (onlyConvId) {
@@ -74,9 +139,10 @@ serve(async (req) => {
       .select("id, contact_phone")
       .eq("sector", "comercial")
       .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(50);
+      .limit(100);
     targets = (data || []).map((d: any) => ({ id: d.id, phone: d.contact_phone }));
   }
+
 
   let messagesImported = 0;
   let conversationsTouched = 0;
@@ -116,6 +182,7 @@ serve(async (req) => {
   }
 
   return new Response(JSON.stringify({
-    ok: true, conversationsTouched, messagesImported, targets: targets.length,
+    ok: true, chatsImported, conversationsTouched, messagesImported, targets: targets.length,
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });
+
