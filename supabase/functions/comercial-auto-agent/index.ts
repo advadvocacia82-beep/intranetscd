@@ -287,7 +287,6 @@ serve(async (req) => {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
                 body: JSON.stringify({
-                  model: "google/gemini-3-flash-preview",
                   model: agent.modelo || "google/gemini-3-flash-preview",
                   messages: chatMessages,
                   temperature: typeof agent.temperatura === "number" ? agent.temperatura : 0.6,
