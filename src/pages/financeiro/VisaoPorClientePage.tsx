@@ -489,7 +489,11 @@ export default function VisaoPorClientePage() {
                     </p>
                   </div>
                   <div className="flex gap-2 shrink-0">
-                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/relatorios")}>
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap"
+                      onClick={() => exportarAnaliseCliente(clienteAtivo)}>
+                      <Download className="w-3.5 h-3.5 mr-1" /> Exportar Análise
+                    </Button>
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/faturamento-cliente")}>
                       <FileText className="w-3.5 h-3.5 mr-1" /> Relatório
                     </Button>
                     <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setNovoOpen(true)}>
