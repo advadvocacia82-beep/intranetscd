@@ -1134,7 +1134,7 @@ function GlobalSearchDialog({ open, onClose, onSelectConv }: { open: boolean; on
 }
 
 // Conversations tab
-export default function ConversasTab() {
+export default function ConversasTab({ sector }: { sector?: "atendimento" | "comercial" } = {}) {
   const [channel, setChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [filterFav, setFilterFav] = useState(false);
