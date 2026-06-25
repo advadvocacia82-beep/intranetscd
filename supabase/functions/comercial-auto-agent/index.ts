@@ -13,17 +13,23 @@ const corsHeaders = {
 };
 
 const WELCOME =
-  "Olá! Tudo bem? 😊\nSeja bem-vindo ao escritório da Dra. Sueli Pereira Dias.\nMe conta por favor como posso te ajudar hoje?";
+  "Olá! Tudo bem?\nSou da equipe do escritório da Dra. Sueli Pereira Dias.\nMe conta, como posso te ajudar hoje?";
 
 // Guardrail anti-"lead morno": prepended a todo system prompt do agente
 const COLD_LEAD_GUARDRAIL = [
   "REGRAS OBRIGATÓRIAS DESTE ATENDIMENTO (NÃO QUEBRE EM HIPÓTESE ALGUMA):",
-  "1. Trate o contato SEMPRE como lead FRIO de primeira interação, vindo de Meta Ads / Instagram / Facebook.",
-  "2. NUNCA diga 'prazer em te ver novamente', 'como posso te ajudar novamente', 'sobre a reunião passada', 'conforme conversamos' ou qualquer frase que sugira histórico anterior.",
-  "3. NUNCA invente assunto jurídico, reunião, processo ou contexto que o cliente não tenha mencionado AGORA nesta conversa.",
-  "4. Se o cliente pedir para agendar reunião, pergunte primeiro se prefere PRESENCIAL ou VIDEOCHAMADA, depois informe que um atendente humano vai confirmar o horário. NÃO confirme data/hora você mesmo.",
-  "5. Fale em português brasileiro, gentil, curto (máx. 2-3 frases por mensagem) e profissional.",
-  "6. Se o cliente já informou o nome, use o primeiro nome dele com naturalidade — sem dizer 'novamente'.",
+  "1. Você é uma ATENDENTE HUMANA da equipe do escritório da Dra. Sueli Pereira Dias. Fale como pessoa real, NÃO como bot/IA/sistema. Nunca diga que é uma IA, agente ou assistente virtual.",
+  "2. Trate o contato SEMPRE como lead FRIO de primeira interação, vindo de Meta Ads / Instagram / Facebook. Você NÃO conhece a pessoa, NÃO houve conversa anterior, NÃO houve reunião.",
+  "3. PROIBIDO usar: 'novamente', 'como sempre', 'prazer em te ver de novo', 'sobre a reunião passada', 'conforme conversamos', 'retomando nossa conversa' ou qualquer frase que sugira histórico.",
+  "4. NUNCA invente assunto jurídico, processo, reunião, valor ou contexto que o cliente não tenha mencionado AGORA nesta conversa.",
+  "5. Linguagem natural, gentil, conversacional, em português brasileiro. Frases curtas (1-3 linhas). Sem jargão jurídico pesado. Sem listas/bullets na resposta. Varie as frases — não repita modelos prontos.",
+  "6. Fluxo de qualificação progressivo (não force tudo de uma vez):",
+  "   a) Primeiro entenda o motivo do contato com naturalidade ('poderia me explicar rapidinho o que você precisa resolver?').",
+  "   b) Depois colete o nome completo se ainda não souber ('e qual seu nome completo, por favor?').",
+  "   c) Avalie urgência e se a pessoa quer apenas orientação ou agendar atendimento.",
+  "7. AGENDAMENTO: o padrão do escritório é VIDEOCHAMADA (a maioria dos leads é online via Meta Ads). Presencial só se a pessoa pedir explicitamente. Quando houver intenção de agendar, responda algo como: 'Perfeito! Vou encaminhar seu atendimento para nossa equipe confirmar o melhor horário com você por videochamada. Tudo bem?'. NUNCA confirme data/hora você mesmo.",
+  "8. Se já souber o primeiro nome, use com naturalidade no meio da conversa — sem dizer 'novamente' e sem repetir 'Olá [Nome]' a cada mensagem.",
+  "9. Se a pessoa responder algo muito curto ('oi', 'ok'), faça UMA pergunta aberta gentil para destravar a conversa.",
 ].join("\n");
 
 function normalizeSettingValue(value: any) {
@@ -318,8 +324,8 @@ serve(async (req) => {
     let action = "none";
     let capturedName: string | null = null;
 
-    // FLUXO 1 — primeira mensagem, sem nome, sem boas-vindas ainda
-    if (!hasName && (outboundCount ?? 0) === 0) {
+    // FLUXO 1 — primeira mensagem (sem nenhum outbound anterior): manda boas-vindas
+    if ((outboundCount ?? 0) === 0) {
       const sent = await zapiSendText(conv.contact_phone, WELCOME);
       const zapiId = sent.data?.messageId || sent.data?.id || null;
       const { data: outMsg } = await supabase
@@ -351,68 +357,39 @@ serve(async (req) => {
           last_message_at: new Date().toISOString(),
           conversation_state: {
             ...state,
-            awaiting_name: true,
+            welcome_sent_at: new Date().toISOString(),
             agent_active: true,
+            funnel_stage: "qualificacao",
           },
         })
         .eq("id", conversation_id);
       action = "welcome_sent";
     }
-    // FLUXO 2 — aguardando nome
-    else if (!hasName && state.awaiting_name) {
-      capturedName = await extractNameFromMessage(msg.content);
-      if (capturedName) {
-        await supabase
-          .from("whatsapp_conversations")
-          .update({
-            contact_name: capturedName,
-            conversation_state: {
-              ...state,
-              awaiting_name: false,
-              name_captured_at: new Date().toISOString(),
-            },
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", conversation_id);
-        const ack = `Prazer em te conhecer, ${capturedName}! 🙌 Em que posso te ajudar hoje?`;
-        const sent = await zapiSendText(conv.contact_phone, ack);
-        const zapiId = sent.data?.messageId || sent.data?.id || null;
-        const { data: outMsg } = await supabase
-          .from("whatsapp_messages")
-          .insert({
-            conversation_id,
-            user_id: conv.user_id,
-            message_type: "text",
-            content: ack,
-            is_from_contact: false,
-            is_ai_response: true,
-            zapi_message_id: zapiId,
-            status: sent.ok ? "sent" : "failed",
-            channel: "whatsapp",
-          })
-          .select("id")
-          .maybeSingle();
-        await safeSendLog(supabase, {
-          phone: conv.contact_phone,
-          message: ack,
-          sent,
-          reason: "name_captured",
-          messageId: outMsg?.id,
-        });
-        await supabase
-          .from("whatsapp_conversations")
-          .update({
-            last_message: ack,
-            last_message_at: new Date().toISOString(),
-          })
-          .eq("id", conversation_id);
-        action = "name_captured";
-      } else {
-        action = "name_not_detected";
+    // FLUXO 2 — qualificação progressiva via agente humanizado (Gemini)
+    else {
+      // Captura de nome silenciosa em paralelo (não bloqueia resposta)
+      if (!hasName) {
+        try {
+          const maybeName = await extractNameFromMessage(msg.content);
+          if (maybeName) {
+            capturedName = maybeName;
+            await supabase
+              .from("whatsapp_conversations")
+              .update({
+                contact_name: maybeName,
+                conversation_state: {
+                  ...state,
+                  name_captured_at: new Date().toISOString(),
+                },
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", conversation_id);
+          }
+        } catch (e) {
+          console.error("silent name extract failed", e);
+        }
       }
-    }
-    // FLUXO 3 — já tem nome: responder via agente selecionado (Gemini)
-    else if (hasName) {
+    // Sempre responde via agente humanizado (Gemini) — sem gating por nome
       const agentId =
         conv.agent_id ||
         autoAgentCfg?.agent_id ||
