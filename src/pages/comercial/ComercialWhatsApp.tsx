@@ -344,6 +344,17 @@ function DiagnosticsButton() {
                     ))}
                   </TabsContent>
                   <TabsContent value="send" className="m-0 p-3 space-y-2">
+                    {(logs.sendAttempts || []).map((s: any) => (
+                      <div key={s.id} className="rounded border p-2 text-xs bg-muted/30">
+                        <div className="flex justify-between"><b>Tentativa Z-API</b><Badge variant={Number(s.status_http) >= 400 ? "destructive" : "secondary"}>HTTP {s.status_http || "—"}</Badge></div>
+                        <div className="text-muted-foreground">{s.phone_to || "sem telefone"} · {fmtTime(s.attempted_at)} · {s.latency_ms ?? "—"}ms</div>
+                        {s.error_text && <div className="mt-1 text-destructive whitespace-pre-wrap break-words">{s.error_text}</div>}
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-muted-foreground">Ver payload/resposta</summary>
+                          <pre className="mt-1 whitespace-pre-wrap break-words text-[10px]">{JSON.stringify({ payload: s.payload, response: s.zapi_response }, null, 2)}</pre>
+                        </details>
+                      </div>
+                    ))}
                     {(logs.outbound || []).map((m: any) => (
                       <div key={m.id} className="rounded border p-2 text-xs">
                         <div className="flex justify-between"><b>{m.is_ai_response ? "Resposta IA" : "Envio manual"}</b><Badge variant={m.status === "failed" ? "destructive" : "secondary"}>{m.status}</Badge></div>
