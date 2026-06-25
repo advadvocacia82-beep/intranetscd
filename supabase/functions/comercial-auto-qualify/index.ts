@@ -109,6 +109,12 @@ Deno.serve(async (req) => {
       .maybeSingle();
     const enabled = normalizeSettingValue(setting?.value)?.enabled !== false;
     if (!enabled) {
+      await supabase.from("whatsapp_ai_audit_log").insert({
+        conversation_id,
+        event_type: "auto_qualify:disabled",
+        ai_response_attempted: "false",
+        metadata: { action: "disabled" },
+      }).catch(() => null);
       return new Response(JSON.stringify({ skipped: "auto_qualify_disabled" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
@@ -187,13 +193,23 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Log
-    await supabase.from("agent_logs").insert({
+    // Logs visíveis no diagnóstico
+    await supabase.from("whatsapp_ai_audit_log").insert({
       conversation_id,
-      level: "info",
-      stage: "auto_qualify",
-      message: `${cls.status} (${cls.intent}) — ${cls.reason}${usedAi ? " [IA]" : " [regra]"}`,
-      meta: { classification: cls, used_ai: usedAi } as any,
+      contact_phone: conv.contact_phone,
+      event_type: `auto_qualify:${cls.status}`,
+      ai_response_attempted: String(usedAi),
+      metadata: { classification: cls, used_ai: usedAi, updated: shouldUpdate },
+    }).catch(() => null);
+
+    await supabase.from("agent_logs").insert({
+      user_id: conv.user_id,
+      conversation_id,
+      action: "auto_qualify",
+      status: "info",
+      details: `${cls.status} (${cls.intent}) — ${cls.reason}${usedAi ? " [IA]" : " [regra]"}`,
+      api_name: usedAi ? "lovable-gemini" : "rules",
+      api_response: JSON.stringify({ classification: cls, used_ai: usedAi, updated: shouldUpdate }),
     } as any).then(() => {}, () => {});
 
     return new Response(JSON.stringify({ ok: true, classification: cls, used_ai: usedAi, updated: shouldUpdate }), {
