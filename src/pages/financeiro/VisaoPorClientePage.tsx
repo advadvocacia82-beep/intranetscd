@@ -23,9 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Search, Users, Plus, FileText, TrendingUp, TrendingDown, Wallet,
-  AlertCircle, CheckCircle2, Clock, DollarSign, Loader2,
+  AlertCircle, CheckCircle2, Clock, DollarSign, Loader2, Download,
 } from "lucide-react";
-import { format, parseISO, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
@@ -33,6 +33,10 @@ import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDial
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
 import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import HelpTip from "@/components/ui/HelpTip";
+import {
+  aggregateByCliente, calcKPIs, exportPDF, fetchUnifiedAll, projetar6Meses,
+} from "@/lib/faturamentoCliente";
+import { toast } from "sonner";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
