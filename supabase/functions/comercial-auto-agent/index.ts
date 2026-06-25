@@ -230,19 +230,30 @@ serve(async (req) => {
         .maybeSingle();
       const agentId = (qualifyCfg?.value as any)?.agent_id ?? null;
 
-      if (!agentId) {
-        action = "no_agent_selected";
-      } else {
-        // Busca o agente
-        const { data: agent } = await supabase
+      let agent: any = null;
+      if (agentId) {
+        const { data } = await supabase
           .from("whatsapp_ai_agents_pack")
           .select("id, name, system_prompt, temperatura, modelo")
           .eq("id", agentId)
           .maybeSingle();
+        agent = data;
+      }
+      if (!agent) {
+        // Fallback: usa primeiro agente ativo do setor comercial
+        const { data } = await supabase
+          .from("whatsapp_ai_agents_pack")
+          .select("id, name, system_prompt, temperatura, modelo")
+          .eq("ativo", true)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        agent = data;
+      }
 
-        if (!agent) {
-          action = "agent_not_found";
-        } else {
+      if (!agent) {
+        action = "no_agent_available";
+      } else {
           // Últimas 10 mensagens da conversa em ordem cronológica
           const { data: historyRaw } = await supabase
             .from("whatsapp_messages")
@@ -315,7 +326,6 @@ serve(async (req) => {
             }
           }
         }
-      }
     }
 
 
@@ -339,9 +349,11 @@ serve(async (req) => {
     // Audit
     await supabase.from("whatsapp_ai_audit_log").insert({
       conversation_id,
-      action: `auto_agent:${action}`,
-      payload: { message_id, captured_name: capturedName, lead_id: leadId },
-    }).catch(() => null);
+      contact_phone: conv.contact_phone,
+      event_type: `auto_agent:${action}`,
+      ai_response_attempted: action.startsWith("agent_replied") || action === "welcome_sent" || action === "name_captured",
+      metadata: { message_id, captured_name: capturedName, lead_id: leadId, action },
+    }).catch((e) => { console.error("audit insert failed", e); return null; });
 
     return new Response(JSON.stringify({ ok: true, action, lead_id: leadId, captured_name: capturedName }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
