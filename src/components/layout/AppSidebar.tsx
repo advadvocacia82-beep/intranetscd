@@ -128,16 +128,14 @@ const navSections: NavSection[] = [
   {
     label: "Comercial",
     icon: Target,
-    path: "/comercial",
     moduleKey: "comercial",
     children: [
-      { label: "Central (WhatsApp + CRM + Agenda)", path: "/comercial" },
-      { label: "WhatsApp", path: "/comercial#whatsapp" },
-      { label: "CRM (Kanban)", path: "/comercial#crm" },
-      { label: "Agenda", path: "/comercial#agenda" },
+      { label: "WhatsApp", path: "/comercial/whatsapp" },
+      { label: "CRM (Kanban)", path: "/comercial/crm" },
+      { label: "Agenda", path: "/comercial/agenda" },
+      { label: "Automação", path: "/comercial/automacoes" },
       { label: "Pipeline Visual", path: "/comercial/pipeline" },
       { label: "Dashboard Comercial", path: "/comercial/dashboard" },
-      { label: "Automações", path: "/comercial/automacoes" },
     ],
   },
   {
