@@ -457,10 +457,14 @@ serve(async (req) => {
           {
             role: "system",
             content:
+              COLD_LEAD_GUARDRAIL +
+              "\n\n---\n" +
               (agent.system_prompt ||
-                "Você é um agente de atendimento comercial profissional.") +
-              `\n\nVocê está conversando com ${conv.contact_name || "o cliente"} via WhatsApp. ` +
-              "Responda de forma curta, gentil e objetiva, em português brasileiro.",
+                "Você é um agente de qualificação comercial profissional do escritório Dra. Sueli Pereira Dias.") +
+              `\n\nVocê está conversando com ${conv.contact_name || "um lead novo (sem histórico)"} via WhatsApp. ` +
+              "Origem do lead: Meta Ads / Instagram / Facebook. Status atual: lead frio em qualificação inicial. " +
+              "Colete progressivamente: nome completo, motivo do contato, tipo de problema jurídico, urgência e se deseja agendar reunião. " +
+              "Responda curto, gentil e objetivo em português brasileiro.",
           },
           ...history.map((m: any) => ({
             role: m.is_from_contact ? "user" : "assistant",
