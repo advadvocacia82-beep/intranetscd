@@ -199,8 +199,8 @@ serve(async (req) => {
           last_message: content,
           unread_count: fromMe ? 0 : (((conv as any).unread_count || 0) + 1),
         };
-        if (senderName && !(conv as any).contact_name) updates.contact_name = senderName;
-        if (profilePicUrl && !(conv as any).profile_picture_url) updates.profile_picture_url = profilePicUrl;
+        if (senderName && senderName.length >= ((conv as any).contact_name || "").length) updates.contact_name = senderName;
+        if (profilePicUrl && profilePicUrl !== (conv as any).profile_picture_url) updates.profile_picture_url = profilePicUrl;
         if (sector === "comercial" && (conv as any).sector === "atendimento") {
           updates.sector = "comercial";
           console.log(`[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`);
