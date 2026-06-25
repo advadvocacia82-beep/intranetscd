@@ -48,7 +48,7 @@ serve(async (req) => {
     const clientTokenConfigured = Boolean(Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL"));
     const since24 = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    const [{ data: settingsRows }, { data: agents }, { data: webhookRows }, { data: messagesRows }, { data: auditRows }] = await Promise.all([
+    const [{ data: settingsRows }, { data: agents }, { data: webhookRows }, { data: messagesRows }, { data: auditRows }, { data: sendRows }] = await Promise.all([
       supabase.from("system_settings").select("key,value").in("key", ["comercial_auto_agent", "comercial_auto_qualify"]),
       supabase.from("whatsapp_ai_agents_pack").select("id,name,is_active,modelo,updated_at").eq("sector", "comercial").order("created_at", { ascending: true }),
       supabase.from("whatsapp_webhook_logs").select("id,event_type,payload,received_at").order("received_at", { ascending: false }).limit(80),
@@ -59,6 +59,7 @@ serve(async (req) => {
         .order("created_at", { ascending: false })
         .limit(80),
       supabase.from("whatsapp_ai_audit_log").select("id,conversation_id,contact_phone,event_type,ai_response_attempted,metadata,created_at").order("created_at", { ascending: false }).limit(80),
+      supabase.from("whatsapp_message_send_log").select("id,phone_to,payload,zapi_response,status_http,latency_ms,error_text,attempted_at").order("attempted_at", { ascending: false }).limit(50),
     ]);
 
     const settingsMap: Record<string, any> = {};
@@ -147,6 +148,7 @@ serve(async (req) => {
         webhooks: webhookLogs,
         messages: messageLogs,
         outbound: messageLogs.filter((m: any) => !m.is_from_contact),
+        sendAttempts: sendRows || [],
         ai: auditRows || [],
       },
     }), {
