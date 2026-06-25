@@ -1134,7 +1134,7 @@ function GlobalSearchDialog({ open, onClose, onSelectConv }: { open: boolean; on
 }
 
 // Conversations tab
-export default function ConversasTab() {
+export default function ConversasTab({ sector }: { sector?: "atendimento" | "comercial" } = {}) {
   const [channel, setChannel] = useState<string>("whatsapp");
   const [search, setSearch] = useState("");
   const [filterFav, setFilterFav] = useState(false);
@@ -1258,7 +1258,8 @@ export default function ConversasTab() {
       const matchResp = responsavelFilter === "__all__" || (assigneeMap[c.id] || []).includes(responsavelFilter);
       const matchFirst = !filterFirstContact || firstContactIds.has(c.id);
       const matchHandoff = !filterHandoff || needsHuman(c);
-      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp && matchFirst && matchHandoff;
+      const matchSector = !sector || (c as any).sector === sector;
+      return matchSearch && matchFav && matchStatus && matchArchive && matchTag && matchResp && matchFirst && matchHandoff && matchSector;
     })
     .sort((a, b) => {
       // Fixadas no topo, depois por last_message_at desc

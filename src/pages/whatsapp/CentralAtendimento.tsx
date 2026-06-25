@@ -26,7 +26,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: React.ElementType }[] = [
   { key: "configuracoes", label: "Configurações", icon: Settings },
 ];
 
-export default function CentralAtendimento() {
+export default function CentralAtendimento({ sector }: { sector?: "atendimento" | "comercial" } = {}) {
   const [activeView, setActiveView] = useState<ViewKey>("conversas");
   const { user } = useAuth();
 
@@ -34,14 +34,14 @@ export default function CentralAtendimento() {
 
   const renderMainContent = () => {
     switch (activeView) {
-      case "conversas": return <ConversasTab />;
+      case "conversas": return <ConversasTab sector={sector} />;
       case "ia": return <WhatsAppIATab />;
       case "contatos": return <ContatosTab />;
       case "tags": return <WhatsAppTagsTab />;
       case "analytics": return <AnalyticsTab />;
       case "configuracoes": return <ConfiguracoesTab />;
       case "logs": return <LogsTab />;
-      default: return <ConversasTab />;
+      default: return <ConversasTab sector={sector} />;
     }
   };
 

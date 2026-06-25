@@ -1,0 +1,198 @@
+// supabase/functions/comercial-auto-qualify/index.ts
+// Auto-qualifica lead a partir de mensagem recebida no WhatsApp setor=comercial.
+// Estratégia híbrida: regras por palavra-chave + fallback Lovable AI quando ambíguo.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+
+// Palavras-chave (lowercase, sem acento)
+const KW_QUALIFICADO = ["agendar", "marcar", "reuniao", "reunião", "contratar", "fechar", "assinar", "podemos comecar", "vamos comecar", "quero começar", "quero contratar"];
+const KW_QUENTE = ["preco", "preço", "valor", "quanto custa", "honorario", "honorário", "orcamento", "orçamento", "proposta"];
+const KW_FRIO = ["depois te falo", "vou pensar", "deixa pra depois", "agora nao", "agora não"];
+
+function norm(s: string) {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function matchAny(s: string, kws: string[]) {
+  const n = norm(s);
+  return kws.some((k) => n.includes(k));
+}
+
+type Classification = {
+  status: "novo" | "em_qualificacao" | "qualificado" | "frio";
+  score_delta: number;
+  reason: string;
+  intent: string;
+};
+
+function classifyByRules(text: string): Classification | null {
+  if (matchAny(text, KW_QUALIFICADO)) {
+    return { status: "qualificado", score_delta: 30, reason: "intenção de contratar/agendar", intent: "agendamento_ou_fechamento" };
+  }
+  if (matchAny(text, KW_QUENTE)) {
+    return { status: "em_qualificacao", score_delta: 15, reason: "pergunta sobre preço/proposta", intent: "preco" };
+  }
+  if (matchAny(text, KW_FRIO)) {
+    return { status: "frio", score_delta: -10, reason: "sinal de desinteresse", intent: "desinteresse" };
+  }
+  return null;
+}
+
+async function classifyByAi(text: string, context: string): Promise<Classification | null> {
+  if (!LOVABLE_API_KEY) return null;
+  const prompt = `Você qualifica leads jurídicos a partir de mensagens de WhatsApp.
+Contexto da conversa: ${context.slice(0, 800)}
+Última mensagem do lead: "${text.slice(0, 400)}"
+
+Responda APENAS um JSON com:
+{"status":"novo|em_qualificacao|qualificado|frio","score_delta":-20..30,"intent":"breve descrição","reason":"motivo curto"}
+
+Critérios:
+- "qualificado": quer contratar, agendar reunião, fechar
+- "em_qualificacao": pede preço, faz perguntas técnicas, demonstra interesse
+- "frio": desinteresse, vai pensar, não responde objetivamente
+- "novo": saudação, primeira mensagem genérica`;
+  try {
+    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${LOVABLE_API_KEY}` },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      }),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const content = j?.choices?.[0]?.message?.content;
+    const parsed = JSON.parse(content);
+    if (!parsed?.status) return null;
+    return parsed as Classification;
+  } catch (e) {
+    console.error("[auto-qualify] ai error", e);
+    return null;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const body = await req.json();
+    const conversation_id: string = body.conversation_id;
+    if (!conversation_id) {
+      return new Response(JSON.stringify({ error: "conversation_id required" }), { status: 400, headers: corsHeaders });
+    }
+
+    const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    // Verifica flag global
+    const { data: setting } = await supabase
+      .from("system_settings")
+      .select("value")
+      .eq("key", "comercial_auto_qualify")
+      .maybeSingle();
+    const enabled = (setting?.value as any)?.enabled !== false;
+    if (!enabled) {
+      return new Response(JSON.stringify({ skipped: "auto_qualify_disabled" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Pega a conversa
+    const { data: conv, error: ce } = await supabase
+      .from("whatsapp_conversations")
+      .select("id, sector, lead_status, contact_name, contact_phone, ai_disabled, user_id")
+      .eq("id", conversation_id)
+      .maybeSingle();
+    if (ce || !conv) {
+      return new Response(JSON.stringify({ error: "conv not found" }), { status: 404, headers: corsHeaders });
+    }
+    if (conv.sector !== "comercial") {
+      return new Response(JSON.stringify({ skipped: "not_comercial" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if (conv.ai_disabled) {
+      return new Response(JSON.stringify({ skipped: "ai_disabled_on_conversation" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Última mensagem do contato + histórico curto
+    const { data: msgs } = await supabase
+      .from("whatsapp_messages")
+      .select("content, is_from_contact, created_at")
+      .eq("conversation_id", conversation_id)
+      .order("created_at", { ascending: false })
+      .limit(10);
+    const lastInbound = (msgs || []).find((m) => m.is_from_contact);
+    if (!lastInbound) {
+      return new Response(JSON.stringify({ skipped: "no_inbound" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const context = (msgs || []).reverse().map((m) => `${m.is_from_contact ? "Lead" : "Atendente"}: ${m.content}`).join("\n");
+
+    // Classifica: regras → IA
+    let cls = classifyByRules(lastInbound.content || "");
+    let usedAi = false;
+    if (!cls) {
+      cls = await classifyByAi(lastInbound.content || "", context);
+      usedAi = !!cls;
+    }
+    if (!cls) {
+      return new Response(JSON.stringify({ skipped: "unclassified" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Atualiza lead_status só se mudar pra cima ou se status anterior era novo/em_qualificacao
+    const order: Record<string, number> = { novo: 0, frio: 1, em_qualificacao: 2, qualificado: 3 };
+    const cur = order[conv.lead_status || "novo"] ?? 0;
+    const nxt = order[cls.status] ?? 0;
+    const shouldUpdate = nxt >= cur || cls.status === "frio";
+    if (shouldUpdate) {
+      await supabase.from("whatsapp_conversations").update({ lead_status: cls.status, updated_at: new Date().toISOString() }).eq("id", conversation_id);
+    }
+
+    // Upsert lead em crm_leads (chave: telefone + responsavel = user_id da conversa)
+    const phone = (conv.contact_phone || "").replace(/\D/g, "");
+    const { data: existingLead } = await supabase
+      .from("crm_leads")
+      .select("id, pontuacao, status")
+      .eq("telefone", phone)
+      .maybeSingle();
+
+    if (existingLead) {
+      const newScore = Math.max(0, Math.min(100, (existingLead.pontuacao || 0) + cls.score_delta));
+      await supabase.from("crm_leads")
+        .update({ pontuacao: newScore, status: cls.status, updated_at: new Date().toISOString() })
+        .eq("id", existingLead.id);
+    } else {
+      await supabase.from("crm_leads").insert({
+        nome: conv.contact_name || phone || "Lead WhatsApp",
+        telefone: phone,
+        origem: "whatsapp_comercial",
+        status: cls.status,
+        pontuacao: Math.max(0, cls.score_delta),
+        responsavel_id: conv.user_id,
+        created_by: conv.user_id,
+        observacoes: `Auto-criado via WhatsApp. Intent: ${cls.intent}. Motivo: ${cls.reason}`,
+      });
+    }
+
+    // Log
+    await supabase.from("agent_logs").insert({
+      conversation_id,
+      level: "info",
+      stage: "auto_qualify",
+      message: `${cls.status} (${cls.intent}) — ${cls.reason}${usedAi ? " [IA]" : " [regra]"}`,
+      meta: { classification: cls, used_ai: usedAi } as any,
+    } as any).then(() => {}, () => {});
+
+    return new Response(JSON.stringify({ ok: true, classification: cls, used_ai: usedAi, updated: shouldUpdate }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (e: any) {
+    console.error("[comercial-auto-qualify] error", e);
+    return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+});
