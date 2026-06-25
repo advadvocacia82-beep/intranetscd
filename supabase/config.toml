@@ -111,6 +111,9 @@ verify_jwt = false
 [functions.comercial-auto-agent]
 verify_jwt = false
 
+[functions.comercial-wa-diagnostics]
+verify_jwt = true
+
 [functions.analyze-viability]
 verify_jwt = true
 
