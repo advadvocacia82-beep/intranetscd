@@ -177,7 +177,7 @@ serve(async (req) => {
           ]),
         supabase
           .from("whatsapp_ai_agents_pack")
-          .select("id,name,is_active,modelo,sector,updated_at")
+          .select("id,name,is_active,modelo,sector,purpose,updated_at")
           .eq("sector", "comercial")
           .order("created_at", { ascending: true }),
       ]);
