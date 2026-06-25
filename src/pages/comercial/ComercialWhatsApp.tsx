@@ -1390,6 +1390,7 @@ export default function ComercialWhatsApp() {
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
           <DiagnosticsButton />
+          <ScheduleForwardingButton />
 
           <AutoAgentToggle />
           <AutoQualifyToggle />
