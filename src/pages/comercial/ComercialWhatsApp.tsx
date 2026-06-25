@@ -58,6 +58,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -80,17 +81,22 @@ function useCommercialWaSettings() {
       if (error) throw error;
       return data as {
         settings: {
-          comercial_auto_agent?: { enabled?: boolean };
+          comercial_auto_agent?: {
+            enabled?: boolean;
+            agent_id?: string | null;
+          };
           comercial_auto_qualify?: {
             enabled?: boolean;
             agent_id?: string | null;
           };
+          comercial_schedule_forwarding?: { enabled?: boolean; phone?: string };
         };
         agents: Array<{
           id: string;
           name: string;
           is_active: boolean;
           modelo?: string | null;
+          purpose?: string | null;
         }>;
       };
     },
@@ -107,7 +113,10 @@ function useCommercialWaSettings() {
       key,
       value,
     }: {
-      key: "comercial_auto_agent" | "comercial_auto_qualify";
+      key:
+        | "comercial_auto_agent"
+        | "comercial_auto_qualify"
+        | "comercial_schedule_forwarding";
       value: Record<string, any>;
     }) => {
       const { data, error } = await supabase.functions.invoke(
@@ -263,13 +272,24 @@ function AutoQualifyToggle() {
 // ─── Auto-Agent Toggle (24/7 boas-vindas + captura de nome) ────────────────
 function AutoAgentToggle() {
   const { data, setSetting } = useCommercialWaSettings();
-  const enabled = data?.settings?.comercial_auto_agent?.enabled !== false;
+  const agents = data?.agents || [];
+  const cfg = data?.settings?.comercial_auto_agent || {
+    enabled: true,
+    agent_id: null,
+  };
+  const enabled = cfg.enabled !== false;
+  const activeAgent =
+    agents.find((a) => a.id === cfg.agent_id) ||
+    agents.find((a) => a.purpose === "atendimento_24_7");
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
       <Zap
         className={`h-4 w-4 ${enabled ? "text-green-600" : "text-muted-foreground"}`}
       />
       <Label className="text-xs font-medium cursor-pointer">Agente 24/7</Label>
+      <span className="hidden xl:inline text-[11px] text-muted-foreground max-w-[150px] truncate">
+        {activeAgent?.name || "Atendimento"}
+      </span>
       <Switch
         checked={enabled}
         onCheckedChange={(v) =>
@@ -280,6 +300,92 @@ function AutoAgentToggle() {
         }
       />
     </div>
+  );
+}
+
+function ScheduleForwardingButton() {
+  const { data, setSetting } = useCommercialWaSettings();
+  const cfg = data?.settings?.comercial_schedule_forwarding || {
+    enabled: true,
+    phone: "",
+  };
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState(cfg.phone || "");
+
+  useEffect(() => setPhone(cfg.phone || ""), [cfg.phone]);
+
+  const save = () => {
+    setSetting.mutate({
+      key: "comercial_schedule_forwarding",
+      value: {
+        enabled: cfg.enabled !== false,
+        phone: phone.replace(/\D/g, ""),
+      },
+    });
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen(true)}
+        className="h-8 gap-1.5"
+      >
+        <CalendarIcon className="h-3.5 w-3.5" />
+        <span className="text-xs">Agendamento</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Encaminhar pedidos de agendamento</DialogTitle>
+            <DialogDescription>
+              Quando o lead pedir para agendar, o sistema envia nome, número e
+              mensagem para este funcionário.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <div>
+                <Label className="text-sm">Encaminhamento automático</Label>
+                <p className="text-xs text-muted-foreground">
+                  Ativo por padrão.
+                </p>
+              </div>
+              <Switch
+                checked={cfg.enabled !== false}
+                onCheckedChange={(v) =>
+                  setSetting.mutate({
+                    key: "comercial_schedule_forwarding",
+                    value: { enabled: v, phone: phone.replace(/\D/g, "") },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Número do funcionário</Label>
+              <Input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Ex.: 5598999999999"
+              />
+              <p className="text-xs text-muted-foreground">
+                Use DDI + DDD + número, somente dígitos.
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+            <Button size="sm" onClick={save} disabled={setSetting.isPending}>
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -1302,6 +1408,7 @@ export default function ComercialWhatsApp() {
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
           <DiagnosticsButton />
+          <ScheduleForwardingButton />
 
           <AutoAgentToggle />
           <AutoQualifyToggle />

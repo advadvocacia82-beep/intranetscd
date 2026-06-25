@@ -35,6 +35,7 @@ async function zapiSendText(phone: string, message: string) {
     throw new Error("Z-API Comercial secrets ausentes");
   }
   const url = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}/send-text`;
+  const started = Date.now();
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -44,7 +45,58 @@ async function zapiSendText(phone: string, message: string) {
     body: JSON.stringify({ phone, message }),
   });
   const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    latency_ms: Date.now() - started,
+  };
+}
+
+async function safeAudit(supabase: any, payload: Record<string, any>) {
+  const { error } = await supabase
+    .from("whatsapp_ai_audit_log")
+    .insert(payload);
+  if (error) console.error("audit insert failed", error);
+}
+
+async function safeSendLog(
+  supabase: any,
+  payload: {
+    phone: string;
+    message: string;
+    sent: any;
+    reason: string;
+    messageId?: string | null;
+  },
+) {
+  const { error } = await supabase.from("whatsapp_message_send_log").insert({
+    message_id: payload.messageId || null,
+    phone_to: onlyDigits(payload.phone),
+    payload: {
+      source: "comercial-auto-agent",
+      reason: payload.reason,
+      body: { phone: onlyDigits(payload.phone), message: payload.message },
+    },
+    zapi_response: payload.sent?.data || {},
+    status_http: payload.sent?.status || null,
+    latency_ms: payload.sent?.latency_ms || null,
+    error_text: payload.sent?.ok
+      ? null
+      : JSON.stringify(payload.sent?.data || {}).slice(0, 1000),
+  });
+  if (error) console.error("send log insert failed", error);
+}
+
+function onlyDigits(v: string | null | undefined) {
+  return (v || "").replace(/[^0-9]/g, "");
+}
+
+function wantsScheduling(text: string | null | undefined) {
+  const t = (text || "").toLowerCase();
+  return /\b(agend|agenda|marcar|hor[aá]rio|consulta|reuni[aã]o|liga[cç][aã]o|atendimento presencial|videochamada)\b/i.test(
+    t,
+  );
 }
 
 async function extractNameFromMessage(text: string): Promise<string | null> {
@@ -179,22 +231,43 @@ serve(async (req) => {
       });
     }
 
-    const { data: autoAgentSetting } = await supabase
-      .from("system_settings")
-      .select("value")
-      .eq("key", "comercial_auto_agent")
-      .maybeSingle();
-    if (normalizeSettingValue(autoAgentSetting?.value)?.enabled === false) {
-      await supabase
-        .from("whatsapp_ai_audit_log")
-        .insert({
-          conversation_id,
-          contact_phone: conv.contact_phone,
-          event_type: "auto_agent:disabled",
-          ai_response_attempted: "false",
-          metadata: { message_id, action: "disabled" },
-        })
-        .catch(() => null);
+    const [
+      { data: autoAgentSetting },
+      { data: autoQualifySetting },
+      { data: scheduleSetting },
+    ] = await Promise.all([
+      supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "comercial_auto_agent")
+        .maybeSingle(),
+      supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "comercial_auto_qualify")
+        .maybeSingle(),
+      supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "comercial_schedule_forwarding")
+        .maybeSingle(),
+    ]);
+    const autoAgentCfg = normalizeSettingValue(autoAgentSetting?.value);
+    const autoQualifyCfg = normalizeSettingValue(autoQualifySetting?.value);
+    const scheduleCfg = normalizeSettingValue(scheduleSetting?.value);
+
+    if (autoAgentCfg?.enabled === false) {
+      await safeAudit(supabase, {
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: "auto_agent:disabled",
+        ai_response_attempted: "false",
+        metadata: {
+          message_id,
+          action: "disabled",
+          reason: "Agente 24/7 desligado na configuração global",
+        },
+      });
       return new Response(JSON.stringify({ skipped: "auto_agent_disabled" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -213,16 +286,13 @@ serve(async (req) => {
       });
     }
 
-    await supabase
-      .from("whatsapp_ai_audit_log")
-      .insert({
-        conversation_id,
-        contact_phone: conv.contact_phone,
-        event_type: "auto_agent:processing",
-        ai_response_attempted: "false",
-        metadata: { message_id, action: "processing" },
-      })
-      .catch(() => null);
+    await safeAudit(supabase, {
+      conversation_id,
+      contact_phone: conv.contact_phone,
+      event_type: "auto_agent:processing",
+      ai_response_attempted: "false",
+      metadata: { message_id, action: "processing" },
+    });
 
     const state = (conv.conversation_state as any) || {};
     const hasName = (conv.contact_name || "").trim().length >= 2;
@@ -241,16 +311,27 @@ serve(async (req) => {
     if (!hasName && (outboundCount ?? 0) === 0) {
       const sent = await zapiSendText(conv.contact_phone, WELCOME);
       const zapiId = sent.data?.messageId || sent.data?.id || null;
-      await supabase.from("whatsapp_messages").insert({
-        conversation_id,
-        user_id: conv.user_id,
-        message_type: "text",
-        content: WELCOME,
-        is_from_contact: false,
-        is_ai_response: true,
-        zapi_message_id: zapiId,
-        status: sent.ok ? "sent" : "failed",
-        channel: "whatsapp",
+      const { data: outMsg } = await supabase
+        .from("whatsapp_messages")
+        .insert({
+          conversation_id,
+          user_id: conv.user_id,
+          message_type: "text",
+          content: WELCOME,
+          is_from_contact: false,
+          is_ai_response: true,
+          zapi_message_id: zapiId,
+          status: sent.ok ? "sent" : "failed",
+          channel: "whatsapp",
+        })
+        .select("id")
+        .maybeSingle();
+      await safeSendLog(supabase, {
+        phone: conv.contact_phone,
+        message: WELCOME,
+        sent,
+        reason: "welcome",
+        messageId: outMsg?.id,
       });
       await supabase
         .from("whatsapp_conversations")
@@ -285,16 +366,27 @@ serve(async (req) => {
         const ack = `Prazer em te conhecer, ${capturedName}! 🙌 Em que posso te ajudar hoje?`;
         const sent = await zapiSendText(conv.contact_phone, ack);
         const zapiId = sent.data?.messageId || sent.data?.id || null;
-        await supabase.from("whatsapp_messages").insert({
-          conversation_id,
-          user_id: conv.user_id,
-          message_type: "text",
-          content: ack,
-          is_from_contact: false,
-          is_ai_response: true,
-          zapi_message_id: zapiId,
-          status: sent.ok ? "sent" : "failed",
-          channel: "whatsapp",
+        const { data: outMsg } = await supabase
+          .from("whatsapp_messages")
+          .insert({
+            conversation_id,
+            user_id: conv.user_id,
+            message_type: "text",
+            content: ack,
+            is_from_contact: false,
+            is_ai_response: true,
+            zapi_message_id: zapiId,
+            status: sent.ok ? "sent" : "failed",
+            channel: "whatsapp",
+          })
+          .select("id")
+          .maybeSingle();
+        await safeSendLog(supabase, {
+          phone: conv.contact_phone,
+          message: ack,
+          sent,
+          reason: "name_captured",
+          messageId: outMsg?.id,
         });
         await supabase
           .from("whatsapp_conversations")
@@ -310,15 +402,10 @@ serve(async (req) => {
     }
     // FLUXO 3 — já tem nome: responder via agente selecionado (Gemini)
     else if (hasName) {
-      // Lê agente selecionado no dropdown do header (system_settings.comercial_auto_qualify.agent_id)
-      const { data: qualifyCfg } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "comercial_auto_qualify")
-        .maybeSingle();
       const agentId =
         conv.agent_id ||
-        normalizeSettingValue(qualifyCfg?.value)?.agent_id ||
+        autoAgentCfg?.agent_id ||
+        autoQualifyCfg?.agent_id ||
         null;
 
       let agent: any = null;
@@ -405,16 +492,27 @@ serve(async (req) => {
               if (reply) {
                 const sent = await zapiSendText(conv.contact_phone, reply);
                 const zapiId = sent.data?.messageId || sent.data?.id || null;
-                await supabase.from("whatsapp_messages").insert({
-                  conversation_id,
-                  user_id: conv.user_id,
-                  message_type: "text",
-                  content: reply,
-                  is_from_contact: false,
-                  is_ai_response: true,
-                  zapi_message_id: zapiId,
-                  status: sent.ok ? "sent" : "failed",
-                  channel: "whatsapp",
+                const { data: outMsg } = await supabase
+                  .from("whatsapp_messages")
+                  .insert({
+                    conversation_id,
+                    user_id: conv.user_id,
+                    message_type: "text",
+                    content: reply,
+                    is_from_contact: false,
+                    is_ai_response: true,
+                    zapi_message_id: zapiId,
+                    status: sent.ok ? "sent" : "failed",
+                    channel: "whatsapp",
+                  })
+                  .select("id")
+                  .maybeSingle();
+                await safeSendLog(supabase, {
+                  phone: conv.contact_phone,
+                  message: reply,
+                  sent,
+                  reason: `agent_reply:${agent.name || agent.id}`,
+                  messageId: outMsg?.id,
                 });
                 await supabase
                   .from("whatsapp_conversations")
@@ -423,7 +521,9 @@ serve(async (req) => {
                     last_message_at: new Date().toISOString(),
                   })
                   .eq("id", conversation_id);
-                action = `agent_replied:${agent.name || agentId}`;
+                action = sent.ok
+                  ? `agent_replied:${agent.name || agentId}`
+                  : `zapi_send_failed:${sent.status}`;
               } else {
                 action = "ai_empty_reply";
               }
@@ -445,40 +545,88 @@ serve(async (req) => {
     });
 
     if (leadId) {
-      await supabase
+      const { error: interactionError } = await supabase
         .from("crm_lead_interacoes")
         .insert({
           lead_id: leadId,
           tipo: "whatsapp",
           descricao: (msg.content || "").slice(0, 280),
-          created_by: conv.user_id,
-        })
-        .catch(() => null);
+          responsavel_id: conv.user_id,
+        });
+      if (interactionError)
+        console.error("crm interaction insert failed", interactionError);
+    }
+
+    const forwardPhone = onlyDigits(
+      scheduleCfg?.phone || scheduleCfg?.employee_phone || "",
+    );
+    if (
+      wantsScheduling(msg.content) &&
+      (scheduleCfg?.enabled ?? true) &&
+      forwardPhone
+    ) {
+      const forwardMessage = [
+        "📅 Lead pediu agendamento pelo WhatsApp Comercial.",
+        `Cliente: ${capturedName || conv.contact_name || conv.contact_phone}`,
+        `Telefone: ${conv.contact_phone}`,
+        `Mensagem: ${(msg.content || "").slice(0, 500)}`,
+      ].join("\n");
+      const staffSent = await zapiSendText(forwardPhone, forwardMessage);
+      await safeSendLog(supabase, {
+        phone: forwardPhone,
+        message: forwardMessage,
+        sent: staffSent,
+        reason: "schedule_forward",
+      });
+      await safeAudit(supabase, {
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: staffSent.ok
+          ? "schedule_forward:sent"
+          : `schedule_forward:failed_${staffSent.status}`,
+        handoff_reason: "schedule_request",
+        handoff_message: forwardMessage,
+        ai_response_attempted: "false",
+        metadata: {
+          message_id,
+          action: "schedule_forward",
+          staff_phone: forwardPhone,
+          zapi_status: staffSent.status,
+          zapi_response: staffSent.data,
+        },
+      });
+    } else if (wantsScheduling(msg.content) && !forwardPhone) {
+      await safeAudit(supabase, {
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: "schedule_forward:not_configured",
+        handoff_reason: "schedule_request",
+        ai_response_attempted: "false",
+        metadata: {
+          message_id,
+          action: "schedule_forward_not_configured",
+          reason: "Número do funcionário não configurado",
+        },
+      });
     }
 
     // Audit
-    await supabase
-      .from("whatsapp_ai_audit_log")
-      .insert({
-        conversation_id,
-        contact_phone: conv.contact_phone,
-        event_type: `auto_agent:${action}`,
-        ai_response_attempted: String(
-          action.startsWith("agent_replied") ||
-            action === "welcome_sent" ||
-            action === "name_captured",
-        ),
-        metadata: {
-          message_id,
-          captured_name: capturedName,
-          lead_id: leadId,
-          action,
-        },
-      })
-      .catch((e) => {
-        console.error("audit insert failed", e);
-        return null;
-      });
+    await safeAudit(supabase, {
+      conversation_id,
+      contact_phone: conv.contact_phone,
+      event_type: `auto_agent:${action}`,
+      ai_response_attempted: String(
+        action.startsWith("agent_replied") ||
+          action === "welcome_sent" ||
+          action === "name_captured",
+      ),
+      metadata: {
+        message_id,
+        captured_name: capturedName,
+        lead_id: leadId,
+        action,
+      },
+    });
 
     return new Response(
       JSON.stringify({

@@ -91,10 +91,14 @@ serve(async (req) => {
       supabase
         .from("system_settings")
         .select("key,value")
-        .in("key", ["comercial_auto_agent", "comercial_auto_qualify"]),
+        .in("key", [
+          "comercial_auto_agent",
+          "comercial_auto_qualify",
+          "comercial_schedule_forwarding",
+        ]),
       supabase
         .from("whatsapp_ai_agents_pack")
-        .select("id,name,is_active,modelo,updated_at")
+        .select("id,name,is_active,modelo,purpose,updated_at")
         .eq("sector", "comercial")
         .order("created_at", { ascending: true }),
       supabase
@@ -219,6 +223,21 @@ serve(async (req) => {
     if ((agents || []).filter((a: any) => a.is_active).length === 0) {
       diagnosis.push("Nenhum agente comercial ativo para responder leads.");
     }
+    if (settingsMap.comercial_auto_agent?.enabled === false) {
+      diagnosis.push(
+        "Agente 24/7 está desligado na configuração global; por isso nenhuma resposta automática é enviada.",
+      );
+    }
+    if (settingsMap.comercial_auto_qualify?.enabled === false) {
+      diagnosis.push(
+        "Auto-qualificação está desligada; o lead entra no chat, mas não é classificado automaticamente.",
+      );
+    }
+    if (!settingsMap.comercial_schedule_forwarding?.phone) {
+      diagnosis.push(
+        "Número de funcionário para agendamento ainda não configurado; pedidos de agenda serão logados, mas não encaminhados.",
+      );
+    }
 
     return new Response(
       JSON.stringify({
@@ -240,6 +259,10 @@ serve(async (req) => {
           autoAgentEnabled: settingsMap.comercial_auto_agent?.enabled !== false,
           autoQualifyEnabled:
             settingsMap.comercial_auto_qualify?.enabled !== false,
+          scheduleForwardingEnabled:
+            settingsMap.comercial_schedule_forwarding?.enabled !== false,
+          scheduleForwardingPhone:
+            settingsMap.comercial_schedule_forwarding?.phone || null,
           selectedGlobalAgentId:
             settingsMap.comercial_auto_qualify?.agent_id || null,
           agents: agents || [],
