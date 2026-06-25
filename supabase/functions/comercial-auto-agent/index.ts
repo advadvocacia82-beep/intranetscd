@@ -220,6 +220,104 @@ serve(async (req) => {
         action = "name_not_detected";
       }
     }
+    // FLUXO 3 — já tem nome: responder via agente selecionado (Gemini)
+    else if (hasName) {
+      // Lê agente selecionado no dropdown do header (system_settings.comercial_auto_qualify.agent_id)
+      const { data: qualifyCfg } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", "comercial_auto_qualify")
+        .maybeSingle();
+      const agentId = (qualifyCfg?.value as any)?.agent_id ?? null;
+
+      if (!agentId) {
+        action = "no_agent_selected";
+      } else {
+        // Busca o agente
+        const { data: agent } = await supabase
+          .from("whatsapp_ai_agents_pack")
+          .select("id, name, system_prompt, temperatura, modelo")
+          .eq("id", agentId)
+          .maybeSingle();
+
+        if (!agent) {
+          action = "agent_not_found";
+        } else {
+          // Últimas 10 mensagens da conversa em ordem cronológica
+          const { data: historyRaw } = await supabase
+            .from("whatsapp_messages")
+            .select("content, is_from_contact, created_at")
+            .eq("conversation_id", conversation_id)
+            .order("created_at", { ascending: false })
+            .limit(10);
+          const history = (historyRaw || []).reverse();
+          const chatMessages = [
+            {
+              role: "system",
+              content:
+                (agent.system_prompt || "Você é um agente de atendimento comercial profissional.") +
+                `\n\nVocê está conversando com ${conv.contact_name || "o cliente"} via WhatsApp. ` +
+                "Responda de forma curta, gentil e objetiva, em português brasileiro.",
+            },
+            ...history.map((m: any) => ({
+              role: m.is_from_contact ? "user" : "assistant",
+              content: m.content || "",
+            })),
+          ];
+
+          const key = Deno.env.get("LOVABLE_API_KEY");
+          if (!key) {
+            action = "no_lovable_key";
+          } else {
+            try {
+              const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+                body: JSON.stringify({
+                  model: "google/gemini-3-flash-preview",
+                  messages: chatMessages,
+                  temperature: typeof agent.temperatura === "number" ? agent.temperatura : 0.6,
+                }),
+              });
+              if (!aiRes.ok) {
+                const errText = await aiRes.text().catch(() => "");
+                console.error("Lovable AI error", aiRes.status, errText);
+                action = `ai_error_${aiRes.status}`;
+              } else {
+                const aiJson = await aiRes.json();
+                const reply = (aiJson.choices?.[0]?.message?.content || "").toString().trim();
+                if (reply) {
+                  const sent = await zapiSendText(conv.contact_phone, reply);
+                  const zapiId = sent.data?.messageId || sent.data?.id || null;
+                  await supabase.from("whatsapp_messages").insert({
+                    conversation_id,
+                    user_id: conv.user_id,
+                    message_type: "text",
+                    content: reply,
+                    is_from_contact: false,
+                    is_ai_response: true,
+                    zapi_message_id: zapiId,
+                    status: sent.ok ? "sent" : "failed",
+                    channel: "whatsapp",
+                  });
+                  await supabase
+                    .from("whatsapp_conversations")
+                    .update({ last_message_at: new Date().toISOString() })
+                    .eq("id", conversation_id);
+                  action = `agent_replied:${agent.name || agentId}`;
+                } else {
+                  action = "ai_empty_reply";
+                }
+              }
+            } catch (e) {
+              console.error("AI call failed", e);
+              action = "ai_exception";
+            }
+          }
+        }
+      }
+    }
+
 
     // SYNC CRM (sempre)
     const leadId = await upsertCrmLead(supabase, {
