@@ -174,6 +174,7 @@ serve(async (req) => {
   }
 
   return new Response(JSON.stringify({
-    ok: true, conversationsTouched, messagesImported, targets: targets.length,
+    ok: true, chatsImported, conversationsTouched, messagesImported, targets: targets.length,
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });
+
