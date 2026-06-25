@@ -2837,6 +2837,92 @@ export type Database = {
         }
         Relationships: []
       }
+      comercial_automacoes: {
+        Row: {
+          acoes: Json
+          ativo: boolean
+          condicoes: Json
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          gatilho: string
+          id: string
+          nome: string
+          total_execucoes: number
+          ultima_execucao: string | null
+          updated_at: string
+        }
+        Insert: {
+          acoes?: Json
+          ativo?: boolean
+          condicoes?: Json
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          gatilho: string
+          id?: string
+          nome: string
+          total_execucoes?: number
+          ultima_execucao?: string | null
+          updated_at?: string
+        }
+        Update: {
+          acoes?: Json
+          ativo?: boolean
+          condicoes?: Json
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          gatilho?: string
+          id?: string
+          nome?: string
+          total_execucoes?: number
+          ultima_execucao?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      comercial_automacoes_logs: {
+        Row: {
+          alvo_id: string | null
+          alvo_tipo: string | null
+          automacao_id: string | null
+          detalhes: Json | null
+          erro: string | null
+          executed_at: string
+          id: string
+          status: string
+        }
+        Insert: {
+          alvo_id?: string | null
+          alvo_tipo?: string | null
+          automacao_id?: string | null
+          detalhes?: Json | null
+          erro?: string | null
+          executed_at?: string
+          id?: string
+          status: string
+        }
+        Update: {
+          alvo_id?: string | null
+          alvo_tipo?: string | null
+          automacao_id?: string | null
+          detalhes?: Json | null
+          erro?: string | null
+          executed_at?: string
+          id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comercial_automacoes_logs_automacao_id_fkey"
+            columns: ["automacao_id"]
+            isOneToOne: false
+            referencedRelation: "comercial_automacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contas_financeiras: {
         Row: {
           asaas_cobranca_id: string | null
