@@ -30,8 +30,6 @@ export interface WConversation {
   created_at: string;
   updated_at: string;
   conversation_state?: Record<string, any> | null;
-  // virtual
-  last_message?: string;
 }
 
 export const LEAD_STATUS_OPTIONS = [
@@ -465,7 +463,14 @@ export function useConversations(channel?: string) {
     if (!user) return;
     const channel_sub = supabase
       .channel("whatsapp_conversations_realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_conversations" }, () => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_conversations" }, (payload: any) => {
+        if (payload.eventType === "DELETE") {
+          const deleted = payload.old as Partial<WConversation>;
+          queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+            Array.isArray(old) ? old.filter((c) => c.id !== deleted.id) : old,
+          );
+          return;
+        }
         const row = payload.new as WConversation;
         queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) => {
           if (!Array.isArray(old)) return old;
