@@ -808,6 +808,7 @@ export default function ComercialWhatsApp() {
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
   const markAsRead = useMarkAsRead();
+  const toggleAi = useToggleAiDisabled();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // filter to comercial sector (cast for sector field not yet typed)
@@ -985,6 +986,14 @@ export default function ComercialWhatsApp() {
                 <Badge className={`${leadColor(active.lead_status)} text-white`}>
                   {leadLabel(active.lead_status)}
                 </Badge>
+                <div className="flex items-center gap-2 rounded-md border px-2 py-1">
+                  <Bot className={`h-3.5 w-3.5 ${active.ai_disabled ? "text-muted-foreground" : "text-green-600"}`} />
+                  <Label className="text-[11px] cursor-pointer">IA conversa</Label>
+                  <Switch
+                    checked={!active.ai_disabled}
+                    onCheckedChange={(v) => toggleAi.mutate({ id: active.id, ai_disabled: !v })}
+                  />
+                </div>
                 <Select
                   value={active.agent_id || "__global__"}
                   onValueChange={(v) => setConversationAgent.mutate({ conversationId: active.id, agentId: v === "__global__" ? null : v })}
