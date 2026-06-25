@@ -34,6 +34,35 @@ function normalizeValue(value: any) {
 }
 
 async function ensureDefaultCommercialAgents(supabase: any) {
+  let { data: instanceAgent } = await supabase
+    .from("whatsapp_agents")
+    .select("id")
+    .eq("sector", "comercial")
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!instanceAgent?.id) {
+    const { data: userRow } = await supabase
+      .from("profiles")
+      .select("user_id")
+      .limit(1)
+      .maybeSingle();
+    const { data: createdAgent, error: createAgentError } = await supabase
+      .from("whatsapp_agents")
+      .insert({
+        user_id: userRow?.user_id,
+        name: "WhatsApp Comercial",
+        description: "Instância Z-API dedicada ao WhatsApp Comercial.",
+        sector: "comercial",
+        is_active: true,
+        is_default: true,
+      })
+      .select("id")
+      .single();
+    if (createAgentError) throw createAgentError;
+    instanceAgent = createdAgent;
+  }
+
   const defaults = [
     {
       name: "Atendimento Comercial 24/7",
@@ -83,6 +112,7 @@ async function ensureDefaultCommercialAgents(supabase: any) {
     const { data: inserted, error } = await supabase
       .from("whatsapp_ai_agents_pack")
       .insert({
+        instance_agent_id: instanceAgent.id,
         sector: "comercial",
         name: agent.name,
         description: agent.description,
