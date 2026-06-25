@@ -14,6 +14,14 @@ const corsHeaders = {
 const WELCOME =
   "Olá! Seja bem-vindo ao escritório Dra. Sueli Pereira Dias. 😊 Posso te ajudar melhor? Qual seu nome, por favor?";
 
+function normalizeSettingValue(value: any) {
+  if (!value) return {};
+  if (typeof value === "string") {
+    try { return JSON.parse(value); } catch { return {}; }
+  }
+  return value;
+}
+
 async function zapiSendText(phone: string, message: string) {
   const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
@@ -153,7 +161,7 @@ serve(async (req) => {
       .select("value")
       .eq("key", "comercial_auto_agent")
       .maybeSingle();
-    if ((autoAgentSetting?.value as any)?.enabled === false) {
+    if (normalizeSettingValue(autoAgentSetting?.value)?.enabled === false) {
       await supabase.from("whatsapp_ai_audit_log").insert({
         conversation_id,
         contact_phone: conv.contact_phone,
@@ -268,7 +276,7 @@ serve(async (req) => {
         .select("value")
         .eq("key", "comercial_auto_qualify")
         .maybeSingle();
-      const agentId = conv.agent_id || (qualifyCfg?.value as any)?.agent_id || null;
+      const agentId = conv.agent_id || normalizeSettingValue(qualifyCfg?.value)?.agent_id || null;
 
       let agent: any = null;
       if (agentId) {

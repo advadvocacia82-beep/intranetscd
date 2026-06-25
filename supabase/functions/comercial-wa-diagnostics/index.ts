@@ -22,6 +22,8 @@ function contentPreview(payload: any) {
 }
 
 function hasMessagePayload(payload: any) {
+  const rawType = payload?.type || "";
+  if (["PresenceChatCallback", "DeliveryCallback", "MessageStatusCallback"].includes(rawType)) return false;
   return Boolean(contentPreview(payload) || payload?.image || payload?.video || payload?.document || payload?.audio || payload?.ptt || payload?.sticker);
 }
 

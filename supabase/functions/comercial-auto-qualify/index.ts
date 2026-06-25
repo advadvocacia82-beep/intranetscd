@@ -25,6 +25,14 @@ function matchAny(s: string, kws: string[]) {
   return kws.some((k) => n.includes(k));
 }
 
+function normalizeSettingValue(value: any) {
+  if (!value) return {};
+  if (typeof value === "string") {
+    try { return JSON.parse(value); } catch { return {}; }
+  }
+  return value;
+}
+
 type Classification = {
   status: "novo" | "em_qualificacao" | "qualificado" | "frio";
   score_delta: number;
@@ -99,7 +107,7 @@ Deno.serve(async (req) => {
       .select("value")
       .eq("key", "comercial_auto_qualify")
       .maybeSingle();
-    const enabled = (setting?.value as any)?.enabled !== false;
+    const enabled = normalizeSettingValue(setting?.value)?.enabled !== false;
     if (!enabled) {
       return new Response(JSON.stringify({ skipped: "auto_qualify_disabled" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
