@@ -188,19 +188,22 @@ serve(async (req) => {
         .maybeSingle();
 
       if (!conv) {
+        const newConversationPayload: any = {
+          user_id: userId,
+          contact_phone: phone,
+          contact_name: senderName,
+          profile_picture_url: profilePicUrl,
+          channel: "whatsapp",
+          sector,
+          last_message_at: new Date().toISOString(),
+          last_message: content,
+          unread_count: fromMe ? 0 : 1,
+        };
+        if (sector === "comercial") newConversationPayload.ai_disabled = false;
+
         const { data: newConv } = await supabase
           .from("whatsapp_conversations")
-          .insert({
-            user_id: userId,
-            contact_phone: phone,
-            contact_name: senderName,
-            profile_picture_url: profilePicUrl,
-            channel: "whatsapp",
-            sector,
-            last_message_at: new Date().toISOString(),
-            last_message: content,
-            unread_count: fromMe ? 0 : 1,
-          })
+          .insert(newConversationPayload)
           .select("id, ai_disabled, sector")
           .single();
         conv = newConv;
@@ -216,6 +219,7 @@ serve(async (req) => {
         if (profilePicUrl && profilePicUrl !== (conv as any).profile_picture_url) updates.profile_picture_url = profilePicUrl;
         if (sector === "comercial" && (conv as any).sector === "atendimento") {
           updates.sector = "comercial";
+          updates.ai_disabled = false;
           console.log(`[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`);
         }
         await supabase
