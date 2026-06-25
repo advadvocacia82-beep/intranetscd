@@ -31,11 +31,18 @@ import {
   CheckCheck,
   Sparkles,
   Calendar as CalendarIcon,
-  ExternalLink,
-  UserCheck,
+  History,
   MessageCircle,
+  Bot,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { useSidebarAgents } from "@/hooks/useSidebarAgents";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
