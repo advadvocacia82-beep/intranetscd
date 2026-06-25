@@ -213,7 +213,7 @@ serve(async (req) => {
         .upsert(
           {
             key,
-            value: next,
+            value: JSON.stringify(next),
             updated_by: auth.userId,
             updated_at: new Date().toISOString(),
           },
