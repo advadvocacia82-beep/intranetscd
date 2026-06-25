@@ -551,7 +551,7 @@ serve(async (req) => {
           lead_id: leadId,
           tipo: "whatsapp",
           descricao: (msg.content || "").slice(0, 280),
-          created_by: conv.user_id,
+          responsavel_id: conv.user_id,
         });
       if (interactionError)
         console.error("crm interaction insert failed", interactionError);
