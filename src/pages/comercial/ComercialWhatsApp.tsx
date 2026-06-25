@@ -270,8 +270,8 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
           {lead.origem && (
             <div><span className="text-muted-foreground">Origem: </span>{lead.origem}</div>
           )}
-          {lead.interesse && (
-            <div><span className="text-muted-foreground">Interesse: </span>{lead.interesse}</div>
+          {lead.pontuacao != null && (
+            <div><span className="text-muted-foreground">Score: </span>{lead.pontuacao}</div>
           )}
           {lead.observacoes && (
             <div className="pt-2 border-t mt-2">
