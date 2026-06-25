@@ -397,7 +397,21 @@ export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
       const { error } = await supabase.from("whatsapp_ai_agents_pack").update({ is_active }).eq("id", id);
       if (error) throw error;
     },
+    onMutate: async ({ id, is_active }) => {
+      await queryClient.cancelQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+      queryClient.setQueriesData({ queryKey: ["whatsapp_ai_agents_pack"] }, (old: any) =>
+        Array.isArray(old) ? old.map((a) => (a.id === id ? { ...a, is_active } : a)) : old,
+      );
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] }),
+    onError: (err: any) => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+      toast({
+        title: "Erro ao alterar agente",
+        description: err?.message || "Verifique se seu perfil tem permissão de administrador.",
+        variant: "destructive",
+      });
+    },
   });
 
   return { ...query, toggleAgent };
