@@ -287,9 +287,15 @@ serve(async (req) => {
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/comercial-auto-agent`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}`, "x-service-role-key": serviceKey },
           body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id, source: "zapi-multi-webhook" }),
         }).catch((e) => console.error("[zapi-multi-webhook] comercial-auto-agent dispatch failed", e));
+
+        fetch(`${supabaseUrl}/functions/v1/comercial-auto-qualify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}`, "x-service-role-key": serviceKey },
+          body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id, source: "zapi-multi-webhook" }),
+        }).catch((e) => console.error("[zapi-multi-webhook] comercial-auto-qualify dispatch failed", e));
       }
 
       // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
