@@ -1020,6 +1020,20 @@ export type Database = {
             foreignKeyName: "agent_logs_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "agent_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "agent_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
@@ -3124,6 +3138,20 @@ export type Database = {
           user_name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "conversation_assignees_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "conversation_assignees_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
           {
             foreignKeyName: "conversation_assignees_conversation_id_fkey"
             columns: ["conversation_id"]
@@ -7780,6 +7808,20 @@ export type Database = {
             foreignKeyName: "scheduled_messages_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "scheduled_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "scheduled_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
@@ -9184,6 +9226,20 @@ export type Database = {
             foreignKeyName: "whatsapp_ai_audit_log_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_audit_log_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_audit_log_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
@@ -9557,6 +9613,20 @@ export type Database = {
             foreignKeyName: "whatsapp_ai_usage_logs_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_usage_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_ai_usage_logs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
@@ -9588,6 +9658,20 @@ export type Database = {
           user_name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "whatsapp_chat_internal_notes_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_chat_internal_notes_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
           {
             foreignKeyName: "whatsapp_chat_internal_notes_conversation_id_fkey"
             columns: ["conversation_id"]
@@ -9672,6 +9756,20 @@ export type Database = {
             foreignKeyName: "whatsapp_conversation_assignees_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversation_assignees_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversation_assignees_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
@@ -9718,6 +9816,20 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "whatsapp_conversation_summaries_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversation_summaries_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
           {
             foreignKeyName: "whatsapp_conversation_summaries_conversation_id_fkey"
             columns: ["conversation_id"]
@@ -9882,6 +9994,13 @@ export type Database = {
             foreignKeyName: "whatsapp_message_send_log_message_id_fkey"
             columns: ["message_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_message_send_log_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_messages"
             referencedColumns: ["id"]
           },
@@ -9954,7 +10073,28 @@ export type Database = {
             foreignKeyName: "whatsapp_messages_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_replied_to_id_fkey"
+            columns: ["replied_to_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
             referencedColumns: ["id"]
           },
           {
@@ -10212,6 +10352,89 @@ export type Database = {
       }
     }
     Views: {
+      commercial_wa_conversations: {
+        Row: {
+          conversation_state: Json | null
+          created_at: string | null
+          crm_lead_id: string | null
+          last_update: string | null
+          lead_id: string | null
+          lead_name: string | null
+          phone: string | null
+          photo_url: string | null
+          qualification_status: string | null
+          unread_count: number | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        Insert: {
+          conversation_state?: Json | null
+          created_at?: string | null
+          crm_lead_id?: string | null
+          last_update?: string | null
+          lead_id?: string | null
+          lead_name?: string | null
+          phone?: string | null
+          photo_url?: string | null
+          qualification_status?: string | null
+          unread_count?: number | null
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          conversation_state?: Json | null
+          created_at?: string | null
+          crm_lead_id?: string | null
+          last_update?: string | null
+          lead_id?: string | null
+          lead_name?: string | null
+          phone?: string | null
+          photo_url?: string | null
+          qualification_status?: string | null
+          unread_count?: number | null
+          updated_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      commercial_wa_messages: {
+        Row: {
+          conversation_id: string | null
+          direction: string | null
+          id: string | null
+          lead_id: string | null
+          message: string | null
+          message_id: string | null
+          phone: string | null
+          read_at: string | null
+          status: string | null
+          timestamp: string | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_kpis_subtipo: {
         Row: {
           mes: string | null
