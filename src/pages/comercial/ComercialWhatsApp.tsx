@@ -900,6 +900,7 @@ export default function ComercialWhatsApp() {
           <SyncMessagesButton conversationId={activeId} />
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
+          <DiagnosticsButton />
 
           <AutoAgentToggle />
           <AutoQualifyToggle />
