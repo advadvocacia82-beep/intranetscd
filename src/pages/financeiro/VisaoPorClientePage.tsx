@@ -23,9 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Search, Users, Plus, FileText, TrendingUp, TrendingDown, Wallet,
-  AlertCircle, CheckCircle2, Clock, DollarSign, Loader2,
+  AlertCircle, CheckCircle2, Clock, DollarSign, Loader2, Download,
 } from "lucide-react";
-import { format, parseISO, startOfMonth, endOfMonth } from "date-fns";
+import { format, parseISO, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
@@ -33,6 +33,10 @@ import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDial
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
 import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import HelpTip from "@/components/ui/HelpTip";
+import {
+  aggregateByCliente, calcKPIs, exportPDF, fetchUnifiedAll, projetar6Meses,
+} from "@/lib/faturamentoCliente";
+import { toast } from "sonner";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -290,6 +294,35 @@ export default function VisaoPorClientePage() {
       ? "Este cliente não tem RPV nem Precatório vinculado."
       : "Nenhum movimento para este cliente.";
 
+  const exportarAnaliseCliente = async (nome: string) => {
+    try {
+      toast.loading("Gerando análise...", { id: "exp-cli" });
+      const { rows, centrosMap } = await fetchUnifiedAll();
+      const start = subMonths(startOfMonth(new Date()), 11);
+      const end = endOfMonth(new Date());
+      const linhas = aggregateByCliente(rows, centrosMap, { start, end, search: nome });
+      const apenasCliente = linhas.filter(
+        (l) => l.cliente.toLowerCase() === nome.toLowerCase()
+      );
+      const rowsCliente = rows.filter(
+        (r) => (r.cliente_nome || "").trim().toLowerCase() === nome.toLowerCase()
+      );
+      const projecao = projetar6Meses(rowsCliente);
+      const kpis = calcKPIs(apenasCliente, projecao);
+      await exportPDF({
+        titulo: `Análise individual — ${nome}`,
+        periodoLabel: `Últimos 12 meses (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`,
+        kpis,
+        linhas: apenasCliente,
+        projecao,
+        subTitulo: `Cliente: ${nome}`,
+      });
+      toast.success("Análise exportada", { id: "exp-cli" });
+    } catch (e: any) {
+      toast.error("Erro ao exportar: " + (e?.message || String(e)), { id: "exp-cli" });
+    }
+  };
+
   return (
     <ModulePage
       icon={Users}
@@ -489,7 +522,11 @@ export default function VisaoPorClientePage() {
                     </p>
                   </div>
                   <div className="flex gap-2 shrink-0">
-                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/relatorios")}>
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap"
+                      onClick={() => exportarAnaliseCliente(clienteAtivo)}>
+                      <Download className="w-3.5 h-3.5 mr-1" /> Exportar Análise
+                    </Button>
+                    <Button size="sm" variant="outline" className="shrink-0 whitespace-nowrap" onClick={() => navigate("/financeiro/faturamento-cliente")}>
                       <FileText className="w-3.5 h-3.5 mr-1" /> Relatório
                     </Button>
                     <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setNovoOpen(true)}>

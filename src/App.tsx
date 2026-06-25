@@ -47,6 +47,7 @@ import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
 import CentrosCusto from "@/pages/financeiro/CentrosCusto";
 import GestaoCobrancas from "@/pages/financeiro/GestaoCobrancas";
 import RelatoriosFinanceiros from "@/pages/financeiro/RelatoriosFinanceiros";
+import FaturamentoPorCliente from "@/pages/financeiro/FaturamentoPorCliente";
 import TimeSheet from "@/pages/financeiro/TimeSheet";
 import CustasDespesas from "@/pages/financeiro/CustasDespesas";
 import Faturamento from "@/pages/financeiro/Faturamento";
@@ -281,6 +282,7 @@ const App = () => (
                 <Route path="/financeiro/centros-custo" element={<FinancialProtectedRoute><CentrosCusto /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/cobrancas" element={<FinancialProtectedRoute><GestaoCobrancas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorios" element={<FinancialProtectedRoute><RelatoriosFinanceiros /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/faturamento-cliente" element={<FinancialProtectedRoute><FaturamentoPorCliente /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/time-sheet" element={<FinancialProtectedRoute><TimeSheet /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/custas-despesas" element={<FinancialProtectedRoute><CustasDespesas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/faturamento" element={<FinancialProtectedRoute><Faturamento /></FinancialProtectedRoute>} />

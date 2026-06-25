@@ -279,6 +279,23 @@ const TAREFAS: Tarefa[] = [
     ],
   },
   {
+    id: "fin-faturamento-cliente",
+    categoria: "relatorios",
+    titulo: "Como gerar o relatório 'Faturamento por Cliente' pra Dra. Sueli",
+    resumo: "Relatório executivo com valor contratado, recebido, a receber e projeção 6 meses. Exporta PDF formatado p/ apresentação e Excel com 3 abas.",
+    tela: { label: "Financeiro → Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
+    passos: [
+      "Abra Financeiro → Faturamento por Cliente (também acessível pelo card destacado em Relatórios).",
+      "Escolha o período no topo: Mês atual, 3 meses, 6 meses, 12 meses ou Personalizado.",
+      "(Opcional) Filtre por nome do cliente no campo de busca.",
+      "Confira no topo os 4 KPIs: Faturamento Contratado, Total Recebido, A Receber 6 meses, Em Atraso.",
+      "Veja a tabela 'Faturamento por Cliente' — ordenada do maior contratado para o menor. O rodapé traz o TOTAL.",
+      "Mais abaixo, 'Projeção 6 meses' mostra mês a mês quantas parcelas vão entrar e quanto cada mês contribui.",
+      "Clique em 'Exportar PDF' (formatado com cabeçalho ScD Advocacia, KPIs, tabela por cliente e projeção) ou 'Exportar Excel' (3 abas: KPIs, Cliente a cliente, Projeção mensal).",
+      "Dica: para análise individual, abra 'Visão por Cliente', selecione o cliente e use 'Exportar Análise' — gera o mesmo PDF, mas só daquele cliente nos últimos 12 meses.",
+    ],
+  },
+  {
     id: "editar-lancamento",
     categoria: "consultar",
     titulo: "Como editar um lançamento errado",
