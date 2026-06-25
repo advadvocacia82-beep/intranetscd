@@ -1,76 +1,100 @@
-## Escopo
+## Decisões assumidas (você pulou as perguntas)
 
-Criar grupo **Comercial** na sidebar com 3 features 100% novas, sem duplicar WhatsApp/CRM/Agenda. Reaproveita `crm_leads`, `crm_oportunidades`, `crm_clientes`, `whatsapp_conversations`, `agenda_eventos`.
+1. **Instância**: reaproveitar `ZAPI_INSTANCE_ID_COMERCIAL` + `ZAPI_TOKEN_COMERCIAL` + `ZAPI_CLIENT_TOKEN_COMERCIAL` (já configurados). Mesmo provider, instância dedicada do Comercial — totalmente isolada da `/whatsapp` principal.
+2. **Sidebar**: "Comercial" vira grupo expansível com 4 rotas próprias: WhatsApp, CRM, Agenda, Automação. Remove o `ComercialIndex` com tabs.
+3. **Histórico**: manter. Conversas com `sector='comercial'` aparecem no novo módulo desde o dia 1.
 
-## Rotas novas
+---
 
-- `/comercial/pipeline` — Kanban visual drag-and-drop
-- `/comercial/dashboard` — KPIs cruzados
-- `/comercial/automacoes` — regras + execução
+## Escopo da entrega
 
-## 1. Kanban Pipeline (`/comercial/pipeline`)
+### 1. Reestrutura de rotas e sidebar
+- Novas rotas: `/comercial/whatsapp` (default), `/comercial/crm`, `/comercial/agenda`, `/comercial/automacao`.
+- `AppSidebar`: grupo "Comercial" expansível (ícone MessageSquare) com 4 sub-itens.
+- `/comercial` → redirect para `/comercial/whatsapp`.
+- Remover `ComercialIndex.tsx` (tabs) — substituído por rotas.
 
-- Board com 5 colunas fixas (estágios padrão CRM): Novo, Qualificado, Proposta, Negociação, Ganho/Perdido.
-- Cada card = `crm_oportunidades` (fallback `crm_leads` se vazio). Mostra: nome cliente, valor, dias parado, badge de origem (WhatsApp / Manual), avatar do responsável.
-- Drag-and-drop entre colunas (`@dnd-kit/core` já instalado) → atualiza `crm_oportunidades.estagio`.
-- Filtros topo: responsável, período, valor mínimo, origem.
-- Botão "+ Nova oportunidade" abre dialog reutilizando form existente.
-- Click no card abre drawer lateral com histórico de interações (`crm_interacoes`) + atalho pra conversa WhatsApp vinculada.
+### 2. WhatsApp Comercial — UI nova do zero (`/comercial/whatsapp`)
+Componente novo `ComercialWhatsApp.tsx` (NÃO reusa `CentralAtendimento` para garantir estabilidade visual). Layout grid CSS fixo de 3 colunas, sem reflow:
 
-## 2. Dashboard Comercial (`/comercial/dashboard`)
+```text
+┌─────────────┬──────────────────────────┬──────────────┐
+│ ConvList    │ ChatThread               │ LeadPanel    │
+│ 320px       │ 1fr                      │ 320px        │
+│             │                          │              │
+│ [busca]     │ [header contato]         │ [foto/nome]  │
+│ ─────────   │ ─────────────────────    │ ─────────    │
+│ contato 1   │  bolhas msgs (scroll)    │ status lead  │
+│ contato 2   │                          │ [Qualificar] │
+│ ...         │                          │ [Agendar]    │
+│             │ ─────────────────────    │ [Abrir CRM]  │
+│             │ [input fixo bottom]      │              │
+└─────────────┴──────────────────────────┴──────────────┘
+```
 
-KPIs em cards (cruzamento tabelas existentes):
-- Leads novos no mês (`crm_leads` created_at)
-- Taxa de conversão (Ganhos / Total fechados)
-- Ticket médio (avg `valor` em Ganhos)
-- Tempo médio de fechamento (dias)
-- Previsão de fechamento mês (sum valor estágio Proposta+Negociação × prob)
-- Ranking responsável (top 5)
+Regras de estabilidade (sem jitter):
+- Grid `grid-cols-[320px_1fr_320px]` fixo, sem animações de largura.
+- Lista de conversas com `react-window` (virtualização) — altura de linha fixa 72px.
+- Sem score flutuante, sem cards que sobem/descem, sem badges animados.
+- Bolhas estilo WhatsApp real: verde-comercial (próprias) à direita, branco/cinza à esquerda; timestamp inline, tick duplo, avatar só na 1ª da sequência.
+- Input fixo no fundo via `sticky bottom-0`; nunca empurra layout.
+- Realtime via Supabase channel — atualiza estado sem reordenar lista no meio do scroll.
 
-Gráficos (Recharts):
-- Funil (Novo→Ganho, contagem)
-- Receita prevista vs realizada por mês (12m)
-- Origem dos leads (pizza: WhatsApp, Site, Indicação, Outro)
+### 3. Painel direito (lead)
+Dados puxados de `crm_leads` ligados ao telefone:
+- Foto, nome, telefone, tags
+- Etapa atual no Kanban (badge fixo)
+- Última interação
+- Botões: "Qualificar lead" (abre dropdown Novo/Interessado/Qualificado/Frio), "Criar agendamento" (modal → `agenda_eventos`), "Abrir no CRM" (link para `/comercial/crm?lead=`).
 
-## 3. Automações Comerciais (`/comercial/automacoes`)
+### 4. Toggle Auto-qualificação IA
+Header do módulo (acima das 3 colunas): switch único `comercial_auto_qualify` (já existe em `system_settings`). ON: trigger DB `trg_comercial_auto_qualify` segue ativo. OFF: chat puro.
 
-Tabela nova `comercial_automacoes`:
-- `nome`, `ativo`, `gatilho` (enum: lead_parado, oportunidade_ganha, estagio_mudou, sem_resposta_dias), `condicoes` (jsonb), `acoes` (jsonb: enviar_whatsapp_template, criar_tarefa, criar_evento_agenda, mover_estagio, notificar_user), `created_by`, timestamps.
-- Tabela `comercial_automacoes_logs` (execucoes).
+### 5. CRM como rota própria (`/comercial/crm`)
+- Mover `PipelinePage` existente → renderizar em rota dedicada.
+- Etapas fixas: Novo Lead, Contato Feito, Proposta, Negociação, Fechado.
+- Drag-and-drop já existente preservado.
+- Suporte a `?lead=<id>` para abrir card direto.
 
-UI: lista de regras + dialog "Nova Automação" com builder simples (select gatilho → form de condições → seletor de ações). Toggle ativo/inativo.
+### 6. Agenda como rota própria (`/comercial/agenda`)
+- Reutilizar `AgendaCalendario` filtrado para eventos do tipo `comercial`.
+- Visão semanal e mensal (já suportadas).
+- Botão "Novo agendamento" pré-preenchendo lead se vier de `?lead=`.
 
-Edge function nova `comercial-automacoes-run` (cron a cada 1h via pg_cron):
-- Varre regras ativas, avalia condições contra `crm_leads`/`crm_oportunidades`, executa ações usando funções já existentes (`whatsapp-send-message`, insert em `tarefas_processuais`, etc).
-- Loga em `comercial_automacoes_logs`.
+### 7. Automação (`/comercial/automacao`)
+- Manter `AutomacoesPage` existente.
+- Adicionar topo: status da instância Z-API Comercial (conectada/desconectada) + toggle global de auto-qualificação.
 
-## Sidebar
+### 8. Integração de fluxo
+- WhatsApp recebe msg → trigger cria/atualiza `crm_leads` (já existe) → painel direito reflete → botão "Agendar" cria `agenda_eventos` vinculado → CRM mostra interação.
 
-Adicionar item `Comercial` (ícone Briefcase) em `AppSidebar.tsx` com 3 subitens. Toggle no `system_modules` pra admin esconder.
+---
 
-## Arquivos
+## Detalhes técnicos
 
-**Novos:**
-- `src/pages/comercial/PipelinePage.tsx`
-- `src/pages/comercial/DashboardPage.tsx`
-- `src/pages/comercial/AutomacoesPage.tsx`
-- `src/components/comercial/KanbanColumn.tsx`
-- `src/components/comercial/OportunidadeCard.tsx`
-- `src/components/comercial/AutomacaoDialog.tsx`
-- `src/hooks/useComercialAutomacoes.ts`
-- `supabase/functions/comercial-automacoes-run/index.ts`
+**Arquivos novos:**
+- `src/pages/comercial/ComercialWhatsApp.tsx` — layout grid 3 colunas
+- `src/pages/comercial/components/ConvList.tsx` — lista virtualizada
+- `src/pages/comercial/components/ChatThread.tsx` — bolhas + input fixo
+- `src/pages/comercial/components/LeadPanel.tsx` — painel direito
+- `src/hooks/useComercialWhatsapp.ts` — fetch + realtime, filtra `sector='comercial'`
+- `src/hooks/useComercialSend.ts` — envia via edge `whatsapp-send-comercial`
+- `supabase/functions/whatsapp-send-comercial/index.ts` — usa secrets `*_COMERCIAL`
 
-**Editados:**
-- `src/App.tsx` — 3 rotas novas
-- `src/components/layout/AppSidebar.tsx` — grupo Comercial
-- `src/pages/Manual.tsx` — seção Comercial
+**Arquivos alterados:**
+- `src/App.tsx` — novas rotas, remove `/comercial` com tabs
+- `src/components/layout/AppSidebar.tsx` — grupo Comercial expansível
+- `src/pages/comercial/ComercialIndex.tsx` — vira redirect
 
-**Migration:**
-- `comercial_automacoes` + `comercial_automacoes_logs` + RLS + GRANTs
-- pg_cron schedule
+**Sem alterações de schema** (tabelas existem). Sem migrations.
 
-## Fora de escopo (Fase 2 se quiser depois)
+**Pacotes:** `react-window` para virtualização.
 
-- Editor visual de fluxo de bot (canvas drag) — pesado, fica pra próxima
-- Templates de proposta PDF
-- Forecast com IA
+---
+
+## Fora de escopo (mantém como está)
+- Webhooks de recebimento (já cobertos por `wa-webhook-comercial`).
+- Modelos de IA / prompts de qualificação.
+- `/whatsapp` (Central principal) — intocada.
+
+Confirma que posso seguir com esses defaults? Se sim, respondo "vai" e executo.
