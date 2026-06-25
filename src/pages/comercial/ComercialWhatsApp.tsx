@@ -123,6 +123,143 @@ function AutoQualifyToggle() {
   );
 }
 
+// ─── Z-API Test Connection Button ──────────────────────────────────────────
+function ZapiTestConnectionButton() {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const runTest = async () => {
+    setLoading(true);
+    setResult(null);
+    setOpen(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-test-connection", {
+        body: {},
+        method: "POST",
+      });
+      if (error) {
+        setResult({ ok: false, stage: "invoke", error: error.message || String(error) });
+      } else {
+        setResult(data);
+      }
+    } catch (e: any) {
+      setResult({ ok: false, stage: "client", error: e?.message || String(e) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // GET via query param fallback (functions.invoke wraps POST; we just call POST)
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={runTest}
+        className="h-8 gap-1.5"
+      >
+        <Plug className="h-3.5 w-3.5" />
+        <span className="text-xs">Testar conexão</span>
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {loading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" /> Testando Z-API…
+                </>
+              ) : result?.ok ? (
+                <>
+                  <CheckCircle2 className="h-5 w-5 text-green-600" /> Conexão OK
+                </>
+              ) : (
+                <>
+                  <XCircle className="h-5 w-5 text-red-600" /> Falha na conexão
+                </>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+
+          {!loading && result && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border p-2">
+                  <div className="text-[10px] uppercase text-muted-foreground">Setor</div>
+                  <div className="font-medium">{result.sector || "comercial"}</div>
+                </div>
+                <div className="rounded border p-2">
+                  <div className="text-[10px] uppercase text-muted-foreground">Estágio</div>
+                  <div className="font-medium">{result.stage || "—"}</div>
+                </div>
+                {result.httpStatus != null && (
+                  <div className="rounded border p-2">
+                    <div className="text-[10px] uppercase text-muted-foreground">HTTP</div>
+                    <div className="font-medium">{result.httpStatus}</div>
+                  </div>
+                )}
+                {result.latencyMs != null && (
+                  <div className="rounded border p-2">
+                    <div className="text-[10px] uppercase text-muted-foreground">Latência</div>
+                    <div className="font-medium">{result.latencyMs} ms</div>
+                  </div>
+                )}
+                {result.instanceId && (
+                  <div className="rounded border p-2 col-span-2">
+                    <div className="text-[10px] uppercase text-muted-foreground">Instance ID</div>
+                    <div className="font-mono text-xs truncate">{result.instanceId}</div>
+                  </div>
+                )}
+              </div>
+
+              {result.error && (
+                <div className="rounded border border-red-300 bg-red-50 dark:bg-red-950/30 p-3">
+                  <div className="text-[10px] uppercase text-red-700 dark:text-red-300 font-semibold mb-1">
+                    Detalhes do erro
+                  </div>
+                  <div className="text-xs text-red-900 dark:text-red-200 whitespace-pre-wrap break-words">
+                    {result.error}
+                  </div>
+                  {Array.isArray(result.missing) && result.missing.length > 0 && (
+                    <div className="mt-2 text-xs">
+                      Configure os secrets ausentes em <b>Lovable Cloud</b>:
+                      <ul className="list-disc ml-5 mt-1">
+                        {result.missing.map((m: string) => (
+                          <li key={m}><code>{m}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {result.status && (
+                <details className="rounded border p-2">
+                  <summary className="text-xs cursor-pointer text-muted-foreground">
+                    Resposta bruta da Z-API
+                  </summary>
+                  <pre className="mt-2 text-[10px] overflow-x-auto whitespace-pre-wrap">
+                    {JSON.stringify(result.status, null, 2)}
+                  </pre>
+                </details>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={runTest} disabled={loading}>
+              Testar novamente
+            </Button>
+            <Button size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function initials(name: string | null | undefined, phone: string) {
   const s = (name || phone || "?").trim();
