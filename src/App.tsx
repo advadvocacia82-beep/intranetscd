@@ -47,6 +47,7 @@ import FluxoCaixa from "@/pages/financeiro/FluxoCaixa";
 import CentrosCusto from "@/pages/financeiro/CentrosCusto";
 import GestaoCobrancas from "@/pages/financeiro/GestaoCobrancas";
 import RelatoriosFinanceiros from "@/pages/financeiro/RelatoriosFinanceiros";
+import FaturamentoPorCliente from "@/pages/financeiro/FaturamentoPorCliente";
 import TimeSheet from "@/pages/financeiro/TimeSheet";
 import CustasDespesas from "@/pages/financeiro/CustasDespesas";
 import Faturamento from "@/pages/financeiro/Faturamento";
