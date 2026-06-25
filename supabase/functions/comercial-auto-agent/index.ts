@@ -158,7 +158,7 @@ serve(async (req) => {
         conversation_id,
         contact_phone: conv.contact_phone,
         event_type: "auto_agent:disabled",
-        ai_response_attempted: false,
+        ai_response_attempted: "false",
         metadata: { message_id, action: "disabled" },
       }).catch(() => null);
       return new Response(JSON.stringify({ skipped: "auto_agent_disabled" }), {
@@ -178,6 +178,14 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    await supabase.from("whatsapp_ai_audit_log").insert({
+      conversation_id,
+      contact_phone: conv.contact_phone,
+      event_type: "auto_agent:processing",
+      ai_response_attempted: "false",
+      metadata: { message_id, action: "processing" },
+    }).catch(() => null);
 
     const state = (conv.conversation_state as any) || {};
     const hasName = (conv.contact_name || "").trim().length >= 2;
@@ -385,7 +393,7 @@ serve(async (req) => {
       conversation_id,
       contact_phone: conv.contact_phone,
       event_type: `auto_agent:${action}`,
-      ai_response_attempted: action.startsWith("agent_replied") || action === "welcome_sent" || action === "name_captured",
+      ai_response_attempted: String(action.startsWith("agent_replied") || action === "welcome_sent" || action === "name_captured"),
       metadata: { message_id, captured_name: capturedName, lead_id: leadId, action },
     }).catch((e) => { console.error("audit insert failed", e); return null; });
 
