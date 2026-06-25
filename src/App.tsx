@@ -82,7 +82,7 @@ import AgentesCrmIA from "@/pages/crm/AgentesIA";
 import ComercialPipeline from "@/pages/comercial/PipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
-import ComercialIndex from "@/pages/comercial/ComercialIndex";
+import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
