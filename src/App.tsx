@@ -81,6 +81,7 @@ import AgentesCrmIA from "@/pages/crm/AgentesIA";
 import ComercialPipeline from "@/pages/comercial/PipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
+import ComercialIndex from "@/pages/comercial/ComercialIndex";
 
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
@@ -309,6 +310,7 @@ const App = () => (
                 <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
 
                 {/* Comercial */}
+                <Route path="/comercial" element={<ComercialIndex />} />
                 <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
                 <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
                 <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
