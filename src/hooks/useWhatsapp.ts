@@ -26,6 +26,7 @@ export interface WConversation {
   is_new_contact?: boolean;
   agent_id: string | null;
   lead_status: string;
+  last_message: string | null;
   created_at: string;
   updated_at: string;
   conversation_state?: Record<string, any> | null;
@@ -168,6 +169,22 @@ export interface WhatsappAgent {
   is_default: boolean;
   is_active: boolean;
   webhook_configured: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WhatsAppAIPackAgent {
+  id: string;
+  instance_agent_id: string;
+  sector: "atendimento" | "comercial" | string;
+  name: string;
+  description: string | null;
+  modelo: string;
+  temperatura: number;
+  system_prompt: string;
+  is_active: boolean;
+  is_public: boolean;
+  agent_color: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -345,6 +362,49 @@ export function useAgents() {
   return { ...query, createAgent, updateAgent, deleteAgent };
 }
 
+export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: ["whatsapp_ai_agents_pack", sector],
+    queryFn: async () => {
+      let q = supabase
+        .from("whatsapp_ai_agents_pack")
+        .select("id,instance_agent_id,sector,name,description,modelo,temperatura,system_prompt,is_active,is_public,agent_color,created_at,updated_at")
+        .order("org_position", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (sector) q = q.eq("sector", sector);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data || []) as WhatsAppAIPackAgent[];
+    },
+    enabled: !!user,
+    staleTime: 30 * 1000,
+  });
+
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel(`whatsapp_ai_agents_pack_${sector || "all"}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_ai_agents_pack" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [user, queryClient, sector]);
+
+  const toggleAgent = useMutation({
+    mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
+      const { error } = await supabase.from("whatsapp_ai_agents_pack").update({ is_active }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] }),
+  });
+
+  return { ...query, toggleAgent };
+}
+
 // ---- Conversations ----
 export function useConversations(channel?: string) {
   const { user } = useAuth();
@@ -367,26 +427,29 @@ export function useConversations(channel?: string) {
 
       const convs = (data || []) as WConversation[];
 
-      // Enriquecer com nomes da tabela whatsapp_contacts para conversas sem nome
-      const missingNamePhones = convs
-        .filter((c) => !c.contact_name && c.contact_phone)
+      // Enriquecer com nomes/fotos da tabela whatsapp_contacts para conversas incompletas
+      const missingProfilePhones = convs
+        .filter((c) => (!c.contact_name || !c.profile_picture_url) && c.contact_phone)
         .map((c) => c.contact_phone);
 
-      if (missingNamePhones.length > 0) {
+      if (missingProfilePhones.length > 0) {
         const { data: contacts } = await supabase
           .from("whatsapp_contacts")
-          .select("phone, name")
-          .in("phone", missingNamePhones)
-          .not("name", "is", null);
+          .select("phone, name, profile_picture_url")
+          .in("phone", missingProfilePhones);
 
         if (contacts?.length) {
-          const phoneNameMap: Record<string, string> = {};
-          contacts.forEach((c) => { if (c.name) phoneNameMap[c.phone] = c.name; });
-          return convs.map((c) =>
-            !c.contact_name && phoneNameMap[c.contact_phone]
-              ? { ...c, contact_name: phoneNameMap[c.contact_phone] }
-              : c
-          );
+          const contactMap: Record<string, { name?: string | null; profile_picture_url?: string | null }> = {};
+          contacts.forEach((c) => { contactMap[c.phone] = c; });
+          return convs.map((c) => {
+            const contact = contactMap[c.contact_phone];
+            if (!contact) return c;
+            return {
+              ...c,
+              contact_name: c.contact_name || contact.name || null,
+              profile_picture_url: c.profile_picture_url || contact.profile_picture_url || null,
+            };
+          });
         }
       }
 
@@ -394,7 +457,7 @@ export function useConversations(channel?: string) {
     },
     enabled: !!user,
     staleTime: 10 * 1000,
-    refetchInterval: 15 * 1000, // polling fallback a cada 15s caso realtime falhe
+    refetchInterval: false,
   });
 
   // Realtime
@@ -403,7 +466,13 @@ export function useConversations(channel?: string) {
     const channel_sub = supabase
       .channel("whatsapp_conversations_realtime")
       .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_conversations" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        const row = payload.new as WConversation;
+        queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) => {
+          if (!Array.isArray(old)) return old;
+          const exists = old.some((c) => c.id === row.id);
+          const next = exists ? old.map((c) => (c.id === row.id ? { ...c, ...row } : c)) : [row, ...old];
+          return next.sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
+        });
       })
       .subscribe();
     return () => { supabase.removeChannel(channel_sub); };
@@ -435,7 +504,7 @@ export function useMessages(conversationId: string | null) {
     enabled: !!conversationId && !!user,
     staleTime: 0,
     refetchOnMount: true,
-    refetchInterval: 15 * 1000, // polling fallback a cada 15s caso realtime falhe
+    refetchInterval: false,
   });
 
   // Realtime — escuta INSERT e UPDATE para refletir status em tempo real
@@ -448,8 +517,20 @@ export function useMessages(conversationId: string | null) {
         schema: "public",
         table: "whatsapp_messages",
         filter: `conversation_id=eq.${conversationId}`,
-      }, () => {
-        queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+      }, (payload: any) => {
+        if (payload.eventType === "INSERT" && payload.new) {
+          queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) => {
+            const current = old || [];
+            if (current.some((m) => m.id === payload.new.id)) return current;
+            return [...current, payload.new as WMessage];
+          });
+        } else if (payload.eventType === "UPDATE" && payload.new) {
+          queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) =>
+            (old || []).map((m) => (m.id === payload.new.id ? { ...m, ...payload.new } : m)),
+          );
+        } else {
+          queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+        }
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -462,13 +543,30 @@ export function useMarkAsRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (conversationId: string) => {
+      const now = new Date().toISOString();
+      await supabase
+        .from("whatsapp_messages")
+        .update({ read_at: now, status: "read" })
+        .eq("conversation_id", conversationId)
+        .eq("is_from_contact", true)
+        .is("read_at", null);
       await supabase
         .from("whatsapp_conversations")
-        .update({ unread_count: 0 })
+        .update({ unread_count: 0, is_new_contact: false, updated_at: now })
         .eq("id", conversationId);
     },
-    onSuccess: () => {
+    onMutate: async (conversationId) => {
+      await queryClient.cancelQueries({ queryKey: ["whatsapp_conversations"] });
+      queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
+        Array.isArray(old) ? old.map((c) => c.id === conversationId ? { ...c, unread_count: 0, is_new_contact: false } : c) : old,
+      );
+      queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) =>
+        (old || []).map((m) => m.is_from_contact && !m.read_at ? { ...m, read_at: new Date().toISOString(), status: "read" } : m),
+      );
+    },
+    onSuccess: (_, conversationId) => {
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
     },
   });
 }
