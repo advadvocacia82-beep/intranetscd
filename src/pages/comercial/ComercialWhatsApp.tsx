@@ -525,7 +525,10 @@ export default function ComercialWhatsApp() {
             </p>
           </div>
         </div>
-        <AutoQualifyToggle />
+        <div className="flex items-center gap-2">
+          <ZapiTestConnectionButton />
+          <AutoQualifyToggle />
+        </div>
       </div>
 
       {/* 3-column grid — fixed widths, no reflow */}
