@@ -13,7 +13,18 @@ const corsHeaders = {
 };
 
 const WELCOME =
-  "Olá! Seja bem-vindo ao escritório Dra. Sueli Pereira Dias. 😊 Posso te ajudar melhor? Qual seu nome, por favor?";
+  "Olá! Tudo bem? 😊\nSeja bem-vindo ao escritório da Dra. Sueli Pereira Dias.\nMe conta por favor como posso te ajudar hoje?";
+
+// Guardrail anti-"lead morno": prepended a todo system prompt do agente
+const COLD_LEAD_GUARDRAIL = [
+  "REGRAS OBRIGATÓRIAS DESTE ATENDIMENTO (NÃO QUEBRE EM HIPÓTESE ALGUMA):",
+  "1. Trate o contato SEMPRE como lead FRIO de primeira interação, vindo de Meta Ads / Instagram / Facebook.",
+  "2. NUNCA diga 'prazer em te ver novamente', 'como posso te ajudar novamente', 'sobre a reunião passada', 'conforme conversamos' ou qualquer frase que sugira histórico anterior.",
+  "3. NUNCA invente assunto jurídico, reunião, processo ou contexto que o cliente não tenha mencionado AGORA nesta conversa.",
+  "4. Se o cliente pedir para agendar reunião, pergunte primeiro se prefere PRESENCIAL ou VIDEOCHAMADA, depois informe que um atendente humano vai confirmar o horário. NÃO confirme data/hora você mesmo.",
+  "5. Fale em português brasileiro, gentil, curto (máx. 2-3 frases por mensagem) e profissional.",
+  "6. Se o cliente já informou o nome, use o primeiro nome dele com naturalidade — sem dizer 'novamente'.",
+].join("\n");
 
 function normalizeSettingValue(value: any) {
   if (!value) return {};
@@ -446,10 +457,14 @@ serve(async (req) => {
           {
             role: "system",
             content:
+              COLD_LEAD_GUARDRAIL +
+              "\n\n---\n" +
               (agent.system_prompt ||
-                "Você é um agente de atendimento comercial profissional.") +
-              `\n\nVocê está conversando com ${conv.contact_name || "o cliente"} via WhatsApp. ` +
-              "Responda de forma curta, gentil e objetiva, em português brasileiro.",
+                "Você é um agente de qualificação comercial profissional do escritório Dra. Sueli Pereira Dias.") +
+              `\n\nVocê está conversando com ${conv.contact_name || "um lead novo (sem histórico)"} via WhatsApp. ` +
+              "Origem do lead: Meta Ads / Instagram / Facebook. Status atual: lead frio em qualificação inicial. " +
+              "Colete progressivamente: nome completo, motivo do contato, tipo de problema jurídico, urgência e se deseja agendar reunião. " +
+              "Responda curto, gentil e objetivo em português brasileiro.",
           },
           ...history.map((m: any) => ({
             role: m.is_from_contact ? "user" : "assistant",
