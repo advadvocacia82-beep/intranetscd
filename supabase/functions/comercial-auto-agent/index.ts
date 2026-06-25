@@ -389,7 +389,7 @@ serve(async (req) => {
           console.error("silent name extract failed", e);
         }
       }
-    else if (hasName) {
+    // Sempre responde via agente humanizado (Gemini) — sem gating por nome
       const agentId =
         conv.agent_id ||
         autoAgentCfg?.agent_id ||
