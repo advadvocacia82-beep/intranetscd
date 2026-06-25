@@ -326,7 +326,6 @@ serve(async (req) => {
             }
           }
         }
-      }
     }
 
 
