@@ -81,7 +81,10 @@ function useCommercialWaSettings() {
       if (error) throw error;
       return data as {
         settings: {
-          comercial_auto_agent?: { enabled?: boolean; agent_id?: string | null };
+          comercial_auto_agent?: {
+            enabled?: boolean;
+            agent_id?: string | null;
+          };
           comercial_auto_qualify?: {
             enabled?: boolean;
             agent_id?: string | null;
@@ -275,7 +278,9 @@ function AutoAgentToggle() {
     agent_id: null,
   };
   const enabled = cfg.enabled !== false;
-  const activeAgent = agents.find((a) => a.id === cfg.agent_id) || agents.find((a) => a.purpose === "atendimento_24_7");
+  const activeAgent =
+    agents.find((a) => a.id === cfg.agent_id) ||
+    agents.find((a) => a.purpose === "atendimento_24_7");
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
       <Zap
@@ -312,14 +317,22 @@ function ScheduleForwardingButton() {
   const save = () => {
     setSetting.mutate({
       key: "comercial_schedule_forwarding",
-      value: { enabled: cfg.enabled !== false, phone: phone.replace(/\D/g, "") },
+      value: {
+        enabled: cfg.enabled !== false,
+        phone: phone.replace(/\D/g, ""),
+      },
     });
     setOpen(false);
   };
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)} className="h-8 gap-1.5">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen(true)}
+        className="h-8 gap-1.5"
+      >
         <CalendarIcon className="h-3.5 w-3.5" />
         <span className="text-xs">Agendamento</span>
       </Button>
@@ -328,14 +341,17 @@ function ScheduleForwardingButton() {
           <DialogHeader>
             <DialogTitle>Encaminhar pedidos de agendamento</DialogTitle>
             <DialogDescription>
-              Quando o lead pedir para agendar, o sistema envia nome, número e mensagem para este funcionário.
+              Quando o lead pedir para agendar, o sistema envia nome, número e
+              mensagem para este funcionário.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-md border p-3">
               <div>
                 <Label className="text-sm">Encaminhamento automático</Label>
-                <p className="text-xs text-muted-foreground">Ativo por padrão.</p>
+                <p className="text-xs text-muted-foreground">
+                  Ativo por padrão.
+                </p>
               </div>
               <Switch
                 checked={cfg.enabled !== false}
@@ -354,7 +370,9 @@ function ScheduleForwardingButton() {
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Ex.: 5598999999999"
               />
-              <p className="text-xs text-muted-foreground">Use DDI + DDD + número, somente dígitos.</p>
+              <p className="text-xs text-muted-foreground">
+                Use DDI + DDD + número, somente dígitos.
+              </p>
             </div>
           </div>
           <DialogFooter>

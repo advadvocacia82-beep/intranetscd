@@ -66,7 +66,8 @@ async function ensureDefaultCommercialAgents(supabase: any) {
   const defaults = [
     {
       name: "Atendimento Comercial 24/7",
-      description: "Responde leads automaticamente e mantém o atendimento inicial ativo.",
+      description:
+        "Responde leads automaticamente e mantém o atendimento inicial ativo.",
       purpose: "atendimento_24_7",
       system_prompt: DEFAULT_ATTENDANT_PROMPT,
       communication_style: "curto, acolhedor e objetivo",
@@ -86,7 +87,8 @@ async function ensureDefaultCommercialAgents(supabase: any) {
     },
     {
       name: "Agendamento Comercial",
-      description: "Identifica pedidos de agendamento e orienta próximos passos.",
+      description:
+        "Identifica pedidos de agendamento e orienta próximos passos.",
       purpose: "agendamento",
       system_prompt:
         "Você é o agente de agendamento. Quando o lead pedir horário, responda de forma breve informando que a equipe recebeu a solicitação e peça melhor dia/turno se ainda não informado.",
@@ -194,13 +196,19 @@ serve(async (req) => {
       for (const row of settingsRows || [])
         settings[row.key] = normalizeValue(row.value);
 
-      if (!settings.comercial_auto_agent?.agent_id && defaultAgentIds.atendimento_24_7) {
+      if (
+        !settings.comercial_auto_agent?.agent_id &&
+        defaultAgentIds.atendimento_24_7
+      ) {
         settings.comercial_auto_agent = {
           ...settings.comercial_auto_agent,
           agent_id: defaultAgentIds.atendimento_24_7,
         };
       }
-      if (!settings.comercial_auto_qualify?.agent_id && defaultAgentIds.qualificacao_lead) {
+      if (
+        !settings.comercial_auto_qualify?.agent_id &&
+        defaultAgentIds.qualificacao_lead
+      ) {
         settings.comercial_auto_qualify = {
           ...settings.comercial_auto_qualify,
           agent_id: defaultAgentIds.qualificacao_lead,
@@ -238,17 +246,15 @@ serve(async (req) => {
       const current = normalizeValue(currentRow?.value);
       const next = { ...current, ...(body?.value || {}) };
 
-      const { error } = await supabase
-        .from("system_settings")
-        .upsert(
-          {
-            key,
-            value: JSON.stringify(next),
-            updated_by: auth.userId,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "key" },
-        );
+      const { error } = await supabase.from("system_settings").upsert(
+        {
+          key,
+          value: JSON.stringify(next),
+          updated_by: auth.userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "key" },
+      );
       if (error) throw error;
 
       return new Response(JSON.stringify({ ok: true, key, value: next }), {
