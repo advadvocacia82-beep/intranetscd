@@ -553,8 +553,19 @@ serve(async (req) => {
     const forwardPhone = onlyDigits(
       scheduleCfg?.phone || scheduleCfg?.employee_phone || "",
     );
+    // Detecta handoff disparado pela própria resposta do agente (frase de encaminhamento)
+    const replyTriggeredHandoff = /encaminhei seu atendimento/i.test(
+      String(action).startsWith("agent_replied") ? (await supabase
+        .from("whatsapp_messages")
+        .select("content")
+        .eq("conversation_id", conversation_id)
+        .eq("is_from_contact", false)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()).data?.content || "" : "",
+    );
     if (
-      wantsScheduling(msg.content) &&
+      (wantsScheduling(msg.content) || replyTriggeredHandoff) &&
       (scheduleCfg?.enabled ?? true) &&
       forwardPhone
     ) {
