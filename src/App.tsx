@@ -77,6 +77,11 @@ import Leads from "@/pages/crm/Leads";
 import Pipeline from "@/pages/crm/Pipeline";
 import AgentesCrmIA from "@/pages/crm/AgentesIA";
 
+// Comercial
+import ComercialPipeline from "@/pages/comercial/PipelinePage";
+import ComercialDashboard from "@/pages/comercial/DashboardPage";
+import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
+
 // Gestão
 import RelatoriosProdutividade from "@/pages/gestao/RelatoriosProdutividade";
 
@@ -302,6 +307,11 @@ const App = () => (
                 <Route path="/crm/leads" element={<Leads />} />
                 <Route path="/crm/pipeline" element={<Pipeline />} />
                 <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
+
+                {/* Comercial */}
+                <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
+                <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
+                <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />
