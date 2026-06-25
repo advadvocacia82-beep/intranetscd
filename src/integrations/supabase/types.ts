@@ -9923,14 +9923,7 @@ export type Database = {
             foreignKeyName: "whatsapp_conversations_agent_id_fkey"
             columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: "whatsapp_agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "whatsapp_conversations_agent_id_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "whatsapp_agents_public"
+            referencedRelation: "whatsapp_ai_agents_pack"
             referencedColumns: ["id"]
           },
         ]
