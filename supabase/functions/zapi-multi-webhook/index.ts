@@ -30,8 +30,19 @@ function resolveSectorFromInstance(instanceId: string | null): "atendimento" | "
 
 // ─── Detect event type from Z-API payload ────────────────────────────────────
 function detectEventType(payload: any): string {
-  const hasMessageContent = !!(payload.text?.message || payload.body || payload.message || payload.image || payload.audio || payload.video || payload.document || payload.sticker || payload.ptt);
-  if (payload.type === "ReceivedCallback" && hasMessageContent) return "message";
+  const hasMessageContent = !!(
+    payload.text?.message ||
+    payload.body ||
+    payload.message ||
+    payload.caption ||
+    payload.image ||
+    payload.audio ||
+    payload.video ||
+    payload.document ||
+    payload.sticker ||
+    payload.ptt
+  );
+  if (payload.type === "ReceivedCallback" && hasMessageContent && payload.phone !== "status@broadcast") return "message";
   if (
     payload.momType ||
     payload.text?.message ||
@@ -154,7 +165,9 @@ serve(async (req) => {
     // ─── Processar mensagem recebida ──────────────────────────────────────────
     if (eventType === "message") {
       const phone = (payload.phone || "").replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
-      const content = payload.text?.message || payload.body || payload.message || "";
+      const mediaCaption = payload.image?.caption || payload.video?.caption || payload.document?.caption || payload.document?.fileName || "";
+      const mediaType = payload.image ? "imagem" : payload.video ? "vídeo" : payload.audio || payload.ptt ? "áudio" : payload.document ? "documento" : payload.sticker ? "figurinha" : null;
+      const content = payload.text?.message || payload.body || payload.message || mediaCaption || (mediaType ? `[${mediaType} recebido]` : "");
       const senderName = payload.senderName || payload.pushName || null;
       const profilePicUrl = payload.photo || payload.profilePicture || payload.profilePictureUrl || payload.profilePicUrl || null;
       const messageId = payload.messageId || payload.id || null;
@@ -267,7 +280,19 @@ serve(async (req) => {
         }
       }
 
-      // Atendimento legado usa zapi-ai-respond; comercial usa trigger trg_comercial_auto_agent em INSERT.
+      // Comercial: dispara agente também direto pelo webhook. O trigger do banco fica como fallback,
+      // mas pg_net pode estourar timeout silencioso; esta chamada gera log visível da edge.
+      if (!fromMe && (conv as any).ai_disabled === false && sector === "comercial" && insertedMsg?.id) {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        fetch(`${supabaseUrl}/functions/v1/comercial-auto-agent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
+          body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id, source: "zapi-multi-webhook" }),
+        }).catch((e) => console.error("[zapi-multi-webhook] comercial-auto-agent dispatch failed", e));
+      }
+
+      // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
       if (!fromMe && (conv as any).ai_disabled === false && sector !== "comercial") {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
