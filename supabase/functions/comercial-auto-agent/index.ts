@@ -590,6 +590,33 @@ serve(async (req) => {
           zapi_response: staffSent.data,
         },
       });
+      // HANDOFF: após encaminhar para a secretária, PAUSA o agente.
+      // Só atendente humano continua a conversa daqui em diante.
+      if (staffSent.ok) {
+        await supabase
+          .from("whatsapp_conversations")
+          .update({
+            ai_disabled: true,
+            conversation_state: {
+              ...(state || {}),
+              handoff_at: new Date().toISOString(),
+              handoff_reason: "schedule_forward",
+              agent_active: false,
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", conversation_id);
+        await safeAudit(supabase, {
+          conversation_id,
+          contact_phone: conv.contact_phone,
+          event_type: "auto_agent:paused_after_handoff",
+          ai_response_attempted: "false",
+          metadata: {
+            message_id,
+            reason: "Handoff concluído — atendimento humano assume",
+          },
+        });
+      }
     } else if (wantsScheduling(msg.content) && !forwardPhone) {
       await safeAudit(supabase, {
         conversation_id,
