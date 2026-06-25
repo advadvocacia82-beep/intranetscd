@@ -8,7 +8,18 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-type SettingKey = "comercial_auto_agent" | "comercial_auto_qualify";
+type SettingKey =
+  | "comercial_auto_agent"
+  | "comercial_auto_qualify"
+  | "comercial_schedule_forwarding";
+
+const DEFAULT_ATTENDANT_PROMPT = `Você é o Agente de Atendimento Comercial do escritório Dra. Sueli Pereira Dias.
+Objetivo: responder leads no WhatsApp com acolhimento, clareza e rapidez.
+Regras: responda curto, em português brasileiro, sem juridiquês; identifique necessidade principal; peça nome quando faltar; se a pessoa quiser agendar, confirme que vai encaminhar para a equipe.`;
+
+const DEFAULT_QUALIFY_PROMPT = `Você é o Agente de Qualificação Comercial do escritório Dra. Sueli Pereira Dias.
+Objetivo: qualificar leads de forma humana.
+Colete, sem parecer formulário: nome, cidade/estado, assunto jurídico, urgência, se há processo/benefício/contrato, melhor horário para contato e preferência de atendimento.`;
 
 function normalizeValue(value: any) {
   if (!value) return {};
@@ -20,6 +31,83 @@ function normalizeValue(value: any) {
     }
   }
   return value;
+}
+
+async function ensureDefaultCommercialAgents(supabase: any) {
+  const defaults = [
+    {
+      name: "Atendimento Comercial 24/7",
+      description: "Responde leads automaticamente e mantém o atendimento inicial ativo.",
+      purpose: "atendimento_24_7",
+      system_prompt: DEFAULT_ATTENDANT_PROMPT,
+      communication_style: "curto, acolhedor e objetivo",
+      agent_color: "#2563EB",
+      icon_name: "MessageCircle",
+      org_role: "atendimento",
+    },
+    {
+      name: "Qualificação Comercial",
+      description: "Coleta dados do lead e classifica intenção/urgência.",
+      purpose: "qualificacao_lead",
+      system_prompt: DEFAULT_QUALIFY_PROMPT,
+      communication_style: "consultivo e organizado",
+      agent_color: "#16A34A",
+      icon_name: "Sparkles",
+      org_role: "qualificacao",
+    },
+    {
+      name: "Agendamento Comercial",
+      description: "Identifica pedidos de agendamento e orienta próximos passos.",
+      purpose: "agendamento",
+      system_prompt:
+        "Você é o agente de agendamento. Quando o lead pedir horário, responda de forma breve informando que a equipe recebeu a solicitação e peça melhor dia/turno se ainda não informado.",
+      communication_style: "direto e cordial",
+      agent_color: "#F59E0B",
+      icon_name: "Calendar",
+      org_role: "agendamento",
+    },
+  ];
+
+  const createdOrFound: Record<string, string> = {};
+  for (const agent of defaults) {
+    const { data: existing } = await supabase
+      .from("whatsapp_ai_agents_pack")
+      .select("id,is_active")
+      .eq("sector", "comercial")
+      .eq("purpose", agent.purpose)
+      .maybeSingle();
+    if (existing?.id) {
+      createdOrFound[agent.purpose] = existing.id;
+      continue;
+    }
+    const { data: inserted, error } = await supabase
+      .from("whatsapp_ai_agents_pack")
+      .insert({
+        sector: "comercial",
+        name: agent.name,
+        description: agent.description,
+        modelo: "google/gemini-3-flash-preview",
+        temperatura: 0.45,
+        system_prompt: agent.system_prompt,
+        is_active: true,
+        purpose: agent.purpose,
+        communication_style: agent.communication_style,
+        use_emojis: true,
+        sign_agent_name: false,
+        restrict_to_training: false,
+        split_long_messages: true,
+        response_delay_seconds: 0,
+        agent_color: agent.agent_color,
+        icon_name: agent.icon_name,
+        org_role: agent.org_role,
+        is_public: true,
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    createdOrFound[agent.purpose] = inserted.id;
+  }
+  return createdOrFound;
 }
 
 serve(async (req) => {
@@ -44,11 +132,17 @@ serve(async (req) => {
     const action = (body?.action || "get").toString();
 
     if (action === "get") {
+      const defaultAgentIds = await ensureDefaultCommercialAgents(supabase);
+
       const [{ data: settingsRows }, { data: agents }] = await Promise.all([
         supabase
           .from("system_settings")
           .select("key,value")
-          .in("key", ["comercial_auto_agent", "comercial_auto_qualify"]),
+          .in("key", [
+            "comercial_auto_agent",
+            "comercial_auto_qualify",
+            "comercial_schedule_forwarding",
+          ]),
         supabase
           .from("whatsapp_ai_agents_pack")
           .select("id,name,is_active,modelo,sector,updated_at")
@@ -57,11 +151,31 @@ serve(async (req) => {
       ]);
 
       const settings: Record<string, any> = {
-        comercial_auto_agent: { enabled: true },
-        comercial_auto_qualify: { enabled: true, agent_id: null },
+        comercial_auto_agent: {
+          enabled: true,
+          agent_id: defaultAgentIds.atendimento_24_7 || null,
+        },
+        comercial_auto_qualify: {
+          enabled: true,
+          agent_id: defaultAgentIds.qualificacao_lead || null,
+        },
+        comercial_schedule_forwarding: { enabled: true, phone: "" },
       };
       for (const row of settingsRows || [])
         settings[row.key] = normalizeValue(row.value);
+
+      if (!settings.comercial_auto_agent?.agent_id && defaultAgentIds.atendimento_24_7) {
+        settings.comercial_auto_agent = {
+          ...settings.comercial_auto_agent,
+          agent_id: defaultAgentIds.atendimento_24_7,
+        };
+      }
+      if (!settings.comercial_auto_qualify?.agent_id && defaultAgentIds.qualificacao_lead) {
+        settings.comercial_auto_qualify = {
+          ...settings.comercial_auto_qualify,
+          agent_id: defaultAgentIds.qualificacao_lead,
+        };
+      }
 
       return new Response(
         JSON.stringify({ ok: true, settings, agents: agents || [] }),
@@ -73,7 +187,13 @@ serve(async (req) => {
 
     if (action === "set_setting") {
       const key = body?.key as SettingKey;
-      if (!["comercial_auto_agent", "comercial_auto_qualify"].includes(key)) {
+      if (
+        ![
+          "comercial_auto_agent",
+          "comercial_auto_qualify",
+          "comercial_schedule_forwarding",
+        ].includes(key)
+      ) {
         return new Response(JSON.stringify({ error: "invalid setting key" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
