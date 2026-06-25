@@ -47,6 +47,7 @@ import {
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
   const qc = useQueryClient();
+  const { agents } = useSidebarAgents();
   const { data } = useQuery({
     queryKey: ["comercial-auto-qualify-setting"],
     queryFn: async () => {
@@ -55,16 +56,19 @@ function AutoQualifyToggle() {
         .select("value")
         .eq("key", "comercial_auto_qualify")
         .maybeSingle();
-      return (data?.value as any)?.enabled !== false;
+      return (data?.value as any) || { enabled: true, agent_id: null };
     },
   });
-  const enabled = data ?? true;
-  const toggle = useMutation({
-    mutationFn: async (v: boolean) => {
+  const enabled = data?.enabled !== false;
+  const agentId = data?.agent_id ?? null;
+
+  const save = useMutation({
+    mutationFn: async (patch: { enabled?: boolean; agent_id?: string | null }) => {
+      const next = { enabled, agent_id: agentId, ...patch };
       await supabase
         .from("system_settings")
         .upsert(
-          { key: "comercial_auto_qualify", value: { enabled: v } as any },
+          { key: "comercial_auto_qualify", value: next as any },
           { onConflict: "key" },
         );
     },
@@ -73,14 +77,37 @@ function AutoQualifyToggle() {
       toast({ title: "Configuração salva" });
     },
   });
+
   return (
-    <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
-      <Sparkles className="h-4 w-4 text-primary" />
-      <Label className="text-xs font-medium cursor-pointer">Auto-qualificação IA</Label>
-      <Switch checked={enabled} onCheckedChange={(v) => toggle.mutate(v)} />
-      <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
-        {enabled ? "Ativa" : "Manual"}
-      </Badge>
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-1.5">
+      <div className="flex items-center gap-2">
+        <Bot className="h-4 w-4 text-primary" />
+        <Select
+          value={agentId ?? "__none__"}
+          onValueChange={(v) =>
+            save.mutate({ agent_id: v === "__none__" ? null : v })
+          }
+        >
+          <SelectTrigger className="h-7 w-[180px] text-xs">
+            <SelectValue placeholder="Agente IA" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">Nenhum agente</SelectItem>
+            {agents.map((a) => (
+              <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="h-5 w-px bg-border" />
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-primary" />
+        <Label className="text-xs font-medium cursor-pointer">Auto-qualificação</Label>
+        <Switch checked={enabled} onCheckedChange={(v) => save.mutate({ enabled: v })} />
+        <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
+          {enabled ? "Ativa" : "Inativa"}
+        </Badge>
+      </div>
     </div>
   );
 }
