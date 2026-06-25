@@ -524,10 +524,23 @@ export function useMessages(conversationId: string | null) {
         filter: `conversation_id=eq.${conversationId}`,
       }, (payload: any) => {
         if (payload.eventType === "INSERT" && payload.new) {
+          const msg = payload.new as WMessage;
           queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) => {
             const current = old || [];
-            if (current.some((m) => m.id === payload.new.id)) return current;
-            return [...current, payload.new as WMessage];
+            if (current.some((m) => m.id === msg.id)) return current;
+            return [...current, msg];
+          });
+          queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) => {
+            if (!Array.isArray(old)) return old;
+            return old
+              .map((c) => c.id === conversationId ? {
+                ...c,
+                last_message: msg.content,
+                last_message_at: msg.created_at,
+                unread_count: msg.is_from_contact && !msg.read_at ? Math.max(0, Number(c.unread_count || 0) + 1) : c.unread_count,
+                is_new_contact: msg.is_from_contact ? true : c.is_new_contact,
+              } : c)
+              .sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
           });
         } else if (payload.eventType === "UPDATE" && payload.new) {
           queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) =>
