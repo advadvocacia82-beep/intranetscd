@@ -429,6 +429,31 @@ serve(async (req) => {
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoQualifyPromise);
       }
 
+      // CRM sync (Fase 1): roda para TODO lead comercial inbound, independe de IA estar pausada
+      if (!fromMe && sector === "comercial") {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        const crmSyncPromise = fetch(
+          `${supabaseUrl}/functions/v1/crm-sync-from-whatsapp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${serviceKey}`,
+              "x-service-role-key": serviceKey,
+            },
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              message_id: insertedMsg?.id,
+              source: "zapi-multi-webhook",
+            }),
+          },
+        ).catch((e) =>
+          console.error("[zapi-multi-webhook] crm-sync-from-whatsapp dispatch failed", e),
+        );
+        (globalThis as any).EdgeRuntime?.waitUntil?.(crmSyncPromise);
+      }
+
       // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
       if (
         !fromMe &&
