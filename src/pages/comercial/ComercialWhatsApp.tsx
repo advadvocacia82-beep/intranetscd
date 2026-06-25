@@ -491,10 +491,6 @@ export default function ComercialWhatsApp() {
           )}
         </div>
 
-        {/* ── Right: lead panel ── */}
-        <div className="border-l bg-card min-h-0">
-          <LeadPanel conv={active} />
-        </div>
       </div>
     </div>
   );
