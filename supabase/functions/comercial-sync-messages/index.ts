@@ -103,6 +103,7 @@ serve(async (req) => {
                 contact_name: name,
                 channel: "whatsapp",
                 sector: "comercial",
+                ai_disabled: false,
                 last_message_at: lastIso,
                 unread_count: c.unreadCount || 0,
               })
@@ -113,6 +114,7 @@ serve(async (req) => {
             const patch: any = { last_message_at: lastIso };
             if (!existingConv.contact_name && name) patch.contact_name = name;
             if (existingConv.sector !== "comercial") patch.sector = "comercial";
+            if (existingConv.sector !== "comercial") patch.ai_disabled = false;
             await supabase.from("whatsapp_conversations").update(patch).eq("id", existingConv.id);
           }
         }

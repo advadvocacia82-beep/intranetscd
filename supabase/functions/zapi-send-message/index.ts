@@ -4,11 +4,13 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS")
+    return new Response(null, { headers: corsHeaders });
 
   // Onda 1 — guardião de autenticação centralizado
   try {
@@ -21,7 +23,7 @@ serve(async (req) => {
   try {
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
     const body = await req.json();
@@ -43,23 +45,35 @@ serve(async (req) => {
 
     if (missing.length > 0) {
       if (sector === "comercial") {
-        return new Response(JSON.stringify({
-          error: "Setor comercial nao configurado. Cadastre os secrets ZAPI_INSTANCE_ID_COMERCIAL, ZAPI_TOKEN_COMERCIAL e ZAPI_CLIENT_TOKEN_COMERCIAL na UI Lovable.",
-          sector_requested: "comercial",
-          missing_secrets: missing,
-        }), {
-          status: 503,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            error:
+              "Setor comercial nao configurado. Cadastre os secrets ZAPI_INSTANCE_ID_COMERCIAL, ZAPI_TOKEN_COMERCIAL e ZAPI_CLIENT_TOKEN_COMERCIAL na UI Lovable.",
+            sector_requested: "comercial",
+            missing_secrets: missing,
+          }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
-      return new Response(JSON.stringify({ error: "Z-API secrets not configured", missing_secrets: missing }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({
+          error: "Z-API secrets not configured",
+          missing_secrets: missing,
+        }),
+        {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
 
     const tokenPreview = `${TOKEN!.slice(0, 8)}...`;
-    console.log(`[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`);
+    console.log(
+      `[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`,
+    );
 
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const ZAPI_HEADERS = {
@@ -119,21 +133,39 @@ serve(async (req) => {
     } else if (type === "image") {
       zapiEndpoint = "/send-image";
       if (fileBase64) {
-        zapiBody = { phone: recipient, image: fileBase64, caption: content || "" };
+        zapiBody = {
+          phone: recipient,
+          image: fileBase64,
+          caption: content || "",
+        };
       } else {
         zapiBody = { phone: recipient, image: fileUrl, caption: content || "" };
       }
     } else if (type === "document") {
       zapiEndpoint = "/send-document/pdf";
       if (fileBase64) {
-        zapiBody = { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: content || "" };
+        zapiBody = {
+          phone: recipient,
+          document: fileBase64,
+          fileName: fileName || "document.pdf",
+          caption: content || "",
+        };
       } else {
-        zapiBody = { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
+        zapiBody = {
+          phone: recipient,
+          document: fileUrl,
+          fileName: fileName || "document.pdf",
+          caption: content || "",
+        };
       }
     } else if (type === "video") {
       zapiEndpoint = "/send-video";
       if (fileBase64) {
-        zapiBody = { phone: recipient, video: fileBase64, caption: content || "" };
+        zapiBody = {
+          phone: recipient,
+          video: fileBase64,
+          caption: content || "",
+        };
       } else {
         zapiBody = { phone: recipient, video: fileUrl, caption: content || "" };
       }
@@ -142,16 +174,21 @@ serve(async (req) => {
       zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
     }
 
+    const zapiStarted = Date.now();
     const zapiRes = await fetch(`${BASE_URL}${zapiEndpoint}`, {
       method: "POST",
       headers: ZAPI_HEADERS,
       body: JSON.stringify(zapiBody),
     });
+    const latencyMs = Date.now() - zapiStarted;
 
     const zapiData = await zapiRes.json();
     console.log("Z-API response:", zapiData);
 
-    const deliverySucceeded = zapiRes.ok && !zapiData?.error && Boolean(zapiData?.messageId || zapiData?.id || zapiData?.zaapId);
+    const deliverySucceeded =
+      zapiRes.ok &&
+      !zapiData?.error &&
+      Boolean(zapiData?.messageId || zapiData?.id || zapiData?.zaapId);
 
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
       const today = new Date().toISOString().split("T")[0];
@@ -159,42 +196,75 @@ serve(async (req) => {
       const logError = deliverySucceeded ? null : JSON.stringify(zapiData);
 
       // Always insert a new row (constraint was removed to allow multiple attempts per day)
-      const { error: birthdayLogError } = await supabase.from("birthday_greetings_log").insert({
-        client_name: birthdayLog.clientName,
-        client_phone: birthdayLog.clientPhone,
-        client_id: birthdayLog.clientId ?? null,
-        sent_date: today,
-        status: logStatus,
-        error_message: logError,
-        sent_by: birthdayLog.sentBy ?? null,
-        sent_type: birthdayLog.sentType ?? "manual",
-      });
+      const { error: birthdayLogError } = await supabase
+        .from("birthday_greetings_log")
+        .insert({
+          client_name: birthdayLog.clientName,
+          client_phone: birthdayLog.clientPhone,
+          client_id: birthdayLog.clientId ?? null,
+          sent_date: today,
+          status: logStatus,
+          error_message: logError,
+          sent_by: birthdayLog.sentBy ?? null,
+          sent_type: birthdayLog.sentType ?? "manual",
+        });
 
       if (birthdayLogError) {
         console.error("Birthday log insert error:", birthdayLogError);
       } else {
-        console.log(`Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`);
+        console.log(
+          `Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`,
+        );
       }
     }
 
+    let dbMessageId: string | null = null;
     if (conversationId && userId) {
-      await supabase.from("whatsapp_messages").insert({
-        conversation_id: conversationId,
-        user_id: userId,
-        message_type: type,
-        content: content || fileUrl || "",
-        is_from_contact: false,
-        is_ai_response: false,
-        zapi_message_id: zapiData?.messageId || zapiData?.id || null,
-        status: deliverySucceeded ? "sent" : "failed",
-        channel: "whatsapp",
-      });
+      const { data: insertedMessage, error: insertMsgError } = await supabase
+        .from("whatsapp_messages")
+        .insert({
+          conversation_id: conversationId,
+          user_id: userId,
+          message_type: type,
+          content: content || fileUrl || "",
+          is_from_contact: false,
+          is_ai_response: false,
+          zapi_message_id: zapiData?.messageId || zapiData?.id || null,
+          status: deliverySucceeded ? "sent" : "failed",
+          channel: "whatsapp",
+        })
+        .select("id")
+        .maybeSingle();
+      if (insertMsgError)
+        console.error("whatsapp_messages insert error:", insertMsgError);
+      dbMessageId = insertedMessage?.id ?? null;
 
       await supabase
         .from("whatsapp_conversations")
-        .update({ last_message: content || fileUrl || "", last_message_at: new Date().toISOString() })
+        .update({
+          last_message: content || fileUrl || "",
+          last_message_at: new Date().toISOString(),
+        })
         .eq("id", conversationId);
     }
+
+    await supabase
+      .from("whatsapp_message_send_log" as any)
+      .insert({
+        message_id: dbMessageId,
+        phone_to: recipient,
+        payload: { sector, endpoint: zapiEndpoint, body: zapiBody },
+        zapi_response: zapiData,
+        status_http: zapiRes.status,
+        latency_ms: latencyMs,
+        error_text: deliverySucceeded
+          ? null
+          : JSON.stringify(zapiData).slice(0, 1000),
+      })
+      .then(
+        () => null,
+        (e) => console.error("send log insert failed", e),
+      );
 
     return new Response(JSON.stringify(zapiData), {
       status: deliverySucceeded ? 200 : 400,

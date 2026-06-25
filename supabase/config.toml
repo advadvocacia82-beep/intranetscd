@@ -111,6 +111,24 @@ verify_jwt = false
 [functions.comercial-auto-agent]
 verify_jwt = false
 
+[functions.comercial-auto-qualify]
+verify_jwt = false
+
+[functions.comercial-sync-messages]
+verify_jwt = true
+
+[functions.comercial-sync-profile]
+verify_jwt = true
+
+[functions.zapi-test-connection]
+verify_jwt = true
+
+[functions.comercial-wa-diagnostics]
+verify_jwt = true
+
+[functions.comercial-wa-settings]
+verify_jwt = true
+
 [functions.analyze-viability]
 verify_jwt = true
 

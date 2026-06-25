@@ -7,6 +7,7 @@ import {
   useMessages,
   useSendMessage,
   useMarkAsRead,
+  useToggleAiDisabled,
   useWhatsAppAIPackAgents,
   useUpdateLeadStatus,
   LEAD_STATUS_OPTIONS,
@@ -44,6 +45,8 @@ import {
   XCircle,
   Plus,
   Settings,
+  Activity,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -59,40 +62,119 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
+
+function useCommercialWaSettings() {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ["comercial-wa-settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke(
+        "comercial-wa-settings",
+        {
+          method: "POST",
+          body: { action: "get" },
+        },
+      );
+      if (error) throw error;
+      return data as {
+        settings: {
+          comercial_auto_agent?: { enabled?: boolean };
+          comercial_auto_qualify?: {
+            enabled?: boolean;
+            agent_id?: string | null;
+          };
+        };
+        agents: Array<{
+          id: string;
+          name: string;
+          is_active: boolean;
+          modelo?: string | null;
+        }>;
+      };
+    },
+    staleTime: 10_000,
+  });
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["comercial-wa-settings"] });
+    qc.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+  };
+
+  const setSetting = useMutation({
+    mutationFn: async ({
+      key,
+      value,
+    }: {
+      key: "comercial_auto_agent" | "comercial_auto_qualify";
+      value: Record<string, any>;
+    }) => {
+      const { data, error } = await supabase.functions.invoke(
+        "comercial-wa-settings",
+        {
+          method: "POST",
+          body: { action: "set_setting", key, value },
+        },
+      );
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      invalidate();
+      toast({ title: "Configuração salva" });
+    },
+    onError: (e: any) =>
+      toast({
+        title: "Erro ao salvar configuração",
+        description: e?.message || "Verifique a permissão do usuário.",
+        variant: "destructive",
+      }),
+  });
+
+  const togglePackAgent = useMutation({
+    mutationFn: async ({
+      agent_id,
+      is_active,
+    }: {
+      agent_id: string;
+      is_active: boolean;
+    }) => {
+      const { data, error } = await supabase.functions.invoke(
+        "comercial-wa-settings",
+        {
+          method: "POST",
+          body: { action: "toggle_agent", agent_id, is_active },
+        },
+      );
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      invalidate();
+      toast({ title: "Agente atualizado" });
+    },
+    onError: (e: any) =>
+      toast({
+        title: "Erro ao alterar agente",
+        description: e?.message || "Verifique a permissão do usuário.",
+        variant: "destructive",
+      }),
+  });
+
+  return { ...query, setSetting, togglePackAgent };
+}
 
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
-  const qc = useQueryClient();
-  const { data: agents = [], toggleAgent } = useWhatsAppAIPackAgents("comercial");
-  const { data } = useQuery({
-    queryKey: ["comercial-auto-qualify-setting"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "comercial_auto_qualify")
-        .maybeSingle();
-      return (data?.value as any) || { enabled: true, agent_id: null };
-    },
-  });
-  const enabled = data?.enabled !== false;
-  const agentId = data?.agent_id ?? null;
-
-  const save = useMutation({
-    mutationFn: async (patch: { enabled?: boolean; agent_id?: string | null }) => {
-      const next = { enabled, agent_id: agentId, ...patch };
-      await supabase
-        .from("system_settings")
-        .upsert(
-          { key: "comercial_auto_qualify", value: next as any },
-          { onConflict: "key" },
-        );
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["comercial-auto-qualify-setting"] });
-      toast({ title: "Configuração salva" });
-    },
-  });
+  const { data, setSetting, togglePackAgent } = useCommercialWaSettings();
+  const agents = data?.agents || [];
+  const qualify = data?.settings?.comercial_auto_qualify || {
+    enabled: true,
+    agent_id: null,
+  };
+  const enabled = qualify.enabled !== false;
+  const agentId = qualify.agent_id ?? null;
 
   return (
     <div className="flex items-center gap-3 rounded-lg border bg-card px-3 py-1.5">
@@ -101,7 +183,10 @@ function AutoQualifyToggle() {
         <Select
           value={agentId ?? "__none__"}
           onValueChange={(v) =>
-            save.mutate({ agent_id: v === "__none__" ? null : v })
+            setSetting.mutate({
+              key: "comercial_auto_qualify",
+              value: { agent_id: v === "__none__" ? null : v },
+            })
           }
         >
           <SelectTrigger className="h-7 w-[180px] text-xs">
@@ -111,7 +196,8 @@ function AutoQualifyToggle() {
             <SelectItem value="__none__">Nenhum agente</SelectItem>
             {agents.map((a) => (
               <SelectItem key={a.id} value={a.id} disabled={!a.is_active}>
-                {a.name}{!a.is_active ? " (inativo)" : ""}
+                {a.name}
+                {!a.is_active ? " (inativo)" : ""}
               </SelectItem>
             ))}
           </SelectContent>
@@ -125,13 +211,25 @@ function AutoQualifyToggle() {
           className="h-7 px-2 text-[11px]"
           onClick={() => {
             const agent = agents.find((a) => a.id === agentId);
-            if (agent) toggleAgent.mutate({ id: agent.id, is_active: !agent.is_active });
+            if (agent)
+              togglePackAgent.mutate({
+                agent_id: agent.id,
+                is_active: !agent.is_active,
+              });
           }}
         >
-          {agents.find((a) => a.id === agentId)?.is_active === false ? "Ativar" : "Desativar"}
+          {agents.find((a) => a.id === agentId)?.is_active === false
+            ? "Ativar"
+            : "Desativar"}
         </Button>
       )}
-      <Button asChild type="button" variant="ghost" size="sm" className="h-7 px-2 text-[11px]">
+      <Button
+        asChild
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2 text-[11px]"
+      >
         <Link to="/automacao/agentes?sector=comercial">
           <Plus className="h-3 w-3 mr-1" /> Criar
         </Link>
@@ -139,9 +237,22 @@ function AutoQualifyToggle() {
       <div className="h-5 w-px bg-border" />
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-primary" />
-        <Label className="text-xs font-medium cursor-pointer">Auto-qualificação</Label>
-        <Switch checked={enabled} onCheckedChange={(v) => save.mutate({ enabled: v })} />
-        <Badge variant={enabled ? "default" : "secondary"} className="text-[10px]">
+        <Label className="text-xs font-medium cursor-pointer">
+          Auto-qualificação
+        </Label>
+        <Switch
+          checked={enabled}
+          onCheckedChange={(v) =>
+            setSetting.mutate({
+              key: "comercial_auto_qualify",
+              value: { enabled: v },
+            })
+          }
+        />
+        <Badge
+          variant={enabled ? "default" : "secondary"}
+          className="text-[10px]"
+        >
           {enabled ? "Ativa" : "Inativa"}
         </Badge>
       </div>
@@ -151,50 +262,45 @@ function AutoQualifyToggle() {
 
 // ─── Auto-Agent Toggle (24/7 boas-vindas + captura de nome) ────────────────
 function AutoAgentToggle() {
-  const qc = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ["comercial-auto-agent-setting"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("system_settings")
-        .select("value")
-        .eq("key", "comercial_auto_agent")
-        .maybeSingle();
-      return (data?.value as any) || { enabled: true };
-    },
-  });
-  const enabled = data?.enabled !== false;
-  const save = useMutation({
-    mutationFn: async (v: boolean) => {
-      await supabase
-        .from("system_settings")
-        .upsert({ key: "comercial_auto_agent", value: { enabled: v } as any }, { onConflict: "key" });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["comercial-auto-agent-setting"] });
-      toast({ title: "Agente automático atualizado" });
-    },
-  });
+  const { data, setSetting } = useCommercialWaSettings();
+  const enabled = data?.settings?.comercial_auto_agent?.enabled !== false;
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
-      <Zap className={`h-4 w-4 ${enabled ? "text-green-600" : "text-muted-foreground"}`} />
+      <Zap
+        className={`h-4 w-4 ${enabled ? "text-green-600" : "text-muted-foreground"}`}
+      />
       <Label className="text-xs font-medium cursor-pointer">Agente 24/7</Label>
-      <Switch checked={enabled} onCheckedChange={(v) => save.mutate(v)} />
+      <Switch
+        checked={enabled}
+        onCheckedChange={(v) =>
+          setSetting.mutate({
+            key: "comercial_auto_agent",
+            value: { enabled: v },
+          })
+        }
+      />
     </div>
   );
 }
 
 // ─── Sync messages button ──────────────────────────────────────────────────
-function SyncMessagesButton({ conversationId }: { conversationId: string | null }) {
+function SyncMessagesButton({
+  conversationId,
+}: {
+  conversationId: string | null;
+}) {
   const qc = useQueryClient();
   const [loading, setLoading] = useState(false);
   const run = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("comercial-sync-messages", {
-        body: conversationId ? { conversation_id: conversationId } : {},
-        method: "POST",
-      });
+      const { data, error } = await supabase.functions.invoke(
+        "comercial-sync-messages",
+        {
+          body: conversationId ? { conversation_id: conversationId } : {},
+          method: "POST",
+        },
+      );
       if (error) throw error;
       toast({
         title: "Sincronização concluída",
@@ -202,21 +308,348 @@ function SyncMessagesButton({ conversationId }: { conversationId: string | null 
       });
       qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
       if (conversationId)
-        qc.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+        qc.invalidateQueries({
+          queryKey: ["whatsapp_messages", conversationId],
+        });
     } catch (e: any) {
-      toast({ title: "Falha ao sincronizar", description: e?.message || String(e), variant: "destructive" });
+      toast({
+        title: "Falha ao sincronizar",
+        description: e?.message || String(e),
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
   };
   return (
-    <Button variant="outline" size="sm" onClick={run} disabled={loading} className="h-8 gap-1.5">
-      {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={run}
+      disabled={loading}
+      className="h-8 gap-1.5"
+    >
+      {loading ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <RefreshCw className="h-3.5 w-3.5" />
+      )}
       <span className="text-xs">Sincronizar</span>
     </Button>
   );
 }
 
+// ─── Diagnóstico e logs do WhatsApp Comercial ───────────────────────────────
+function DiagnosticsButton() {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "comercial-wa-diagnostics",
+        {
+          method: "POST",
+          body: {},
+        },
+      );
+      if (error) throw error;
+      setResult(data);
+    } catch (e: any) {
+      setResult({ ok: false, error: e?.message || String(e) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openAndLoad = () => {
+    setOpen(true);
+    load();
+  };
+
+  const kpis = result?.kpis || {};
+  const logs = result?.logs || {};
+  const settings = result?.settings || {};
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={openAndLoad}
+        className="h-8 gap-1.5"
+      >
+        <Activity className="h-3.5 w-3.5" />
+        <span className="text-xs">Diagnóstico</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-5xl max-h-[88vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5 text-primary" /> Diagnóstico WhatsApp
+              Comercial
+            </DialogTitle>
+          </DialogHeader>
+
+          {loading ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" />{" "}
+              Carregando logs...
+            </div>
+          ) : result?.error ? (
+            <div className="rounded border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {result.error}
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 space-y-4">
+              <div className="grid gap-3 md:grid-cols-5">
+                <div className="rounded-lg border p-3">
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Webhooks 24h
+                  </div>
+                  <div className="text-xl font-semibold">
+                    {kpis.webhooks24h ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Recebidas DB 24h
+                  </div>
+                  <div className="text-xl font-semibold">
+                    {kpis.inboundMessages24h ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Enviadas DB 24h
+                  </div>
+                  <div className="text-xl font-semibold">
+                    {kpis.outboundMessages24h ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Falhas envio 24h
+                  </div>
+                  <div className="text-xl font-semibold">
+                    {kpis.failedOutbound24h ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Ações IA 24h
+                  </div>
+                  <div className="text-xl font-semibold">
+                    {kpis.aiActions24h ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              {result?.diagnosis?.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+                  <div className="font-medium flex items-center gap-2 mb-1">
+                    <AlertTriangle className="h-4 w-4" /> Achados principais
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {result.diagnosis.map((d: string) => (
+                      <li key={d}>{d}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <Tabs defaultValue="webhooks" className="min-h-0">
+                <TabsList>
+                  <TabsTrigger value="webhooks">Recebidas/webhook</TabsTrigger>
+                  <TabsTrigger value="messages">Mensagens DB</TabsTrigger>
+                  <TabsTrigger value="send">Envios</TabsTrigger>
+                  <TabsTrigger value="ai">Agente IA</TabsTrigger>
+                  <TabsTrigger value="config">Config</TabsTrigger>
+                </TabsList>
+                <ScrollArea className="h-[380px] rounded-md border mt-3">
+                  <TabsContent value="webhooks" className="m-0 p-3 space-y-2">
+                    {(logs.webhooks || []).map((l: any) => (
+                      <div key={l.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between gap-3">
+                          <b>{l.event_type}</b>
+                          <span>{fmtTime(l.received_at)}</span>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {l.phone || "sem telefone"} ·{" "}
+                          {l.senderName || "sem nome"}
+                        </div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">
+                          {l.preview || "sem conteúdo textual"}
+                        </div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="messages" className="m-0 p-3 space-y-2">
+                    {(logs.messages || []).map((m: any) => (
+                      <div key={m.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between">
+                          <b>
+                            {m.is_from_contact
+                              ? "Lead"
+                              : m.is_ai_response
+                                ? "IA"
+                                : "Atendente"}
+                          </b>
+                          <span>{fmtTime(m.created_at)}</span>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {m.contact_name || m.contact_phone} · {m.status}
+                        </div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">
+                          {m.content}
+                        </div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="send" className="m-0 p-3 space-y-2">
+                    {(logs.sendAttempts || []).map((s: any) => (
+                      <div
+                        key={s.id}
+                        className="rounded border p-2 text-xs bg-muted/30"
+                      >
+                        <div className="flex justify-between">
+                          <b>Tentativa Z-API</b>
+                          <Badge
+                            variant={
+                              Number(s.status_http) >= 400
+                                ? "destructive"
+                                : "secondary"
+                            }
+                          >
+                            HTTP {s.status_http || "—"}
+                          </Badge>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {s.phone_to || "sem telefone"} ·{" "}
+                          {fmtTime(s.attempted_at)} · {s.latency_ms ?? "—"}ms
+                        </div>
+                        {s.error_text && (
+                          <div className="mt-1 text-destructive whitespace-pre-wrap break-words">
+                            {s.error_text}
+                          </div>
+                        )}
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-muted-foreground">
+                            Ver payload/resposta
+                          </summary>
+                          <pre className="mt-1 whitespace-pre-wrap break-words text-[10px]">
+                            {JSON.stringify(
+                              { payload: s.payload, response: s.zapi_response },
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        </details>
+                      </div>
+                    ))}
+                    {(logs.outbound || []).map((m: any) => (
+                      <div key={m.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between">
+                          <b>
+                            {m.is_ai_response ? "Resposta IA" : "Envio manual"}
+                          </b>
+                          <Badge
+                            variant={
+                              m.status === "failed"
+                                ? "destructive"
+                                : "secondary"
+                            }
+                          >
+                            {m.status}
+                          </Badge>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {m.contact_name || m.contact_phone} ·{" "}
+                          {fmtTime(m.created_at)}
+                        </div>
+                        <div className="mt-1 whitespace-pre-wrap break-words">
+                          {m.content}
+                        </div>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent value="ai" className="m-0 p-3 space-y-2">
+                    {(logs.ai || []).map((a: any) => (
+                      <div key={a.id} className="rounded border p-2 text-xs">
+                        <div className="flex justify-between">
+                          <b>{a.event_type}</b>
+                          <span>{fmtTime(a.created_at)}</span>
+                        </div>
+                        <div className="text-muted-foreground">
+                          {a.contact_phone || "sem telefone"}
+                        </div>
+                        <pre className="mt-1 whitespace-pre-wrap break-words text-[10px]">
+                          {JSON.stringify(a.metadata || {}, null, 2)}
+                        </pre>
+                      </div>
+                    ))}
+                  </TabsContent>
+                  <TabsContent
+                    value="config"
+                    className="m-0 p-3 space-y-3 text-sm"
+                  >
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <div className="rounded border p-3">
+                        <div className="text-[10px] uppercase text-muted-foreground">
+                          Webhook
+                        </div>
+                        <div className="font-medium">
+                          {settings.webhookConfigured
+                            ? "Configurado"
+                            : "Verificar"}
+                        </div>
+                      </div>
+                      <div className="rounded border p-3">
+                        <div className="text-[10px] uppercase text-muted-foreground">
+                          Agente 24/7
+                        </div>
+                        <div className="font-medium">
+                          {settings.autoAgentEnabled ? "Ativo" : "Inativo"}
+                        </div>
+                      </div>
+                      <div className="rounded border p-3">
+                        <div className="text-[10px] uppercase text-muted-foreground">
+                          Auto-qualificação
+                        </div>
+                        <div className="font-medium">
+                          {settings.autoQualifyEnabled ? "Ativa" : "Inativa"}
+                        </div>
+                      </div>
+                    </div>
+                    <pre className="rounded border bg-muted p-3 text-xs whitespace-pre-wrap">
+                      {JSON.stringify(result?.settings || {}, null, 2)}
+                    </pre>
+                  </TabsContent>
+                </ScrollArea>
+              </Tabs>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+            >
+              Atualizar
+            </Button>
+            <Button size="sm" onClick={() => setOpen(false)}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 // ─── Z-API Test Connection Button ──────────────────────────────────────────
 function ZapiTestConnectionButton() {
@@ -229,12 +662,19 @@ function ZapiTestConnectionButton() {
     setResult(null);
     setOpen(true);
     try {
-      const { data, error } = await supabase.functions.invoke("zapi-test-connection", {
-        body: {},
-        method: "POST",
-      });
+      const { data, error } = await supabase.functions.invoke(
+        "zapi-test-connection",
+        {
+          body: {},
+          method: "POST",
+        },
+      );
       if (error) {
-        setResult({ ok: false, stage: "invoke", error: error.message || String(error) });
+        setResult({
+          ok: false,
+          stage: "invoke",
+          error: error.message || String(error),
+        });
       } else {
         setResult(data);
       }
@@ -282,29 +722,43 @@ function ZapiTestConnectionButton() {
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded border p-2">
-                  <div className="text-[10px] uppercase text-muted-foreground">Setor</div>
-                  <div className="font-medium">{result.sector || "comercial"}</div>
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Setor
+                  </div>
+                  <div className="font-medium">
+                    {result.sector || "comercial"}
+                  </div>
                 </div>
                 <div className="rounded border p-2">
-                  <div className="text-[10px] uppercase text-muted-foreground">Estágio</div>
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    Estágio
+                  </div>
                   <div className="font-medium">{result.stage || "—"}</div>
                 </div>
                 {result.httpStatus != null && (
                   <div className="rounded border p-2">
-                    <div className="text-[10px] uppercase text-muted-foreground">HTTP</div>
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      HTTP
+                    </div>
                     <div className="font-medium">{result.httpStatus}</div>
                   </div>
                 )}
                 {result.latencyMs != null && (
                   <div className="rounded border p-2">
-                    <div className="text-[10px] uppercase text-muted-foreground">Latência</div>
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      Latência
+                    </div>
                     <div className="font-medium">{result.latencyMs} ms</div>
                   </div>
                 )}
                 {result.instanceId && (
                   <div className="rounded border p-2 col-span-2">
-                    <div className="text-[10px] uppercase text-muted-foreground">Instance ID</div>
-                    <div className="font-mono text-xs truncate">{result.instanceId}</div>
+                    <div className="text-[10px] uppercase text-muted-foreground">
+                      Instance ID
+                    </div>
+                    <div className="font-mono text-xs truncate">
+                      {result.instanceId}
+                    </div>
                   </div>
                 )}
               </div>
@@ -317,16 +771,19 @@ function ZapiTestConnectionButton() {
                   <div className="text-xs text-red-900 dark:text-red-200 whitespace-pre-wrap break-words">
                     {result.error}
                   </div>
-                  {Array.isArray(result.missing) && result.missing.length > 0 && (
-                    <div className="mt-2 text-xs">
-                      Configure os secrets ausentes em <b>Lovable Cloud</b>:
-                      <ul className="list-disc ml-5 mt-1">
-                        {result.missing.map((m: string) => (
-                          <li key={m}><code>{m}</code></li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  {Array.isArray(result.missing) &&
+                    result.missing.length > 0 && (
+                      <div className="mt-2 text-xs">
+                        Configure os secrets ausentes em <b>Lovable Cloud</b>:
+                        <ul className="list-disc ml-5 mt-1">
+                          {result.missing.map((m: string) => (
+                            <li key={m}>
+                              <code>{m}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                 </div>
               )}
 
@@ -344,10 +801,17 @@ function ZapiTestConnectionButton() {
           )}
 
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={runTest} disabled={loading}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={runTest}
+              disabled={loading}
+            >
               Testar novamente
             </Button>
-            <Button size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+            <Button size="sm" onClick={() => setOpen(false)}>
+              Fechar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -366,9 +830,12 @@ function SetupWebhookButton() {
     setResult(null);
     setOpen(true);
     try {
-      const { data, error } = await supabase.functions.invoke("zapi-setup-webhook", {
-        body: { sector: "comercial" },
-      });
+      const { data, error } = await supabase.functions.invoke(
+        "zapi-setup-webhook",
+        {
+          body: { sector: "comercial" },
+        },
+      );
       if (error) setResult({ error: error.message || String(error) });
       else setResult(data);
     } catch (e: any) {
@@ -390,23 +857,41 @@ function SetupWebhookButton() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              {loading ? (<><Loader2 className="h-5 w-5 animate-spin" /> Configurando…</>) :
-                allOk ? (<><CheckCircle2 className="h-5 w-5 text-green-600" /> Webhook configurado</>) :
-                (<><XCircle className="h-5 w-5 text-red-600" /> Configuração incompleta</>)}
+              {loading ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" /> Configurando…
+                </>
+              ) : allOk ? (
+                <>
+                  <CheckCircle2 className="h-5 w-5 text-green-600" /> Webhook
+                  configurado
+                </>
+              ) : (
+                <>
+                  <XCircle className="h-5 w-5 text-red-600" /> Configuração
+                  incompleta
+                </>
+              )}
             </DialogTitle>
           </DialogHeader>
           {!loading && result && (
             <div className="space-y-3 text-sm">
               <div className="rounded border p-2">
-                <div className="text-[10px] uppercase text-muted-foreground">Persistidos na Z-API</div>
+                <div className="text-[10px] uppercase text-muted-foreground">
+                  Persistidos na Z-API
+                </div>
                 <div className="font-medium">
                   {result.persisted_count ?? 0} / {result.total_endpoints ?? 7}
                 </div>
               </div>
               {result.webhook_url_configured && (
                 <div className="rounded border p-2">
-                  <div className="text-[10px] uppercase text-muted-foreground">URL</div>
-                  <div className="font-mono text-[10px] break-all">{result.webhook_url_configured}</div>
+                  <div className="text-[10px] uppercase text-muted-foreground">
+                    URL
+                  </div>
+                  <div className="font-mono text-[10px] break-all">
+                    {result.webhook_url_configured}
+                  </div>
                 </div>
               )}
               {result.error && (
@@ -415,7 +900,9 @@ function SetupWebhookButton() {
                 </div>
               )}
               <details className="rounded border p-2">
-                <summary className="text-xs cursor-pointer text-muted-foreground">Detalhes</summary>
+                <summary className="text-xs cursor-pointer text-muted-foreground">
+                  Detalhes
+                </summary>
                 <pre className="mt-2 text-[10px] overflow-x-auto whitespace-pre-wrap">
                   {JSON.stringify(result, null, 2)}
                 </pre>
@@ -423,8 +910,17 @@ function SetupWebhookButton() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={run} disabled={loading}>Rodar de novo</Button>
-            <Button size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={run}
+              disabled={loading}
+            >
+              Rodar de novo
+            </Button>
+            <Button size="sm" onClick={() => setOpen(false)}>
+              Fechar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -435,7 +931,13 @@ function SetupWebhookButton() {
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function initials(name: string | null | undefined, phone: string) {
   const s = (name || phone || "?").trim();
-  return s.split(" ").map((p) => p[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  return s
+    .split(" ")
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 }
 function fmtTime(iso: string | null) {
   if (!iso) return "";
@@ -446,7 +948,9 @@ function fmtTime(iso: string | null) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 function leadColor(status: string) {
-  return LEAD_STATUS_OPTIONS.find((o) => o.value === status)?.color || "bg-gray-500";
+  return (
+    LEAD_STATUS_OPTIONS.find((o) => o.value === status)?.color || "bg-gray-500"
+  );
 }
 function leadLabel(status: string) {
   return LEAD_STATUS_OPTIONS.find((o) => o.value === status)?.label || status;
@@ -490,9 +994,13 @@ function ConvRow({
             {c.last_message || c.contact_phone}
           </span>
           <div className="flex items-center gap-1 shrink-0">
-            <span className={`h-1.5 w-1.5 rounded-full ${leadColor(c.lead_status)}`} />
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${leadColor(c.lead_status)}`}
+            />
             {c.unread_count > 0 && (
-              <Badge className="h-4 min-w-[16px] px-1 text-[10px]">{c.unread_count}</Badge>
+              <Badge className="h-4 min-w-[16px] px-1 text-[10px]">
+                {c.unread_count}
+              </Badge>
             )}
           </div>
         </div>
@@ -505,12 +1013,12 @@ function ConvRow({
 function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
   const mine = !m.is_from_contact;
   return (
-    <div className={`flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}>
+    <div
+      className={`flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}
+    >
       <div
         className={`max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm ${
-          mine
-            ? "bg-[hsl(142,71%,45%)] text-white"
-            : "bg-card border"
+          mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
         <div className="whitespace-pre-wrap break-words">{m.content}</div>
@@ -535,10 +1043,16 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
 }
 
 // ─── Lead Panel ────────────────────────────────────────────────────────────
-function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }) | null }) {
+function LeadPanel({
+  conv,
+}: {
+  conv: (WConversation & { sector?: string | null }) | null;
+}) {
   const updateStatus = useUpdateLeadStatus();
   const [historyOpen, setHistoryOpen] = useState(false);
-  const { data: history = [] } = useMessages(historyOpen ? conv?.id ?? null : null);
+  const { data: history = [] } = useMessages(
+    historyOpen ? (conv?.id ?? null) : null,
+  );
 
   if (!conv) {
     return (
@@ -552,11 +1066,17 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
     <div className="h-full flex flex-col overflow-y-auto">
       <div className="p-4 border-b flex flex-col items-center text-center">
         <Avatar className="h-20 w-20 mb-3">
-          {conv.profile_picture_url && <AvatarImage src={conv.profile_picture_url} />}
-          <AvatarFallback>{initials(conv.contact_name, conv.contact_phone)}</AvatarFallback>
+          {conv.profile_picture_url && (
+            <AvatarImage src={conv.profile_picture_url} />
+          )}
+          <AvatarFallback>
+            {initials(conv.contact_name, conv.contact_phone)}
+          </AvatarFallback>
         </Avatar>
         <div className="font-semibold">{conv.contact_name || "Sem nome"}</div>
-        <div className="text-xs text-muted-foreground">{conv.contact_phone}</div>
+        <div className="text-xs text-muted-foreground">
+          {conv.contact_phone}
+        </div>
         <Badge className={`mt-2 ${leadColor(conv.lead_status)} text-white`}>
           {leadLabel(conv.lead_status)}
         </Badge>
@@ -564,7 +1084,9 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
 
       <div className="p-4 space-y-3">
         <div>
-          <Label className="text-xs text-muted-foreground">Qualificar lead</Label>
+          <Label className="text-xs text-muted-foreground">
+            Qualificar lead
+          </Label>
           <Select
             value={conv.lead_status}
             onValueChange={(v) =>
@@ -589,8 +1111,15 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
           </Select>
         </div>
 
-        <Button asChild variant="outline" className="w-full justify-start" size="sm">
-          <Link to={`/comercial/agenda?lead=${encodeURIComponent(conv.contact_phone)}`}>
+        <Button
+          asChild
+          variant="outline"
+          className="w-full justify-start"
+          size="sm"
+        >
+          <Link
+            to={`/comercial/agenda?lead=${encodeURIComponent(conv.contact_phone)}`}
+          >
             <CalendarIcon className="h-4 w-4 mr-2" />
             Criar agendamento
           </Link>
@@ -609,11 +1138,15 @@ function LeadPanel({ conv }: { conv: (WConversation & { sector?: string | null }
       <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
         <SheetContent side="right" className="w-[420px] sm:max-w-[420px]">
           <SheetHeader>
-            <SheetTitle>Histórico — {conv.contact_name || conv.contact_phone}</SheetTitle>
+            <SheetTitle>
+              Histórico — {conv.contact_name || conv.contact_phone}
+            </SheetTitle>
           </SheetHeader>
           <div className="mt-4 space-y-2 overflow-y-auto max-h-[calc(100vh-8rem)] pr-2">
             {history.length === 0 ? (
-              <div className="text-xs text-muted-foreground text-center py-6">Sem mensagens.</div>
+              <div className="text-xs text-muted-foreground text-center py-6">
+                Sem mensagens.
+              </div>
             ) : (
               history.map((m) => (
                 <div key={m.id} className="text-xs border-b pb-2">
@@ -641,13 +1174,14 @@ export default function ComercialWhatsApp() {
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
   const markAsRead = useMarkAsRead();
+  const toggleAi = useToggleAiDisabled();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // filter to comercial sector (cast for sector field not yet typed)
   const convs = useMemo(() => {
-    const list = (allConvs as Array<WConversation & { sector?: string | null }>).filter(
-      (c) => (c.sector || "").toLowerCase() === "comercial",
-    );
+    const list = (
+      allConvs as Array<WConversation & { sector?: string | null }>
+    ).filter((c) => (c.sector || "").toLowerCase() === "comercial");
     const q = search.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
@@ -666,7 +1200,13 @@ export default function ComercialWhatsApp() {
   const qc = useQueryClient();
 
   const setConversationAgent = useMutation({
-    mutationFn: async ({ conversationId, agentId }: { conversationId: string; agentId: string | null }) => {
+    mutationFn: async ({
+      conversationId,
+      agentId,
+    }: {
+      conversationId: string;
+      agentId: string | null;
+    }) => {
       const { error } = await supabase
         .from("whatsapp_conversations")
         .update({ agent_id: agentId, updated_at: new Date().toISOString() })
@@ -675,32 +1215,49 @@ export default function ComercialWhatsApp() {
     },
     onMutate: ({ conversationId, agentId }) => {
       qc.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
-        Array.isArray(old) ? old.map((c) => c.id === conversationId ? { ...c, agent_id: agentId } : c) : old,
+        Array.isArray(old)
+          ? old.map((c) =>
+              c.id === conversationId ? { ...c, agent_id: agentId } : c,
+            )
+          : old,
       );
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
       toast({ title: "Agente da conversa atualizado" });
     },
-    onError: (e: any) => toast({ title: "Erro ao selecionar agente", description: e?.message || String(e), variant: "destructive" }),
+    onError: (e: any) =>
+      toast({
+        title: "Erro ao selecionar agente",
+        description: e?.message || String(e),
+        variant: "destructive",
+      }),
   });
 
   // Ao abrir conversa: zera badge instantâneo + busca mensagens/perfil novos sem reload.
   useEffect(() => {
     if (!activeId) return;
     markAsRead.mutate(activeId);
-    supabase.functions.invoke("comercial-sync-messages", {
-      body: { conversation_id: activeId },
-      method: "POST",
-    }).then(() => {
-      qc.invalidateQueries({ queryKey: ["whatsapp_messages", activeId] });
-      qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-    }).catch(() => null);
+    supabase.functions
+      .invoke("comercial-sync-messages", {
+        body: { conversation_id: activeId },
+        method: "POST",
+      })
+      .then(() => {
+        qc.invalidateQueries({ queryKey: ["whatsapp_messages", activeId] });
+        qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      })
+      .catch(() => null);
 
-    supabase.functions.invoke("comercial-sync-profile", {
-      body: { conversation_id: activeId },
-      method: "POST",
-    }).then(() => qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] })).catch(() => null);
+    supabase.functions
+      .invoke("comercial-sync-profile", {
+        body: { conversation_id: activeId },
+        method: "POST",
+      })
+      .then(() =>
+        qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+      )
+      .catch(() => null);
   }, [activeId]);
 
   // scroll to bottom on new messages / conv switch
@@ -708,7 +1265,6 @@ export default function ComercialWhatsApp() {
     if (scrollRef.current)
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages.length, activeId]);
-
 
   const handleSend = () => {
     if (!active || !draft.trim() || send.isPending) return;
@@ -733,7 +1289,9 @@ export default function ComercialWhatsApp() {
         <div className="flex items-center gap-2">
           <MessageCircle className="h-5 w-5 text-primary" />
           <div>
-            <h1 className="text-base font-bold leading-tight">WhatsApp Comercial</h1>
+            <h1 className="text-base font-bold leading-tight">
+              WhatsApp Comercial
+            </h1>
             <p className="text-[11px] text-muted-foreground leading-tight">
               Instância dedicada · qualificação automática de leads
             </p>
@@ -743,11 +1301,11 @@ export default function ComercialWhatsApp() {
           <SyncMessagesButton conversationId={activeId} />
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
+          <DiagnosticsButton />
 
           <AutoAgentToggle />
           <AutoQualifyToggle />
         </div>
-
       </div>
 
       {/* 3-column grid — fixed widths, no reflow */}
@@ -778,8 +1336,20 @@ export default function ComercialWhatsApp() {
                   active={c.id === activeId}
                   onClick={() => {
                     setActiveId(c.id);
-                    qc.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
-                      Array.isArray(old) ? old.map((x) => x.id === c.id ? { ...x, unread_count: 0, is_new_contact: false } : x) : old,
+                    qc.setQueriesData(
+                      { queryKey: ["whatsapp_conversations"] },
+                      (old: any) =>
+                        Array.isArray(old)
+                          ? old.map((x) =>
+                              x.id === c.id
+                                ? {
+                                    ...x,
+                                    unread_count: 0,
+                                    is_new_contact: false,
+                                  }
+                                : x,
+                            )
+                          : old,
                     );
                   }}
                 />
@@ -814,12 +1384,33 @@ export default function ComercialWhatsApp() {
                     {active.contact_phone}
                   </div>
                 </div>
-                <Badge className={`${leadColor(active.lead_status)} text-white`}>
+                <Badge
+                  className={`${leadColor(active.lead_status)} text-white`}
+                >
                   {leadLabel(active.lead_status)}
                 </Badge>
+                <div className="flex items-center gap-2 rounded-md border px-2 py-1">
+                  <Bot
+                    className={`h-3.5 w-3.5 ${active.ai_disabled ? "text-muted-foreground" : "text-green-600"}`}
+                  />
+                  <Label className="text-[11px] cursor-pointer">
+                    IA conversa
+                  </Label>
+                  <Switch
+                    checked={!active.ai_disabled}
+                    onCheckedChange={(v) =>
+                      toggleAi.mutate({ id: active.id, ai_disabled: !v })
+                    }
+                  />
+                </div>
                 <Select
                   value={active.agent_id || "__global__"}
-                  onValueChange={(v) => setConversationAgent.mutate({ conversationId: active.id, agentId: v === "__global__" ? null : v })}
+                  onValueChange={(v) =>
+                    setConversationAgent.mutate({
+                      conversationId: active.id,
+                      agentId: v === "__global__" ? null : v,
+                    })
+                  }
                 >
                   <SelectTrigger className="h-8 w-[220px] text-xs">
                     <SelectValue placeholder="Agente da conversa" />
@@ -827,13 +1418,23 @@ export default function ComercialWhatsApp() {
                   <SelectContent>
                     <SelectItem value="__global__">Agente global</SelectItem>
                     {chatAgents.map((a) => (
-                      <SelectItem key={a.id} value={a.id} disabled={!a.is_active}>
-                        {a.name}{!a.is_active ? " (inativo)" : ""}
+                      <SelectItem
+                        key={a.id}
+                        value={a.id}
+                        disabled={!a.is_active}
+                      >
+                        {a.name}
+                        {!a.is_active ? " (inativo)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Button asChild variant="outline" size="sm" className="h-8 gap-1.5">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5"
+                >
                   <Link to="/automacao/agentes?sector=comercial">
                     <Settings className="h-3.5 w-3.5" /> Agentes
                   </Link>
@@ -852,7 +1453,8 @@ export default function ComercialWhatsApp() {
                       key={m.id}
                       m={m}
                       showAvatar={
-                        i === 0 || messages[i - 1].is_from_contact !== m.is_from_contact
+                        i === 0 ||
+                        messages[i - 1].is_from_contact !== m.is_from_contact
                       }
                     />
                   ))
@@ -886,7 +1488,6 @@ export default function ComercialWhatsApp() {
             </>
           )}
         </div>
-
       </div>
     </div>
   );

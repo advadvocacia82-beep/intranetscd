@@ -46,7 +46,12 @@ export function useUpdateLeadStatus() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ conversationId, lead_status, contactName, contactPhone }: {
+    mutationFn: async ({
+      conversationId,
+      lead_status,
+      contactName,
+      contactPhone,
+    }: {
       conversationId: string;
       lead_status: string;
       contactName?: string | null;
@@ -60,7 +65,12 @@ export function useUpdateLeadStatus() {
       if (error) throw error;
 
       // Auto-create CRM oportunidade when classifying as lead or higher
-      if (["lead", "qualificado", "em_negociacao", "cliente", "fechado"].includes(lead_status) && user) {
+      if (
+        ["lead", "qualificado", "em_negociacao", "cliente", "fechado"].includes(
+          lead_status,
+        ) &&
+        user
+      ) {
         const { data: existing } = await supabase
           .from("crm_oportunidades")
           .select("id")
@@ -116,7 +126,11 @@ export function useUpdateLeadStatus() {
       toast({ title: "Status atualizado!" });
     },
     onError: (err: any) => {
-      toast({ title: "Erro ao atualizar status", description: err.message, variant: "destructive" });
+      toast({
+        title: "Erro ao atualizar status",
+        description: err.message,
+        variant: "destructive",
+      });
     },
   });
 }
@@ -336,8 +350,14 @@ export function useAgents() {
   });
 
   const updateAgent = useMutation({
-    mutationFn: async ({ id, ...updates }: Partial<WhatsappAgent> & { id: string }) => {
-      const { error } = await supabase.from("whatsapp_agents").update(updates).eq("id", id);
+    mutationFn: async ({
+      id,
+      ...updates
+    }: Partial<WhatsappAgent> & { id: string }) => {
+      const { error } = await supabase
+        .from("whatsapp_agents")
+        .update(updates)
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -348,7 +368,10 @@ export function useAgents() {
 
   const deleteAgent = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("whatsapp_agents").delete().eq("id", id);
+      const { error } = await supabase
+        .from("whatsapp_agents")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -369,7 +392,9 @@ export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
     queryFn: async () => {
       let q = supabase
         .from("whatsapp_ai_agents_pack")
-        .select("id,instance_agent_id,sector,name,description,modelo,temperatura,system_prompt,is_active,is_public,agent_color,created_at,updated_at")
+        .select(
+          "id,instance_agent_id,sector,name,description,modelo,temperatura,system_prompt,is_active,is_public,agent_color,created_at,updated_at",
+        )
         .order("org_position", { ascending: true })
         .order("created_at", { ascending: true });
       if (sector) q = q.eq("sector", sector);
@@ -385,19 +410,59 @@ export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
     if (!user) return;
     const channel = supabase
       .channel(`whatsapp_ai_agents_pack_${sector || "all"}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_ai_agents_pack" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
-      })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "whatsapp_ai_agents_pack" },
+        () => {
+          queryClient.invalidateQueries({
+            queryKey: ["whatsapp_ai_agents_pack"],
+          });
+        },
+      )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [user, queryClient, sector]);
 
   const toggleAgent = useMutation({
-    mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from("whatsapp_ai_agents_pack").update({ is_active }).eq("id", id);
+    mutationFn: async ({
+      id,
+      is_active,
+    }: {
+      id: string;
+      is_active: boolean;
+    }) => {
+      const { error } = await supabase
+        .from("whatsapp_ai_agents_pack")
+        .update({ is_active })
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] }),
+    onMutate: async ({ id, is_active }) => {
+      await queryClient.cancelQueries({
+        queryKey: ["whatsapp_ai_agents_pack"],
+      });
+      queryClient.setQueriesData(
+        { queryKey: ["whatsapp_ai_agents_pack"] },
+        (old: any) =>
+          Array.isArray(old)
+            ? old.map((a) => (a.id === id ? { ...a, is_active } : a))
+            : old,
+      );
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] }),
+    onError: (err: any) => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_ai_agents_pack"] });
+      toast({
+        title: "Erro ao alterar agente",
+        description:
+          err?.message ||
+          "Verifique se seu perfil tem permissão de administrador.",
+        variant: "destructive",
+      });
+    },
   });
 
   return { ...query, toggleAgent };
@@ -427,7 +492,9 @@ export function useConversations(channel?: string) {
 
       // Enriquecer com nomes/fotos da tabela whatsapp_contacts para conversas incompletas
       const missingProfilePhones = convs
-        .filter((c) => (!c.contact_name || !c.profile_picture_url) && c.contact_phone)
+        .filter(
+          (c) => (!c.contact_name || !c.profile_picture_url) && c.contact_phone,
+        )
         .map((c) => c.contact_phone);
 
       if (missingProfilePhones.length > 0) {
@@ -437,15 +504,21 @@ export function useConversations(channel?: string) {
           .in("phone", missingProfilePhones);
 
         if (contacts?.length) {
-          const contactMap: Record<string, { name?: string | null; profile_picture_url?: string | null }> = {};
-          contacts.forEach((c) => { contactMap[c.phone] = c; });
+          const contactMap: Record<
+            string,
+            { name?: string | null; profile_picture_url?: string | null }
+          > = {};
+          contacts.forEach((c) => {
+            contactMap[c.phone] = c;
+          });
           return convs.map((c) => {
             const contact = contactMap[c.contact_phone];
             if (!contact) return c;
             return {
               ...c,
               contact_name: c.contact_name || contact.name || null,
-              profile_picture_url: c.profile_picture_url || contact.profile_picture_url || null,
+              profile_picture_url:
+                c.profile_picture_url || contact.profile_picture_url || null,
             };
           });
         }
@@ -463,24 +536,43 @@ export function useConversations(channel?: string) {
     if (!user) return;
     const channel_sub = supabase
       .channel("whatsapp_conversations_realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_conversations" }, (payload: any) => {
-        if (payload.eventType === "DELETE") {
-          const deleted = payload.old as Partial<WConversation>;
-          queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
-            Array.isArray(old) ? old.filter((c) => c.id !== deleted.id) : old,
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "whatsapp_conversations" },
+        (payload: any) => {
+          if (payload.eventType === "DELETE") {
+            const deleted = payload.old as Partial<WConversation>;
+            queryClient.setQueriesData(
+              { queryKey: ["whatsapp_conversations"] },
+              (old: any) =>
+                Array.isArray(old)
+                  ? old.filter((c) => c.id !== deleted.id)
+                  : old,
+            );
+            return;
+          }
+          const row = payload.new as WConversation;
+          queryClient.setQueriesData(
+            { queryKey: ["whatsapp_conversations"] },
+            (old: any) => {
+              if (!Array.isArray(old)) return old;
+              const exists = old.some((c) => c.id === row.id);
+              const next = exists
+                ? old.map((c) => (c.id === row.id ? { ...c, ...row } : c))
+                : [row, ...old];
+              return next.sort(
+                (a, b) =>
+                  new Date(b.last_message_at || 0).getTime() -
+                  new Date(a.last_message_at || 0).getTime(),
+              );
+            },
           );
-          return;
-        }
-        const row = payload.new as WConversation;
-        queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) => {
-          if (!Array.isArray(old)) return old;
-          const exists = old.some((c) => c.id === row.id);
-          const next = exists ? old.map((c) => (c.id === row.id ? { ...c, ...row } : c)) : [row, ...old];
-          return next.sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
-        });
-      })
+        },
+      )
       .subscribe();
-    return () => { supabase.removeChannel(channel_sub); };
+    return () => {
+      supabase.removeChannel(channel_sub);
+    };
   }, [user, queryClient]);
 
   return query;
@@ -504,7 +596,6 @@ export function useMessages(conversationId: string | null) {
         .limit(500);
       if (error) throw error;
       return ((data || []) as WMessage[]).reverse();
-
     },
     enabled: !!conversationId && !!user,
     staleTime: 0,
@@ -517,49 +608,95 @@ export function useMessages(conversationId: string | null) {
     if (!conversationId || !user) return;
     const ch = supabase
       .channel(`whatsapp_messages_${conversationId}`)
-      .on("postgres_changes", {
-        event: "*",  // INSERT + UPDATE + DELETE
-        schema: "public",
-        table: "whatsapp_messages",
-        filter: `conversation_id=eq.${conversationId}`,
-      }, (payload: any) => {
-        if (payload.eventType === "INSERT" && payload.new) {
-          const msg = payload.new as WMessage;
-          const shouldAutoRead = msg.is_from_contact && !msg.read_at;
-          if (shouldAutoRead) {
-            const now = new Date().toISOString();
-            supabase.from("whatsapp_messages").update({ read_at: now, status: "read" }).eq("id", msg.id).then(() => null);
-            supabase.from("whatsapp_conversations").update({ unread_count: 0, is_new_contact: false, updated_at: now }).eq("id", conversationId).then(() => null);
-            msg.read_at = now;
-            msg.status = "read";
+      .on(
+        "postgres_changes",
+        {
+          event: "*", // INSERT + UPDATE + DELETE
+          schema: "public",
+          table: "whatsapp_messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload: any) => {
+          if (payload.eventType === "INSERT" && payload.new) {
+            const msg = payload.new as WMessage;
+            const shouldAutoRead = msg.is_from_contact && !msg.read_at;
+            if (shouldAutoRead) {
+              const now = new Date().toISOString();
+              supabase
+                .from("whatsapp_messages")
+                .update({ read_at: now, status: "read" })
+                .eq("id", msg.id)
+                .then(() => null);
+              supabase
+                .from("whatsapp_conversations")
+                .update({
+                  unread_count: 0,
+                  is_new_contact: false,
+                  updated_at: now,
+                })
+                .eq("id", conversationId)
+                .then(() => null);
+              msg.read_at = now;
+              msg.status = "read";
+            }
+            queryClient.setQueryData(
+              ["whatsapp_messages", conversationId],
+              (old: WMessage[] | undefined) => {
+                const current = old || [];
+                if (current.some((m) => m.id === msg.id)) return current;
+                return [...current, msg];
+              },
+            );
+            queryClient.setQueriesData(
+              { queryKey: ["whatsapp_conversations"] },
+              (old: any) => {
+                if (!Array.isArray(old)) return old;
+                return old
+                  .map((c) =>
+                    c.id === conversationId
+                      ? {
+                          ...c,
+                          last_message: msg.content,
+                          last_message_at: msg.created_at,
+                          unread_count: shouldAutoRead
+                            ? 0
+                            : msg.is_from_contact && !msg.read_at
+                              ? Math.max(0, Number(c.unread_count || 0) + 1)
+                              : c.unread_count,
+                          is_new_contact: shouldAutoRead
+                            ? false
+                            : msg.is_from_contact
+                              ? true
+                              : c.is_new_contact,
+                        }
+                      : c,
+                  )
+                  .sort(
+                    (a, b) =>
+                      new Date(b.last_message_at || 0).getTime() -
+                      new Date(a.last_message_at || 0).getTime(),
+                  );
+              },
+            );
+          } else if (payload.eventType === "UPDATE" && payload.new) {
+            queryClient.setQueryData(
+              ["whatsapp_messages", conversationId],
+              (old: WMessage[] | undefined) =>
+                (old || []).map((m) =>
+                  m.id === payload.new.id ? { ...m, ...payload.new } : m,
+                ),
+            );
+          } else {
+            queryClient.invalidateQueries({
+              queryKey: ["whatsapp_messages", conversationId],
+            });
           }
-          queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) => {
-            const current = old || [];
-            if (current.some((m) => m.id === msg.id)) return current;
-            return [...current, msg];
-          });
-          queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) => {
-            if (!Array.isArray(old)) return old;
-            return old
-              .map((c) => c.id === conversationId ? {
-                ...c,
-                last_message: msg.content,
-                last_message_at: msg.created_at,
-                unread_count: shouldAutoRead ? 0 : (msg.is_from_contact && !msg.read_at ? Math.max(0, Number(c.unread_count || 0) + 1) : c.unread_count),
-                is_new_contact: shouldAutoRead ? false : (msg.is_from_contact ? true : c.is_new_contact),
-              } : c)
-              .sort((a, b) => new Date(b.last_message_at || 0).getTime() - new Date(a.last_message_at || 0).getTime());
-          });
-        } else if (payload.eventType === "UPDATE" && payload.new) {
-          queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) =>
-            (old || []).map((m) => (m.id === payload.new.id ? { ...m, ...payload.new } : m)),
-          );
-        } else {
-          queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
-        }
-      })
+        },
+      )
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, [conversationId, user, queryClient]);
 
   return query;
@@ -583,16 +720,32 @@ export function useMarkAsRead() {
     },
     onMutate: async (conversationId) => {
       await queryClient.cancelQueries({ queryKey: ["whatsapp_conversations"] });
-      queryClient.setQueriesData({ queryKey: ["whatsapp_conversations"] }, (old: any) =>
-        Array.isArray(old) ? old.map((c) => c.id === conversationId ? { ...c, unread_count: 0, is_new_contact: false } : c) : old,
+      queryClient.setQueriesData(
+        { queryKey: ["whatsapp_conversations"] },
+        (old: any) =>
+          Array.isArray(old)
+            ? old.map((c) =>
+                c.id === conversationId
+                  ? { ...c, unread_count: 0, is_new_contact: false }
+                  : c,
+              )
+            : old,
       );
-      queryClient.setQueryData(["whatsapp_messages", conversationId], (old: WMessage[] | undefined) =>
-        (old || []).map((m) => m.is_from_contact && !m.read_at ? { ...m, read_at: new Date().toISOString(), status: "read" } : m),
+      queryClient.setQueryData(
+        ["whatsapp_messages", conversationId],
+        (old: WMessage[] | undefined) =>
+          (old || []).map((m) =>
+            m.is_from_contact && !m.read_at
+              ? { ...m, read_at: new Date().toISOString(), status: "read" }
+              : m,
+          ),
       );
     },
     onSuccess: (_, conversationId) => {
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-      queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+      queryClient.invalidateQueries({
+        queryKey: ["whatsapp_messages", conversationId],
+      });
     },
   });
 }
@@ -600,42 +753,98 @@ export function useMarkAsRead() {
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, is_favorite }: { id: string; is_favorite: boolean }) => {
-      await supabase.from("whatsapp_conversations").update({ is_favorite }).eq("id", id);
+    mutationFn: async ({
+      id,
+      is_favorite,
+    }: {
+      id: string;
+      is_favorite: boolean;
+    }) => {
+      await supabase
+        .from("whatsapp_conversations")
+        .update({ is_favorite })
+        .eq("id", id);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
   });
 }
 
 export function useToggleAiDisabled() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, ai_disabled }: { id: string; ai_disabled: boolean }) => {
-      await supabase.from("whatsapp_conversations").update({ ai_disabled }).eq("id", id);
+    mutationFn: async ({
+      id,
+      ai_disabled,
+    }: {
+      id: string;
+      ai_disabled: boolean;
+    }) => {
+      const { error } = await supabase
+        .from("whatsapp_conversations")
+        .update({ ai_disabled })
+        .eq("id", id);
+      if (error) throw error;
+      return { id, ai_disabled };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+    onMutate: async ({ id, ai_disabled }) => {
+      await queryClient.cancelQueries({ queryKey: ["whatsapp_conversations"] });
+      queryClient.setQueriesData(
+        { queryKey: ["whatsapp_conversations"] },
+        (old: any) =>
+          Array.isArray(old)
+            ? old.map((c) => (c.id === id ? { ...c, ai_disabled } : c))
+            : old,
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({ title: "IA da conversa atualizada" });
+    },
+    onError: (e: any) => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({
+        title: "Erro ao alterar IA da conversa",
+        description: e?.message || "Verifique a permissão do usuário.",
+        variant: "destructive",
+      });
+    },
   });
 }
 
 export function useSetConversationAgent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, agent_id }: { id: string; agent_id: string | null }) => {
-      await supabase.from("whatsapp_conversations").update({ agent_id }).eq("id", id);
+    mutationFn: async ({
+      id,
+      agent_id,
+    }: {
+      id: string;
+      agent_id: string | null;
+    }) => {
+      await supabase
+        .from("whatsapp_conversations")
+        .update({ agent_id })
+        .eq("id", id);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
   });
 }
 
 // ---- Conversation actions (Onda 5) ----
 export function useConversationActions() {
   const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
 
   const update = (updates: Record<string, any>) =>
     useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from("whatsapp_conversations").update(updates).eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update(updates)
+          .eq("id", id);
         if (error) throw error;
       },
       onSuccess: invalidate,
@@ -644,57 +853,111 @@ export function useConversationActions() {
   return {
     markRead: useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from("whatsapp_conversations").update({ unread_count: 0 }).eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ unread_count: 0 })
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Marcada como lida" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Marcada como lida" });
+      },
     }),
     markUnread: useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from("whatsapp_conversations").update({ unread_count: 1 }).eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ unread_count: 1 })
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Marcada como não lida" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Marcada como não lida" });
+      },
     }),
     togglePin: useMutation({
-      mutationFn: async ({ id, is_pinned }: { id: string; is_pinned: boolean }) => {
-        const { error } = await supabase.from("whatsapp_conversations").update({ is_pinned }).eq("id", id);
+      mutationFn: async ({
+        id,
+        is_pinned,
+      }: {
+        id: string;
+        is_pinned: boolean;
+      }) => {
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ is_pinned })
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Conversa atualizada" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Conversa atualizada" });
+      },
     }),
     mute8h: useMutation({
       mutationFn: async (id: string) => {
         const until = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
-        const { error } = await supabase.from("whatsapp_conversations").update({ is_muted_until: until }).eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ is_muted_until: until })
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Silenciada por 8h" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Silenciada por 8h" });
+      },
     }),
     unmute: useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from("whatsapp_conversations").update({ is_muted_until: null }).eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ is_muted_until: null })
+          .eq("id", id);
         if (error) throw error;
       },
       onSuccess: invalidate,
     }),
     archive: useMutation({
-      mutationFn: async ({ id, is_archived }: { id: string; is_archived: boolean }) => {
-        const { error } = await supabase.from("whatsapp_conversations").update({ is_archived }).eq("id", id);
+      mutationFn: async ({
+        id,
+        is_archived,
+      }: {
+        id: string;
+        is_archived: boolean;
+      }) => {
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ is_archived })
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Conversa arquivada" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Conversa arquivada" });
+      },
     }),
     deleteConv: useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from("whatsapp_conversations").delete().eq("id", id);
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .delete()
+          .eq("id", id);
         if (error) throw error;
       },
-      onSuccess: () => { invalidate(); toast({ title: "Conversa excluída" }); },
+      onSuccess: () => {
+        invalidate();
+        toast({ title: "Conversa excluída" });
+      },
     }),
     clearNew: useMutation({
       mutationFn: async (id: string) => {
-        await supabase.from("whatsapp_conversations").update({ is_new_contact: false }).eq("id", id);
+        await supabase
+          .from("whatsapp_conversations")
+          .update({ is_new_contact: false })
+          .eq("id", id);
       },
       onSuccess: invalidate,
     }),
@@ -704,12 +967,26 @@ export function useConversationActions() {
 export function useToggleMessageStar() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, is_starred, conversationId }: { id: string; is_starred: boolean; conversationId: string }) => {
-      const { error } = await supabase.from("whatsapp_messages").update({ is_starred }).eq("id", id);
+    mutationFn: async ({
+      id,
+      is_starred,
+      conversationId,
+    }: {
+      id: string;
+      is_starred: boolean;
+      conversationId: string;
+    }) => {
+      const { error } = await supabase
+        .from("whatsapp_messages")
+        .update({ is_starred })
+        .eq("id", id);
       if (error) throw error;
       return conversationId;
     },
-    onSuccess: (conversationId) => queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] }),
+    onSuccess: (conversationId) =>
+      queryClient.invalidateQueries({
+        queryKey: ["whatsapp_messages", conversationId],
+      }),
   });
 }
 
@@ -730,29 +1007,38 @@ export function useSendMessage() {
       fileName?: string;
       sector?: "atendimento" | "comercial";
     }) => {
-      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
-        body: {
-          conversationId: params.conversationId,
-          phone: params.phone,
-          lid: params.lid,
-          content: params.content,
-          messageType: params.messageType || "text",
-          fileBase64: params.fileBase64,
-          fileUrl: params.fileUrl,
-          fileName: params.fileName,
-          userId: user?.id,
-          sector: params.sector || "atendimento",
+      const { data, error } = await supabase.functions.invoke(
+        "zapi-send-message",
+        {
+          body: {
+            conversationId: params.conversationId,
+            phone: params.phone,
+            lid: params.lid,
+            content: params.content,
+            messageType: params.messageType || "text",
+            fileBase64: params.fileBase64,
+            fileUrl: params.fileUrl,
+            fileName: params.fileName,
+            userId: user?.id,
+            sector: params.sector || "atendimento",
+          },
         },
-      });
+      );
       if (error) throw error;
       return data;
     },
     onSuccess: (_, vars) => {
-      queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", vars.conversationId] });
+      queryClient.invalidateQueries({
+        queryKey: ["whatsapp_messages", vars.conversationId],
+      });
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
     },
     onError: (err: any) => {
-      toast({ title: "Erro ao enviar mensagem", description: err.message, variant: "destructive" });
+      toast({
+        title: "Erro ao enviar mensagem",
+        description: err.message,
+        variant: "destructive",
+      });
     },
   });
 }
@@ -767,12 +1053,13 @@ export function useContacts() {
     queryFn: async () => {
       // Paginação completa — whatsapp_contacts >1000 (cap silencioso PostgREST)
       const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
-      const data = await fetchAllPaginated((from, to) =>
-        supabase
-          .from("whatsapp_contacts")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .range(from, to) as any
+      const data = await fetchAllPaginated(
+        (from, to) =>
+          supabase
+            .from("whatsapp_contacts")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .range(from, to) as any,
       );
       return (data || []) as WContact[];
     },
@@ -782,10 +1069,15 @@ export function useContacts() {
   const upsertContact = useMutation({
     mutationFn: async (contact: Partial<WContact> & { phone: string }) => {
       if (contact.id) {
-        const { error } = await supabase.from("whatsapp_contacts").update(contact).eq("id", contact.id);
+        const { error } = await supabase
+          .from("whatsapp_contacts")
+          .update(contact)
+          .eq("id", contact.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("whatsapp_contacts").insert({ ...contact, user_id: user!.id });
+        const { error } = await supabase
+          .from("whatsapp_contacts")
+          .insert({ ...contact, user_id: user!.id });
         if (error) throw error;
       }
     },
@@ -797,7 +1089,10 @@ export function useContacts() {
 
   const deleteContact = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("whatsapp_contacts").delete().eq("id", id);
+      const { error } = await supabase
+        .from("whatsapp_contacts")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -841,10 +1136,15 @@ export function useAiConfig(agentId?: string | null) {
       if (agentId) (payload as any).agent_id = agentId;
 
       if (query.data?.id) {
-        const { error } = await supabase.from("ai_assistant_config").update(payload).eq("id", query.data.id);
+        const { error } = await supabase
+          .from("ai_assistant_config")
+          .update(payload)
+          .eq("id", query.data.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("ai_assistant_config").insert(payload);
+        const { error } = await supabase
+          .from("ai_assistant_config")
+          .insert(payload);
         if (error) throw error;
       }
     },
@@ -894,7 +1194,9 @@ export function useTrainingDocs(agentId?: string | null) {
     }) => {
       const payload: any = { ...doc, user_id: user!.id };
       if (agentId) payload.agent_id = agentId;
-      const { error } = await supabase.from("ai_training_documents").insert(payload);
+      const { error } = await supabase
+        .from("ai_training_documents")
+        .insert(payload);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -905,7 +1207,10 @@ export function useTrainingDocs(agentId?: string | null) {
 
   const deleteDoc = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("ai_training_documents").delete().eq("id", id);
+      const { error } = await supabase
+        .from("ai_training_documents")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -920,7 +1225,9 @@ export function useTrainingDocs(agentId?: string | null) {
 // ---- Upload Training File ----
 export function useUploadTrainingFile() {
   return useMutation({
-    mutationFn: async (file: File): Promise<{ url: string; fileName: string }> => {
+    mutationFn: async (
+      file: File,
+    ): Promise<{ url: string; fileName: string }> => {
       const ext = file.name.split(".").pop();
       const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
       const { error: uploadError } = await supabase.storage
@@ -928,7 +1235,9 @@ export function useUploadTrainingFile() {
         .upload(path, file, { contentType: file.type });
       if (uploadError) throw uploadError;
 
-      const { data } = supabase.storage.from("ai-training-files").getPublicUrl(path);
+      const { data } = supabase.storage
+        .from("ai-training-files")
+        .getPublicUrl(path);
       return { url: data.publicUrl, fileName: file.name };
     },
   });
@@ -967,14 +1276,19 @@ export function useIntents(agentId?: string | null) {
       if (agentId && !intent.agent_id) payload.agent_id = agentId;
 
       if (intent.id) {
-        const { error } = await supabase.from("ai_intents").update(payload).eq("id", intent.id);
+        const { error } = await supabase
+          .from("ai_intents")
+          .update(payload)
+          .eq("id", intent.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("ai_intents").insert([{
-          intent_name: intent.intent_name!,
-          action_value: intent.action_value!,
-          ...payload,
-        }] as any);
+        const { error } = await supabase.from("ai_intents").insert([
+          {
+            intent_name: intent.intent_name!,
+            action_value: intent.action_value!,
+            ...payload,
+          },
+        ] as any);
         if (error) throw error;
       }
     },
@@ -1018,10 +1332,15 @@ export function useTemplates() {
   const upsertTemplate = useMutation({
     mutationFn: async (tpl: Partial<MessageTemplate>) => {
       if (tpl.id) {
-        const { error } = await supabase.from("message_templates").update(tpl).eq("id", tpl.id);
+        const { error } = await supabase
+          .from("message_templates")
+          .update(tpl)
+          .eq("id", tpl.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("message_templates").insert([{ name: tpl.name!, ...tpl, user_id: user!.id }] as any);
+        const { error } = await supabase
+          .from("message_templates")
+          .insert([{ name: tpl.name!, ...tpl, user_id: user!.id }] as any);
         if (error) throw error;
       }
     },
@@ -1033,10 +1352,14 @@ export function useTemplates() {
 
   const deleteTemplate = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("message_templates").delete().eq("id", id);
+      const { error } = await supabase
+        .from("message_templates")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["message_templates"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["message_templates"] }),
   });
 
   return { ...query, upsertTemplate, deleteTemplate };
@@ -1063,10 +1386,22 @@ export function useQuickResponses() {
   const upsertQR = useMutation({
     mutationFn: async (qr: Partial<QuickResponse>) => {
       if (qr.id) {
-        const { error } = await supabase.from("quick_responses").update(qr).eq("id", qr.id);
+        const { error } = await supabase
+          .from("quick_responses")
+          .update(qr)
+          .eq("id", qr.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("quick_responses").insert([{ shortcut: qr.shortcut!, content: qr.content!, ...qr, user_id: user!.id }] as any);
+        const { error } = await supabase
+          .from("quick_responses")
+          .insert([
+            {
+              shortcut: qr.shortcut!,
+              content: qr.content!,
+              ...qr,
+              user_id: user!.id,
+            },
+          ] as any);
         if (error) throw error;
       }
     },
@@ -1078,10 +1413,14 @@ export function useQuickResponses() {
 
   const deleteQR = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("quick_responses").delete().eq("id", id);
+      const { error } = await supabase
+        .from("quick_responses")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["quick_responses"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["quick_responses"] }),
   });
 
   return { ...query, upsertQR, deleteQR };
@@ -1106,8 +1445,14 @@ export function useScheduledMessages() {
   });
 
   const createScheduled = useMutation({
-    mutationFn: async (msg: { conversation_id: string; content: string; scheduled_at: string }) => {
-      const { error } = await supabase.from("scheduled_messages").insert({ ...msg, user_id: user!.id });
+    mutationFn: async (msg: {
+      conversation_id: string;
+      content: string;
+      scheduled_at: string;
+    }) => {
+      const { error } = await supabase
+        .from("scheduled_messages")
+        .insert({ ...msg, user_id: user!.id });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -1118,10 +1463,14 @@ export function useScheduledMessages() {
 
   const cancelScheduled = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("scheduled_messages").update({ status: "cancelled" }).eq("id", id);
+      const { error } = await supabase
+        .from("scheduled_messages")
+        .update({ status: "cancelled" })
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["scheduled_messages"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["scheduled_messages"] }),
   });
 
   return { ...query, createScheduled, cancelScheduled };
@@ -1146,21 +1495,36 @@ export function useAssignees(conversationId: string | null) {
   });
 
   const addAssignee = useMutation({
-    mutationFn: async ({ conversationId: cid, userId, userName }: { conversationId: string; userId: string; userName: string }) => {
+    mutationFn: async ({
+      conversationId: cid,
+      userId,
+      userName,
+    }: {
+      conversationId: string;
+      userId: string;
+      userName: string;
+    }) => {
       const { error } = await supabase.from("conversation_assignees").insert({
-        conversation_id: cid, user_id: userId, user_name: userName,
+        conversation_id: cid,
+        user_id: userId,
+        user_name: userName,
       });
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["conversation_assignees"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["conversation_assignees"] }),
   });
 
   const removeAssignee = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("conversation_assignees").delete().eq("id", id);
+      const { error } = await supabase
+        .from("conversation_assignees")
+        .delete()
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["conversation_assignees"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["conversation_assignees"] }),
   });
 
   return { ...query, addAssignee, removeAssignee };
@@ -1172,7 +1536,11 @@ export function useCreateConversation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (params: { phone: string; name?: string; channel?: string }) => {
+    mutationFn: async (params: {
+      phone: string;
+      name?: string;
+      channel?: string;
+    }) => {
       // Check if exists
       const { data: existing } = await supabase
         .from("whatsapp_conversations")
@@ -1195,6 +1563,7 @@ export function useCreateConversation() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
   });
 }

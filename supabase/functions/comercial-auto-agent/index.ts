@@ -8,11 +8,24 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 const WELCOME =
   "Olá! Seja bem-vindo ao escritório Dra. Sueli Pereira Dias. 😊 Posso te ajudar melhor? Qual seu nome, por favor?";
+
+function normalizeSettingValue(value: any) {
+  if (!value) return {};
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return value;
+}
 
 async function zapiSendText(phone: string, message: string) {
   const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
@@ -24,7 +37,10 @@ async function zapiSendText(phone: string, message: string) {
   const url = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}/send-text`;
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
+    headers: {
+      "Client-Token": CLIENT_TOKEN,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ phone, message }),
   });
   const data = await res.json().catch(() => ({}));
@@ -35,23 +51,26 @@ async function extractNameFromMessage(text: string): Promise<string | null> {
   const key = Deno.env.get("LOVABLE_API_KEY");
   if (!key) return null;
   try {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          {
-            role: "system",
-            content:
-              "Extraia APENAS o primeiro nome (ou nome completo curto) que a pessoa informou. " +
-              "Responda em JSON: {\"name\": \"...\"} ou {\"name\": null} se não houver nome claro.",
-          },
-          { role: "user", content: text },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
+    const res = await fetch(
+      "https://ai.gateway.lovable.dev/v1/chat/completions",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+        body: JSON.stringify({
+          model: "google/gemini-3-flash-preview",
+          messages: [
+            {
+              role: "system",
+              content:
+                "Extraia APENAS o primeiro nome (ou nome completo curto) que a pessoa informou. " +
+                'Responda em JSON: {"name": "..."} ou {"name": null} se não houver nome claro.',
+            },
+            { role: "user", content: text },
+          ],
+          response_format: { type: "json_object" },
+        }),
+      },
+    );
     if (!res.ok) return null;
     const j = await res.json();
     const raw = j.choices?.[0]?.message?.content || "{}";
@@ -66,7 +85,12 @@ async function extractNameFromMessage(text: string): Promise<string | null> {
 
 async function upsertCrmLead(
   supabase: any,
-  payload: { phone: string; name: string | null; conversationId: string; userId: string },
+  payload: {
+    phone: string;
+    name: string | null;
+    conversationId: string;
+    userId: string;
+  },
 ) {
   const phone = payload.phone;
   // Procura por telefone
@@ -110,7 +134,8 @@ async function upsertCrmLead(
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS")
+    return new Response(null, { headers: corsHeaders });
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -121,20 +146,26 @@ serve(async (req) => {
     const { conversation_id, message_id } = await req.json();
     if (!conversation_id || !message_id) {
       return new Response(JSON.stringify({ error: "missing ids" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     // Carrega conversa + mensagem
     const { data: conv } = await supabase
       .from("whatsapp_conversations")
-      .select("id, user_id, contact_phone, contact_name, sector, ai_disabled, conversation_state, lead_id, agent_id")
+      .select(
+        "id, user_id, contact_phone, contact_name, sector, ai_disabled, conversation_state, lead_id, agent_id",
+      )
       .eq("id", conversation_id)
       .single();
     if (!conv || conv.sector !== "comercial" || conv.ai_disabled) {
-      return new Response(JSON.stringify({ skipped: "not-comercial-or-disabled" }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ skipped: "not-comercial-or-disabled" }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
 
     const { data: msg } = await supabase
@@ -147,6 +178,51 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    const { data: autoAgentSetting } = await supabase
+      .from("system_settings")
+      .select("value")
+      .eq("key", "comercial_auto_agent")
+      .maybeSingle();
+    if (normalizeSettingValue(autoAgentSetting?.value)?.enabled === false) {
+      await supabase
+        .from("whatsapp_ai_audit_log")
+        .insert({
+          conversation_id,
+          contact_phone: conv.contact_phone,
+          event_type: "auto_agent:disabled",
+          ai_response_attempted: "false",
+          metadata: { message_id, action: "disabled" },
+        })
+        .catch(() => null);
+      return new Response(JSON.stringify({ skipped: "auto_agent_disabled" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: alreadyHandled } = await supabase
+      .from("whatsapp_ai_audit_log")
+      .select("id")
+      .eq("conversation_id", conversation_id)
+      .contains("metadata", { message_id })
+      .limit(1)
+      .maybeSingle();
+    if (alreadyHandled?.id) {
+      return new Response(JSON.stringify({ skipped: "already_handled" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    await supabase
+      .from("whatsapp_ai_audit_log")
+      .insert({
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: "auto_agent:processing",
+        ai_response_attempted: "false",
+        metadata: { message_id, action: "processing" },
+      })
+      .catch(() => null);
 
     const state = (conv.conversation_state as any) || {};
     const hasName = (conv.contact_name || "").trim().length >= 2;
@@ -181,7 +257,11 @@ serve(async (req) => {
         .update({
           last_message: WELCOME,
           last_message_at: new Date().toISOString(),
-          conversation_state: { ...state, awaiting_name: true, agent_active: true },
+          conversation_state: {
+            ...state,
+            awaiting_name: true,
+            agent_active: true,
+          },
         })
         .eq("id", conversation_id);
       action = "welcome_sent";
@@ -194,7 +274,11 @@ serve(async (req) => {
           .from("whatsapp_conversations")
           .update({
             contact_name: capturedName,
-            conversation_state: { ...state, awaiting_name: false, name_captured_at: new Date().toISOString() },
+            conversation_state: {
+              ...state,
+              awaiting_name: false,
+              name_captured_at: new Date().toISOString(),
+            },
             updated_at: new Date().toISOString(),
           })
           .eq("id", conversation_id);
@@ -214,7 +298,10 @@ serve(async (req) => {
         });
         await supabase
           .from("whatsapp_conversations")
-          .update({ last_message: ack, last_message_at: new Date().toISOString() })
+          .update({
+            last_message: ack,
+            last_message_at: new Date().toISOString(),
+          })
           .eq("id", conversation_id);
         action = "name_captured";
       } else {
@@ -229,7 +316,10 @@ serve(async (req) => {
         .select("value")
         .eq("key", "comercial_auto_qualify")
         .maybeSingle();
-      const agentId = conv.agent_id || (qualifyCfg?.value as any)?.agent_id || null;
+      const agentId =
+        conv.agent_id ||
+        normalizeSettingValue(qualifyCfg?.value)?.agent_id ||
+        null;
 
       let agent: any = null;
       if (agentId) {
@@ -257,80 +347,94 @@ serve(async (req) => {
       if (!agent) {
         action = "no_agent_available";
       } else {
-          // Últimas 10 mensagens da conversa em ordem cronológica
-          const { data: historyRaw } = await supabase
-            .from("whatsapp_messages")
-            .select("content, is_from_contact, created_at")
-            .eq("conversation_id", conversation_id)
-            .order("created_at", { ascending: false })
-            .limit(10);
-          const history = (historyRaw || []).reverse();
-          const chatMessages = [
-            {
-              role: "system",
-              content:
-                (agent.system_prompt || "Você é um agente de atendimento comercial profissional.") +
-                `\n\nVocê está conversando com ${conv.contact_name || "o cliente"} via WhatsApp. ` +
-                "Responda de forma curta, gentil e objetiva, em português brasileiro.",
-            },
-            ...history.map((m: any) => ({
-              role: m.is_from_contact ? "user" : "assistant",
-              content: m.content || "",
-            })),
-          ];
+        // Últimas 10 mensagens da conversa em ordem cronológica
+        const { data: historyRaw } = await supabase
+          .from("whatsapp_messages")
+          .select("content, is_from_contact, created_at")
+          .eq("conversation_id", conversation_id)
+          .order("created_at", { ascending: false })
+          .limit(10);
+        const history = (historyRaw || []).reverse();
+        const chatMessages = [
+          {
+            role: "system",
+            content:
+              (agent.system_prompt ||
+                "Você é um agente de atendimento comercial profissional.") +
+              `\n\nVocê está conversando com ${conv.contact_name || "o cliente"} via WhatsApp. ` +
+              "Responda de forma curta, gentil e objetiva, em português brasileiro.",
+          },
+          ...history.map((m: any) => ({
+            role: m.is_from_contact ? "user" : "assistant",
+            content: m.content || "",
+          })),
+        ];
 
-          const key = Deno.env.get("LOVABLE_API_KEY");
-          if (!key) {
-            action = "no_lovable_key";
-          } else {
-            try {
-              const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        const key = Deno.env.get("LOVABLE_API_KEY");
+        if (!key) {
+          action = "no_lovable_key";
+        } else {
+          try {
+            const aiRes = await fetch(
+              "https://ai.gateway.lovable.dev/v1/chat/completions",
+              {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+                headers: {
+                  "Content-Type": "application/json",
+                  "Lovable-API-Key": key,
+                },
                 body: JSON.stringify({
                   model: agent.modelo || "google/gemini-3-flash-preview",
                   messages: chatMessages,
-                  temperature: typeof agent.temperatura === "number" ? agent.temperatura : 0.6,
+                  temperature:
+                    typeof agent.temperatura === "number"
+                      ? agent.temperatura
+                      : 0.6,
                 }),
-              });
-              if (!aiRes.ok) {
-                const errText = await aiRes.text().catch(() => "");
-                console.error("Lovable AI error", aiRes.status, errText);
-                action = `ai_error_${aiRes.status}`;
+              },
+            );
+            if (!aiRes.ok) {
+              const errText = await aiRes.text().catch(() => "");
+              console.error("Lovable AI error", aiRes.status, errText);
+              action = `ai_error_${aiRes.status}`;
+            } else {
+              const aiJson = await aiRes.json();
+              const reply = (aiJson.choices?.[0]?.message?.content || "")
+                .toString()
+                .trim();
+              if (reply) {
+                const sent = await zapiSendText(conv.contact_phone, reply);
+                const zapiId = sent.data?.messageId || sent.data?.id || null;
+                await supabase.from("whatsapp_messages").insert({
+                  conversation_id,
+                  user_id: conv.user_id,
+                  message_type: "text",
+                  content: reply,
+                  is_from_contact: false,
+                  is_ai_response: true,
+                  zapi_message_id: zapiId,
+                  status: sent.ok ? "sent" : "failed",
+                  channel: "whatsapp",
+                });
+                await supabase
+                  .from("whatsapp_conversations")
+                  .update({
+                    last_message: reply,
+                    last_message_at: new Date().toISOString(),
+                  })
+                  .eq("id", conversation_id);
+                action = `agent_replied:${agent.name || agentId}`;
               } else {
-                const aiJson = await aiRes.json();
-                const reply = (aiJson.choices?.[0]?.message?.content || "").toString().trim();
-                if (reply) {
-                  const sent = await zapiSendText(conv.contact_phone, reply);
-                  const zapiId = sent.data?.messageId || sent.data?.id || null;
-                  await supabase.from("whatsapp_messages").insert({
-                    conversation_id,
-                    user_id: conv.user_id,
-                    message_type: "text",
-                    content: reply,
-                    is_from_contact: false,
-                    is_ai_response: true,
-                    zapi_message_id: zapiId,
-                    status: sent.ok ? "sent" : "failed",
-                    channel: "whatsapp",
-                  });
-                  await supabase
-                    .from("whatsapp_conversations")
-                    .update({ last_message: reply, last_message_at: new Date().toISOString() })
-                    .eq("id", conversation_id);
-                  action = `agent_replied:${agent.name || agentId}`;
-                } else {
-                  action = "ai_empty_reply";
-                }
+                action = "ai_empty_reply";
               }
-            } catch (e) {
-              console.error("AI call failed", e);
-              action = "ai_exception";
             }
+          } catch (e) {
+            console.error("AI call failed", e);
+            action = "ai_exception";
           }
         }
+      }
     }
-
 
     // SYNC CRM (sempre)
     const leadId = await upsertCrmLead(supabase, {
@@ -341,30 +445,57 @@ serve(async (req) => {
     });
 
     if (leadId) {
-      await supabase.from("crm_lead_interacoes").insert({
-        lead_id: leadId,
-        tipo: "whatsapp",
-        descricao: (msg.content || "").slice(0, 280),
-        created_by: conv.user_id,
-      }).catch(() => null);
+      await supabase
+        .from("crm_lead_interacoes")
+        .insert({
+          lead_id: leadId,
+          tipo: "whatsapp",
+          descricao: (msg.content || "").slice(0, 280),
+          created_by: conv.user_id,
+        })
+        .catch(() => null);
     }
 
     // Audit
-    await supabase.from("whatsapp_ai_audit_log").insert({
-      conversation_id,
-      contact_phone: conv.contact_phone,
-      event_type: `auto_agent:${action}`,
-      ai_response_attempted: action.startsWith("agent_replied") || action === "welcome_sent" || action === "name_captured",
-      metadata: { message_id, captured_name: capturedName, lead_id: leadId, action },
-    }).catch((e) => { console.error("audit insert failed", e); return null; });
+    await supabase
+      .from("whatsapp_ai_audit_log")
+      .insert({
+        conversation_id,
+        contact_phone: conv.contact_phone,
+        event_type: `auto_agent:${action}`,
+        ai_response_attempted: String(
+          action.startsWith("agent_replied") ||
+            action === "welcome_sent" ||
+            action === "name_captured",
+        ),
+        metadata: {
+          message_id,
+          captured_name: capturedName,
+          lead_id: leadId,
+          action,
+        },
+      })
+      .catch((e) => {
+        console.error("audit insert failed", e);
+        return null;
+      });
 
-    return new Response(JSON.stringify({ ok: true, action, lead_id: leadId, captured_name: capturedName }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        action,
+        lead_id: leadId,
+        captured_name: capturedName,
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
+    );
   } catch (e) {
     console.error("comercial-auto-agent error:", e);
     return new Response(JSON.stringify({ error: String(e) }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
