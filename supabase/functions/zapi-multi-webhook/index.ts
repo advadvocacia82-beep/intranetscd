@@ -267,16 +267,8 @@ serve(async (req) => {
         }
       }
 
-      // Trigger AI response only if explicitly enabled for this conversation
-      if (!fromMe && (conv as any).ai_disabled === false && sector === "comercial" && insertedMsg?.id) {
-        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-        fetch(`${supabaseUrl}/functions/v1/comercial-auto-agent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceKey}` },
-          body: JSON.stringify({ conversation_id: conv.id, message_id: insertedMsg.id }),
-        }).catch(console.error);
-      } else if (!fromMe && (conv as any).ai_disabled === false) {
+      // Atendimento legado usa zapi-ai-respond; comercial usa trigger trg_comercial_auto_agent em INSERT.
+      if (!fromMe && (conv as any).ai_disabled === false && sector !== "comercial") {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
