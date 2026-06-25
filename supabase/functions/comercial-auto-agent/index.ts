@@ -324,8 +324,8 @@ serve(async (req) => {
     let action = "none";
     let capturedName: string | null = null;
 
-    // FLUXO 1 — primeira mensagem, sem nome, sem boas-vindas ainda
-    if (!hasName && (outboundCount ?? 0) === 0) {
+    // FLUXO 1 — primeira mensagem (sem nenhum outbound anterior): manda boas-vindas
+    if ((outboundCount ?? 0) === 0) {
       const sent = await zapiSendText(conv.contact_phone, WELCOME);
       const zapiId = sent.data?.messageId || sent.data?.id || null;
       const { data: outMsg } = await supabase
@@ -357,67 +357,38 @@ serve(async (req) => {
           last_message_at: new Date().toISOString(),
           conversation_state: {
             ...state,
-            awaiting_name: true,
+            welcome_sent_at: new Date().toISOString(),
             agent_active: true,
+            funnel_stage: "qualificacao",
           },
         })
         .eq("id", conversation_id);
       action = "welcome_sent";
     }
-    // FLUXO 2 — aguardando nome
-    else if (!hasName && state.awaiting_name) {
-      capturedName = await extractNameFromMessage(msg.content);
-      if (capturedName) {
-        await supabase
-          .from("whatsapp_conversations")
-          .update({
-            contact_name: capturedName,
-            conversation_state: {
-              ...state,
-              awaiting_name: false,
-              name_captured_at: new Date().toISOString(),
-            },
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", conversation_id);
-        const ack = `Prazer em te conhecer, ${capturedName}! 🙌 Em que posso te ajudar hoje?`;
-        const sent = await zapiSendText(conv.contact_phone, ack);
-        const zapiId = sent.data?.messageId || sent.data?.id || null;
-        const { data: outMsg } = await supabase
-          .from("whatsapp_messages")
-          .insert({
-            conversation_id,
-            user_id: conv.user_id,
-            message_type: "text",
-            content: ack,
-            is_from_contact: false,
-            is_ai_response: true,
-            zapi_message_id: zapiId,
-            status: sent.ok ? "sent" : "failed",
-            channel: "whatsapp",
-          })
-          .select("id")
-          .maybeSingle();
-        await safeSendLog(supabase, {
-          phone: conv.contact_phone,
-          message: ack,
-          sent,
-          reason: "name_captured",
-          messageId: outMsg?.id,
-        });
-        await supabase
-          .from("whatsapp_conversations")
-          .update({
-            last_message: ack,
-            last_message_at: new Date().toISOString(),
-          })
-          .eq("id", conversation_id);
-        action = "name_captured";
-      } else {
-        action = "name_not_detected";
+    // FLUXO 2 — qualificação progressiva via agente humanizado (Gemini)
+    else {
+      // Captura de nome silenciosa em paralelo (não bloqueia resposta)
+      if (!hasName) {
+        try {
+          const maybeName = await extractNameFromMessage(msg.content);
+          if (maybeName) {
+            capturedName = maybeName;
+            await supabase
+              .from("whatsapp_conversations")
+              .update({
+                contact_name: maybeName,
+                conversation_state: {
+                  ...state,
+                  name_captured_at: new Date().toISOString(),
+                },
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", conversation_id);
+          }
+        } catch (e) {
+          console.error("silent name extract failed", e);
+        }
       }
-    }
-    // FLUXO 3 — já tem nome: responder via agente selecionado (Gemini)
     else if (hasName) {
       const agentId =
         conv.agent_id ||
