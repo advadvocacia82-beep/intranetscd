@@ -134,6 +134,7 @@ const navSections: NavSection[] = [
       { label: "CRM (Kanban)", path: "/comercial/crm" },
       { label: "Agenda", path: "/comercial/agenda" },
       { label: "Automação", path: "/comercial/automacoes" },
+      { label: "Agentes IA", path: "/automacao/agentes?sector=comercial" },
       { label: "Pipeline Visual", path: "/comercial/pipeline" },
       { label: "Dashboard Comercial", path: "/comercial/dashboard" },
     ],
