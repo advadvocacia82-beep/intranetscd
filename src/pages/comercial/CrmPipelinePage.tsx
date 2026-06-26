@@ -439,6 +439,83 @@ export default function CrmPipelinePage() {
           {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
         </DragOverlay>
       </DndContext>
+
+      {/* Editar Lead */}
+      <Dialog open={!!editLead} onOpenChange={(o) => !o && setEditLead(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Lead</DialogTitle>
+            <DialogDescription>Atualize os dados do lead.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-nome">Nome</Label>
+              <Input id="ed-nome" value={editForm.nome} onChange={(e) => setEditForm((f) => ({ ...f, nome: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-tel">Telefone</Label>
+              <Input id="ed-tel" value={editForm.telefone} onChange={(e) => setEditForm((f) => ({ ...f, telefone: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-email">E-mail</Label>
+              <Input id="ed-email" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-origem">Origem</Label>
+              <Input id="ed-origem" value={editForm.origem} onChange={(e) => setEditForm((f) => ({ ...f, origem: e.target.value }))} placeholder="manual, meta_ads, indicacao..." />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditLead(null)}>Cancelar</Button>
+            <Button onClick={saveEdit} disabled={saving}>{saving ? "Salvando..." : "Salvar"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Observação */}
+      <Dialog open={!!noteLead} onOpenChange={(o) => !o && setNoteLead(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Observação do Lead</DialogTitle>
+            <DialogDescription>
+              {noteLead?.nome ? `Anotações sobre ${noteLead.nome}` : "Anotações internas sobre este lead."}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            placeholder="Digite uma observação..."
+            rows={6}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNoteLead(null)}>Cancelar</Button>
+            <Button onClick={saveNote} disabled={saving}>{saving ? "Salvando..." : "Salvar observação"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Excluir */}
+      <AlertDialog open={!!deleteLead} onOpenChange={(o) => !o && setDeleteLead(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lead?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteLead?.nome ? `O lead "${deleteLead.nome}" ` : "Este lead "}
+              será removido permanentemente do funil. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              disabled={saving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {saving ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
