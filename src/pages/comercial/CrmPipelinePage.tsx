@@ -228,6 +228,74 @@ export default function CrmPipelinePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
+  // Action dialogs state
+  const [editLead, setEditLead] = useState<Lead | null>(null);
+  const [editForm, setEditForm] = useState({ nome: "", telefone: "", email: "", origem: "" });
+  const [noteLead, setNoteLead] = useState<Lead | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [deleteLead, setDeleteLead] = useState<Lead | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function openEdit(l: Lead) {
+    setEditLead(l);
+    setEditForm({
+      nome: l.nome ?? "",
+      telefone: l.telefone ?? "",
+      email: l.email ?? "",
+      origem: l.origem ?? "",
+    });
+  }
+  function openNote(l: Lead) {
+    setNoteLead(l);
+    setNoteText(l.observacoes ?? "");
+  }
+
+  async function saveEdit() {
+    if (!editLead) return;
+    setSaving(true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({
+        nome: editForm.nome.trim() || editLead.nome,
+        telefone: editForm.telefone.trim() || null,
+        email: editForm.email.trim() || null,
+        origem: editForm.origem.trim() || "manual",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", editLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao salvar: " + error.message);
+    toast.success("Lead atualizado");
+    setEditLead(null);
+    load();
+  }
+
+  async function saveNote() {
+    if (!noteLead) return;
+    setSaving(true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ observacoes: noteText, updated_at: new Date().toISOString() })
+      .eq("id", noteLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao salvar observação");
+    toast.success("Observação salva");
+    setNoteLead(null);
+    load();
+  }
+
+  async function confirmDelete() {
+    if (!deleteLead) return;
+    setSaving(true);
+    const { error } = await supabase.from("crm_leads").delete().eq("id", deleteLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao excluir: " + error.message);
+    toast.success("Lead excluído");
+    setDeleteLead(null);
+    load();
+  }
+
+
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   async function load() {
