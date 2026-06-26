@@ -1,0 +1,306 @@
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw } from "lucide-react";
+import {
+  DndContext,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+type Stage = {
+  id: string;
+  label: string;
+  emoji: string;
+  /** classes Tailwind para a faixa superior da coluna */
+  bar: string;
+  /** background do card */
+  cardBg: string;
+  /** cor do badge */
+  badge: string;
+};
+
+const STAGES: Stage[] = [
+  { id: "novo_lead",            label: "Novo Lead",                    emoji: "🟡", bar: "bg-yellow-400",  cardBg: "bg-yellow-50 dark:bg-yellow-950/30",   badge: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200" },
+  { id: "primeiro_contato",     label: "Primeiro Contato",             emoji: "🟠", bar: "bg-orange-400",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200" },
+  { id: "em_qualificacao",      label: "Em Qualificação",              emoji: "🟠", bar: "bg-orange-600",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-200 text-orange-900 dark:bg-orange-900/50 dark:text-orange-200" },
+  { id: "qualificado",          label: "Qualificado",                  emoji: "🔵", bar: "bg-blue-500",    cardBg: "bg-blue-50 dark:bg-blue-950/30",       badge: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" },
+  { id: "encaminhado_humano",   label: "Encaminhado p/ Humano",        emoji: "🟣", bar: "bg-purple-500",  cardBg: "bg-purple-50 dark:bg-purple-950/30",   badge: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200" },
+  { id: "em_atendimento",       label: "Em Atendimento",               emoji: "🟢", bar: "bg-green-500",   cardBg: "bg-green-50 dark:bg-green-950/30",     badge: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
+  { id: "agendamento_marcado",  label: "Agendamento Marcado",          emoji: "📅", bar: "bg-sky-400",     cardBg: "bg-sky-50 dark:bg-sky-950/30",         badge: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" },
+  { id: "proposta_enviada",     label: "Proposta Enviada",             emoji: "🧾", bar: "bg-amber-500",   cardBg: "bg-amber-50 dark:bg-amber-950/30",     badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
+  { id: "cliente_fechado",      label: "Cliente Fechado",              emoji: "🟢", bar: "bg-emerald-600", cardBg: "bg-emerald-50 dark:bg-emerald-950/30", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" },
+  { id: "perdido",              label: "Perdido / Sem Resposta",       emoji: "⚫", bar: "bg-zinc-600",    cardBg: "bg-zinc-50 dark:bg-zinc-900/40",       badge: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
+];
+
+type Lead = {
+  id: string;
+  nome: string | null;
+  telefone: string | null;
+  email: string | null;
+  etapa: string | null;
+  origem: string | null;
+  profile_picture_url: string | null;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  updated_at: string | null;
+};
+
+function initials(name?: string | null) {
+  if (!name) return "?";
+  return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+}
+
+function LeadCard({ lead, stage }: { lead: Lead; stage: Stage }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      style={{ opacity: isDragging ? 0.4 : 1 }}
+      className="cursor-grab active:cursor-grabbing"
+    >
+      <Card
+        className={`p-3 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
+      >
+        <div className="flex items-start gap-2.5">
+          <Avatar className="h-9 w-9 shrink-0">
+            <AvatarImage src={lead.profile_picture_url ?? undefined} />
+            <AvatarFallback className="text-[11px]">{initials(lead.nome)}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-foreground truncate leading-tight">
+              {lead.nome || "Lead sem nome"}
+            </p>
+            <p className="text-[11px] text-muted-foreground truncate">
+              {lead.telefone || lead.email || "—"}
+            </p>
+            {lead.last_message_preview && (
+              <p className="text-[11px] text-muted-foreground/90 mt-1 line-clamp-2">
+                {lead.last_message_preview}
+              </p>
+            )}
+            <div className="flex items-center gap-1.5 mt-1.5">
+              {lead.origem && (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                  {lead.origem}
+                </Badge>
+              )}
+              {lead.last_message_at && (
+                <span className="text-[10px] text-muted-foreground">
+                  {formatDistanceToNow(new Date(lead.last_message_at), { addSuffix: true, locale: ptBR })}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function StageColumn({
+  stage,
+  leads,
+  isOver,
+}: {
+  stage: Stage;
+  leads: Lead[];
+  isOver: boolean;
+}) {
+  const { setNodeRef } = useDroppable({ id: stage.id });
+  return (
+    <div className="min-w-[280px] w-[280px] flex flex-col">
+      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} />
+      <div className="px-3 py-2 bg-card border-x border-b border-border/60 rounded-b-xl flex items-center gap-2">
+        <span className="text-base leading-none">{stage.emoji}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-foreground truncate">
+          {stage.label}
+        </span>
+        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`}>{leads.length}</Badge>
+      </div>
+      <div
+        ref={setNodeRef}
+        className={`mt-2 space-y-2 min-h-[200px] flex-1 p-1 rounded-lg transition-colors ${
+          isOver ? "bg-primary/5 ring-2 ring-primary/40 ring-dashed" : ""
+        }`}
+      >
+        {leads.map((l) => (
+          <LeadCard key={l.id} lead={l} stage={stage} />
+        ))}
+        {leads.length === 0 && (
+          <div className="border border-dashed border-border/60 rounded-lg p-6 text-center">
+            <p className="text-xs text-muted-foreground">Arraste leads para cá</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function CrmPipelinePage() {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  async function load() {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("crm_leads")
+      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at")
+      .order("updated_at", { ascending: false });
+    if (error) {
+      toast.error("Erro ao carregar leads");
+      console.error(error);
+    } else {
+      setLeads((data ?? []) as Lead[]);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    load();
+    const channel = supabase
+      .channel("crm-pipeline")
+      .on("postgres_changes", { event: "*", schema: "public", table: "crm_leads" }, () => load())
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const byStage = useMemo(() => {
+    const map: Record<string, Lead[]> = Object.fromEntries(STAGES.map((s) => [s.id, []]));
+    for (const l of leads) {
+      const key = l.etapa && map[l.etapa] ? l.etapa : "novo_lead";
+      map[key].push(l);
+    }
+    return map;
+  }, [leads]);
+
+  const activeLead = useMemo(() => leads.find((l) => l.id === activeId) || null, [activeId, leads]);
+  const activeStage = useMemo(() => STAGES.find((s) => s.id === activeLead?.etapa) || STAGES[0], [activeLead]);
+
+  const total = leads.length;
+  const ativos = leads.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
+  const fechados = leads.filter((l) => l.etapa === "cliente_fechado").length;
+
+  function onDragStart(e: DragStartEvent) {
+    setActiveId(String(e.active.id));
+  }
+
+  function onDragOver(e: { over: { id: string | number } | null }) {
+    setOverId(e.over ? String(e.over.id) : null);
+  }
+
+  async function onDragEnd(e: DragEndEvent) {
+    const leadId = String(e.active.id);
+    const newStage = e.over ? String(e.over.id) : null;
+    setActiveId(null);
+    setOverId(null);
+    if (!newStage || !STAGES.find((s) => s.id === newStage)) return;
+
+    const current = leads.find((l) => l.id === leadId);
+    if (!current || current.etapa === newStage) return;
+
+    const prev = current.etapa;
+
+    // Optimistic update
+    setLeads((arr) =>
+      arr.map((l) => (l.id === leadId ? { ...l, etapa: newStage, updated_at: new Date().toISOString() } : l)),
+    );
+
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({
+        etapa: newStage,
+        manual_override_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", leadId);
+
+    if (error) {
+      toast.error("Falha ao mover lead");
+      // rollback
+      setLeads((arr) => arr.map((l) => (l.id === leadId ? { ...l, etapa: prev ?? null } : l)));
+      return;
+    }
+
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: leadId,
+      tipo: "stage_updated_manual",
+      from_stage: prev ?? null,
+      to_stage: newStage,
+      payload: { source: "kanban_drag" },
+    });
+
+    toast.success("Lead movido com sucesso");
+  }
+
+  return (
+    <div className="max-w-[1600px] space-y-6">
+      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-4">
+          <div className="p-3 rounded-xl bg-primary/10 text-primary"><Kanban size={24} /></div>
+          <div>
+            <h1 className="text-2xl font-display font-bold text-foreground">CRM &amp; Pipeline Comercial</h1>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Arraste e solte os leads entre as etapas do funil
+            </p>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+          <RefreshCw size={14} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
+          Atualizar
+        </Button>
+      </motion.div>
+
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+        className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="p-4 flex items-center gap-3 rounded-xl">
+          <div className="p-2 rounded-lg bg-primary/10"><Users size={20} className="text-primary" /></div>
+          <div><p className="text-xs text-muted-foreground">Total de Leads</p><p className="text-lg font-bold">{total}</p></div>
+        </Card>
+        <Card className="p-4 flex items-center gap-3 rounded-xl">
+          <div className="p-2 rounded-lg bg-blue-500/10"><MessageCircle size={20} className="text-blue-600" /></div>
+          <div><p className="text-xs text-muted-foreground">Ativos no Funil</p><p className="text-lg font-bold">{ativos}</p></div>
+        </Card>
+        <Card className="p-4 flex items-center gap-3 rounded-xl">
+          <div className="p-2 rounded-lg bg-emerald-500/10"><TrendingUp size={20} className="text-emerald-600" /></div>
+          <div><p className="text-xs text-muted-foreground">Clientes Fechados</p><p className="text-lg font-bold">{fechados}</p></div>
+        </Card>
+      </motion.div>
+
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+        <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
+          {STAGES.map((stage) => (
+            <div key={stage.id} className="snap-start">
+              <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} />
+            </div>
+          ))}
+        </div>
+        <DragOverlay>
+          {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
+        </DragOverlay>
+      </DndContext>
+    </div>
+  );
+}
