@@ -47,6 +47,7 @@ import {
   Settings,
   Activity,
   AlertTriangle,
+  Pencil,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
