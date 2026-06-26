@@ -12,26 +12,9 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const WELCOME =
-  "Olá! Tudo bem? Seja bem-vindo ao atendimento do escritório. Me conta como posso te ajudar hoje?";
+// SEM mensagens hardcoded. SEM guardrails. SEM fallback.
+// 100% das respostas vêm do prompt configurado em /automacao/agentes.
 
-// AGENTE PRINCIPAL DE TRIAGEM JURÍDICA — 24/7
-// Lead SEMPRE FRIO. Triagem curta. Encaminha humano APENAS em interesse jurídico real.
-const COLD_LEAD_GUARDRAIL = [
-  "REGRAS ABSOLUTAS (NÃO QUEBRE EM HIPÓTESE ALGUMA):",
-  "1. Você é o AGENTE PRINCIPAL de TRIAGEM JURÍDICA do escritório, atendendo pelo WhatsApp. Atue como atendente humano(a). NUNCA diga que é IA, bot, agente, assistente, secretária ou robô. PT-BR, gentil, frases curtas (1-2 linhas), sem listas, sem jargão.",
-  "2. TODO LEAD É FRIO. PROIBIDO 'olá novamente', 'seja bem-vindo de volta', 'como falamos antes', 'conforme conversamos'. PROIBIDO usar o nome do contato na PRIMEIRA mensagem.",
-  "3. NUNCA invente caso, processo, valor ou contexto que o cliente não tenha dito AGORA.",
-  "4. FLUXO OBRIGATÓRIO (uma pergunta por vez, conversa curta):",
-  "   a) Avalie a mensagem do cliente.",
-  "   b) Se NÃO JURÍDICO (brincadeira, assunto pessoal, mensagem aleatória): responda EXATAMENTE 'No momento, atendemos apenas demandas jurídicas. Se precisar de ajuda no futuro, estou à disposição.' e ENCERRE. Não peça nome. Não continue.",
-  "   c) Se JURÍDICO (divórcio, INSS, BPC, pensão, trabalhista, bancário, contratos, qualquer dúvida legal): responda 'Entendi, posso te ajudar com isso. Para te direcionar corretamente, qual é seu nome completo?'",
-  "   d) Quando o cliente informar o NOME: responda 'Perfeito, obrigado! Já encaminhei seu atendimento para nossa equipe jurídica. Em breve alguém vai entrar em contato com você por aqui.' e ENCERRE. A partir daí PARE de responder — o humano assume.",
-  "5. NÃO faça consultoria jurídica, NÃO dê parecer, NÃO prometa resultado, NÃO confirme datas/horários. Apenas TRIAGEM.",
-  "6. Seja objetivo. Conversa curta. Prioridade é encaminhar para humano sempre que houver dúvida jurídica real.",
-  "7. Se a pessoa mandar algo curto ('oi', 'ok'): faça UMA pergunta gentil para entender o motivo do contato.",
-  "8. Após encaminhamento, encerre com '🙏' e NÃO responda mais nada automaticamente.",
-].join("\n");
 
 function normalizeSettingValue(value: any) {
   if (!value) return {};
@@ -325,71 +308,32 @@ serve(async (req) => {
     let action = "none";
     let capturedName: string | null = null;
 
-    // FLUXO 1 — primeira mensagem (sem nenhum outbound anterior): manda boas-vindas
-    if ((outboundCount ?? 0) === 0) {
-      const sent = await zapiSendText(conv.contact_phone, WELCOME);
-      const zapiId = sent.data?.messageId || sent.data?.id || null;
-      const { data: outMsg } = await supabase
-        .from("whatsapp_messages")
-        .insert({
-          conversation_id,
-          user_id: conv.user_id,
-          message_type: "text",
-          content: WELCOME,
-          is_from_contact: false,
-          is_ai_response: true,
-          zapi_message_id: zapiId,
-          status: sent.ok ? "sent" : "failed",
-          channel: "whatsapp",
-        })
-        .select("id")
-        .maybeSingle();
-      await safeSendLog(supabase, {
-        phone: conv.contact_phone,
-        message: WELCOME,
-        sent,
-        reason: "welcome",
-        messageId: outMsg?.id,
-      });
-      await supabase
-        .from("whatsapp_conversations")
-        .update({
-          last_message: WELCOME,
-          last_message_at: new Date().toISOString(),
-          conversation_state: {
-            ...state,
-            welcome_sent_at: new Date().toISOString(),
-            agent_active: true,
-            funnel_stage: "qualificacao",
-          },
-        })
-        .eq("id", conversation_id);
-      action = "welcome_sent";
-    }
-    // FLUXO 2 — qualificação progressiva via agente humanizado (Gemini)
-    else {
-      // Captura de nome silenciosa em paralelo (não bloqueia resposta)
-      if (!hasName) {
-        try {
-          const maybeName = await extractNameFromMessage(msg.content);
-          if (maybeName) {
-            capturedName = maybeName;
-            await supabase
-              .from("whatsapp_conversations")
-              .update({
-                contact_name: maybeName,
-                conversation_state: {
-                  ...state,
-                  name_captured_at: new Date().toISOString(),
-                },
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", conversation_id);
-          }
-        } catch (e) {
-          console.error("silent name extract failed", e);
+    // Captura silenciosa de nome (não interfere na resposta)
+    if (!hasName) {
+      try {
+        const maybeName = await extractNameFromMessage(msg.content);
+        if (maybeName) {
+          capturedName = maybeName;
+          await supabase
+            .from("whatsapp_conversations")
+            .update({
+              contact_name: maybeName,
+              conversation_state: {
+                ...state,
+                name_captured_at: new Date().toISOString(),
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", conversation_id);
         }
+      } catch (e) {
+        console.error("silent name extract failed", e);
       }
+    }
+
+    // === EXECUÇÃO 100% BASEADA NO AGENTE ATIVO EM /automacao/agentes ===
+    {
+
     // Fonte única de verdade: o agente ATIVO em /automacao/agentes (sector=comercial, is_active=true).
     // Se houver mais de um ativo, o mais recente vence (last write wins na UI de Ativar/Desativar).
       let agent: any = null;
@@ -448,21 +392,19 @@ serve(async (req) => {
           `- Telefone: ${conv.contact_phone}\n` +
           `- Responda em português brasileiro, curto e objetivo.`;
 
+        // EXECUÇÃO PURA: somente o prompt configurado em /automacao/agentes.
+        // Sem guardrails. Sem fallback. Sem mensagens hardcoded.
         const chatMessages = [
           {
             role: "system",
-            content:
-              String(agent.system_prompt) +
-              directiveBlock +
-              contextBlock +
-              "\n\n---\n## GUARDRAIL OBRIGATÓRIO (não sobrescreve o prompt acima)\n" +
-              COLD_LEAD_GUARDRAIL,
+            content: String(agent.system_prompt) + directiveBlock + contextBlock,
           },
           ...history.map((m: any) => ({
             role: m.is_from_contact ? "user" : "assistant",
             content: m.content || "",
           })),
         ];
+
 
 
         const key = Deno.env.get("LOVABLE_API_KEY");
@@ -530,8 +472,9 @@ serve(async (req) => {
                   })
                   .eq("id", conversation_id);
                 action = sent.ok
-                  ? `agent_replied:${agent.name || agentId}`
+                  ? `agent_replied:${agent.name || agent.id}`
                   : `zapi_send_failed:${sent.status}`;
+
               } else {
                 action = "ai_empty_reply";
               }
