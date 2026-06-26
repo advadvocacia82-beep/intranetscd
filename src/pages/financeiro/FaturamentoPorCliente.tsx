@@ -279,7 +279,7 @@ export default function FaturamentoPorCliente() {
                         <TableHead className="text-xs text-right">Recebido</TableHead>
                         <TableHead className="text-xs text-right">A Receber</TableHead>
                         <TableHead className="text-xs text-right">Em Atraso</TableHead>
-                        <TableHead className="text-xs text-right">Despesas</TableHead>
+                        <TableHead className="text-xs text-right">Despesas Alocadas</TableHead>
                         <TableHead className="text-xs text-right">Lucro</TableHead>
                       </TableRow>
                     </TableHeader>
