@@ -146,15 +146,15 @@ serve(async (req) => {
 
   let nextStage: Stage = previousStage;
   if (!overrideRecent) {
-    if (handoffSent) nextStage = "agendamento";
-    else if (hasHumanReply) nextStage = "atendimento_humano";
-    else if (finalName && inboundText.length > 20) nextStage = "qualificacao";
+    if (handoffSent) nextStage = "encaminhado_humano";
+    else if (hasHumanReply) nextStage = "em_atendimento";
+    else if (finalName && inboundText.length > 20) nextStage = "em_qualificacao";
     else if (hasBotReply) nextStage = "primeiro_contato";
     else nextStage = "novo_lead";
 
     // Não regredir
     if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
-        && !["perdido","convertido"].includes(previousStage)) {
+        && !["perdido","cliente_fechado"].includes(previousStage)) {
       nextStage = previousStage;
     }
   }
