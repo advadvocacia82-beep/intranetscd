@@ -292,6 +292,7 @@ export async function exportPDF(params: {
   kpis: KPIsFat;
   linhas: ClienteFatRow[];
   projecao: MesProjecao[];
+  dre?: DREConsolidado;
   subTitulo?: string;
 }) {
   const { default: jsPDF } = await import("jspdf");
