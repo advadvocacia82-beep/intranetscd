@@ -342,12 +342,52 @@ export async function exportPDF(params: {
     margin: { left: 32, right: 32 },
   });
 
-  // === Tabela por Cliente ===
-  const y1 = (doc as any).lastAutoTable.finalY + 24;
+  // === DRE Consolidado ===
+  if (params.dre) {
+    const dreY = (doc as any).lastAutoTable.finalY + 24;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(20, 35, 80);
+    doc.text("DRE Consolidado do Escritório", 32, dreY);
+    autoTable(doc, {
+      startY: dreY + 8,
+      head: [["Receita Total", "Despesas Totais", "Lucro Líquido", "Margem", "Saldo Acumulado"]],
+      body: [[
+        fmtBRL(params.dre.receitaTotal),
+        fmtBRL(params.dre.despesaTotal),
+        fmtBRL(params.dre.lucroLiquido),
+        `${params.dre.margem.toFixed(1)}%`,
+        fmtBRL(params.dre.saldoAcumulado),
+      ]],
+      styles: { fontSize: 10, halign: "center", cellPadding: 8 },
+      headStyles: { fillColor: [20, 35, 80], textColor: 255 },
+      bodyStyles: { fontStyle: "bold" },
+      margin: { left: 32, right: 32 },
+    });
+    // Evolução mensal
+    const evY = (doc as any).lastAutoTable.finalY + 16;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("Evolução Mensal (Receita × Despesa × Lucro)", 32, evY);
+    autoTable(doc, {
+      startY: evY + 8,
+      head: [["Mês", "Receita", "Despesa", "Lucro"]],
+      body: params.dre.evolucaoMensal.map((m) => [
+        m.mes, fmtBRL(m.receita), fmtBRL(m.despesa), fmtBRL(m.lucro),
+      ]),
+      styles: { fontSize: 9, cellPadding: 4 },
+      headStyles: { fillColor: [20, 35, 80], textColor: 255 },
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } },
+      margin: { left: 32, right: 32 },
+    });
+  }
+
+  // === Tabela por Cliente (página 2) ===
+  doc.addPage();
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(20, 35, 80);
-  doc.text("Faturamento por Cliente", 32, y1);
+  doc.text("Faturamento por Cliente", 32, 40);
   const totRow: ClienteFatRow = {
     cliente: "TOTAL",
     contratado: params.linhas.reduce((a, b) => a + b.contratado, 0),
@@ -359,8 +399,8 @@ export async function exportPDF(params: {
     parcelas: params.linhas.reduce((a, b) => a + b.parcelas, 0),
   };
   autoTable(doc, {
-    startY: y1 + 8,
-    head: [["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas", "Lucro"]],
+    startY: 50,
+    head: [["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas Alocadas", "Lucro"]],
     body: params.linhas.map((l) => [
       l.cliente, fmtBRL(l.contratado), fmtBRL(l.recebido), fmtBRL(l.aReceber),
       fmtBRL(l.emAtraso), fmtBRL(l.despesas), fmtBRL(l.lucro),
