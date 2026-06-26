@@ -3468,7 +3468,10 @@ export type Database = {
       }
       crm_leads: {
         Row: {
+          ai_last_reason: string | null
+          ai_moved_at: string | null
           ai_paused: boolean
+          ai_suggestion: Json | null
           created_at: string
           created_by: string
           email: string | null
@@ -3490,7 +3493,10 @@ export type Database = {
           whatsapp_conversation_id: string | null
         }
         Insert: {
+          ai_last_reason?: string | null
+          ai_moved_at?: string | null
           ai_paused?: boolean
+          ai_suggestion?: Json | null
           created_at?: string
           created_by: string
           email?: string | null
@@ -3512,7 +3518,10 @@ export type Database = {
           whatsapp_conversation_id?: string | null
         }
         Update: {
+          ai_last_reason?: string | null
+          ai_moved_at?: string | null
           ai_paused?: boolean
+          ai_suggestion?: Json | null
           created_at?: string
           created_by?: string
           email?: string | null
