@@ -392,21 +392,19 @@ serve(async (req) => {
           `- Telefone: ${conv.contact_phone}\n` +
           `- Responda em português brasileiro, curto e objetivo.`;
 
+        // EXECUÇÃO PURA: somente o prompt configurado em /automacao/agentes.
+        // Sem guardrails. Sem fallback. Sem mensagens hardcoded.
         const chatMessages = [
           {
             role: "system",
-            content:
-              String(agent.system_prompt) +
-              directiveBlock +
-              contextBlock +
-              "\n\n---\n## GUARDRAIL OBRIGATÓRIO (não sobrescreve o prompt acima)\n" +
-              COLD_LEAD_GUARDRAIL,
+            content: String(agent.system_prompt) + directiveBlock + contextBlock,
           },
           ...history.map((m: any) => ({
             role: m.is_from_contact ? "user" : "assistant",
             content: m.content || "",
           })),
         ];
+
 
 
         const key = Deno.env.get("LOVABLE_API_KEY");
