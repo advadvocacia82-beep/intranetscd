@@ -48,6 +48,9 @@ import {
   Activity,
   AlertTriangle,
   Pencil,
+  Paperclip,
+  Mic,
+  Square,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -1398,6 +1401,89 @@ export default function ComercialWhatsApp() {
     );
   };
 
+  // ─── Anexar arquivo / áudio ──────────────────────────────────────────────
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const [recording, setRecording] = useState(false);
+
+  const blobToBase64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+
+  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !active) return;
+    if (file.size > 16 * 1024 * 1024) {
+      toast({ title: "Arquivo muito grande", description: "Limite 16MB.", variant: "destructive" });
+      return;
+    }
+    const base64 = await blobToBase64(file);
+    let messageType: "image" | "video" | "document" = "document";
+    if (file.type.startsWith("image/")) messageType = "image";
+    else if (file.type.startsWith("video/")) messageType = "video";
+    send.mutate(
+      {
+        conversationId: active.id,
+        phone: active.contact_phone,
+        lid: active.contact_lid,
+        content: draft.trim(),
+        messageType,
+        fileBase64: base64,
+        fileName: file.name,
+        sector: "comercial",
+      },
+      { onSuccess: () => setDraft("") },
+    );
+  };
+
+  const startRecording = async () => {
+    if (!active) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        if (blob.size < 1024) {
+          toast({ title: "Áudio vazio", description: "Grave novamente.", variant: "destructive" });
+          return;
+        }
+        const base64 = await blobToBase64(blob);
+        send.mutate({
+          conversationId: active.id,
+          phone: active.contact_phone,
+          lid: active.contact_lid,
+          content: "",
+          messageType: "audio",
+          fileBase64: base64,
+          sector: "comercial",
+        });
+      };
+      mediaRecorderRef.current = mr;
+      mr.start();
+      setRecording(true);
+    } catch {
+      toast({ title: "Microfone indisponível", description: "Permita o acesso ao microfone.", variant: "destructive" });
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    setRecording(false);
+  };
+
+
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
       {/* Header */}
@@ -1588,6 +1674,24 @@ export default function ComercialWhatsApp() {
 
               {/* Composer — fixed bottom */}
               <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={handleFilePick}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={send.isPending || recording}
+                  title="Anexar arquivo"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </Button>
                 <textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -1597,18 +1701,32 @@ export default function ComercialWhatsApp() {
                       handleSend();
                     }
                   }}
-                  placeholder="Digite uma mensagem..."
+                  placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
                   rows={1}
+                  disabled={recording}
                   className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring max-h-32"
                 />
-                <Button
-                  onClick={handleSend}
-                  disabled={!draft.trim() || send.isPending}
-                  size="icon"
-                  className="h-9 w-9 shrink-0"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
+                {draft.trim() ? (
+                  <Button
+                    onClick={handleSend}
+                    disabled={send.isPending}
+                    size="icon"
+                    className="h-9 w-9 shrink-0"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={recording ? stopRecording : startRecording}
+                    size="icon"
+                    variant={recording ? "destructive" : "default"}
+                    className="h-9 w-9 shrink-0"
+                    title={recording ? "Parar e enviar" : "Gravar áudio"}
+                  >
+                    {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  </Button>
+                )}
               </div>
             </>
           )}
