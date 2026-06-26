@@ -468,10 +468,33 @@ export async function exportExcel(params: {
   linhas: ClienteFatRow[];
   projecao: MesProjecao[];
   periodoLabel: string;
+  dre?: DREConsolidado;
   subTitulo?: string;
 }) {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
+
+  // ABA 1: DRE Consolidado
+  if (params.dre) {
+    const dreRows: any[][] = [
+      ["ScD Advocacia — DRE Consolidado do Escritório"],
+      [`Período: ${params.periodoLabel}`],
+      [`Gerado em: ${format(new Date(), "dd/MM/yyyy HH:mm")}`],
+      [],
+      ["Indicador", "Valor"],
+      ["Receita Total", params.dre.receitaTotal],
+      ["Despesas Totais", params.dre.despesaTotal],
+      ["Lucro Líquido", params.dre.lucroLiquido],
+      ["Margem (%)", Number(params.dre.margem.toFixed(2))],
+      ["Saldo Acumulado", params.dre.saldoAcumulado],
+      [],
+      ["Evolução Mensal"],
+      ["Mês", "Receita", "Despesa", "Lucro"],
+      ...params.dre.evolucaoMensal.map((m) => [m.mes, m.receita, m.despesa, m.lucro]),
+    ];
+    const dreSheet = XLSX.utils.aoa_to_sheet(dreRows);
+    XLSX.utils.book_append_sheet(wb, dreSheet, "DRE Consolidado");
+  }
 
   const kpiSheet = XLSX.utils.aoa_to_sheet([
     ["ScD Advocacia — Faturamento por Cliente"],
@@ -487,7 +510,7 @@ export async function exportExcel(params: {
   ]);
   XLSX.utils.book_append_sheet(wb, kpiSheet, "KPIs");
 
-  const clientHeader = ["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas", "Lucro", "Parcelas"];
+  const clientHeader = ["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas Alocadas", "Lucro", "Parcelas"];
   const clientRows = params.linhas.map((l) => [
     l.cliente, l.contratado, l.recebido, l.aReceber, l.emAtraso, l.despesas, l.lucro, l.parcelas,
   ]);
