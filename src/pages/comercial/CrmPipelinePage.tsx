@@ -103,12 +103,16 @@ function LeadCard({
   onEdit,
   onNote,
   onDelete,
+  onAcceptAi,
+  onDismissAi,
 }: {
   lead: Lead;
   stage: Stage;
   onEdit?: (l: Lead) => void;
   onNote?: (l: Lead) => void;
   onDelete?: (l: Lead) => void;
+  onAcceptAi?: (l: Lead) => void;
+  onDismissAi?: (l: Lead) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
   return (
