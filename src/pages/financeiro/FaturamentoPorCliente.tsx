@@ -110,6 +110,7 @@ export default function FaturamentoPorCliente() {
         kpis,
         linhas,
         projecao,
+        dre: dre || undefined,
       };
       if (kind === "pdf") await exportPDF(args);
       else await exportExcel(args);
