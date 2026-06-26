@@ -221,6 +221,68 @@ export function calcKPIs(linhas: ClienteFatRow[], projecao: MesProjecao[]): KPIs
 }
 
 /* ============================================================== */
+/*                      DRE CONSOLIDADO                            */
+/* ============================================================== */
+
+export type DREMes = {
+  mes: string; mesISO: string;
+  receita: number; despesa: number; lucro: number;
+};
+
+export type DREConsolidado = {
+  receitaTotal: number;
+  despesaTotal: number;
+  lucroLiquido: number;
+  margem: number;
+  saldoAcumulado: number;
+  evolucaoMensal: DREMes[];
+};
+
+/**
+ * DRE consolidado do escritório no período. Considera TODAS as receitas
+ * pagas/recebidas e TODAS as despesas pagas no período, independente de
+ * cliente/centro de custo/origem (manual + Asaas + ADVBox).
+ */
+export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DREConsolidado {
+  const startStr = format(opts.start, "yyyy-MM-dd");
+  const endStr = format(opts.end, "yyyy-MM-dd");
+  const mesesArr = eachMonthOfInterval({ start: startOfMonth(opts.start), end: endOfMonth(opts.end) });
+  const buckets = new Map<string, DREMes>();
+  for (const m of mesesArr) {
+    buckets.set(format(m, "yyyy-MM"), {
+      mes: format(m, "MMM/yy", { locale: ptBR }),
+      mesISO: format(m, "yyyy-MM"),
+      receita: 0, despesa: 0, lucro: 0,
+    });
+  }
+  let receitaTotal = 0, despesaTotal = 0;
+  for (const r of rows) {
+    if (isCancel(r.status)) continue;
+    const v = Math.abs(Number(r.valor || 0));
+    if (v <= 0) continue;
+    if (r.tipo === "receita") {
+      if (!isPago(r.status) || !r.data_pagamento) continue;
+      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      receitaTotal += v;
+      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.receita += v;
+    } else if (r.tipo === "despesa") {
+      if (!r.data_pagamento) continue;
+      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      despesaTotal += v;
+      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.despesa += v;
+    }
+  }
+  for (const b of buckets.values()) b.lucro = b.receita - b.despesa;
+  const lucroLiquido = receitaTotal - despesaTotal;
+  const margem = receitaTotal > 0 ? (lucroLiquido / receitaTotal) * 100 : 0;
+  return {
+    receitaTotal, despesaTotal, lucroLiquido, margem,
+    saldoAcumulado: lucroLiquido,
+    evolucaoMensal: Array.from(buckets.values()),
+  };
+}
+
+/* ============================================================== */
 /*                          EXPORTS                                */
 /* ============================================================== */
 
@@ -230,6 +292,7 @@ export async function exportPDF(params: {
   kpis: KPIsFat;
   linhas: ClienteFatRow[];
   projecao: MesProjecao[];
+  dre?: DREConsolidado;
   subTitulo?: string;
 }) {
   const { default: jsPDF } = await import("jspdf");
@@ -279,12 +342,52 @@ export async function exportPDF(params: {
     margin: { left: 32, right: 32 },
   });
 
-  // === Tabela por Cliente ===
-  const y1 = (doc as any).lastAutoTable.finalY + 24;
+  // === DRE Consolidado ===
+  if (params.dre) {
+    const dreY = (doc as any).lastAutoTable.finalY + 24;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(20, 35, 80);
+    doc.text("DRE Consolidado do Escritório", 32, dreY);
+    autoTable(doc, {
+      startY: dreY + 8,
+      head: [["Receita Total", "Despesas Totais", "Lucro Líquido", "Margem", "Saldo Acumulado"]],
+      body: [[
+        fmtBRL(params.dre.receitaTotal),
+        fmtBRL(params.dre.despesaTotal),
+        fmtBRL(params.dre.lucroLiquido),
+        `${params.dre.margem.toFixed(1)}%`,
+        fmtBRL(params.dre.saldoAcumulado),
+      ]],
+      styles: { fontSize: 10, halign: "center", cellPadding: 8 },
+      headStyles: { fillColor: [20, 35, 80], textColor: 255 },
+      bodyStyles: { fontStyle: "bold" },
+      margin: { left: 32, right: 32 },
+    });
+    // Evolução mensal
+    const evY = (doc as any).lastAutoTable.finalY + 16;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("Evolução Mensal (Receita × Despesa × Lucro)", 32, evY);
+    autoTable(doc, {
+      startY: evY + 8,
+      head: [["Mês", "Receita", "Despesa", "Lucro"]],
+      body: params.dre.evolucaoMensal.map((m) => [
+        m.mes, fmtBRL(m.receita), fmtBRL(m.despesa), fmtBRL(m.lucro),
+      ]),
+      styles: { fontSize: 9, cellPadding: 4 },
+      headStyles: { fillColor: [20, 35, 80], textColor: 255 },
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } },
+      margin: { left: 32, right: 32 },
+    });
+  }
+
+  // === Tabela por Cliente (página 2) ===
+  doc.addPage();
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(20, 35, 80);
-  doc.text("Faturamento por Cliente", 32, y1);
+  doc.text("Faturamento por Cliente", 32, 40);
   const totRow: ClienteFatRow = {
     cliente: "TOTAL",
     contratado: params.linhas.reduce((a, b) => a + b.contratado, 0),
@@ -296,8 +399,8 @@ export async function exportPDF(params: {
     parcelas: params.linhas.reduce((a, b) => a + b.parcelas, 0),
   };
   autoTable(doc, {
-    startY: y1 + 8,
-    head: [["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas", "Lucro"]],
+    startY: 50,
+    head: [["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas Alocadas", "Lucro"]],
     body: params.linhas.map((l) => [
       l.cliente, fmtBRL(l.contratado), fmtBRL(l.recebido), fmtBRL(l.aReceber),
       fmtBRL(l.emAtraso), fmtBRL(l.despesas), fmtBRL(l.lucro),
@@ -365,10 +468,33 @@ export async function exportExcel(params: {
   linhas: ClienteFatRow[];
   projecao: MesProjecao[];
   periodoLabel: string;
+  dre?: DREConsolidado;
   subTitulo?: string;
 }) {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
+
+  // ABA 1: DRE Consolidado
+  if (params.dre) {
+    const dreRows: any[][] = [
+      ["ScD Advocacia — DRE Consolidado do Escritório"],
+      [`Período: ${params.periodoLabel}`],
+      [`Gerado em: ${format(new Date(), "dd/MM/yyyy HH:mm")}`],
+      [],
+      ["Indicador", "Valor"],
+      ["Receita Total", params.dre.receitaTotal],
+      ["Despesas Totais", params.dre.despesaTotal],
+      ["Lucro Líquido", params.dre.lucroLiquido],
+      ["Margem (%)", Number(params.dre.margem.toFixed(2))],
+      ["Saldo Acumulado", params.dre.saldoAcumulado],
+      [],
+      ["Evolução Mensal"],
+      ["Mês", "Receita", "Despesa", "Lucro"],
+      ...params.dre.evolucaoMensal.map((m) => [m.mes, m.receita, m.despesa, m.lucro]),
+    ];
+    const dreSheet = XLSX.utils.aoa_to_sheet(dreRows);
+    XLSX.utils.book_append_sheet(wb, dreSheet, "DRE Consolidado");
+  }
 
   const kpiSheet = XLSX.utils.aoa_to_sheet([
     ["ScD Advocacia — Faturamento por Cliente"],
@@ -384,7 +510,7 @@ export async function exportExcel(params: {
   ]);
   XLSX.utils.book_append_sheet(wb, kpiSheet, "KPIs");
 
-  const clientHeader = ["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas", "Lucro", "Parcelas"];
+  const clientHeader = ["Cliente", "Contratado", "Recebido", "A Receber", "Em Atraso", "Despesas Alocadas", "Lucro", "Parcelas"];
   const clientRows = params.linhas.map((l) => [
     l.cliente, l.contratado, l.recebido, l.aReceber, l.emAtraso, l.despesas, l.lucro, l.parcelas,
   ]);

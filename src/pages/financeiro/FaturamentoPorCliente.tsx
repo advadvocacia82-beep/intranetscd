@@ -21,16 +21,17 @@ import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import {
   Receipt, FileText, Search, Loader2, Download, TrendingUp, Wallet,
-  AlertTriangle, Calendar as CalendarIcon, FileSpreadsheet,
+  AlertTriangle, Calendar as CalendarIcon, FileSpreadsheet, DollarSign,
+  TrendingDown, Percent, PiggyBank,
 } from "lucide-react";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList,
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Legend,
 } from "recharts";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  aggregateByCliente, calcKPIs, exportExcel, exportPDF, fetchUnifiedAll,
+  aggregateByCliente, calcKPIs, computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
   fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
 } from "@/lib/faturamentoCliente";
 
@@ -87,6 +88,7 @@ export default function FaturamentoPorCliente() {
 
   const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
   const kpis = useMemo(() => calcKPIs(linhas, projecao), [linhas, projecao]);
+  const dre = useMemo(() => (data ? computeDRE(data.rows, { start, end }) : null), [data, start, end]);
 
   const periodoLabel = `${PERIODO_LABEL[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
 
@@ -108,6 +110,7 @@ export default function FaturamentoPorCliente() {
         kpis,
         linhas,
         projecao,
+        dre: dre || undefined,
       };
       if (kind === "pdf") await exportPDF(args);
       else await exportExcel(args);
@@ -211,6 +214,46 @@ export default function FaturamentoPorCliente() {
             <KpiCard icon={AlertTriangle} label="Em Atraso" value={fmtBRL(kpis.emAtrasoTotal)} tone="negative" />
           </div>
 
+          {/* DRE Consolidado */}
+          {dre && (
+            <Card className="rounded-2xl border-border/60 mb-4">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <DollarSign className="w-4 h-4" /> DRE Consolidado do Escritório
+                  <Badge variant="outline" className="text-[10px] font-normal ml-1">{periodoLabel}</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0 space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  <KpiCard icon={TrendingUp} label="Receita Total" value={fmtBRL(dre.receitaTotal)} tone="positive" />
+                  <KpiCard icon={TrendingDown} label="Despesas Totais" value={fmtBRL(dre.despesaTotal)} tone="negative" />
+                  <KpiCard icon={Wallet} label="Lucro Líquido" value={fmtBRL(dre.lucroLiquido)} tone={dre.lucroLiquido >= 0 ? "positive" : "negative"} />
+                  <KpiCard icon={Percent} label="Margem" value={`${dre.margem.toFixed(1)}%`} tone={dre.margem >= 0 ? "info" : "negative"} />
+                  <KpiCard icon={PiggyBank} label="Saldo Acumulado" value={fmtBRL(dre.saldoAcumulado)} tone={dre.saldoAcumulado >= 0 ? "positive" : "negative"} />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">Evolução Mensal (Receita × Despesa × Lucro)</p>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <BarChart data={dre.evolucaoMensal} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                      <XAxis dataKey="mes" fontSize={11} stroke="hsl(var(--muted-foreground))" />
+                      <YAxis fontSize={11} tickFormatter={fmtK} stroke="hsl(var(--muted-foreground))" />
+                      <Tooltip
+                        formatter={(v: number) => fmtBRL(v)}
+                        contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid hsl(var(--border))" }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="receita" name="Receita" fill="hsl(142,70%,45%)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="despesa" name="Despesa" fill="hsl(0,75%,55%)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="lucro" name="Lucro" fill="hsl(215,80%,55%)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+
           {/* Tabela por Cliente */}
           <Card className="rounded-2xl border-border/60 mb-4">
             <CardHeader className="pb-2 flex flex-row items-center justify-between">
@@ -236,7 +279,7 @@ export default function FaturamentoPorCliente() {
                         <TableHead className="text-xs text-right">Recebido</TableHead>
                         <TableHead className="text-xs text-right">A Receber</TableHead>
                         <TableHead className="text-xs text-right">Em Atraso</TableHead>
-                        <TableHead className="text-xs text-right">Despesas</TableHead>
+                        <TableHead className="text-xs text-right">Despesas Alocadas</TableHead>
                         <TableHead className="text-xs text-right">Lucro</TableHead>
                       </TableRow>
                     </TableHeader>
