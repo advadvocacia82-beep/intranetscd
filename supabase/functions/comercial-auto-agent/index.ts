@@ -396,7 +396,7 @@ serve(async (req) => {
       {
         const { data } = await supabase
           .from("whatsapp_ai_agents_pack")
-          .select("id, name, system_prompt, temperatura, modelo, updated_at")
+          .select("id, name, system_prompt, temperatura, modelo, updated_at, direcionamento")
           .eq("sector", "comercial")
           .eq("is_active", true)
           .order("updated_at", { ascending: false })
@@ -414,7 +414,7 @@ serve(async (req) => {
         if (fallbackId) {
           const { data } = await supabase
             .from("whatsapp_ai_agents_pack")
-            .select("id, name, system_prompt, temperatura, modelo")
+            .select("id, name, system_prompt, temperatura, modelo, direcionamento")
             .eq("id", fallbackId)
             .maybeSingle();
           agent = data;
@@ -424,6 +424,9 @@ serve(async (req) => {
 
       if (!agent) {
         action = "no_agent_available";
+      } else if (!agent.system_prompt || !String(agent.system_prompt).trim()) {
+        // Sem prompt configurado em /automacao/agentes — não improvisa.
+        action = "agent_without_prompt";
       } else {
         // Últimas 10 mensagens da conversa em ordem cronológica
         const { data: historyRaw } = await supabase
@@ -433,24 +436,34 @@ serve(async (req) => {
           .order("created_at", { ascending: false })
           .limit(10);
         const history = (historyRaw || []).reverse();
+
+        // FONTE ÚNICA DE VERDADE: prompt + direcionamento configurados em /automacao/agentes
+        const directiveBlock = agent.direcionamento
+          ? `\n\n## DIRECIONAMENTO CONFIGURADO\n${String(agent.direcionamento)}`
+          : "";
+        const contextBlock =
+          `\n\n## CONTEXTO DESTA CONVERSA\n` +
+          `- Canal: WhatsApp Comercial (Meta Ads / Instagram / Facebook)\n` +
+          `- Contato: ${conv.contact_name || "lead novo, sem nome capturado"}\n` +
+          `- Telefone: ${conv.contact_phone}\n` +
+          `- Responda em português brasileiro, curto e objetivo.`;
+
         const chatMessages = [
           {
             role: "system",
             content:
-              COLD_LEAD_GUARDRAIL +
-              "\n\n---\n" +
-              (agent.system_prompt ||
-                "Você é um agente de qualificação comercial profissional do escritório Dra. Sueli Pereira Dias.") +
-              `\n\nVocê está conversando com ${conv.contact_name || "um lead novo (sem histórico)"} via WhatsApp. ` +
-              "Origem do lead: Meta Ads / Instagram / Facebook. Status atual: lead frio em qualificação inicial. " +
-              "Colete progressivamente: nome completo, motivo do contato, tipo de problema jurídico, urgência e se deseja agendar reunião. " +
-              "Responda curto, gentil e objetivo em português brasileiro.",
+              String(agent.system_prompt) +
+              directiveBlock +
+              contextBlock +
+              "\n\n---\n## GUARDRAIL OBRIGATÓRIO (não sobrescreve o prompt acima)\n" +
+              COLD_LEAD_GUARDRAIL,
           },
           ...history.map((m: any) => ({
             role: m.is_from_contact ? "user" : "assistant",
             content: m.content || "",
           })),
         ];
+
 
         const key = Deno.env.get("LOVABLE_API_KEY");
         if (!key) {
