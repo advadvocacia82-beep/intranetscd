@@ -1401,6 +1401,89 @@ export default function ComercialWhatsApp() {
     );
   };
 
+  // ─── Anexar arquivo / áudio ──────────────────────────────────────────────
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const [recording, setRecording] = useState(false);
+
+  const blobToBase64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+
+  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !active) return;
+    if (file.size > 16 * 1024 * 1024) {
+      toast({ title: "Arquivo muito grande", description: "Limite 16MB.", variant: "destructive" });
+      return;
+    }
+    const base64 = await blobToBase64(file);
+    let messageType: "image" | "video" | "document" = "document";
+    if (file.type.startsWith("image/")) messageType = "image";
+    else if (file.type.startsWith("video/")) messageType = "video";
+    send.mutate(
+      {
+        conversationId: active.id,
+        phone: active.contact_phone,
+        lid: active.contact_lid,
+        content: draft.trim(),
+        messageType,
+        fileBase64: base64,
+        fileName: file.name,
+        sector: "comercial",
+      },
+      { onSuccess: () => setDraft("") },
+    );
+  };
+
+  const startRecording = async () => {
+    if (!active) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        if (blob.size < 1024) {
+          toast({ title: "Áudio vazio", description: "Grave novamente.", variant: "destructive" });
+          return;
+        }
+        const base64 = await blobToBase64(blob);
+        send.mutate({
+          conversationId: active.id,
+          phone: active.contact_phone,
+          lid: active.contact_lid,
+          content: "",
+          messageType: "audio",
+          fileBase64: base64,
+          sector: "comercial",
+        });
+      };
+      mediaRecorderRef.current = mr;
+      mr.start();
+      setRecording(true);
+    } catch {
+      toast({ title: "Microfone indisponível", description: "Permita o acesso ao microfone.", variant: "destructive" });
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    setRecording(false);
+  };
+
+
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
       {/* Header */}
