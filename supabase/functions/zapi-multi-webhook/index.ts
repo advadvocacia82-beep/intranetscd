@@ -306,6 +306,7 @@ serve(async (req) => {
           last_message: content,
           unread_count: fromMe ? 0 : ((conv as any).unread_count || 0) + 1,
         };
+        if (isGroup) updates.is_group = true;
         if (
           senderName &&
           senderName.length >= ((conv as any).contact_name || "").length
