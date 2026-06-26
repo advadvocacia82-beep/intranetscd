@@ -383,6 +383,43 @@ export default function CrmPipelinePage() {
     load();
   }
 
+  async function acceptAiSuggestion(l: Lead) {
+    if (!l.ai_suggestion) return;
+    const toStage = l.ai_suggestion.to_stage;
+    const reason = l.ai_suggestion.reason;
+    setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, updated_at: new Date().toISOString() })
+      .eq("id", l.id);
+    if (error) {
+      toast.error("Falha ao aplicar sugestão");
+      load();
+      return;
+    }
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: l.id,
+      tipo: "stage_updated_ai_accepted",
+      from_stage: l.etapa,
+      to_stage: toStage,
+      is_manual: true,
+      payload: { reason, confidence: l.ai_suggestion.confidence },
+    });
+    toast.success(`Movido para ${STAGE_LABEL[toStage] || toStage}`);
+  }
+
+  async function dismissAiSuggestion(l: Lead) {
+    setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, ai_suggestion: null } : x)));
+    await supabase.from("crm_leads").update({ ai_suggestion: null, updated_at: new Date().toISOString() }).eq("id", l.id);
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: l.id,
+      tipo: "ai_suggestion_dismissed",
+      from_stage: l.etapa,
+      to_stage: l.ai_suggestion?.to_stage ?? null,
+      is_manual: true,
+      payload: { reason: l.ai_suggestion?.reason },
+    });
+  }
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -390,7 +427,7 @@ export default function CrmPipelinePage() {
     setLoading(true);
     const { data, error } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes")
+      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes, ai_suggestion, ai_moved_at, ai_last_reason, manual_override_at")
       .order("updated_at", { ascending: false });
     if (error) {
       toast.error("Erro ao carregar leads");
