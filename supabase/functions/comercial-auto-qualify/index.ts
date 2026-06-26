@@ -276,6 +276,8 @@ Deno.serve(async (req) => {
       .eq("telefone", phone)
       .maybeSingle();
 
+    let leadIdForAnalysis: string | null = existingLead?.id ?? null;
+
     if (existingLead) {
       const newScore = Math.max(
         0,
@@ -290,16 +292,34 @@ Deno.serve(async (req) => {
         })
         .eq("id", existingLead.id);
     } else {
-      await supabase.from("crm_leads").insert({
-        nome: conv.contact_name || phone || "Lead WhatsApp",
-        telefone: phone,
-        origem: "whatsapp_comercial",
-        status: cls.status,
-        pontuacao: Math.max(0, cls.score_delta),
-        responsavel_id: conv.user_id,
-        created_by: conv.user_id,
-        observacoes: `Auto-criado via WhatsApp. Intent: ${cls.intent}. Motivo: ${cls.reason}`,
-      });
+      const { data: inserted } = await supabase
+        .from("crm_leads")
+        .insert({
+          nome: conv.contact_name || phone || "Lead WhatsApp",
+          telefone: phone,
+          origem: "whatsapp_comercial",
+          status: cls.status,
+          pontuacao: Math.max(0, cls.score_delta),
+          responsavel_id: conv.user_id,
+          created_by: conv.user_id,
+          whatsapp_conversation_id: conv.id,
+          observacoes: `Auto-criado via WhatsApp. Intent: ${cls.intent}. Motivo: ${cls.reason}`,
+        })
+        .select("id")
+        .maybeSingle();
+      leadIdForAnalysis = inserted?.id ?? null;
+    }
+
+    // Dispara análise de pipeline (fire-and-forget)
+    if (leadIdForAnalysis) {
+      fetch(`${SUPABASE_URL}/functions/v1/crm-analyze-lead`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${SERVICE_KEY}`,
+        },
+        body: JSON.stringify({ leadId: leadIdForAnalysis }),
+      }).catch((e) => console.error("[auto-qualify] analyze-lead dispatch failed", e));
     }
 
     // Logs visíveis no diagnóstico

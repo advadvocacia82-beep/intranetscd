@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X } from "lucide-react";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import {
   DndContext,
@@ -53,6 +53,13 @@ const STAGES: Stage[] = [
   { id: "perdido",              label: "Perdido / Sem Resposta",       emoji: "⚫", bar: "bg-zinc-600",    cardBg: "bg-zinc-50 dark:bg-zinc-900/40",       badge: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
 ];
 
+type AiSuggestion = {
+  to_stage: string;
+  confidence: number;
+  reason: string;
+  suggested_at?: string;
+};
+
 type Lead = {
   id: string;
   nome: string | null;
@@ -66,6 +73,23 @@ type Lead = {
   updated_at: string | null;
   created_at?: string | null;
   observacoes?: string | null;
+  ai_suggestion?: AiSuggestion | null;
+  ai_moved_at?: string | null;
+  ai_last_reason?: string | null;
+  manual_override_at?: string | null;
+};
+
+const STAGE_LABEL: Record<string, string> = {
+  novo_lead: "Novo Lead",
+  primeiro_contato: "Primeiro Contato",
+  em_qualificacao: "Em Qualificação",
+  qualificado: "Qualificado",
+  encaminhado_humano: "Encaminhado p/ Humano",
+  em_atendimento: "Em Atendimento",
+  agendamento_marcado: "Agendamento Marcado",
+  proposta_enviada: "Proposta Enviada",
+  cliente_fechado: "Cliente Fechado",
+  perdido: "Perdido",
 };
 
 function initials(name?: string | null) {
@@ -79,12 +103,16 @@ function LeadCard({
   onEdit,
   onNote,
   onDelete,
+  onAcceptAi,
+  onDismissAi,
 }: {
   lead: Lead;
   stage: Stage;
   onEdit?: (l: Lead) => void;
   onNote?: (l: Lead) => void;
   onDelete?: (l: Lead) => void;
+  onAcceptAi?: (l: Lead) => void;
+  onDismissAi?: (l: Lead) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
   return (
@@ -159,6 +187,59 @@ function LeadCard({
                   📝 {lead.observacoes}
                 </p>
               )}
+              {/* IA: movimento automático recente */}
+              {lead.ai_moved_at && !lead.ai_suggestion && (
+                <div
+                  className="mt-1.5 flex items-center gap-1 text-[10px] text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200/60 dark:border-purple-800/40 rounded px-1.5 py-0.5"
+                  title={lead.ai_last_reason || "Movido pela IA"}
+                >
+                  <Bot size={11} />
+                  <span className="font-semibold">IA moveu</span>
+                  <span className="truncate text-purple-600/80 dark:text-purple-400/80">
+                    · {lead.ai_last_reason}
+                  </span>
+                </div>
+              )}
+              {/* IA: sugestão de mudança */}
+              {lead.ai_suggestion && (
+                <div
+                  className="mt-1.5 rounded border border-amber-200/70 dark:border-amber-700/40 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-1"
+                  title={lead.ai_suggestion.reason}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center gap-1 text-[10px] text-amber-800 dark:text-amber-200 font-semibold">
+                    <Sparkles size={11} />
+                    Sugestão IA · {Math.round((lead.ai_suggestion.confidence ?? 0) * 100)}%
+                  </div>
+                  <p className="text-[10px] text-amber-900/90 dark:text-amber-100/90 line-clamp-2 mt-0.5">
+                    Mover para <b>{STAGE_LABEL[lead.ai_suggestion.to_stage] || lead.ai_suggestion.to_stage}</b> — {lead.ai_suggestion.reason}
+                  </p>
+                  {(onAcceptAi || onDismissAi) && (
+                    <div className="flex items-center gap-1 mt-1">
+                      {onAcceptAi && (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="h-6 px-2 text-[10px] gap-1"
+                          onClick={() => onAcceptAi(lead)}
+                        >
+                          <Check size={11} /> Aceitar
+                        </Button>
+                      )}
+                      {onDismissAi && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[10px] gap-1"
+                          onClick={() => onDismissAi(lead)}
+                        >
+                          <X size={11} /> Ignorar
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-1.5 mt-1.5">
                 {lead.origem && (
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
@@ -186,6 +267,8 @@ function StageColumn({
   onEdit,
   onNote,
   onDelete,
+  onAcceptAi,
+  onDismissAi,
 }: {
   stage: Stage;
   leads: Lead[];
@@ -193,6 +276,8 @@ function StageColumn({
   onEdit: (l: Lead) => void;
   onNote: (l: Lead) => void;
   onDelete: (l: Lead) => void;
+  onAcceptAi: (l: Lead) => void;
+  onDismissAi: (l: Lead) => void;
 }) {
   const { setNodeRef } = useDroppable({ id: stage.id });
   return (
@@ -212,7 +297,7 @@ function StageColumn({
         }`}
       >
         {leads.map((l) => (
-          <LeadCard key={l.id} lead={l} stage={stage} onEdit={onEdit} onNote={onNote} onDelete={onDelete} />
+          <LeadCard key={l.id} lead={l} stage={stage} onEdit={onEdit} onNote={onNote} onDelete={onDelete} onAcceptAi={onAcceptAi} onDismissAi={onDismissAi} />
         ))}
         {leads.length === 0 && (
           <div className="border border-dashed border-border/60 rounded-lg p-6 text-center">
@@ -298,6 +383,43 @@ export default function CrmPipelinePage() {
     load();
   }
 
+  async function acceptAiSuggestion(l: Lead) {
+    if (!l.ai_suggestion) return;
+    const toStage = l.ai_suggestion.to_stage;
+    const reason = l.ai_suggestion.reason;
+    setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, updated_at: new Date().toISOString() })
+      .eq("id", l.id);
+    if (error) {
+      toast.error("Falha ao aplicar sugestão");
+      load();
+      return;
+    }
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: l.id,
+      tipo: "stage_updated_ai_accepted",
+      from_stage: l.etapa,
+      to_stage: toStage,
+      is_manual: true,
+      payload: { reason, confidence: l.ai_suggestion.confidence },
+    });
+    toast.success(`Movido para ${STAGE_LABEL[toStage] || toStage}`);
+  }
+
+  async function dismissAiSuggestion(l: Lead) {
+    setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, ai_suggestion: null } : x)));
+    await supabase.from("crm_leads").update({ ai_suggestion: null, updated_at: new Date().toISOString() }).eq("id", l.id);
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: l.id,
+      tipo: "ai_suggestion_dismissed",
+      from_stage: l.etapa,
+      to_stage: l.ai_suggestion?.to_stage ?? null,
+      is_manual: true,
+      payload: { reason: l.ai_suggestion?.reason },
+    });
+  }
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -305,7 +427,7 @@ export default function CrmPipelinePage() {
     setLoading(true);
     const { data, error } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes")
+      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes, ai_suggestion, ai_moved_at, ai_last_reason, manual_override_at")
       .order("updated_at", { ascending: false });
     if (error) {
       toast.error("Erro ao carregar leads");
@@ -511,7 +633,7 @@ export default function CrmPipelinePage() {
               <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
                 {STAGES.map((stage) => (
                   <div key={stage.id} className="snap-start">
-                    <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
+                    <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} onAcceptAi={acceptAiSuggestion} onDismissAi={dismissAiSuggestion} />
                   </div>
                 ))}
               </div>

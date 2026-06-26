@@ -1,0 +1,323 @@
+// crm-analyze-lead
+// Analisa as últimas mensagens do WhatsApp de um lead e decide:
+//  - move automaticamente (confidence > 0.85)
+//  - sugere mudança (0.60 - 0.84)
+//  - apenas registra (< 0.60)
+// Respeita override manual recente (< 10 min) e nunca regride (exceto encaminhado_humano).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+
+const STAGES = [
+  "novo_lead",
+  "primeiro_contato",
+  "em_qualificacao",
+  "qualificado",
+  "proposta_enviada",
+  "agendamento_marcado",
+  "em_atendimento",
+  "encaminhado_humano",
+  "cliente_fechado",
+  "perdido",
+] as const;
+type Stage = typeof STAGES[number];
+
+const ORDER: Record<Stage, number> = {
+  novo_lead: 0,
+  primeiro_contato: 1,
+  em_qualificacao: 2,
+  qualificado: 3,
+  proposta_enviada: 4,
+  agendamento_marcado: 5,
+  em_atendimento: 6,
+  encaminhado_humano: 7,
+  cliente_fechado: 8,
+  perdido: 9,
+};
+
+const HUMAN_TRIGGERS = [
+  "falar com humano",
+  "falar com alguem",
+  "falar com alguém",
+  "atendente humano",
+  "quero um atendente",
+  "quero falar com advogado",
+  "falar com advogada",
+  "reclamacao",
+  "reclamação",
+];
+
+function norm(s: string) {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+async function classifyAi(history: string, currentStage: Stage): Promise<{
+  new_stage: Stage;
+  confidence: number;
+  reason: string;
+} | null> {
+  if (!LOVABLE_API_KEY) return null;
+  const prompt = `Você é um analista comercial de um escritório de advocacia. Classifique a etapa do funil para este lead com base nas mensagens recentes do WhatsApp.
+
+ETAPAS POSSÍVEIS (ordem de progressão):
+- novo_lead: ainda sem resposta do lead
+- primeiro_contato: lead respondeu, conversa iniciada
+- em_qualificacao: faz perguntas sobre o serviço / fornece informações
+- qualificado: necessidade jurídica/comercial confirmada
+- proposta_enviada: proposta/orçamento foi enviado
+- agendamento_marcado: reunião/consulta agendada
+- em_atendimento: caso em andamento com humano
+- encaminhado_humano: pediu humano, caso complexo, reclamação
+- cliente_fechado: contrato confirmado
+- perdido: desinteresse explícito ou sem resposta
+
+ETAPA ATUAL: ${currentStage}
+
+HISTÓRICO (mais recente embaixo):
+${history.slice(-3000)}
+
+Responda APENAS um JSON:
+{"new_stage":"<uma das etapas>","confidence":0.0-1.0,"reason":"motivo curto em pt-BR"}`;
+
+  try {
+    const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+      }),
+    });
+    if (!r.ok) {
+      console.error("[crm-analyze-lead] AI error", r.status, await r.text());
+      return null;
+    }
+    const j = await r.json();
+    const parsed = JSON.parse(j?.choices?.[0]?.message?.content || "{}");
+    if (!parsed?.new_stage || !STAGES.includes(parsed.new_stage)) return null;
+    const confidence = Math.max(0, Math.min(1, Number(parsed.confidence) || 0));
+    return { new_stage: parsed.new_stage, confidence, reason: String(parsed.reason || "") };
+  } catch (e) {
+    console.error("[crm-analyze-lead] AI exception", e);
+    return null;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const leadId: string | undefined = body.leadId || body.lead_id;
+    if (!leadId) {
+      return new Response(JSON.stringify({ error: "leadId required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    const { data: lead, error: le } = await supabase
+      .from("crm_leads")
+      .select("id, etapa, telefone, whatsapp_conversation_id, manual_override_at")
+      .eq("id", leadId)
+      .maybeSingle();
+    if (le || !lead) {
+      return new Response(JSON.stringify({ error: "lead not found" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const currentStage = (lead.etapa as Stage) || "novo_lead";
+
+    // Respeita override manual recente
+    if (lead.manual_override_at) {
+      const ageMin = (Date.now() - new Date(lead.manual_override_at).getTime()) / 60000;
+      if (ageMin < 10) {
+        return new Response(
+          JSON.stringify({ skipped: "manual_override_recent", age_minutes: ageMin }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
+
+    // Pega conversa do lead
+    let convId = lead.whatsapp_conversation_id as string | null;
+    if (!convId && lead.telefone) {
+      const phone = String(lead.telefone).replace(/\D/g, "");
+      const { data: conv } = await supabase
+        .from("whatsapp_conversations")
+        .select("id")
+        .eq("contact_phone", phone)
+        .eq("sector", "comercial")
+        .maybeSingle();
+      convId = conv?.id || null;
+    }
+    if (!convId) {
+      return new Response(JSON.stringify({ skipped: "no_conversation" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: msgs } = await supabase
+      .from("whatsapp_messages")
+      .select("content, is_from_contact, created_at")
+      .eq("conversation_id", convId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    const ordered = (msgs || []).slice().reverse();
+    const history = ordered
+      .map((m) => `${m.is_from_contact ? "Lead" : "Atendente"}: ${m.content || ""}`)
+      .join("\n");
+    const lastInbound = ordered.filter((m) => m.is_from_contact).slice(-1)[0];
+
+    // 1) Atalho: encaminhamento humano por regra (override imediato)
+    const last = norm(lastInbound?.content || "");
+    if (last && HUMAN_TRIGGERS.some((k) => last.includes(k))) {
+      const decision = {
+        new_stage: "encaminhado_humano" as Stage,
+        confidence: 0.99,
+        reason: "Lead pediu atendimento humano",
+      };
+      await applyMove(supabase, lead.id, currentStage, decision, "rule_human");
+      return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // 2) Se há resposta do lead e ainda está em novo_lead → primeiro_contato (alta confiança)
+    if (currentStage === "novo_lead" && lastInbound) {
+      const decision = {
+        new_stage: "primeiro_contato" as Stage,
+        confidence: 0.95,
+        reason: "Lead respondeu pela primeira vez",
+      };
+      await applyMove(supabase, lead.id, currentStage, decision, "rule_first_reply");
+      // Continua para análise IA (pode evoluir mais ainda)
+    }
+
+    // 3) Classificação IA
+    const ai = await classifyAi(history, currentStage);
+    if (!ai) {
+      return new Response(JSON.stringify({ skipped: "ai_unavailable" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const curOrder = ORDER[currentStage];
+    const newOrder = ORDER[ai.new_stage];
+
+    // Nunca regredir (exceto humano, que já foi tratado acima)
+    if (newOrder < curOrder && ai.new_stage !== "encaminhado_humano") {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_no_op_regression",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: { ...ai, blocked: "no_regression" },
+      });
+      return new Response(JSON.stringify({ ok: true, action: "no_op", decision: ai }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Mesma etapa → nada a fazer
+    if (newOrder === curOrder) {
+      return new Response(JSON.stringify({ ok: true, action: "no_change", decision: ai }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (ai.confidence >= 0.85) {
+      await applyMove(supabase, lead.id, currentStage, ai, "ai_auto");
+      return new Response(JSON.stringify({ ok: true, action: "move_stage", decision: ai }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (ai.confidence >= 0.6) {
+      // Sugestão
+      await supabase
+        .from("crm_leads")
+        .update({
+          ai_suggestion: {
+            to_stage: ai.new_stage,
+            confidence: ai.confidence,
+            reason: ai.reason,
+            suggested_at: new Date().toISOString(),
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", lead.id);
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_suggestion",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: ai,
+      });
+      return new Response(JSON.stringify({ ok: true, action: "suggest", decision: ai }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Baixa confiança → apenas log
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: lead.id,
+      tipo: "ai_low_confidence",
+      from_stage: currentStage,
+      to_stage: ai.new_stage,
+      payload: ai,
+    });
+    return new Response(JSON.stringify({ ok: true, action: "low_confidence", decision: ai }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (e: any) {
+    console.error("[crm-analyze-lead] fatal", e);
+    return new Response(JSON.stringify({ error: e?.message || String(e) }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
+async function applyMove(
+  supabase: ReturnType<typeof createClient>,
+  leadId: string,
+  fromStage: Stage,
+  decision: { new_stage: Stage; confidence: number; reason: string },
+  trigger: string,
+) {
+  await supabase
+    .from("crm_leads")
+    .update({
+      etapa: decision.new_stage,
+      ai_moved_at: new Date().toISOString(),
+      ai_last_reason: decision.reason,
+      ai_suggestion: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", leadId);
+
+  await supabase.from("crm_pipeline_events").insert({
+    lead_id: leadId,
+    tipo: "stage_updated_ai",
+    from_stage: fromStage,
+    to_stage: decision.new_stage,
+    is_manual: false,
+    payload: { ...decision, trigger },
+  });
+}
