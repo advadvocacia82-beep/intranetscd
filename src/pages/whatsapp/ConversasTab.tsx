@@ -241,12 +241,15 @@ function ConvItem({
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-500" />
           )}
           <div className="relative shrink-0">
-            <div
-              className="h-10 w-10 rounded-full flex items-center justify-center text-white text-xs font-bold"
-              style={{ backgroundColor: avatarBg }}
-            >
-              {initials}
-            </div>
+            <Avatar className="h-10 w-10">
+              <AvatarImage src={conv.profile_picture_url || undefined} alt={conv.contact_name || conv.contact_phone} />
+              <AvatarFallback
+                className="text-white text-xs font-bold"
+                style={{ backgroundColor: avatarBg }}
+              >
+                {initials}
+              </AvatarFallback>
+            </Avatar>
             {activeAgent && !conv.ai_disabled && (
               <span
                 className="absolute -top-1 -left-1 bg-[hsl(var(--wa-accent-blue))] rounded-full w-4 h-4 flex items-center justify-center border-2 border-[hsl(var(--wa-bg-base))]"
