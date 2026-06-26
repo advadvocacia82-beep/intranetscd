@@ -230,6 +230,7 @@ export default function CrmPipelinePage() {
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>("funil");
 
   // Action dialogs state
   const [editLead, setEditLead] = useState<Lead | null>(null);
