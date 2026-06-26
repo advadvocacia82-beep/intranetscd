@@ -21,16 +21,17 @@ import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import {
   Receipt, FileText, Search, Loader2, Download, TrendingUp, Wallet,
-  AlertTriangle, Calendar as CalendarIcon, FileSpreadsheet,
+  AlertTriangle, Calendar as CalendarIcon, FileSpreadsheet, DollarSign,
+  TrendingDown, Percent, PiggyBank,
 } from "lucide-react";
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList,
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Legend,
 } from "recharts";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  aggregateByCliente, calcKPIs, exportExcel, exportPDF, fetchUnifiedAll,
+  aggregateByCliente, calcKPIs, computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
   fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
 } from "@/lib/faturamentoCliente";
 
