@@ -938,7 +938,171 @@ function ZapiTestConnectionButton() {
   );
 }
 
+// ─── Conectar WhatsApp Comercial via QR Code ───────────────────────────────
+function ConectarWhatsAppButton() {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"disconnected" | "waiting_scan" | "connected">("disconnected");
+  const [phone, setPhone] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<number | null>(null);
+  const qrTimerRef = useRef<number | null>(null);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(60);
+
+  const fetchStatus = async () => {
+    const { data, error } = await supabase.functions.invoke("zapi-comercial-qr", {
+      body: { action: "status" },
+    });
+    if (error) { setError(error.message); return null; }
+    setStatus(data?.status || "disconnected");
+    setPhone(data?.phone || null);
+    return data;
+  };
+
+  const fetchQr = async () => {
+    setLoading(true); setError(null);
+    const { data, error } = await supabase.functions.invoke("zapi-comercial-qr", {
+      body: { action: "qr" },
+    });
+    setLoading(false);
+    if (error) { setError(error.message); return; }
+    if (data?.status === "connected") {
+      setStatus("connected");
+      setPhone(data?.phone || null);
+      setQr(null);
+      return;
+    }
+    setQr(data?.qrCodeBase64 || null);
+    setStatus(data?.qrCodeBase64 ? "waiting_scan" : "disconnected");
+    setQrSecondsLeft(60);
+    if (!data?.qrCodeBase64) setError(data?.error || "Não foi possível gerar o QR Code");
+  };
+
+  const disconnect = async () => {
+    if (!confirm("Desconectar o WhatsApp Comercial?")) return;
+    setLoading(true);
+    await supabase.functions.invoke("zapi-comercial-qr", { body: { action: "disconnect" } });
+    setLoading(false);
+    setStatus("disconnected"); setPhone(null); setQr(null);
+    toast({ title: "WhatsApp Comercial desconectado" });
+  };
+
+  // Polling status a cada 3s enquanto modal aberto e não conectado
+  useEffect(() => {
+    if (!open) {
+      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+      if (qrTimerRef.current) { clearInterval(qrTimerRef.current); qrTimerRef.current = null; }
+      return;
+    }
+    fetchStatus();
+    pollRef.current = window.setInterval(async () => {
+      const d = await fetchStatus();
+      if (d?.status === "connected") {
+        setQr(null);
+        if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+        if (qrTimerRef.current) { clearInterval(qrTimerRef.current); qrTimerRef.current = null; }
+        toast({ title: "WhatsApp Comercial conectado!", description: d?.phone || "" });
+      }
+    }, 3000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+      if (qrTimerRef.current) clearInterval(qrTimerRef.current);
+    };
+  }, [open]);
+
+  // Countdown / auto-refresh QR a cada 60s
+  useEffect(() => {
+    if (!qr || status !== "waiting_scan") return;
+    setQrSecondsLeft(60);
+    qrTimerRef.current = window.setInterval(() => {
+      setQrSecondsLeft((s) => {
+        if (s <= 1) { fetchQr(); return 60; }
+        return s - 1;
+      });
+    }, 1000);
+    return () => { if (qrTimerRef.current) clearInterval(qrTimerRef.current); };
+  }, [qr, status]);
+
+  const statusBadge = status === "connected"
+    ? <Badge className="bg-green-600 hover:bg-green-600">🟢 Conectado</Badge>
+    : status === "waiting_scan"
+    ? <Badge className="bg-yellow-500 hover:bg-yellow-500 text-black">🟡 Aguardando QR Code</Badge>
+    : <Badge variant="destructive">🔴 Desconectado</Badge>;
+
+  return (
+    <>
+      <Button
+        variant="default"
+        size="sm"
+        onClick={() => setOpen(true)}
+        className="h-8 gap-1.5"
+      >
+        <Plug className="h-3.5 w-3.5" />
+        <span className="text-xs">Conectar WhatsApp Comercial</span>
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Conectar WhatsApp Comercial</DialogTitle>
+            <DialogDescription>
+              Escaneie o QR Code no WhatsApp para conectar o WhatsApp Comercial do escritório.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">Status da instância</span>
+            {statusBadge}
+          </div>
+
+          <div className="flex flex-col items-center justify-center gap-3 py-4 min-h-[280px]">
+            {status === "connected" ? (
+              <div className="text-center space-y-2">
+                <CheckCircle2 className="h-16 w-16 text-green-600 mx-auto" />
+                <div className="text-sm font-medium">WhatsApp Comercial conectado</div>
+                {phone && <div className="text-xs text-muted-foreground font-mono">{phone}</div>}
+              </div>
+            ) : loading ? (
+              <Loader2 className="h-12 w-12 animate-spin text-muted-foreground" />
+            ) : qr ? (
+              <>
+                <img src={qr} alt="QR Code" className="w-64 h-64 rounded border bg-white p-2" />
+                <div className="text-xs text-muted-foreground">
+                  Expira em <b>{qrSecondsLeft}s</b> · atualiza automaticamente
+                </div>
+              </>
+            ) : (
+              <div className="text-center space-y-3">
+                <XCircle className="h-12 w-12 text-muted-foreground mx-auto" />
+                <div className="text-sm text-muted-foreground">
+                  {error || "Clique em Gerar QR Code para iniciar"}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex-row gap-2 justify-between sm:justify-between">
+            {status === "connected" ? (
+              <Button variant="destructive" size="sm" onClick={disconnect} disabled={loading}>
+                Desconectar
+              </Button>
+            ) : (
+              <Button variant="default" size="sm" onClick={fetchQr} disabled={loading}>
+                <RefreshCw className="h-3.5 w-3.5 mr-1" />
+                {qr ? "Atualizar QR Code" : "Gerar QR Code"}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 // ─── Configurar webhook Z-API Comercial ────────────────────────────────────
+
 function SetupWebhookButton() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
