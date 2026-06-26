@@ -286,6 +286,7 @@ serve(async (req) => {
           last_message_at: new Date().toISOString(),
           last_message: content,
           unread_count: fromMe ? 0 : 1,
+          is_group: isGroup,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
 
