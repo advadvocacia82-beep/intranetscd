@@ -209,7 +209,16 @@ function AutoQualifyToggle() {
                 {!a.is_active ? " (inativo)" : ""}
               </SelectItem>
             ))}
+            <div className="border-t mt-1 pt-1 px-2 pb-1">
+              <Link
+                to="/automacao/agentes?sector=comercial"
+                className="flex items-center gap-1.5 text-[11px] text-primary hover:underline"
+              >
+                <Pencil className="h-3 w-3" /> Editar / gerar prompt com IA
+              </Link>
+            </div>
           </SelectContent>
+
         </Select>
       </div>
       {agentId && (
