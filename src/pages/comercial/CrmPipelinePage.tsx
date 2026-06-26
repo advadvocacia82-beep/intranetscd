@@ -409,40 +409,68 @@ export default function CrmPipelinePage() {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-          <RefreshCw size={14} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
-          Atualizar
-        </Button>
-      </motion.div>
-
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
-        className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4 flex items-center gap-3 rounded-xl">
-          <div className="p-2 rounded-lg bg-primary/10"><Users size={20} className="text-primary" /></div>
-          <div><p className="text-xs text-muted-foreground">Total de Leads</p><p className="text-lg font-bold">{total}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3 rounded-xl">
-          <div className="p-2 rounded-lg bg-blue-500/10"><MessageCircle size={20} className="text-blue-600" /></div>
-          <div><p className="text-xs text-muted-foreground">Ativos no Funil</p><p className="text-lg font-bold">{ativos}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3 rounded-xl">
-          <div className="p-2 rounded-lg bg-emerald-500/10"><TrendingUp size={20} className="text-emerald-600" /></div>
-          <div><p className="text-xs text-muted-foreground">Clientes Fechados</p><p className="text-lg font-bold">{fechados}</p></div>
-        </Card>
-      </motion.div>
-
-      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
-        <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
-          {STAGES.map((stage) => (
-            <div key={stage.id} className="snap-start">
-              <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
-            </div>
-          ))}
+        <div className="flex items-center gap-2">
+          <Button
+            variant={tab === "dashboard" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setTab("dashboard")}
+          >
+            <BarChart3 size={14} className="mr-2" />
+            Dashboard
+          </Button>
+          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw size={14} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setTab("dashboard")}>
+            <LineChartIcon size={14} className="mr-2" />
+            Analytics
+          </Button>
         </div>
-        <DragOverlay>
-          {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
-        </DragOverlay>
-      </DndContext>
+      </motion.div>
+
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <TabsList className="flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="dashboard">📊 Dashboard</TabsTrigger>
+          <TabsTrigger value="funil">🗂️ Funil</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="dashboard" className="mt-6">
+          <CrmAnalyticsDashboard leads={leads} loading={loading} />
+        </TabsContent>
+
+        <TabsContent value="funil" className="mt-6 space-y-6">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card className="p-4 flex items-center gap-3 rounded-xl">
+              <div className="p-2 rounded-lg bg-primary/10"><Users size={20} className="text-primary" /></div>
+              <div><p className="text-xs text-muted-foreground">Total de Leads</p><p className="text-lg font-bold">{total}</p></div>
+            </Card>
+            <Card className="p-4 flex items-center gap-3 rounded-xl">
+              <div className="p-2 rounded-lg bg-blue-500/10"><MessageCircle size={20} className="text-blue-600" /></div>
+              <div><p className="text-xs text-muted-foreground">Ativos no Funil</p><p className="text-lg font-bold">{ativos}</p></div>
+            </Card>
+            <Card className="p-4 flex items-center gap-3 rounded-xl">
+              <div className="p-2 rounded-lg bg-emerald-500/10"><TrendingUp size={20} className="text-emerald-600" /></div>
+              <div><p className="text-xs text-muted-foreground">Clientes Fechados</p><p className="text-lg font-bold">{fechados}</p></div>
+            </Card>
+          </motion.div>
+
+          <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+            <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
+              {STAGES.map((stage) => (
+                <div key={stage.id} className="snap-start">
+                  <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
+                </div>
+              ))}
+            </div>
+            <DragOverlay>
+              {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
+            </DragOverlay>
+          </DndContext>
+        </TabsContent>
+      </Tabs>
+
 
       {/* Editar Lead */}
       <Dialog open={!!editLead} onOpenChange={(o) => !o && setEditLead(null)}>
