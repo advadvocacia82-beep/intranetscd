@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LineChart as LineChartIcon } from "lucide-react";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { motion, AnimatePresence } from "framer-motion";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon } from "lucide-react";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import {
   DndContext,
