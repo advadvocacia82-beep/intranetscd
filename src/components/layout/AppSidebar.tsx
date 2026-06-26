@@ -123,18 +123,6 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: "CRM",
-    icon: Users,
-    moduleKey: "crm",
-    children: [
-      { label: "Clientes", path: "/crm/clientes" },
-      { label: "Oportunidades", path: "/crm/oportunidades" },
-      { label: "Leads", path: "/crm/leads" },
-      { label: "Pipeline", path: "/crm/pipeline" },
-      { label: "Agentes de IA", path: "/crm/agentes-ia" },
-    ],
-  },
-  {
     label: "RH",
     icon: Users,
     moduleKey: "rh",
