@@ -30,6 +30,8 @@ export interface WConversation {
   created_at: string;
   updated_at: string;
   conversation_state?: Record<string, any> | null;
+  is_group?: boolean;
+  sector?: string | null;
 }
 
 export const LEAD_STATUS_OPTIONS = [
