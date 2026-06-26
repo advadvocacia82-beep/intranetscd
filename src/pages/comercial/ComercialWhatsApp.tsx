@@ -48,6 +48,9 @@ import {
   Activity,
   AlertTriangle,
   Pencil,
+  Paperclip,
+  Mic,
+  Square,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
