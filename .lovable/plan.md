@@ -1,92 +1,55 @@
+## Migração de Agentes IA: WhatsApp → Automação
 
-# Reconstrução do CRM Comercial + WhatsApp + Pipeline Inteligente
-
-Projeto grande. Vou entregar em **4 fases incrementais** para validarmos cada etapa antes da próxima. Cada fase é funcional por si só.
-
----
-
-## Fase 1 — Fundação de dados e eventos (backend)
-
-Sem isso, nada do resto fica confiável.
-
-1. **Schema CRM revisado** (migration):
-   - Adicionar em `crm_leads`: `etapa` (enum nova com 10 estágios), `whatsapp_conversation_id`, `profile_picture_url`, `last_message_at`, `last_message_preview`, `ai_paused`, `manual_override_at`, `meta_ads_campaign`.
-   - Nova tabela `crm_pipeline_events` (event log: `lead_id`, `tipo`, `payload`, `created_at`) — fonte única de verdade para timeline e métricas.
-   - Índices em `etapa`, `last_message_at`, `whatsapp_conversation_id`.
-
-2. **Sincronização WhatsApp → CRM** (edge function nova `crm-sync-from-whatsapp` + trigger):
-   - Toda mensagem inbound em `whatsapp_conversations` setor `comercial` cria/atualiza lead.
-   - Extrai nome (regex já existe em `comercial-auto-agent`) e grava em `crm_leads.nome` + `whatsapp_conversations.contact_name`.
-   - Atualiza `last_message_at`, `last_message_preview`, `profile_picture_url`.
-   - Avança etapa automaticamente conforme heurística (primeira msg → "Novo Lead"; bot respondeu → "Primeiro Contato"; nome+intenção → "Qualificado"; handoff disparado → "Aguardando Agendamento").
-   - **Regra de ouro**: se `manual_override_at` existe e é mais recente que o evento, **não** sobrescreve etapa.
-
-3. **Realtime**: habilitar `supabase_realtime` em `crm_leads` e `crm_pipeline_events`.
+**Estado atual:** já existe `/automacao/agentes` (`AgentesAutomacao.tsx`) e a tabela `whatsapp_ai_agents_pack` é a fonte única de agentes do Comercial/Atendimento. O `ComercialWhatsApp.tsx` também tem editor inline (prompt, modelo, temperatura). É esse editor inline que precisa sumir e ser substituído por seletor read-only.
 
 ---
 
-## Fase 2 — Novo Kanban e Card de Lead (UI)
+### Fase 1 — Banco (migration)
 
-Substitui `src/pages/crm/Pipeline.tsx` e `src/pages/comercial/PipelinePage.tsx` por nova página `ComercialPipeline.tsx`:
+1. Tabela `whatsapp_ai_agents_pack_versions` (versionamento de prompt):
+   - `id`, `agent_id` (FK → pack), `versao` (int), `system_prompt`, `modelo`, `temperatura`, `changed_by` (uuid), `change_note`, `created_at`.
+   - Trigger `trg_agents_pack_version` em UPDATE quando `system_prompt`/`modelo`/`temperatura` mudam → insere snapshot + incrementa `versao_prompt` no pack.
+2. Coluna `versao_prompt int default 1` em `whatsapp_ai_agents_pack`.
+3. Coluna `direcionamento text` (humano / crm / agenda / encerramento) em `whatsapp_ai_agents_pack`.
+4. GRANT + RLS de leitura para `authenticated`, escrita só para `admin` ou owner do agente (mantém padrão atual).
 
-- **10 colunas** conforme especificação (Novo Lead → Fechado Perdido).
-- **Card novo** com: foto WhatsApp (fallback inicial), nome ou "Lead sem nome", número formatado, badge origem (Meta Ads/Orgânico), última mensagem (truncada), timestamp relativo ("há 3 min"), dot verde se ativo nas últimas 5 min, botão "Abrir conversa" (deeplink `/comercial/whatsapp?conv=<id>`).
-- **Drag & drop** entre colunas (usar `@dnd-kit/core` já no projeto se disponível, senão `react-beautiful-dnd`). Soltar grava `manual_override_at = now()` + evento `stage_updated_manual`.
-- **Realtime subscription** em `crm_leads`: cards entram/saem/movem sem refresh.
-- **Edição inline**: clicar nome → editar; menu "..." → pausar IA, editar status, abrir detalhes.
+### Fase 2 — Edge Functions
 
----
+1. **`automacao-agent-generate-prompt`** (nova): wrapper limpo do `whatsapp-agent-generate-prompt` aceitando `agent_type`, `goal`, `office_context`, retornando prompt otimizado. Reusa Anthropic + cache MD5 quando possível.
+2. **`automacao-agent-test`** (nova): recebe `agent_id` + `user_message`, executa o prompt do agente (Anthropic) e retorna resposta para simulador, sem tocar em conversa/lead.
+3. Garantir que `comercial-auto-agent` continua lendo o prompt direto de `whatsapp_ai_agents_pack` (já faz). Nenhuma lógica de IA fica em código de WhatsApp.
 
-## Fase 3 — Header de KPIs + Dashboard de Gráficos
+### Fase 3 — UI Automação (`/automacao/agentes`)
 
-Bloco superior na nova página:
+Reformar `AgentesAutomacao.tsx` em layout de gestão completa:
+- Lista de agentes com badges (ativo/inativo, setor, direcionamento, versão).
+- Botões: **Novo**, **Editar**, **Duplicar**, **Excluir**, **Ativar/Inativar**, **Testar**, **Histórico**.
+- Modal de edição com campos: nome, objetivo (description), prompt completo (Textarea grande), modelo, temperatura, direcionamento (Select), status. Botão **"Gerar prompt com IA"** chamando `automacao-agent-generate-prompt`.
+- Modal **Simular conversa**: input mensagem + saída do agente via `automacao-agent-test`.
+- Drawer **Histórico de versões**: lista versões, botão "Restaurar esta versão" (escreve de volta no agente, o que gera nova versão automaticamente).
 
-- **6 KPI cards**: Leads hoje, Em qualificação, Prontos p/ agendar, Conversão WA→reunião (%), Tempo médio 1ª resposta, Perdidos hoje.
-- **4 gráficos** (recharts, já no projeto):
-  1. Funil horizontal (Novo→Fechado) com contagens.
-  2. Pie: origem dos leads.
-  3. Bar: tempo médio resposta / qualificação / agendamento.
-  4. Bar empilhada: taxa de avanço entre etapas (últimos 30 dias).
+### Fase 4 — WhatsApp Comercial vira só interface
 
-Tudo lê de `crm_leads` + `crm_pipeline_events`.
+Em `src/pages/comercial/ComercialWhatsApp.tsx`:
+- Remover qualquer formulário/modal de edição de agente (prompt, modelo, temperatura, system_prompt etc.).
+- Dropdown de agentes continua, **read-only**, listando `whatsapp_ai_agents_pack` setor=comercial, ativos.
+- Adicionar link "Gerenciar agentes em Automação →" que navega para `/automacao/agentes?sector=comercial`.
+- Mesma limpeza em qualquer outra tela WhatsApp (`/whatsapp` IA tab → também redirecionar para Automação ou virar read-only).
 
----
+### Fase 5 — Sidebar/Manual
 
-## Fase 4 — Integração fina + insights
-
-- **Deeplink bidirecional**: card → conversa, conversa → painel lateral do lead com timeline de eventos.
-- **Atualização de foto**: edge function `comercial-fetch-profile-pic` chama Z-API `/profile-picture` no primeiro contato e em cada abertura de conversa (cache 24h).
-- **Painel de insights**: top origens convertendo, tempo médio de fechamento, taxa de resposta do bot.
-- **Pausar IA por lead**: botão no card que seta `crm_leads.ai_paused = true` e `whatsapp_conversations.ai_disabled = true`.
-
----
-
-## Detalhes técnicos
-
-- Stack: React Query (invalidate por evento realtime), Tailwind, shadcn, recharts, dnd-kit.
-- Edge functions novas: `crm-sync-from-whatsapp`, `comercial-fetch-profile-pic`. Atualizar `comercial-auto-agent` para emitir eventos em `crm_pipeline_events`.
-- Migrations seguem padrão GRANT → RLS → POLICY.
-- Mantém compatibilidade com `crm_leads` atual (campos adicionados, não removidos).
-- Rota nova: `/comercial/pipeline` substitui o antigo (rota velha redireciona).
+- Garantir que "Automação > Agentes IA" aparece como item primário.
+- Atualizar manual: agentes só se editam em Automação.
 
 ---
 
-## Entregáveis por fase
+### Entregável visível
 
-| Fase | Entrega | Valida o quê |
-|------|---------|--------------|
-| 1 | Migrations + edge `crm-sync-from-whatsapp` + realtime | Leads aparecem/atualizam no banco ao receber WA |
-| 2 | Nova `/comercial/pipeline` com Kanban drag&drop + cards ricos | Visual + controle manual |
-| 3 | Header KPIs + 4 gráficos | Insight de dados |
-| 4 | Foto perfil + timeline + insights + pause IA | Polimento final |
+- `/automacao/agentes` com CRUD completo, gerador de prompt IA, simulador, histórico de versões.
+- `/comercial/whatsapp` sem editor de agente — só seleção.
+- Banco: `whatsapp_ai_agents_pack_versions` + colunas `versao_prompt` e `direcionamento`.
 
----
+### Fora do escopo desta rodada
 
-## Perguntas antes de começar
-
-1. **Posso começar pela Fase 1 agora** (migrations + sync backend) e te mostrar leads chegando no banco antes de tocar UI?
-2. Os **10 estágios** estão fechados ou quer ajustar nomes/quantidade?
-3. Drag & drop: prefere **dnd-kit** (moderno, já comum em projetos React 18) ou outra lib específica?
-4. Quer manter a página atual `/crm/pipeline` (genérica, oportunidades+leads) funcionando em paralelo, ou substituir tudo pela nova `/comercial/pipeline`?
-
-Confirma essas 4 e eu já mando a Fase 1.
+- Migrar agentes do módulo IA genérico (`intranet_agents`) — eles atendem chat interno, não WhatsApp; ficam como estão.
+- Refatorar `comercial-auto-agent` (já lê do pack corretamente).
