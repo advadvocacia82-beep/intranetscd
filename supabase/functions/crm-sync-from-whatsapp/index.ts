@@ -13,13 +13,14 @@ const corsHeaders = {
 
 // Heurística de etapa baseada em sinais
 type Stage =
-  | "novo_lead" | "primeiro_contato" | "qualificacao" | "lead_interessado"
-  | "em_atendimento" | "agendamento" | "atendimento_humano"
-  | "convertido" | "perdido";
+  | "novo_lead" | "primeiro_contato" | "em_qualificacao" | "qualificado"
+  | "encaminhado_humano" | "em_atendimento" | "agendamento_marcado"
+  | "proposta_enviada" | "cliente_fechado" | "perdido";
 
 const STAGE_ORDER: Stage[] = [
-  "novo_lead","primeiro_contato","qualificacao","lead_interessado",
-  "em_atendimento","agendamento","atendimento_humano","convertido","perdido",
+  "novo_lead","primeiro_contato","em_qualificacao","qualificado",
+  "encaminhado_humano","em_atendimento","agendamento_marcado",
+  "proposta_enviada","cliente_fechado","perdido",
 ];
 
 function extractName(text: string): string | null {
