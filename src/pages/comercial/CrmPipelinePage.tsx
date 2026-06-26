@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2 } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LineChart as LineChartIcon } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import {
   DndContext,
   DragEndEvent,
