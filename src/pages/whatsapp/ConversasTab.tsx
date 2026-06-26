@@ -262,8 +262,11 @@ function ConvItem({
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
+                {conv.is_group && (
+                  <Users size={12} className="shrink-0 text-[hsl(var(--wa-accent-blue))]" />
+                )}
                 <span className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">
-                  {conv.contact_name || formatPhone(conv.contact_phone)}
+                  {conv.contact_name || (conv.is_group ? "Grupo sem nome" : formatPhone(conv.contact_phone))}
                 </span>
                 {conv.is_new_contact && (
                   <Badge variant="destructive" className="text-[9px] py-0 h-4 px-1.5">NOVO</Badge>
@@ -909,7 +912,9 @@ export function ChatPanel({
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
-              <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">{conv.contact_name || formatPhone(conv.contact_phone)}</p>
+              {conv.is_group && <Users size={14} className="shrink-0 text-[hsl(var(--wa-accent-blue))]" />}
+              <p className="font-semibold text-sm text-[hsl(var(--wa-text-primary))] truncate">{conv.contact_name || (conv.is_group ? "Grupo sem nome" : formatPhone(conv.contact_phone))}</p>
+              {conv.is_group && <Badge variant="outline" className="text-[9px] h-4 px-1.5">Grupo</Badge>}
               <LeadStatusBadge status={conv.lead_status || "novo"} />
               <ConversationSummaryButton conversationId={conv.id} />
             </div>

@@ -223,18 +223,38 @@ serve(async (req) => {
         (mediaType ? `[${mediaType} recebido]` : "");
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
-      // IMPORTANTE: senderName/pushName em eventos fromMe=true é o NOME DO ESCRITÓRIO (remetente),
-      // não do contato. Só usamos esses campos quando a mensagem é do contato (!fromMe).
-      const senderName = !fromMe
-        ? payload.senderName || payload.pushName || payload.chatName || null
+      // Detecta grupo: Z-API marca isGroup=true e/ou IDs longos (>=15 dígitos, ex: 120363...@g.us)
+      const isGroup =
+        payload.isGroup === true ||
+        payload.isGroupMessage === true ||
+        /@g\.us$/i.test(payload.phone || "") ||
+        (phone && phone.length >= 15);
+      // Para GRUPO: usa SEMPRE o nome/foto do grupo (chatName/groupPicture), independente de fromMe.
+      // Para 1-a-1: senderName/pushName em fromMe=true é o nome do ESCRITÓRIO — ignorar.
+      const groupName = isGroup
+        ? payload.chatName || payload.groupName || payload.subject || null
         : null;
-      const profilePicUrl = !fromMe
-        ? payload.photo ||
-          payload.profilePicture ||
-          payload.profilePictureUrl ||
-          payload.profilePicUrl ||
+      const groupPic = isGroup
+        ? payload.groupPicture ||
+          payload.groupPhoto ||
+          payload.chatPhoto ||
+          payload.photo ||
           null
         : null;
+      const senderName = isGroup
+        ? groupName
+        : !fromMe
+          ? payload.senderName || payload.pushName || payload.chatName || null
+          : null;
+      const profilePicUrl = isGroup
+        ? groupPic
+        : !fromMe
+          ? payload.photo ||
+            payload.profilePicture ||
+            payload.profilePictureUrl ||
+            payload.profilePicUrl ||
+            null
+          : null;
 
       if (!phone || !content) {
         return new Response(
@@ -266,6 +286,7 @@ serve(async (req) => {
           last_message_at: new Date().toISOString(),
           last_message: content,
           unread_count: fromMe ? 0 : 1,
+          is_group: isGroup,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
 
@@ -285,6 +306,7 @@ serve(async (req) => {
           last_message: content,
           unread_count: fromMe ? 0 : ((conv as any).unread_count || 0) + 1,
         };
+        if (isGroup) updates.is_group = true;
         if (
           senderName &&
           senderName.length >= ((conv as any).contact_name || "").length

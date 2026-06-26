@@ -9994,6 +9994,7 @@ export type Database = {
           id: string
           is_archived: boolean
           is_favorite: boolean
+          is_group: boolean
           is_muted_until: string | null
           is_new_contact: boolean
           is_pinned: boolean
@@ -10021,6 +10022,7 @@ export type Database = {
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
+          is_group?: boolean
           is_muted_until?: string | null
           is_new_contact?: boolean
           is_pinned?: boolean
@@ -10048,6 +10050,7 @@ export type Database = {
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
+          is_group?: boolean
           is_muted_until?: string | null
           is_new_contact?: boolean
           is_pinned?: boolean
