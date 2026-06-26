@@ -53,6 +53,13 @@ const STAGES: Stage[] = [
   { id: "perdido",              label: "Perdido / Sem Resposta",       emoji: "⚫", bar: "bg-zinc-600",    cardBg: "bg-zinc-50 dark:bg-zinc-900/40",       badge: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
 ];
 
+type AiSuggestion = {
+  to_stage: string;
+  confidence: number;
+  reason: string;
+  suggested_at?: string;
+};
+
 type Lead = {
   id: string;
   nome: string | null;
@@ -66,6 +73,23 @@ type Lead = {
   updated_at: string | null;
   created_at?: string | null;
   observacoes?: string | null;
+  ai_suggestion?: AiSuggestion | null;
+  ai_moved_at?: string | null;
+  ai_last_reason?: string | null;
+  manual_override_at?: string | null;
+};
+
+const STAGE_LABEL: Record<string, string> = {
+  novo_lead: "Novo Lead",
+  primeiro_contato: "Primeiro Contato",
+  em_qualificacao: "Em Qualificação",
+  qualificado: "Qualificado",
+  encaminhado_humano: "Encaminhado p/ Humano",
+  em_atendimento: "Em Atendimento",
+  agendamento_marcado: "Agendamento Marcado",
+  proposta_enviada: "Proposta Enviada",
+  cliente_fechado: "Cliente Fechado",
+  perdido: "Perdido",
 };
 
 function initials(name?: string | null) {
