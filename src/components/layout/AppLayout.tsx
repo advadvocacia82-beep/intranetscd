@@ -13,7 +13,7 @@ import BudgetBanner from "@/components/admin/BudgetBanner";
 
 export default function AppLayout() {
   const location = useLocation();
-  const isWhatsappPage = location.pathname.startsWith("/whatsapp");
+  const isWhatsappPage = location.pathname.startsWith("/whatsapp") || location.pathname.startsWith("/comercial/whatsapp");
   // Esconder widget em páginas onde atrapalha (chat de agente em tela cheia)
   const isAgentChatPage = /^\/ia\/agentes\/[^/]+/.test(location.pathname);
   const hideChatWidget = isWhatsappPage || isAgentChatPage;
