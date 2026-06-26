@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2 } from "lucide-react";
 import {
   DndContext,
   DragEndEvent,
@@ -16,6 +16,12 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
@@ -57,6 +63,7 @@ type Lead = {
   last_message_at: string | null;
   last_message_preview: string | null;
   updated_at: string | null;
+  observacoes?: string | null;
 };
 
 function initials(name?: string | null) {
@@ -64,51 +71,108 @@ function initials(name?: string | null) {
   return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 }
 
-function LeadCard({ lead, stage }: { lead: Lead; stage: Stage }) {
+function LeadCard({
+  lead,
+  stage,
+  onEdit,
+  onNote,
+  onDelete,
+}: {
+  lead: Lead;
+  stage: Stage;
+  onEdit?: (l: Lead) => void;
+  onNote?: (l: Lead) => void;
+  onDelete?: (l: Lead) => void;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
       style={{ opacity: isDragging ? 0.4 : 1 }}
-      className="cursor-grab active:cursor-grabbing"
+      className="relative group"
     >
-      <Card
-        className={`p-3 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
-      >
-        <div className="flex items-start gap-2.5">
-          <Avatar className="h-9 w-9 shrink-0">
-            <AvatarImage src={lead.profile_picture_url ?? undefined} />
-            <AvatarFallback className="text-[11px]">{initials(lead.nome)}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-foreground truncate leading-tight">
-              {lead.nome || "Lead sem nome"}
-            </p>
-            <p className="text-[11px] text-muted-foreground truncate">
-              {lead.telefone || lead.email || "—"}
-            </p>
-            {lead.last_message_preview && (
-              <p className="text-[11px] text-muted-foreground/90 mt-1 line-clamp-2">
-                {lead.last_message_preview}
+      {/* Action menu (sits above drag handle, doesn't trigger drag) */}
+      {(onEdit || onNote || onDelete) && (
+        <div
+          className="absolute top-1.5 right-1.5 z-10"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6 opacity-70 hover:opacity-100 hover:bg-background/70"
+              >
+                <MoreVertical size={14} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              {onEdit && (
+                <DropdownMenuItem onSelect={() => onEdit(lead)}>
+                  <Pencil size={14} className="mr-2" /> Editar
+                </DropdownMenuItem>
+              )}
+              {onNote && (
+                <DropdownMenuItem onSelect={() => onNote(lead)}>
+                  <StickyNote size={14} className="mr-2" /> Observação
+                </DropdownMenuItem>
+              )}
+              {onDelete && (
+                <DropdownMenuItem
+                  onSelect={() => onDelete(lead)}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <Trash2 size={14} className="mr-2" /> Excluir
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+
+      <div {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
+        <Card
+          className={`p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
+        >
+          <div className="flex items-start gap-2.5">
+            <Avatar className="h-9 w-9 shrink-0">
+              <AvatarImage src={lead.profile_picture_url ?? undefined} />
+              <AvatarFallback className="text-[11px]">{initials(lead.nome)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground truncate leading-tight">
+                {lead.nome || "Lead sem nome"}
               </p>
-            )}
-            <div className="flex items-center gap-1.5 mt-1.5">
-              {lead.origem && (
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
-                  {lead.origem}
-                </Badge>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {lead.telefone || lead.email || "—"}
+              </p>
+              {lead.last_message_preview && (
+                <p className="text-[11px] text-muted-foreground/90 mt-1 line-clamp-2">
+                  {lead.last_message_preview}
+                </p>
               )}
-              {lead.last_message_at && (
-                <span className="text-[10px] text-muted-foreground">
-                  {formatDistanceToNow(new Date(lead.last_message_at), { addSuffix: true, locale: ptBR })}
-                </span>
+              {lead.observacoes && (
+                <p className="text-[11px] text-foreground/80 mt-1 line-clamp-2 italic bg-background/50 rounded px-1.5 py-0.5 border border-border/40">
+                  📝 {lead.observacoes}
+                </p>
               )}
+              <div className="flex items-center gap-1.5 mt-1.5">
+                {lead.origem && (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                    {lead.origem}
+                  </Badge>
+                )}
+                {lead.last_message_at && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {formatDistanceToNow(new Date(lead.last_message_at), { addSuffix: true, locale: ptBR })}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -117,10 +181,16 @@ function StageColumn({
   stage,
   leads,
   isOver,
+  onEdit,
+  onNote,
+  onDelete,
 }: {
   stage: Stage;
   leads: Lead[];
   isOver: boolean;
+  onEdit: (l: Lead) => void;
+  onNote: (l: Lead) => void;
+  onDelete: (l: Lead) => void;
 }) {
   const { setNodeRef } = useDroppable({ id: stage.id });
   return (
@@ -140,7 +210,7 @@ function StageColumn({
         }`}
       >
         {leads.map((l) => (
-          <LeadCard key={l.id} lead={l} stage={stage} />
+          <LeadCard key={l.id} lead={l} stage={stage} onEdit={onEdit} onNote={onNote} onDelete={onDelete} />
         ))}
         {leads.length === 0 && (
           <div className="border border-dashed border-border/60 rounded-lg p-6 text-center">
@@ -158,13 +228,81 @@ export default function CrmPipelinePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
+  // Action dialogs state
+  const [editLead, setEditLead] = useState<Lead | null>(null);
+  const [editForm, setEditForm] = useState({ nome: "", telefone: "", email: "", origem: "" });
+  const [noteLead, setNoteLead] = useState<Lead | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [deleteLead, setDeleteLead] = useState<Lead | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function openEdit(l: Lead) {
+    setEditLead(l);
+    setEditForm({
+      nome: l.nome ?? "",
+      telefone: l.telefone ?? "",
+      email: l.email ?? "",
+      origem: l.origem ?? "",
+    });
+  }
+  function openNote(l: Lead) {
+    setNoteLead(l);
+    setNoteText(l.observacoes ?? "");
+  }
+
+  async function saveEdit() {
+    if (!editLead) return;
+    setSaving(true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({
+        nome: editForm.nome.trim() || editLead.nome,
+        telefone: editForm.telefone.trim() || null,
+        email: editForm.email.trim() || null,
+        origem: editForm.origem.trim() || "manual",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", editLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao salvar: " + error.message);
+    toast.success("Lead atualizado");
+    setEditLead(null);
+    load();
+  }
+
+  async function saveNote() {
+    if (!noteLead) return;
+    setSaving(true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ observacoes: noteText, updated_at: new Date().toISOString() })
+      .eq("id", noteLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao salvar observação");
+    toast.success("Observação salva");
+    setNoteLead(null);
+    load();
+  }
+
+  async function confirmDelete() {
+    if (!deleteLead) return;
+    setSaving(true);
+    const { error } = await supabase.from("crm_leads").delete().eq("id", deleteLead.id);
+    setSaving(false);
+    if (error) return toast.error("Falha ao excluir: " + error.message);
+    toast.success("Lead excluído");
+    setDeleteLead(null);
+    load();
+  }
+
+
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   async function load() {
     setLoading(true);
     const { data, error } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at")
+      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, observacoes")
       .order("updated_at", { ascending: false });
     if (error) {
       toast.error("Erro ao carregar leads");
@@ -293,7 +431,7 @@ export default function CrmPipelinePage() {
         <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
           {STAGES.map((stage) => (
             <div key={stage.id} className="snap-start">
-              <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} />
+              <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
             </div>
           ))}
         </div>
@@ -301,6 +439,83 @@ export default function CrmPipelinePage() {
           {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
         </DragOverlay>
       </DndContext>
+
+      {/* Editar Lead */}
+      <Dialog open={!!editLead} onOpenChange={(o) => !o && setEditLead(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Lead</DialogTitle>
+            <DialogDescription>Atualize os dados do lead.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-nome">Nome</Label>
+              <Input id="ed-nome" value={editForm.nome} onChange={(e) => setEditForm((f) => ({ ...f, nome: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-tel">Telefone</Label>
+              <Input id="ed-tel" value={editForm.telefone} onChange={(e) => setEditForm((f) => ({ ...f, telefone: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-email">E-mail</Label>
+              <Input id="ed-email" type="email" value={editForm.email} onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ed-origem">Origem</Label>
+              <Input id="ed-origem" value={editForm.origem} onChange={(e) => setEditForm((f) => ({ ...f, origem: e.target.value }))} placeholder="manual, meta_ads, indicacao..." />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditLead(null)}>Cancelar</Button>
+            <Button onClick={saveEdit} disabled={saving}>{saving ? "Salvando..." : "Salvar"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Observação */}
+      <Dialog open={!!noteLead} onOpenChange={(o) => !o && setNoteLead(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Observação do Lead</DialogTitle>
+            <DialogDescription>
+              {noteLead?.nome ? `Anotações sobre ${noteLead.nome}` : "Anotações internas sobre este lead."}
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            placeholder="Digite uma observação..."
+            rows={6}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNoteLead(null)}>Cancelar</Button>
+            <Button onClick={saveNote} disabled={saving}>{saving ? "Salvando..." : "Salvar observação"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Excluir */}
+      <AlertDialog open={!!deleteLead} onOpenChange={(o) => !o && setDeleteLead(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir lead?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteLead?.nome ? `O lead "${deleteLead.nome}" ` : "Este lead "}
+              será removido permanentemente do funil. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              disabled={saving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {saving ? "Excluindo..." : "Excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
