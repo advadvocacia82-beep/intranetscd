@@ -1665,8 +1665,10 @@ export default function ComercialWhatsApp() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <SyncMessagesButton conversationId={activeId} />
+          <ConectarWhatsAppButton />
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
+
           <DiagnosticsButton />
           <ScheduleForwardingButton />
           {/* Toggles 24/7 e Auto-qualificação removidos da UI — controle agora centralizado em Automação > Agentes IA. Lógica de backend permanece ativa. */}
