@@ -221,15 +221,20 @@ serve(async (req) => {
         payload.message ||
         mediaCaption ||
         (mediaType ? `[${mediaType} recebido]` : "");
-      const senderName = payload.senderName || payload.pushName || null;
-      const profilePicUrl =
-        payload.photo ||
-        payload.profilePicture ||
-        payload.profilePictureUrl ||
-        payload.profilePicUrl ||
-        null;
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
+      // IMPORTANTE: senderName/pushName em eventos fromMe=true é o NOME DO ESCRITÓRIO (remetente),
+      // não do contato. Só usamos esses campos quando a mensagem é do contato (!fromMe).
+      const senderName = !fromMe
+        ? payload.senderName || payload.pushName || payload.chatName || null
+        : null;
+      const profilePicUrl = !fromMe
+        ? payload.photo ||
+          payload.profilePicture ||
+          payload.profilePictureUrl ||
+          payload.profilePicUrl ||
+          null
+        : null;
 
       if (!phone || !content) {
         return new Response(
