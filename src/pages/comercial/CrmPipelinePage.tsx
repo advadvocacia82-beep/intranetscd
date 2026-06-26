@@ -305,7 +305,7 @@ export default function CrmPipelinePage() {
     setLoading(true);
     const { data, error } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, observacoes")
+      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes")
       .order("updated_at", { ascending: false });
     if (error) {
       toast.error("Erro ao carregar leads");
