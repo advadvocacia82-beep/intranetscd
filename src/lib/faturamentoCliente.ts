@@ -221,6 +221,68 @@ export function calcKPIs(linhas: ClienteFatRow[], projecao: MesProjecao[]): KPIs
 }
 
 /* ============================================================== */
+/*                      DRE CONSOLIDADO                            */
+/* ============================================================== */
+
+export type DREMes = {
+  mes: string; mesISO: string;
+  receita: number; despesa: number; lucro: number;
+};
+
+export type DREConsolidado = {
+  receitaTotal: number;
+  despesaTotal: number;
+  lucroLiquido: number;
+  margem: number;
+  saldoAcumulado: number;
+  evolucaoMensal: DREMes[];
+};
+
+/**
+ * DRE consolidado do escritório no período. Considera TODAS as receitas
+ * pagas/recebidas e TODAS as despesas pagas no período, independente de
+ * cliente/centro de custo/origem (manual + Asaas + ADVBox).
+ */
+export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DREConsolidado {
+  const startStr = format(opts.start, "yyyy-MM-dd");
+  const endStr = format(opts.end, "yyyy-MM-dd");
+  const mesesArr = eachMonthOfInterval({ start: startOfMonth(opts.start), end: endOfMonth(opts.end) });
+  const buckets = new Map<string, DREMes>();
+  for (const m of mesesArr) {
+    buckets.set(format(m, "yyyy-MM"), {
+      mes: format(m, "MMM/yy", { locale: ptBR }),
+      mesISO: format(m, "yyyy-MM"),
+      receita: 0, despesa: 0, lucro: 0,
+    });
+  }
+  let receitaTotal = 0, despesaTotal = 0;
+  for (const r of rows) {
+    if (isCancel(r.status)) continue;
+    const v = Math.abs(Number(r.valor || 0));
+    if (v <= 0) continue;
+    if (r.tipo === "receita") {
+      if (!isPago(r.status) || !r.data_pagamento) continue;
+      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      receitaTotal += v;
+      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.receita += v;
+    } else if (r.tipo === "despesa") {
+      if (!r.data_pagamento) continue;
+      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      despesaTotal += v;
+      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.despesa += v;
+    }
+  }
+  for (const b of buckets.values()) b.lucro = b.receita - b.despesa;
+  const lucroLiquido = receitaTotal - despesaTotal;
+  const margem = receitaTotal > 0 ? (lucroLiquido / receitaTotal) * 100 : 0;
+  return {
+    receitaTotal, despesaTotal, lucroLiquido, margem,
+    saldoAcumulado: lucroLiquido,
+    evolucaoMensal: Array.from(buckets.values()),
+  };
+}
+
+/* ============================================================== */
 /*                          EXPORTS                                */
 /* ============================================================== */
 
