@@ -71,51 +71,108 @@ function initials(name?: string | null) {
   return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 }
 
-function LeadCard({ lead, stage }: { lead: Lead; stage: Stage }) {
+function LeadCard({
+  lead,
+  stage,
+  onEdit,
+  onNote,
+  onDelete,
+}: {
+  lead: Lead;
+  stage: Stage;
+  onEdit?: (l: Lead) => void;
+  onNote?: (l: Lead) => void;
+  onDelete?: (l: Lead) => void;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
-      {...attributes}
       style={{ opacity: isDragging ? 0.4 : 1 }}
-      className="cursor-grab active:cursor-grabbing"
+      className="relative group"
     >
-      <Card
-        className={`p-3 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
-      >
-        <div className="flex items-start gap-2.5">
-          <Avatar className="h-9 w-9 shrink-0">
-            <AvatarImage src={lead.profile_picture_url ?? undefined} />
-            <AvatarFallback className="text-[11px]">{initials(lead.nome)}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-foreground truncate leading-tight">
-              {lead.nome || "Lead sem nome"}
-            </p>
-            <p className="text-[11px] text-muted-foreground truncate">
-              {lead.telefone || lead.email || "—"}
-            </p>
-            {lead.last_message_preview && (
-              <p className="text-[11px] text-muted-foreground/90 mt-1 line-clamp-2">
-                {lead.last_message_preview}
+      {/* Action menu (sits above drag handle, doesn't trigger drag) */}
+      {(onEdit || onNote || onDelete) && (
+        <div
+          className="absolute top-1.5 right-1.5 z-10"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6 opacity-70 hover:opacity-100 hover:bg-background/70"
+              >
+                <MoreVertical size={14} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              {onEdit && (
+                <DropdownMenuItem onSelect={() => onEdit(lead)}>
+                  <Pencil size={14} className="mr-2" /> Editar
+                </DropdownMenuItem>
+              )}
+              {onNote && (
+                <DropdownMenuItem onSelect={() => onNote(lead)}>
+                  <StickyNote size={14} className="mr-2" /> Observação
+                </DropdownMenuItem>
+              )}
+              {onDelete && (
+                <DropdownMenuItem
+                  onSelect={() => onDelete(lead)}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <Trash2 size={14} className="mr-2" /> Excluir
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+
+      <div {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
+        <Card
+          className={`p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
+        >
+          <div className="flex items-start gap-2.5">
+            <Avatar className="h-9 w-9 shrink-0">
+              <AvatarImage src={lead.profile_picture_url ?? undefined} />
+              <AvatarFallback className="text-[11px]">{initials(lead.nome)}</AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground truncate leading-tight">
+                {lead.nome || "Lead sem nome"}
               </p>
-            )}
-            <div className="flex items-center gap-1.5 mt-1.5">
-              {lead.origem && (
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
-                  {lead.origem}
-                </Badge>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {lead.telefone || lead.email || "—"}
+              </p>
+              {lead.last_message_preview && (
+                <p className="text-[11px] text-muted-foreground/90 mt-1 line-clamp-2">
+                  {lead.last_message_preview}
+                </p>
               )}
-              {lead.last_message_at && (
-                <span className="text-[10px] text-muted-foreground">
-                  {formatDistanceToNow(new Date(lead.last_message_at), { addSuffix: true, locale: ptBR })}
-                </span>
+              {lead.observacoes && (
+                <p className="text-[11px] text-foreground/80 mt-1 line-clamp-2 italic bg-background/50 rounded px-1.5 py-0.5 border border-border/40">
+                  📝 {lead.observacoes}
+                </p>
               )}
+              <div className="flex items-center gap-1.5 mt-1.5">
+                {lead.origem && (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
+                    {lead.origem}
+                  </Badge>
+                )}
+                {lead.last_message_at && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {formatDistanceToNow(new Date(lead.last_message_at), { addSuffix: true, locale: ptBR })}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
