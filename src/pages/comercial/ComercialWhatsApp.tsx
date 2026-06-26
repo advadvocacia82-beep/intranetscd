@@ -1419,9 +1419,8 @@ export default function ComercialWhatsApp() {
           <ZapiTestConnectionButton />
           <DiagnosticsButton />
           <ScheduleForwardingButton />
+          {/* Toggles 24/7 e Auto-qualificação removidos da UI — controle agora centralizado em Automação > Agentes IA. Lógica de backend permanece ativa. */}
 
-          <AutoAgentToggle />
-          <AutoQualifyToggle />
         </div>
       </div>
 
