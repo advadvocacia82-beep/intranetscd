@@ -187,6 +187,59 @@ function LeadCard({
                   📝 {lead.observacoes}
                 </p>
               )}
+              {/* IA: movimento automático recente */}
+              {lead.ai_moved_at && !lead.ai_suggestion && (
+                <div
+                  className="mt-1.5 flex items-center gap-1 text-[10px] text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200/60 dark:border-purple-800/40 rounded px-1.5 py-0.5"
+                  title={lead.ai_last_reason || "Movido pela IA"}
+                >
+                  <Bot size={11} />
+                  <span className="font-semibold">IA moveu</span>
+                  <span className="truncate text-purple-600/80 dark:text-purple-400/80">
+                    · {lead.ai_last_reason}
+                  </span>
+                </div>
+              )}
+              {/* IA: sugestão de mudança */}
+              {lead.ai_suggestion && (
+                <div
+                  className="mt-1.5 rounded border border-amber-200/70 dark:border-amber-700/40 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-1"
+                  title={lead.ai_suggestion.reason}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center gap-1 text-[10px] text-amber-800 dark:text-amber-200 font-semibold">
+                    <Sparkles size={11} />
+                    Sugestão IA · {Math.round((lead.ai_suggestion.confidence ?? 0) * 100)}%
+                  </div>
+                  <p className="text-[10px] text-amber-900/90 dark:text-amber-100/90 line-clamp-2 mt-0.5">
+                    Mover para <b>{STAGE_LABEL[lead.ai_suggestion.to_stage] || lead.ai_suggestion.to_stage}</b> — {lead.ai_suggestion.reason}
+                  </p>
+                  {(onAcceptAi || onDismissAi) && (
+                    <div className="flex items-center gap-1 mt-1">
+                      {onAcceptAi && (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="h-6 px-2 text-[10px] gap-1"
+                          onClick={() => onAcceptAi(lead)}
+                        >
+                          <Check size={11} /> Aceitar
+                        </Button>
+                      )}
+                      {onDismissAi && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[10px] gap-1"
+                          onClick={() => onDismissAi(lead)}
+                        >
+                          <X size={11} /> Ignorar
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-1.5 mt-1.5">
                 {lead.origem && (
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">
