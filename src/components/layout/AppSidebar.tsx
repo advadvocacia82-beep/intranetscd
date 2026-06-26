@@ -68,6 +68,18 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: "Comercial",
+    icon: Target,
+    moduleKey: "comercial",
+    children: [
+      { label: "WhatsApp", path: "/comercial/whatsapp" },
+      { label: "CRM & Pipeline", path: "/comercial/crm" },
+      { label: "Agenda", path: "/comercial/agenda" },
+      { label: "Automação & Agentes IA", path: "/automacao/agentes?sector=comercial" },
+      { label: "Dashboard Comercial", path: "/comercial/dashboard" },
+    ],
+  },
+  {
     label: "Jurídico",
     icon: Scale,
     moduleKey: "juridico",
@@ -94,8 +106,6 @@ const navSections: NavSection[] = [
       { label: "Histórico de Uso", path: "/ia/agentes/historico" },
     ],
   },
-  // Painel ADVBOX e Asaas são acessíveis dentro do submenu Financeiro
-  // (e via rotas diretas /financeiro/painel-advbox e /financeiro/asaas).
   {
     label: "Financeiro",
     icon: DollarSign,
@@ -112,7 +122,6 @@ const navSections: NavSection[] = [
       { label: "Manual do Financeiro", path: "/manual#financeiro" },
     ],
   },
-
   {
     label: "CRM",
     icon: Users,
@@ -123,18 +132,6 @@ const navSections: NavSection[] = [
       { label: "Leads", path: "/crm/leads" },
       { label: "Pipeline", path: "/crm/pipeline" },
       { label: "Agentes de IA", path: "/crm/agentes-ia" },
-    ],
-  },
-  {
-    label: "Comercial",
-    icon: Target,
-    moduleKey: "comercial",
-    children: [
-      { label: "WhatsApp", path: "/comercial/whatsapp" },
-      { label: "CRM & Pipeline", path: "/comercial/crm" },
-      { label: "Agenda", path: "/comercial/agenda" },
-      { label: "Automação & Agentes IA", path: "/automacao/agentes?sector=comercial" },
-      { label: "Dashboard Comercial", path: "/comercial/dashboard" },
     ],
   },
   {
