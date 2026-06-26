@@ -1674,6 +1674,24 @@ export default function ComercialWhatsApp() {
 
               {/* Composer — fixed bottom */}
               <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={handleFilePick}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={send.isPending || recording}
+                  title="Anexar arquivo"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </Button>
                 <textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -1683,18 +1701,32 @@ export default function ComercialWhatsApp() {
                       handleSend();
                     }
                   }}
-                  placeholder="Digite uma mensagem..."
+                  placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
                   rows={1}
+                  disabled={recording}
                   className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring max-h-32"
                 />
-                <Button
-                  onClick={handleSend}
-                  disabled={!draft.trim() || send.isPending}
-                  size="icon"
-                  className="h-9 w-9 shrink-0"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
+                {draft.trim() ? (
+                  <Button
+                    onClick={handleSend}
+                    disabled={send.isPending}
+                    size="icon"
+                    className="h-9 w-9 shrink-0"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={recording ? stopRecording : startRecording}
+                    size="icon"
+                    variant={recording ? "destructive" : "default"}
+                    className="h-9 w-9 shrink-0"
+                    title={recording ? "Parar e enviar" : "Gravar áudio"}
+                  >
+                    {recording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  </Button>
+                )}
               </div>
             </>
           )}
