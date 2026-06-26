@@ -80,6 +80,7 @@ import AgentesCrmIA from "@/pages/crm/AgentesIA";
 
 // Comercial
 import ComercialPipeline from "@/pages/comercial/PipelinePage";
+import ComercialCrmPipeline from "@/pages/comercial/CrmPipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
 import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
