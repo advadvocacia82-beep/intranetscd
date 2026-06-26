@@ -88,6 +88,7 @@ export default function FaturamentoPorCliente() {
 
   const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
   const kpis = useMemo(() => calcKPIs(linhas, projecao), [linhas, projecao]);
+  const dre = useMemo(() => (data ? computeDRE(data.rows, { start, end }) : null), [data, start, end]);
 
   const periodoLabel = `${PERIODO_LABEL[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
 
