@@ -308,71 +308,32 @@ serve(async (req) => {
     let action = "none";
     let capturedName: string | null = null;
 
-    // FLUXO 1 — primeira mensagem (sem nenhum outbound anterior): manda boas-vindas
-    if ((outboundCount ?? 0) === 0) {
-      const sent = await zapiSendText(conv.contact_phone, WELCOME);
-      const zapiId = sent.data?.messageId || sent.data?.id || null;
-      const { data: outMsg } = await supabase
-        .from("whatsapp_messages")
-        .insert({
-          conversation_id,
-          user_id: conv.user_id,
-          message_type: "text",
-          content: WELCOME,
-          is_from_contact: false,
-          is_ai_response: true,
-          zapi_message_id: zapiId,
-          status: sent.ok ? "sent" : "failed",
-          channel: "whatsapp",
-        })
-        .select("id")
-        .maybeSingle();
-      await safeSendLog(supabase, {
-        phone: conv.contact_phone,
-        message: WELCOME,
-        sent,
-        reason: "welcome",
-        messageId: outMsg?.id,
-      });
-      await supabase
-        .from("whatsapp_conversations")
-        .update({
-          last_message: WELCOME,
-          last_message_at: new Date().toISOString(),
-          conversation_state: {
-            ...state,
-            welcome_sent_at: new Date().toISOString(),
-            agent_active: true,
-            funnel_stage: "qualificacao",
-          },
-        })
-        .eq("id", conversation_id);
-      action = "welcome_sent";
-    }
-    // FLUXO 2 — qualificação progressiva via agente humanizado (Gemini)
-    else {
-      // Captura de nome silenciosa em paralelo (não bloqueia resposta)
-      if (!hasName) {
-        try {
-          const maybeName = await extractNameFromMessage(msg.content);
-          if (maybeName) {
-            capturedName = maybeName;
-            await supabase
-              .from("whatsapp_conversations")
-              .update({
-                contact_name: maybeName,
-                conversation_state: {
-                  ...state,
-                  name_captured_at: new Date().toISOString(),
-                },
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", conversation_id);
-          }
-        } catch (e) {
-          console.error("silent name extract failed", e);
+    // Captura silenciosa de nome (não interfere na resposta)
+    if (!hasName) {
+      try {
+        const maybeName = await extractNameFromMessage(msg.content);
+        if (maybeName) {
+          capturedName = maybeName;
+          await supabase
+            .from("whatsapp_conversations")
+            .update({
+              contact_name: maybeName,
+              conversation_state: {
+                ...state,
+                name_captured_at: new Date().toISOString(),
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", conversation_id);
         }
+      } catch (e) {
+        console.error("silent name extract failed", e);
       }
+    }
+
+    // === EXECUÇÃO 100% BASEADA NO AGENTE ATIVO EM /automacao/agentes ===
+    {
+
     // Fonte única de verdade: o agente ATIVO em /automacao/agentes (sector=comercial, is_active=true).
     // Se houver mais de um ativo, o mais recente vence (last write wins na UI de Ativar/Desativar).
       let agent: any = null;
