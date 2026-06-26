@@ -63,6 +63,7 @@ type Lead = {
   last_message_at: string | null;
   last_message_preview: string | null;
   updated_at: string | null;
+  observacoes?: string | null;
 };
 
 function initials(name?: string | null) {
