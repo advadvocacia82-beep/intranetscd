@@ -267,6 +267,8 @@ function StageColumn({
   onEdit,
   onNote,
   onDelete,
+  onAcceptAi,
+  onDismissAi,
 }: {
   stage: Stage;
   leads: Lead[];
@@ -274,6 +276,8 @@ function StageColumn({
   onEdit: (l: Lead) => void;
   onNote: (l: Lead) => void;
   onDelete: (l: Lead) => void;
+  onAcceptAi: (l: Lead) => void;
+  onDismissAi: (l: Lead) => void;
 }) {
   const { setNodeRef } = useDroppable({ id: stage.id });
   return (
@@ -293,7 +297,7 @@ function StageColumn({
         }`}
       >
         {leads.map((l) => (
-          <LeadCard key={l.id} lead={l} stage={stage} onEdit={onEdit} onNote={onNote} onDelete={onDelete} />
+          <LeadCard key={l.id} lead={l} stage={stage} onEdit={onEdit} onNote={onNote} onDelete={onDelete} onAcceptAi={onAcceptAi} onDismissAi={onDismissAi} />
         ))}
         {leads.length === 0 && (
           <div className="border border-dashed border-border/60 rounded-lg p-6 text-center">
