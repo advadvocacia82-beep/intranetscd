@@ -80,6 +80,7 @@ import AgentesCrmIA from "@/pages/crm/AgentesIA";
 
 // Comercial
 import ComercialPipeline from "@/pages/comercial/PipelinePage";
+import ComercialCrmPipeline from "@/pages/comercial/CrmPipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
 import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
@@ -316,7 +317,7 @@ const App = () => (
                 {/* Comercial */}
                 <Route path="/comercial" element={<Navigate to="/comercial/whatsapp" replace />} />
                 <Route path="/comercial/whatsapp" element={<ComercialWhatsApp />} />
-                <Route path="/comercial/crm" element={<Pipeline />} />
+                <Route path="/comercial/crm" element={<ComercialCrmPipeline />} />
                 <Route path="/comercial/agenda" element={<AgendaCalendario />} />
                 <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
                 <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
