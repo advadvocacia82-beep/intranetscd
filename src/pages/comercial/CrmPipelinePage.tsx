@@ -633,7 +633,7 @@ export default function CrmPipelinePage() {
               <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
                 {STAGES.map((stage) => (
                   <div key={stage.id} className="snap-start">
-                    <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
+                    <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} onAcceptAi={acceptAiSuggestion} onDismissAi={dismissAiSuggestion} />
                   </div>
                 ))}
               </div>
