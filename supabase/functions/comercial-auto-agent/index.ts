@@ -390,35 +390,37 @@ serve(async (req) => {
           console.error("silent name extract failed", e);
         }
       }
-    // Sempre responde via agente humanizado (Gemini) — sem gating por nome
-      const agentId =
-        conv.agent_id ||
-        autoAgentCfg?.agent_id ||
-        autoQualifyCfg?.agent_id ||
-        null;
-
+    // Fonte única de verdade: o agente ATIVO em /automacao/agentes (sector=comercial, is_active=true).
+    // Se houver mais de um ativo, o mais recente vence (last write wins na UI de Ativar/Desativar).
       let agent: any = null;
-      if (agentId) {
+      {
         const { data } = await supabase
           .from("whatsapp_ai_agents_pack")
-          .select("id, name, system_prompt, temperatura, modelo")
-          .eq("id", agentId)
-          .eq("is_active", true)
-          .maybeSingle();
-        agent = data;
-      }
-      if (!agent) {
-        // Fallback: usa primeiro agente ativo do setor comercial
-        const { data } = await supabase
-          .from("whatsapp_ai_agents_pack")
-          .select("id, name, system_prompt, temperatura, modelo")
+          .select("id, name, system_prompt, temperatura, modelo, updated_at")
           .eq("sector", "comercial")
           .eq("is_active", true)
-          .order("created_at", { ascending: true })
+          .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle();
         agent = data;
       }
+      // Fallback defensivo: se nenhum agente ativo, tenta o agente vinculado à conversa/settings.
+      if (!agent) {
+        const fallbackId =
+          conv.agent_id ||
+          autoAgentCfg?.agent_id ||
+          autoQualifyCfg?.agent_id ||
+          null;
+        if (fallbackId) {
+          const { data } = await supabase
+            .from("whatsapp_ai_agents_pack")
+            .select("id, name, system_prompt, temperatura, modelo")
+            .eq("id", fallbackId)
+            .maybeSingle();
+          agent = data;
+        }
+      }
+
 
       if (!agent) {
         action = "no_agent_available";
