@@ -9177,6 +9177,7 @@ export type Database = {
           communication_style: string | null
           created_at: string
           description: string | null
+          direcionamento: string
           handoff_to_agent_ids: string[]
           icon_name: string | null
           id: string
@@ -9198,12 +9199,14 @@ export type Database = {
           temperatura: number
           updated_at: string
           use_emojis: boolean | null
+          versao_prompt: number
         }
         Insert: {
           agent_color?: string | null
           communication_style?: string | null
           created_at?: string
           description?: string | null
+          direcionamento?: string
           handoff_to_agent_ids?: string[]
           icon_name?: string | null
           id?: string
@@ -9225,12 +9228,14 @@ export type Database = {
           temperatura?: number
           updated_at?: string
           use_emojis?: boolean | null
+          versao_prompt?: number
         }
         Update: {
           agent_color?: string | null
           communication_style?: string | null
           created_at?: string
           description?: string | null
+          direcionamento?: string
           handoff_to_agent_ids?: string[]
           icon_name?: string | null
           id?: string
@@ -9252,6 +9257,7 @@ export type Database = {
           temperatura?: number
           updated_at?: string
           use_emojis?: boolean | null
+          versao_prompt?: number
         }
         Relationships: [
           {
@@ -9273,6 +9279,50 @@ export type Database = {
             columns: ["instance_agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_agents_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      whatsapp_ai_agents_pack_versions: {
+        Row: {
+          agent_id: string
+          change_note: string | null
+          changed_by: string | null
+          created_at: string
+          id: string
+          modelo: string
+          system_prompt: string
+          temperatura: number
+          versao: number
+        }
+        Insert: {
+          agent_id: string
+          change_note?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          modelo: string
+          system_prompt: string
+          temperatura: number
+          versao: number
+        }
+        Update: {
+          agent_id?: string
+          change_note?: string | null
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          modelo?: string
+          system_prompt?: string
+          temperatura?: number
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_ai_agents_pack_versions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_ai_agents_pack"
             referencedColumns: ["id"]
           },
         ]
