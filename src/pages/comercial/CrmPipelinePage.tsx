@@ -398,77 +398,131 @@ export default function CrmPipelinePage() {
 
   return (
     <div className="max-w-[1600px] space-y-6">
-      <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between gap-4 flex-wrap">
+      {/* Header premium */}
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex items-center justify-between gap-4 flex-wrap"
+      >
         <div className="flex items-center gap-4">
-          <div className="p-3 rounded-xl bg-primary/10 text-primary"><Kanban size={24} /></div>
+          <div className="p-3 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary border border-primary/10 shadow-sm">
+            <Kanban size={24} />
+          </div>
           <div>
-            <h1 className="text-2xl font-display font-bold text-foreground">CRM &amp; Pipeline Comercial</h1>
+            <h1 className="text-2xl font-display font-bold tracking-tight text-foreground">
+              CRM &amp; Pipeline Comercial
+            </h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              Arraste e solte os leads entre as etapas do funil
+              {tab === "funil"
+                ? "Arraste e solte os leads entre as etapas do funil"
+                : "Visão analítica do funil de vendas"}
             </p>
           </div>
         </div>
+
+        {/* Toolbar — view switcher + actions */}
         <div className="flex items-center gap-2">
-          <Button
-            variant={tab === "dashboard" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setTab("dashboard")}
-          >
-            <BarChart3 size={14} className="mr-2" />
-            Dashboard
-          </Button>
-          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-            <RefreshCw size={14} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
+          <div className="inline-flex items-center rounded-xl border border-border/60 bg-card p-1 shadow-sm">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("funil")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "funil"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <LayoutGrid size={14} className="mr-1.5" />
+              Funil
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("dashboard")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "dashboard"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <BarChart3 size={14} className="mr-1.5" />
+              Dashboard
+            </Button>
+          </div>
+          <Button variant="outline" size="sm" onClick={load} disabled={loading} className="rounded-xl">
+            <RefreshCw size={14} className={`mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Atualizar
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setTab("dashboard")}>
-            <LineChartIcon size={14} className="mr-2" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setTab("dashboard")}
+            className="rounded-xl"
+          >
+            <LineChartIcon size={14} className="mr-1.5" />
             Analytics
           </Button>
         </div>
       </motion.div>
 
-      <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className="flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="dashboard">📊 Dashboard</TabsTrigger>
-          <TabsTrigger value="funil">🗂️ Funil</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="dashboard" className="mt-6">
-          <CrmAnalyticsDashboard leads={leads} loading={loading} />
-        </TabsContent>
-
-        <TabsContent value="funil" className="mt-6 space-y-6">
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Card className="p-4 flex items-center gap-3 rounded-xl">
-              <div className="p-2 rounded-lg bg-primary/10"><Users size={20} className="text-primary" /></div>
-              <div><p className="text-xs text-muted-foreground">Total de Leads</p><p className="text-lg font-bold">{total}</p></div>
-            </Card>
-            <Card className="p-4 flex items-center gap-3 rounded-xl">
-              <div className="p-2 rounded-lg bg-blue-500/10"><MessageCircle size={20} className="text-blue-600" /></div>
-              <div><p className="text-xs text-muted-foreground">Ativos no Funil</p><p className="text-lg font-bold">{ativos}</p></div>
-            </Card>
-            <Card className="p-4 flex items-center gap-3 rounded-xl">
-              <div className="p-2 rounded-lg bg-emerald-500/10"><TrendingUp size={20} className="text-emerald-600" /></div>
-              <div><p className="text-xs text-muted-foreground">Clientes Fechados</p><p className="text-lg font-bold">{fechados}</p></div>
-            </Card>
+      {/* Conteúdo */}
+      <AnimatePresence mode="wait">
+        {tab === "dashboard" ? (
+          <motion.div
+            key="dashboard"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25 }}
+          >
+            <CrmAnalyticsDashboard leads={leads} loading={loading} />
           </motion.div>
+        ) : (
+          <motion.div
+            key="funil"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-6"
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+            >
+              <Card className="p-4 flex items-center gap-3 rounded-2xl border border-border/60 hover:shadow-md transition-shadow">
+                <div className="p-2.5 rounded-xl bg-primary/10"><Users size={20} className="text-primary" /></div>
+                <div><p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Total de Leads</p><p className="text-xl font-bold tabular-nums">{total}</p></div>
+              </Card>
+              <Card className="p-4 flex items-center gap-3 rounded-2xl border border-border/60 hover:shadow-md transition-shadow">
+                <div className="p-2.5 rounded-xl bg-blue-500/10"><MessageCircle size={20} className="text-blue-600" /></div>
+                <div><p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Ativos no Funil</p><p className="text-xl font-bold tabular-nums">{ativos}</p></div>
+              </Card>
+              <Card className="p-4 flex items-center gap-3 rounded-2xl border border-border/60 hover:shadow-md transition-shadow">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10"><TrendingUp size={20} className="text-emerald-600" /></div>
+                <div><p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">Clientes Fechados</p><p className="text-xl font-bold tabular-nums">{fechados}</p></div>
+              </Card>
+            </motion.div>
 
-          <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
-            <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
-              {STAGES.map((stage) => (
-                <div key={stage.id} className="snap-start">
-                  <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
-                </div>
-              ))}
-            </div>
-            <DragOverlay>
-              {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
-            </DragOverlay>
-          </DndContext>
-        </TabsContent>
-      </Tabs>
+            <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+              <div className="flex gap-3 overflow-x-auto pb-6 snap-x">
+                {STAGES.map((stage) => (
+                  <div key={stage.id} className="snap-start">
+                    <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} />
+                  </div>
+                ))}
+              </div>
+              <DragOverlay>
+                {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
+              </DragOverlay>
+            </DndContext>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
 
 
       {/* Editar Lead */}
