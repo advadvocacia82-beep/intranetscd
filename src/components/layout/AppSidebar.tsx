@@ -63,7 +63,7 @@ const navSections: NavSection[] = [
       { label: "Principal", path: "/" },
       { label: "Aniversariantes", path: "/juridico/aniversariantes", badge: "via ADVBox" },
       { label: "Agenda", path: "/utilidades/agenda", badge: "Google" },
-      { label: "Comercial", path: "/dashboard/comercial" },
+      
       { label: "Executivo", path: "/dashboard/executivo" },
     ],
   },
