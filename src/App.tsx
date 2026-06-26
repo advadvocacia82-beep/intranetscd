@@ -409,7 +409,7 @@ const App = () => (
 
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
-                <Route path="/whatsapp" element={<CentralAtendimento />} />
+                <Route path="/whatsapp" element={<CentralAtendimento sector="atendimento" />} />
                 <Route path="/utilidades/qrcode" element={<QRCodeGenerator />} />
                 <Route path="/gerador-qrcode" element={<QRCodeGenerator />} />
                 <Route path="/corretor-portugues" element={<CorretorPortugues />} />
