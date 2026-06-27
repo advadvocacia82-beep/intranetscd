@@ -278,6 +278,8 @@ Deno.serve(async (req) => {
         .from("crm_leads")
         .select("id, pontuacao, status")
         .eq("telefone", phone)
+        .order("updated_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
       existingLead = leadByPhone;
     }
