@@ -10083,6 +10083,33 @@ export type Database = {
           },
         ]
       }
+      whatsapp_human_config: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          label: string | null
+          phone_number: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label?: string | null
+          phone_number: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label?: string | null
+          phone_number?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       whatsapp_message_send_log: {
         Row: {
           attempted_at: string
