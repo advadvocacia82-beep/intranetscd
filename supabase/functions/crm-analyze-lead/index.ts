@@ -354,14 +354,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    // POLÍTICA: qualquer sinal de interesse jurídico / agendamento / proposta
-    // exige humano. Promove etapas intermediárias direto para 'encaminhado_humano'.
-    const PROMOTE_TO_HUMAN: Stage[] = ["em_qualificacao", "qualificado", "proposta_enviada", "agendamento_marcado"];
-    if (PROMOTE_TO_HUMAN.includes(ai.new_stage) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
-      ai.reason = `[auto-promovido de ${ai.new_stage}→encaminhado_humano] ${ai.reason}`;
-      ai.new_stage = "encaminhado_humano";
-      ai.confidence = Math.max(ai.confidence, 0.95);
-    }
+    // POLÍTICA NOVA: handoff humano só ocorre quando o lead CONFIRMA a reunião
+    // com Dra. Sueli (tratado em crm-sync-from-whatsapp) ou pedir humano explicitamente.
+    // 'qualificado' / 'em_qualificacao' permanecem nessas etapas — o agente fará
+    // a pergunta sobre agendar reunião com Dra. Sueli quando estiver qualificado.
+    // 'proposta_enviada' e 'agendamento_marcado' são preservadas.
 
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
