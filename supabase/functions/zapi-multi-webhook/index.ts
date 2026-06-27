@@ -199,15 +199,19 @@ serve(async (req) => {
       // Z-API envia "<lid>@lid" quando a mensagem foi enviada pelo WhatsApp
       // Business companion (celular). Esse "lid" NÃO é o telefone real do
       // destinatário — se cair na criação de conversa normal, vira fantasma.
-      const isLid =
-        /@lid\b/i.test(rawPhone) ||
-        (!!payload.chatLid && !rawPhone.includes("@s.whatsapp.net"));
+      // LID-only quando o próprio phone é @lid SEM dígitos de telefone real.
+      // Se o phone numérico existe, tratamos como conversa normal e usamos
+      // chatLid apenas para memoizar contact_lid (evita falso descarte).
+      const phoneDigits = rawPhone
+        .replace("@s.whatsapp.net", "")
+        .replace("@c.us", "")
+        .replace(/@lid.*$/i, "")
+        .replace(/[^0-9]/g, "");
+      const isLid = /@lid\b/i.test(rawPhone) && !phoneDigits;
       const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
         (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
         "").trim();
-      const phone = isLid
-        ? ""
-        : rawPhone.replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
+      const phone = isLid ? "" : phoneDigits;
       const mediaCaption =
         payload.image?.caption ||
         payload.video?.caption ||
