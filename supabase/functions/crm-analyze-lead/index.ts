@@ -458,9 +458,20 @@ Deno.serve(async (req) => {
 
     // POLÍTICA NOVA: handoff humano só ocorre quando o lead CONFIRMA a reunião
     // com Dra. Sueli (tratado em crm-sync-from-whatsapp) ou pedir humano explicitamente.
-    // 'qualificado' / 'em_qualificacao' permanecem nessas etapas — o agente fará
-    // a pergunta sobre agendar reunião com Dra. Sueli quando estiver qualificado.
-    // 'proposta_enviada' e 'agendamento_marcado' são preservadas.
+    // 'agendamento_marcado' SÓ pode ser setado pelas regras determinísticas acima
+    // (atendente humano confirma data + hora). A IA NUNCA pode escolher essa etapa.
+    if (ai.new_stage === "agendamento_marcado") {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_no_op_schedule_blocked",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: { ...ai, blocked: "schedule_requires_human_datetime" },
+      });
+      return new Response(JSON.stringify({ ok: true, action: "no_op", decision: ai, blocked: "schedule_requires_human_datetime" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
