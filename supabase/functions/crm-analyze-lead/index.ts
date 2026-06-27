@@ -179,9 +179,9 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - cliente_fechado: contrato/honorários confirmados
 - perdido: desinteresse explícito ou inatividade prolongada
 
-REGRAS CRÍTICAS:
-1) INTERESSE = QUALIFICADO: Se o lead demonstra interesse no serviço, descreve necessidade ou pede informações concretas (mas SEM pedir humano/agendamento), use 'qualificado' com confidence 0.85+. Não fique preso em 'em_qualificacao'.
-2) HANDOFF = ENCAMINHADO_HUMANO (confidence >= 0.90): pediu falar com humano/advogado, "quero contratar/fechar", "quero marcar/agendar consulta", "tem horário?", reclamação. Pule direto, sem passar por 'qualificado'.
+REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO):
+1) QUALQUER SINAL DE INTERESSE JURÍDICO REAL = ENCAMINHADO_HUMANO (confidence >= 0.95). Não use 'qualificado' como destino final. Se o lead descreve problema, pede valores, pergunta como funciona, demonstra interesse, pede ajuda, pede agendamento ou pede para falar com humano/advogado, vá DIRETO para 'encaminhado_humano'.
+2) 'qualificado' só é aceito quando a IA tem dúvida se é mesmo caso jurídico (ex: pergunta vaga). Em caso de dúvida razoável, prefira 'encaminhado_humano'.
 3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
 4) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
 
