@@ -260,7 +260,9 @@ serve(async (req) => {
   }
 
   const overrideRecent = manualOverrideAt
-    && (Date.now() - new Date(manualOverrideAt).getTime() < 24 * 3600 * 1000);
+    && (Date.now() - new Date(manualOverrideAt).getTime() < 10 * 60 * 1000)
+    && !interestTrigger
+    && !scheduleConfirmed;
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
@@ -294,6 +296,20 @@ serve(async (req) => {
     }
   } else {
     stageReason = "manual_override_recent";
+  }
+
+  // Proteção contra race condition: outra função pode ter movido o card enquanto
+  // este sync calculava a etapa. Releia a etapa atual e nunca sobrescreva avanço.
+  const { data: currentLead } = await supabase
+    .from("crm_leads")
+    .select("etapa")
+    .eq("id", leadId)
+    .maybeSingle();
+  const currentDbStage = (currentLead?.etapa as Stage) || previousStage;
+  if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(currentDbStage)
+      && !["perdido", "cliente_fechado"].includes(currentDbStage)) {
+    stageReason = `race_no_regression:${stageReason}`;
+    nextStage = currentDbStage;
   }
 
   const patch: any = {
