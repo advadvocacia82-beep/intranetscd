@@ -21,53 +21,108 @@ const STAGE_ORDER: Stage[] = [
   "proposta_enviada", "cliente_fechado", "perdido",
 ];
 
-const LEGAL_INTEREST_TRIGGERS = [
-  // pedido direto / humano
+// === Gatilhos refinados (humanizados, contexto autismo/previdenciário/bancário) ===
+
+// 1) Pedido EXPLÍCITO de humano → encaminhar imediatamente
+const EXPLICIT_HUMAN_TRIGGERS = [
   "falar com humano", "falar com atendente", "quero um atendente", "atendente humano",
   "falar com advogado", "falar com advogada", "falar com a dra", "falar com dra sueli",
   "falar com doutora", "falar com o doutor", "preciso de advogado", "preciso de advogada",
-
-  // interesse/contratação
-  "tenho interesse", "estou interessado", "estou interessada", "quero saber mais",
-  "como funciona", "quanto custa", "qual o valor", "quero contratar", "contratar voces",
-  "contratar vocês", "fechar contrato", "assinar contrato", "abrir processo", "entrar com acao",
-  "entrar com ação", "quero processar", "preciso de ajuda", "pode me ajudar", "podem me ajudar",
-  "preciso resolver", "orientacao juridica", "orientação jurídica", "ajuda juridica", "ajuda jurídica",
-
-  // INSS / BPC / autismo / PCD
-  "quero fazer um beneficio", "quero fazer um benefício", "fazer um beneficio", "fazer um benefício",
-  "quero dar entrada", "dar entrada", "beneficio para", "benefício para", "beneficio pro", "benefício pro",
-  "meu filho e autista", "meu filho é autista", "minha filha e autista", "minha filha é autista",
-  "filho autista", "filha autista", "autismo", "autista", "tea", "bpc", "loas", "bpc loas",
-  "aposentadoria", "me aposentar", "auxilio doenca", "auxílio doença", "auxilio-doenca", "auxílio-doença",
-  "auxilio acidente", "auxílio acidente", "salario maternidade", "salário maternidade", "pensao por morte",
-  "pensão por morte", "inss", "inss negou", "indeferido", "indeferiu", "pericia", "perícia",
-  "laudo", "ciptea", "pcd", "pessoa com deficiencia", "pessoa com deficiência",
-
-  // trabalhista / consumidor / família
-  "fui demitido", "fui demitida", "mandado embora", "mandada embora", "rescisao", "rescisão",
-  "fgts", "horas extras", "assedio", "assédio", "acidente de trabalho", "trabalho sem carteira",
-  "emprestimo consignado", "empréstimo consignado", "desconto indevido", "cobranca indevida", "cobrança indevida",
-  "golpe do pix", "cai em golpe", "juros abusivos", "negativacao indevida", "negativação indevida",
-  "divorcio", "divórcio", "pensao alimenticia", "pensão alimentícia", "guarda", "inventario", "inventário",
-
-  // agenda / consulta
-  "quero agendar", "gostaria de agendar", "marcar consulta", "marcar atendimento", "marcar reuniao",
-  "marcar reunião", "marcar horario", "marcar horário", "agendar consulta", "agendar reuniao",
-  "agendar reunião", "agendar horario", "agendar horário", "tem horario", "tem horário",
-  "quero conversar com", "preciso conversar com", "consulta com", "atendimento com",
+  "quero falar com alguem", "quero falar com alguém", "atendimento humano", "pessoa de verdade",
 ];
 
+// 2) Vulnerabilidade emocional intensa → encaminhar para humano
+const EMOTIONAL_TRIGGERS = [
+  "to desesperado", "tô desesperado", "estou desesperado", "estou desesperada",
+  "to desesperada", "tô desesperada", "to chorando", "tô chorando", "nao aguento mais",
+  "não aguento mais", "to sem saber o que fazer", "tô sem saber o que fazer",
+  "nao sei mais o que fazer", "não sei mais o que fazer", "me ajude pelo amor de deus",
+  "pelo amor de deus", "socorro", "urgentissimo", "urgentíssimo", "muito urgente",
+  "tô angustiada", "to angustiada", "estou angustiada", "estou angustiado",
+];
+
+// 3) Proposta / contratação explícita → proposta_enviada (ou humano se complexo)
+const PROPOSAL_TRIGGERS = [
+  "quanto custa", "qual o valor", "qual valor", "qual é o valor", "quais os valores",
+  "quero contratar", "contratar voces", "contratar vocês", "fechar contrato",
+  "assinar contrato", "como contrato", "como faço pra contratar", "como faço para contratar",
+  "manda a proposta", "envia a proposta", "manda o contrato", "envia o contrato",
+  "quero fechar", "vamos fechar", "pode mandar o contrato", "pode enviar a proposta",
+];
+
+// 4) Confirmação de agendamento → agendamento_marcado (avança após handoff)
 const SCHEDULING_AFFIRMATIONS = [
   "sim", "sim pode", "claro", "ok", "okay", "blz", "beleza", "pode ser", "pode marcar",
   "pode agendar", "confirmo", "confirmado", "combinado", "fechado", "perfeito", "qualquer hora",
   "qualquer horario", "qualquer horário", "qualquer dia", "tudo bem", "ta bom", "tá bom",
+  "confirmo presença", "confirmo presenca", "estarei la", "estarei lá", "pode confirmar",
 ];
 
 const SCHEDULING_CONTEXT = [
   "horario", "horário", "sexta", "segunda", "terca", "terça", "quarta", "quinta", "sabado", "sábado",
   "agendar", "marcar", "consulta", "reuniao", "reunião", "dra sueli", "doutora", "advogada",
   "entrar em contato", "conversar com", "melhor horario", "melhor horário",
+];
+
+const SCHEDULING_REQUEST = [
+  "quero agendar", "gostaria de agendar", "marcar consulta", "marcar atendimento", "marcar reuniao",
+  "marcar reunião", "marcar horario", "marcar horário", "agendar consulta", "agendar reuniao",
+  "agendar reunião", "agendar horario", "agendar horário", "tem horario", "tem horário",
+  "quero conversar com", "preciso conversar com", "consulta com", "atendimento com",
+];
+
+// 5) Sinais de QUALIFICAÇÃO (avançam de primeiro_contato → em_qualificacao)
+//    Menções de tema/serviço específico, dúvidas técnicas leigas, informações pessoais
+const QUALIFICATION_TRIGGERS = [
+  // Autismo / TEA / PCD
+  "autismo", "autista", "tea", "ciptea", "espectro autista", "neurodivergente",
+  "meu filho e autista", "meu filho é autista", "minha filha e autista", "minha filha é autista",
+  "filho autista", "filha autista", "pcd", "pessoa com deficiencia", "pessoa com deficiência",
+  "deficiente", "laudo medico", "laudo médico", "cid f84", "cid-f84",
+  // INSS / Benefícios
+  "bpc", "loas", "bpc loas", "beneficio assistencial", "benefício assistencial",
+  "aposentadoria", "me aposentar", "aposentar meu pai", "aposentar minha mae", "aposentar minha mãe",
+  "auxilio doenca", "auxílio doença", "auxilio-doenca", "auxílio-doença",
+  "auxilio acidente", "auxílio acidente", "salario maternidade", "salário maternidade",
+  "pensao por morte", "pensão por morte", "inss", "inss negou", "indeferido", "indeferiu",
+  "pericia", "perícia", "laudo", "revisao", "revisão", "revisao da vida toda",
+  "beneficio", "benefício", "beneficio para", "benefício para", "beneficio pro", "benefício pro",
+  "quero fazer um beneficio", "quero fazer um benefício", "fazer um beneficio", "fazer um benefício",
+  "quero dar entrada", "dar entrada", "aposentadoria do meu filho", "aposentadoria do filho",
+  // Bancário / Consumidor
+  "emprestimo consignado", "empréstimo consignado", "desconto indevido", "cobranca indevida",
+  "cobrança indevida", "golpe do pix", "cai em golpe", "juros abusivos",
+  "negativacao indevida", "negativação indevida", "banco descontou", "consignado indevido",
+  // Trabalhista
+  "fui demitido", "fui demitida", "mandado embora", "mandada embora", "rescisao", "rescisão",
+  "fgts", "horas extras", "assedio", "assédio", "acidente de trabalho", "trabalho sem carteira",
+  // Família
+  "divorcio", "divórcio", "pensao alimenticia", "pensão alimentícia", "guarda", "inventario", "inventário",
+  // Perguntas leigas de qualificação
+  "como faço para", "como faço pra", "como faco para", "como faco pra", "como funciona",
+  "o que preciso", "o que precisa", "quais documentos", "que documentos", "preciso enviar",
+  "qual o prazo", "quanto tempo", "quais os prazos", "tem prazo", "qual prazo",
+  "tenho direito", "ela tem direito", "ele tem direito", "meu filho tem direito",
+  "minha mae tem direito", "minha mãe tem direito", "meu pai tem direito",
+  "preciso de ajuda", "pode me ajudar", "podem me ajudar", "me ajude com meu filho",
+  "me ajuda com meu filho", "me ajuda com minha filha", "preciso resolver",
+  "orientacao juridica", "orientação jurídica", "ajuda juridica", "ajuda jurídica",
+  "tenho interesse", "estou interessado", "estou interessada", "quero saber mais",
+];
+
+// 6) Sinais de QUALIFICADO (avançam de em_qualificacao → qualificado)
+//    Indicadores de engajamento concreto / passos processuais / urgência real
+const QUALIFIED_TRIGGERS = [
+  "ja tenho o laudo", "já tenho o laudo", "tenho o laudo", "tenho ciptea", "tenho a ciptea",
+  "ja entrei com", "já entrei com", "ja protocolei", "já protocolei", "ja fui no inss",
+  "já fui no inss", "fui negado", "fui indeferido", "ja tentei", "já tentei",
+  "tenho todos os documentos", "tenho os documentos", "ja separei os documentos",
+  "já separei os documentos", "posso enviar os documentos", "posso mandar os documentos",
+  "vou enviar agora", "vou mandar agora", "segue em anexo", "segue anexo",
+  "como entro com a acao", "como entro com a ação", "quero entrar com a acao",
+  "quero entrar com a ação", "entrar com processo", "quais os passos", "quais os proximos passos",
+  "quais os próximos passos", "qual o proximo passo", "qual o próximo passo",
+  "qual a condicao", "qual a condição", "quais condicoes", "quais condições",
 ];
 
 function norm(s: string) {
@@ -186,8 +241,19 @@ serve(async (req) => {
   );
   const state = (conv.conversation_state as any) || {};
   const handoffSent = !!(state.handoff_sent_at || state.handoff_at || state.handoff_reason);
-  const interestTrigger = findTrigger(allInboundText, LEGAL_INTEREST_TRIGGERS);
+  const explicitHumanTrigger = findTrigger(allInboundText, EXPLICIT_HUMAN_TRIGGERS);
+  const emotionalTrigger = findTrigger(allInboundText, EMOTIONAL_TRIGGERS);
+  const proposalTrigger = findTrigger(allInboundText, PROPOSAL_TRIGGERS);
+  const qualificationTrigger = findTrigger(allInboundText, QUALIFICATION_TRIGGERS);
+  const qualifiedTrigger = findTrigger(allInboundText, QUALIFIED_TRIGGERS);
+  const schedulingRequest = findTrigger(allInboundText, SCHEDULING_REQUEST);
   const scheduleConfirmed = hasSchedulingConfirmation(inboundText, outboundText);
+  // Engajamento: número de mensagens inbound do lead (mensagens longas/contínuas indicam interesse real)
+  const inboundCount = chronological.filter((m: any) => m.is_from_contact).length;
+  const longInbound = inboundText.length >= 60;
+  // Compat: motivo agregado para logs
+  const interestTrigger = explicitHumanTrigger || emotionalTrigger || proposalTrigger
+    || qualifiedTrigger || qualificationTrigger || schedulingRequest;
 
   const phone = (conv.contact_phone || "").replace(/\D/g, "");
   const extractedName = extractName(inboundText);
@@ -267,23 +333,73 @@ serve(async (req) => {
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
   if (!overrideRecent) {
+    // Após handoff: humano responde → em_atendimento (pipeline continua evoluindo)
     if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
-      nextStage = "em_atendimento";
-      stageReason = "human_reply_after_handoff";
-    } else if (interestTrigger || scheduleConfirmed) {
+      // Confirmação de agendamento durante atendimento humano → agendamento_marcado
+      if (scheduleConfirmed) {
+        nextStage = "agendamento_marcado";
+        stageReason = `schedule_confirmed_in_attendance:${inboundText.slice(0, 60)}`;
+      } else {
+        nextStage = "em_atendimento";
+        stageReason = "human_reply_after_handoff";
+      }
+    }
+    // Pedido EXPLÍCITO de humano → encaminhado_humano
+    else if (explicitHumanTrigger) {
+      nextStage = "encaminhado_humano";
+      stageReason = `explicit_human_request:${explicitHumanTrigger}`;
+    }
+    // Vulnerabilidade emocional intensa → encaminhado_humano (sensibilidade)
+    else if (emotionalTrigger) {
+      nextStage = "encaminhado_humano";
+      stageReason = `emotional_vulnerability:${emotionalTrigger}`;
+    }
+    // Confirmação de agendamento ou pedido direto de agendar → encaminhado_humano
+    else if (scheduleConfirmed || schedulingRequest) {
       nextStage = "encaminhado_humano";
       stageReason = scheduleConfirmed
         ? `schedule_confirmed:${inboundText.slice(0, 80)}`
-        : `legal_interest:${interestTrigger}`;
-    } else if (handoffSent) {
+        : `schedule_request:${schedulingRequest}`;
+    }
+    // Pedido de proposta/valores/contratação → proposta_enviada
+    else if (proposalTrigger) {
+      // Se já vinha qualificado e está pedindo proposta, vai para proposta_enviada
+      // Se ainda não tem qualificação clara, encaminha pro humano fechar
+      if (STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
+        nextStage = "proposta_enviada";
+        stageReason = `proposal_requested:${proposalTrigger}`;
+      } else {
+        nextStage = "encaminhado_humano";
+        stageReason = `proposal_requested_unqualified:${proposalTrigger}`;
+      }
+    }
+    // Sinais fortes de QUALIFICADO: passos processuais, docs, urgência concreta
+    // ou engajamento contínuo + tema jurídico
+    else if (qualifiedTrigger || (qualificationTrigger && (inboundCount >= 3 || longInbound))) {
+      nextStage = "qualificado";
+      stageReason = qualifiedTrigger
+        ? `qualified_signal:${qualifiedTrigger}`
+        : `engaged_qualification:${qualificationTrigger}`;
+    }
+    // Menção a tema específico (autismo/BPC/INSS/etc.) ou dúvida leiga sobre serviço → em_qualificacao
+    else if (qualificationTrigger) {
+      nextStage = "em_qualificacao";
+      stageReason = `qualification_topic:${qualificationTrigger}`;
+    }
+    // Mantém handoff anterior
+    else if (handoffSent) {
       nextStage = "encaminhado_humano";
       stageReason = "handoff_state";
-    } else if (finalName && inboundText.length > 20) {
+    }
+    // Lead se apresentou com nome + mensagem substantiva → em_qualificacao
+    else if (finalName && inboundText.length > 20) {
       nextStage = "em_qualificacao";
       stageReason = "lead_explained_need";
-    } else if (hasBotReply) {
+    }
+    // Bot já respondeu → primeiro_contato
+    else if (hasBotReply || inboundCount >= 2) {
       nextStage = "primeiro_contato";
-      stageReason = "bot_reply";
+      stageReason = hasBotReply ? "bot_reply" : "multiple_inbound";
     } else {
       nextStage = "novo_lead";
       stageReason = "first_inbound";
