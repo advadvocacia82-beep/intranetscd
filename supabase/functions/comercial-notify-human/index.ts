@@ -18,6 +18,20 @@ function normalizePhone(input: string): string | null {
   return digits;
 }
 
+function sameBrazilianWhatsapp(a: string | null | undefined, b: string | null | undefined) {
+  const da = normalizePhone(a || "");
+  const db = normalizePhone(b || "");
+  if (!da || !db) return false;
+  if (da === db) return true;
+  const key = (phone: string) => {
+    const withoutCountry = phone.startsWith("55") ? phone.slice(2) : phone;
+    const ddd = withoutCountry.slice(0, 2);
+    const last8 = withoutCountry.slice(-8);
+    return `${ddd}:${last8}`;
+  };
+  return key(da) === key(db);
+}
+
 async function sendViaZapiComercial(phone: string, message: string) {
   const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
@@ -115,6 +129,18 @@ serve(async (req) => {
     const reason = body?.reason || "Lead solicitou atendimento humano";
     const stage = body?.stage || lead.etapa || "—";
     const crmLink = `${PUBLIC_URL}/comercial/crm`;
+
+    if (sameBrazilianWhatsapp(dest, lead.telefone)) {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "human_notify_skipped_same_contact",
+        payload: { configured_phone: dest, lead_phone: lead.telefone, reason },
+      });
+      console.warn("[notify-human] skipped: configured human phone equals lead phone");
+      return new Response(JSON.stringify({ skipped: "configured_phone_equals_lead_phone" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const message = `🚨 NOVO LEAD PARA ATENDIMENTO HUMANO
 
