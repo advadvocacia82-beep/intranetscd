@@ -347,16 +347,12 @@ serve(async (req) => {
     });
 
   if (!overrideRecent) {
-    // Após handoff: humano responde → em_atendimento (pipeline continua evoluindo)
+    // Após handoff: humano responde → em_atendimento
+    // (agendamento_marcado NUNCA é setado aqui — só em crm-analyze-lead quando
+    // o atendente HUMANO confirmar data + hora específicas)
     if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
-      // Confirmação de agendamento durante atendimento humano → agendamento_marcado
-      if (scheduleConfirmed || meetingConfirmedByLead) {
-        nextStage = "agendamento_marcado";
-        stageReason = `schedule_confirmed_in_attendance:${inboundText.slice(0, 60)}`;
-      } else {
-        nextStage = "em_atendimento";
-        stageReason = "human_reply_after_handoff";
-      }
+      nextStage = "em_atendimento";
+      stageReason = "human_reply_after_handoff";
     }
     // Pedido EXPLÍCITO de humano → encaminhado_humano
     else if (explicitHumanTrigger) {
