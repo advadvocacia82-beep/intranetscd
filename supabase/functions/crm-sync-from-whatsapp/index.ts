@@ -332,8 +332,6 @@ serve(async (req) => {
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
-  let nextStage: Stage = previousStage;
-  let stageReason = "no_change";
   if (!overrideRecent) {
     // Após handoff: humano responde → em_atendimento (pipeline continua evoluindo)
     if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
