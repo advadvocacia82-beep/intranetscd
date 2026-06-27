@@ -1666,6 +1666,12 @@ export default function ComercialWhatsApp() {
         <div className="flex items-center gap-2 flex-wrap">
           <SyncMessagesButton conversationId={activeId} />
           <ConectarWhatsAppButton />
+          <Link to="/comercial/whatsapp/configuracoes">
+            <Button variant="outline" size="sm" className="h-8 gap-1.5">
+              <Settings className="h-3.5 w-3.5" />
+              <span className="text-xs">Atendente humano</span>
+            </Button>
+          </Link>
           <SetupWebhookButton />
           <ZapiTestConnectionButton />
 
