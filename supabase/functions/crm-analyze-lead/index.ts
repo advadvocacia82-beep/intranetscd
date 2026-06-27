@@ -395,27 +395,42 @@ Deno.serve(async (req) => {
       }
 
       // ---- AGENDAMENTO MARCADO ----
-      // Atendente confirmou data/hora específica e lead concordou (ou atendente confirmou explicitamente)
-      const SCHEDULE_CONFIRM_OUT = [
+      // REGRA ESTRITA: SÓ marca quando um ATENDENTE HUMANO (is_ai_response=false)
+      // confirma DATA + HORA específicos. Confirmação genérica do lead ("sim",
+      // "pode marcar") nunca basta. IA propor agendamento nunca basta.
+      const humanOutMsgs = recent.filter(m => !m.is_from_contact && !m.is_ai_response);
+      const lastHumanOut = humanOutMsgs.slice(-1)[0];
+      const lastHumanOutText = norm(lastHumanOut?.content || "");
+      const humanOutWindowText = humanOutMsgs.map(m => norm(m.content || "")).join(" \n ");
+
+      const DATE_RE = /\b\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b|\b(?:segunda|terca|terça|quarta|quinta|sexta|sabado|sábado|domingo)(?:-feira)?\b|\bamanha|\bamanhã|\bhoje\b|\bdepois de amanha|\bdepois de amanhã/;
+      const TIME_RE = /\b\d{1,2}h(?:\d{2})?\b|\b\d{1,2}:\d{2}\b|\b(?:as|às)\s+\d{1,2}\b/;
+
+      const humanConfirmedDate = DATE_RE.test(lastHumanOutText) || DATE_RE.test(humanOutWindowText);
+      const humanConfirmedTime = TIME_RE.test(lastHumanOutText) || TIME_RE.test(humanOutWindowText);
+
+      const EXPLICIT_SCHEDULE_LOCK = [
         "agendado para", "agendada para", "marcado para", "marcada para",
-        "confirmado para", "confirmada para", "reuniao marcada", "reunião marcada",
-        "consulta marcada", "atendimento marcado",
-        "te espero", "vou te esperar", "estarei te aguardando", "fica marcado",
+        "confirmado para", "confirmada para", "fica marcado para", "fica marcada para",
+        "reuniao marcada para", "reunião marcada para",
+        "consulta marcada para", "atendimento marcado para",
       ];
-      const dateTimeOut = /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(lastOutText) ||
-        /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(recentOutText);
-      const explicitScheduleConfirm = SCHEDULE_CONFIRM_OUT.find(k => lastOutText.includes(k) || recentOutText.includes(k));
-      const leadAccepted = SCHEDULING_AFFIRMATIONS.some(k => lastInText.includes(k));
-      const scheduleMatch = explicitScheduleConfirm || (dateTimeOut && (leadAccepted || /confirm/.test(lastInText)));
-      if (scheduleMatch && ORDER[currentStage] < ORDER["agendamento_marcado"]) {
+      const explicitLock = EXPLICIT_SCHEDULE_LOCK.find(k => humanOutWindowText.includes(k));
+
+      // Só avança se: HUMANO mandou + (frase explícita de bloqueio OU data+hora)
+      const scheduleConfirmedByHuman = !!lastHumanOut && (
+        !!explicitLock || (humanConfirmedDate && humanConfirmedTime)
+      );
+
+      if (scheduleConfirmedByHuman && ORDER[currentStage] < ORDER["agendamento_marcado"]) {
         const decision = {
           new_stage: "agendamento_marcado" as Stage,
-          confidence: 0.88,
-          reason: typeof scheduleMatch === "string"
-            ? `Agendamento confirmado pelo atendente ("${scheduleMatch}")`
-            : `Data/horário confirmado com aceite do lead`,
+          confidence: 0.92,
+          reason: explicitLock
+            ? `Atendente humano confirmou agendamento ("${explicitLock}")`
+            : `Atendente humano confirmou data + horário`,
         };
-        await applyMove(supabase, lead.id, currentStage, decision, "rule_schedule_set");
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_schedule_set_by_human");
         return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
