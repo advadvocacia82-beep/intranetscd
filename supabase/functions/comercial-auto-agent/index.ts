@@ -192,6 +192,7 @@ async function upsertCrmLead(
     if (payload.name && (!existing?.nome || existing.nome.length < 2)) {
       patch.nome = payload.name;
     }
+    patch.whatsapp_conversation_id = payload.conversationId;
     await supabase.from("crm_leads").update(patch).eq("id", leadId);
   } else {
     const { data: created } = await supabase
@@ -201,6 +202,8 @@ async function upsertCrmLead(
         telefone: phone,
         origem: "whatsapp_comercial",
         status: "novo",
+        etapa: "novo_lead",
+        whatsapp_conversation_id: payload.conversationId,
         created_by: payload.userId,
       })
       .select("id")
