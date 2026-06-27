@@ -173,7 +173,7 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - em_qualificacao: lead começou a explicar caso/necessidade, faz perguntas sobre o serviço
 - qualificado: lead CONFIRMOU interesse/necessidade jurídica concreta (descreveu o problema, disse "tenho interesse", "quero saber valores", "como funciona pra contratar") — mas ainda NÃO pediu humano nem agendamento
 - proposta_enviada: proposta/orçamento foi enviado pelo atendente
-- agendamento_marcado: reunião/consulta foi efetivamente confirmada (data marcada)
+- agendamento_marcado: ⚠️ SÓ use se o ATENDENTE HUMANO confirmou DATA e HORA específicas (ex: "agendado para 30/06 às 14h"). Lead dizer "sim" para "podemos agendar?" NÃO basta. Nunca escolha essa etapa sem data+hora confirmada por humano.
 - encaminhado_humano: lead pediu humano explicitamente, pediu para agendar/marcar reunião/consulta, disse que quer contratar/fechar, reclamação, ou caso urgente que exige humano
 - em_atendimento: humano JÁ assumiu e está conversando com o lead
 - cliente_fechado: contrato/honorários confirmados
