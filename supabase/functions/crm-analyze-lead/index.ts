@@ -46,52 +46,48 @@ const ORDER: Record<Stage, number> = {
 // serviço jurídico + qualquer solicitação clara de agendamento/reunião.
 const HUMAN_TRIGGERS = [
   // pedido explícito
-  "falar com humano",
-  "falar com alguem",
-  "falar com alguém",
-  "atendente humano",
-  "quero um atendente",
-  "quero falar com advogado",
-  "quero falar com a advogada",
-  "falar com advogada",
-  "falar com advogado",
-  "reclamacao",
-  "reclamação",
+  "falar com humano", "falar com alguem", "falar com alguém",
+  "atendente humano", "quero um atendente",
+  "quero falar com advogado", "quero falar com a advogada",
+  "falar com advogada", "falar com advogado",
+  "reclamacao", "reclamação",
   // interesse real em serviço jurídico
-  "preciso de advogado",
-  "preciso de um advogado",
-  "preciso de uma advogada",
-  "preciso contratar",
-  "quero contratar",
-  "contratar advogado",
-  "contratar advogada",
-  "abrir um processo",
-  "entrar com acao",
-  "entrar com ação",
-  "entrar com processo",
-  "abrir processo",
-  "fechar contrato",
-  "fechar com voces",
-  "fechar com vocês",
+  "preciso de advogado", "preciso de um advogado", "preciso de uma advogada",
+  "preciso contratar", "quero contratar",
+  "contratar advogado", "contratar advogada",
+  "abrir um processo", "entrar com acao", "entrar com ação",
+  "entrar com processo", "abrir processo",
+  "fechar contrato", "fechar com voces", "fechar com vocês",
+  // benefícios / direitos (alta intenção)
+  "quero dar entrada", "dar entrada no", "dar entrada em",
+  "quero fazer um beneficio", "quero fazer um benefício",
+  "fazer um beneficio", "fazer um benefício",
+  "conseguir o beneficio", "conseguir o benefício",
+  "quero o bpc", "quero bpc", "loas",
+  "preciso entrar com", "quero entrar com",
   // agendamento / reunião / consulta
-  "quero agendar",
-  "quero marcar",
-  "marcar reuniao",
-  "marcar reunião",
-  "marcar consulta",
-  "agendar consulta",
-  "agendar reuniao",
-  "agendar reunião",
-  "agendar uma reuniao",
-  "agendar uma reunião",
-  "agendar atendimento",
-  "tem horario",
-  "tem horário",
-  "qual horario",
-  "qual horário",
-  "que dia podemos",
-  "podemos marcar",
-  "podemos agendar",
+  "quero agendar", "quero marcar",
+  "marcar reuniao", "marcar reunião", "marcar consulta",
+  "agendar consulta", "agendar reuniao", "agendar reunião",
+  "agendar uma reuniao", "agendar uma reunião", "agendar atendimento",
+  "tem horario", "tem horário", "qual horario", "qual horário",
+  "que dia podemos", "podemos marcar", "podemos agendar",
+];
+
+// Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
+const SCHEDULING_AFFIRMATIONS = [
+  "qualquer horario", "qualquer horário", "qualquer hora",
+  "qualquer dia", "qualquer um", "qualquer",
+  "pode ser", "pode marcar", "pode agendar",
+  "tudo bem", "ta bom", "tá bom", "ta certo", "tá certo",
+  "sim pode", "sim claro", "claro pode", "perfeito",
+  "confirmo", "confirmado", "fechado", "combinado",
+];
+const SCHEDULING_CONTEXT = [
+  "horario", "horário", "agendar", "marcar", "reuniao", "reunião",
+  "consulta", "sexta", "segunda", "terca", "terça", "quarta",
+  "quinta", "sabado", "sábado", "atendimento", "que dia",
+  "melhor dia", "melhor horario", "melhor horário",
 ];
 
 function norm(s: string) {
@@ -252,13 +248,23 @@ Deno.serve(async (req) => {
 
     // 1) Atalho: encaminhamento humano por regra (override imediato) — não regride de em_atendimento+
     const last = norm(lastInbound?.content || "");
-    if (last && HUMAN_TRIGGERS.some((k) => last.includes(k)) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+    const lastOut = norm(lastOutbound?.content || "");
+    const triggerMatch = last && HUMAN_TRIGGERS.find((k) => last.includes(k));
+
+    // 1a) Confirmação de agendamento: atendente propôs horário/dia e lead confirmou (mesmo curto)
+    const agentProposedSchedule = lastOut && SCHEDULING_CONTEXT.some((k) => lastOut.includes(k));
+    const leadConfirmedSchedule = last && SCHEDULING_AFFIRMATIONS.some((k) => last === k || last.startsWith(k + " ") || last.endsWith(" " + k) || last.includes(" " + k + " ") || last.includes(k));
+    const isSchedulingConfirm = agentProposedSchedule && leadConfirmedSchedule;
+
+    if ((triggerMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
       const decision = {
         new_stage: "encaminhado_humano" as Stage,
         confidence: 0.99,
-        reason: "Lead demonstrou interesse real / pediu atendimento humano",
+        reason: isSchedulingConfirm
+          ? `Lead confirmou agendamento proposto pelo atendente ("${(lastInbound?.content || "").slice(0, 60)}")`
+          : `Lead demonstrou interesse real / pediu atendimento humano (gatilho: "${triggerMatch}")`,
       };
-      await applyMove(supabase, lead.id, currentStage, decision, "rule_human");
+      await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_human");
       return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
