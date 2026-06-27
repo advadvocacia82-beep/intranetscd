@@ -246,6 +246,25 @@ serve(async (req) => {
           last_message_at: new Date().toISOString(),
         })
         .eq("id", conversationId);
+
+      if (sector === "comercial" && dbMessageId) {
+        const syncPromise = fetch(
+          `${Deno.env.get("SUPABASE_URL")!}/functions/v1/crm-sync-from-whatsapp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!}`,
+            },
+            body: JSON.stringify({
+              conversation_id: conversationId,
+              message_id: dbMessageId,
+              source: "zapi-send-message",
+            }),
+          },
+        ).catch((e) => console.error("[zapi-send-message] crm sync failed", e));
+        (globalThis as any).EdgeRuntime?.waitUntil?.(syncPromise);
+      }
     }
 
     await supabase
