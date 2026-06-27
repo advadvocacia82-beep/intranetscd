@@ -332,11 +332,25 @@ serve(async (req) => {
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
+  // Detecta se o agente já PERGUNTOU sobre reunião com Dra. Sueli em alguma
+  // outbound recente. Só então uma "confirmação" do lead vira handoff.
+  const meetingQuestionAsked = chronological.some((m: any) => {
+    if (m.is_from_contact) return false;
+    const n = norm(m.content || "");
+    return n.includes("sueli") && /(agendar|marcar|reuni|conversar|atend|hor[aá]rio)/.test(n);
+  });
+  const meetingConfirmedByLead = meetingQuestionAsked
+    && SCHEDULING_AFFIRMATIONS.some((k) => {
+      const nk = norm(k);
+      const nIn = norm(inboundText).trim();
+      return nIn === nk || nIn.includes(nk);
+    });
+
   if (!overrideRecent) {
     // Após handoff: humano responde → em_atendimento (pipeline continua evoluindo)
     if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
       // Confirmação de agendamento durante atendimento humano → agendamento_marcado
-      if (scheduleConfirmed) {
+      if (scheduleConfirmed || meetingConfirmedByLead) {
         nextStage = "agendamento_marcado";
         stageReason = `schedule_confirmed_in_attendance:${inboundText.slice(0, 60)}`;
       } else {
@@ -354,32 +368,37 @@ serve(async (req) => {
       nextStage = "encaminhado_humano";
       stageReason = `emotional_vulnerability:${emotionalTrigger}`;
     }
-    // Confirmação de agendamento ou pedido direto de agendar → encaminhado_humano
-    else if (scheduleConfirmed || schedulingRequest) {
+    // Lead CONFIRMOU a reunião com Dra. Sueli proposta pelo agente → encaminhado_humano
+    else if (meetingConfirmedByLead || scheduleConfirmed) {
       nextStage = "encaminhado_humano";
-      stageReason = scheduleConfirmed
-        ? `schedule_confirmed:${inboundText.slice(0, 80)}`
-        : `schedule_request:${schedulingRequest}`;
+      stageReason = meetingConfirmedByLead
+        ? `meeting_with_sueli_confirmed:${inboundText.slice(0, 80)}`
+        : `schedule_confirmed:${inboundText.slice(0, 80)}`;
     }
-    // Pedido de proposta/valores/contratação → proposta_enviada
-    else if (proposalTrigger) {
-      // Se já vinha qualificado e está pedindo proposta, vai para proposta_enviada
-      // Se ainda não tem qualificação clara, encaminha pro humano fechar
-      if (STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
-        nextStage = "proposta_enviada";
-        stageReason = `proposal_requested:${proposalTrigger}`;
-      } else {
-        nextStage = "encaminhado_humano";
-        stageReason = `proposal_requested_unqualified:${proposalTrigger}`;
-      }
+    // Pedido de proposta/valores → proposta_enviada APENAS se já qualificado
+    // (não escala mais para humano se não-qualificado; agente continua qualificando)
+    else if (proposalTrigger
+      && STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
+      nextStage = "proposta_enviada";
+      stageReason = `proposal_requested:${proposalTrigger}`;
     }
-    // Sinais fortes de QUALIFICADO: passos processuais, docs, urgência concreta
-    // ou engajamento contínuo + tema jurídico
-    else if (qualifiedTrigger || (qualificationTrigger && (inboundCount >= 3 || longInbound))) {
+    // Sinais fortes de QUALIFICADO: passos processuais, docs, urgência concreta,
+    // engajamento contínuo + tema jurídico, OU pedido direto de agendar/proposta
+    // (lead já demonstrou interesse concreto, agente fará a pergunta da reunião)
+    else if (
+      qualifiedTrigger
+      || schedulingRequest
+      || proposalTrigger
+      || (qualificationTrigger && (inboundCount >= 3 || longInbound))
+    ) {
       nextStage = "qualificado";
       stageReason = qualifiedTrigger
         ? `qualified_signal:${qualifiedTrigger}`
-        : `engaged_qualification:${qualificationTrigger}`;
+        : schedulingRequest
+          ? `qualified_schedule_intent:${schedulingRequest}`
+          : proposalTrigger
+            ? `qualified_proposal_intent:${proposalTrigger}`
+            : `engaged_qualification:${qualificationTrigger}`;
     }
     // Menção a tema específico (autismo/BPC/INSS/etc.) ou dúvida leiga sobre serviço → em_qualificacao
     else if (qualificationTrigger) {
