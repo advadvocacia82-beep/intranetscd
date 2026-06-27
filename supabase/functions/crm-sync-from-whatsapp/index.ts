@@ -91,6 +91,11 @@ function hasSchedulingConfirmation(lastInbound: string, recentOutbound: string) 
   return proposed && confirmed;
 }
 
+function isSystemHandoffNotification(content: string | null | undefined) {
+  const text = norm(content || "");
+  return text.includes("novo lead para atendimento humano") || text.includes("abrir crm:");
+}
+
 function extractName(text: string): string | null {
   if (!text) return null;
   const patterns = [
@@ -176,7 +181,9 @@ serve(async (req) => {
     .join("\n");
   const outboundText = lastOutbound?.content || "";
   const hasBotReply = chronological.some((m: any) => !m.is_from_contact && m.is_ai_response);
-  const hasHumanReply = chronological.some((m: any) => !m.is_from_contact && !m.is_ai_response);
+  const hasHumanReply = chronological.some(
+    (m: any) => !m.is_from_contact && !m.is_ai_response && !isSystemHandoffNotification(m.content),
+  );
   const state = (conv.conversation_state as any) || {};
   const handoffSent = !!(state.handoff_sent_at || state.handoff_at || state.handoff_reason);
   const interestTrigger = findTrigger(allInboundText, LEGAL_INTEREST_TRIGGERS);
