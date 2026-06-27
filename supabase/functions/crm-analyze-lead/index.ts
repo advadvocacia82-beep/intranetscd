@@ -283,7 +283,7 @@ Deno.serve(async (req) => {
 
     const { data: msgs } = await supabase
       .from("whatsapp_messages")
-      .select("content, is_from_contact, created_at")
+      .select("content, is_from_contact, is_ai_response, created_at")
       .eq("conversation_id", convId)
       .order("created_at", { ascending: false })
       .limit(20);
