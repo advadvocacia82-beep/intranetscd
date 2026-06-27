@@ -1,7 +1,6 @@
 // crm-sync-from-whatsapp
-// Cria/atualiza lead no CRM a partir de uma mensagem do WhatsApp Comercial.
-// Idempotente. Respeita manual_override_at (regra de ouro).
-//
+// Fonte determinística do CRM Comercial: cria/atualiza lead, lê o histórico real
+// do WhatsApp e move o pipeline mesmo se o agente/auto-qualificação estiverem desligados.
 // Body: { conversation_id: string, message_id?: string }
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -11,17 +10,86 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Heurística de etapa baseada em sinais
 type Stage =
   | "novo_lead" | "primeiro_contato" | "em_qualificacao" | "qualificado"
   | "encaminhado_humano" | "em_atendimento" | "agendamento_marcado"
   | "proposta_enviada" | "cliente_fechado" | "perdido";
 
 const STAGE_ORDER: Stage[] = [
-  "novo_lead","primeiro_contato","em_qualificacao","qualificado",
-  "encaminhado_humano","em_atendimento","agendamento_marcado",
-  "proposta_enviada","cliente_fechado","perdido",
+  "novo_lead", "primeiro_contato", "em_qualificacao", "qualificado",
+  "encaminhado_humano", "em_atendimento", "agendamento_marcado",
+  "proposta_enviada", "cliente_fechado", "perdido",
 ];
+
+const LEGAL_INTEREST_TRIGGERS = [
+  // pedido direto / humano
+  "falar com humano", "falar com atendente", "quero um atendente", "atendente humano",
+  "falar com advogado", "falar com advogada", "falar com a dra", "falar com dra sueli",
+  "falar com doutora", "falar com o doutor", "preciso de advogado", "preciso de advogada",
+
+  // interesse/contratação
+  "tenho interesse", "estou interessado", "estou interessada", "quero saber mais",
+  "como funciona", "quanto custa", "qual o valor", "quero contratar", "contratar voces",
+  "contratar vocês", "fechar contrato", "assinar contrato", "abrir processo", "entrar com acao",
+  "entrar com ação", "quero processar", "preciso de ajuda", "pode me ajudar", "podem me ajudar",
+  "preciso resolver", "orientacao juridica", "orientação jurídica", "ajuda juridica", "ajuda jurídica",
+
+  // INSS / BPC / autismo / PCD
+  "quero fazer um beneficio", "quero fazer um benefício", "fazer um beneficio", "fazer um benefício",
+  "quero dar entrada", "dar entrada", "beneficio para", "benefício para", "beneficio pro", "benefício pro",
+  "meu filho e autista", "meu filho é autista", "minha filha e autista", "minha filha é autista",
+  "filho autista", "filha autista", "autismo", "autista", "tea", "bpc", "loas", "bpc loas",
+  "aposentadoria", "me aposentar", "auxilio doenca", "auxílio doença", "auxilio-doenca", "auxílio-doença",
+  "auxilio acidente", "auxílio acidente", "salario maternidade", "salário maternidade", "pensao por morte",
+  "pensão por morte", "inss", "inss negou", "indeferido", "indeferiu", "pericia", "perícia",
+  "laudo", "ciptea", "pcd", "pessoa com deficiencia", "pessoa com deficiência",
+
+  // trabalhista / consumidor / família
+  "fui demitido", "fui demitida", "mandado embora", "mandada embora", "rescisao", "rescisão",
+  "fgts", "horas extras", "assedio", "assédio", "acidente de trabalho", "trabalho sem carteira",
+  "emprestimo consignado", "empréstimo consignado", "desconto indevido", "cobranca indevida", "cobrança indevida",
+  "golpe do pix", "cai em golpe", "juros abusivos", "negativacao indevida", "negativação indevida",
+  "divorcio", "divórcio", "pensao alimenticia", "pensão alimentícia", "guarda", "inventario", "inventário",
+
+  // agenda / consulta
+  "quero agendar", "gostaria de agendar", "marcar consulta", "marcar atendimento", "marcar reuniao",
+  "marcar reunião", "marcar horario", "marcar horário", "agendar consulta", "agendar reuniao",
+  "agendar reunião", "agendar horario", "agendar horário", "tem horario", "tem horário",
+  "quero conversar com", "preciso conversar com", "consulta com", "atendimento com",
+];
+
+const SCHEDULING_AFFIRMATIONS = [
+  "sim", "sim pode", "claro", "ok", "okay", "blz", "beleza", "pode ser", "pode marcar",
+  "pode agendar", "confirmo", "confirmado", "combinado", "fechado", "perfeito", "qualquer hora",
+  "qualquer horario", "qualquer horário", "qualquer dia", "tudo bem", "ta bom", "tá bom",
+];
+
+const SCHEDULING_CONTEXT = [
+  "horario", "horário", "sexta", "segunda", "terca", "terça", "quarta", "quinta", "sabado", "sábado",
+  "agendar", "marcar", "consulta", "reuniao", "reunião", "dra sueli", "doutora", "advogada",
+  "entrar em contato", "conversar com", "melhor horario", "melhor horário",
+];
+
+function norm(s: string) {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function findTrigger(text: string, triggers: string[]) {
+  const n = norm(text);
+  return triggers.find((k) => n.includes(norm(k))) || null;
+}
+
+function hasSchedulingConfirmation(lastInbound: string, recentOutbound: string) {
+  const inbound = norm(lastInbound).trim();
+  const outbound = norm(recentOutbound);
+  if (!inbound || !outbound) return false;
+  const proposed = SCHEDULING_CONTEXT.some((k) => outbound.includes(norm(k)));
+  const confirmed = SCHEDULING_AFFIRMATIONS.some((k) => {
+    const nk = norm(k);
+    return inbound === nk || inbound.includes(nk);
+  });
+  return proposed && confirmed;
+}
 
 function extractName(text: string): string | null {
   if (!text) return null;
@@ -41,6 +109,16 @@ function extractName(text: string): string | null {
   return null;
 }
 
+async function notifyHuman(leadId: string, reason: string, stage: Stage) {
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  return fetch(`${url}/functions/v1/comercial-notify-human`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ action: "notify", lead_id: leadId, reason, stage }),
+  }).catch((e) => console.error("[crm-sync] notify-human failed", e));
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -50,7 +128,7 @@ serve(async (req) => {
   );
 
   let body: any = {};
-  try { body = await req.json(); } catch {}
+  try { body = await req.json(); } catch { /* noop */ }
   const conversationId: string | undefined = body?.conversation_id;
   if (!conversationId) {
     return new Response(JSON.stringify({ error: "conversation_id required" }), {
@@ -58,11 +136,11 @@ serve(async (req) => {
     });
   }
 
-  // 1) Carrega conversa
   const { data: conv, error: convErr } = await supabase
     .from("whatsapp_conversations")
     .select("id, contact_phone, contact_name, profile_picture_url, sector, ai_disabled, last_message_at, unread_count, conversation_state, user_id")
-    .eq("id", conversationId).maybeSingle();
+    .eq("id", conversationId)
+    .maybeSingle();
   if (convErr || !conv) {
     return new Response(JSON.stringify({ error: "conversation not found", details: convErr?.message }), {
       status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -74,25 +152,40 @@ serve(async (req) => {
     });
   }
 
-  // 2) Última mensagem inbound + qualquer outbound para detectar handoff
   const { data: lastMsgs } = await supabase
     .from("whatsapp_messages")
     .select("id, content, is_from_contact, is_ai_response, created_at")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
-    .limit(20);
+    .limit(30);
 
-  const lastInbound = lastMsgs?.find((m: any) => m.is_from_contact);
-  const hasBotReply = lastMsgs?.some((m: any) => !m.is_from_contact && m.is_ai_response) ?? false;
-  const hasHumanReply = lastMsgs?.some((m: any) => !m.is_from_contact && !m.is_ai_response) ?? false;
-  const handoffSent = !!(conv.conversation_state as any)?.handoff_sent_at;
+  const chronological = (lastMsgs || []).slice().reverse();
+  const lastInbound = chronological.filter((m: any) => m.is_from_contact).slice(-1)[0];
+  const lastOutbound = chronological.filter((m: any) => !m.is_from_contact).slice(-1)[0];
+  const lastMsg = chronological[chronological.length - 1];
+  if (!lastInbound) {
+    return new Response(JSON.stringify({ skipped: "no_inbound" }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
-  const phone = conv.contact_phone;
-  const inboundText = lastInbound?.content || "";
+  const inboundText = lastInbound.content || "";
+  const allInboundText = chronological
+    .filter((m: any) => m.is_from_contact)
+    .map((m: any) => m.content || "")
+    .join("\n");
+  const outboundText = lastOutbound?.content || "";
+  const hasBotReply = chronological.some((m: any) => !m.is_from_contact && m.is_ai_response);
+  const hasHumanReply = chronological.some((m: any) => !m.is_from_contact && !m.is_ai_response);
+  const state = (conv.conversation_state as any) || {};
+  const handoffSent = !!(state.handoff_sent_at || state.handoff_at || state.handoff_reason);
+  const interestTrigger = findTrigger(allInboundText, LEGAL_INTEREST_TRIGGERS);
+  const scheduleConfirmed = hasSchedulingConfirmation(inboundText, outboundText);
+
+  const phone = (conv.contact_phone || "").replace(/\D/g, "");
   const extractedName = extractName(inboundText);
   const finalName = conv.contact_name || extractedName || null;
 
-  // 3) Upsert lead por telefone
   let leadId: string | null = null;
   let previousStage: Stage = "novo_lead";
   let manualOverrideAt: string | null = null;
@@ -100,16 +193,20 @@ serve(async (req) => {
   const { data: existingLead } = await supabase
     .from("crm_leads")
     .select("id, nome, etapa, manual_override_at, profile_picture_url")
-    .eq("telefone", phone).maybeSingle();
+    .eq("telefone", phone)
+    .maybeSingle();
 
   if (existingLead) {
     leadId = existingLead.id;
     previousStage = (existingLead.etapa as Stage) || "novo_lead";
     manualOverrideAt = existingLead.manual_override_at;
   } else {
-    // Pegar um user_id válido (admin) para created_by
     const { data: admin } = await supabase
-      .from("user_roles").select("user_id").eq("role", "admin").limit(1).maybeSingle();
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin")
+      .limit(1)
+      .maybeSingle();
     const createdBy = admin?.user_id || conv.user_id;
 
     const { data: created, error: insErr } = await supabase
@@ -122,11 +219,12 @@ serve(async (req) => {
         etapa: "novo_lead",
         whatsapp_conversation_id: conv.id,
         profile_picture_url: conv.profile_picture_url,
-        last_message_at: lastInbound?.created_at || conv.last_message_at,
+        last_message_at: lastInbound.created_at || conv.last_message_at,
         last_message_preview: inboundText.slice(0, 200),
         created_by: createdBy,
       })
-      .select("id").single();
+      .select("id")
+      .single();
     if (insErr) {
       console.error("crm_leads insert error", insErr);
       return new Response(JSON.stringify({ error: insErr.message }), {
@@ -140,28 +238,45 @@ serve(async (req) => {
     });
   }
 
-  // 4) Decide nova etapa (respeitando override manual recente <24h)
   const overrideRecent = manualOverrideAt
     && (Date.now() - new Date(manualOverrideAt).getTime() < 24 * 3600 * 1000);
 
   let nextStage: Stage = previousStage;
+  let stageReason = "no_change";
   if (!overrideRecent) {
-    if (handoffSent) nextStage = "encaminhado_humano";
-    else if (hasHumanReply) nextStage = "em_atendimento";
-    else if (finalName && inboundText.length > 20) nextStage = "em_qualificacao";
-    else if (hasBotReply) nextStage = "primeiro_contato";
-    else nextStage = "novo_lead";
-
-    // Não regredir
-    if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
-        && !["perdido","cliente_fechado"].includes(previousStage)) {
-      nextStage = previousStage;
+    if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
+      nextStage = "em_atendimento";
+      stageReason = "human_reply_after_handoff";
+    } else if (interestTrigger || scheduleConfirmed) {
+      nextStage = "encaminhado_humano";
+      stageReason = scheduleConfirmed
+        ? `schedule_confirmed:${inboundText.slice(0, 80)}`
+        : `legal_interest:${interestTrigger}`;
+    } else if (handoffSent) {
+      nextStage = "encaminhado_humano";
+      stageReason = "handoff_state";
+    } else if (finalName && inboundText.length > 20) {
+      nextStage = "em_qualificacao";
+      stageReason = "lead_explained_need";
+    } else if (hasBotReply) {
+      nextStage = "primeiro_contato";
+      stageReason = "bot_reply";
+    } else {
+      nextStage = "novo_lead";
+      stageReason = "first_inbound";
     }
+
+    if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
+        && !["perdido", "cliente_fechado"].includes(previousStage)) {
+      nextStage = previousStage;
+      stageReason = `no_regression:${stageReason}`;
+    }
+  } else {
+    stageReason = "manual_override_recent";
   }
 
-  // 5) Update lead
   const patch: any = {
-    last_message_at: lastInbound?.created_at || conv.last_message_at,
+    last_message_at: lastInbound.created_at || conv.last_message_at,
     last_message_preview: inboundText.slice(0, 200),
     whatsapp_conversation_id: conv.id,
     updated_at: new Date().toISOString(),
@@ -169,34 +284,62 @@ serve(async (req) => {
   if (finalName && (!existingLead?.nome || existingLead.nome === "Lead sem nome")) patch.nome = finalName;
   if (conv.profile_picture_url && !existingLead?.profile_picture_url) patch.profile_picture_url = conv.profile_picture_url;
   if (nextStage !== previousStage) patch.etapa = nextStage;
+  if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) patch.status = "qualificado";
 
   await supabase.from("crm_leads").update(patch).eq("id", leadId);
 
-  // Atualiza nome na conversa se descobrimos
-  if (extractedName && !conv.contact_name) {
-    await supabase.from("whatsapp_conversations")
-      .update({ contact_name: extractedName }).eq("id", conv.id);
+  const convPatch: any = { updated_at: new Date().toISOString() };
+  if (extractedName && !conv.contact_name) convPatch.contact_name = extractedName;
+  if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) convPatch.lead_status = "qualificado";
+  if (nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano") {
+    convPatch.ai_disabled = true;
+    convPatch.conversation_state = {
+      ...state,
+      handoff_at: new Date().toISOString(),
+      handoff_reason: stageReason,
+      agent_active: false,
+    };
+  }
+  if (Object.keys(convPatch).length > 1) {
+    await supabase.from("whatsapp_conversations").update(convPatch).eq("id", conv.id);
   }
 
-  // 6) Eventos
   const events: any[] = [{
-    lead_id: leadId, tipo: "message_received",
-    payload: { preview: inboundText.slice(0, 120), at: lastInbound?.created_at },
+    lead_id: leadId, tipo: lastMsg?.is_from_contact ? "message_received" : "message_synced",
+    payload: { preview: inboundText.slice(0, 120), at: lastInbound.created_at, reason: stageReason },
   }];
   if (nextStage !== previousStage) {
     events.push({
-      lead_id: leadId, tipo: "stage_updated_auto",
-      from_stage: previousStage, to_stage: nextStage,
-      payload: { reason: handoffSent ? "handoff" : hasHumanReply ? "human_reply" : hasBotReply ? "bot_reply" : "inbound" },
+      lead_id: leadId,
+      tipo: "stage_updated_auto",
+      from_stage: previousStage,
+      to_stage: nextStage,
+      payload: {
+        reason: stageReason,
+        trigger: interestTrigger,
+        schedule_confirmed: scheduleConfirmed,
+        source: body?.source || "crm-sync-from-whatsapp",
+      },
     });
   }
-  if (extractedName) {
-    events.push({ lead_id: leadId, tipo: "name_detected", payload: { name: extractedName } });
-  }
+  if (extractedName) events.push({ lead_id: leadId, tipo: "name_detected", payload: { name: extractedName } });
   if (events.length) await supabase.from("crm_pipeline_events").insert(events);
 
+  if (nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano" && leadId) {
+    const notify = notifyHuman(leadId, stageReason, nextStage);
+    (globalThis as any).EdgeRuntime?.waitUntil?.(notify);
+  }
+
   return new Response(JSON.stringify({
-    ok: true, lead_id: leadId, previous_stage: previousStage, stage: nextStage,
-    name: finalName, override_respected: overrideRecent,
+    ok: true,
+    lead_id: leadId,
+    previous_stage: previousStage,
+    stage: nextStage,
+    stage_reason: stageReason,
+    trigger: interestTrigger,
+    schedule_confirmed: scheduleConfirmed,
+    paused_ai: nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano",
+    name: finalName,
+    override_respected: Boolean(overrideRecent),
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });
