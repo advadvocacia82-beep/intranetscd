@@ -248,13 +248,23 @@ Deno.serve(async (req) => {
 
     // 1) Atalho: encaminhamento humano por regra (override imediato) — não regride de em_atendimento+
     const last = norm(lastInbound?.content || "");
-    if (last && HUMAN_TRIGGERS.some((k) => last.includes(k)) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+    const lastOut = norm(lastOutbound?.content || "");
+    const triggerMatch = last && HUMAN_TRIGGERS.find((k) => last.includes(k));
+
+    // 1a) Confirmação de agendamento: atendente propôs horário/dia e lead confirmou (mesmo curto)
+    const agentProposedSchedule = lastOut && SCHEDULING_CONTEXT.some((k) => lastOut.includes(k));
+    const leadConfirmedSchedule = last && SCHEDULING_AFFIRMATIONS.some((k) => last === k || last.startsWith(k + " ") || last.endsWith(" " + k) || last.includes(" " + k + " ") || last.includes(k));
+    const isSchedulingConfirm = agentProposedSchedule && leadConfirmedSchedule;
+
+    if ((triggerMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
       const decision = {
         new_stage: "encaminhado_humano" as Stage,
         confidence: 0.99,
-        reason: "Lead demonstrou interesse real / pediu atendimento humano",
+        reason: isSchedulingConfirm
+          ? `Lead confirmou agendamento proposto pelo atendente ("${(lastInbound?.content || "").slice(0, 60)}")`
+          : `Lead demonstrou interesse real / pediu atendimento humano (gatilho: "${triggerMatch}")`,
       };
-      await applyMove(supabase, lead.id, currentStage, decision, "rule_human");
+      await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_human");
       return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
