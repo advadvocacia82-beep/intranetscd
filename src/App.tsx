@@ -318,6 +318,7 @@ const App = () => (
                 {/* Comercial */}
                 <Route path="/comercial" element={<Navigate to="/comercial/whatsapp" replace />} />
                 <Route path="/comercial/whatsapp" element={<ComercialWhatsApp />} />
+                <Route path="/comercial/whatsapp/configuracoes" element={<ComercialWhatsAppConfiguracoes />} />
                 <Route path="/comercial/crm" element={<ComercialCrmPipeline />} />
                 <Route path="/comercial/agenda" element={<AgendaCalendario />} />
                 <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
