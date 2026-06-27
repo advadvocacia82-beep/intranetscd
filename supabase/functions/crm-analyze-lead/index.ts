@@ -336,6 +336,92 @@ Deno.serve(async (req) => {
       });
     }
 
+    // 1b) Avanço automático durante atendimento manual / pós-handoff
+    // Detecta proposta enviada, agendamento confirmado e fechamento de contrato
+    // a partir das mensagens trocadas entre humano e lead.
+    if (ORDER[currentStage] >= ORDER["encaminhado_humano"] && ORDER[currentStage] < ORDER["cliente_fechado"]) {
+      // Janela: últimas 6 mensagens
+      const recent = ordered.slice(-6);
+      const recentOutText = recent.filter(m => !m.is_from_contact).map(m => norm(m.content || "")).join(" \n ");
+      const recentInText = recent.filter(m => m.is_from_contact).map(m => norm(m.content || "")).join(" \n ");
+      const lastInText = norm(lastInbound?.content || "");
+      const lastOutText = norm(lastOutbound?.content || "");
+
+      // ---- CLIENTE FECHADO (prioridade máxima) ----
+      const CLOSE_INBOUND = [
+        "aceito a proposta", "aceito proposta", "aceito os valores", "aceito o valor",
+        "pode enviar o contrato", "pode mandar o contrato", "manda o contrato", "envia o contrato",
+        "quero fechar", "vamos fechar", "fechado", "fechamos", "topo", "pode fechar",
+        "estou de acordo", "concordo com os valores", "concordo com a proposta",
+        "pode prosseguir", "pode dar andamento", "pode iniciar",
+        "ja paguei", "já paguei", "fiz o pix", "pagamento feito", "comprovante",
+        "assinei o contrato", "contrato assinado",
+      ];
+      const closeMatch = CLOSE_INBOUND.find(k => lastInText.includes(k) || recentInText.includes(k));
+      if (closeMatch && ORDER[currentStage] < ORDER["cliente_fechado"]) {
+        const decision = {
+          new_stage: "cliente_fechado" as Stage,
+          confidence: 0.95,
+          reason: `Lead confirmou fechamento ("${closeMatch}")`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_close_won");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // ---- PROPOSTA ENVIADA ----
+      const PROPOSAL_OUT = [
+        "segue a proposta", "segue proposta", "envio a proposta", "enviando a proposta",
+        "valor dos honorarios", "valor dos honorários", "valor do honorario", "valor do honorário",
+        "honorarios serao", "honorários serão", "honorarios ficam", "honorários ficam",
+        "ficaria em r$", "fica em r$", "valor total r$", "valor: r$", "investimento de r$",
+        "minuta do contrato", "minuta de contrato", "segue a minuta", "envio a minuta",
+        "segue o contrato", "envio o contrato", "envio do contrato",
+        "proposta de honorarios", "proposta de honorários",
+        "entrada de r$", "parcelado em",
+      ];
+      const proposalMatch = PROPOSAL_OUT.find(k => lastOutText.includes(k) || recentOutText.includes(k));
+      if (proposalMatch && ORDER[currentStage] < ORDER["proposta_enviada"]) {
+        const decision = {
+          new_stage: "proposta_enviada" as Stage,
+          confidence: 0.9,
+          reason: `Atendente enviou proposta/honorários ("${proposalMatch}")`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_proposal_sent");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // ---- AGENDAMENTO MARCADO ----
+      // Atendente confirmou data/hora específica e lead concordou (ou atendente confirmou explicitamente)
+      const SCHEDULE_CONFIRM_OUT = [
+        "agendado para", "agendada para", "marcado para", "marcada para",
+        "confirmado para", "confirmada para", "reuniao marcada", "reunião marcada",
+        "consulta marcada", "atendimento marcado",
+        "te espero", "vou te esperar", "estarei te aguardando", "fica marcado",
+      ];
+      const dateTimeOut = /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(lastOutText) ||
+        /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(recentOutText);
+      const explicitScheduleConfirm = SCHEDULE_CONFIRM_OUT.find(k => lastOutText.includes(k) || recentOutText.includes(k));
+      const leadAccepted = SCHEDULING_AFFIRMATIONS.some(k => lastInText.includes(k));
+      const scheduleMatch = explicitScheduleConfirm || (dateTimeOut && (leadAccepted || /confirm/.test(lastInText)));
+      if (scheduleMatch && ORDER[currentStage] < ORDER["agendamento_marcado"]) {
+        const decision = {
+          new_stage: "agendamento_marcado" as Stage,
+          confidence: 0.88,
+          reason: typeof scheduleMatch === "string"
+            ? `Agendamento confirmado pelo atendente ("${scheduleMatch}")`
+            : `Data/horário confirmado com aceite do lead`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_schedule_set");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // 2) Se há resposta do lead e ainda está em novo_lead → primeiro_contato (alta confiança)
     if (currentStage === "novo_lead" && lastInbound) {
       const decision = {
