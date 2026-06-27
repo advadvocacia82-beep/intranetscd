@@ -229,14 +229,33 @@ Deno.serve(async (req) => {
       .map((m) => `${m.is_from_contact ? "Lead" : "Atendente"}: ${m.content || ""}`)
       .join("\n");
     const lastInbound = ordered.filter((m) => m.is_from_contact).slice(-1)[0];
+    const lastOutbound = ordered.filter((m) => !m.is_from_contact).slice(-1)[0];
+    const lastMsg = ordered[ordered.length - 1];
 
-    // 1) Atalho: encaminhamento humano por regra (override imediato)
+    // 0) Se está em encaminhado_humano e o humano respondeu (última msg outbound personalizada) → em_atendimento
+    if (currentStage === "encaminhado_humano" && lastOutbound && lastMsg && !lastMsg.is_from_contact) {
+      const txt = (lastOutbound.content || "").trim();
+      // Heurística: msg do atendente longa o suficiente para parecer humano (não saudação automática)
+      if (txt.length > 15) {
+        const decision = {
+          new_stage: "em_atendimento" as Stage,
+          confidence: 0.95,
+          reason: "Atendente humano assumiu a conversa",
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_human_took_over");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    // 1) Atalho: encaminhamento humano por regra (override imediato) — não regride de em_atendimento+
     const last = norm(lastInbound?.content || "");
-    if (last && HUMAN_TRIGGERS.some((k) => last.includes(k))) {
+    if (last && HUMAN_TRIGGERS.some((k) => last.includes(k)) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
       const decision = {
         new_stage: "encaminhado_humano" as Stage,
         confidence: 0.99,
-        reason: "Lead pediu atendimento humano",
+        reason: "Lead demonstrou interesse real / pediu atendimento humano",
       };
       await applyMove(supabase, lead.id, currentStage, decision, "rule_human");
       return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
