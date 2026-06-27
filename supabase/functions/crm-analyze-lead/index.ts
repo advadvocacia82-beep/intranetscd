@@ -180,11 +180,11 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - perdido: desinteresse explícito ou inatividade prolongada
 
 REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO — NOVA):
-1) O lead deve ser QUALIFICADO primeiro. Quando demonstrar interesse concreto em serviço jurídico (autismo, BPC, LOAS, INSS, aposentadoria, etc.), classifique como 'qualificado'. NÃO pule direto para 'encaminhado_humano'.
-2) 'encaminhado_humano' SÓ deve ser usado quando: (a) lead pediu humano/advogado EXPLICITAMENTE, (b) lead CONFIRMOU a reunião proposta com Dra. Sueli, ou (c) vulnerabilidade emocional intensa (choro, desespero).
-3) Se o lead já está qualificado e o atendente perguntou sobre agendar reunião com Dra. Sueli, e o lead confirmou (sim, pode, claro, perfeito, etc.) → 'encaminhado_humano'.
-4) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
-5) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
+1) O lead deve ser QUALIFICADO primeiro. Quando demonstrar interesse concreto em serviço jurídico, classifique como 'qualificado'.
+2) 'encaminhado_humano' SÓ deve ser usado quando: (a) lead pediu humano/advogado EXPLICITAMENTE, (b) lead CONFIRMOU a reunião proposta com Dra. Sueli, ou (c) vulnerabilidade emocional intensa.
+3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se humano está respondendo após handoff, use 'em_atendimento'.
+4) DURANTE EM_ATENDIMENTO o pipeline CONTINUA avançando: se atendente enviou proposta/honorários → 'proposta_enviada'; se data/hora foi confirmada → 'agendamento_marcado'; se lead aceitou proposta/contrato/pagou → 'cliente_fechado'. SEMPRE avance quando houver evidência clara.
+5) NUNCA regrida etapas.
 
 
 ETAPA ATUAL: ${currentStage}
