@@ -354,6 +354,14 @@ Deno.serve(async (req) => {
       });
     }
 
+    // POLÍTICA: 'qualificado' é promovido automaticamente para 'encaminhado_humano'.
+    // Qualquer interesse jurídico real do lead exige humano imediatamente.
+    if (ai.new_stage === "qualificado" && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+      ai.new_stage = "encaminhado_humano";
+      ai.confidence = Math.max(ai.confidence, 0.95);
+      ai.reason = `[auto-promovido de qualificado→encaminhado_humano] ${ai.reason}`;
+    }
+
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
 
