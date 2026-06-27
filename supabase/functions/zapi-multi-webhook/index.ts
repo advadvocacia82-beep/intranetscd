@@ -467,13 +467,59 @@ serve(async (req) => {
         }
       }
 
-      // Comercial: dispara agente também direto pelo webhook. O trigger do banco fica como fallback,
-      // mas pg_net pode estourar timeout silencioso; esta chamada gera log visível da edge.
+      // CRM sync comercial é a fonte de verdade do pipeline.
+      // Roda ANTES do agente em inbound: se detectar interesse jurídico/agendamento,
+      // move para encaminhado_humano, pausa IA e impede resposta automática indevida.
+      let commercialCrmStage: string | null = null;
+      let commercialCrmPausedAi = false;
+      if (sector === "comercial" && insertedMsg?.id) {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        const crmSyncCall = fetch(
+          `${supabaseUrl}/functions/v1/crm-sync-from-whatsapp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${serviceKey}`,
+              "x-service-role-key": serviceKey,
+            },
+            body: JSON.stringify({
+              conversation_id: conv.id,
+              message_id: insertedMsg?.id,
+              source: "zapi-multi-webhook",
+            }),
+          },
+        )
+          .then(async (res) => {
+            const json = await res.json().catch(() => ({}));
+            commercialCrmStage = json?.stage || null;
+            commercialCrmPausedAi = json?.paused_ai === true || json?.stage === "encaminhado_humano";
+            if (!res.ok) {
+              console.error("[zapi-multi-webhook] crm-sync-from-whatsapp error", res.status, json);
+            } else {
+              console.log(
+                `[zapi-multi-webhook] crm-sync ok stage=${commercialCrmStage} paused_ai=${commercialCrmPausedAi}`,
+              );
+            }
+            return json;
+          })
+          .catch((e) => {
+            console.error("[zapi-multi-webhook] crm-sync-from-whatsapp dispatch failed", e);
+            return null;
+          });
+
+        if (!fromMe) await crmSyncCall;
+        else (globalThis as any).EdgeRuntime?.waitUntil?.(crmSyncCall);
+      }
+
+      // Comercial: só dispara agente se o CRM NÃO tiver acabado de detectar handoff.
       if (
         !fromMe &&
         (conv as any).ai_disabled !== true &&
         sector === "comercial" &&
-        insertedMsg?.id
+        insertedMsg?.id &&
+        !commercialCrmPausedAi
       ) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
         const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -522,31 +568,6 @@ serve(async (req) => {
           ),
         );
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoQualifyPromise);
-      }
-
-      // CRM sync (Fase 1): roda para TODO lead comercial inbound, independe de IA estar pausada
-      if (!fromMe && sector === "comercial") {
-        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-        const crmSyncPromise = fetch(
-          `${supabaseUrl}/functions/v1/crm-sync-from-whatsapp`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${serviceKey}`,
-              "x-service-role-key": serviceKey,
-            },
-            body: JSON.stringify({
-              conversation_id: conv.id,
-              message_id: insertedMsg?.id,
-              source: "zapi-multi-webhook",
-            }),
-          },
-        ).catch((e) =>
-          console.error("[zapi-multi-webhook] crm-sync-from-whatsapp dispatch failed", e),
-        );
-        (globalThis as any).EdgeRuntime?.waitUntil?.(crmSyncPromise);
       }
 
       // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
