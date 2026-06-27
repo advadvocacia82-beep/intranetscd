@@ -42,16 +42,56 @@ const ORDER: Record<Stage, number> = {
   perdido: 9,
 };
 
+// Triggers para handoff humano: pedido explícito + interesse real em
+// serviço jurídico + qualquer solicitação clara de agendamento/reunião.
 const HUMAN_TRIGGERS = [
+  // pedido explícito
   "falar com humano",
   "falar com alguem",
   "falar com alguém",
   "atendente humano",
   "quero um atendente",
   "quero falar com advogado",
+  "quero falar com a advogada",
   "falar com advogada",
+  "falar com advogado",
   "reclamacao",
   "reclamação",
+  // interesse real em serviço jurídico
+  "preciso de advogado",
+  "preciso de um advogado",
+  "preciso de uma advogada",
+  "preciso contratar",
+  "quero contratar",
+  "contratar advogado",
+  "contratar advogada",
+  "abrir um processo",
+  "entrar com acao",
+  "entrar com ação",
+  "entrar com processo",
+  "abrir processo",
+  "fechar contrato",
+  "fechar com voces",
+  "fechar com vocês",
+  // agendamento / reunião / consulta
+  "quero agendar",
+  "quero marcar",
+  "marcar reuniao",
+  "marcar reunião",
+  "marcar consulta",
+  "agendar consulta",
+  "agendar reuniao",
+  "agendar reunião",
+  "agendar uma reuniao",
+  "agendar uma reunião",
+  "agendar atendimento",
+  "tem horario",
+  "tem horário",
+  "qual horario",
+  "qual horário",
+  "que dia podemos",
+  "podemos marcar",
+  "podemos agendar",
 ];
 
 function norm(s: string) {
