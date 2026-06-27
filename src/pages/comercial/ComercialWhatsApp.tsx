@@ -198,7 +198,7 @@ function AutoQualifyToggle() {
           onValueChange={(v) =>
             setSetting.mutate({
               key: "comercial_auto_qualify",
-              value: { agent_id: v === "__none__" ? null : v },
+              value: { agent_id: v === "__none__" ? null : v, enabled: v !== "__none__" },
             })
           }
         >
@@ -267,7 +267,7 @@ function AutoQualifyToggle() {
           onCheckedChange={(v) =>
             setSetting.mutate({
               key: "comercial_auto_qualify",
-              value: { enabled: v },
+              value: { enabled: v, agent_id: agentId },
             })
           }
         />
