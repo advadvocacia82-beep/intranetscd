@@ -117,7 +117,7 @@ export default function ComercialWhatsAppConfiguracoes() {
             <Phone className="h-5 w-5" /> Configuração de Atendimento Humano
           </CardTitle>
           <CardDescription>
-            A notificação é enviada pela própria instância do WhatsApp Comercial. O canal do cliente não é alterado e a IA permanece ativa.
+            A notificação é enviada pela própria instância do WhatsApp Comercial. O canal do cliente não recebe esse aviso e a IA é pausada no lead encaminhado.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
