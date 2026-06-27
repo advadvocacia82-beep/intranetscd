@@ -290,6 +290,7 @@ serve(async (req) => {
             .from("whatsapp_conversations")
             .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
             .eq("user_id", userId)
+            .eq("sector", sector)
             .eq("contact_lid", lidDigits)
             .maybeSingle();
           if (data) lidResolvedConv = data;
@@ -338,6 +339,7 @@ serve(async (req) => {
             "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url",
           )
           .eq("user_id", userId)
+          .eq("sector", sector)
           .eq("contact_phone", phone)
           .maybeSingle();
         conv = existingConv;
@@ -368,7 +370,7 @@ serve(async (req) => {
           `[zapi-multi-webhook] created conversation=${conv?.id} sector=${sector}`,
         );
       } else {
-        // Atualiza last_message_at/unread; promove sector para 'comercial' se default e webhook é comercial
+        // Atualiza apenas a conversa do MESMO setor da instância.
         const updates: any = {
           last_message_at: new Date().toISOString(),
           last_message: content,
@@ -385,13 +387,6 @@ serve(async (req) => {
           profilePicUrl !== (conv as any).profile_picture_url
         )
           updates.profile_picture_url = profilePicUrl;
-        if (sector === "comercial" && (conv as any).sector === "atendimento") {
-          updates.sector = "comercial";
-          updates.ai_disabled = false;
-          console.log(
-            `[zapi-multi-webhook] promoting conversation=${conv.id} sector=atendimento -> comercial`,
-          );
-        }
         await supabase
           .from("whatsapp_conversations")
           .update(updates)
