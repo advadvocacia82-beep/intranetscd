@@ -210,12 +210,8 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    if (conv.ai_disabled) {
-      return new Response(
-        JSON.stringify({ skipped: "ai_disabled_on_conversation" }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
+    // Mesmo com IA pausada, a QUALIFICAÇÃO/PIPELINE deve continuar lendo mensagens.
+    // ai_disabled bloqueia só respostas automáticas, não o Kanban.
 
     // Última mensagem do contato + histórico curto
     const { data: msgs } = await supabase
@@ -270,11 +266,23 @@ Deno.serve(async (req) => {
 
     // Upsert lead em crm_leads (chave: telefone + responsavel = user_id da conversa)
     const phone = (conv.contact_phone || "").replace(/\D/g, "");
-    const { data: existingLead } = await supabase
+    const { data: leadByConversation } = await supabase
       .from("crm_leads")
       .select("id, pontuacao, status")
-      .eq("telefone", phone)
+      .eq("whatsapp_conversation_id", conv.id)
       .maybeSingle();
+
+    let existingLead = leadByConversation;
+    if (!existingLead && phone) {
+      const { data: leadByPhone } = await supabase
+        .from("crm_leads")
+        .select("id, pontuacao, status")
+        .eq("telefone", phone)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      existingLead = leadByPhone;
+    }
 
     let leadIdForAnalysis: string | null = existingLead?.id ?? null;
 
@@ -288,6 +296,7 @@ Deno.serve(async (req) => {
         .update({
           pontuacao: newScore,
           status: cls.status,
+          whatsapp_conversation_id: conv.id,
           updated_at: new Date().toISOString(),
         })
         .eq("id", existingLead.id);
@@ -299,6 +308,7 @@ Deno.serve(async (req) => {
           telefone: phone,
           origem: "whatsapp_comercial",
           status: cls.status,
+          etapa: cls.status === "qualificado" ? "qualificado" : "novo_lead",
           pontuacao: Math.max(0, cls.score_delta),
           responsavel_id: conv.user_id,
           created_by: conv.user_id,

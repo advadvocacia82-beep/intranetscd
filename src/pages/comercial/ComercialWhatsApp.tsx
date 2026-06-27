@@ -198,7 +198,7 @@ function AutoQualifyToggle() {
           onValueChange={(v) =>
             setSetting.mutate({
               key: "comercial_auto_qualify",
-              value: { agent_id: v === "__none__" ? null : v },
+              value: { agent_id: v === "__none__" ? null : v, enabled: v !== "__none__" },
             })
           }
         >
@@ -267,7 +267,7 @@ function AutoQualifyToggle() {
           onCheckedChange={(v) =>
             setSetting.mutate({
               key: "comercial_auto_qualify",
-              value: { enabled: v },
+              value: { enabled: v, agent_id: agentId },
             })
           }
         />
@@ -328,11 +328,12 @@ function ScheduleForwardingButton() {
   useEffect(() => setPhone(cfg.phone || ""), [cfg.phone]);
 
   const save = () => {
+    const digits = phone.replace(/\D/g, "");
     setSetting.mutate({
       key: "comercial_schedule_forwarding",
       value: {
-        enabled: cfg.enabled !== false,
-        phone: phone.replace(/\D/g, ""),
+        enabled: digits.length >= 10 ? cfg.enabled !== false : false,
+        phone: digits,
       },
     });
     setOpen(false);
@@ -368,12 +369,13 @@ function ScheduleForwardingButton() {
               </div>
               <Switch
                 checked={cfg.enabled !== false}
-                onCheckedChange={(v) =>
+                onCheckedChange={(v) => {
+                  const digits = phone.replace(/\D/g, "");
                   setSetting.mutate({
                     key: "comercial_schedule_forwarding",
-                    value: { enabled: v, phone: phone.replace(/\D/g, "") },
-                  })
-                }
+                    value: { enabled: v && digits.length >= 10, phone: digits },
+                  });
+                }}
               />
             </div>
             <div className="space-y-1.5">

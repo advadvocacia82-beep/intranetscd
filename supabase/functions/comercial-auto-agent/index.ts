@@ -61,6 +61,38 @@ async function safeAudit(supabase: any, payload: Record<string, any>) {
   if (error) console.error("audit insert failed", error);
 }
 
+function normalizeForIntent(s: string) {
+  return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+const EARLY_HUMAN_TRIGGERS = [
+  "quero fazer um beneficio", "quero fazer um benefício", "fazer um beneficio", "fazer um benefício",
+  "dar entrada", "bpc", "loas", "aposentadoria", "auxilio doenca", "auxílio doença",
+  "meu filho e autista", "meu filho é autista", "minha filha e autista", "minha filha é autista",
+  "autismo", "autista", "tea", "inss", "beneficio para", "benefício para",
+  "preciso de advogado", "preciso de advogada", "falar com advogado", "falar com advogada",
+  "quero agendar", "marcar consulta", "agendar consulta", "quero contratar", "quanto custa",
+  "qual o valor", "tenho interesse", "preciso de ajuda", "pode me ajudar", "como funciona",
+];
+
+function hasEarlyHumanIntent(text: string) {
+  const n = normalizeForIntent(text);
+  return EARLY_HUMAN_TRIGGERS.find((k) => n.includes(normalizeForIntent(k))) || null;
+}
+
+async function syncCrmPipeline(supabase: any, conversationId: string, messageId: string, source: string) {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const res = await fetch(`${supabaseUrl}/functions/v1/crm-sync-from-whatsapp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceKey}` },
+    body: JSON.stringify({ conversation_id: conversationId, message_id: messageId, source }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) console.error("[comercial-auto-agent] crm-sync failed", res.status, data);
+  return data;
+}
+
 async function safeSendLog(
   supabase: any,
   payload: {
@@ -146,12 +178,23 @@ async function upsertCrmLead(
   },
 ) {
   const phone = payload.phone;
-  // Procura por telefone
-  const { data: existing } = await supabase
+  const { data: existingByConversation } = await supabase
     .from("crm_leads")
     .select("id, nome")
-    .eq("telefone", phone)
+    .eq("whatsapp_conversation_id", payload.conversationId)
     .maybeSingle();
+
+  let existing = existingByConversation;
+  if (!existing && phone) {
+    const { data: existingByPhone } = await supabase
+      .from("crm_leads")
+      .select("id, nome")
+      .eq("telefone", phone)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    existing = existingByPhone;
+  }
 
   let leadId: string | null = existing?.id ?? null;
 
@@ -160,6 +203,7 @@ async function upsertCrmLead(
     if (payload.name && (!existing?.nome || existing.nome.length < 2)) {
       patch.nome = payload.name;
     }
+    patch.whatsapp_conversation_id = payload.conversationId;
     await supabase.from("crm_leads").update(patch).eq("id", leadId);
   } else {
     const { data: created } = await supabase
@@ -169,6 +213,8 @@ async function upsertCrmLead(
         telefone: phone,
         origem: "whatsapp_comercial",
         status: "novo",
+        etapa: "novo_lead",
+        whatsapp_conversation_id: payload.conversationId,
         created_by: payload.userId,
       })
       .select("id")
@@ -230,6 +276,25 @@ serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "not-inbound" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Guardião determinístico: antes de chamar IA, atualiza pipeline. Se já houver
+    // interesse jurídico/agendamento, pausa aqui e NÃO manda nova resposta automática.
+    const earlyTrigger = hasEarlyHumanIntent(msg.content || "");
+    if (earlyTrigger) {
+      const crm = await syncCrmPipeline(supabase, conversation_id, message_id, "comercial-auto-agent:early_handoff");
+      await safeAudit(supabase, {
+        conversation_id,
+        contact_phone: conv?.contact_phone,
+        event_type: "auto_agent:skipped_handoff_detected",
+        ai_response_attempted: "false",
+        metadata: { message_id, trigger: earlyTrigger, crm },
+      });
+      if (crm?.stage === "encaminhado_humano" || crm?.paused_ai === true) {
+        return new Response(JSON.stringify({ ok: true, skipped: "handoff_detected", crm }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const [

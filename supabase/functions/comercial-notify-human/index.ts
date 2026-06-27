@@ -18,6 +18,20 @@ function normalizePhone(input: string): string | null {
   return digits;
 }
 
+function sameBrazilianWhatsapp(a: string | null | undefined, b: string | null | undefined) {
+  const da = normalizePhone(a || "");
+  const db = normalizePhone(b || "");
+  if (!da || !db) return false;
+  if (da === db) return true;
+  const key = (phone: string) => {
+    const withoutCountry = phone.startsWith("55") ? phone.slice(2) : phone;
+    const ddd = withoutCountry.slice(0, 2);
+    const last8 = withoutCountry.slice(-8);
+    return `${ddd}:${last8}`;
+  };
+  return key(da) === key(db);
+}
+
 async function sendViaZapiComercial(phone: string, message: string) {
   const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
@@ -103,7 +117,7 @@ serve(async (req) => {
 
     const { data: lead } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, etapa, origem")
+      .select("id, nome, telefone, etapa, origem, whatsapp_conversation_id")
       .eq("id", leadId)
       .maybeSingle();
     if (!lead) {
@@ -115,6 +129,18 @@ serve(async (req) => {
     const reason = body?.reason || "Lead solicitou atendimento humano";
     const stage = body?.stage || lead.etapa || "—";
     const crmLink = `${PUBLIC_URL}/comercial/crm`;
+
+    if (sameBrazilianWhatsapp(dest, lead.telefone)) {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "human_notify_skipped_same_contact",
+        payload: { configured_phone: dest, lead_phone: lead.telefone, reason },
+      });
+      console.warn("[notify-human] skipped: configured human phone equals lead phone");
+      return new Response(JSON.stringify({ skipped: "configured_phone_equals_lead_phone" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const message = `🚨 NOVO LEAD PARA ATENDIMENTO HUMANO
 
@@ -133,6 +159,18 @@ Motivo: ${reason}
       tipo: "human_notified",
       payload: { sent_to: dest, reason, zapi: result },
     });
+
+    if (lead.whatsapp_conversation_id) {
+      await supabase.from("whatsapp_chat_internal_notes").insert({
+        conversation_id: lead.whatsapp_conversation_id,
+        user_id: "00000000-0000-0000-0000-000000000000",
+        user_name: "Automação CRM",
+        content: `Atendente humano notificado: ${dest}. Motivo: ${reason}`,
+      }).then(
+        () => null,
+        (e) => console.error("[notify-human] internal note failed", e),
+      );
+    }
 
     return new Response(JSON.stringify({ ok: true, sent_to: dest }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
