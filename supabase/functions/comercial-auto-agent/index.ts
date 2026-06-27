@@ -65,14 +65,13 @@ function normalizeForIntent(s: string) {
   return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
+// Apenas pedidos EXPLÍCITOS por humano pausam o agente antes da qualificação.
+// Demais sinais (interesse, dúvida, tema jurídico) seguem a qualificação normal,
+// e o handoff só ocorre quando o lead CONFIRMAR a reunião com Dra. Sueli.
 const EARLY_HUMAN_TRIGGERS = [
-  "quero fazer um beneficio", "quero fazer um benefício", "fazer um beneficio", "fazer um benefício",
-  "dar entrada", "bpc", "loas", "aposentadoria", "auxilio doenca", "auxílio doença",
-  "meu filho e autista", "meu filho é autista", "minha filha e autista", "minha filha é autista",
-  "autismo", "autista", "tea", "inss", "beneficio para", "benefício para",
-  "preciso de advogado", "preciso de advogada", "falar com advogado", "falar com advogada",
-  "quero agendar", "marcar consulta", "agendar consulta", "quero contratar", "quanto custa",
-  "qual o valor", "tenho interesse", "preciso de ajuda", "pode me ajudar", "como funciona",
+  "falar com humano", "falar com atendente", "atendente humano",
+  "falar com advogado", "falar com advogada", "falar com a dra", "falar com dra sueli",
+  "preciso de advogado", "preciso de advogada", "atendimento humano", "pessoa de verdade",
 ];
 
 function hasEarlyHumanIntent(text: string) {

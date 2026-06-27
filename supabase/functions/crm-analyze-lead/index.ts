@@ -179,11 +179,12 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - cliente_fechado: contrato/honorários confirmados
 - perdido: desinteresse explícito ou inatividade prolongada
 
-REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO):
-1) QUALQUER SINAL DE INTERESSE JURÍDICO REAL = ENCAMINHADO_HUMANO (confidence >= 0.95). Não use 'qualificado' como destino final. Se o lead descreve problema, pede valores, pergunta como funciona, demonstra interesse, pede ajuda, pede agendamento ou pede para falar com humano/advogado, vá DIRETO para 'encaminhado_humano'.
-2) 'qualificado' só é aceito quando a IA tem dúvida se é mesmo caso jurídico (ex: pergunta vaga). Em caso de dúvida razoável, prefira 'encaminhado_humano'.
-3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
-4) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
+REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO — NOVA):
+1) O lead deve ser QUALIFICADO primeiro. Quando demonstrar interesse concreto em serviço jurídico (autismo, BPC, LOAS, INSS, aposentadoria, etc.), classifique como 'qualificado'. NÃO pule direto para 'encaminhado_humano'.
+2) 'encaminhado_humano' SÓ deve ser usado quando: (a) lead pediu humano/advogado EXPLICITAMENTE, (b) lead CONFIRMOU a reunião proposta com Dra. Sueli, ou (c) vulnerabilidade emocional intensa (choro, desespero).
+3) Se o lead já está qualificado e o atendente perguntou sobre agendar reunião com Dra. Sueli, e o lead confirmou (sim, pode, claro, perfeito, etc.) → 'encaminhado_humano'.
+4) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
+5) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
 
 
 ETAPA ATUAL: ${currentStage}
@@ -354,14 +355,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    // POLÍTICA: qualquer sinal de interesse jurídico / agendamento / proposta
-    // exige humano. Promove etapas intermediárias direto para 'encaminhado_humano'.
-    const PROMOTE_TO_HUMAN: Stage[] = ["em_qualificacao", "qualificado", "proposta_enviada", "agendamento_marcado"];
-    if (PROMOTE_TO_HUMAN.includes(ai.new_stage) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
-      ai.reason = `[auto-promovido de ${ai.new_stage}→encaminhado_humano] ${ai.reason}`;
-      ai.new_stage = "encaminhado_humano";
-      ai.confidence = Math.max(ai.confidence, 0.95);
-    }
+    // POLÍTICA NOVA: handoff humano só ocorre quando o lead CONFIRMA a reunião
+    // com Dra. Sueli (tratado em crm-sync-from-whatsapp) ou pedir humano explicitamente.
+    // 'qualificado' / 'em_qualificacao' permanecem nessas etapas — o agente fará
+    // a pergunta sobre agendar reunião com Dra. Sueli quando estiver qualificado.
+    // 'proposta_enviada' e 'agendamento_marcado' são preservadas.
 
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
