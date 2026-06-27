@@ -1,0 +1,1 @@
+UPDATE public.crm_leads SET etapa='encaminhado_humano' WHERE telefone='5519998366328' AND etapa='agendamento_marcado';

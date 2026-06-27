@@ -173,7 +173,7 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - em_qualificacao: lead começou a explicar caso/necessidade, faz perguntas sobre o serviço
 - qualificado: lead CONFIRMOU interesse/necessidade jurídica concreta (descreveu o problema, disse "tenho interesse", "quero saber valores", "como funciona pra contratar") — mas ainda NÃO pediu humano nem agendamento
 - proposta_enviada: proposta/orçamento foi enviado pelo atendente
-- agendamento_marcado: reunião/consulta foi efetivamente confirmada (data marcada)
+- agendamento_marcado: ⚠️ SÓ use se o ATENDENTE HUMANO confirmou DATA e HORA específicas (ex: "agendado para 30/06 às 14h"). Lead dizer "sim" para "podemos agendar?" NÃO basta. Nunca escolha essa etapa sem data+hora confirmada por humano.
 - encaminhado_humano: lead pediu humano explicitamente, pediu para agendar/marcar reunião/consulta, disse que quer contratar/fechar, reclamação, ou caso urgente que exige humano
 - em_atendimento: humano JÁ assumiu e está conversando com o lead
 - cliente_fechado: contrato/honorários confirmados
@@ -283,7 +283,7 @@ Deno.serve(async (req) => {
 
     const { data: msgs } = await supabase
       .from("whatsapp_messages")
-      .select("content, is_from_contact, created_at")
+      .select("content, is_from_contact, is_ai_response, created_at")
       .eq("conversation_id", convId)
       .order("created_at", { ascending: false })
       .limit(20);
@@ -395,27 +395,42 @@ Deno.serve(async (req) => {
       }
 
       // ---- AGENDAMENTO MARCADO ----
-      // Atendente confirmou data/hora específica e lead concordou (ou atendente confirmou explicitamente)
-      const SCHEDULE_CONFIRM_OUT = [
+      // REGRA ESTRITA: SÓ marca quando um ATENDENTE HUMANO (is_ai_response=false)
+      // confirma DATA + HORA específicos. Confirmação genérica do lead ("sim",
+      // "pode marcar") nunca basta. IA propor agendamento nunca basta.
+      const humanOutMsgs = recent.filter(m => !m.is_from_contact && !m.is_ai_response);
+      const lastHumanOut = humanOutMsgs.slice(-1)[0];
+      const lastHumanOutText = norm(lastHumanOut?.content || "");
+      const humanOutWindowText = humanOutMsgs.map(m => norm(m.content || "")).join(" \n ");
+
+      const DATE_RE = /\b\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b|\b(?:segunda|terca|terça|quarta|quinta|sexta|sabado|sábado|domingo)(?:-feira)?\b|\bamanha|\bamanhã|\bhoje\b|\bdepois de amanha|\bdepois de amanhã/;
+      const TIME_RE = /\b\d{1,2}h(?:\d{2})?\b|\b\d{1,2}:\d{2}\b|\b(?:as|às)\s+\d{1,2}\b/;
+
+      const humanConfirmedDate = DATE_RE.test(lastHumanOutText) || DATE_RE.test(humanOutWindowText);
+      const humanConfirmedTime = TIME_RE.test(lastHumanOutText) || TIME_RE.test(humanOutWindowText);
+
+      const EXPLICIT_SCHEDULE_LOCK = [
         "agendado para", "agendada para", "marcado para", "marcada para",
-        "confirmado para", "confirmada para", "reuniao marcada", "reunião marcada",
-        "consulta marcada", "atendimento marcado",
-        "te espero", "vou te esperar", "estarei te aguardando", "fica marcado",
+        "confirmado para", "confirmada para", "fica marcado para", "fica marcada para",
+        "reuniao marcada para", "reunião marcada para",
+        "consulta marcada para", "atendimento marcado para",
       ];
-      const dateTimeOut = /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(lastOutText) ||
-        /\b(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)\b|\b\d{1,2}h(?:\d{2})?\b|\bas\s+\d{1,2}/.test(recentOutText);
-      const explicitScheduleConfirm = SCHEDULE_CONFIRM_OUT.find(k => lastOutText.includes(k) || recentOutText.includes(k));
-      const leadAccepted = SCHEDULING_AFFIRMATIONS.some(k => lastInText.includes(k));
-      const scheduleMatch = explicitScheduleConfirm || (dateTimeOut && (leadAccepted || /confirm/.test(lastInText)));
-      if (scheduleMatch && ORDER[currentStage] < ORDER["agendamento_marcado"]) {
+      const explicitLock = EXPLICIT_SCHEDULE_LOCK.find(k => humanOutWindowText.includes(k));
+
+      // Só avança se: HUMANO mandou + (frase explícita de bloqueio OU data+hora)
+      const scheduleConfirmedByHuman = !!lastHumanOut && (
+        !!explicitLock || (humanConfirmedDate && humanConfirmedTime)
+      );
+
+      if (scheduleConfirmedByHuman && ORDER[currentStage] < ORDER["agendamento_marcado"]) {
         const decision = {
           new_stage: "agendamento_marcado" as Stage,
-          confidence: 0.88,
-          reason: typeof scheduleMatch === "string"
-            ? `Agendamento confirmado pelo atendente ("${scheduleMatch}")`
-            : `Data/horário confirmado com aceite do lead`,
+          confidence: 0.92,
+          reason: explicitLock
+            ? `Atendente humano confirmou agendamento ("${explicitLock}")`
+            : `Atendente humano confirmou data + horário`,
         };
-        await applyMove(supabase, lead.id, currentStage, decision, "rule_schedule_set");
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_schedule_set_by_human");
         return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
@@ -443,9 +458,20 @@ Deno.serve(async (req) => {
 
     // POLÍTICA NOVA: handoff humano só ocorre quando o lead CONFIRMA a reunião
     // com Dra. Sueli (tratado em crm-sync-from-whatsapp) ou pedir humano explicitamente.
-    // 'qualificado' / 'em_qualificacao' permanecem nessas etapas — o agente fará
-    // a pergunta sobre agendar reunião com Dra. Sueli quando estiver qualificado.
-    // 'proposta_enviada' e 'agendamento_marcado' são preservadas.
+    // 'agendamento_marcado' SÓ pode ser setado pelas regras determinísticas acima
+    // (atendente humano confirma data + hora). A IA NUNCA pode escolher essa etapa.
+    if (ai.new_stage === "agendamento_marcado") {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_no_op_schedule_blocked",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: { ...ai, blocked: "schedule_requires_human_datetime" },
+      });
+      return new Response(JSON.stringify({ ok: true, action: "no_op", decision: ai, blocked: "schedule_requires_human_datetime" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
