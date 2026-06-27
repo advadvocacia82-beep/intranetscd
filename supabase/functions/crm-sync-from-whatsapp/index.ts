@@ -341,15 +341,76 @@ serve(async (req) => {
       stageReason = scheduleConfirmed
         ? `schedule_confirmed:${inboundText.slice(0, 80)}`
         : `legal_interest:${interestTrigger}`;
-    } else if (handoffSent) {
+  let nextStage: Stage = previousStage;
+  let stageReason = "no_change";
+  if (!overrideRecent) {
+    // Após handoff: humano responde → em_atendimento (pipeline continua evoluindo)
+    if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
+      // Confirmação de agendamento durante atendimento humano → agendamento_marcado
+      if (scheduleConfirmed) {
+        nextStage = "agendamento_marcado";
+        stageReason = `schedule_confirmed_in_attendance:${inboundText.slice(0, 60)}`;
+      } else {
+        nextStage = "em_atendimento";
+        stageReason = "human_reply_after_handoff";
+      }
+    }
+    // Pedido EXPLÍCITO de humano → encaminhado_humano
+    else if (explicitHumanTrigger) {
+      nextStage = "encaminhado_humano";
+      stageReason = `explicit_human_request:${explicitHumanTrigger}`;
+    }
+    // Vulnerabilidade emocional intensa → encaminhado_humano (sensibilidade)
+    else if (emotionalTrigger) {
+      nextStage = "encaminhado_humano";
+      stageReason = `emotional_vulnerability:${emotionalTrigger}`;
+    }
+    // Confirmação de agendamento ou pedido direto de agendar → encaminhado_humano
+    else if (scheduleConfirmed || schedulingRequest) {
+      nextStage = "encaminhado_humano";
+      stageReason = scheduleConfirmed
+        ? `schedule_confirmed:${inboundText.slice(0, 80)}`
+        : `schedule_request:${schedulingRequest}`;
+    }
+    // Pedido de proposta/valores/contratação → proposta_enviada
+    else if (proposalTrigger) {
+      // Se já vinha qualificado e está pedindo proposta, vai para proposta_enviada
+      // Se ainda não tem qualificação clara, encaminha pro humano fechar
+      if (STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
+        nextStage = "proposta_enviada";
+        stageReason = `proposal_requested:${proposalTrigger}`;
+      } else {
+        nextStage = "encaminhado_humano";
+        stageReason = `proposal_requested_unqualified:${proposalTrigger}`;
+      }
+    }
+    // Sinais fortes de QUALIFICADO: passos processuais, docs, urgência concreta
+    // ou engajamento contínuo + tema jurídico
+    else if (qualifiedTrigger || (qualificationTrigger && (inboundCount >= 3 || longInbound))) {
+      nextStage = "qualificado";
+      stageReason = qualifiedTrigger
+        ? `qualified_signal:${qualifiedTrigger}`
+        : `engaged_qualification:${qualificationTrigger}`;
+    }
+    // Menção a tema específico (autismo/BPC/INSS/etc.) ou dúvida leiga sobre serviço → em_qualificacao
+    else if (qualificationTrigger) {
+      nextStage = "em_qualificacao";
+      stageReason = `qualification_topic:${qualificationTrigger}`;
+    }
+    // Mantém handoff anterior
+    else if (handoffSent) {
       nextStage = "encaminhado_humano";
       stageReason = "handoff_state";
-    } else if (finalName && inboundText.length > 20) {
+    }
+    // Lead se apresentou com nome + mensagem substantiva → em_qualificacao
+    else if (finalName && inboundText.length > 20) {
       nextStage = "em_qualificacao";
       stageReason = "lead_explained_need";
-    } else if (hasBotReply) {
+    }
+    // Bot já respondeu → primeiro_contato
+    else if (hasBotReply || inboundCount >= 2) {
       nextStage = "primeiro_contato";
-      stageReason = "bot_reply";
+      stageReason = hasBotReply ? "bot_reply" : "multiple_inbound";
     } else {
       nextStage = "novo_lead";
       stageReason = "first_inbound";
