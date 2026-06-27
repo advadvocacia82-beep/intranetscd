@@ -84,6 +84,7 @@ import ComercialCrmPipeline from "@/pages/comercial/CrmPipelinePage";
 import ComercialDashboard from "@/pages/comercial/DashboardPage";
 import ComercialAutomacoes from "@/pages/comercial/AutomacoesPage";
 import ComercialWhatsApp from "@/pages/comercial/ComercialWhatsApp";
+import ComercialWhatsAppConfiguracoes from "@/pages/comercial/ComercialWhatsAppConfiguracoes";
 import AgentesAutomacao from "@/pages/automacao/AgentesAutomacao";
 
 // Gestão
