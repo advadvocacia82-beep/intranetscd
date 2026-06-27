@@ -241,8 +241,19 @@ serve(async (req) => {
   );
   const state = (conv.conversation_state as any) || {};
   const handoffSent = !!(state.handoff_sent_at || state.handoff_at || state.handoff_reason);
-  const interestTrigger = findTrigger(allInboundText, LEGAL_INTEREST_TRIGGERS);
+  const explicitHumanTrigger = findTrigger(allInboundText, EXPLICIT_HUMAN_TRIGGERS);
+  const emotionalTrigger = findTrigger(allInboundText, EMOTIONAL_TRIGGERS);
+  const proposalTrigger = findTrigger(allInboundText, PROPOSAL_TRIGGERS);
+  const qualificationTrigger = findTrigger(allInboundText, QUALIFICATION_TRIGGERS);
+  const qualifiedTrigger = findTrigger(allInboundText, QUALIFIED_TRIGGERS);
+  const schedulingRequest = findTrigger(allInboundText, SCHEDULING_REQUEST);
   const scheduleConfirmed = hasSchedulingConfirmation(inboundText, outboundText);
+  // Engajamento: número de mensagens inbound do lead (mensagens longas/contínuas indicam interesse real)
+  const inboundCount = chronological.filter((m: any) => m.is_from_contact).length;
+  const longInbound = inboundText.length >= 60;
+  // Compat: motivo agregado para logs
+  const interestTrigger = explicitHumanTrigger || emotionalTrigger || proposalTrigger
+    || qualifiedTrigger || qualificationTrigger || schedulingRequest;
 
   const phone = (conv.contact_phone || "").replace(/\D/g, "");
   const extractedName = extractName(inboundText);
