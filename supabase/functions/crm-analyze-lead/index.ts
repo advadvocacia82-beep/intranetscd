@@ -124,6 +124,17 @@ const HUMAN_TRIGGERS = [
   "que dia podemos", "podemos marcar", "podemos agendar",
   "vamos marcar", "vamos agendar", "como faço pra marcar", "como faço para marcar",
   "quero conversar com", "preciso conversar com",
+
+  // === interesse genérico em serviço jurídico (handoff imediato) ===
+  "tenho interesse", "tenho um interesse", "estou interessado", "estou interessada",
+  "to interessado", "to interessada", "tô interessado", "tô interessada",
+  "interesse no servico", "interesse no serviço", "interesse no atendimento",
+  "quero saber mais", "quero saber valores", "quero saber o valor", "quanto custa",
+  "quanto fica", "qual o valor", "qual valor", "qual o preco", "qual o preço",
+  "preciso de ajuda juridica", "preciso de ajuda jurídica", "preciso de orientacao juridica", "preciso de orientação jurídica",
+  "preciso resolver", "preciso de uma orientacao", "preciso de uma orientação",
+  "como funciona", "como faco", "como faço",
+  "pode me ajudar", "podem me ajudar", "preciso de ajuda",
 ];
 
 // Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
@@ -132,14 +143,16 @@ const SCHEDULING_AFFIRMATIONS = [
   "qualquer dia", "qualquer um", "qualquer",
   "pode ser", "pode marcar", "pode agendar",
   "tudo bem", "ta bom", "tá bom", "ta certo", "tá certo",
-  "sim pode", "sim claro", "claro pode", "perfeito",
-  "confirmo", "confirmado", "fechado", "combinado",
+  "sim", "sim pode", "sim claro", "claro", "claro pode", "perfeito",
+  "isso", "isso mesmo", "exato", "exatamente",
+  "confirmo", "confirmado", "fechado", "combinado", "ok", "okay", "blz", "beleza",
 ];
 const SCHEDULING_CONTEXT = [
   "horario", "horário", "agendar", "marcar", "reuniao", "reunião",
   "consulta", "sexta", "segunda", "terca", "terça", "quarta",
   "quinta", "sabado", "sábado", "atendimento", "que dia",
   "melhor dia", "melhor horario", "melhor horário",
+  "entrar em contato", "dra sueli", "dra. sueli", "doutora", "advogada",
 ];
 
 function norm(s: string) {
