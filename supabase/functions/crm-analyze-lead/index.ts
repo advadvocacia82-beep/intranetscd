@@ -320,4 +320,25 @@ async function applyMove(
     is_manual: false,
     payload: { ...decision, trigger },
   });
+
+  // Handoff humano → dispara notificação para o número configurado (fire-and-forget)
+  if (decision.new_stage === "encaminhado_humano" && fromStage !== "encaminhado_humano") {
+    try {
+      fetch(`${SUPABASE_URL}/functions/v1/comercial-notify-human`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${SERVICE_KEY}`,
+        },
+        body: JSON.stringify({
+          action: "notify",
+          lead_id: leadId,
+          reason: decision.reason,
+          stage: decision.new_stage,
+        }),
+      }).catch((e) => console.error("[notify-human dispatch]", e));
+    } catch (e) {
+      console.error("[notify-human fire]", e);
+    }
+  }
 }
