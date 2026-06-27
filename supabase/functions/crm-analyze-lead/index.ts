@@ -108,21 +108,22 @@ async function classifyAi(history: string, currentStage: Stage): Promise<{
 
 ETAPAS POSSÍVEIS (ordem de progressão):
 - novo_lead: ainda sem resposta do lead
-- primeiro_contato: lead respondeu, conversa iniciada
-- em_qualificacao: faz perguntas sobre o serviço / fornece informações
-- qualificado: necessidade jurídica/comercial confirmada
-- proposta_enviada: proposta/orçamento foi enviado
-- agendamento_marcado: reunião/consulta agendada
-- em_atendimento: caso em andamento com humano
-- encaminhado_humano: pediu humano, demonstrou interesse REAL em contratar serviço jurídico, pediu para agendar/marcar reunião/consulta, ou caso complexo/reclamação
-- cliente_fechado: contrato confirmado
-- perdido: desinteresse explícito ou sem resposta
+- primeiro_contato: lead respondeu cumprimentos/curiosidade, sem dizer ainda o que precisa
+- em_qualificacao: lead começou a explicar caso/necessidade, faz perguntas sobre o serviço
+- qualificado: lead CONFIRMOU interesse/necessidade jurídica concreta (descreveu o problema, disse "tenho interesse", "quero saber valores", "como funciona pra contratar") — mas ainda NÃO pediu humano nem agendamento
+- proposta_enviada: proposta/orçamento foi enviado pelo atendente
+- agendamento_marcado: reunião/consulta foi efetivamente confirmada (data marcada)
+- encaminhado_humano: lead pediu humano explicitamente, pediu para agendar/marcar reunião/consulta, disse que quer contratar/fechar, reclamação, ou caso urgente que exige humano
+- em_atendimento: humano JÁ assumiu e está conversando com o lead
+- cliente_fechado: contrato/honorários confirmados
+- perdido: desinteresse explícito ou inatividade prolongada
 
-REGRAS CRÍTICAS DE HANDOFF (use 'encaminhado_humano' com confidence >= 0.90):
-- Lead disse que quer contratar, fechar contrato, "preciso de advogado(a)", "quero abrir processo", "quero entrar com ação".
-- Lead pediu para agendar/marcar reunião, consulta ou atendimento ("quero marcar", "podemos agendar", "tem horário?", "que dia podemos conversar").
-- Lead pediu explicitamente para falar com humano/advogado(a) ou fez reclamação.
-Nesses casos NÃO use 'qualificado' ou 'proposta_enviada' — vá DIRETO para 'encaminhado_humano' para que um atendente humano seja notificado.
+REGRAS CRÍTICAS:
+1) INTERESSE = QUALIFICADO: Se o lead demonstra interesse no serviço, descreve necessidade ou pede informações concretas (mas SEM pedir humano/agendamento), use 'qualificado' com confidence 0.85+. Não fique preso em 'em_qualificacao'.
+2) HANDOFF = ENCAMINHADO_HUMANO (confidence >= 0.90): pediu falar com humano/advogado, "quero contratar/fechar", "quero marcar/agendar consulta", "tem horário?", reclamação. Pule direto, sem passar por 'qualificado'.
+3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
+4) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
+
 
 ETAPA ATUAL: ${currentStage}
 
