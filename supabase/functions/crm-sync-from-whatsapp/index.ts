@@ -332,15 +332,6 @@ serve(async (req) => {
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
-  if (!overrideRecent) {
-    if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
-      nextStage = "em_atendimento";
-      stageReason = "human_reply_after_handoff";
-    } else if (interestTrigger || scheduleConfirmed) {
-      nextStage = "encaminhado_humano";
-      stageReason = scheduleConfirmed
-        ? `schedule_confirmed:${inboundText.slice(0, 80)}`
-        : `legal_interest:${interestTrigger}`;
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
   if (!overrideRecent) {
