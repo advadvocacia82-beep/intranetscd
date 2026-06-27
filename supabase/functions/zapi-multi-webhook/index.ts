@@ -324,14 +324,20 @@ serve(async (req) => {
       }
 
       // Find or create conversation
-      let { data: conv } = await supabase
-        .from("whatsapp_conversations")
-        .select(
-          "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url",
-        )
-        .eq("user_id", userId)
-        .eq("contact_phone", phone)
-        .maybeSingle();
+      // Quando a mensagem chegou via @lid (fromMe do celular), usa a conversa
+      // já resolvida acima e PULA a criação por phone (que seria fantasma).
+      let conv: any = lidResolvedConv;
+      if (!conv) {
+        const { data: existingConv } = await supabase
+          .from("whatsapp_conversations")
+          .select(
+            "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url",
+          )
+          .eq("user_id", userId)
+          .eq("contact_phone", phone)
+          .maybeSingle();
+        conv = existingConv;
+      }
 
       if (!conv) {
         const newConversationPayload: any = {
