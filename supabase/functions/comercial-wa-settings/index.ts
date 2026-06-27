@@ -196,22 +196,36 @@ serve(async (req) => {
       for (const row of settingsRows || [])
         settings[row.key] = normalizeValue(row.value);
 
+      const activeAgents = (agents || []).filter((a: any) => a.is_active);
+      const activeAgentIds = new Set(activeAgents.map((a: any) => a.id));
+      const activeByPurpose = (purpose: string) =>
+        activeAgents.find((a: any) => a.purpose === purpose)?.id || null;
+
       if (
-        !settings.comercial_auto_agent?.agent_id &&
+        (!settings.comercial_auto_agent?.agent_id ||
+          !activeAgentIds.has(settings.comercial_auto_agent.agent_id)) &&
         defaultAgentIds.atendimento_24_7
       ) {
         settings.comercial_auto_agent = {
           ...settings.comercial_auto_agent,
-          agent_id: defaultAgentIds.atendimento_24_7,
+          agent_id:
+            activeByPurpose("atendimento_24_7") ||
+            activeByPurpose("qualificacao_lead") ||
+            activeAgents[0]?.id ||
+            defaultAgentIds.atendimento_24_7,
         };
       }
       if (
-        !settings.comercial_auto_qualify?.agent_id &&
+        (!settings.comercial_auto_qualify?.agent_id ||
+          !activeAgentIds.has(settings.comercial_auto_qualify.agent_id)) &&
         defaultAgentIds.qualificacao_lead
       ) {
         settings.comercial_auto_qualify = {
           ...settings.comercial_auto_qualify,
-          agent_id: defaultAgentIds.qualificacao_lead,
+          agent_id:
+            activeByPurpose("qualificacao_lead") ||
+            activeAgents[0]?.id ||
+            defaultAgentIds.qualificacao_lead,
         };
       }
 
