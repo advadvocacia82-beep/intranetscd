@@ -124,6 +124,17 @@ const HUMAN_TRIGGERS = [
   "que dia podemos", "podemos marcar", "podemos agendar",
   "vamos marcar", "vamos agendar", "como faço pra marcar", "como faço para marcar",
   "quero conversar com", "preciso conversar com",
+
+  // === interesse genérico em serviço jurídico (handoff imediato) ===
+  "tenho interesse", "tenho um interesse", "estou interessado", "estou interessada",
+  "to interessado", "to interessada", "tô interessado", "tô interessada",
+  "interesse no servico", "interesse no serviço", "interesse no atendimento",
+  "quero saber mais", "quero saber valores", "quero saber o valor", "quanto custa",
+  "quanto fica", "qual o valor", "qual valor", "qual o preco", "qual o preço",
+  "preciso de ajuda juridica", "preciso de ajuda jurídica", "preciso de orientacao juridica", "preciso de orientação jurídica",
+  "preciso resolver", "preciso de uma orientacao", "preciso de uma orientação",
+  "como funciona", "como faco", "como faço",
+  "pode me ajudar", "podem me ajudar", "preciso de ajuda",
 ];
 
 // Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
@@ -132,14 +143,16 @@ const SCHEDULING_AFFIRMATIONS = [
   "qualquer dia", "qualquer um", "qualquer",
   "pode ser", "pode marcar", "pode agendar",
   "tudo bem", "ta bom", "tá bom", "ta certo", "tá certo",
-  "sim pode", "sim claro", "claro pode", "perfeito",
-  "confirmo", "confirmado", "fechado", "combinado",
+  "sim", "sim pode", "sim claro", "claro", "claro pode", "perfeito",
+  "isso", "isso mesmo", "exato", "exatamente",
+  "confirmo", "confirmado", "fechado", "combinado", "ok", "okay", "blz", "beleza",
 ];
 const SCHEDULING_CONTEXT = [
   "horario", "horário", "agendar", "marcar", "reuniao", "reunião",
   "consulta", "sexta", "segunda", "terca", "terça", "quarta",
   "quinta", "sabado", "sábado", "atendimento", "que dia",
   "melhor dia", "melhor horario", "melhor horário",
+  "entrar em contato", "dra sueli", "dra. sueli", "doutora", "advogada",
 ];
 
 function norm(s: string) {
@@ -166,9 +179,9 @@ ETAPAS POSSÍVEIS (ordem de progressão):
 - cliente_fechado: contrato/honorários confirmados
 - perdido: desinteresse explícito ou inatividade prolongada
 
-REGRAS CRÍTICAS:
-1) INTERESSE = QUALIFICADO: Se o lead demonstra interesse no serviço, descreve necessidade ou pede informações concretas (mas SEM pedir humano/agendamento), use 'qualificado' com confidence 0.85+. Não fique preso em 'em_qualificacao'.
-2) HANDOFF = ENCAMINHADO_HUMANO (confidence >= 0.90): pediu falar com humano/advogado, "quero contratar/fechar", "quero marcar/agendar consulta", "tem horário?", reclamação. Pule direto, sem passar por 'qualificado'.
+REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO):
+1) QUALQUER SINAL DE INTERESSE JURÍDICO REAL = ENCAMINHADO_HUMANO (confidence >= 0.95). Não use 'qualificado' como destino final. Se o lead descreve problema, pede valores, pergunta como funciona, demonstra interesse, pede ajuda, pede agendamento ou pede para falar com humano/advogado, vá DIRETO para 'encaminhado_humano'.
+2) 'qualificado' só é aceito quando a IA tem dúvida se é mesmo caso jurídico (ex: pergunta vaga). Em caso de dúvida razoável, prefira 'encaminhado_humano'.
 3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se o histórico mostra mensagens longas e personalizadas do Atendente respondendo após handoff, use 'em_atendimento'.
 4) NUNCA regrida (ex: de 'em_atendimento' para 'qualificado').
 
@@ -339,6 +352,15 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ skipped: "ai_unavailable" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // POLÍTICA: qualquer sinal de interesse jurídico / agendamento / proposta
+    // exige humano. Promove etapas intermediárias direto para 'encaminhado_humano'.
+    const PROMOTE_TO_HUMAN: Stage[] = ["em_qualificacao", "qualificado", "proposta_enviada", "agendamento_marcado"];
+    if (PROMOTE_TO_HUMAN.includes(ai.new_stage) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+      ai.reason = `[auto-promovido de ${ai.new_stage}→encaminhado_humano] ${ai.reason}`;
+      ai.new_stage = "encaminhado_humano";
+      ai.confidence = Math.max(ai.confidence, 0.95);
     }
 
     const curOrder = ORDER[currentStage];
