@@ -45,33 +45,85 @@ const ORDER: Record<Stage, number> = {
 // Triggers para handoff humano: pedido explícito + interesse real em
 // serviço jurídico + qualquer solicitação clara de agendamento/reunião.
 const HUMAN_TRIGGERS = [
-  // pedido explícito
+  // === pedido explícito por humano ===
   "falar com humano", "falar com alguem", "falar com alguém",
-  "atendente humano", "quero um atendente",
+  "atendente humano", "quero um atendente", "quero atendente",
   "quero falar com advogado", "quero falar com a advogada",
-  "falar com advogada", "falar com advogado",
-  "reclamacao", "reclamação",
-  // interesse real em serviço jurídico
+  "falar com advogada", "falar com advogado", "falar com a dra", "falar com o dr",
+  "falar com a doutora", "falar com o doutor", "falar com a sueli", "falar com dra sueli",
+  "reclamacao", "reclamação", "quero reclamar",
+
+  // === contratação / processo ===
   "preciso de advogado", "preciso de um advogado", "preciso de uma advogada",
-  "preciso contratar", "quero contratar",
-  "contratar advogado", "contratar advogada",
-  "abrir um processo", "entrar com acao", "entrar com ação",
-  "entrar com processo", "abrir processo",
-  "fechar contrato", "fechar com voces", "fechar com vocês",
-  // benefícios / direitos (alta intenção)
-  "quero dar entrada", "dar entrada no", "dar entrada em",
+  "preciso contratar", "quero contratar", "como faço pra contratar", "como contratar",
+  "contratar advogado", "contratar advogada", "contratar voces", "contratar vocês",
+  "abrir um processo", "abrir processo", "entrar com acao", "entrar com ação",
+  "entrar com processo", "entrar com uma acao", "entrar com uma ação",
+  "ajuizar acao", "ajuizar ação", "mover acao", "mover ação",
+  "fechar contrato", "fechar com voces", "fechar com vocês", "assinar contrato",
+  "quero processar", "vou processar", "quero abrir um processo",
+
+  // === INSS / Previdenciário ===
+  "quero dar entrada", "dar entrada no", "dar entrada em", "dar entrada na",
   "quero fazer um beneficio", "quero fazer um benefício",
   "fazer um beneficio", "fazer um benefício",
-  "conseguir o beneficio", "conseguir o benefício",
-  "quero o bpc", "quero bpc", "loas",
-  "preciso entrar com", "quero entrar com",
-  // agendamento / reunião / consulta
-  "quero agendar", "quero marcar",
-  "marcar reuniao", "marcar reunião", "marcar consulta",
-  "agendar consulta", "agendar reuniao", "agendar reunião",
-  "agendar uma reuniao", "agendar uma reunião", "agendar atendimento",
+  "conseguir o beneficio", "conseguir o benefício", "pedir o beneficio", "pedir o benefício",
+  "solicitar beneficio", "solicitar benefício", "requerer beneficio", "requerer benefício",
+  "quero o bpc", "quero bpc", "bpc loas", "loas",
+  "aposentadoria", "me aposentar", "quero me aposentar",
+  "aposentadoria por idade", "aposentadoria por tempo", "aposentadoria especial",
+  "aposentadoria rural", "aposentadoria por invalidez", "invalidez",
+  "auxilio doenca", "auxílio doença", "auxilio-doenca", "auxílio-doença",
+  "auxilio acidente", "auxílio acidente", "auxilio reclusao", "auxílio reclusão",
+  "auxilio maternidade", "auxílio maternidade", "salario maternidade", "salário maternidade",
+  "pensao por morte", "pensão por morte",
+  "perdi a perícia", "perdi a pericia", "negaram meu beneficio", "negaram meu benefício",
+  "inss negou", "indeferiu", "recurso inss", "revisao da vida toda", "revisão da vida toda",
+  "revisao de aposentadoria", "revisão de aposentadoria",
+
+  // === Autismo / PCD (nicho principal do escritório) ===
+  "meu filho é autista", "meu filho e autista", "minha filha é autista", "minha filha e autista",
+  "tenho um filho autista", "tenho uma filha autista", "filho com autismo", "filha com autismo",
+  "filho tea", "filha tea", "diagnóstico de autismo", "diagnostico de autismo",
+  "laudo de autismo", "cid f84", "cid 10 f84",
+  "beneficio para autista", "benefício para autista", "bpc autista", "bpc autismo",
+  "passe livre", "isencao ipi", "isenção ipi", "isencao iptu", "isenção iptu",
+  "isencao imposto", "isenção imposto", "carteira autista", "ciptea",
+  "pcd", "pessoa com deficiencia", "pessoa com deficiência",
+
+  // === Trabalhista ===
+  "fui demitido", "fui demitida", "fui mandado embora", "fui mandada embora",
+  "fui dispensado", "fui dispensada", "rescisao", "rescisão",
+  "nao recebi", "não recebi", "nao pagaram", "não pagaram",
+  "horas extras", "fgts", "verbas rescisorias", "verbas rescisórias",
+  "assedio moral", "assédio moral", "assedio sexual", "assédio sexual",
+  "acidente de trabalho", "doenca ocupacional", "doença ocupacional",
+  "trabalho sem carteira", "sem registro", "reconhecimento de vinculo", "reconhecimento de vínculo",
+  "reclamacao trabalhista", "reclamação trabalhista", "processo trabalhista",
+
+  // === Bancário / Consumidor ===
+  "emprestimo consignado", "empréstimo consignado", "consignado indevido",
+  "desconto indevido", "cobranca indevida", "cobrança indevida",
+  "fraude no cartao", "fraude no cartão", "golpe do pix", "cai em golpe",
+  "juros abusivos", "revisao de contrato", "revisão de contrato",
+  "negativacao indevida", "negativação indevida", "nome sujo indevido",
+
+  // === Família / Cível ===
+  "quero divorciar", "quero me divorciar", "divorcio", "divórcio",
+  "pensao alimenticia", "pensão alimentícia", "guarda do filho", "guarda da filha",
+  "guarda compartilhada", "inventario", "inventário", "partilha de bens",
+  "uniao estavel", "união estável", "reconhecimento de paternidade",
+
+  // === agendamento / reunião / consulta ===
+  "quero agendar", "quero marcar", "gostaria de agendar", "gostaria de marcar",
+  "marcar reuniao", "marcar reunião", "marcar consulta", "marcar atendimento",
+  "marcar horario", "marcar horário", "marcar um horario", "marcar um horário",
+  "agendar consulta", "agendar reuniao", "agendar reunião", "agendar atendimento",
+  "agendar uma reuniao", "agendar uma reunião", "agendar um horario", "agendar um horário",
   "tem horario", "tem horário", "qual horario", "qual horário",
   "que dia podemos", "podemos marcar", "podemos agendar",
+  "vamos marcar", "vamos agendar", "como faço pra marcar", "como faço para marcar",
+  "quero conversar com", "preciso conversar com",
 ];
 
 // Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
