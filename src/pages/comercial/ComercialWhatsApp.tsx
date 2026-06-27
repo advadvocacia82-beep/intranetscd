@@ -328,11 +328,12 @@ function ScheduleForwardingButton() {
   useEffect(() => setPhone(cfg.phone || ""), [cfg.phone]);
 
   const save = () => {
+    const digits = phone.replace(/\D/g, "");
     setSetting.mutate({
       key: "comercial_schedule_forwarding",
       value: {
-        enabled: cfg.enabled !== false,
-        phone: phone.replace(/\D/g, ""),
+        enabled: digits.length >= 10 ? cfg.enabled !== false : false,
+        phone: digits,
       },
     });
     setOpen(false);
@@ -369,10 +370,13 @@ function ScheduleForwardingButton() {
               <Switch
                 checked={cfg.enabled !== false}
                 onCheckedChange={(v) =>
-                  setSetting.mutate({
-                    key: "comercial_schedule_forwarding",
-                    value: { enabled: v, phone: phone.replace(/\D/g, "") },
-                  })
+                  {
+                    const digits = phone.replace(/\D/g, "");
+                    setSetting.mutate({
+                      key: "comercial_schedule_forwarding",
+                      value: { enabled: v && digits.length >= 10, phone: digits },
+                    });
+                  }
                 }
               />
             </div>
