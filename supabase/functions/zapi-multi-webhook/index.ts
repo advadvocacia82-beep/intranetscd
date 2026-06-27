@@ -207,9 +207,15 @@ serve(async (req) => {
         .replace("@c.us", "")
         .replace(/@lid.*$/i, "")
         .replace(/[^0-9]/g, "");
-      const isLid = /@lid\b/i.test(rawPhone) && !phoneDigits;
+      // Heurística LID: rawPhone marca @lid OU dígitos têm 15+ caracteres
+      // (telefones internacionais válidos têm no máx 14, e LIDs do WhatsApp Business
+      // companion costumam ter 15+ — ex: 115019308105883).
+      const looksLikeLidByLength = phoneDigits.length >= 15;
+      const hasLidMarker = /@lid\b/i.test(rawPhone);
+      const isLid = (hasLidMarker && !phoneDigits) || looksLikeLidByLength;
       const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
         (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
+        (looksLikeLidByLength ? phoneDigits : "") ||
         "").trim();
       const phone = isLid ? "" : phoneDigits;
       const mediaCaption =
