@@ -540,7 +540,13 @@ serve(async (req) => {
           ),
         );
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoAgentPromise);
+      }
 
+      // A qualificação do pipeline deve rodar mesmo com ai_disabled=true.
+      // ai_disabled só impede resposta automática; não pode congelar o Kanban.
+      if (!fromMe && sector === "comercial" && insertedMsg?.id) {
+        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
         const autoQualifyPromise = fetch(
           `${supabaseUrl}/functions/v1/comercial-auto-qualify`,
           {
