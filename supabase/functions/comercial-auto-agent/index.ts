@@ -178,12 +178,23 @@ async function upsertCrmLead(
   },
 ) {
   const phone = payload.phone;
-  // Procura por telefone
-  const { data: existing } = await supabase
+  const { data: existingByConversation } = await supabase
     .from("crm_leads")
     .select("id, nome")
-    .eq("telefone", phone)
+    .eq("whatsapp_conversation_id", payload.conversationId)
     .maybeSingle();
+
+  let existing = existingByConversation;
+  if (!existing && phone) {
+    const { data: existingByPhone } = await supabase
+      .from("crm_leads")
+      .select("id, nome")
+      .eq("telefone", phone)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    existing = existingByPhone;
+  }
 
   let leadId: string | null = existing?.id ?? null;
 
