@@ -201,6 +201,8 @@ serve(async (req) => {
     .from("crm_leads")
     .select("id, nome, etapa, manual_override_at, profile_picture_url")
     .eq("whatsapp_conversation_id", conv.id)
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   let existingLead = leadByConversation;
