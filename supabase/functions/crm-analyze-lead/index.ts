@@ -354,12 +354,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    // POLÍTICA: 'qualificado' é promovido automaticamente para 'encaminhado_humano'.
-    // Qualquer interesse jurídico real do lead exige humano imediatamente.
-    if (ai.new_stage === "qualificado" && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+    // POLÍTICA: qualquer sinal de interesse jurídico / agendamento / proposta
+    // exige humano. Promove etapas intermediárias direto para 'encaminhado_humano'.
+    const PROMOTE_TO_HUMAN: Stage[] = ["em_qualificacao", "qualificado", "proposta_enviada", "agendamento_marcado"];
+    if (PROMOTE_TO_HUMAN.includes(ai.new_stage) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+      ai.reason = `[auto-promovido de ${ai.new_stage}→encaminhado_humano] ${ai.reason}`;
       ai.new_stage = "encaminhado_humano";
       ai.confidence = Math.max(ai.confidence, 0.95);
-      ai.reason = `[auto-promovido de qualificado→encaminhado_humano] ${ai.reason}`;
     }
 
     const curOrder = ORDER[currentStage];
