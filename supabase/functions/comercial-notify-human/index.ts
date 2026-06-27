@@ -103,7 +103,7 @@ serve(async (req) => {
 
     const { data: lead } = await supabase
       .from("crm_leads")
-      .select("id, nome, telefone, etapa, origem")
+      .select("id, nome, telefone, etapa, origem, whatsapp_conversation_id")
       .eq("id", leadId)
       .maybeSingle();
     if (!lead) {
@@ -133,6 +133,18 @@ Motivo: ${reason}
       tipo: "human_notified",
       payload: { sent_to: dest, reason, zapi: result },
     });
+
+    if (lead.whatsapp_conversation_id) {
+      await supabase.from("whatsapp_chat_internal_notes").insert({
+        conversation_id: lead.whatsapp_conversation_id,
+        user_id: "00000000-0000-0000-0000-000000000000",
+        user_name: "Automação CRM",
+        content: `Atendente humano notificado: ${dest}. Motivo: ${reason}`,
+      }).then(
+        () => null,
+        (e) => console.error("[notify-human] internal note failed", e),
+      );
+    }
 
     return new Response(JSON.stringify({ ok: true, sent_to: dest }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
