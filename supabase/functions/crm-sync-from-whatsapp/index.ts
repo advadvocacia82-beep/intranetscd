@@ -197,11 +197,23 @@ serve(async (req) => {
   let previousStage: Stage = "novo_lead";
   let manualOverrideAt: string | null = null;
 
-  const { data: existingLead } = await supabase
+  const { data: leadByConversation } = await supabase
     .from("crm_leads")
     .select("id, nome, etapa, manual_override_at, profile_picture_url")
-    .eq("telefone", phone)
+    .eq("whatsapp_conversation_id", conv.id)
     .maybeSingle();
+
+  let existingLead = leadByConversation;
+  if (!existingLead && phone) {
+    const { data: leadByPhone } = await supabase
+      .from("crm_leads")
+      .select("id, nome, etapa, manual_override_at, profile_picture_url, whatsapp_conversation_id, updated_at")
+      .eq("telefone", phone)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    existingLead = leadByPhone;
+  }
 
   if (existingLead) {
     leadId = existingLead.id;
