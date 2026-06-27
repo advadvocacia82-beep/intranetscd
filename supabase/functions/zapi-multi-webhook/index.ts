@@ -195,9 +195,19 @@ serve(async (req) => {
 
     // ─── Processar mensagem recebida ──────────────────────────────────────────
     if (eventType === "message") {
-      const phone = (payload.phone || "")
-        .replace("@s.whatsapp.net", "")
-        .replace(/[^0-9]/g, "");
+      const rawPhone = (payload.phone || "").toString();
+      // Z-API envia "<lid>@lid" quando a mensagem foi enviada pelo WhatsApp
+      // Business companion (celular). Esse "lid" NÃO é o telefone real do
+      // destinatário — se cair na criação de conversa normal, vira fantasma.
+      const isLid =
+        /@lid\b/i.test(rawPhone) ||
+        (!!payload.chatLid && !rawPhone.includes("@s.whatsapp.net"));
+      const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
+        (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
+        "").trim();
+      const phone = isLid
+        ? ""
+        : rawPhone.replace("@s.whatsapp.net", "").replace(/[^0-9]/g, "");
       const mediaCaption =
         payload.image?.caption ||
         payload.video?.caption ||
@@ -223,12 +233,13 @@ serve(async (req) => {
         (mediaType ? `[${mediaType} recebido]` : "");
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
-      // Detecta grupo: Z-API marca isGroup=true e/ou IDs longos (>=15 dígitos, ex: 120363...@g.us)
+      const chatName = payload.chatName || payload.senderName || payload.pushName || null;
+      // Detecta grupo: Z-API marca isGroup=true e/ou IDs de grupo (@g.us).
+      // NÃO inferir grupo por comprimento — IDs @lid também têm 15+ dígitos.
       const isGroup =
         payload.isGroup === true ||
         payload.isGroupMessage === true ||
-        /@g\.us$/i.test(payload.phone || "") ||
-        (phone && phone.length >= 15);
+        /@g\.us$/i.test(rawPhone);
       // Para GRUPO: usa SEMPRE o nome/foto do grupo (chatName/groupPicture), independente de fromMe.
       // Para 1-a-1: senderName/pushName em fromMe=true é o nome do ESCRITÓRIO — ignorar.
       const groupName = isGroup
@@ -256,13 +267,60 @@ serve(async (req) => {
             null
           : null;
 
-      if (!phone || !content) {
+      if (!content || (!phone && !isLid)) {
         return new Response(
           JSON.stringify({ ok: true, skipped: "no phone or content" }),
           {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           },
         );
+      }
+
+      // ─── LID resolver: NUNCA criar conversa a partir de @lid ───────────────
+      // Resolve a conversa real por contact_lid; depois por chatName+sector.
+      // Se não achar, descarta a mensagem (evita conversa fantasma).
+      let lidResolvedConv: any = null;
+      if (isLid) {
+        if (lidDigits) {
+          const { data } = await supabase
+            .from("whatsapp_conversations")
+            .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
+            .eq("user_id", userId)
+            .eq("contact_lid", lidDigits)
+            .maybeSingle();
+          if (data) lidResolvedConv = data;
+        }
+        if (!lidResolvedConv && chatName) {
+          const { data } = await supabase
+            .from("whatsapp_conversations")
+            .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
+            .eq("user_id", userId)
+            .eq("sector", sector)
+            .ilike("contact_name", chatName)
+            .not("contact_phone", "is", null)
+            .order("last_message_at", { ascending: false, nullsFirst: false })
+            .limit(1)
+            .maybeSingle();
+          if (data) {
+            lidResolvedConv = data;
+            // memoiza o LID na conversa real para próximas vezes
+            if (lidDigits) {
+              await supabase
+                .from("whatsapp_conversations")
+                .update({ contact_lid: lidDigits })
+                .eq("id", data.id);
+            }
+          }
+        }
+        if (!lidResolvedConv) {
+          console.warn(
+            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — descartando`,
+          );
+          return new Response(
+            JSON.stringify({ ok: true, skipped: "lid_unresolved", lid: lidDigits }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
       }
 
       // Find or create conversation
