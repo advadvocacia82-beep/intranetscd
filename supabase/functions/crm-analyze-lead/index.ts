@@ -42,34 +42,61 @@ const ORDER: Record<Stage, number> = {
   perdido: 9,
 };
 
-// Triggers para handoff humano: pedido explícito + interesse real em
-// serviço jurídico + qualquer solicitação clara de agendamento/reunião.
-const HUMAN_TRIGGERS = [
-  // === pedido explícito por humano ===
+// === POLÍTICA NOVA (Rodada 30) ===
+// Handoff humano SÓ ocorre quando:
+//  (a) lead PEDE EXPLICITAMENTE humano/advogado/Dra. Sueli (EXPLICIT_HUMAN_TRIGGERS)
+//  (b) URGÊNCIA real (URGENT_TRIGGERS): prazo vencendo, audiência, benefício cortado, ameaça, já é cliente
+//  (c) lead CONFIRMA reunião com Dra. Sueli proposta pelo atendente (scheduling confirm)
+//  (d) vulnerabilidade emocional grave (parte de URGENT_TRIGGERS)
+// Mesmo nos casos (a)/(c), exige CONTEXTO MÍNIMO (≥4 msgs totais OU ≥2 respostas do lead).
+// URGENT (b) e emocional (d) ignoram o gate para não bloquear casos críticos.
+
+// 1) Pedido EXPLÍCITO de humano/advogado (precisa do gate de contexto)
+const EXPLICIT_HUMAN_TRIGGERS = [
   "falar com humano", "falar com alguem", "falar com alguém",
   "atendente humano", "quero um atendente", "quero atendente",
   "quero falar com advogado", "quero falar com a advogada",
   "falar com advogada", "falar com advogado", "falar com a dra", "falar com o dr",
   "falar com a doutora", "falar com o doutor", "falar com a sueli", "falar com dra sueli",
-  "reclamacao", "reclamação", "quero reclamar",
-
-  // === contratação / processo ===
+  "falar com a dra sueli", "falar com dra. sueli",
   "preciso de advogado", "preciso de um advogado", "preciso de uma advogada",
   "preciso contratar", "quero contratar", "como faço pra contratar", "como contratar",
   "contratar advogado", "contratar advogada", "contratar voces", "contratar vocês",
-  "abrir um processo", "abrir processo", "entrar com acao", "entrar com ação",
-  "entrar com processo", "entrar com uma acao", "entrar com uma ação",
-  "ajuizar acao", "ajuizar ação", "mover acao", "mover ação",
   "fechar contrato", "fechar com voces", "fechar com vocês", "assinar contrato",
-  "quero processar", "vou processar", "quero abrir um processo",
+  "quero processar", "vou processar",
+];
 
-  // === INSS / Previdenciário ===
+// 2) Urgência REAL: handoff imediato, ignora gate de contexto
+const URGENT_TRIGGERS = [
+  // prazo / audiência
+  "prazo vencendo", "prazo vence hoje", "prazo vence amanha", "prazo vence amanhã",
+  "audiencia amanha", "audiência amanhã", "audiencia hoje", "audiência hoje",
+  "audiencia marcada", "audiência marcada", "intimacao", "intimação",
+  // benefício cortado / bloqueio
+  "beneficio cortado", "benefício cortado", "beneficio suspenso", "benefício suspenso",
+  "bloqueio judicial", "conta bloqueada", "salario bloqueado", "salário bloqueado",
+  "penhora", "penhorou", "cortaram meu beneficio", "cortaram meu benefício",
+  // emocional grave
+  "to desesperado", "tô desesperado", "estou desesperado", "estou desesperada",
+  "to desesperada", "tô desesperada", "nao aguento mais", "não aguento mais",
+  "pelo amor de deus", "socorro", "urgentissimo", "urgentíssimo", "muito urgente",
+  // já é cliente
+  "ja sou cliente", "já sou cliente", "sou cliente do escritorio", "sou cliente do escritório",
+  "ja tenho processo com voces", "já tenho processo com vocês",
+  // ameaça/risco
+  "vou perder o prazo", "vou perder o direito", "vou perder tudo",
+];
+
+// 3) Sinais de QUALIFICAÇÃO — NÃO encaminham para humano. Apenas movem o pipeline
+//    para em_qualificacao / qualificado para que o agente continue qualificando.
+const JURIDICAL_INTEREST_TRIGGERS = [
+  // INSS / Previdenciário
   "quero dar entrada", "dar entrada no", "dar entrada em", "dar entrada na",
   "quero fazer um beneficio", "quero fazer um benefício",
   "fazer um beneficio", "fazer um benefício",
   "conseguir o beneficio", "conseguir o benefício", "pedir o beneficio", "pedir o benefício",
   "solicitar beneficio", "solicitar benefício", "requerer beneficio", "requerer benefício",
-  "quero o bpc", "quero bpc", "bpc loas", "loas",
+  "quero o bpc", "quero bpc", "bpc loas", "loas", "bpc",
   "aposentadoria", "me aposentar", "quero me aposentar",
   "aposentadoria por idade", "aposentadoria por tempo", "aposentadoria especial",
   "aposentadoria rural", "aposentadoria por invalidez", "invalidez",
@@ -77,64 +104,38 @@ const HUMAN_TRIGGERS = [
   "auxilio acidente", "auxílio acidente", "auxilio reclusao", "auxílio reclusão",
   "auxilio maternidade", "auxílio maternidade", "salario maternidade", "salário maternidade",
   "pensao por morte", "pensão por morte",
-  "perdi a perícia", "perdi a pericia", "negaram meu beneficio", "negaram meu benefício",
-  "inss negou", "indeferiu", "recurso inss", "revisao da vida toda", "revisão da vida toda",
+  "negaram meu beneficio", "negaram meu benefício", "inss negou", "indeferiu",
+  "recurso inss", "revisao da vida toda", "revisão da vida toda",
   "revisao de aposentadoria", "revisão de aposentadoria",
-
-  // === Autismo / PCD (nicho principal do escritório) ===
+  // Autismo / PCD
   "meu filho é autista", "meu filho e autista", "minha filha é autista", "minha filha e autista",
-  "tenho um filho autista", "tenho uma filha autista", "filho com autismo", "filha com autismo",
-  "filho tea", "filha tea", "diagnóstico de autismo", "diagnostico de autismo",
-  "laudo de autismo", "cid f84", "cid 10 f84",
+  "filho com autismo", "filha com autismo", "filho tea", "filha tea",
+  "diagnostico de autismo", "diagnóstico de autismo", "laudo de autismo",
+  "cid f84", "cid 10 f84", "autismo", "autista",
   "beneficio para autista", "benefício para autista", "bpc autista", "bpc autismo",
   "passe livre", "isencao ipi", "isenção ipi", "isencao iptu", "isenção iptu",
-  "isencao imposto", "isenção imposto", "carteira autista", "ciptea",
-  "pcd", "pessoa com deficiencia", "pessoa com deficiência",
-
-  // === Trabalhista ===
+  "ciptea", "pcd", "pessoa com deficiencia", "pessoa com deficiência",
+  // Trabalhista
   "fui demitido", "fui demitida", "fui mandado embora", "fui mandada embora",
   "fui dispensado", "fui dispensada", "rescisao", "rescisão",
-  "nao recebi", "não recebi", "nao pagaram", "não pagaram",
   "horas extras", "fgts", "verbas rescisorias", "verbas rescisórias",
-  "assedio moral", "assédio moral", "assedio sexual", "assédio sexual",
-  "acidente de trabalho", "doenca ocupacional", "doença ocupacional",
-  "trabalho sem carteira", "sem registro", "reconhecimento de vinculo", "reconhecimento de vínculo",
-  "reclamacao trabalhista", "reclamação trabalhista", "processo trabalhista",
-
-  // === Bancário / Consumidor ===
+  "assedio moral", "assédio moral", "acidente de trabalho",
+  // Bancário / Consumidor
   "emprestimo consignado", "empréstimo consignado", "consignado indevido",
   "desconto indevido", "cobranca indevida", "cobrança indevida",
-  "fraude no cartao", "fraude no cartão", "golpe do pix", "cai em golpe",
-  "juros abusivos", "revisao de contrato", "revisão de contrato",
-  "negativacao indevida", "negativação indevida", "nome sujo indevido",
-
-  // === Família / Cível ===
-  "quero divorciar", "quero me divorciar", "divorcio", "divórcio",
-  "pensao alimenticia", "pensão alimentícia", "guarda do filho", "guarda da filha",
-  "guarda compartilhada", "inventario", "inventário", "partilha de bens",
-  "uniao estavel", "união estável", "reconhecimento de paternidade",
-
-  // === agendamento / reunião / consulta ===
-  "quero agendar", "quero marcar", "gostaria de agendar", "gostaria de marcar",
-  "marcar reuniao", "marcar reunião", "marcar consulta", "marcar atendimento",
-  "marcar horario", "marcar horário", "marcar um horario", "marcar um horário",
-  "agendar consulta", "agendar reuniao", "agendar reunião", "agendar atendimento",
-  "agendar uma reuniao", "agendar uma reunião", "agendar um horario", "agendar um horário",
-  "tem horario", "tem horário", "qual horario", "qual horário",
-  "que dia podemos", "podemos marcar", "podemos agendar",
-  "vamos marcar", "vamos agendar", "como faço pra marcar", "como faço para marcar",
-  "quero conversar com", "preciso conversar com",
-
-  // === interesse genérico em serviço jurídico (handoff imediato) ===
-  "tenho interesse", "tenho um interesse", "estou interessado", "estou interessada",
-  "to interessado", "to interessada", "tô interessado", "tô interessada",
-  "interesse no servico", "interesse no serviço", "interesse no atendimento",
-  "quero saber mais", "quero saber valores", "quero saber o valor", "quanto custa",
-  "quanto fica", "qual o valor", "qual valor", "qual o preco", "qual o preço",
-  "preciso de ajuda juridica", "preciso de ajuda jurídica", "preciso de orientacao juridica", "preciso de orientação jurídica",
-  "preciso resolver", "preciso de uma orientacao", "preciso de uma orientação",
-  "como funciona", "como faco", "como faço",
-  "pode me ajudar", "podem me ajudar", "preciso de ajuda",
+  "juros abusivos", "negativacao indevida", "negativação indevida",
+  // Família
+  "divorcio", "divórcio", "pensao alimenticia", "pensão alimentícia",
+  "guarda do filho", "guarda da filha", "guarda compartilhada",
+  "inventario", "inventário", "partilha de bens",
+  // Interesse genérico / pedido de agendamento (NÃO basta para handoff)
+  "tenho interesse", "estou interessado", "estou interessada",
+  "quero saber mais", "quero saber valores", "quanto custa", "qual o valor", "qual valor",
+  "preciso de ajuda juridica", "preciso de ajuda jurídica",
+  "preciso de orientacao", "preciso de orientação", "como funciona",
+  "quero agendar", "quero marcar", "marcar consulta", "marcar reuniao", "marcar reunião",
+  "agendar consulta", "agendar reuniao", "agendar reunião", "tem horario", "tem horário",
+  "quero falar com advogado", // movido para qualificação se contexto insuficiente
 ];
 
 // Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
