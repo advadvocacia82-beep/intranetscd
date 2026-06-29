@@ -605,12 +605,13 @@ serve(async (req) => {
                 ],
               };
             }
-            // Áudio do lead → usa transcrição se disponível
+            // Áudio do lead → injeta a transcrição como mensagem de TEXTO normal,
+            // SEM rótulo "(áudio transcrito)" — o modelo confunde isso com "não tenho áudio".
             if (m.is_from_contact && m.message_type === "audio") {
-              const t = m.transcription
-                ? `(áudio transcrito) ${m.transcription}`
-                : "(áudio recebido — não foi possível transcrever)";
-              return { role, content: t };
+              const t = (m.transcription && m.transcription.trim())
+                ? m.transcription.trim()
+                : (m.content && !/^\[.*recebido\]$/i.test(m.content) ? m.content : "");
+              return { role, content: t || "(o lead enviou uma mensagem)" };
             }
             return { role, content: m.content || "" };
           }),
