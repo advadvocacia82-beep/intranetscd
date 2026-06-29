@@ -10201,11 +10201,13 @@ export type Database = {
           is_from_contact: boolean
           is_starred: boolean
           media_mime: string | null
+          media_processed_at: string | null
           media_url: string | null
           message_type: string
           read_at: string | null
           replied_to_id: string | null
           status: string
+          transcription: string | null
           user_id: string
           zapi_message_id: string | null
         }
@@ -10221,11 +10223,13 @@ export type Database = {
           is_from_contact?: boolean
           is_starred?: boolean
           media_mime?: string | null
+          media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
           read_at?: string | null
           replied_to_id?: string | null
           status?: string
+          transcription?: string | null
           user_id: string
           zapi_message_id?: string | null
         }
@@ -10241,11 +10245,13 @@ export type Database = {
           is_from_contact?: boolean
           is_starred?: boolean
           media_mime?: string | null
+          media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
           read_at?: string | null
           replied_to_id?: string | null
           status?: string
+          transcription?: string | null
           user_id?: string
           zapi_message_id?: string | null
         }

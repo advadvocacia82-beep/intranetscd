@@ -131,6 +131,100 @@ function wantsScheduling(text: string | null | undefined) {
   );
 }
 
+// === Transcrição de áudio via Lovable AI Gateway (OpenAI gpt-4o-mini-transcribe) ===
+// Baixa a URL pública da Z-API e envia ao /v1/audio/transcriptions.
+async function transcribeAudioUrl(
+  mediaUrl: string,
+  mime: string | null,
+): Promise<string | null> {
+  const key = Deno.env.get("LOVABLE_API_KEY");
+  if (!key) return null;
+  try {
+    const audioRes = await fetch(mediaUrl);
+    if (!audioRes.ok) {
+      console.error("[transcribe] download failed", audioRes.status, mediaUrl);
+      return null;
+    }
+    const blob = await audioRes.blob();
+    const contentType = mime || blob.type || "audio/ogg";
+    const ext =
+      contentType.includes("mp3") ? "mp3" :
+      contentType.includes("wav") ? "wav" :
+      contentType.includes("m4a") || contentType.includes("mp4") ? "m4a" :
+      contentType.includes("webm") ? "webm" :
+      "ogg";
+    const fd = new FormData();
+    fd.append("file", new File([blob], `audio.${ext}`, { type: contentType }));
+    fd.append("model", "openai/gpt-4o-mini-transcribe");
+    fd.append("language", "pt");
+    const t0 = Date.now();
+    const res = await fetch(
+      "https://ai.gateway.lovable.dev/v1/audio/transcriptions",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: fd,
+      },
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[transcribe] STT error", res.status, errText.slice(0, 200));
+      return null;
+    }
+    const j = await res.json().catch(() => ({} as any));
+    const text = (j?.text || "").toString().trim();
+    console.log(`[transcribe] ok ${Date.now() - t0}ms len=${text.length}`);
+    return text || null;
+  } catch (e) {
+    console.error("[transcribe] exception", e);
+    return null;
+  }
+}
+
+// Garante que toda mensagem com áudio ou imagem nos últimos 10 itens tenha transcription.
+// Áudios: STT real. Imagens: marca processed (visão é resolvida no momento da chamada multimodal).
+async function ensureMediaProcessed(
+  supabase: any,
+  history: any[],
+): Promise<void> {
+  const pending = history.filter(
+    (m) =>
+      m.is_from_contact &&
+      m.media_url &&
+      !m.transcription &&
+      (m.message_type === "audio" || m.message_type === "image"),
+  );
+  for (const m of pending) {
+    if (m.message_type === "audio") {
+      const text = await transcribeAudioUrl(m.media_url, m.media_mime);
+      if (text) {
+        m.transcription = text;
+        await supabase
+          .from("whatsapp_messages")
+          .update({
+            transcription: text,
+            media_processed_at: new Date().toISOString(),
+            content: `🎙️ ${text}`,
+          })
+          .eq("id", m.id);
+      } else {
+        await supabase
+          .from("whatsapp_messages")
+          .update({ media_processed_at: new Date().toISOString() })
+          .eq("id", m.id);
+      }
+    } else if (m.message_type === "image") {
+      // Imagem é passada como image_url no chat completions (multimodal).
+      // Apenas marca processed para não reprocessar.
+      await supabase
+        .from("whatsapp_messages")
+        .update({ media_processed_at: new Date().toISOString() })
+        .eq("id", m.id);
+    }
+  }
+}
+
+
 async function extractNameFromMessage(text: string): Promise<string | null> {
   const key = Deno.env.get("LOVABLE_API_KEY");
   if (!key) return null;
@@ -436,19 +530,32 @@ serve(async (req) => {
         // Sem prompt configurado em /automacao/agentes — não improvisa.
         action = "agent_without_prompt";
       } else {
-        // Últimas 10 mensagens da conversa em ordem cronológica
+        // Últimas 10 mensagens da conversa em ordem cronológica (com mídia)
         const { data: historyRaw } = await supabase
           .from("whatsapp_messages")
-          .select("content, is_from_contact, created_at")
+          .select("id, content, is_from_contact, created_at, message_type, media_url, media_mime, transcription")
           .eq("conversation_id", conversation_id)
           .order("created_at", { ascending: false })
           .limit(10);
         const history = (historyRaw || []).reverse();
 
+        // Processa mídias pendentes (transcreve áudios; marca imagens)
+        await ensureMediaProcessed(supabase, history);
+
+        // Detecta se há imagens no histórico — força modelo com visão
+        const hasImage = history.some(
+          (m: any) => m.is_from_contact && m.message_type === "image" && m.media_url,
+        );
+
         // FONTE ÚNICA DE VERDADE: prompt + direcionamento configurados em /automacao/agentes
         const directiveBlock = agent.direcionamento
           ? `\n\n## DIRECIONAMENTO CONFIGURADO\n${String(agent.direcionamento)}`
           : "";
+        const mediaInstructions =
+          `\n\n## MÍDIAS\n` +
+          `- Áudios do lead já vêm TRANSCRITOS automaticamente; trate o texto transcrito como se fosse a mensagem original do lead.\n` +
+          `- Imagens enviadas pelo lead são anexadas como image_url; descreva/interprete normalmente (documentos, laudos, RG, comprovantes, etc.).\n` +
+          `- NUNCA diga "não consigo ouvir o áudio" ou "não consigo ver a imagem" — o sistema já processou tudo.\n`;
         const contextBlock =
           `\n\n## CONTEXTO DESTA CONVERSA\n` +
           `- Canal: WhatsApp Comercial (Meta Ads / Instagram / Facebook)\n` +
@@ -456,17 +563,38 @@ serve(async (req) => {
           `- Telefone: ${conv.contact_phone}\n` +
           `- Responda em português brasileiro, curto e objetivo.`;
 
-        // EXECUÇÃO PURA: somente o prompt configurado em /automacao/agentes.
-        // Sem guardrails. Sem fallback. Sem mensagens hardcoded.
-        const chatMessages = [
+        // Monta mensagens: para imagens, content vira array multimodal
+        const chatMessages: any[] = [
           {
             role: "system",
-            content: String(agent.system_prompt) + directiveBlock + contextBlock,
+            content: String(agent.system_prompt) + directiveBlock + mediaInstructions + contextBlock,
           },
-          ...history.map((m: any) => ({
-            role: m.is_from_contact ? "user" : "assistant",
-            content: m.content || "",
-          })),
+          ...history.map((m: any) => {
+            const role = m.is_from_contact ? "user" : "assistant";
+            // Imagem do lead → bloco multimodal
+            if (
+              m.is_from_contact &&
+              m.message_type === "image" &&
+              m.media_url
+            ) {
+              const caption = (m.content && !m.content.startsWith("[")) ? m.content : "";
+              return {
+                role,
+                content: [
+                  { type: "text", text: caption || "[imagem enviada pelo lead — descreva e interprete]" },
+                  { type: "image_url", image_url: { url: m.media_url } },
+                ],
+              };
+            }
+            // Áudio do lead → usa transcrição se disponível
+            if (m.is_from_contact && m.message_type === "audio") {
+              const t = m.transcription
+                ? `(áudio transcrito) ${m.transcription}`
+                : "(áudio recebido — não foi possível transcrever)";
+              return { role, content: t };
+            }
+            return { role, content: m.content || "" };
+          }),
         ];
 
 
@@ -475,6 +603,11 @@ serve(async (req) => {
         if (!key) {
           action = "no_lovable_key";
         } else {
+          // Se há imagem, força modelo com visão
+          const baseModel = agent.modelo || "google/gemini-2.5-flash";
+          const modelToUse = hasImage && !/gemini|gpt-5|gpt-4o/i.test(baseModel)
+            ? "google/gemini-2.5-flash"
+            : baseModel;
           try {
             const aiRes = await fetch(
               "https://ai.gateway.lovable.dev/v1/chat/completions",
@@ -485,7 +618,7 @@ serve(async (req) => {
                   "Lovable-API-Key": key,
                 },
                 body: JSON.stringify({
-                  model: agent.modelo || "google/gemini-3-flash-preview",
+                  model: modelToUse,
                   messages: chatMessages,
                   temperature:
                     typeof agent.temperatura === "number"
