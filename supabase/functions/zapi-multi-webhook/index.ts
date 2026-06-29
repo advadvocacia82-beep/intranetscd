@@ -464,15 +464,17 @@ serve(async (req) => {
         .insert({
           conversation_id: conv.id,
           user_id: userId,
-          message_type: "text",
+          message_type: messageTypeDb,
           content,
+          media_url: mediaUrl,
+          media_mime: mediaMime,
           is_from_contact: !fromMe,
           is_ai_response: false,
           zapi_message_id: messageId,
           status: "delivered",
           channel: "whatsapp",
           created_at: new Date().toISOString(),
-        })
+        } as any)
         .select("id")
         .maybeSingle();
 
