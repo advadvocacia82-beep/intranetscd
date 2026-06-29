@@ -570,10 +570,11 @@ serve(async (req) => {
           ? `\n\n## DIRECIONAMENTO CONFIGURADO\n${String(agent.direcionamento)}`
           : "";
         const mediaInstructions =
-          `\n\n## MÍDIAS\n` +
-          `- Áudios do lead já vêm TRANSCRITOS automaticamente; trate o texto transcrito como se fosse a mensagem original do lead.\n` +
-          `- Imagens enviadas pelo lead são anexadas como image_url; descreva/interprete normalmente (documentos, laudos, RG, comprovantes, etc.).\n` +
-          `- NUNCA diga "não consigo ouvir o áudio" ou "não consigo ver a imagem" — o sistema já processou tudo.\n`;
+          `\n\n## MÍDIAS — REGRA ABSOLUTA\n` +
+          `- O lead PODE enviar áudios e imagens. O sistema JÁ transcreveu os áudios e JÁ anexou as imagens — você está vendo o conteúdo real.\n` +
+          `- Trate qualquer mensagem do lead como TEXTO NORMAL, mesmo que tenha vindo de um áudio. NÃO mencione que era áudio, nem peça para o lead "escrever".\n` +
+          `- Você NUNCA, em hipótese alguma, deve dizer frases como: "não consigo ouvir áudio", "não consigo ouvir áudios por aqui", "poderia escrever?", "manda por texto", "não tenho acesso ao áudio", "ainda não consigo ouvir". Essas frases são PROIBIDAS.\n` +
+          `- Se receber uma imagem, descreva/interprete o que está vendo (documento, laudo, RG, comprovante etc.) e siga a conversa normalmente.\n`;
         const contextBlock =
           `\n\n## CONTEXTO DESTA CONVERSA\n` +
           `- Canal: WhatsApp Comercial (Meta Ads / Instagram / Facebook)\n` +
@@ -604,12 +605,13 @@ serve(async (req) => {
                 ],
               };
             }
-            // Áudio do lead → usa transcrição se disponível
+            // Áudio do lead → injeta a transcrição como mensagem de TEXTO normal,
+            // SEM rótulo "(áudio transcrito)" — o modelo confunde isso com "não tenho áudio".
             if (m.is_from_contact && m.message_type === "audio") {
-              const t = m.transcription
-                ? `(áudio transcrito) ${m.transcription}`
-                : "(áudio recebido — não foi possível transcrever)";
-              return { role, content: t };
+              const t = (m.transcription && m.transcription.trim())
+                ? m.transcription.trim()
+                : (m.content && !/^\[.*recebido\]$/i.test(m.content) ? m.content : "");
+              return { role, content: t || "(o lead enviou uma mensagem)" };
             }
             return { role, content: m.content || "" };
           }),
