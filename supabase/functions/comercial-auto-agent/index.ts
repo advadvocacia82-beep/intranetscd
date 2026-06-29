@@ -131,6 +131,100 @@ function wantsScheduling(text: string | null | undefined) {
   );
 }
 
+// === Transcrição de áudio via Lovable AI Gateway (OpenAI gpt-4o-mini-transcribe) ===
+// Baixa a URL pública da Z-API e envia ao /v1/audio/transcriptions.
+async function transcribeAudioUrl(
+  mediaUrl: string,
+  mime: string | null,
+): Promise<string | null> {
+  const key = Deno.env.get("LOVABLE_API_KEY");
+  if (!key) return null;
+  try {
+    const audioRes = await fetch(mediaUrl);
+    if (!audioRes.ok) {
+      console.error("[transcribe] download failed", audioRes.status, mediaUrl);
+      return null;
+    }
+    const blob = await audioRes.blob();
+    const contentType = mime || blob.type || "audio/ogg";
+    const ext =
+      contentType.includes("mp3") ? "mp3" :
+      contentType.includes("wav") ? "wav" :
+      contentType.includes("m4a") || contentType.includes("mp4") ? "m4a" :
+      contentType.includes("webm") ? "webm" :
+      "ogg";
+    const fd = new FormData();
+    fd.append("file", new File([blob], `audio.${ext}`, { type: contentType }));
+    fd.append("model", "openai/gpt-4o-mini-transcribe");
+    fd.append("language", "pt");
+    const t0 = Date.now();
+    const res = await fetch(
+      "https://ai.gateway.lovable.dev/v1/audio/transcriptions",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: fd,
+      },
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[transcribe] STT error", res.status, errText.slice(0, 200));
+      return null;
+    }
+    const j = await res.json().catch(() => ({} as any));
+    const text = (j?.text || "").toString().trim();
+    console.log(`[transcribe] ok ${Date.now() - t0}ms len=${text.length}`);
+    return text || null;
+  } catch (e) {
+    console.error("[transcribe] exception", e);
+    return null;
+  }
+}
+
+// Garante que toda mensagem com áudio ou imagem nos últimos 10 itens tenha transcription.
+// Áudios: STT real. Imagens: marca processed (visão é resolvida no momento da chamada multimodal).
+async function ensureMediaProcessed(
+  supabase: any,
+  history: any[],
+): Promise<void> {
+  const pending = history.filter(
+    (m) =>
+      m.is_from_contact &&
+      m.media_url &&
+      !m.transcription &&
+      (m.message_type === "audio" || m.message_type === "image"),
+  );
+  for (const m of pending) {
+    if (m.message_type === "audio") {
+      const text = await transcribeAudioUrl(m.media_url, m.media_mime);
+      if (text) {
+        m.transcription = text;
+        await supabase
+          .from("whatsapp_messages")
+          .update({
+            transcription: text,
+            media_processed_at: new Date().toISOString(),
+            content: `🎙️ ${text}`,
+          })
+          .eq("id", m.id);
+      } else {
+        await supabase
+          .from("whatsapp_messages")
+          .update({ media_processed_at: new Date().toISOString() })
+          .eq("id", m.id);
+      }
+    } else if (m.message_type === "image") {
+      // Imagem é passada como image_url no chat completions (multimodal).
+      // Apenas marca processed para não reprocessar.
+      await supabase
+        .from("whatsapp_messages")
+        .update({ media_processed_at: new Date().toISOString() })
+        .eq("id", m.id);
+    }
+  }
+}
+
+
 async function extractNameFromMessage(text: string): Promise<string | null> {
   const key = Deno.env.get("LOVABLE_API_KEY");
   if (!key) return null;
