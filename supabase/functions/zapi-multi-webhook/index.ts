@@ -564,6 +564,43 @@ serve(async (req) => {
         }
       }
 
+      // ─── Transcrição inbound de áudio ANTES do crm-sync ────────────────────
+      // Garante que o matcher de gatilhos do CRM veja o texto real do áudio,
+      // não a string "[áudio recebido]".
+      if (
+        !fromMe &&
+        messageTypeDb === "audio" &&
+        mediaUrl &&
+        insertedMsg?.id
+      ) {
+        try {
+          const transcript = await transcribeAudioGemini(mediaUrl, mediaMime);
+          if (transcript) {
+            const newContent = `🎙️ ${transcript}`;
+            await supabase
+              .from("whatsapp_messages")
+              .update({
+                transcription: transcript,
+                content: newContent,
+                media_processed_at: new Date().toISOString(),
+              })
+              .eq("id", insertedMsg.id);
+            await supabase
+              .from("whatsapp_conversations")
+              .update({ last_message: newContent })
+              .eq("id", conv.id);
+          } else {
+            await supabase
+              .from("whatsapp_messages")
+              .update({ media_processed_at: new Date().toISOString() })
+              .eq("id", insertedMsg.id);
+          }
+        } catch (e) {
+          console.error("[zapi-multi-webhook] transcribe inbound failed", e);
+        }
+      }
+
+
       // CRM sync comercial é a fonte de verdade do pipeline.
       // Roda ANTES do agente em inbound: se detectar interesse jurídico/agendamento,
       // move para encaminhado_humano, pausa IA e impede resposta automática indevida.
