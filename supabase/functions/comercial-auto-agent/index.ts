@@ -530,19 +530,32 @@ serve(async (req) => {
         // Sem prompt configurado em /automacao/agentes — não improvisa.
         action = "agent_without_prompt";
       } else {
-        // Últimas 10 mensagens da conversa em ordem cronológica
+        // Últimas 10 mensagens da conversa em ordem cronológica (com mídia)
         const { data: historyRaw } = await supabase
           .from("whatsapp_messages")
-          .select("content, is_from_contact, created_at")
+          .select("id, content, is_from_contact, created_at, message_type, media_url, media_mime, transcription")
           .eq("conversation_id", conversation_id)
           .order("created_at", { ascending: false })
           .limit(10);
         const history = (historyRaw || []).reverse();
 
+        // Processa mídias pendentes (transcreve áudios; marca imagens)
+        await ensureMediaProcessed(supabase, history);
+
+        // Detecta se há imagens no histórico — força modelo com visão
+        const hasImage = history.some(
+          (m: any) => m.is_from_contact && m.message_type === "image" && m.media_url,
+        );
+
         // FONTE ÚNICA DE VERDADE: prompt + direcionamento configurados em /automacao/agentes
         const directiveBlock = agent.direcionamento
           ? `\n\n## DIRECIONAMENTO CONFIGURADO\n${String(agent.direcionamento)}`
           : "";
+        const mediaInstructions =
+          `\n\n## MÍDIAS\n` +
+          `- Áudios do lead já vêm TRANSCRITOS automaticamente; trate o texto transcrito como se fosse a mensagem original do lead.\n` +
+          `- Imagens enviadas pelo lead são anexadas como image_url; descreva/interprete normalmente (documentos, laudos, RG, comprovantes, etc.).\n` +
+          `- NUNCA diga "não consigo ouvir o áudio" ou "não consigo ver a imagem" — o sistema já processou tudo.\n`;
         const contextBlock =
           `\n\n## CONTEXTO DESTA CONVERSA\n` +
           `- Canal: WhatsApp Comercial (Meta Ads / Instagram / Facebook)\n` +
@@ -550,17 +563,38 @@ serve(async (req) => {
           `- Telefone: ${conv.contact_phone}\n` +
           `- Responda em português brasileiro, curto e objetivo.`;
 
-        // EXECUÇÃO PURA: somente o prompt configurado em /automacao/agentes.
-        // Sem guardrails. Sem fallback. Sem mensagens hardcoded.
-        const chatMessages = [
+        // Monta mensagens: para imagens, content vira array multimodal
+        const chatMessages: any[] = [
           {
             role: "system",
-            content: String(agent.system_prompt) + directiveBlock + contextBlock,
+            content: String(agent.system_prompt) + directiveBlock + mediaInstructions + contextBlock,
           },
-          ...history.map((m: any) => ({
-            role: m.is_from_contact ? "user" : "assistant",
-            content: m.content || "",
-          })),
+          ...history.map((m: any) => {
+            const role = m.is_from_contact ? "user" : "assistant";
+            // Imagem do lead → bloco multimodal
+            if (
+              m.is_from_contact &&
+              m.message_type === "image" &&
+              m.media_url
+            ) {
+              const caption = (m.content && !m.content.startsWith("[")) ? m.content : "";
+              return {
+                role,
+                content: [
+                  { type: "text", text: caption || "[imagem enviada pelo lead — descreva e interprete]" },
+                  { type: "image_url", image_url: { url: m.media_url } },
+                ],
+              };
+            }
+            // Áudio do lead → usa transcrição se disponível
+            if (m.is_from_contact && m.message_type === "audio") {
+              const t = m.transcription
+                ? `(áudio transcrito) ${m.transcription}`
+                : "(áudio recebido — não foi possível transcrever)";
+              return { role, content: t };
+            }
+            return { role, content: m.content || "" };
+          }),
         ];
 
 
@@ -569,6 +603,11 @@ serve(async (req) => {
         if (!key) {
           action = "no_lovable_key";
         } else {
+          // Se há imagem, força modelo com visão
+          const baseModel = agent.modelo || "google/gemini-2.5-flash";
+          const modelToUse = hasImage && !/gemini|gpt-5|gpt-4o/i.test(baseModel)
+            ? "google/gemini-2.5-flash"
+            : baseModel;
           try {
             const aiRes = await fetch(
               "https://ai.gateway.lovable.dev/v1/chat/completions",
@@ -579,7 +618,7 @@ serve(async (req) => {
                   "Lovable-API-Key": key,
                 },
                 body: JSON.stringify({
-                  model: agent.modelo || "google/gemini-3-flash-preview",
+                  model: modelToUse,
                   messages: chatMessages,
                   temperature:
                     typeof agent.temperatura === "number"
