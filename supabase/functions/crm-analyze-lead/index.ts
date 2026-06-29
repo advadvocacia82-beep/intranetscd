@@ -42,34 +42,61 @@ const ORDER: Record<Stage, number> = {
   perdido: 9,
 };
 
-// Triggers para handoff humano: pedido explícito + interesse real em
-// serviço jurídico + qualquer solicitação clara de agendamento/reunião.
-const HUMAN_TRIGGERS = [
-  // === pedido explícito por humano ===
+// === POLÍTICA NOVA (Rodada 30) ===
+// Handoff humano SÓ ocorre quando:
+//  (a) lead PEDE EXPLICITAMENTE humano/advogado/Dra. Sueli (EXPLICIT_HUMAN_TRIGGERS)
+//  (b) URGÊNCIA real (URGENT_TRIGGERS): prazo vencendo, audiência, benefício cortado, ameaça, já é cliente
+//  (c) lead CONFIRMA reunião com Dra. Sueli proposta pelo atendente (scheduling confirm)
+//  (d) vulnerabilidade emocional grave (parte de URGENT_TRIGGERS)
+// Mesmo nos casos (a)/(c), exige CONTEXTO MÍNIMO (≥4 msgs totais OU ≥2 respostas do lead).
+// URGENT (b) e emocional (d) ignoram o gate para não bloquear casos críticos.
+
+// 1) Pedido EXPLÍCITO de humano/advogado (precisa do gate de contexto)
+const EXPLICIT_HUMAN_TRIGGERS = [
   "falar com humano", "falar com alguem", "falar com alguém",
   "atendente humano", "quero um atendente", "quero atendente",
   "quero falar com advogado", "quero falar com a advogada",
   "falar com advogada", "falar com advogado", "falar com a dra", "falar com o dr",
   "falar com a doutora", "falar com o doutor", "falar com a sueli", "falar com dra sueli",
-  "reclamacao", "reclamação", "quero reclamar",
-
-  // === contratação / processo ===
+  "falar com a dra sueli", "falar com dra. sueli",
   "preciso de advogado", "preciso de um advogado", "preciso de uma advogada",
   "preciso contratar", "quero contratar", "como faço pra contratar", "como contratar",
   "contratar advogado", "contratar advogada", "contratar voces", "contratar vocês",
-  "abrir um processo", "abrir processo", "entrar com acao", "entrar com ação",
-  "entrar com processo", "entrar com uma acao", "entrar com uma ação",
-  "ajuizar acao", "ajuizar ação", "mover acao", "mover ação",
   "fechar contrato", "fechar com voces", "fechar com vocês", "assinar contrato",
-  "quero processar", "vou processar", "quero abrir um processo",
+  "quero processar", "vou processar",
+];
 
-  // === INSS / Previdenciário ===
+// 2) Urgência REAL: handoff imediato, ignora gate de contexto
+const URGENT_TRIGGERS = [
+  // prazo / audiência
+  "prazo vencendo", "prazo vence hoje", "prazo vence amanha", "prazo vence amanhã",
+  "audiencia amanha", "audiência amanhã", "audiencia hoje", "audiência hoje",
+  "audiencia marcada", "audiência marcada", "intimacao", "intimação",
+  // benefício cortado / bloqueio
+  "beneficio cortado", "benefício cortado", "beneficio suspenso", "benefício suspenso",
+  "bloqueio judicial", "conta bloqueada", "salario bloqueado", "salário bloqueado",
+  "penhora", "penhorou", "cortaram meu beneficio", "cortaram meu benefício",
+  // emocional grave
+  "to desesperado", "tô desesperado", "estou desesperado", "estou desesperada",
+  "to desesperada", "tô desesperada", "nao aguento mais", "não aguento mais",
+  "pelo amor de deus", "socorro", "urgentissimo", "urgentíssimo", "muito urgente",
+  // já é cliente
+  "ja sou cliente", "já sou cliente", "sou cliente do escritorio", "sou cliente do escritório",
+  "ja tenho processo com voces", "já tenho processo com vocês",
+  // ameaça/risco
+  "vou perder o prazo", "vou perder o direito", "vou perder tudo",
+];
+
+// 3) Sinais de QUALIFICAÇÃO — NÃO encaminham para humano. Apenas movem o pipeline
+//    para em_qualificacao / qualificado para que o agente continue qualificando.
+const JURIDICAL_INTEREST_TRIGGERS = [
+  // INSS / Previdenciário
   "quero dar entrada", "dar entrada no", "dar entrada em", "dar entrada na",
   "quero fazer um beneficio", "quero fazer um benefício",
   "fazer um beneficio", "fazer um benefício",
   "conseguir o beneficio", "conseguir o benefício", "pedir o beneficio", "pedir o benefício",
   "solicitar beneficio", "solicitar benefício", "requerer beneficio", "requerer benefício",
-  "quero o bpc", "quero bpc", "bpc loas", "loas",
+  "quero o bpc", "quero bpc", "bpc loas", "loas", "bpc",
   "aposentadoria", "me aposentar", "quero me aposentar",
   "aposentadoria por idade", "aposentadoria por tempo", "aposentadoria especial",
   "aposentadoria rural", "aposentadoria por invalidez", "invalidez",
@@ -77,64 +104,38 @@ const HUMAN_TRIGGERS = [
   "auxilio acidente", "auxílio acidente", "auxilio reclusao", "auxílio reclusão",
   "auxilio maternidade", "auxílio maternidade", "salario maternidade", "salário maternidade",
   "pensao por morte", "pensão por morte",
-  "perdi a perícia", "perdi a pericia", "negaram meu beneficio", "negaram meu benefício",
-  "inss negou", "indeferiu", "recurso inss", "revisao da vida toda", "revisão da vida toda",
+  "negaram meu beneficio", "negaram meu benefício", "inss negou", "indeferiu",
+  "recurso inss", "revisao da vida toda", "revisão da vida toda",
   "revisao de aposentadoria", "revisão de aposentadoria",
-
-  // === Autismo / PCD (nicho principal do escritório) ===
+  // Autismo / PCD
   "meu filho é autista", "meu filho e autista", "minha filha é autista", "minha filha e autista",
-  "tenho um filho autista", "tenho uma filha autista", "filho com autismo", "filha com autismo",
-  "filho tea", "filha tea", "diagnóstico de autismo", "diagnostico de autismo",
-  "laudo de autismo", "cid f84", "cid 10 f84",
+  "filho com autismo", "filha com autismo", "filho tea", "filha tea",
+  "diagnostico de autismo", "diagnóstico de autismo", "laudo de autismo",
+  "cid f84", "cid 10 f84", "autismo", "autista",
   "beneficio para autista", "benefício para autista", "bpc autista", "bpc autismo",
   "passe livre", "isencao ipi", "isenção ipi", "isencao iptu", "isenção iptu",
-  "isencao imposto", "isenção imposto", "carteira autista", "ciptea",
-  "pcd", "pessoa com deficiencia", "pessoa com deficiência",
-
-  // === Trabalhista ===
+  "ciptea", "pcd", "pessoa com deficiencia", "pessoa com deficiência",
+  // Trabalhista
   "fui demitido", "fui demitida", "fui mandado embora", "fui mandada embora",
   "fui dispensado", "fui dispensada", "rescisao", "rescisão",
-  "nao recebi", "não recebi", "nao pagaram", "não pagaram",
   "horas extras", "fgts", "verbas rescisorias", "verbas rescisórias",
-  "assedio moral", "assédio moral", "assedio sexual", "assédio sexual",
-  "acidente de trabalho", "doenca ocupacional", "doença ocupacional",
-  "trabalho sem carteira", "sem registro", "reconhecimento de vinculo", "reconhecimento de vínculo",
-  "reclamacao trabalhista", "reclamação trabalhista", "processo trabalhista",
-
-  // === Bancário / Consumidor ===
+  "assedio moral", "assédio moral", "acidente de trabalho",
+  // Bancário / Consumidor
   "emprestimo consignado", "empréstimo consignado", "consignado indevido",
   "desconto indevido", "cobranca indevida", "cobrança indevida",
-  "fraude no cartao", "fraude no cartão", "golpe do pix", "cai em golpe",
-  "juros abusivos", "revisao de contrato", "revisão de contrato",
-  "negativacao indevida", "negativação indevida", "nome sujo indevido",
-
-  // === Família / Cível ===
-  "quero divorciar", "quero me divorciar", "divorcio", "divórcio",
-  "pensao alimenticia", "pensão alimentícia", "guarda do filho", "guarda da filha",
-  "guarda compartilhada", "inventario", "inventário", "partilha de bens",
-  "uniao estavel", "união estável", "reconhecimento de paternidade",
-
-  // === agendamento / reunião / consulta ===
-  "quero agendar", "quero marcar", "gostaria de agendar", "gostaria de marcar",
-  "marcar reuniao", "marcar reunião", "marcar consulta", "marcar atendimento",
-  "marcar horario", "marcar horário", "marcar um horario", "marcar um horário",
-  "agendar consulta", "agendar reuniao", "agendar reunião", "agendar atendimento",
-  "agendar uma reuniao", "agendar uma reunião", "agendar um horario", "agendar um horário",
-  "tem horario", "tem horário", "qual horario", "qual horário",
-  "que dia podemos", "podemos marcar", "podemos agendar",
-  "vamos marcar", "vamos agendar", "como faço pra marcar", "como faço para marcar",
-  "quero conversar com", "preciso conversar com",
-
-  // === interesse genérico em serviço jurídico (handoff imediato) ===
-  "tenho interesse", "tenho um interesse", "estou interessado", "estou interessada",
-  "to interessado", "to interessada", "tô interessado", "tô interessada",
-  "interesse no servico", "interesse no serviço", "interesse no atendimento",
-  "quero saber mais", "quero saber valores", "quero saber o valor", "quanto custa",
-  "quanto fica", "qual o valor", "qual valor", "qual o preco", "qual o preço",
-  "preciso de ajuda juridica", "preciso de ajuda jurídica", "preciso de orientacao juridica", "preciso de orientação jurídica",
-  "preciso resolver", "preciso de uma orientacao", "preciso de uma orientação",
-  "como funciona", "como faco", "como faço",
-  "pode me ajudar", "podem me ajudar", "preciso de ajuda",
+  "juros abusivos", "negativacao indevida", "negativação indevida",
+  // Família
+  "divorcio", "divórcio", "pensao alimenticia", "pensão alimentícia",
+  "guarda do filho", "guarda da filha", "guarda compartilhada",
+  "inventario", "inventário", "partilha de bens",
+  // Interesse genérico / pedido de agendamento (NÃO basta para handoff)
+  "tenho interesse", "estou interessado", "estou interessada",
+  "quero saber mais", "quero saber valores", "quanto custa", "qual o valor", "qual valor",
+  "preciso de ajuda juridica", "preciso de ajuda jurídica",
+  "preciso de orientacao", "preciso de orientação", "como funciona",
+  "quero agendar", "quero marcar", "marcar consulta", "marcar reuniao", "marcar reunião",
+  "agendar consulta", "agendar reuniao", "agendar reunião", "tem horario", "tem horário",
+  "quero falar com advogado", // movido para qualificação se contexto insuficiente
 ];
 
 // Confirmações curtas que viram handoff QUANDO o atendente acabou de propor agendamento
@@ -165,35 +166,34 @@ async function classifyAi(history: string, currentStage: Stage): Promise<{
   reason: string;
 } | null> {
   if (!LOVABLE_API_KEY) return null;
-  const prompt = `Você é um analista comercial de um escritório de advocacia. Classifique a etapa do funil para este lead com base nas mensagens recentes do WhatsApp.
+  const prompt = `Você é um analista comercial de um escritório de advocacia. Classifique a etapa do funil para este lead.
 
-ETAPAS POSSÍVEIS (ordem de progressão):
+ETAPAS (ordem):
 - novo_lead: ainda sem resposta do lead
-- primeiro_contato: lead respondeu cumprimentos/curiosidade, sem dizer ainda o que precisa
-- em_qualificacao: lead começou a explicar caso/necessidade, faz perguntas sobre o serviço
-- qualificado: lead CONFIRMOU interesse/necessidade jurídica concreta (descreveu o problema, disse "tenho interesse", "quero saber valores", "como funciona pra contratar") — mas ainda NÃO pediu humano nem agendamento
-- proposta_enviada: proposta/orçamento foi enviado pelo atendente
-- agendamento_marcado: ⚠️ SÓ use se o ATENDENTE HUMANO confirmou DATA e HORA específicas (ex: "agendado para 30/06 às 14h"). Lead dizer "sim" para "podemos agendar?" NÃO basta. Nunca escolha essa etapa sem data+hora confirmada por humano.
-- encaminhado_humano: lead pediu humano explicitamente, pediu para agendar/marcar reunião/consulta, disse que quer contratar/fechar, reclamação, ou caso urgente que exige humano
-- em_atendimento: humano JÁ assumiu e está conversando com o lead
+- primeiro_contato: lead respondeu (cumprimento/curiosidade) mas ainda não disse o que precisa
+- em_qualificacao: lead começou a explicar o caso OU mencionou tema jurídico (BPC, autismo, INSS, trabalhista, bancário) OU disse algo genérico como "tenho interesse" / "quero saber valores" / "quero agendar"
+- qualificado: lead já explicou minimamente o problema E demonstrou interesse real (respondeu pelo menos 2 perguntas de qualificação, deu contexto do caso)
+- proposta_enviada: atendente enviou proposta/honorários
+- agendamento_marcado: ⚠️ SÓ se ATENDENTE HUMANO confirmou DATA + HORA específicas. NUNCA escolha sem isso.
+- encaminhado_humano: APENAS se (a) lead pediu humano/advogado EXPLICITAMENTE, (b) URGÊNCIA real (prazo, audiência, benefício cortado, ameaça), (c) lead CONFIRMOU reunião proposta com Dra. Sueli, ou (d) vulnerabilidade emocional intensa
+- em_atendimento: humano já assumiu
 - cliente_fechado: contrato/honorários confirmados
-- perdido: desinteresse explícito ou inatividade prolongada
+- perdido: desinteresse/inatividade
 
-REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO — NOVA):
-1) O lead deve ser QUALIFICADO primeiro. Quando demonstrar interesse concreto em serviço jurídico, classifique como 'qualificado'.
-2) 'encaminhado_humano' SÓ deve ser usado quando: (a) lead pediu humano/advogado EXPLICITAMENTE, (b) lead CONFIRMOU a reunião proposta com Dra. Sueli, ou (c) vulnerabilidade emocional intensa.
-3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se humano está respondendo após handoff, use 'em_atendimento'.
-4) DURANTE EM_ATENDIMENTO o pipeline CONTINUA avançando: se atendente enviou proposta/honorários → 'proposta_enviada'; se data/hora foi confirmada → 'agendamento_marcado'; se lead aceitou proposta/contrato/pagou → 'cliente_fechado'. SEMPRE avance quando houver evidência clara.
-5) NUNCA regrida etapas.
-
+POLÍTICA CRÍTICA (NOVA — RODADA 30):
+1) QUALIFIQUE PRIMEIRO. Mensagens curtas como "tenho interesse", "quero agendar", "BPC", "aposentadoria", "é sobre autismo", "quanto custa", "preciso de ajuda" NÃO encaminham para humano. Elas movem para em_qualificacao (e qualificado se já houver contexto).
+2) Para 'encaminhado_humano' EXIGE contexto mínimo: pelo menos 4 mensagens trocadas no total OU 2 respostas substantivas do lead, exceto em urgência real / vulnerabilidade / pedido explícito por advogado/humano.
+3) HUMANO ASSUMIU = em_atendimento.
+4) Pipeline continua avançando durante em_atendimento (proposta, fechamento).
+5) NUNCA regrida.
+6) Se em dúvida entre qualificado e encaminhado_humano, escolha qualificado.
 
 ETAPA ATUAL: ${currentStage}
 
 HISTÓRICO (mais recente embaixo):
 ${history.slice(-3000)}
 
-Responda APENAS um JSON:
-{"new_stage":"<uma das etapas>","confidence":0.0-1.0,"reason":"motivo curto em pt-BR"}`;
+Responda APENAS JSON: {"new_stage":"...","confidence":0.0-1.0,"reason":"..."}`;
 
   try {
     const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -312,29 +312,91 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 1) Atalho: encaminhamento humano por regra (override imediato) — não regride de em_atendimento+
+    // 1) Regras determinísticas — POLÍTICA NOVA (Rodada 30)
     const last = norm(lastInbound?.content || "");
     const lastOut = norm(lastOutbound?.content || "");
-    const triggerMatch = last && HUMAN_TRIGGERS.find((k) => last.includes(k));
+
+    // Contexto mínimo para handoff não-urgente: ≥4 msgs OU ≥2 respostas substantivas do lead
+    const inboundMsgs = ordered.filter((m) => m.is_from_contact);
+    const totalMsgs = ordered.length;
+    const substantiveInbound = inboundMsgs.filter((m) => (m.content || "").trim().length >= 15).length;
+    const hasMinContext = totalMsgs >= 4 || substantiveInbound >= 2;
+
+    const explicitHumanMatch = last && EXPLICIT_HUMAN_TRIGGERS.find((k) => last.includes(k));
+    const urgentMatch = last && URGENT_TRIGGERS.find((k) => last.includes(k));
+    const juridicalInterestMatch = last && JURIDICAL_INTEREST_TRIGGERS.find((k) => last.includes(k));
 
     // 1a) Confirmação de agendamento: atendente propôs horário/dia e lead confirmou (mesmo curto)
     const agentProposedSchedule = lastOut && SCHEDULING_CONTEXT.some((k) => lastOut.includes(k));
     const leadConfirmedSchedule = last && SCHEDULING_AFFIRMATIONS.some((k) => last === k || last.startsWith(k + " ") || last.endsWith(" " + k) || last.includes(" " + k + " ") || last.includes(k));
     const isSchedulingConfirm = agentProposedSchedule && leadConfirmedSchedule;
 
-    if ((triggerMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+    // URGÊNCIA → handoff imediato (sem gate de contexto)
+    if (urgentMatch && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
       const decision = {
         new_stage: "encaminhado_humano" as Stage,
         confidence: 0.99,
-        reason: isSchedulingConfirm
-          ? `Lead confirmou agendamento proposto pelo atendente ("${(lastInbound?.content || "").slice(0, 60)}")`
-          : `Lead demonstrou interesse real / pediu atendimento humano (gatilho: "${triggerMatch}")`,
+        reason: `URGÊNCIA detectada (gatilho: "${urgentMatch}")`,
       };
-      await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_human");
+      await applyMove(supabase, lead.id, currentStage, decision, "rule_urgent");
       return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // PEDIDO EXPLÍCITO de humano OU confirmação de agendamento → handoff SE contexto mínimo
+    if ((explicitHumanMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+      if (hasMinContext) {
+        const decision = {
+          new_stage: "encaminhado_humano" as Stage,
+          confidence: 0.98,
+          reason: isSchedulingConfirm
+            ? `Lead confirmou agendamento proposto pelo atendente`
+            : `Lead pediu humano/advogado explicitamente (gatilho: "${explicitHumanMatch}")`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_explicit_human");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      } else {
+        // Sem contexto mínimo → qualificar primeiro
+        await supabase.from("crm_pipeline_events").insert({
+          lead_id: lead.id,
+          tipo: "handoff_blocked_min_context",
+          from_stage: currentStage,
+          payload: { trigger: explicitHumanMatch || "scheduling_confirm", total_msgs: totalMsgs, substantive: substantiveInbound },
+        });
+        if (ORDER[currentStage] < ORDER["em_qualificacao"]) {
+          const decision = {
+            new_stage: "em_qualificacao" as Stage,
+            confidence: 0.85,
+            reason: `Lead pediu humano mas sem contexto mínimo — qualificando primeiro`,
+          };
+          await applyMove(supabase, lead.id, currentStage, decision, "rule_qualify_before_handoff");
+          return new Response(JSON.stringify({ ok: true, action: "move_stage", decision, blocked: "min_context" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
+    // INTERESSE JURÍDICO genérico (BPC, autismo, INSS, "tenho interesse", "quero agendar")
+    // → NÃO encaminha para humano. Move para em_qualificacao (ou qualificado se já tem contexto)
+    if (juridicalInterestMatch && ORDER[currentStage] < ORDER["qualificado"]) {
+      const targetStage: Stage = hasMinContext ? "qualificado" : "em_qualificacao";
+      if (ORDER[targetStage] > ORDER[currentStage]) {
+        const decision = {
+          new_stage: targetStage,
+          confidence: 0.9,
+          reason: `Interesse jurídico detectado ("${juridicalInterestMatch}") — ${hasMinContext ? "qualificado" : "em qualificação"}`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_juridical_interest");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
 
     // 1b) Avanço automático durante atendimento manual / pós-handoff
     // Detecta proposta enviada, agendamento confirmado e fechamento de contrato
@@ -471,6 +533,20 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, action: "no_op", decision: ai, blocked: "schedule_requires_human_datetime" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // GATE NOVO: se IA escolher encaminhado_humano SEM trigger explícito/urgente
+    // e SEM contexto mínimo, faz downgrade para qualificado (qualifica primeiro).
+    if (ai.new_stage === "encaminhado_humano" && !explicitHumanMatch && !urgentMatch && !isSchedulingConfirm && !hasMinContext) {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_handoff_downgraded_min_context",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: { ...ai, downgraded_to: "qualificado", total_msgs: totalMsgs, substantive: substantiveInbound },
+      });
+      ai.new_stage = "qualificado";
+      ai.reason = `[downgrade min_context] ${ai.reason}`;
     }
 
     const curOrder = ORDER[currentStage];
