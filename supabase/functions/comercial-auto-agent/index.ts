@@ -131,8 +131,9 @@ function wantsScheduling(text: string | null | undefined) {
   );
 }
 
-// === Transcrição de áudio via Lovable AI Gateway (OpenAI gpt-4o-mini-transcribe) ===
-// Baixa a URL pública da Z-API e envia ao /v1/audio/transcriptions.
+// === Transcrição de áudio via Gemini multimodal (Lovable AI Gateway) ===
+// Baixa a URL pública da Z-API, converte para base64 e envia ao chat completions
+// do google/gemini-2.5-flash com bloco input_audio. Mantém o texto em pt-BR.
 async function transcribeAudioUrl(
   mediaUrl: string,
   mime: string | null,
@@ -145,35 +146,52 @@ async function transcribeAudioUrl(
       console.error("[transcribe] download failed", audioRes.status, mediaUrl);
       return null;
     }
-    const blob = await audioRes.blob();
-    const contentType = mime || blob.type || "audio/ogg";
-    const ext =
-      contentType.includes("mp3") ? "mp3" :
+    const buf = new Uint8Array(await audioRes.arrayBuffer());
+    const contentType = (mime || audioRes.headers.get("content-type") || "audio/ogg").toLowerCase();
+    const format =
+      contentType.includes("mp3") || contentType.includes("mpeg") ? "mp3" :
       contentType.includes("wav") ? "wav" :
       contentType.includes("m4a") || contentType.includes("mp4") ? "m4a" :
       contentType.includes("webm") ? "webm" :
+      contentType.includes("aac") ? "aac" :
+      contentType.includes("flac") ? "flac" :
       "ogg";
-    const fd = new FormData();
-    fd.append("file", new File([blob], `audio.${ext}`, { type: contentType }));
-    fd.append("model", "openai/gpt-4o-mini-transcribe");
-    fd.append("language", "pt");
+    // base64 sem estourar stack
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      bin += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    const b64 = btoa(bin);
     const t0 = Date.now();
-    const res = await fetch(
-      "https://ai.gateway.lovable.dev/v1/audio/transcriptions",
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}` },
-        body: fd,
-      },
-    );
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "Transcreva integralmente o áudio em português do Brasil. Responda APENAS com o texto transcrito, sem comentários, sem aspas, sem prefixos.",
+              },
+              { type: "input_audio", input_audio: { data: b64, format } },
+            ],
+          },
+        ],
+        temperature: 0,
+      }),
+    });
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      console.error("[transcribe] STT error", res.status, errText.slice(0, 200));
+      console.error("[transcribe] Gemini error", res.status, errText.slice(0, 200));
       return null;
     }
     const j = await res.json().catch(() => ({} as any));
-    const text = (j?.text || "").toString().trim();
-    console.log(`[transcribe] ok ${Date.now() - t0}ms len=${text.length}`);
+    const text = (j?.choices?.[0]?.message?.content || "").toString().trim();
+    console.log(`[transcribe] gemini ok ${Date.now() - t0}ms len=${text.length} fmt=${format}`);
     return text || null;
   } catch (e) {
     console.error("[transcribe] exception", e);
