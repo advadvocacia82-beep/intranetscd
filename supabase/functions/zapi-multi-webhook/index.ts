@@ -38,6 +38,68 @@ function resolveSectorFromInstance(
   return "atendimento"; // fallback seguro
 }
 
+// === Transcrição de áudio via Gemini multimodal (Lovable AI Gateway) ===
+// Rodar ANTES do crm-sync para o matcher de gatilhos ver o texto real do áudio.
+async function transcribeAudioGemini(
+  mediaUrl: string,
+  mime: string | null,
+): Promise<string | null> {
+  const key = Deno.env.get("LOVABLE_API_KEY");
+  if (!key) return null;
+  try {
+    const audioRes = await fetch(mediaUrl);
+    if (!audioRes.ok) {
+      console.error("[transcribe] download failed", audioRes.status);
+      return null;
+    }
+    const buf = new Uint8Array(await audioRes.arrayBuffer());
+    const ct = (mime || audioRes.headers.get("content-type") || "audio/ogg").toLowerCase();
+    const format =
+      ct.includes("mp3") || ct.includes("mpeg") ? "mp3" :
+      ct.includes("wav") ? "wav" :
+      ct.includes("m4a") || ct.includes("mp4") ? "m4a" :
+      ct.includes("webm") ? "webm" :
+      ct.includes("aac") ? "aac" :
+      ct.includes("flac") ? "flac" :
+      "ogg";
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      bin += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    const b64 = btoa(bin);
+    const t0 = Date.now();
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [{
+          role: "user",
+          content: [
+            { type: "text", text: "Transcreva integralmente o áudio em português do Brasil. Responda APENAS com o texto transcrito, sem comentários nem aspas." },
+            { type: "input_audio", input_audio: { data: b64, format } },
+          ],
+        }],
+        temperature: 0,
+      }),
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      console.error("[transcribe] gemini error", res.status, t.slice(0, 200));
+      return null;
+    }
+    const j = await res.json().catch(() => ({} as any));
+    const text = (j?.choices?.[0]?.message?.content || "").toString().trim();
+    console.log(`[transcribe] webhook gemini ok ${Date.now() - t0}ms len=${text.length} fmt=${format}`);
+    return text || null;
+  } catch (e) {
+    console.error("[transcribe] exception", e);
+    return null;
+  }
+}
+
+
 // ─── Detect event type from Z-API payload ────────────────────────────────────
 function detectEventType(payload: any): string {
   const hasMessageContent = !!(
