@@ -1886,11 +1886,33 @@ export default function ComercialWhatsApp() {
                       handleSend();
                     }
                   }}
+                  onPaste={(e) => {
+                    const item = Array.from(e.clipboardData?.items || []).find(
+                      (it) => it.type.startsWith("image/"),
+                    );
+                    const file = item?.getAsFile();
+                    if (!file || !active) return;
+                    e.preventDefault();
+                    (async () => {
+                      const base64 = await blobToBase64(file);
+                      send.mutate({
+                        conversationId: active.id,
+                        phone: active.contact_phone,
+                        lid: active.contact_lid,
+                        content: draft.trim(),
+                        messageType: "image",
+                        fileBase64: base64,
+                        fileName: file.name || "imagem.png",
+                        sector: "comercial",
+                      }, { onSuccess: () => setDraft("") });
+                    })();
+                  }}
                   placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
                   rows={1}
                   disabled={recording}
                   className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring max-h-32"
                 />
+
                 {draft.trim() ? (
                   <Button
                     onClick={handleSend}
