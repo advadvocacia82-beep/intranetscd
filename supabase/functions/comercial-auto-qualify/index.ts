@@ -46,6 +46,15 @@ const KW_FRIO = [
   "agora não",
 ];
 
+const KW_JURIDICO = [
+  "bpc", "loas", "inss", "beneficio", "benefício", "aposentadoria", "auxilio", "auxílio",
+  "autismo", "autista", "tea", "pcd", "laudo", "pericia", "perícia", "indeferido",
+  "negado", "negou", "consignado", "desconto indevido", "emprestimo", "empréstimo",
+  "trabalhista", "demitido", "fgts", "familia", "família", "divorcio", "divórcio",
+  "pensao", "pensão", "guarda", "inventario", "inventário", "quero fazer um beneficio",
+  "quero fazer um benefício", "dar entrada", "tenho direito", "como faço", "como faco",
+];
+
 function norm(s: string) {
   return (s || "")
     .toLowerCase()
@@ -54,7 +63,13 @@ function norm(s: string) {
 }
 function matchAny(s: string, kws: string[]) {
   const n = norm(s);
-  return kws.some((k) => n.includes(k));
+  return kws.some((k) => n.includes(norm(k)));
+}
+
+function cleanMessageText(m: any) {
+  const raw = (m?.transcription || m?.content || "").toString().trim();
+  if (!raw || /^\[.*recebido\]$/i.test(raw)) return "";
+  return raw.replace(/^🎙️\s*/, "").trim();
 }
 
 function normalizeSettingValue(value: any) {
@@ -93,6 +108,14 @@ function classifyByRules(text: string): Classification | null {
       intent: "preco",
     };
   }
+  if (matchAny(text, KW_JURIDICO)) {
+    return {
+      status: "em_qualificacao",
+      score_delta: 15,
+      reason: "tema jurídico identificado na mensagem do lead",
+      intent: "assunto_juridico",
+    };
+  }
   if (matchAny(text, KW_FRIO)) {
     return {
       status: "frio",
@@ -118,9 +141,13 @@ Responda APENAS um JSON com:
 
 Critérios:
 - "qualificado": quer contratar, agendar reunião, fechar
-- "em_qualificacao": pede preço, faz perguntas técnicas, demonstra interesse
+- "em_qualificacao": pede preço, faz perguntas técnicas, demonstra interesse, fala de BPC/LOAS/INSS/autismo/TEA/aposentadoria/desconto indevido/trabalhista/família
 - "frio": desinteresse, vai pensar, não responde objetivamente
-- "novo": saudação, primeira mensagem genérica`;
+- "novo": saudação, primeira mensagem genérica
+
+Regra de mídia:
+- Se a mensagem veio de áudio, ela já chega transcrita como texto. Nunca classifique como frio só porque houve áudio.
+- Ignore mensagens antigas do atendente dizendo que não consegue ouvir áudio; isso era falha técnica antiga e não representa desinteresse do lead.`;
   try {
     const r = await fetch(
       "https://ai.gateway.lovable.dev/v1/chat/completions",
@@ -216,7 +243,7 @@ Deno.serve(async (req) => {
     // Última mensagem do contato + histórico curto
     const { data: msgs } = await supabase
       .from("whatsapp_messages")
-      .select("content, is_from_contact, created_at")
+      .select("content, transcription, message_type, is_from_contact, created_at")
       .eq("conversation_id", conversation_id)
       .order("created_at", { ascending: false })
       .limit(10);
@@ -228,14 +255,16 @@ Deno.serve(async (req) => {
     }
     const context = (msgs || [])
       .reverse()
-      .map((m) => `${m.is_from_contact ? "Lead" : "Atendente"}: ${m.content}`)
+      .map((m) => `${m.is_from_contact ? "Lead" : "Atendente"}: ${cleanMessageText(m)}`)
+      .filter((line) => !/nao consigo ouvir|não consigo ouvir|poderia escrever|manda por texto/i.test(line))
       .join("\n");
+    const lastInboundText = cleanMessageText(lastInbound);
 
     // Classifica: regras → IA
-    let cls = classifyByRules(lastInbound.content || "");
+    let cls = classifyByRules(lastInboundText);
     let usedAi = false;
     if (!cls) {
-      cls = await classifyByAi(lastInbound.content || "", context);
+      cls = await classifyByAi(lastInboundText, context);
       usedAi = !!cls;
     }
     if (!cls) {
