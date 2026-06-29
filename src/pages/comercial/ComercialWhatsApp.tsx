@@ -14,6 +14,7 @@ import {
   type WConversation,
   type WMessage,
 } from "@/hooks/useWhatsapp";
+import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
