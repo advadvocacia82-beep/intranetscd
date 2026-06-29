@@ -1307,7 +1307,17 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
-        <div className="whitespace-pre-wrap break-words">{m.content}</div>
+        {m.message_type && m.message_type !== "text" ? (
+          <MediaMessage
+            type={m.message_type}
+            url={(m as any).media_url}
+            mime={(m as any).media_mime}
+            caption={m.content}
+            mine={mine}
+          />
+        ) : (
+          <div className="whitespace-pre-wrap break-words">{m.content}</div>
+        )}
         <div
           className={`flex items-center justify-end gap-1 mt-0.5 text-[10px] ${
             mine ? "text-white/80" : "text-muted-foreground"
