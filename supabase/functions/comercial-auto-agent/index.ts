@@ -131,6 +131,86 @@ function wantsScheduling(text: string | null | undefined) {
   );
 }
 
+function isAudioRefusal(text: string | null | undefined) {
+  const t = normalizeForIntent(text || "");
+  return (
+    /nao\s+consigo\s+(ouvir|escutar|abrir|acessar).*(audio|audios|midia|midias)/i.test(t) ||
+    /nao\s+(tenho|temos)\s+acesso.*(audio|audios|midia|midias)/i.test(t) ||
+    /poderia\s+escrever/i.test(t) ||
+    /manda(r)?\s+(por\s+)?texto/i.test(t) ||
+    /escrev(a|e)\s+resumidamente/i.test(t) ||
+    /nao\s+deu\s+para\s+(ouvir|escutar)/i.test(t)
+  );
+}
+
+function sanitizeAssistantHistory(content: string | null | undefined) {
+  const text = (content || "").trim();
+  if (!text) return "";
+  if (!isAudioRefusal(text)) return text;
+  return "Entendi. Para te ajudar melhor, me conte qual é o assunto principal do seu caso.";
+}
+
+function inboundTextForAi(m: any) {
+  if (m?.is_from_contact && m?.message_type === "audio") {
+    const transcription = (m.transcription || "").toString().trim();
+    if (transcription) return transcription;
+    const content = (m.content || "").toString().trim();
+    if (content && !/^\[.*recebido\]$/i.test(content)) {
+      return content.replace(/^🎙️\s*/, "").trim();
+    }
+    return "";
+  }
+  return (m?.content || "").toString().replace(/^🎙️\s*/, "").trim();
+}
+
+async function repairAudioRefusalReply(params: {
+  key: string;
+  model: string;
+  agentPrompt: string;
+  leadText: string;
+  contactName: string | null;
+}) {
+  const leadText = params.leadText.trim();
+  const fallback = leadText
+    ? `Entendi. Sobre isso, para te orientar melhor, esse caso envolve BPC/LOAS, INSS, autismo/TEA ou outro assunto jurídico? 😊`
+    : `Entendi. Para te ajudarmos direitinho, esse caso é sobre BPC/LOAS, INSS, autismo/TEA ou outro assunto jurídico? 😊`;
+  try {
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Lovable-API-Key": params.key,
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages: [
+          {
+            role: "system",
+            content:
+              `${params.agentPrompt}\n\n` +
+              `REGRA CRÍTICA: a mensagem do lead abaixo JÁ É A TRANSCRIÇÃO REAL. ` +
+              `Responda ao conteúdo como WhatsApp normal. É proibido dizer que não consegue ouvir áudio, pedir para escrever ou mencionar áudio/transcrição. ` +
+              `Responda curto, acolhedor e com UMA pergunta de qualificação.`,
+          },
+          {
+            role: "user",
+            content: leadText || "O lead enviou uma mensagem, mas o texto ficou muito curto. Continue qualificando com naturalidade.",
+          },
+        ],
+        temperature: 0.35,
+      }),
+    });
+    if (!res.ok) return fallback;
+    const json = await res.json().catch(() => ({} as any));
+    const repaired = (json?.choices?.[0]?.message?.content || "").toString().trim();
+    if (!repaired || isAudioRefusal(repaired)) return fallback;
+    return repaired;
+  } catch (e) {
+    console.error("[comercial-auto-agent] repairAudioRefusalReply failed", e);
+    return fallback;
+  }
+}
+
 // === Transcrição de áudio via Gemini multimodal (Lovable AI Gateway) ===
 // Baixa a URL pública da Z-API, converte para base64 e envia ao chat completions
 // do google/gemini-2.5-flash com bloco input_audio. Mantém o texto em pt-BR.
@@ -573,6 +653,7 @@ serve(async (req) => {
           `\n\n## MÍDIAS — REGRA ABSOLUTA\n` +
           `- O lead PODE enviar áudios e imagens. O sistema JÁ transcreveu os áudios e JÁ anexou as imagens — você está vendo o conteúdo real.\n` +
           `- Trate qualquer mensagem do lead como TEXTO NORMAL, mesmo que tenha vindo de um áudio. NÃO mencione que era áudio, nem peça para o lead "escrever".\n` +
+          `- Se uma mensagem de áudio transcrita for curta/teste, continue a qualificação normalmente perguntando o assunto do caso.\n` +
           `- Você NUNCA, em hipótese alguma, deve dizer frases como: "não consigo ouvir áudio", "não consigo ouvir áudios por aqui", "poderia escrever?", "manda por texto", "não tenho acesso ao áudio", "ainda não consigo ouvir". Essas frases são PROIBIDAS.\n` +
           `- Se receber uma imagem, descreva/interprete o que está vendo (documento, laudo, RG, comprovante etc.) e siga a conversa normalmente.\n`;
         const contextBlock =
@@ -608,12 +689,13 @@ serve(async (req) => {
             // Áudio do lead → injeta a transcrição como mensagem de TEXTO normal,
             // SEM rótulo "(áudio transcrito)" — o modelo confunde isso com "não tenho áudio".
             if (m.is_from_contact && m.message_type === "audio") {
-              const t = (m.transcription && m.transcription.trim())
-                ? m.transcription.trim()
-                : (m.content && !/^\[.*recebido\]$/i.test(m.content) ? m.content : "");
+              const t = inboundTextForAi(m);
               return { role, content: t || "(o lead enviou uma mensagem)" };
             }
-            return { role, content: m.content || "" };
+            return {
+              role,
+              content: m.is_from_contact ? inboundTextForAi(m) : sanitizeAssistantHistory(m.content),
+            };
           }),
         ];
 
@@ -653,9 +735,31 @@ serve(async (req) => {
               action = `ai_error_${aiRes.status}`;
             } else {
               const aiJson = await aiRes.json();
-              const reply = (aiJson.choices?.[0]?.message?.content || "")
+              let reply = (aiJson.choices?.[0]?.message?.content || "")
                 .toString()
                 .trim();
+              const currentMessage = history.find((m: any) => m.id === message_id) || history[history.length - 1];
+              const currentLeadText = inboundTextForAi(currentMessage);
+              if (reply && isAudioRefusal(reply)) {
+                await safeAudit(supabase, {
+                  conversation_id,
+                  contact_phone: conv.contact_phone,
+                  event_type: "auto_agent:blocked_audio_refusal",
+                  ai_response_attempted: "true",
+                  metadata: {
+                    message_id,
+                    original_reply: reply.slice(0, 500),
+                    lead_text: currentLeadText.slice(0, 500),
+                  },
+                });
+                reply = await repairAudioRefusalReply({
+                  key,
+                  model: modelToUse,
+                  agentPrompt: String(agent.system_prompt) + directiveBlock + mediaInstructions + contextBlock,
+                  leadText: currentLeadText,
+                  contactName: conv.contact_name || null,
+                });
+              }
               if (reply) {
                 const sent = await zapiSendText(conv.contact_phone, reply);
                 const zapiId = sent.data?.messageId || sent.data?.id || null;
