@@ -1862,7 +1862,7 @@ export default function ComercialWhatsApp() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx"
+                  accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx"
                   className="hidden"
                   onChange={handleFilePick}
                 />
