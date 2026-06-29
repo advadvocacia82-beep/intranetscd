@@ -312,29 +312,91 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 1) Atalho: encaminhamento humano por regra (override imediato) — não regride de em_atendimento+
+    // 1) Regras determinísticas — POLÍTICA NOVA (Rodada 30)
     const last = norm(lastInbound?.content || "");
     const lastOut = norm(lastOutbound?.content || "");
-    const triggerMatch = last && HUMAN_TRIGGERS.find((k) => last.includes(k));
+
+    // Contexto mínimo para handoff não-urgente: ≥4 msgs OU ≥2 respostas substantivas do lead
+    const inboundMsgs = ordered.filter((m) => m.is_from_contact);
+    const totalMsgs = ordered.length;
+    const substantiveInbound = inboundMsgs.filter((m) => (m.content || "").trim().length >= 15).length;
+    const hasMinContext = totalMsgs >= 4 || substantiveInbound >= 2;
+
+    const explicitHumanMatch = last && EXPLICIT_HUMAN_TRIGGERS.find((k) => last.includes(k));
+    const urgentMatch = last && URGENT_TRIGGERS.find((k) => last.includes(k));
+    const juridicalInterestMatch = last && JURIDICAL_INTEREST_TRIGGERS.find((k) => last.includes(k));
 
     // 1a) Confirmação de agendamento: atendente propôs horário/dia e lead confirmou (mesmo curto)
     const agentProposedSchedule = lastOut && SCHEDULING_CONTEXT.some((k) => lastOut.includes(k));
     const leadConfirmedSchedule = last && SCHEDULING_AFFIRMATIONS.some((k) => last === k || last.startsWith(k + " ") || last.endsWith(" " + k) || last.includes(" " + k + " ") || last.includes(k));
     const isSchedulingConfirm = agentProposedSchedule && leadConfirmedSchedule;
 
-    if ((triggerMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+    // URGÊNCIA → handoff imediato (sem gate de contexto)
+    if (urgentMatch && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
       const decision = {
         new_stage: "encaminhado_humano" as Stage,
         confidence: 0.99,
-        reason: isSchedulingConfirm
-          ? `Lead confirmou agendamento proposto pelo atendente ("${(lastInbound?.content || "").slice(0, 60)}")`
-          : `Lead demonstrou interesse real / pediu atendimento humano (gatilho: "${triggerMatch}")`,
+        reason: `URGÊNCIA detectada (gatilho: "${urgentMatch}")`,
       };
-      await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_human");
+      await applyMove(supabase, lead.id, currentStage, decision, "rule_urgent");
       return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // PEDIDO EXPLÍCITO de humano OU confirmação de agendamento → handoff SE contexto mínimo
+    if ((explicitHumanMatch || isSchedulingConfirm) && ORDER[currentStage] < ORDER["encaminhado_humano"]) {
+      if (hasMinContext) {
+        const decision = {
+          new_stage: "encaminhado_humano" as Stage,
+          confidence: 0.98,
+          reason: isSchedulingConfirm
+            ? `Lead confirmou agendamento proposto pelo atendente`
+            : `Lead pediu humano/advogado explicitamente (gatilho: "${explicitHumanMatch}")`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, isSchedulingConfirm ? "rule_schedule_confirm" : "rule_explicit_human");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      } else {
+        // Sem contexto mínimo → qualificar primeiro
+        await supabase.from("crm_pipeline_events").insert({
+          lead_id: lead.id,
+          tipo: "handoff_blocked_min_context",
+          from_stage: currentStage,
+          payload: { trigger: explicitHumanMatch || "scheduling_confirm", total_msgs: totalMsgs, substantive: substantiveInbound },
+        });
+        if (ORDER[currentStage] < ORDER["em_qualificacao"]) {
+          const decision = {
+            new_stage: "em_qualificacao" as Stage,
+            confidence: 0.85,
+            reason: `Lead pediu humano mas sem contexto mínimo — qualificando primeiro`,
+          };
+          await applyMove(supabase, lead.id, currentStage, decision, "rule_qualify_before_handoff");
+          return new Response(JSON.stringify({ ok: true, action: "move_stage", decision, blocked: "min_context" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
+    // INTERESSE JURÍDICO genérico (BPC, autismo, INSS, "tenho interesse", "quero agendar")
+    // → NÃO encaminha para humano. Move para em_qualificacao (ou qualificado se já tem contexto)
+    if (juridicalInterestMatch && ORDER[currentStage] < ORDER["qualificado"]) {
+      const targetStage: Stage = hasMinContext ? "qualificado" : "em_qualificacao";
+      if (ORDER[targetStage] > ORDER[currentStage]) {
+        const decision = {
+          new_stage: targetStage,
+          confidence: 0.9,
+          reason: `Interesse jurídico detectado ("${juridicalInterestMatch}") — ${hasMinContext ? "qualificado" : "em qualificação"}`,
+        };
+        await applyMove(supabase, lead.id, currentStage, decision, "rule_juridical_interest");
+        return new Response(JSON.stringify({ ok: true, action: "move_stage", decision }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
 
     // 1b) Avanço automático durante atendimento manual / pós-handoff
     // Detecta proposta enviada, agendamento confirmado e fechamento de contrato
