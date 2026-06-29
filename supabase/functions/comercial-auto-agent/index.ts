@@ -661,7 +661,9 @@ serve(async (req) => {
           `- Canal: WhatsApp Comercial (Meta Ads / Instagram / Facebook)\n` +
           `- Contato: ${conv.contact_name || "lead novo, sem nome capturado"}\n` +
           `- Telefone: ${conv.contact_phone}\n` +
-          `- Responda em português brasileiro, curto e objetivo.`;
+          `- Já existem ${outboundCount || 0} mensagens enviadas pelo escritório nesta conversa.\n` +
+          `- Se já houve resposta anterior, NÃO reinicie com saudação padrão; responda diretamente à última mensagem do lead.\n` +
+          `- Responda em português brasileiro, curto, objetivo, acolhedor e com no máximo uma pergunta por mensagem.`;
 
         // Monta mensagens: para imagens, content vira array multimodal
         const chatMessages: any[] = [
