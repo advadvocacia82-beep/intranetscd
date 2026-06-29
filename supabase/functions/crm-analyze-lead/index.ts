@@ -166,35 +166,34 @@ async function classifyAi(history: string, currentStage: Stage): Promise<{
   reason: string;
 } | null> {
   if (!LOVABLE_API_KEY) return null;
-  const prompt = `Você é um analista comercial de um escritório de advocacia. Classifique a etapa do funil para este lead com base nas mensagens recentes do WhatsApp.
+  const prompt = `Você é um analista comercial de um escritório de advocacia. Classifique a etapa do funil para este lead.
 
-ETAPAS POSSÍVEIS (ordem de progressão):
+ETAPAS (ordem):
 - novo_lead: ainda sem resposta do lead
-- primeiro_contato: lead respondeu cumprimentos/curiosidade, sem dizer ainda o que precisa
-- em_qualificacao: lead começou a explicar caso/necessidade, faz perguntas sobre o serviço
-- qualificado: lead CONFIRMOU interesse/necessidade jurídica concreta (descreveu o problema, disse "tenho interesse", "quero saber valores", "como funciona pra contratar") — mas ainda NÃO pediu humano nem agendamento
-- proposta_enviada: proposta/orçamento foi enviado pelo atendente
-- agendamento_marcado: ⚠️ SÓ use se o ATENDENTE HUMANO confirmou DATA e HORA específicas (ex: "agendado para 30/06 às 14h"). Lead dizer "sim" para "podemos agendar?" NÃO basta. Nunca escolha essa etapa sem data+hora confirmada por humano.
-- encaminhado_humano: lead pediu humano explicitamente, pediu para agendar/marcar reunião/consulta, disse que quer contratar/fechar, reclamação, ou caso urgente que exige humano
-- em_atendimento: humano JÁ assumiu e está conversando com o lead
+- primeiro_contato: lead respondeu (cumprimento/curiosidade) mas ainda não disse o que precisa
+- em_qualificacao: lead começou a explicar o caso OU mencionou tema jurídico (BPC, autismo, INSS, trabalhista, bancário) OU disse algo genérico como "tenho interesse" / "quero saber valores" / "quero agendar"
+- qualificado: lead já explicou minimamente o problema E demonstrou interesse real (respondeu pelo menos 2 perguntas de qualificação, deu contexto do caso)
+- proposta_enviada: atendente enviou proposta/honorários
+- agendamento_marcado: ⚠️ SÓ se ATENDENTE HUMANO confirmou DATA + HORA específicas. NUNCA escolha sem isso.
+- encaminhado_humano: APENAS se (a) lead pediu humano/advogado EXPLICITAMENTE, (b) URGÊNCIA real (prazo, audiência, benefício cortado, ameaça), (c) lead CONFIRMOU reunião proposta com Dra. Sueli, ou (d) vulnerabilidade emocional intensa
+- em_atendimento: humano já assumiu
 - cliente_fechado: contrato/honorários confirmados
-- perdido: desinteresse explícito ou inatividade prolongada
+- perdido: desinteresse/inatividade
 
-REGRAS CRÍTICAS (POLÍTICA DO ESCRITÓRIO — NOVA):
-1) O lead deve ser QUALIFICADO primeiro. Quando demonstrar interesse concreto em serviço jurídico, classifique como 'qualificado'.
-2) 'encaminhado_humano' SÓ deve ser usado quando: (a) lead pediu humano/advogado EXPLICITAMENTE, (b) lead CONFIRMOU a reunião proposta com Dra. Sueli, ou (c) vulnerabilidade emocional intensa.
-3) HUMANO ASSUMIU = EM_ATENDIMENTO: Se humano está respondendo após handoff, use 'em_atendimento'.
-4) DURANTE EM_ATENDIMENTO o pipeline CONTINUA avançando: se atendente enviou proposta/honorários → 'proposta_enviada'; se data/hora foi confirmada → 'agendamento_marcado'; se lead aceitou proposta/contrato/pagou → 'cliente_fechado'. SEMPRE avance quando houver evidência clara.
-5) NUNCA regrida etapas.
-
+POLÍTICA CRÍTICA (NOVA — RODADA 30):
+1) QUALIFIQUE PRIMEIRO. Mensagens curtas como "tenho interesse", "quero agendar", "BPC", "aposentadoria", "é sobre autismo", "quanto custa", "preciso de ajuda" NÃO encaminham para humano. Elas movem para em_qualificacao (e qualificado se já houver contexto).
+2) Para 'encaminhado_humano' EXIGE contexto mínimo: pelo menos 4 mensagens trocadas no total OU 2 respostas substantivas do lead, exceto em urgência real / vulnerabilidade / pedido explícito por advogado/humano.
+3) HUMANO ASSUMIU = em_atendimento.
+4) Pipeline continua avançando durante em_atendimento (proposta, fechamento).
+5) NUNCA regrida.
+6) Se em dúvida entre qualificado e encaminhado_humano, escolha qualificado.
 
 ETAPA ATUAL: ${currentStage}
 
 HISTÓRICO (mais recente embaixo):
 ${history.slice(-3000)}
 
-Responda APENAS um JSON:
-{"new_stage":"<uma das etapas>","confidence":0.0-1.0,"reason":"motivo curto em pt-BR"}`;
+Responda APENAS JSON: {"new_stage":"...","confidence":0.0-1.0,"reason":"..."}`;
 
   try {
     const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
