@@ -535,6 +535,20 @@ Deno.serve(async (req) => {
       });
     }
 
+    // GATE NOVO: se IA escolher encaminhado_humano SEM trigger explícito/urgente
+    // e SEM contexto mínimo, faz downgrade para qualificado (qualifica primeiro).
+    if (ai.new_stage === "encaminhado_humano" && !explicitHumanMatch && !urgentMatch && !isSchedulingConfirm && !hasMinContext) {
+      await supabase.from("crm_pipeline_events").insert({
+        lead_id: lead.id,
+        tipo: "ai_handoff_downgraded_min_context",
+        from_stage: currentStage,
+        to_stage: ai.new_stage,
+        payload: { ...ai, downgraded_to: "qualificado", total_msgs: totalMsgs, substantive: substantiveInbound },
+      });
+      ai.new_stage = "qualificado";
+      ai.reason = `[downgrade min_context] ${ai.reason}`;
+    }
+
     const curOrder = ORDER[currentStage];
     const newOrder = ORDER[ai.new_stage];
 
