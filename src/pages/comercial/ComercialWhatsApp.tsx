@@ -14,6 +14,7 @@ import {
   type WConversation,
   type WMessage,
 } from "@/hooks/useWhatsapp";
+import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1306,7 +1307,17 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
-        <div className="whitespace-pre-wrap break-words">{m.content}</div>
+        {m.message_type && m.message_type !== "text" ? (
+          <MediaMessage
+            type={m.message_type}
+            url={(m as any).media_url}
+            mime={(m as any).media_mime}
+            caption={m.content}
+            mine={mine}
+          />
+        ) : (
+          <div className="whitespace-pre-wrap break-words">{m.content}</div>
+        )}
         <div
           className={`flex items-center justify-end gap-1 mt-0.5 text-[10px] ${
             mine ? "text-white/80" : "text-muted-foreground"
@@ -1851,7 +1862,7 @@ export default function ComercialWhatsApp() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx"
+                  accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx"
                   className="hidden"
                   onChange={handleFilePick}
                 />
@@ -1875,11 +1886,33 @@ export default function ComercialWhatsApp() {
                       handleSend();
                     }
                   }}
+                  onPaste={(e) => {
+                    const item = Array.from(e.clipboardData?.items || []).find(
+                      (it) => it.type.startsWith("image/"),
+                    );
+                    const file = item?.getAsFile();
+                    if (!file || !active) return;
+                    e.preventDefault();
+                    (async () => {
+                      const base64 = await blobToBase64(file);
+                      send.mutate({
+                        conversationId: active.id,
+                        phone: active.contact_phone,
+                        lid: active.contact_lid,
+                        content: draft.trim(),
+                        messageType: "image",
+                        fileBase64: base64,
+                        fileName: file.name || "imagem.png",
+                        sector: "comercial",
+                      }, { onSuccess: () => setDraft("") });
+                    })();
+                  }}
                   placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
                   rows={1}
                   disabled={recording}
                   className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring max-h-32"
                 />
+
                 {draft.trim() ? (
                   <Button
                     onClick={handleSend}

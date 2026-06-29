@@ -10200,6 +10200,8 @@ export type Database = {
           is_ai_response: boolean
           is_from_contact: boolean
           is_starred: boolean
+          media_mime: string | null
+          media_url: string | null
           message_type: string
           read_at: string | null
           replied_to_id: string | null
@@ -10218,6 +10220,8 @@ export type Database = {
           is_ai_response?: boolean
           is_from_contact?: boolean
           is_starred?: boolean
+          media_mime?: string | null
+          media_url?: string | null
           message_type?: string
           read_at?: string | null
           replied_to_id?: string | null
@@ -10236,6 +10240,8 @@ export type Database = {
           is_ai_response?: boolean
           is_from_contact?: boolean
           is_starred?: boolean
+          media_mime?: string | null
+          media_url?: string | null
           message_type?: string
           read_at?: string | null
           replied_to_id?: string | null

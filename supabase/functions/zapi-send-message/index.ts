@@ -220,19 +220,43 @@ serve(async (req) => {
 
     let dbMessageId: string | null = null;
     if (conversationId && userId) {
+      // Para mensagens outbound de mídia, persistimos uma URL renderizável (data URL
+      // quando o cliente enviou base64, ou a URL pública informada) para que o próprio
+      // atendente visualize o que enviou imediatamente na conversa.
+      const outboundMediaUrl =
+        type !== "text"
+          ? fileUrl ||
+            (fileBase64
+              ? fileBase64.startsWith("data:")
+                ? fileBase64
+                : `data:${type === "image" ? "image/jpeg" : type === "audio" ? "audio/ogg" : type === "video" ? "video/mp4" : "application/octet-stream"};base64,${fileBase64}`
+              : null)
+          : null;
+      const outboundMime =
+        type === "image"
+          ? "image/jpeg"
+          : type === "audio"
+            ? "audio/ogg"
+            : type === "video"
+              ? "video/mp4"
+              : type === "document"
+                ? "application/pdf"
+                : null;
       const { data: insertedMessage, error: insertMsgError } = await supabase
         .from("whatsapp_messages")
         .insert({
           conversation_id: conversationId,
           user_id: userId,
           message_type: type,
-          content: content || fileUrl || "",
+          content: content || fileName || "",
+          media_url: outboundMediaUrl,
+          media_mime: outboundMime,
           is_from_contact: false,
           is_ai_response: false,
           zapi_message_id: zapiData?.messageId || zapiData?.id || null,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
-        })
+        } as any)
         .select("id")
         .maybeSingle();
       if (insertMsgError)

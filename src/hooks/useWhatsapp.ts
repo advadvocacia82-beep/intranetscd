@@ -154,6 +154,8 @@ export interface WMessage {
   is_starred?: boolean;
   delivered_at?: string | null;
   read_at?: string | null;
+  media_url?: string | null;
+  media_mime?: string | null;
 }
 
 export interface WContact {
