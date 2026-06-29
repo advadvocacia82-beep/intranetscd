@@ -224,17 +224,49 @@ serve(async (req) => {
         payload.document?.caption ||
         payload.document?.fileName ||
         "";
-      const mediaType = payload.image
-        ? "imagem"
-        : payload.video
-          ? "vídeo"
-          : payload.audio || payload.ptt
-            ? "áudio"
-            : payload.document
-              ? "documento"
-              : payload.sticker
-                ? "figurinha"
-                : null;
+      // ─── Media extraction (URL + mime) ─────────────────────────────────────
+      // Z-API expõe URLs públicas em campos como imageUrl/audioUrl/videoUrl/documentUrl.
+      // Mantemos fallbacks múltiplos para resiliência contra mudanças de schema.
+      const mediaUrl: string | null =
+        payload.image?.imageUrl ||
+        payload.image?.url ||
+        payload.audio?.audioUrl ||
+        payload.audio?.url ||
+        payload.ptt?.audioUrl ||
+        payload.ptt?.url ||
+        payload.video?.videoUrl ||
+        payload.video?.url ||
+        payload.document?.documentUrl ||
+        payload.document?.url ||
+        payload.sticker?.stickerUrl ||
+        payload.sticker?.url ||
+        null;
+      const mediaMime: string | null =
+        payload.image?.mimeType ||
+        payload.audio?.mimeType ||
+        payload.ptt?.mimeType ||
+        payload.video?.mimeType ||
+        payload.document?.mimeType ||
+        payload.sticker?.mimeType ||
+        null;
+      let messageTypeDb: "text" | "image" | "audio" | "video" | "document" | "sticker" = "text";
+      if (payload.image) messageTypeDb = "image";
+      else if (payload.audio || payload.ptt) messageTypeDb = "audio";
+      else if (payload.video) messageTypeDb = "video";
+      else if (payload.document) messageTypeDb = "document";
+      else if (payload.sticker) messageTypeDb = "sticker";
+      const mediaType =
+        messageTypeDb === "image"
+          ? "imagem"
+          : messageTypeDb === "video"
+            ? "vídeo"
+            : messageTypeDb === "audio"
+              ? "áudio"
+              : messageTypeDb === "document"
+                ? "documento"
+                : messageTypeDb === "sticker"
+                  ? "figurinha"
+                  : null;
       const content =
         payload.text?.message ||
         payload.body ||
