@@ -25,6 +25,7 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
 import HelpTip from "@/components/ui/HelpTip";
 import { parseBRL, formatBRL } from "@/lib/currency-brl";
+import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
