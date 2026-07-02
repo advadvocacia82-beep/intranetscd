@@ -240,11 +240,24 @@ export default function TransacoesPage() {
       internals.map((i: any) => i.asaas_charge_id).filter(Boolean),
     );
 
+    // Mapa auxiliar: asaas_id -> payment_date para preencher data_pagamento
+    // nos lançamentos internos que estão linkados a uma cobrança Asaas mas
+    // ainda não tiveram o campo replicado (senão a ordenação por pagamento
+    // fica furada no fromInternal).
+    const asaasPayDateById = new Map<string, string>();
+    for (const c of asaas as any[]) {
+      const rp = c.raw_payload || {};
+      const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
+      if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+    }
+
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
       const tipo = (l.tipo as Tipo) || "receita";
       const status = normalizeStatus(tipo, (l.status as Status) || "pendente");
       const data_vencimento = l.data_vencimento ?? null;
-      const data_pagamento = l.data_pagamento ?? null;
+      const data_pagamento =
+        (l.data_pagamento ?? null) ||
+        (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
@@ -316,6 +329,7 @@ export default function TransacoesPage() {
 
     return [...fromInternal, ...fromAsaas];
   }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+
 
   // Filtros gerais (período/categoria/status/cliente busca)
   const filteredBase = useMemo(() => {
