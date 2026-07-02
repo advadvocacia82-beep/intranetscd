@@ -431,22 +431,6 @@ export default function TransacoesPage() {
   );
 
 
-  const despesasPendentes = useMemo(
-    () =>
-      filteredBase
-        .filter(
-          (t) =>
-            t.tipo === "despesa" &&
-            (t.status === "pendente" || t.status === "atrasado"),
-        )
-        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
-    [filteredBase],
-  );
-
-  const boletosMes = useMemo(
-    () => filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
-    [filteredBase, dateStart, dateEnd],
-  );
 
   // KPIs
   const kpi = useMemo(() => {
