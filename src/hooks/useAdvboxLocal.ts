@@ -95,12 +95,50 @@ export function useAdvboxClientsLocal(params: { search?: string; page?: number; 
   return useQuery({
     queryKey: ["advbox_local", "clients", params],
     queryFn: async () => {
-      let q = supabase.from("advbox_clients").select("*", { count: "exact" });
-      if (search) q = q.or(`name.ilike.%${search}%,document.ilike.%${search}%,email.ilike.%${search}%`);
-      q = q.order("name", { ascending: true }).range(page * pageSize, page * pageSize + pageSize - 1);
-      const { data, error, count } = await q;
-      if (error) throw error;
-      return { data: data ?? [], total: count ?? 0 };
+      const term = (search ?? "").trim();
+
+      // Sem termo: lista alfabética paginada padrão.
+      if (!term) {
+        const { data, error, count } = await supabase
+          .from("advbox_clients")
+          .select("*", { count: "exact" })
+          .order("name", { ascending: true })
+          .range(page * pageSize, page * pageSize + pageSize - 1);
+        if (error) throw error;
+        return { data: data ?? [], total: count ?? 0 };
+      }
+
+      // Busca por relevância: startsWith primeiro (nomes começando com o termo),
+      // depois contains em qualquer lugar do nome/documento/email.
+      // Traz até `pageSize` (50 default) — sem filtro de status. Server-side.
+      const safe = term.replace(/[%,()]/g, " ").trim();
+
+      const [startsRes, containsRes] = await Promise.all([
+        supabase
+          .from("advbox_clients")
+          .select("*")
+          .ilike("name", `${safe}%`)
+          .order("name", { ascending: true })
+          .limit(pageSize),
+        supabase
+          .from("advbox_clients")
+          .select("*")
+          .or(`name.ilike.%${safe}%,document.ilike.%${safe}%,email.ilike.%${safe}%`)
+          .order("name", { ascending: true })
+          .limit(pageSize),
+      ]);
+      if (startsRes.error) throw startsRes.error;
+      if (containsRes.error) throw containsRes.error;
+
+      const seen = new Set<any>();
+      const merged: any[] = [];
+      for (const row of [...(startsRes.data ?? []), ...(containsRes.data ?? [])]) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        merged.push(row);
+        if (merged.length >= pageSize) break;
+      }
+      return { data: merged, total: merged.length };
     },
     staleTime: 1000 * 60 * 5,
   });
