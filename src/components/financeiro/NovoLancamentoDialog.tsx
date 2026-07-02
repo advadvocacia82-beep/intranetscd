@@ -25,6 +25,7 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
 import HelpTip from "@/components/ui/HelpTip";
 import { parseBRL, formatBRL } from "@/lib/currency-brl";
+import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
 
 type Tipo = "receita" | "despesa";
 type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
@@ -214,7 +215,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcelar, tipo]);
 
-  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
+  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 50 });
+  const docValidation = validateDoc(selectedClient?.document ?? "");
 
   // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla
   const { data: lawsuits } = useQuery({
@@ -491,6 +493,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar a cobrança.");
       return;
     }
+    if (docValidation.status !== "valid") {
+      toast.error("Corrija o CPF/CNPJ antes de gerar cobrança. O Asaas rejeita documentos inválidos.");
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await insertLancamentos("charge");
@@ -566,6 +572,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
     if (!selectedClient.document) {
       toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar o carnê.");
+      return;
+    }
+    if (docValidation.status !== "valid") {
+      toast.error("Corrija o CPF/CNPJ antes de gerar cobrança. O Asaas rejeita documentos inválidos.");
       return;
     }
     if (numParcelas < 2) {
@@ -893,38 +903,62 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               }}
             />
             {pessoaSearch && clientes?.data && clientes.data.length > 0 && !selectedClient && (
-              <div className="border rounded-md max-h-40 overflow-y-auto bg-popover">
-                {clientes.data.slice(0, 10).map((c: any) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      const raw = (c.raw ?? {}) as Record<string, any>;
-                      const doc = c.document || raw.document || raw.cpf || raw.cnpj || null;
-                      const email = c.email || raw.email || null;
-                      const phone =
-                        c.phone || raw.cellphone || raw.cell_phone || raw.mobile || raw.phone || null;
-                      setSelectedClient({
-                        name: c.name,
-                        advbox_id: c.advbox_id ?? null,
-                        document: doc ? String(doc) : null,
-                        email: email ? String(email) : null,
-                        phone: phone ? String(phone) : null,
-                      });
-                      setPessoaSearch(c.name);
-                      setProcessoId("__none__");
-                    }}
-                    className="block w-full text-left px-3 py-2 hover:bg-muted text-sm"
-                  >
-                    {c.name}
-                  </button>
-                ))}
+              <div className="border rounded-md max-h-64 overflow-y-auto bg-popover">
+                {clientes.data.slice(0, 50).map((c: any) => {
+                  const raw = (c.raw ?? {}) as Record<string, any>;
+                  const rawDoc = c.document || c.cpf || c.cnpj || raw.document || raw.cpf || raw.cnpj || "";
+                  const docV = validateDoc(rawDoc);
+                  return (
+                    <button
+                      key={c.advbox_id ?? c.id ?? c.name}
+                      type="button"
+                      onClick={() => {
+                        const email = c.email || raw.email || null;
+                        const phone =
+                          c.phone || raw.cellphone || raw.cell_phone || raw.mobile || raw.phone || null;
+                        setSelectedClient({
+                          name: c.name,
+                          advbox_id: c.advbox_id ?? null,
+                          // SANITIZAÇÃO: apenas dígitos (ADVBox às vezes retorna sujo com sufixo)
+                          document: onlyDigits(rawDoc) || null,
+                          email: email ? String(email) : null,
+                          phone: phone ? String(phone) : null,
+                        });
+                        setPessoaSearch(c.name);
+                        setProcessoId("__none__");
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 hover:bg-muted text-sm text-left"
+                    >
+                      <span className="truncate">{c.name}</span>
+                      {docV.status === "valid" ? (
+                        <span className="text-[11px] text-muted-foreground font-mono">{docV.formatted}</span>
+                      ) : docV.status === "empty" ? (
+                        <span className="text-[11px] text-destructive">CPF pendente</span>
+                      ) : (
+                        <span className="text-[11px] text-destructive">CPF inválido</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {selectedClient && (
               <div className="space-y-2">
-                <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
                   <div className="font-medium">{selectedClient.name}</div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">CPF/CNPJ:</span>
+                    <span className="font-mono">
+                      {docValidation.status === "empty" ? "—" : docValidation.formatted}
+                    </span>
+                    {docValidation.status === "valid" ? (
+                      <Badge variant="outline" className="border-emerald-500/60 text-emerald-600 dark:text-emerald-400">válido</Badge>
+                    ) : docValidation.status === "empty" ? (
+                      <Badge variant="outline" className="border-destructive/60 text-destructive">faltando</Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-destructive/60 text-destructive">inválido</Badge>
+                    )}
+                  </div>
                 </div>
 
                 {/* Campos editáveis vindos do ADVBox — usuário pode ajustar antes de gerar boleto/carnê */}
@@ -934,11 +968,28 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     <Input
                       inputMode="numeric"
                       placeholder="Apenas números"
-                      value={selectedClient.document ?? ""}
-                      onChange={(e) =>
-                        setSelectedClient({ ...selectedClient, document: e.target.value || null })
-                      }
+                      value={formatCpfCnpj(selectedClient.document ?? "")}
+                      onChange={(e) => {
+                        const d = onlyDigits(e.target.value).slice(0, 14);
+                        setSelectedClient({ ...selectedClient, document: d || null });
+                      }}
+                      className={cn(
+                        docValidation.status === "invalid_length" && "border-destructive focus-visible:ring-destructive",
+                        docValidation.status === "invalid_digit" && "border-amber-500 focus-visible:ring-amber-500",
+                      )}
                     />
+                    {docValidation.status === "invalid_length" && (
+                      <p className="text-[11px] text-destructive">
+                        CPF/CNPJ inválido — corrija antes de gerar cobrança.
+                      </p>
+                    )}
+                    {docValidation.status === "invalid_digit" && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        {docValidation.digits.length === 11
+                          ? "CPF com dígito verificador inválido"
+                          : "CNPJ com dígito verificador inválido"}
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">E-mail</Label>
@@ -964,7 +1015,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   </div>
                 </div>
 
-                {!selectedClient.document && (
+                {docValidation.status === "empty" && (
                   <p className="text-xs text-amber-600 dark:text-amber-400">
                     Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.
                   </p>
