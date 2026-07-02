@@ -130,11 +130,12 @@ export function useAdvboxClientsLocal(params: { search?: string; page?: number; 
       if (startsRes.error) throw startsRes.error;
       if (containsRes.error) throw containsRes.error;
 
-      const seen = new Set<any>();
+      const seen = new Set<number>();
       const merged: any[] = [];
-      for (const row of [...(startsRes.data ?? []), ...(containsRes.data ?? [])]) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
+      for (const row of [...(startsRes.data ?? []), ...(containsRes.data ?? [])] as any[]) {
+        const key = row.advbox_id ?? row.document ?? row.name;
+        if (seen.has(key)) continue;
+        seen.add(key);
         merged.push(row);
         if (merged.length >= pageSize) break;
       }
