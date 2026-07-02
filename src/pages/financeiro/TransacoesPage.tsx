@@ -240,11 +240,24 @@ export default function TransacoesPage() {
       internals.map((i: any) => i.asaas_charge_id).filter(Boolean),
     );
 
+    // Mapa auxiliar: asaas_id -> payment_date para preencher data_pagamento
+    // nos lançamentos internos que estão linkados a uma cobrança Asaas mas
+    // ainda não tiveram o campo replicado (senão a ordenação por pagamento
+    // fica furada no fromInternal).
+    const asaasPayDateById = new Map<string, string>();
+    for (const c of asaas as any[]) {
+      const rp = c.raw_payload || {};
+      const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
+      if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+    }
+
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
       const tipo = (l.tipo as Tipo) || "receita";
       const status = normalizeStatus(tipo, (l.status as Status) || "pendente");
       const data_vencimento = l.data_vencimento ?? null;
-      const data_pagamento = l.data_pagamento ?? null;
+      const data_pagamento =
+        (l.data_pagamento ?? null) ||
+        (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
@@ -317,6 +330,7 @@ export default function TransacoesPage() {
     return [...fromInternal, ...fromAsaas];
   }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
 
+
   // Filtros gerais (período/categoria/status/cliente busca)
   const filteredBase = useMemo(() => {
     return unified.filter((t) => {
@@ -340,51 +354,83 @@ export default function TransacoesPage() {
   const inMonthByCreation = (t: UnifiedTx) =>
     (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 
+  // Chaves de ordenação robustas (fallback quando data_pagamento vem null
+  // em lançamentos linkados ao Asaas ou importados sem baixa manual).
+  const payKey = (t: UnifiedTx) =>
+    (t.data_pagamento || t.competencia || t.data_vencimento || "") as string;
+  const dueKey = (t: UnifiedTx) =>
+    (t.data_vencimento || t.competencia || t.data_pagamento || "") as string;
+  const nameKey = (t: UnifiedTx) => (t.cliente_nome || "").toLocaleLowerCase("pt-BR");
+
+  // Data pagamento DESC (mais recente primeiro), tie-breaker cliente ASC.
+  const sortByPagoDesc = (arr: UnifiedTx[]) =>
+    [...arr].sort((a, b) => {
+      const cmp = payKey(b).localeCompare(payKey(a));
+      if (cmp !== 0) return cmp;
+      return nameKey(a).localeCompare(nameKey(b), "pt-BR");
+    });
+  // Vencimento ASC (mais próximos/atrasados primeiro), tie-breaker cliente ASC.
+  const sortByVencAsc = (arr: UnifiedTx[]) =>
+    [...arr].sort((a, b) => {
+      const cmp = dueKey(a).localeCompare(dueKey(b));
+      if (cmp !== 0) return cmp;
+      return nameKey(a).localeCompare(nameKey(b), "pt-BR");
+    });
+
   // Listas das 5 sub-abas
   const recebidos = useMemo(
     () =>
-      filteredBase
-        .filter((t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t))
-        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+      sortByPagoDesc(
+        filteredBase.filter(
+          (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+        ),
+      ),
     [filteredBase, dateStart, dateEnd],
   );
 
   const pendentes = useMemo(
     () =>
-      filteredBase
-        .filter(
+      sortByVencAsc(
+        filteredBase.filter(
           (t) =>
             t.tipo === "receita" &&
             (t.status === "pendente" || t.status === "atrasado"),
-        )
-        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
+        ),
+      ),
     [filteredBase],
   );
 
   const despesasPagas = useMemo(
     () =>
-      filteredBase
-        .filter((t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t))
-        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+      sortByPagoDesc(
+        filteredBase.filter(
+          (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+        ),
+      ),
     [filteredBase, dateStart, dateEnd],
   );
 
   const despesasPendentes = useMemo(
     () =>
-      filteredBase
-        .filter(
+      sortByVencAsc(
+        filteredBase.filter(
           (t) =>
             t.tipo === "despesa" &&
             (t.status === "pendente" || t.status === "atrasado"),
-        )
-        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
+        ),
+      ),
     [filteredBase],
   );
 
   const boletosMes = useMemo(
-    () => filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
+    () =>
+      sortByVencAsc(
+        filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
+      ),
     [filteredBase, dateStart, dateEnd],
   );
+
+
 
   // KPIs
   const kpi = useMemo(() => {
@@ -413,11 +459,21 @@ export default function TransacoesPage() {
   };
 
   const gerarPdfReceitas = () => {
-    const rows = filteredBase.filter(
-      (t) => t.tipo === "receita" && inMonthByCompetencia(t),
+    // Mesma ordenação da aba "Recebidos no mês": data_pagamento DESC,
+    // tie-breaker cliente ASC. Pendentes vão em seguida por vencimento ASC.
+    const recebidasMes = sortByPagoDesc(
+      filteredBase.filter(
+        (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+      ),
     );
+    const outrasReceitasMes = sortByVencAsc(
+      filteredBase.filter(
+        (t) => t.tipo === "receita" && t.status !== "recebido" && inMonthByCompetencia(t),
+      ),
+    );
+    const rows = [...recebidasMes, ...outrasReceitasMes];
     const cols: ExportColumn[] = [
-      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "data_pagamento", label: "Pagamento", format: (v, r) => fmtDate(v || r.competencia) },
       { key: "cliente_nome", label: "Cliente" },
       { key: "descricao", label: "Descrição" },
       { key: "categoria", label: "Categoria" },
@@ -428,11 +484,20 @@ export default function TransacoesPage() {
   };
 
   const gerarPdfDespesas = () => {
-    const rows = filteredBase.filter(
-      (t) => t.tipo === "despesa" && inMonthByCompetencia(t),
+    // Mantém ordenação por data_pagamento DESC (não regredir Rodada 33).
+    const pagas = sortByPagoDesc(
+      filteredBase.filter(
+        (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+      ),
     );
+    const outras = sortByVencAsc(
+      filteredBase.filter(
+        (t) => t.tipo === "despesa" && t.status !== "pago" && inMonthByCompetencia(t),
+      ),
+    );
+    const rows = [...pagas, ...outras];
     const cols: ExportColumn[] = [
-      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "data_pagamento", label: "Pagamento", format: (v, r) => fmtDate(v || r.competencia) },
       { key: "descricao", label: "Descrição" },
       { key: "categoria", label: "Categoria" },
       { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
@@ -440,6 +505,7 @@ export default function TransacoesPage() {
     ];
     exportToPDF(rows, cols, `Despesas — ${String(mes).padStart(2, "0")}/${ano}`);
   };
+
 
   // Ações por boleto
   const [busyId, setBusyId] = useState<string | null>(null);
