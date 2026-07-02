@@ -574,6 +574,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar o carnê.");
       return;
     }
+    if (docValidation.status !== "valid") {
+      toast.error("Corrija o CPF/CNPJ antes de gerar cobrança. O Asaas rejeita documentos inválidos.");
+      return;
+    }
     if (numParcelas < 2) {
       toast.error("Carnê precisa de pelo menos 2 parcelas. Ative o parcelamento.");
       return;
