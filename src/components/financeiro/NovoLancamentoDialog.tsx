@@ -493,6 +493,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       toast.error("Informe o CPF/CNPJ do cliente no campo acima para gerar a cobrança.");
       return;
     }
+    if (docValidation.status !== "valid") {
+      toast.error("Corrija o CPF/CNPJ antes de gerar cobrança. O Asaas rejeita documentos inválidos.");
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await insertLancamentos("charge");
