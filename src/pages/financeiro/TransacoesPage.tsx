@@ -354,34 +354,82 @@ export default function TransacoesPage() {
   const inMonthByCreation = (t: UnifiedTx) =>
     (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 
+  // Chaves de ordenação robustas (fallback quando data_pagamento vem null
+  // em lançamentos linkados ao Asaas ou importados sem baixa manual).
+  const payKey = (t: UnifiedTx) =>
+    (t.data_pagamento || t.competencia || t.data_vencimento || "") as string;
+  const dueKey = (t: UnifiedTx) =>
+    (t.data_vencimento || t.competencia || t.data_pagamento || "") as string;
+  const nameKey = (t: UnifiedTx) => (t.cliente_nome || "").toLocaleLowerCase("pt-BR");
+
+  // Data pagamento DESC (mais recente primeiro), tie-breaker cliente ASC.
+  const sortByPagoDesc = (arr: UnifiedTx[]) =>
+    [...arr].sort((a, b) => {
+      const cmp = payKey(b).localeCompare(payKey(a));
+      if (cmp !== 0) return cmp;
+      return nameKey(a).localeCompare(nameKey(b), "pt-BR");
+    });
+  // Vencimento ASC (mais próximos/atrasados primeiro), tie-breaker cliente ASC.
+  const sortByVencAsc = (arr: UnifiedTx[]) =>
+    [...arr].sort((a, b) => {
+      const cmp = dueKey(a).localeCompare(dueKey(b));
+      if (cmp !== 0) return cmp;
+      return nameKey(a).localeCompare(nameKey(b), "pt-BR");
+    });
+
   // Listas das 5 sub-abas
   const recebidos = useMemo(
     () =>
-      filteredBase
-        .filter((t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t))
-        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+      sortByPagoDesc(
+        filteredBase.filter(
+          (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+        ),
+      ),
     [filteredBase, dateStart, dateEnd],
   );
 
   const pendentes = useMemo(
     () =>
-      filteredBase
-        .filter(
+      sortByVencAsc(
+        filteredBase.filter(
           (t) =>
             t.tipo === "receita" &&
             (t.status === "pendente" || t.status === "atrasado"),
-        )
-        .sort((a, b) => (a.data_vencimento || "").localeCompare(b.data_vencimento || "")),
+        ),
+      ),
     [filteredBase],
   );
 
   const despesasPagas = useMemo(
     () =>
-      filteredBase
-        .filter((t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t))
-        .sort((a, b) => (b.data_pagamento || "").localeCompare(a.data_pagamento || "")),
+      sortByPagoDesc(
+        filteredBase.filter(
+          (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+        ),
+      ),
     [filteredBase, dateStart, dateEnd],
   );
+
+  const despesasPendentes = useMemo(
+    () =>
+      sortByVencAsc(
+        filteredBase.filter(
+          (t) =>
+            t.tipo === "despesa" &&
+            (t.status === "pendente" || t.status === "atrasado"),
+        ),
+      ),
+    [filteredBase],
+  );
+
+  const boletosMes = useMemo(
+    () =>
+      sortByVencAsc(
+        filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
+      ),
+    [filteredBase, dateStart, dateEnd],
+  );
+
 
   const despesasPendentes = useMemo(
     () =>
