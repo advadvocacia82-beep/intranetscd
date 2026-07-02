@@ -944,8 +944,21 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             )}
             {selectedClient && (
               <div className="space-y-2">
-                <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
                   <div className="font-medium">{selectedClient.name}</div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="text-muted-foreground">CPF/CNPJ:</span>
+                    <span className="font-mono">
+                      {docValidation.status === "empty" ? "—" : docValidation.formatted}
+                    </span>
+                    {docValidation.status === "valid" ? (
+                      <Badge variant="outline" className="border-emerald-500/60 text-emerald-600 dark:text-emerald-400">válido</Badge>
+                    ) : docValidation.status === "empty" ? (
+                      <Badge variant="outline" className="border-destructive/60 text-destructive">faltando</Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-destructive/60 text-destructive">inválido</Badge>
+                    )}
+                  </div>
                 </div>
 
                 {/* Campos editáveis vindos do ADVBox — usuário pode ajustar antes de gerar boleto/carnê */}
@@ -955,11 +968,28 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                     <Input
                       inputMode="numeric"
                       placeholder="Apenas números"
-                      value={selectedClient.document ?? ""}
-                      onChange={(e) =>
-                        setSelectedClient({ ...selectedClient, document: e.target.value || null })
-                      }
+                      value={formatCpfCnpj(selectedClient.document ?? "")}
+                      onChange={(e) => {
+                        const d = onlyDigits(e.target.value).slice(0, 14);
+                        setSelectedClient({ ...selectedClient, document: d || null });
+                      }}
+                      className={cn(
+                        docValidation.status === "invalid_length" && "border-destructive focus-visible:ring-destructive",
+                        docValidation.status === "invalid_digit" && "border-amber-500 focus-visible:ring-amber-500",
+                      )}
                     />
+                    {docValidation.status === "invalid_length" && (
+                      <p className="text-[11px] text-destructive">
+                        CPF/CNPJ inválido — corrija antes de gerar cobrança.
+                      </p>
+                    )}
+                    {docValidation.status === "invalid_digit" && (
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                        {docValidation.digits.length === 11
+                          ? "CPF com dígito verificador inválido"
+                          : "CNPJ com dígito verificador inválido"}
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <Label className="text-xs">E-mail</Label>
@@ -985,7 +1015,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                   </div>
                 </div>
 
-                {!selectedClient.document && (
+                {docValidation.status === "empty" && (
                   <p className="text-xs text-amber-600 dark:text-amber-400">
                     Informe o CPF/CNPJ para gerar boleto/carnê no Asaas.
                   </p>
