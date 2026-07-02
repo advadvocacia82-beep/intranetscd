@@ -903,32 +903,43 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               }}
             />
             {pessoaSearch && clientes?.data && clientes.data.length > 0 && !selectedClient && (
-              <div className="border rounded-md max-h-40 overflow-y-auto bg-popover">
-                {clientes.data.slice(0, 10).map((c: any) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      const raw = (c.raw ?? {}) as Record<string, any>;
-                      const doc = c.document || raw.document || raw.cpf || raw.cnpj || null;
-                      const email = c.email || raw.email || null;
-                      const phone =
-                        c.phone || raw.cellphone || raw.cell_phone || raw.mobile || raw.phone || null;
-                      setSelectedClient({
-                        name: c.name,
-                        advbox_id: c.advbox_id ?? null,
-                        document: doc ? String(doc) : null,
-                        email: email ? String(email) : null,
-                        phone: phone ? String(phone) : null,
-                      });
-                      setPessoaSearch(c.name);
-                      setProcessoId("__none__");
-                    }}
-                    className="block w-full text-left px-3 py-2 hover:bg-muted text-sm"
-                  >
-                    {c.name}
-                  </button>
-                ))}
+              <div className="border rounded-md max-h-64 overflow-y-auto bg-popover">
+                {clientes.data.slice(0, 50).map((c: any) => {
+                  const raw = (c.raw ?? {}) as Record<string, any>;
+                  const rawDoc = c.document || c.cpf || c.cnpj || raw.document || raw.cpf || raw.cnpj || "";
+                  const docV = validateDoc(rawDoc);
+                  return (
+                    <button
+                      key={c.advbox_id ?? c.id ?? c.name}
+                      type="button"
+                      onClick={() => {
+                        const email = c.email || raw.email || null;
+                        const phone =
+                          c.phone || raw.cellphone || raw.cell_phone || raw.mobile || raw.phone || null;
+                        setSelectedClient({
+                          name: c.name,
+                          advbox_id: c.advbox_id ?? null,
+                          // SANITIZAÇÃO: apenas dígitos (ADVBox às vezes retorna sujo com sufixo)
+                          document: onlyDigits(rawDoc) || null,
+                          email: email ? String(email) : null,
+                          phone: phone ? String(phone) : null,
+                        });
+                        setPessoaSearch(c.name);
+                        setProcessoId("__none__");
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 hover:bg-muted text-sm text-left"
+                    >
+                      <span className="truncate">{c.name}</span>
+                      {docV.status === "valid" ? (
+                        <span className="text-[11px] text-muted-foreground font-mono">{docV.formatted}</span>
+                      ) : docV.status === "empty" ? (
+                        <span className="text-[11px] text-destructive">CPF pendente</span>
+                      ) : (
+                        <span className="text-[11px] text-destructive">CPF inválido</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {selectedClient && (
