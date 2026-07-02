@@ -215,7 +215,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parcelar, tipo]);
 
-  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 20 });
+  const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 50 });
+  const docValidation = validateDoc(selectedClient?.document ?? "");
 
   // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla
   const { data: lawsuits } = useQuery({
