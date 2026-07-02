@@ -459,11 +459,21 @@ export default function TransacoesPage() {
   };
 
   const gerarPdfReceitas = () => {
-    const rows = filteredBase.filter(
-      (t) => t.tipo === "receita" && inMonthByCompetencia(t),
+    // Mesma ordenação da aba "Recebidos no mês": data_pagamento DESC,
+    // tie-breaker cliente ASC. Pendentes vão em seguida por vencimento ASC.
+    const recebidasMes = sortByPagoDesc(
+      filteredBase.filter(
+        (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+      ),
     );
+    const outrasReceitasMes = sortByVencAsc(
+      filteredBase.filter(
+        (t) => t.tipo === "receita" && t.status !== "recebido" && inMonthByCompetencia(t),
+      ),
+    );
+    const rows = [...recebidasMes, ...outrasReceitasMes];
     const cols: ExportColumn[] = [
-      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "data_pagamento", label: "Pagamento", format: (v, r) => fmtDate(v || r.competencia) },
       { key: "cliente_nome", label: "Cliente" },
       { key: "descricao", label: "Descrição" },
       { key: "categoria", label: "Categoria" },
@@ -474,11 +484,20 @@ export default function TransacoesPage() {
   };
 
   const gerarPdfDespesas = () => {
-    const rows = filteredBase.filter(
-      (t) => t.tipo === "despesa" && inMonthByCompetencia(t),
+    // Mantém ordenação por data_pagamento DESC (não regredir Rodada 33).
+    const pagas = sortByPagoDesc(
+      filteredBase.filter(
+        (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+      ),
     );
+    const outras = sortByVencAsc(
+      filteredBase.filter(
+        (t) => t.tipo === "despesa" && t.status !== "pago" && inMonthByCompetencia(t),
+      ),
+    );
+    const rows = [...pagas, ...outras];
     const cols: ExportColumn[] = [
-      { key: "competencia", label: "Data", format: (v) => fmtDate(v) },
+      { key: "data_pagamento", label: "Pagamento", format: (v, r) => fmtDate(v || r.competencia) },
       { key: "descricao", label: "Descrição" },
       { key: "categoria", label: "Categoria" },
       { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
@@ -486,6 +505,7 @@ export default function TransacoesPage() {
     ];
     exportToPDF(rows, cols, `Despesas — ${String(mes).padStart(2, "0")}/${ano}`);
   };
+
 
   // Ações por boleto
   const [busyId, setBusyId] = useState<string | null>(null);
