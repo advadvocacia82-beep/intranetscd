@@ -71,6 +71,24 @@ const TAREFAS: Tarefa[] = [
     ],
   },
   {
+    id: "inadimplencia",
+    categoria: "cobrar",
+    titulo: "Aba Inadimplência — quem está devendo e como exportar",
+    resumo:
+      "Tela dedicada para ver todos os títulos vencidos, com filtro de período e exportação em PDF e Excel.",
+    tela: { label: "Financeiro → Inadimplência", path: "/financeiro/inadimplencia" },
+    passos: [
+      "Onde fica: menu lateral → Financeiro → Inadimplência.",
+      "Filtro de período: escolha 'Mês atual', '3 meses', '6 meses', 'Ano', 'Tudo' ou 'Personalizado' (com datas). O padrão é 6 meses.",
+      "No topo, 4 indicadores mostram total inadimplente, clientes distintos, valor médio e dias médios de atraso.",
+      "A tabela vem ordenada por dias em atraso (mais atrasado primeiro). Amarelo = menos de 30 dias, laranja = 30 a 60 dias, vermelho = acima de 60 dias.",
+      "Botão 'Sincronizar Asaas' força uma atualização — usa quando algo já foi pago mas ainda aparece em aberto.",
+      "Botão 'PDF' gera um relatório com título, data e total do período.",
+      "Botão 'Excel' baixa .xlsx com valores em R$ e datas dd/mm/aaaa.",
+      "Ícone verde de WhatsApp na linha abre a conversa com uma mensagem de cobrança pronta; ícone de e-mail abre um e-mail pré-preenchido.",
+    ],
+  },
+  {
     id: "transacoes-recebidos",
     categoria: "consultar",
     titulo: "ABA TRANSAÇÕES — Como ver tudo o que recebi no mês",
