@@ -1,0 +1,96 @@
+// Reconcilia status local com Asaas: lançamentos pendentes cuja cobrança já foi recebida.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    const authHeader = req.headers.get("Authorization") || "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    if (!jwt) {
+      return new Response(JSON.stringify({ error: "missing_jwt" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    const userClient = createClient(url, anon, {
+      global: { headers: { Authorization: `Bearer ${jwt}` } },
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !userData.user) {
+      return new Response(JSON.stringify({ error: "invalid_jwt" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const userId = userData.user.id;
+
+    const admin = createClient(url, service);
+    const { data: approved } = await admin.rpc("is_approved", { _user_id: userId });
+    if (!approved) {
+      return new Response(JSON.stringify({ error: "not_approved" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Buscar cobranças pagas no Asaas
+    const paidStatuses = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+    const openLocal = ["pendente", "atrasado", "vencido", "a_vencer"];
+
+    const { data: charges, error: cErr } = await admin
+      .from("asaas_charges")
+      .select("asaas_id, status, payment_date")
+      .in("status", paidStatuses)
+      .limit(20000);
+    if (cErr) throw cErr;
+
+    let updated = 0;
+    const CHUNK = 300;
+    const list = charges || [];
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const slice = list.slice(i, i + CHUNK);
+      const ids = slice.map((c: any) => c.asaas_id);
+      const { data: lancs } = await admin
+        .from("fin_lancamentos")
+        .select("id, asaas_charge_id, status, data_pagamento")
+        .in("asaas_charge_id", ids)
+        .in("status", openLocal);
+
+      for (const l of lancs || []) {
+        const c = slice.find((x: any) => x.asaas_id === l.asaas_charge_id);
+        if (!c) continue;
+        const { error: uErr } = await admin
+          .from("fin_lancamentos")
+          .update({
+            status: "recebido",
+            data_pagamento: l.data_pagamento || c.payment_date || new Date().toISOString().slice(0, 10),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", l.id);
+        if (!uErr) updated++;
+      }
+    }
+
+    // Log em fin_audit_log (melhor esforço)
+    try {
+      await admin.from("fin_audit_log").insert({
+        action: "reconciliar_status_asaas",
+        user_id: userId,
+        details: { updated, at: new Date().toISOString() } as any,
+      });
+    } catch (_) { /* tabela pode não aceitar o shape; ignore */ }
+
+    return new Response(JSON.stringify({ updated, timestamp: new Date().toISOString() }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (e: any) {
+    console.error("fin-reconciliar-status error:", e);
+    return new Response(JSON.stringify({ error: String(e?.message || e) }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
