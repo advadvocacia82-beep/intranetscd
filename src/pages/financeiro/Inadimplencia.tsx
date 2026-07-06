@@ -199,10 +199,10 @@ export default function InadimplenciaPage() {
   async function reconciliar() {
     setSyncing(true);
     try {
-      // dispara sync padrão do Asaas (mesma edge usada em Cobranças)
-      const { error } = await supabase.functions.invoke("asaas-sync-charges", { body: {} });
+      const { data, error } = await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
       if (error) throw error;
-      toast.success("Sincronizado. Atualizando…");
+      const n = (data as any)?.updated ?? 0;
+      toast.success(n > 0 ? `Reconciliado: ${n} título(s) atualizado(s).` : "Nada para reconciliar. Tudo em dia. 🎉");
       await refetch();
     } catch (e: any) {
       toast.error("Falha ao sincronizar: " + (e?.message || e));
