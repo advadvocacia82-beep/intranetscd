@@ -69,6 +69,7 @@ import PainelAdvbox from "@/pages/financeiro/PainelAdvbox";
 import VisaoPorClientePage from "@/pages/financeiro/VisaoPorClientePage";
 import AuditoriaAdvbox from "@/pages/financeiro/AuditoriaAdvbox";
 import TransacoesPage from "@/pages/financeiro/TransacoesPage";
+import Inadimplencia from "@/pages/financeiro/Inadimplencia";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
