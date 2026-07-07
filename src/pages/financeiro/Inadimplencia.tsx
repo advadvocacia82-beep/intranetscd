@@ -344,13 +344,40 @@ export default function InadimplenciaPage() {
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <CardTitle className="text-base">Títulos em atraso</CardTitle>
-          <div className="relative w-72">
-            <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, CPF, descrição…" className="h-9 pl-7" />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* RODADA 36 — Item 3: filtro Cliente */}
+            <select
+              value={clienteFilter}
+              onChange={(e) => setClienteFilter(e.target.value)}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              aria-label="Filtrar por cliente"
+            >
+              <option value="__all__">Todos os clientes</option>
+              {clientesDisp.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            {/* Filtro Tipo de cobrança */}
+            <select
+              value={tipoFilter}
+              onChange={(e) => setTipoFilter(e.target.value)}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              aria-label="Filtrar por tipo de cobrança"
+            >
+              <option value="__all__">Todos os tipos</option>
+              <option value="asaas">Asaas</option>
+              <option value="manual">Manual</option>
+              <option value="advbox">ADVBox</option>
+            </select>
+            <div className="relative w-72">
+              <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, CPF, descrição…" className="h-9 pl-7" />
+            </div>
           </div>
         </CardHeader>
+
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>
