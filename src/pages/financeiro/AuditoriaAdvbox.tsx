@@ -447,7 +447,8 @@ export default function AuditoriaAdvbox() {
                             </TableCell>
                           </TableRow>
                         ))}
-                      </>
+                      </Fragment>
+
                     );
                   })}
                 </TableBody>
