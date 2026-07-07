@@ -89,9 +89,46 @@ function download(name: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
+interface DupLogica {
+  tipo: string;
+  cliente_nome: string | null;
+  valor: number;
+  data_vencimento: string | null;
+  descricao_key: string | null;
+  qtd: number;
+  ids: string[];
+  advbox_ids: (string | null)[];
+  valor_total: number;
+}
+
 export default function AuditoriaAdvbox() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AuditResult | null>(null);
+  const [dups, setDups] = useState<DupLogica[]>([]);
+  const [loadingDups, setLoadingDups] = useState(false);
+  const [consolidating, setConsolidating] = useState<string | null>(null);
+
+  async function loadDups() {
+    setLoadingDups(true);
+    try {
+      const { data, error } = await supabase.from("v_fin_duplicacoes_logicas" as any).select("*").order("qtd", { ascending: false }).limit(200);
+      if (error) throw error;
+      setDups((data ?? []) as any);
+    } catch (e: any) { toast.error(`Falha ao carregar duplicações: ${e.message}`); }
+    finally { setLoadingDups(false); }
+  }
+
+  async function consolidar(ids: string[], key: string) {
+    if (!confirm(`Manter o mais antigo e apagar ${ids.length - 1} duplicata(s)?`)) return;
+    setConsolidating(key);
+    try {
+      const { data, error } = await supabase.rpc("fin_consolidar_duplicacao" as any, { p_ids: ids });
+      if (error) throw error;
+      toast.success(`Consolidado: ${(data as any)?.deleted_count ?? 0} apagado(s)`);
+      loadDups();
+    } catch (e: any) { toast.error(`Falha: ${e.message}`); }
+    finally { setConsolidating(null); }
+  }
 
   async function runAudit() {
     setLoading(true);
