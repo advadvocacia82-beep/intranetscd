@@ -439,6 +439,7 @@ function KPI({ icon: Icon, label, value, sub, tone }: any) {
 }
 
 function InadRow({ r }: { r: Row }) {
+  const { remove, deletingId } = useLancamentoActions();
   const badge =
     r.diasAtraso < 30
       ? "bg-amber-100 text-amber-800"
@@ -491,11 +492,18 @@ function InadRow({ r }: { r: Row }) {
           <Button size="icon" variant="ghost" className="h-8 w-8" title="Cobrar via e-mail" onClick={cobrarEmail}>
             <Mail size={14} />
           </Button>
+          <LancamentoRowActions
+            row={{ id: r.id, asaas_charge_id: (r as any).asaas_charge_id ?? null, cliente_nome: r.cliente_nome, descricao: r.descricao }}
+            onEdit={() => {}}
+            onDelete={(row) => remove(row)}
+            deleting={deletingId === r.id}
+          />
         </div>
       </TableCell>
     </TableRow>
   );
 }
+
 
 function labelPeriodo(k: PeriodoKey, r: { from: string; to: string }) {
   if (k === "tudo") return "Tudo";
