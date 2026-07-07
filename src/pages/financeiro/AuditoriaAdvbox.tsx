@@ -396,10 +396,16 @@ export default function AuditoriaAdvbox() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">Duplicações lógicas ({dups.length} cluster{dups.length !== 1 ? "s" : ""})</CardTitle>
-          <Button size="sm" variant="outline" onClick={loadDups} disabled={loadingDups}>
-            {loadingDups ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
-            Carregar
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={loadDups} disabled={loadingDups}>
+              {loadingDups ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
+              Carregar
+            </Button>
+            <Button size="sm" variant="destructive" onClick={consolidarTodos} disabled={consolidatingAll || dups.length === 0}>
+              {consolidatingAll ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Trash2 className="h-4 w-4 mr-1" />}
+              Consolidar TODOS ({dups.length})
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           <p className="text-xs text-muted-foreground mb-2">
