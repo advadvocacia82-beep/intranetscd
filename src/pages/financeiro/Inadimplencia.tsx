@@ -404,6 +404,7 @@ export default function InadimplenciaPage() {
                 ) : filtered.map((r) => (
                   <InadRow key={r.id} r={r} />
                 ))}
+
               </TableBody>
             </Table>
           </div>
