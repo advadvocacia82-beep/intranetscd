@@ -16,11 +16,14 @@ import {
   AlertTriangle, Users, Wallet, Clock, FileText, FileSpreadsheet,
   RefreshCw, Search, MessageCircle, Mail,
 } from "lucide-react";
+import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
+
 
 const BRL = (v: number) =>
   Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
