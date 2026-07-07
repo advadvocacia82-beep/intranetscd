@@ -10685,6 +10685,22 @@ export type Database = {
         }
         Relationships: []
       }
+      v_fin_duplicacoes_logicas: {
+        Row: {
+          advbox_ids: string[] | null
+          cliente_nome: string | null
+          data_vencimento: string | null
+          descricao_key: string | null
+          first_created: string | null
+          ids: string[] | null
+          last_created: string | null
+          qtd: number | null
+          tipo: string | null
+          valor: number | null
+          valor_total: number | null
+        }
+        Relationships: []
+      }
       v_fin_duplicatas_reais: {
         Row: {
           advbox_ids: string[] | null
@@ -10771,6 +10787,7 @@ export type Database = {
         }
       }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
+      fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
       fin_inferir_subtipo: {
         Args: { p_categoria: string; p_descricao: string; p_tipo: string }
         Returns: string

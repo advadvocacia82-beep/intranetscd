@@ -42,25 +42,25 @@ function parseCompetencia(s: any): string | null {
   return null;
 }
 
-function determineTipoFromCategory(categoryName: string, fallbackEntryType?: string): "receita" | "despesa" {
+// RODADA 35: prefere o campo estrutural da ADVBox (entry_type/type/nature/direction).
+// Só cai no heurístico por categoria se a API não trouxer nada explícito.
+function determineTipo(t: any, categoryName: string): "receita" | "despesa" {
+  const explicit = String(
+    t?.entry_type ?? t?.type ?? t?.nature ?? t?.direction ?? t?.category_type ?? ""
+  ).toLowerCase().trim();
+  if (explicit) {
+    if (["income","revenue","credit","receita","in","entrada"].some(k => explicit.includes(k))) return "receita";
+    if (["expense","outcome","outflow","debit","despesa","out","saida","saída"].some(k => explicit.includes(k))) return "despesa";
+  }
+  // categories_revenue / categories_expense são campos numericos que a ADVBox às vezes preenche
+  if (t?.categories_revenue != null && t?.categories_expense == null) return "receita";
+  if (t?.categories_expense != null && t?.categories_revenue == null) return "despesa";
+
   const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const revenue = [
-    "honorario", "honorarios", "receita", "alvara", "alvaras",
-    "reembolso de custo", "reembolso de custos", "reembolso cliente",
-    "entrada de honor", "sucumbencia", "consultoria",
-  ];
-  const expense = [
-    "gastos", "custas", "taxas", "repasses", "salario", "salarios", "ferias", "fgts", "inss",
-    "vale ", "13o salario", "distribuicao", "aluguel", "condominio", "energia", "contador",
-    "anuidade", "marketing", "anuncios", "propaganda", "simples nacional", "tributos",
-    "impostos", "iptu", "hotel", "materiais", "confraternizacoes", "informatica",
-    "investimentos", "despesa", "despesas", "pagamento", "pagamentos", "adiantamentos",
-    "retirada",
-  ];
+  const revenue = ["honorario","honorarios","receita","alvara","alvaras","reembolso de custo","reembolso de custos","reembolso cliente","entrada de honor","sucumbencia","consultoria","mensalidade","precatorio","rpv"];
+  const expense = ["gastos","custas","taxas","repasses","salario","salarios","ferias","fgts","inss","vale ","13o salario","distribuicao","aluguel","condominio","energia","contador","anuidade","marketing","anuncios","propaganda","simples nacional","tributos","impostos","iptu","hotel","materiais","confraternizacoes","informatica","investimentos","despesa","despesas","pagamento","pagamentos","adiantamentos","retirada","internet","diaria"];
   for (const p of revenue) if (c.includes(p)) return "receita";
   for (const p of expense) if (c.includes(p)) return "despesa";
-  if (fallbackEntryType === "income") return "receita";
-  if (fallbackEntryType === "expense" || fallbackEntryType === "outcome") return "despesa";
   return "despesa";
 }
 
@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
       const rows = items.map((t: any) => {
         const categoria = typeof t.category === "string" ? t.category : (t.category?.name ?? null);
         const costCenter = typeof t.cost_center === "string" ? t.cost_center : (t.cost_center?.name ?? null);
-        const tipo = determineTipoFromCategory(categoria || "", t.entry_type || t.type);
+        const tipo = determineTipo(t, categoria || "");
         const valor = Math.abs(Number(t.amount ?? t.value ?? t.valor ?? 0) || 0);
         const cliente =
           t.customer?.name ?? t.customers?.[0]?.name ?? t.customer_name ?? t.name ?? t.identification ?? null;

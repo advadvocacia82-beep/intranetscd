@@ -89,9 +89,46 @@ function download(name: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
+interface DupLogica {
+  tipo: string;
+  cliente_nome: string | null;
+  valor: number;
+  data_vencimento: string | null;
+  descricao_key: string | null;
+  qtd: number;
+  ids: string[];
+  advbox_ids: (string | null)[];
+  valor_total: number;
+}
+
 export default function AuditoriaAdvbox() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AuditResult | null>(null);
+  const [dups, setDups] = useState<DupLogica[]>([]);
+  const [loadingDups, setLoadingDups] = useState(false);
+  const [consolidating, setConsolidating] = useState<string | null>(null);
+
+  async function loadDups() {
+    setLoadingDups(true);
+    try {
+      const { data, error } = await supabase.from("v_fin_duplicacoes_logicas" as any).select("*").order("qtd", { ascending: false }).limit(200);
+      if (error) throw error;
+      setDups((data ?? []) as any);
+    } catch (e: any) { toast.error(`Falha ao carregar duplicações: ${e.message}`); }
+    finally { setLoadingDups(false); }
+  }
+
+  async function consolidar(ids: string[], key: string) {
+    if (!confirm(`Manter o mais antigo e apagar ${ids.length - 1} duplicata(s)?`)) return;
+    setConsolidating(key);
+    try {
+      const { data, error } = await supabase.rpc("fin_consolidar_duplicacao" as any, { p_ids: ids });
+      if (error) throw error;
+      toast.success(`Consolidado: ${(data as any)?.deleted_count ?? 0} apagado(s)`);
+      loadDups();
+    } catch (e: any) { toast.error(`Falha: ${e.message}`); }
+    finally { setConsolidating(null); }
+  }
 
   async function runAudit() {
     setLoading(true);
@@ -298,6 +335,53 @@ export default function AuditoriaAdvbox() {
           </Card>
         </>
       )}
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base">Duplicações lógicas ({dups.length} cluster{dups.length !== 1 ? "s" : ""})</CardTitle>
+          <Button size="sm" variant="outline" onClick={loadDups} disabled={loadingDups}>
+            {loadingDups ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
+            Carregar
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-muted-foreground mb-2">
+            Agrupamento por (tipo, cliente, valor, vencimento, descrição). Aceita <code>advbox_transaction_id</code> diferentes
+            — trata duplicação criada humanamente no próprio ADVBox. "Consolidar" mantém o mais antigo e apaga os extras.
+          </p>
+          {dups.length === 0 ? (
+            <p className="text-muted-foreground text-center py-4">Clique em Carregar para verificar.</p>
+          ) : (
+            <div className="overflow-auto max-h-[400px]">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Cliente</TableHead><TableHead>Valor</TableHead><TableHead>Vencimento</TableHead>
+                  <TableHead>Descrição</TableHead><TableHead>Qtd</TableHead><TableHead>Ação</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {dups.map((d) => {
+                    const key = d.ids.join(",");
+                    return (
+                      <TableRow key={key}>
+                        <TableCell className="font-medium">{d.cliente_nome ?? "—"}</TableCell>
+                        <TableCell className="font-mono">{formatBRL(Number(d.valor))}</TableCell>
+                        <TableCell className="text-xs">{d.data_vencimento ?? "—"}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground max-w-[280px] truncate">{d.descricao_key ?? "—"}</TableCell>
+                        <TableCell><Badge variant="destructive">{d.qtd}x</Badge></TableCell>
+                        <TableCell>
+                          <Button size="sm" variant="outline" disabled={consolidating === key} onClick={() => consolidar(d.ids, key)}>
+                            {consolidating === key ? <Loader2 className="h-3 w-3 animate-spin" /> : "Consolidar"}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
