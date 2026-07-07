@@ -346,6 +346,8 @@ export default function TransacoesPage() {
       out.push(t);
     }
     return out;
+  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+
 
 
   // Filtros gerais (período/categoria/status/cliente busca)
