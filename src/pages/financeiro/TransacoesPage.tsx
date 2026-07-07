@@ -932,7 +932,12 @@ function TxTable({
                   <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
                   <TableCell className="text-xs">
                     <div className="font-medium">{t.cliente_nome || "—"}</div>
-                    <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
+                    {(() => { const p = extractParcela(t.descricao); return (
+                      <div className="text-[11px] max-w-[280px]">
+                        {p.label && <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">{p.label}</span>}
+                        <span className="text-muted-foreground truncate align-middle" title={t.descricao}>{p.rest || (p.label ? "" : t.descricao)}</span>
+                      </div>
+                    ); })()}
                   </TableCell>
                   <TableCell className="text-xs">{t.categoria}</TableCell>
                   {showOrigem && (
