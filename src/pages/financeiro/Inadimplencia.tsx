@@ -178,15 +178,29 @@ export default function InadimplenciaPage() {
     },
   });
 
+  const clientesDisp = useMemo(() => {
+    const s = new Set<string>();
+    rows.forEach((r) => r.cliente_nome && s.add(r.cliente_nome));
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return rows;
-    return rows.filter((r) =>
-      [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone]
+    return rows.filter((r) => {
+      if (clienteFilter !== "__all__" && r.cliente_nome !== clienteFilter) return false;
+      if (tipoFilter !== "__all__") {
+        const origem = String(r.origem || "").toLowerCase();
+        if (tipoFilter === "asaas" && !r.asaas_charge_id && origem !== "asaas") return false;
+        if (tipoFilter === "manual" && (origem !== "manual" || r.asaas_charge_id)) return false;
+        if (tipoFilter === "advbox" && origem !== "advbox") return false;
+      }
+      if (!t) return true;
+      return [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone]
         .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(t))
-    );
-  }, [rows, q]);
+        .some((v) => String(v).toLowerCase().includes(t));
+    });
+  }, [rows, q, clienteFilter, tipoFilter]);
+
 
   const kpis = useMemo(() => {
     const total = filtered.reduce((s, r) => s + r.valor, 0);
