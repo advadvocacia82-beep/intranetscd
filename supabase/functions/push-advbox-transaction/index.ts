@@ -300,8 +300,39 @@ Deno.serve(async (req) => {
         payload.lawsuit_id = Number(l.processo_id);
       }
 
-      const url = isUpdate ? `${ADVBOX_URL}/${l.advbox_transaction_id}` : ADVBOX_URL;
-      const method = isUpdate ? "PUT" : "POST";
+      // ---------- RODADA 36: IDEMPOTÊNCIA ANTI-DUPLICAÇÃO ----------
+      // Antes de POST, procura outro fin_lancamento com mesma "fingerprint"
+      // (cliente + valor + vencimento + descrição) que já tenha advbox_transaction_id.
+      // Se existir, reaproveita esse ID (vira PUT) — evita criar duplicata no ADVBox.
+      let effectiveAdvboxId: string | null = l.advbox_transaction_id ?? null;
+      let effectiveIsUpdate = isUpdate;
+      if (!effectiveAdvboxId) {
+        const fpQuery = supabase
+          .from("fin_lancamentos")
+          .select("id, advbox_transaction_id")
+          .not("advbox_transaction_id", "is", null)
+          .eq("valor", Number(l.valor))
+          .neq("id", l.id)
+          .limit(5);
+        if (l.data_vencimento) fpQuery.eq("data_vencimento", l.data_vencimento);
+        if (l.cliente_nome) fpQuery.eq("cliente_nome", l.cliente_nome);
+        if (l.descricao) fpQuery.eq("descricao", l.descricao);
+        const { data: fpMatches } = await fpQuery;
+        if (fpMatches && fpMatches.length > 0) {
+          effectiveAdvboxId = String(fpMatches[0].advbox_transaction_id);
+          effectiveIsUpdate = true;
+          console.log(`[push-advbox] idempotência: lanc=${l.id} reaproveita advbox_transaction_id=${effectiveAdvboxId} de lanc=${fpMatches[0].id}`);
+          await supabase.from("advbox_push_log").insert({
+            lancamento_id: l.id,
+            action: "reuse_existing_by_fingerprint",
+            advbox_transaction_id: effectiveAdvboxId,
+            message: `reaproveitou id de outro lançamento (fingerprint match)`,
+          });
+        }
+      }
+
+      const url = effectiveIsUpdate ? `${ADVBOX_URL}/${effectiveAdvboxId}` : ADVBOX_URL;
+      const method = effectiveIsUpdate ? "PUT" : "POST";
 
       console.log(`[push-advbox] ${method} ${url} payload=`, JSON.stringify(payload));
 
@@ -321,6 +352,17 @@ Deno.serve(async (req) => {
 
       console.log(`[push-advbox] response ${resp.status}:`, respText.substring(0, 500));
 
+      // Log ADVBox push (auditoria RODADA 36)
+      await supabase.from("advbox_push_log").insert({
+        lancamento_id: l.id,
+        action: method,
+        http_status: resp.status,
+        advbox_transaction_id: effectiveAdvboxId,
+        request_payload: payload,
+        advbox_response: respJson ?? { raw: respText.substring(0, 800) },
+        message: resp.ok ? "ok" : respText.substring(0, 400),
+      });
+
       if (!resp.ok) {
         await supabase.from("fin_lancamentos").update({
           pendente_sync_advbox: true,
@@ -331,6 +373,7 @@ Deno.serve(async (req) => {
         errors.push({ id: l.id, status: resp.status, body: respText.substring(0, 300) });
         continue;
       }
+
 
       // ADVBox responde {"success":true,"transactions_id":12345} no POST.
       // No PUT pode vir {"id":12345} ou {"data":{"id":12345}} dependendo do recurso.
@@ -366,7 +409,7 @@ Deno.serve(async (req) => {
         }, { onConflict: "advbox_transaction_id" });
       }
 
-      if (isUpdate) updated++; else pushed++;
+      if (effectiveIsUpdate) updated++; else pushed++;
     }
 
     return new Response(

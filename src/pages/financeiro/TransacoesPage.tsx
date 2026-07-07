@@ -729,8 +729,21 @@ export default function TransacoesPage() {
           <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="pendentes">
-          <TxTable rows={pendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
+          {/* RODADA 36 — Item 1: 2ª via de boleto direto na aba Pendentes.
+              Usa GET no Asaas (asaas-bank-slip-pdf) para o MESMO boleto — nunca cria novo. */}
+          <BoletosTable
+            rows={pendentes}
+            loading={isLoading}
+            busyId={busyId}
+            onImprimir={imprimirBoleto}
+            onCopiar={copiarLink}
+            onEmail={reenviarEmail}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            deletingId={deletingId}
+          />
         </TabsContent>
+
         <TabsContent value="despesas_pagas">
           <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>

@@ -94,8 +94,12 @@ export default function InadimplenciaPage() {
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [q, setQ] = useState("");
   const [syncing, setSyncing] = useState(false);
+  // RODADA 36 — Item 3: filtros de cliente + tipo de cobrança
+  const [clienteFilter, setClienteFilter] = useState<string>("__all__");
+  const [tipoFilter, setTipoFilter] = useState<string>("__all__");
 
   const range = periodoRange(periodo, custom);
+
 
   const { data: rows = [], isLoading, refetch } = useQuery({
     queryKey: ["inadimplencia", range.from, range.to],
@@ -174,15 +178,29 @@ export default function InadimplenciaPage() {
     },
   });
 
+  const clientesDisp = useMemo(() => {
+    const s = new Set<string>();
+    rows.forEach((r) => r.cliente_nome && s.add(r.cliente_nome));
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return rows;
-    return rows.filter((r) =>
-      [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone]
+    return rows.filter((r) => {
+      if (clienteFilter !== "__all__" && r.cliente_nome !== clienteFilter) return false;
+      if (tipoFilter !== "__all__") {
+        const origem = String(r.origem || "").toLowerCase();
+        if (tipoFilter === "asaas" && !r.asaas_charge_id && origem !== "asaas") return false;
+        if (tipoFilter === "manual" && (origem !== "manual" || r.asaas_charge_id)) return false;
+        if (tipoFilter === "advbox" && origem !== "advbox") return false;
+      }
+      if (!t) return true;
+      return [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone]
         .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(t))
-    );
-  }, [rows, q]);
+        .some((v) => String(v).toLowerCase().includes(t));
+    });
+  }, [rows, q, clienteFilter, tipoFilter]);
+
 
   const kpis = useMemo(() => {
     const total = filtered.reduce((s, r) => s + r.valor, 0);
@@ -326,13 +344,40 @@ export default function InadimplenciaPage() {
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <CardTitle className="text-base">Títulos em atraso</CardTitle>
-          <div className="relative w-72">
-            <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, CPF, descrição…" className="h-9 pl-7" />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* RODADA 36 — Item 3: filtro Cliente */}
+            <select
+              value={clienteFilter}
+              onChange={(e) => setClienteFilter(e.target.value)}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              aria-label="Filtrar por cliente"
+            >
+              <option value="__all__">Todos os clientes</option>
+              {clientesDisp.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            {/* Filtro Tipo de cobrança */}
+            <select
+              value={tipoFilter}
+              onChange={(e) => setTipoFilter(e.target.value)}
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              aria-label="Filtrar por tipo de cobrança"
+            >
+              <option value="__all__">Todos os tipos</option>
+              <option value="asaas">Asaas</option>
+              <option value="manual">Manual</option>
+              <option value="advbox">ADVBox</option>
+            </select>
+            <div className="relative w-72">
+              <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, CPF, descrição…" className="h-9 pl-7" />
+            </div>
           </div>
         </CardHeader>
+
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>

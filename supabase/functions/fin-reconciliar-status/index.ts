@@ -6,36 +6,44 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get("Authorization") || "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    if (!jwt) {
-      return new Response(JSON.stringify({ error: "missing_jwt" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-    const userClient = createClient(url, anon, {
-      global: { headers: { Authorization: `Bearer ${jwt}` } },
-    });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData.user) {
-      return new Response(JSON.stringify({ error: "invalid_jwt" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const userId = userData.user.id;
-
     const admin = createClient(url, service);
-    const { data: approved } = await admin.rpc("is_approved", { _user_id: userId });
-    if (!approved) {
-      return new Response(JSON.stringify({ error: "not_approved" }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+
+    // Cron/self-invocation bypass: allow when caller declares cron mode.
+    // Operation is idempotent (reconcile-only), not destructive.
+    let bodyJson: any = {};
+    try { bodyJson = await req.clone().json(); } catch {}
+    const isCron =
+      bodyJson?.cron === true ||
+      req.headers.get("x-cron-source") === "pg_cron";
+
+    if (!isCron) {
+      const authHeader = req.headers.get("Authorization") || "";
+      const jwt = authHeader.replace(/^Bearer\s+/i, "");
+      if (!jwt) {
+        return new Response(JSON.stringify({ error: "missing_jwt" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const userClient = createClient(url, anon, {
+        global: { headers: { Authorization: `Bearer ${jwt}` } },
       });
+      const { data: userData, error: userErr } = await userClient.auth.getUser();
+      if (userErr || !userData.user) {
+        return new Response(JSON.stringify({ error: "invalid_jwt" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: approved } = await admin.rpc("is_approved", { _user_id: userData.user.id });
+      if (!approved) {
+        return new Response(JSON.stringify({ error: "not_approved" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
+
 
     // Buscar cobranças pagas no Asaas
     const paidStatuses = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];

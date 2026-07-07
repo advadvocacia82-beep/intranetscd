@@ -571,6 +571,42 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_push_log: {
+        Row: {
+          action: string
+          advbox_response: Json | null
+          advbox_transaction_id: string | null
+          created_at: string
+          http_status: number | null
+          id: string
+          lancamento_id: string | null
+          message: string | null
+          request_payload: Json | null
+        }
+        Insert: {
+          action: string
+          advbox_response?: Json | null
+          advbox_transaction_id?: string | null
+          created_at?: string
+          http_status?: number | null
+          id?: string
+          lancamento_id?: string | null
+          message?: string | null
+          request_payload?: Json | null
+        }
+        Update: {
+          action?: string
+          advbox_response?: Json | null
+          advbox_transaction_id?: string | null
+          created_at?: string
+          http_status?: number | null
+          id?: string
+          lancamento_id?: string | null
+          message?: string | null
+          request_payload?: Json | null
+        }
+        Relationships: []
+      }
       advbox_settings_sync_log: {
         Row: {
           bank_accounts_count: number | null
