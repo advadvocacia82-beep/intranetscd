@@ -60,6 +60,19 @@ const fmt = (v: number) =>
 const fmtDate = (d?: string | null) =>
   d ? format(parseISO(d.slice(0, 10)), "dd/MM/yyyy") : "—";
 
+// RODADA 37 — extrai "Parcela X de Y" da descrição livre.
+// Aceita "Parcela 1 de 5", "1/10", "parcela 2/12", etc.
+function extractParcela(desc?: string | null): { label: string | null; rest: string } {
+  const s = String(desc || "").trim();
+  if (!s) return { label: null, rest: "" };
+  let m = s.match(/parcela\s*(\d+)\s*(?:de|\/)\s*(\d+)/i);
+  if (!m) m = s.match(/(?:^|\s)(\d{1,3})\s*\/\s*(\d{1,3})(?=\s|\.|$)/);
+  if (!m) return { label: null, rest: s };
+  const label = `Parcela ${m[1]} de ${m[2]}`;
+  const rest = s.replace(m[0], "").replace(/^[\s\-—.·:]+/, "").trim();
+  return { label, rest };
+}
+
 type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
 type Tipo = "receita" | "despesa";
 
