@@ -808,11 +808,13 @@ function KpiCard({
   icon: Icon,
   label,
   value,
+  subValue,
   tone,
 }: {
   icon: any;
   label: string;
   value: string;
+  subValue?: string;
   tone: "emerald" | "amber" | "red" | "violet";
 }) {
   const toneMap = {
@@ -830,6 +832,9 @@ function KpiCard({
         <div className="min-w-0">
           <p className="text-[11px] text-muted-foreground truncate">{label}</p>
           <p className="text-lg font-bold leading-tight truncate">{value}</p>
+          {subValue && (
+            <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subValue}</p>
+          )}
         </div>
       </CardContent>
     </Card>
