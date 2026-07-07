@@ -645,7 +645,8 @@ export default function TransacoesPage() {
         <KpiCard
           icon={AlertCircle}
           label="Total pendente"
-          value={fmt(kpi.totalPendente)}
+          value={fmt(kpi.totalPendenteMes)}
+          subValue={`Histórico: ${fmt(kpi.totalPendenteHist)}`}
           tone="amber"
         />
         <KpiCard
