@@ -11,9 +11,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/currency-brl";
-import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info } from "lucide-react";
+import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info, ChevronRight, ChevronDown, Eye, Trash2 } from "lucide-react";
+
 import { toast } from "sonner";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 
