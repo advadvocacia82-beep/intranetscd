@@ -94,8 +94,12 @@ export default function InadimplenciaPage() {
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [q, setQ] = useState("");
   const [syncing, setSyncing] = useState(false);
+  // RODADA 36 — Item 3: filtros de cliente + tipo de cobrança
+  const [clienteFilter, setClienteFilter] = useState<string>("__all__");
+  const [tipoFilter, setTipoFilter] = useState<string>("__all__");
 
   const range = periodoRange(periodo, custom);
+
 
   const { data: rows = [], isLoading, refetch } = useQuery({
     queryKey: ["inadimplencia", range.from, range.to],
