@@ -750,11 +750,39 @@ export default function TransacoesPage() {
       <Tabs value={tabParam} onValueChange={setTab}>
         <TabsList className="flex flex-wrap h-auto">
           <TabsTrigger value="recebidos">Recebidos no mês ({recebidos.length})</TabsTrigger>
-          <TabsTrigger value="pendentes">Pendentes ({pendentes.length})</TabsTrigger>
+          <TabsTrigger value="pendentes">
+            {pendentesEscopo === "mes"
+              ? `Pendentes do mês (${pendentesMes.length})`
+              : `Pendentes — histórico (${pendentesHist.length})`}
+          </TabsTrigger>
           <TabsTrigger value="despesas_pagas">Despesas pagas ({despesasPagas.length})</TabsTrigger>
-          <TabsTrigger value="despesas_pendentes">Despesas pendentes ({despesasPendentes.length})</TabsTrigger>
+          <TabsTrigger value="despesas_pendentes">
+            {pendentesEscopo === "mes"
+              ? `Despesas pendentes do mês (${despesasPendentesMes.length})`
+              : `Despesas pendentes — histórico (${despesasPendentesHist.length})`}
+          </TabsTrigger>
           <TabsTrigger value="boletos">Boletos do mês ({boletosMes.length})</TabsTrigger>
         </TabsList>
+
+        {(tabParam === "pendentes" || tabParam === "despesas_pendentes") && (
+          <div className="mt-3 flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Escopo:</span>
+            <Button
+              size="sm"
+              variant={pendentesEscopo === "mes" ? "default" : "outline"}
+              onClick={() => setPendentesEscopo("mes")}
+            >
+              Só do mês ({String(mes).padStart(2, "0")}/{ano})
+            </Button>
+            <Button
+              size="sm"
+              variant={pendentesEscopo === "hist" ? "default" : "outline"}
+              onClick={() => setPendentesEscopo("hist")}
+            >
+              Histórico completo
+            </Button>
+          </div>
+        )}
 
         <TabsContent value="recebidos">
           <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
