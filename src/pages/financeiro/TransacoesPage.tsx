@@ -407,7 +407,8 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-  const pendentes = useMemo(
+  // RODADA 37 — separa histórico vs mês corrente para receitas pendentes.
+  const pendentesHist = useMemo(
     () =>
       sortByVencAsc(
         filteredBase.filter(
@@ -418,6 +419,11 @@ export default function TransacoesPage() {
       ),
     [filteredBase],
   );
+  const pendentesMes = useMemo(
+    () => pendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
+    [pendentesHist, dateStart, dateEnd],
+  );
+  const pendentes = pendentesEscopo === "mes" ? pendentesMes : pendentesHist;
 
   const despesasPagas = useMemo(
     () =>
@@ -429,7 +435,7 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-  const despesasPendentes = useMemo(
+  const despesasPendentesHist = useMemo(
     () =>
       sortByVencAsc(
         filteredBase.filter(
@@ -440,6 +446,11 @@ export default function TransacoesPage() {
       ),
     [filteredBase],
   );
+  const despesasPendentesMes = useMemo(
+    () => despesasPendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
+    [despesasPendentesHist, dateStart, dateEnd],
+  );
+  const despesasPendentes = pendentesEscopo === "mes" ? despesasPendentesMes : despesasPendentesHist;
 
   const boletosMes = useMemo(
     () =>
@@ -449,20 +460,20 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-
-
   // KPIs
   const kpi = useMemo(() => {
     const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
-    const totalPendente = pendentes.reduce((s, t) => s + t.valor, 0);
+    const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
+    const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
     const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
     return {
       totalRecebido,
-      totalPendente,
+      totalPendenteMes,
+      totalPendenteHist,
       totalDespesasPagas,
       qtdBoletos: boletosMes.length,
     };
-  }, [recebidos, pendentes, despesasPagas, boletosMes]);
+  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, boletosMes]);
 
   // PDFs
   const gerarPdfBoletosConsolidado = () => {
