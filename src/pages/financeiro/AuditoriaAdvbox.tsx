@@ -402,8 +402,9 @@ export default function AuditoriaAdvbox() {
                     const isOpen = !!expanded[key];
                     const rows = clusterRows[key] ?? [];
                     return (
-                      <>
-                        <TableRow key={key} className="cursor-pointer" onClick={() => toggleExpand(key, d.ids)}>
+                      <Fragment key={key}>
+                        <TableRow className="cursor-pointer" onClick={() => toggleExpand(key, d.ids)}>
+
                           <TableCell>
                             {loadingCluster === key
                               ? <Loader2 className="h-4 w-4 animate-spin" />
