@@ -329,8 +329,23 @@ export default function TransacoesPage() {
         };
       });
 
-    return [...fromInternal, ...fromAsaas];
-  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+    // RODADA 37 — dedupe defensivo: mesmo asaas_charge_id, mesmo id local, ou
+    // mesma chave lógica (tipo|cliente|valor|vencimento|desc) só entra 1 vez.
+    const merged = [...fromInternal, ...fromAsaas];
+    const seen = new Set<string>();
+    const out: UnifiedTx[] = [];
+    for (const t of merged) {
+      const desc = (t.descricao || "").slice(0, 60).toLowerCase();
+      const cli = (t.cliente_nome || "").toLowerCase();
+      const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
+      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${desc}`;
+      if (chargeKey && seen.has(chargeKey)) continue;
+      if (seen.has(logicKey)) continue;
+      if (chargeKey) seen.add(chargeKey);
+      seen.add(logicKey);
+      out.push(t);
+    }
+    return out;
 
 
   // Filtros gerais (período/categoria/status/cliente busca)
