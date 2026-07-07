@@ -197,6 +197,8 @@ export default function TransacoesPage() {
   const [categoria, setCategoria] = useState<string>("__all__");
   const [statusFiltro, setStatusFiltro] = useState<string>("__all__");
   const [clienteBusca, setClienteBusca] = useState("");
+  // RODADA 37 — Toggle "Só do mês" / "Histórico" para pendentes.
+  const [pendentesEscopo, setPendentesEscopo] = useState<"mes" | "hist">("mes");
 
   const dateStart = format(startOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
   const dateEnd = format(endOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
