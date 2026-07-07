@@ -60,6 +60,19 @@ const fmt = (v: number) =>
 const fmtDate = (d?: string | null) =>
   d ? format(parseISO(d.slice(0, 10)), "dd/MM/yyyy") : "—";
 
+// RODADA 37 — extrai "Parcela X de Y" da descrição livre.
+// Aceita "Parcela 1 de 5", "1/10", "parcela 2/12", etc.
+function extractParcela(desc?: string | null): { label: string | null; rest: string } {
+  const s = String(desc || "").trim();
+  if (!s) return { label: null, rest: "" };
+  let m = s.match(/parcela\s*(\d+)\s*(?:de|\/)\s*(\d+)/i);
+  if (!m) m = s.match(/(?:^|\s)(\d{1,3})\s*\/\s*(\d{1,3})(?=\s|\.|$)/);
+  if (!m) return { label: null, rest: s };
+  const label = `Parcela ${m[1]} de ${m[2]}`;
+  const rest = s.replace(m[0], "").replace(/^[\s\-—.·:]+/, "").trim();
+  return { label, rest };
+}
+
 type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
 type Tipo = "receita" | "despesa";
 
@@ -197,6 +210,8 @@ export default function TransacoesPage() {
   const [categoria, setCategoria] = useState<string>("__all__");
   const [statusFiltro, setStatusFiltro] = useState<string>("__all__");
   const [clienteBusca, setClienteBusca] = useState("");
+  // RODADA 37 — Toggle "Só do mês" / "Histórico" para pendentes.
+  const [pendentesEscopo, setPendentesEscopo] = useState<"mes" | "hist">("mes");
 
   const dateStart = format(startOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
   const dateEnd = format(endOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
@@ -327,8 +342,25 @@ export default function TransacoesPage() {
         };
       });
 
-    return [...fromInternal, ...fromAsaas];
+    // RODADA 37 — dedupe defensivo: mesmo asaas_charge_id, mesmo id local, ou
+    // mesma chave lógica (tipo|cliente|valor|vencimento|desc) só entra 1 vez.
+    const merged = [...fromInternal, ...fromAsaas];
+    const seen = new Set<string>();
+    const out: UnifiedTx[] = [];
+    for (const t of merged) {
+      const desc = (t.descricao || "").slice(0, 60).toLowerCase();
+      const cli = (t.cliente_nome || "").toLowerCase();
+      const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
+      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${desc}`;
+      if (chargeKey && seen.has(chargeKey)) continue;
+      if (seen.has(logicKey)) continue;
+      if (chargeKey) seen.add(chargeKey);
+      seen.add(logicKey);
+      out.push(t);
+    }
+    return out;
   }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+
 
 
   // Filtros gerais (período/categoria/status/cliente busca)
@@ -388,7 +420,8 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-  const pendentes = useMemo(
+  // RODADA 37 — separa histórico vs mês corrente para receitas pendentes.
+  const pendentesHist = useMemo(
     () =>
       sortByVencAsc(
         filteredBase.filter(
@@ -399,6 +432,11 @@ export default function TransacoesPage() {
       ),
     [filteredBase],
   );
+  const pendentesMes = useMemo(
+    () => pendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
+    [pendentesHist, dateStart, dateEnd],
+  );
+  const pendentes = pendentesEscopo === "mes" ? pendentesMes : pendentesHist;
 
   const despesasPagas = useMemo(
     () =>
@@ -410,7 +448,7 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-  const despesasPendentes = useMemo(
+  const despesasPendentesHist = useMemo(
     () =>
       sortByVencAsc(
         filteredBase.filter(
@@ -421,6 +459,11 @@ export default function TransacoesPage() {
       ),
     [filteredBase],
   );
+  const despesasPendentesMes = useMemo(
+    () => despesasPendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
+    [despesasPendentesHist, dateStart, dateEnd],
+  );
+  const despesasPendentes = pendentesEscopo === "mes" ? despesasPendentesMes : despesasPendentesHist;
 
   const boletosMes = useMemo(
     () =>
@@ -430,20 +473,20 @@ export default function TransacoesPage() {
     [filteredBase, dateStart, dateEnd],
   );
 
-
-
   // KPIs
   const kpi = useMemo(() => {
     const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
-    const totalPendente = pendentes.reduce((s, t) => s + t.valor, 0);
+    const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
+    const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
     const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
     return {
       totalRecebido,
-      totalPendente,
+      totalPendenteMes,
+      totalPendenteHist,
       totalDespesasPagas,
       qtdBoletos: boletosMes.length,
     };
-  }, [recebidos, pendentes, despesasPagas, boletosMes]);
+  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, boletosMes]);
 
   // PDFs
   const gerarPdfBoletosConsolidado = () => {
@@ -615,7 +658,8 @@ export default function TransacoesPage() {
         <KpiCard
           icon={AlertCircle}
           label="Total pendente"
-          value={fmt(kpi.totalPendente)}
+          value={fmt(kpi.totalPendenteMes)}
+          subValue={`Histórico: ${fmt(kpi.totalPendenteHist)}`}
           tone="amber"
         />
         <KpiCard
@@ -719,11 +763,39 @@ export default function TransacoesPage() {
       <Tabs value={tabParam} onValueChange={setTab}>
         <TabsList className="flex flex-wrap h-auto">
           <TabsTrigger value="recebidos">Recebidos no mês ({recebidos.length})</TabsTrigger>
-          <TabsTrigger value="pendentes">Pendentes ({pendentes.length})</TabsTrigger>
+          <TabsTrigger value="pendentes">
+            {pendentesEscopo === "mes"
+              ? `Pendentes do mês (${pendentesMes.length})`
+              : `Pendentes — histórico (${pendentesHist.length})`}
+          </TabsTrigger>
           <TabsTrigger value="despesas_pagas">Despesas pagas ({despesasPagas.length})</TabsTrigger>
-          <TabsTrigger value="despesas_pendentes">Despesas pendentes ({despesasPendentes.length})</TabsTrigger>
+          <TabsTrigger value="despesas_pendentes">
+            {pendentesEscopo === "mes"
+              ? `Despesas pendentes do mês (${despesasPendentesMes.length})`
+              : `Despesas pendentes — histórico (${despesasPendentesHist.length})`}
+          </TabsTrigger>
           <TabsTrigger value="boletos">Boletos do mês ({boletosMes.length})</TabsTrigger>
         </TabsList>
+
+        {(tabParam === "pendentes" || tabParam === "despesas_pendentes") && (
+          <div className="mt-3 flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Escopo:</span>
+            <Button
+              size="sm"
+              variant={pendentesEscopo === "mes" ? "default" : "outline"}
+              onClick={() => setPendentesEscopo("mes")}
+            >
+              Só do mês ({String(mes).padStart(2, "0")}/{ano})
+            </Button>
+            <Button
+              size="sm"
+              variant={pendentesEscopo === "hist" ? "default" : "outline"}
+              onClick={() => setPendentesEscopo("hist")}
+            >
+              Histórico completo
+            </Button>
+          </div>
+        )}
 
         <TabsContent value="recebidos">
           <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
@@ -777,11 +849,13 @@ function KpiCard({
   icon: Icon,
   label,
   value,
+  subValue,
   tone,
 }: {
   icon: any;
   label: string;
   value: string;
+  subValue?: string;
   tone: "emerald" | "amber" | "red" | "violet";
 }) {
   const toneMap = {
@@ -799,6 +873,9 @@ function KpiCard({
         <div className="min-w-0">
           <p className="text-[11px] text-muted-foreground truncate">{label}</p>
           <p className="text-lg font-bold leading-tight truncate">{value}</p>
+          {subValue && (
+            <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subValue}</p>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -855,7 +932,12 @@ function TxTable({
                   <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
                   <TableCell className="text-xs">
                     <div className="font-medium">{t.cliente_nome || "—"}</div>
-                    <div className="text-muted-foreground text-[11px] truncate max-w-[280px]">{t.descricao}</div>
+                    {(() => { const p = extractParcela(t.descricao); return (
+                      <div className="text-[11px] max-w-[280px]">
+                        {p.label && <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">{p.label}</span>}
+                        <span className="text-muted-foreground truncate align-middle" title={t.descricao}>{p.rest || (p.label ? "" : t.descricao)}</span>
+                      </div>
+                    ); })()}
                   </TableCell>
                   <TableCell className="text-xs">{t.categoria}</TableCell>
                   {showOrigem && (
@@ -939,7 +1021,14 @@ function BoletosTable({
                 <TableRow key={t.id}>
                   <TableCell className="text-xs">{fmtDate(t.data_vencimento)}</TableCell>
                   <TableCell className="text-xs font-medium">{t.cliente_nome || "—"}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground truncate max-w-[260px]">{t.descricao}</TableCell>
+                  <TableCell className="text-xs max-w-[300px]">
+                    {(() => { const p = extractParcela(t.descricao); return (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {p.label && <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold text-[10px]">{p.label}</span>}
+                        <span className="text-muted-foreground truncate" title={t.descricao}>{p.rest || (p.label ? "" : t.descricao)}</span>
+                      </div>
+                    ); })()}
+                  </TableCell>
                   <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
