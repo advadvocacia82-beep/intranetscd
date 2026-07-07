@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
       const rows = items.map((t: any) => {
         const categoria = typeof t.category === "string" ? t.category : (t.category?.name ?? null);
         const costCenter = typeof t.cost_center === "string" ? t.cost_center : (t.cost_center?.name ?? null);
-        const tipo = determineTipoFromCategory(categoria || "", t.entry_type || t.type);
+        const tipo = determineTipo(t, categoria || "");
         const valor = Math.abs(Number(t.amount ?? t.value ?? t.valor ?? 0) || 0);
         const cliente =
           t.customer?.name ?? t.customers?.[0]?.name ?? t.customer_name ?? t.name ?? t.identification ?? null;
