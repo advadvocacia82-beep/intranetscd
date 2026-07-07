@@ -1021,7 +1021,14 @@ function BoletosTable({
                 <TableRow key={t.id}>
                   <TableCell className="text-xs">{fmtDate(t.data_vencimento)}</TableCell>
                   <TableCell className="text-xs font-medium">{t.cliente_nome || "—"}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground truncate max-w-[260px]">{t.descricao}</TableCell>
+                  <TableCell className="text-xs max-w-[300px]">
+                    {(() => { const p = extractParcela(t.descricao); return (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {p.label && <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold text-[10px]">{p.label}</span>}
+                        <span className="text-muted-foreground truncate" title={t.descricao}>{p.rest || (p.label ? "" : t.descricao)}</span>
+                      </div>
+                    ); })()}
+                  </TableCell>
                   <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
