@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,9 +11,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/currency-brl";
-import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info } from "lucide-react";
+import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info, ChevronRight, ChevronDown, Eye, Trash2 } from "lucide-react";
+
 import { toast } from "sonner";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 
@@ -107,6 +109,11 @@ export default function AuditoriaAdvbox() {
   const [dups, setDups] = useState<DupLogica[]>([]);
   const [loadingDups, setLoadingDups] = useState(false);
   const [consolidating, setConsolidating] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [clusterRows, setClusterRows] = useState<Record<string, any[]>>({});
+  const [loadingCluster, setLoadingCluster] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [detailRow, setDetailRow] = useState<any | null>(null);
 
   async function loadDups() {
     setLoadingDups(true);
@@ -118,17 +125,47 @@ export default function AuditoriaAdvbox() {
     finally { setLoadingDups(false); }
   }
 
+  async function toggleExpand(key: string, ids: string[]) {
+    const next = !expanded[key];
+    setExpanded((p) => ({ ...p, [key]: next }));
+    if (next && !clusterRows[key]) {
+      setLoadingCluster(key);
+      try {
+        const { data, error } = await supabase.from("fin_lancamentos").select("*").in("id", ids).order("created_at", { ascending: true });
+        if (error) throw error;
+        setClusterRows((p) => ({ ...p, [key]: (data ?? []) as any[] }));
+      } catch (e: any) { toast.error(`Falha ao carregar itens: ${e.message}`); }
+      finally { setLoadingCluster(null); }
+    }
+  }
+
+  async function excluirLinha(row: any, key: string) {
+    if (!confirm(`Vai apagar o lançamento ${row.id.slice(0, 8)} (${row.cliente_nome ?? "—"} · ${formatBRL(Number(row.valor))}). Não dá pra desfazer. Confirma?`)) return;
+    setDeletingId(row.id);
+    try {
+      const { error } = await supabase.from("fin_lancamentos").delete().eq("id", row.id);
+      if (error) throw error;
+      await supabase.from("fin_audit_log").insert({ acao: "delete_lancamento_manual", detalhes: { id: row.id, motivo: "dedup manual", cluster_key: key } } as any);
+      toast.success("Lançamento apagado.");
+      setClusterRows((p) => ({ ...p, [key]: (p[key] ?? []).filter((r) => r.id !== row.id) }));
+      loadDups();
+    } catch (e: any) { toast.error(`Falha: ${e.message}`); }
+    finally { setDeletingId(null); }
+  }
+
   async function consolidar(ids: string[], key: string) {
     if (!confirm(`Manter o mais antigo e apagar ${ids.length - 1} duplicata(s)?`)) return;
     setConsolidating(key);
     try {
       const { data, error } = await supabase.rpc("fin_consolidar_duplicacao" as any, { p_ids: ids });
       if (error) throw error;
+      await supabase.from("fin_audit_log").insert({ acao: "consolidar_cluster_manual", detalhes: { ids, motivo: "consolidar cluster" } } as any);
       toast.success(`Consolidado: ${(data as any)?.deleted_count ?? 0} apagado(s)`);
       loadDups();
     } catch (e: any) { toast.error(`Falha: ${e.message}`); }
     finally { setConsolidating(null); }
   }
+
 
   async function runAudit() {
     setLoading(true);
@@ -352,28 +389,66 @@ export default function AuditoriaAdvbox() {
           {dups.length === 0 ? (
             <p className="text-muted-foreground text-center py-4">Clique em Carregar para verificar.</p>
           ) : (
-            <div className="overflow-auto max-h-[400px]">
+            <div className="overflow-auto max-h-[600px]">
               <Table>
                 <TableHeader><TableRow>
+                  <TableHead className="w-8"></TableHead>
                   <TableHead>Cliente</TableHead><TableHead>Valor</TableHead><TableHead>Vencimento</TableHead>
                   <TableHead>Descrição</TableHead><TableHead>Qtd</TableHead><TableHead>Ação</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
                   {dups.map((d) => {
                     const key = d.ids.join(",");
+                    const isOpen = !!expanded[key];
+                    const rows = clusterRows[key] ?? [];
                     return (
-                      <TableRow key={key}>
-                        <TableCell className="font-medium">{d.cliente_nome ?? "—"}</TableCell>
-                        <TableCell className="font-mono">{formatBRL(Number(d.valor))}</TableCell>
-                        <TableCell className="text-xs">{d.data_vencimento ?? "—"}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground max-w-[280px] truncate">{d.descricao_key ?? "—"}</TableCell>
-                        <TableCell><Badge variant="destructive">{d.qtd}x</Badge></TableCell>
-                        <TableCell>
-                          <Button size="sm" variant="outline" disabled={consolidating === key} onClick={() => consolidar(d.ids, key)}>
-                            {consolidating === key ? <Loader2 className="h-3 w-3 animate-spin" /> : "Consolidar"}
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+                      <Fragment key={key}>
+                        <TableRow className="cursor-pointer" onClick={() => toggleExpand(key, d.ids)}>
+
+                          <TableCell>
+                            {loadingCluster === key
+                              ? <Loader2 className="h-4 w-4 animate-spin" />
+                              : isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          </TableCell>
+                          <TableCell className="font-medium">{d.cliente_nome ?? "—"}</TableCell>
+                          <TableCell className="font-mono">{formatBRL(Number(d.valor))}</TableCell>
+                          <TableCell className="text-xs">{d.data_vencimento ?? "—"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-[280px] truncate">{d.descricao_key ?? "—"}</TableCell>
+                          <TableCell><Badge variant="destructive">{d.qtd}x</Badge></TableCell>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <Button size="sm" variant="outline" disabled={consolidating === key} onClick={() => consolidar(d.ids, key)}>
+                              {consolidating === key ? <Loader2 className="h-3 w-3 animate-spin" /> : "Consolidar"}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                        {isOpen && rows.map((r) => (
+                          <TableRow key={r.id} className="bg-muted/30">
+                            <TableCell></TableCell>
+                            <TableCell colSpan={5} className="text-xs">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="font-mono">{r.id.slice(0, 8)}</span>
+                                <Badge variant="outline">{r.origem}</Badge>
+                                <Badge variant="outline">{r.status}</Badge>
+                                <span className="text-muted-foreground">criado: {new Date(r.created_at).toLocaleString("pt-BR")}</span>
+                                {r.advbox_transaction_id && <span className="text-muted-foreground">tx: {r.advbox_transaction_id}</span>}
+                                {r.asaas_charge_id && <span className="text-muted-foreground">asaas: {r.asaas_charge_id}</span>}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex gap-1 justify-end">
+                                <Button size="sm" variant="ghost" title="Ver detalhes" onClick={() => setDetailRow(r)}>
+                                  <Eye className="h-3 w-3" />
+                                </Button>
+                                <Button size="sm" variant="ghost" className="text-destructive" title="Excluir esta"
+                                  disabled={deletingId === r.id} onClick={() => excluirLinha(r, key)}>
+                                  {deletingId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </Fragment>
+
                     );
                   })}
                 </TableBody>
@@ -382,6 +457,14 @@ export default function AuditoriaAdvbox() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!detailRow} onOpenChange={(o) => !o && setDetailRow(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Detalhes do lançamento</DialogTitle></DialogHeader>
+          <pre className="text-xs bg-muted p-3 rounded overflow-auto max-h-[500px]">{JSON.stringify(detailRow, null, 2)}</pre>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
