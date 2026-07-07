@@ -109,11 +109,31 @@ export default function AuditoriaAdvbox() {
   const [dups, setDups] = useState<DupLogica[]>([]);
   const [loadingDups, setLoadingDups] = useState(false);
   const [consolidating, setConsolidating] = useState<string | null>(null);
+  const [consolidatingAll, setConsolidatingAll] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [clusterRows, setClusterRows] = useState<Record<string, any[]>>({});
   const [loadingCluster, setLoadingCluster] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [detailRow, setDetailRow] = useState<any | null>(null);
+
+  async function consolidarTodos() {
+    if (dups.length === 0) { toast.error("Nada para consolidar. Clique em Carregar primeiro."); return; }
+    if (!confirm(`Consolidar TODOS os ${dups.length} clusters de duplicação? Mantém o mais antigo de cada e apaga os extras. Não dá pra desfazer.`)) return;
+    setConsolidatingAll(true);
+    let ok = 0, fail = 0, deleted = 0;
+    for (const d of dups) {
+      try {
+        const { data, error } = await supabase.rpc("fin_consolidar_duplicacao" as any, { p_ids: d.ids });
+        if (error) throw error;
+        deleted += Number((data as any)?.deleted_count ?? 0);
+        ok++;
+      } catch (e) { fail++; }
+    }
+    await supabase.from("fin_audit_log").insert({ acao: "consolidar_todos_clusters", detalhes: { total_clusters: dups.length, ok, fail, deleted } } as any);
+    toast.success(`Consolidação em lote: ${ok}/${dups.length} clusters, ${deleted} linhas apagadas${fail ? ` — ${fail} falha(s)` : ""}`);
+    setConsolidatingAll(false);
+    loadDups();
+  }
 
   async function loadDups() {
     setLoadingDups(true);
