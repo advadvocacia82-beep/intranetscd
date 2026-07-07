@@ -409,7 +409,7 @@ Deno.serve(async (req) => {
         }, { onConflict: "advbox_transaction_id" });
       }
 
-      if (isUpdate) updated++; else pushed++;
+      if (effectiveIsUpdate) updated++; else pushed++;
     }
 
     return new Response(
