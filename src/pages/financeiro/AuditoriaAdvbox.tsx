@@ -109,6 +109,11 @@ export default function AuditoriaAdvbox() {
   const [dups, setDups] = useState<DupLogica[]>([]);
   const [loadingDups, setLoadingDups] = useState(false);
   const [consolidating, setConsolidating] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [clusterRows, setClusterRows] = useState<Record<string, any[]>>({});
+  const [loadingCluster, setLoadingCluster] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [detailRow, setDetailRow] = useState<any | null>(null);
 
   async function loadDups() {
     setLoadingDups(true);
@@ -120,17 +125,47 @@ export default function AuditoriaAdvbox() {
     finally { setLoadingDups(false); }
   }
 
+  async function toggleExpand(key: string, ids: string[]) {
+    const next = !expanded[key];
+    setExpanded((p) => ({ ...p, [key]: next }));
+    if (next && !clusterRows[key]) {
+      setLoadingCluster(key);
+      try {
+        const { data, error } = await supabase.from("fin_lancamentos").select("*").in("id", ids).order("created_at", { ascending: true });
+        if (error) throw error;
+        setClusterRows((p) => ({ ...p, [key]: (data ?? []) as any[] }));
+      } catch (e: any) { toast.error(`Falha ao carregar itens: ${e.message}`); }
+      finally { setLoadingCluster(null); }
+    }
+  }
+
+  async function excluirLinha(row: any, key: string) {
+    if (!confirm(`Vai apagar o lançamento ${row.id.slice(0, 8)} (${row.cliente_nome ?? "—"} · ${formatBRL(Number(row.valor))}). Não dá pra desfazer. Confirma?`)) return;
+    setDeletingId(row.id);
+    try {
+      const { error } = await supabase.from("fin_lancamentos").delete().eq("id", row.id);
+      if (error) throw error;
+      await supabase.from("fin_audit_log").insert({ acao: "delete_lancamento_manual", detalhes: { id: row.id, motivo: "dedup manual", cluster_key: key } } as any);
+      toast.success("Lançamento apagado.");
+      setClusterRows((p) => ({ ...p, [key]: (p[key] ?? []).filter((r) => r.id !== row.id) }));
+      loadDups();
+    } catch (e: any) { toast.error(`Falha: ${e.message}`); }
+    finally { setDeletingId(null); }
+  }
+
   async function consolidar(ids: string[], key: string) {
     if (!confirm(`Manter o mais antigo e apagar ${ids.length - 1} duplicata(s)?`)) return;
     setConsolidating(key);
     try {
       const { data, error } = await supabase.rpc("fin_consolidar_duplicacao" as any, { p_ids: ids });
       if (error) throw error;
+      await supabase.from("fin_audit_log").insert({ acao: "consolidar_cluster_manual", detalhes: { ids, motivo: "consolidar cluster" } } as any);
       toast.success(`Consolidado: ${(data as any)?.deleted_count ?? 0} apagado(s)`);
       loadDups();
     } catch (e: any) { toast.error(`Falha: ${e.message}`); }
     finally { setConsolidating(null); }
   }
+
 
   async function runAudit() {
     setLoading(true);
