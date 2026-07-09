@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
+import BirthdayDiagnosticsPanel from "@/components/advbox/BirthdayDiagnosticsPanel";
+import { Activity } from "lucide-react";
 import { maskPhone, unmask } from "@/lib/masks";
 import { addDays } from "date-fns";
 
@@ -980,6 +982,7 @@ export default function AdvboxAniversariantes() {
         <TabsList>
           <TabsTrigger value="aniversariantes" className="gap-1.5"><Cake className="w-4 h-4" /> Aniversariantes</TabsTrigger>
           <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico</TabsTrigger>
+          <TabsTrigger value="diagnostico" className="gap-1.5"><Activity className="w-4 h-4" /> Diagnóstico</TabsTrigger>
           <TabsTrigger value="configuracoes" className="gap-1.5"><Settings className="w-4 h-4" /> Configurações</TabsTrigger>
         </TabsList>
 
@@ -1040,6 +1043,10 @@ export default function AdvboxAniversariantes() {
 
         <TabsContent value="historico" className="mt-4">
           <BirthdayHistoryPanel />
+        </TabsContent>
+
+        <TabsContent value="diagnostico" className="mt-4">
+          <BirthdayDiagnosticsPanel />
         </TabsContent>
 
         <TabsContent value="configuracoes" className="mt-4">

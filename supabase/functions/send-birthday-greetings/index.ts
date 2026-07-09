@@ -45,6 +45,24 @@ Atenciosamente,
 
 SCD – Sueli Advocacia Individual`;
 
+async function notifyAdmins(supabase: any, title: string, body: string) {
+  try {
+    const { data: admins } = await supabase.from("user_roles").select("user_id").eq("role", "admin");
+    if (!admins?.length) return;
+    const rows = admins.map((a: any) => ({
+      user_id: a.user_id,
+      type: "birthday_cron_alert",
+      title,
+      body,
+      link: "/juridico/aniversariantes",
+      metadata: {},
+    }));
+    await supabase.from("notifications").insert(rows);
+  } catch (e) {
+    console.error("[notifyAdmins]", e);
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -72,6 +90,8 @@ serve(async (req) => {
     const connected = statusData?.connected === true || statusData?.status === "connected";
     if (!connected) {
       console.error("[send-birthday-greetings] Instância desconectada:", statusData);
+      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp desconectada",
+        `O cron diário não conseguiu rodar porque a instância oficial (${INSTANCE_ID}) está desconectada. Reconecte para retomar os envios.`);
       return new Response(
         JSON.stringify({ error: "Instância oficial do WhatsApp está desconectada.", status: statusData }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -186,6 +206,11 @@ serve(async (req) => {
 
       // Pequeno delay anti-bloqueio Meta
       await new Promise((r) => setTimeout(r, 2500));
+    }
+
+    if (failCount > 0) {
+      await notifyAdmins(supabase, `⚠️ Aniversariantes: ${failCount} envio(s) falharam hoje`,
+        `Total: ${todayList.length} · Enviados: ${sentCount} · Falhas: ${failCount} · Sem telefone: ${noPhoneCount}. Veja /juridico/aniversariantes → aba Diagnóstico.`);
     }
 
     return new Response(
