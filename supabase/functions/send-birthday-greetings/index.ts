@@ -190,6 +190,11 @@ serve(async (req) => {
       await new Promise((r) => setTimeout(r, 2500));
     }
 
+    if (failCount > 0) {
+      await notifyAdmins(supabase, `⚠️ Aniversariantes: ${failCount} envio(s) falharam hoje`,
+        `Total: ${todayList.length} · Enviados: ${sentCount} · Falhas: ${failCount} · Sem telefone: ${noPhoneCount}. Veja /juridico/aniversariantes → aba Diagnóstico.`);
+    }
+
     return new Response(
       JSON.stringify({
         total: todayList.length,
