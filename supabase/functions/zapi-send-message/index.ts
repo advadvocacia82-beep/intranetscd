@@ -122,87 +122,150 @@ serve(async (req) => {
       });
     }
 
-    let zapiEndpoint = "";
-    let zapiBody: any = {};
-
     const type = messageType || "text";
+    const todayIso = new Date().toISOString().split("T")[0];
 
-    if (type === "text") {
-      zapiEndpoint = "/send-text";
-      zapiBody = { phone: recipient, message: content };
-    } else if (type === "image") {
-      zapiEndpoint = "/send-image";
-      if (fileBase64) {
-        zapiBody = {
-          phone: recipient,
-          image: fileBase64,
-          caption: content || "",
-        };
-      } else {
-        zapiBody = { phone: recipient, image: fileUrl, caption: content || "" };
+    // ── Birthday: server-side dedup + instance status check ─────────────
+    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      if (birthdayLog.clientId) {
+        const { data: existing } = await supabase
+          .from("birthday_greetings_log")
+          .select("id, status")
+          .eq("client_id", birthdayLog.clientId)
+          .eq("sent_date", todayIso)
+          .eq("status", "sent")
+          .maybeSingle();
+        if (existing) {
+          return new Response(
+            JSON.stringify({
+              error: "Cliente já recebeu mensagem de aniversário hoje.",
+              alreadySent: true,
+            }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
       }
-    } else if (type === "document") {
-      zapiEndpoint = "/send-document/pdf";
-      if (fileBase64) {
-        zapiBody = {
-          phone: recipient,
-          document: fileBase64,
-          fileName: fileName || "document.pdf",
-          caption: content || "",
-        };
-      } else {
-        zapiBody = {
-          phone: recipient,
-          document: fileUrl,
-          fileName: fileName || "document.pdf",
-          caption: content || "",
-        };
+      // Check Z-API instance connection
+      try {
+        const st = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+        const stData = await st.json();
+        const connected = stData?.connected === true || stData?.status === "connected";
+        if (!connected) {
+          await supabase.from("birthday_greetings_log").insert({
+            client_name: birthdayLog.clientName,
+            client_phone: birthdayLog.clientPhone,
+            client_id: birthdayLog.clientId ?? null,
+            sent_date: todayIso,
+            status: "failed",
+            error_message: `Instância WhatsApp desconectada: ${JSON.stringify(stData).slice(0, 400)}`,
+            sent_by: birthdayLog.sentBy ?? null,
+            sent_type: birthdayLog.sentType ?? "manual",
+          });
+          return new Response(
+            JSON.stringify({
+              error: "Instância oficial do WhatsApp está desconectada. Reconecte antes de enviar.",
+              status: stData,
+            }),
+            { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      } catch (e) {
+        console.error("[zapi-send-message] status check failed", e);
       }
-    } else if (type === "video") {
-      zapiEndpoint = "/send-video";
-      if (fileBase64) {
-        zapiBody = {
-          phone: recipient,
-          video: fileBase64,
-          caption: content || "",
-        };
-      } else {
-        zapiBody = { phone: recipient, video: fileUrl, caption: content || "" };
-      }
-    } else if (type === "audio" || type === "ptt") {
-      zapiEndpoint = "/send-audio";
-      zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
     }
 
-    const zapiStarted = Date.now();
-    const zapiRes = await fetch(`${BASE_URL}${zapiEndpoint}`, {
-      method: "POST",
-      headers: ZAPI_HEADERS,
-      body: JSON.stringify(zapiBody),
-    });
-    const latencyMs = Date.now() - zapiStarted;
+    // ── Send helper (returns { ok, data, endpoint, body, latency, status }) ─
+    const sendOne = async (endpoint: string, body: any) => {
+      const started = Date.now();
+      const res = await fetch(`${BASE_URL}${endpoint}`, {
+        method: "POST",
+        headers: ZAPI_HEADERS,
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      const succeeded =
+        res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
+      return { ok: succeeded, data, endpoint, body, latency: Date.now() - started, http: res.status };
+    };
 
-    const zapiData = await zapiRes.json();
+    // ── Birthday two-step (video first, then text) ──────────────────────
+    let zapiEndpoint = "";
+    let zapiBody: any = {};
+    let zapiData: any = null;
+    let deliverySucceeded = false;
+    let latencyMs = 0;
+    let zapiHttpStatus = 200;
+    const isBirthdayVideo =
+      birthdayLog?.clientName && type === "video" && (fileUrl || fileBase64) && content;
+
+    if (isBirthdayVideo) {
+      // 1) Send video WITHOUT caption
+      const videoPayload: any = { phone: recipient };
+      if (fileBase64) videoPayload.video = fileBase64;
+      else videoPayload.video = fileUrl;
+      const videoRes = await sendOne("/send-video", videoPayload);
+      if (!videoRes.ok) {
+        zapiEndpoint = videoRes.endpoint;
+        zapiBody = videoRes.body;
+        zapiData = { step: "video", ...videoRes.data };
+        deliverySucceeded = false;
+        latencyMs = videoRes.latency;
+        zapiHttpStatus = videoRes.http;
+      } else {
+        // 2) Send text as separate message
+        await new Promise((r) => setTimeout(r, 1500));
+        const textRes = await sendOne("/send-text", { phone: recipient, message: content });
+        zapiEndpoint = "/send-video + /send-text";
+        zapiBody = { video: videoPayload, text: { phone: recipient, message: content } };
+        zapiData = { video: videoRes.data, text: textRes.data };
+        deliverySucceeded = textRes.ok;
+        latencyMs = videoRes.latency + textRes.latency;
+        zapiHttpStatus = textRes.http;
+      }
+    } else {
+      if (type === "text") {
+        zapiEndpoint = "/send-text";
+        zapiBody = { phone: recipient, message: content };
+      } else if (type === "image") {
+        zapiEndpoint = "/send-image";
+        zapiBody = fileBase64
+          ? { phone: recipient, image: fileBase64, caption: content || "" }
+          : { phone: recipient, image: fileUrl, caption: content || "" };
+      } else if (type === "document") {
+        zapiEndpoint = "/send-document/pdf";
+        zapiBody = fileBase64
+          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: content || "" }
+          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
+      } else if (type === "video") {
+        zapiEndpoint = "/send-video";
+        zapiBody = fileBase64
+          ? { phone: recipient, video: fileBase64, caption: content || "" }
+          : { phone: recipient, video: fileUrl, caption: content || "" };
+      } else if (type === "audio" || type === "ptt") {
+        zapiEndpoint = "/send-audio";
+        zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
+      }
+      const r = await sendOne(zapiEndpoint, zapiBody);
+      zapiData = r.data;
+      deliverySucceeded = r.ok;
+      latencyMs = r.latency;
+      zapiHttpStatus = r.http;
+    }
+
     console.log("Z-API response:", zapiData);
-
-    const deliverySucceeded =
-      zapiRes.ok &&
-      !zapiData?.error &&
-      Boolean(zapiData?.messageId || zapiData?.id || zapiData?.zaapId);
+    const zapiRes = { ok: deliverySucceeded, status: zapiHttpStatus } as any;
 
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
-      const today = new Date().toISOString().split("T")[0];
       const logStatus = deliverySucceeded ? "sent" : "failed";
-      const logError = deliverySucceeded ? null : JSON.stringify(zapiData);
+      const logError = deliverySucceeded ? null : JSON.stringify(zapiData).slice(0, 2000);
 
-      // Always insert a new row (constraint was removed to allow multiple attempts per day)
       const { error: birthdayLogError } = await supabase
         .from("birthday_greetings_log")
         .insert({
           client_name: birthdayLog.clientName,
           client_phone: birthdayLog.clientPhone,
           client_id: birthdayLog.clientId ?? null,
-          sent_date: today,
+          sent_date: todayIso,
           status: logStatus,
           error_message: logError,
           sent_by: birthdayLog.sentBy ?? null,
@@ -212,9 +275,7 @@ serve(async (req) => {
       if (birthdayLogError) {
         console.error("Birthday log insert error:", birthdayLogError);
       } else {
-        console.log(
-          `Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`,
-        );
+        console.log(`Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`);
       }
     }
 
