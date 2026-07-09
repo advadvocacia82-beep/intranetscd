@@ -72,6 +72,8 @@ serve(async (req) => {
     const connected = statusData?.connected === true || statusData?.status === "connected";
     if (!connected) {
       console.error("[send-birthday-greetings] Instância desconectada:", statusData);
+      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp desconectada",
+        `O cron diário não conseguiu rodar porque a instância oficial (${INSTANCE_ID}) está desconectada. Reconecte para retomar os envios.`);
       return new Response(
         JSON.stringify({ error: "Instância oficial do WhatsApp está desconectada.", status: statusData }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
