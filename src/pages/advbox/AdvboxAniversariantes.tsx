@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
+import BirthdayDiagnosticsPanel from "@/components/advbox/BirthdayDiagnosticsPanel";
+import { Activity } from "lucide-react";
 import { maskPhone, unmask } from "@/lib/masks";
 import { addDays } from "date-fns";
 
