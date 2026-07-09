@@ -45,6 +45,24 @@ Atenciosamente,
 
 SCD – Sueli Advocacia Individual`;
 
+async function notifyAdmins(supabase: any, title: string, body: string) {
+  try {
+    const { data: admins } = await supabase.from("user_roles").select("user_id").eq("role", "admin");
+    if (!admins?.length) return;
+    const rows = admins.map((a: any) => ({
+      user_id: a.user_id,
+      type: "birthday_cron_alert",
+      title,
+      body,
+      link: "/juridico/aniversariantes",
+      metadata: {},
+    }));
+    await supabase.from("notifications").insert(rows);
+  } catch (e) {
+    console.error("[notifyAdmins]", e);
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
