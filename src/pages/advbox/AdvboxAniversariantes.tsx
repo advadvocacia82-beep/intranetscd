@@ -1045,6 +1045,10 @@ export default function AdvboxAniversariantes() {
           <BirthdayHistoryPanel />
         </TabsContent>
 
+        <TabsContent value="diagnostico" className="mt-4">
+          <BirthdayDiagnosticsPanel />
+        </TabsContent>
+
         <TabsContent value="configuracoes" className="mt-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <VideoUploadSection currentVideoUrl={activeVideoUrl} onVideoChange={handleVideoChange} />
