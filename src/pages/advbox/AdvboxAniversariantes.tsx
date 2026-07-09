@@ -982,6 +982,7 @@ export default function AdvboxAniversariantes() {
         <TabsList>
           <TabsTrigger value="aniversariantes" className="gap-1.5"><Cake className="w-4 h-4" /> Aniversariantes</TabsTrigger>
           <TabsTrigger value="historico" className="gap-1.5"><History className="w-4 h-4" /> Histórico</TabsTrigger>
+          <TabsTrigger value="diagnostico" className="gap-1.5"><Activity className="w-4 h-4" /> Diagnóstico</TabsTrigger>
           <TabsTrigger value="configuracoes" className="gap-1.5"><Settings className="w-4 h-4" /> Configurações</TabsTrigger>
         </TabsList>
 
