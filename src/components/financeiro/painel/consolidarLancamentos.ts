@@ -100,12 +100,16 @@ export type LancamentoConsolidado = {
 export type ConsolidationDiagnostics = {
   duplicidadesAdvboxRemovidas: number;
   duplicidadesAsaasRemovidas: number;
+  paisParcelasRemovidos: number;
+  duplicidadesMesmoValorRemovidas: number;
   totalDuplicidadesRemovidas: number;
 };
 
 let lastDiagnostics: ConsolidationDiagnostics = {
   duplicidadesAdvboxRemovidas: 0,
   duplicidadesAsaasRemovidas: 0,
+  paisParcelasRemovidos: 0,
+  duplicidadesMesmoValorRemovidas: 0,
   totalDuplicidadesRemovidas: 0,
 };
 
@@ -121,7 +125,45 @@ function normTipo(t: any): "receita" | "despesa" | "transferencia" {
 }
 
 const normalizeText = (value: any) =>
-  String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  String(value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function parcelaParts(row: RawFinLancamento): { atual: number; total: number; info: string } | null {
+  const text = String(row.descricao || "");
+  const explicit = text.match(/parcela\s*(\d{1,2})\s*de\s*(\d{1,2})/i);
+  if (explicit) {
+    const atual = Number(explicit[1]);
+    const total = Number(explicit[2]);
+    if (Number.isFinite(atual) && Number.isFinite(total) && total > 1) {
+      return { atual, total, info: `${atual}/${total}` };
+    }
+  }
+  const slash = text.match(/(?:^|\(|\s)(\d{1,2})\s*\/\s*(\d{1,2})(?:\)|\s|$)/);
+  if (slash) {
+    const atual = Number(slash[1]);
+    const total = Number(slash[2]);
+    if (Number.isFinite(atual) && Number.isFinite(total) && total > 1) {
+      return { atual, total, info: `${atual}/${total}` };
+    }
+  }
+  return null;
+}
+
+function descricaoSemParcela(value: any): string {
+  return normalizeText(value)
+    .replace(/^parcela\s*\d{1,2}\s*de\s*\d{1,2}\.?\s*/, "")
+    .replace(/^(\d{1,2})\s*\/\s*(\d{1,2})\.?\s*/, "")
+    .trim();
+}
+
+function valoresEquivalentes(a: number, b: number): boolean {
+  const tolerancia = Math.max(0.05, Math.abs(b) * 0.002);
+  return Math.abs(a - b) <= tolerancia;
+}
 
 // UNIFICADO COM FINANCEIRO PRINCIPAL: usamos o tipo e o valor EXATAMENTE como
 // vêm de fin_view_unificada (mesma fonte usada em /financeiro). Sem reclassificação
@@ -135,9 +177,7 @@ function normalizeAdvboxValue(_row: RawFinLancamento, value: number, _asaas?: As
 }
 
 function getParcelaInfo(row: RawFinLancamento): string | null {
-  const text = String(row.descricao || "");
-  const match = text.match(/(?:^|\(|\s)(\d{1,2}\s*\/\s*\d{1,2})(?:\)|\s|$)/);
-  return match ? match[1].replace(/\s/g, "") : null;
+  return parcelaParts(row)?.info ?? null;
 }
 
 function origemFor(row: RawFinLancamento): LancamentoConsolidado["origem"] {
@@ -267,42 +307,83 @@ export function consolidarLancamentos(
   // ==== RODADA 39: filtro de segurança "pai duplicado" ====
   // Remove qualquer lançamento pendente cujo valor == soma das parcelas de mesmo cliente
   // (com data_vencimento >= a do pai). Evita mostrar o "cabeça" duplicado ao lado das parcelas.
-  const parcelasIndex = new Map<string, { soma: number; qty: number; minDate: string }>();
+  const parcelasIndex = new Map<string, { soma: number; qty: number; minDate: string; maxTotal: number; valorReferencia: number }>();
   for (const r of out) {
     if (!r.isParcela) continue;
     if (!r.cliente_nome || !r.data_vencimento) continue;
-    const parcelaMatch = /Parcela\s*\d+\s*de\s*\d+\.?\s*/i;
-    const descBase = (r.descricao || "").replace(parcelaMatch, "").trim().toLowerCase();
+    const parts = parcelaParts(r as any);
+    const descBase = descricaoSemParcela(r.descricao);
     const key = `${r.cliente_nome.toLowerCase()}|${descBase}`;
-    const cur = parcelasIndex.get(key) ?? { soma: 0, qty: 0, minDate: r.data_vencimento };
+    const cur = parcelasIndex.get(key) ?? { soma: 0, qty: 0, minDate: r.data_vencimento, maxTotal: 0, valorReferencia: r.valor };
     cur.soma += r.valor;
     cur.qty += 1;
+    if (parts?.total && parts.total > cur.maxTotal) {
+      cur.maxTotal = parts.total;
+      cur.valorReferencia = r.valor;
+    }
     if (r.data_vencimento < cur.minDate) cur.minDate = r.data_vencimento;
     parcelasIndex.set(key, cur);
   }
 
   let paisDuplicadosRemovidos = 0;
-  const filtered = out.filter((r) => {
+  const semPais = out.filter((r) => {
     if (r.isParcela) return true;
-    if (r.status !== "pendente") return true;
+    if (!["pendente", "vencido", "boleto_gerado"].includes(r.status)) return true;
     if (r.asaas_charge_id) return true;
     if (!r.cliente_nome || !r.data_vencimento) return true;
-    const descBase = (r.descricao || "").trim().toLowerCase();
+    const descBase = descricaoSemParcela(r.descricao);
     const key = `${r.cliente_nome.toLowerCase()}|${descBase}`;
     const grupo = parcelasIndex.get(key);
     if (!grupo) return true;
-    if (grupo.qty < 2) return true;
-    if (Math.abs(grupo.soma - r.valor) >= 0.05) return true;
+    const totalEsperado = grupo.maxTotal > 1 ? grupo.valorReferencia * grupo.maxTotal : 0;
+    if (!valoresEquivalentes(grupo.soma, r.valor) && !valoresEquivalentes(totalEsperado, r.valor)) return true;
     if (r.data_vencimento > grupo.minDate) return true;
     paisDuplicadosRemovidos++;
     return false;
   });
 
+  const rankConfiabilidade = (r: LancamentoConsolidado) => {
+    if (r.asaas_charge_id) return 0;
+    if (!r.advbox_transaction_id) return 1;
+    return 2;
+  };
+
+  const mesmoValorIndex = new Map<string, LancamentoConsolidado[]>();
+  for (const r of semPais) {
+    if (r.tipo !== "receita") continue;
+    if (!["pendente", "vencido", "boleto_gerado"].includes(r.status)) continue;
+    if (!r.cliente_nome || !r.data_vencimento) continue;
+    const key = `${normalizeText(r.cliente_nome)}|${r.data_vencimento}|${r.valor.toFixed(2)}`;
+    const bucket = mesmoValorIndex.get(key) ?? [];
+    bucket.push(r);
+    mesmoValorIndex.set(key, bucket);
+  }
+
+  const removerMesmoValor = new Set<string>();
+  for (const bucket of mesmoValorIndex.values()) {
+    if (bucket.length < 2) continue;
+    const ordenados = [...bucket].sort((a, b) => {
+      const rank = rankConfiabilidade(a) - rankConfiabilidade(b);
+      if (rank !== 0) return rank;
+      return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+    });
+    for (const dup of ordenados.slice(1)) removerMesmoValor.add(dup.id);
+  }
+
+  let duplicidadesMesmoValorRemovidas = 0;
+  const filtered = semPais.filter((r) => {
+    if (!removerMesmoValor.has(r.id)) return true;
+    duplicidadesMesmoValorRemovidas++;
+    return false;
+  });
+
   lastDiagnostics = {
-    duplicidadesAdvboxRemovidas: duplicidadesAdvboxRemovidas + paisDuplicadosRemovidos,
+    duplicidadesAdvboxRemovidas: duplicidadesAdvboxRemovidas + paisDuplicadosRemovidos + duplicidadesMesmoValorRemovidas,
     duplicidadesAsaasRemovidas,
+    paisParcelasRemovidos: paisDuplicadosRemovidos,
+    duplicidadesMesmoValorRemovidas,
     totalDuplicidadesRemovidas:
-      duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas + paisDuplicadosRemovidos,
+      duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas + paisDuplicadosRemovidos + duplicidadesMesmoValorRemovidas,
   };
 
   return filtered;
