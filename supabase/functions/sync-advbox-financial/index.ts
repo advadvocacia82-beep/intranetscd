@@ -142,6 +142,90 @@ function extractBankInfo(tx: AdvboxTransaction): { bankId: number | null; bankNa
   return { bankId, bankName };
 }
 
+function normText(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function descSemParcela(value: unknown): string {
+  return normText(value)
+    .replace(/^parcela\s*\d{1,2}\s*de\s*\d{1,2}\.?\s*/, "")
+    .replace(/^\d{1,2}\s*\/\s*\d{1,2}\.?\s*/, "")
+    .trim();
+}
+
+function parcelaTotal(value: unknown): number | null {
+  const text = normText(value);
+  const explicit = text.match(/^parcela\s*\d{1,2}\s*de\s*(\d{1,2})/);
+  const slash = text.match(/^\d{1,2}\s*\/\s*(\d{1,2})/);
+  const total = Number(explicit?.[1] ?? slash?.[1] ?? 0);
+  return Number.isFinite(total) && total > 1 ? total : null;
+}
+
+function descEquivalente(parent: unknown, parcela: unknown): boolean {
+  const p = normText(parent);
+  const d = descSemParcela(parcela);
+  if (!p || !d) return false;
+  return p === d || p.includes(d) || d.includes(p);
+}
+
+function valoresEquivalentes(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * 0.002);
+}
+
+async function findAsaasMirror(
+  supabase: SupabaseClient,
+  clienteNome: string | null,
+  dueDate: string | null,
+  amount: number,
+  description: string | null | undefined,
+) {
+  if (!clienteNome || !dueDate || !amount) return null;
+  const { data } = await supabase
+    .from("fin_lancamentos")
+    .select("id, cliente_nome, valor, descricao, asaas_charge_id")
+    .eq("tipo", "receita")
+    .eq("data_vencimento", dueDate)
+    .not("asaas_charge_id", "is", null)
+    .gte("valor", amount - Math.max(0.05, amount * 0.002))
+    .lte("valor", amount + Math.max(0.05, amount * 0.002))
+    .limit(20);
+
+  return (data ?? []).find((row: any) =>
+    normText(row.cliente_nome) === normText(clienteNome)
+    && valoresEquivalentes(Number(row.valor), amount)
+    && (descSemParcela(row.descricao) === descSemParcela(description) || descEquivalente(description, row.descricao)),
+  ) ?? null;
+}
+
+async function hasInstallmentMirror(
+  supabase: SupabaseClient,
+  clienteNome: string | null,
+  dueDate: string | null,
+  amount: number,
+  description: string | null | undefined,
+) {
+  if (!clienteNome || !dueDate || !amount || parcelaTotal(description)) return null;
+  const { data } = await supabase
+    .from("fin_lancamentos")
+    .select("id, cliente_nome, valor, descricao, data_vencimento, asaas_charge_id")
+    .eq("tipo", "receita")
+    .gte("data_vencimento", dueDate)
+    .limit(500);
+
+  return (data ?? []).find((row: any) => {
+    const total = parcelaTotal(row.descricao);
+    return total
+      && normText(row.cliente_nome) === normText(clienteNome)
+      && descEquivalente(description, row.descricao)
+      && valoresEquivalentes(Number(row.valor) * total, amount);
+  }) ?? null;
+}
+
 async function resolveContaId(
   supabase: SupabaseClient,
   bankId: number | null,
@@ -353,6 +437,34 @@ Deno.serve(async (req) => {
             .from("advbox_clients").select("advbox_id, name")
             .ilike("name", clienteNome).maybeSingle();
           if (c3?.advbox_id) { clienteAdvId = c3.advbox_id as number; clienteNome = c3.name || clienteNome; }
+        }
+
+        const asaasMirror = normText(bankName).includes("asaas")
+          ? await findAsaasMirror(supabase, clienteNome, newDueDate, newAmount, tx.description)
+          : null;
+        if (asaasMirror) {
+          skipped++;
+          await supabase.from("advbox_financial_sync").upsert({
+            advbox_transaction_id: advId,
+            advbox_data: { ...tx, _ignored: true, _reason: "asaas_mirror_same_receivable" },
+            lancamento_id: asaasMirror.id,
+            last_updated: new Date().toISOString(),
+          }, { onConflict: "advbox_transaction_id" });
+          processed++;
+          continue;
+        }
+
+        const installmentMirror = await hasInstallmentMirror(supabase, clienteNome, newDueDate, newAmount, tx.description);
+        if (installmentMirror) {
+          skipped++;
+          await supabase.from("advbox_financial_sync").upsert({
+            advbox_transaction_id: advId,
+            advbox_data: { ...tx, _ignored: true, _reason: "parent_total_mirrors_installments" },
+            lancamento_id: installmentMirror.id,
+            last_updated: new Date().toISOString(),
+          }, { onConflict: "advbox_transaction_id" });
+          processed++;
+          continue;
         }
 
         // 1) tenta achar pelo advbox_transaction_id
