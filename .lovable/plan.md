@@ -1,54 +1,83 @@
-## Problema confirmado
 
-Auditoria em produção mostra **9 lançamentos "pai" duplicados** aparecendo lado a lado com suas parcelas em Receitas Pendentes:
+# Rodada 40 — Unificar KPIs financeiros e consertar tooltips
 
-| Cliente | Valor pai (duplicado) | Soma parcelas |
-|---|---|---|
-| EURICO SARAIVA DE OLIVEIRA | R$ 1.224,00 | 3× R$ 408,00 |
-| MATUZALEM SILVA FERREIRA | R$ 2.500,00 | 5× R$ 500,00 |
-| IONELE COSTA FERREIRA | R$ 1.621,00 | parcelas somam 1.620,99 |
-| JACIANE DOS SANTOS SOUSA | R$ 4.500,00 | parcelas somam 4.500,00 |
-| JEAN RIVERES BRAGA QUEIROZ | R$ 1.621,00 (2×) | parcelas somam 1.621,00 |
-| LAINE CAROLINA SILVA | R$ 1.621,00 | parcelas somam 1.620,99 |
-| OSEIAS BORGES LOPES | R$ 1.842,00 (2×) | parcelas somam 1.842,00 |
+## Diagnóstico
 
-Todos vieram do ADVBox: quando o lançamento é parcelado por lá, a API devolve tanto o "cabeça" (valor total) quanto cada parcela — o sync trouxe ambos e não há `parent_lancamento_id` ligando um ao outro.
+**Divergência de valores (Receitas do mês 132k vs Recebido 16k):**
 
-MARIA DO SOCORRO PANTOJA (R$ 3.100,00 "VALOR TOTAL R$ 7.560,00…") **não é duplicata** — é uma entrada real sem parcelas correspondentes; fica preservada.
+Cada tela usa uma regra diferente sobre a MESMA fonte (`fin_view_unificada`):
 
-## Solução (2 camadas)
+- **`TransacoesPage` — "Total recebido no mês" = R$ 16.335,77**
+  Só soma `tipo = receita` **AND** `status = recebido` cuja competência (`data_pagamento || data_vencimento || data_lancamento`) cai no mês. Correto.
 
-### 1. Migração — apagar os 9 pais duplicados existentes
+- **`VisaoPorClientePage` — "Receitas (mês)" = R$ 132.161,80**
+  Soma TODAS as receitas do mês independente do status (pendentes + atrasadas + recebidas). O rótulo diz "Receitas" mas o comportamento é "faturado + pendente". Isso é o que gera a divergência que a Suzane apontou.
 
-Detecção determinística no SQL, seguida de `DELETE` apenas dos pais que satisfazem TODAS as condições:
+- **"Despesas (mês)" e "Saldo (mês)"** têm o mesmo problema conceitual (misturam pagas + pendentes).
 
-- descrição NÃO contém "Parcela X de Y";
-- existem ≥2 parcelas (`Parcela N de M`) com mesmo `cliente_nome` e mesma `data_vencimento` do pai;
-- soma das parcelas (dessa série) = valor do pai (tolerância R$ 0,05);
-- status = `pendente` (não mexer em nada já pago/reconciliado);
-- `asaas_charge_id IS NULL` (não apagar nada com boleto emitido).
+- **"Inadimplência"** é acumulada de TODOS os clientes (não é do mês), o que também confunde.
 
-Antes do `DELETE`, gravar as linhas removidas em `fin_audit_log` com motivo `dedup_pai_parcelas_rodada39` para auditoria/rollback manual.
+**Tooltips não abrem:**
+O componente `src/components/ui/HelpTip.tsx` usa apenas o atributo HTML nativo `title`. Isso:
+- só aparece em hover longo (~700ms) no desktop;
+- não abre no clique;
+- não funciona em mobile/touch.
+Por isso "clico no ? e não abre nada".
 
-### 2. Guarda anti-regressão (backend + frontend)
+## Fonte da verdade
 
-**Backend — trigger `fin_lancamentos_prevent_parent_duplicate`** (BEFORE INSERT):
-- se o novo registro veio do ADVBox, não é parcela e já existem parcelas cadastradas com mesmo cliente + mesma data + soma = valor, marca `pendente_sync_advbox = false` e insere com `status='ignorado_duplicata_pai'` (mantém rastreio) ao invés de virar receita pendente.
+A tela **Transações** é a fonte oficial (já é a origem dos relatórios PDF e a que a Suzane usa como referência). "Visão por Cliente" precisa reproduzir exatamente a mesma matemática.
 
-**Frontend — `consolidarLancamentos.ts`**: filtro final que remove da lista qualquer item onde `!isParcela && cliente + data + valor == soma(parcelas do mesmo cliente com data ≥ data do pai)`. Garante que, mesmo se um pai escapar do backend, ele não aparece na tela.
+## Mudanças
 
-**Sync `advbox-sync-transactions`**: ao processar cada página, se a transação parece ser "cabeça de série" (tem campo `installments`/`parcels_total > 1` na API) e as parcelas filhas já foram sincronizadas, pular o upsert.
+### 1) `src/pages/financeiro/VisaoPorClientePage.tsx` — reescrever `kpisMes`
 
-## Validação ao final
+Substituir os 4 KPIs por 5 alinhados com Transações, usando as mesmas regras:
 
-- SQL: `SELECT count(*) … WHERE descricao !~ 'Parcela' AND …` = 0 pais duplicados restantes.
-- Aba `/financeiro/transacoes` › Pendentes › mês 07/2026: Eurico mostra só 3× R$ 408, Matuzalém só 5× R$ 500, não aparecem mais os R$ 1.224 nem R$ 2.500.
-- Total de linhas pendentes cai de 50 para 41 (9 pais removidos).
-- MARIA DO SOCORRO PANTOJA continua visível (não é duplicata).
-- Rodar `advbox-sync-transactions` manualmente e confirmar que os 9 pais NÃO voltam.
+- **Recebido no mês** — `tipo=receita`, `status ∈ {recebido, pago}`, competência dentro do mês (mesma função `calcCompetencia` da TransacoesPage).
+- **Pendente no mês** — `tipo=receita`, `status ∈ {pendente, atrasado}`, `data_vencimento` no mês. Subtítulo pequeno com o histórico total (idêntico ao card de Transações "Histórico: R$ …").
+- **Despesas pagas no mês** — `tipo=despesa`, `status ∈ {pago, recebido}`, competência no mês.
+- **Saldo do mês** — `recebido_mes − despesas_pagas_mes` (a mesma conta que aparece nos relatórios).
+- **Inadimplência (acumulada)** — mantém, mas com rótulo esclarecendo que é acumulada.
 
-## Não regredir
+Extrair a lógica de competência/status para pequenos helpers locais (`inMonthCompetencia`, `normalizeStatus`) — copiar de `TransacoesPage.tsx` (linhas 121-138) para evitar dependência circular.
 
-Rodadas 31–38.1 (autocomplete, sync CPF, ordenação, constraint UNIQUE, reconciliar-status, dedup lógica, telas Inadimplência/Precatórios/Relatório Gerencial, 2ª via boleto, filtros Inadimplência, advbox_push_log, cron reconciliar, botão excluir individual em duplicações, filtro mês em Pendentes, aniversariantes com diagnóstico).
+### 2) Substituir `HelpTip` por Popover clicável
 
-Publica automático ao fim.
+Reescrever `src/components/ui/HelpTip.tsx` para usar `@/components/ui/popover` (shadcn) — abre no clique, funciona em touch, fecha ao clicar fora:
+
+```tsx
+<Popover>
+  <PopoverTrigger asChild>
+    <button type="button" aria-label={text}
+      className="inline-flex cursor-pointer text-muted-foreground hover:text-foreground">
+      <HelpCircle className="h-3.5 w-3.5" />
+    </button>
+  </PopoverTrigger>
+  <PopoverContent side="top" className="max-w-xs text-xs leading-relaxed">
+    {text}
+  </PopoverContent>
+</Popover>
+```
+
+Mantém a assinatura `<HelpTip text="…" />` → não precisa alterar chamadores. Também continua funcionando em hover (Radix Popover permite trigger por clique; hover no ícone segue mostrando cursor-help).
+
+### 3) Textos dos tooltips atualizados
+
+Reescrever os `text=` dos 5 cards para deixar claro exatamente o que cada valor significa e por que ele bate com Transações, ex.:
+- "Recebido no mês — soma dos pagamentos confirmados (status Recebido) com data de pagamento dentro do mês atual. Igual ao card 'Total recebido no mês' da tela Transações."
+
+## Validação
+
+1. Abrir `/financeiro/visao-por-cliente` e `/financeiro/transacoes` lado a lado com Mês=07 Ano=2026:
+   - "Recebido no mês" (Visão por Cliente) === "Total recebido no mês" (Transações) === **R$ 16.335,77**.
+   - "Pendente no mês" === **R$ 97.866,54** com subtítulo "Histórico: R$ 627.435,85".
+   - "Despesas pagas no mês" === **R$ 25.177,40**.
+   - "Saldo" === 16.335,77 − 25.177,40 = **−R$ 8.841,63** (bate com o valor que já aparecia).
+2. Clicar em cada `?` dos 5 cards → popover abre com o texto explicativo. Clicar fora fecha.
+3. Repetir em mobile (viewport < 768px) — popover funciona por toque.
+4. Rodar `tsgo` para garantir tipos.
+
+## Fora de escopo
+
+Sem mudanças em queries SQL, sem migrations, sem alteração em Transações, Painel, Boletos, Inadimplência. Nenhuma regressão nas rodadas 31–39.

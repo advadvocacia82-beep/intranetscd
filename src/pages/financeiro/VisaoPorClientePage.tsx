@@ -200,31 +200,50 @@ export default function VisaoPorClientePage() {
     return Array.from(map.values());
   }, [movs]);
 
-  // KPIs globais do mês
+  // KPIs globais do mês — MESMA lógica usada na aba Transações (fonte da verdade).
+  // Recebido/Despesas pagas usam "competência" (data_pagamento || data_vencimento || created_at).
+  // Pendente do mês usa data_vencimento no mês. Histórico é o acumulado de pendentes.
   const kpisMes = useMemo(() => {
     const inicio = startOfMonth(new Date()).toISOString().slice(0, 10);
     const fim = endOfMonth(new Date()).toISOString().slice(0, 10);
-    let receitas = 0,
-      despesas = 0,
-      recebido = 0,
-      pago = 0,
-      inad = 0;
     const today = new Date();
+    const inMonth = (d: string | null | undefined) => !!d && d >= inicio && d <= fim;
+    const competencia = (m: Mov) =>
+      (m.status === "pago" || m.status === "recebido")
+        ? (m.data_pagamento || m.data_vencimento || m.created_at?.slice(0, 10) || null)
+        : (m.data_vencimento || m.created_at?.slice(0, 10) || m.data_pagamento || null);
+
+    let recebidoMes = 0;
+    let despesasPagasMes = 0;
+    let pendenteMes = 0;
+    let pendenteHist = 0;
+    let inadimplencia = 0;
+
     for (const m of movs) {
-      const ref = m.data_pagamento || m.data_vencimento;
-      if (!ref || ref < inicio || ref > fim) continue;
-      const v = Number(m.valor || 0);
+      if (m.status === "cancelado") continue;
+      const v = Math.abs(Number(m.valor || 0));
+      const pago = m.status === "pago" || m.status === "recebido";
+      const comp = competencia(m);
+
       if (m.tipo === "receita") {
-        receitas += v;
-        if (m.status === "pago" || m.status === "recebido") recebido += v;
-        else if (m.status !== "cancelado" && m.data_vencimento && parseISO(m.data_vencimento) < today)
-          inad += v;
+        if (pago && inMonth(comp)) recebidoMes += v;
+        if (!pago) {
+          pendenteHist += v;
+          if (inMonth(m.data_vencimento)) pendenteMes += v;
+          if (m.data_vencimento && parseISO(m.data_vencimento) < today) inadimplencia += v;
+        }
       } else if (m.tipo === "despesa") {
-        despesas += v;
-        if (m.data_pagamento) pago += v;
+        if (pago && inMonth(comp)) despesasPagasMes += v;
       }
     }
-    return { receitas, despesas, saldo: recebido - pago, inadimplencia: inad };
+    return {
+      recebidoMes,
+      despesasPagasMes,
+      pendenteMes,
+      pendenteHist,
+      inadimplencia,
+      saldo: recebidoMes - despesasPagasMes,
+    };
   }, [movs]);
 
   // Filtragem + ordenação da lista de clientes
@@ -331,31 +350,41 @@ export default function VisaoPorClientePage() {
       headerAction={<ManualHelpButton section="fin-visao-cliente" />}
     >
 
-      {/* KPIs globais */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+      {/* KPIs globais — alinhados 1:1 com a aba Transações (fonte da verdade) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
         <Card className="rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <TrendingUp className="w-3 h-3 text-emerald-600" /> Receitas (mês)
-              <HelpTip text="Soma de todos os valores recebidos no mês atual — manual, Asaas, PIX, boleto. Não inclui pendentes." />
+              <TrendingUp className="w-3 h-3 text-emerald-600" /> Recebido no mês
+              <HelpTip text="Soma dos pagamentos confirmados (status Recebido) com data de pagamento dentro do mês atual. Bate exatamente com o card 'Total recebido no mês' da tela Transações." />
             </div>
-            <p className="text-xl font-bold mt-1">{fmt(kpisMes.receitas)}</p>
+            <p className="text-xl font-bold mt-1 text-emerald-600">{fmt(kpisMes.recebidoMes)}</p>
           </CardContent>
         </Card>
         <Card className="rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <TrendingDown className="w-3 h-3 text-red-600" /> Despesas (mês)
-              <HelpTip text="Soma de todos os pagamentos saídos no mês atual." />
+              <Clock className="w-3 h-3 text-amber-600" /> Pendente no mês
+              <HelpTip text="Receitas com vencimento no mês atual que ainda não foram pagas (Pendente + Em atraso). Igual ao card 'Total pendente' de Transações. Abaixo, o histórico é o acumulado de TODOS os pendentes (mês + anteriores)." />
             </div>
-            <p className="text-xl font-bold mt-1">{fmt(kpisMes.despesas)}</p>
+            <p className="text-xl font-bold mt-1 text-amber-600">{fmt(kpisMes.pendenteMes)}</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">Histórico: {fmt(kpisMes.pendenteHist)}</p>
           </CardContent>
         </Card>
         <Card className="rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Wallet className="w-3 h-3 text-primary" /> Saldo (mês)
-              <HelpTip text="Receitas menos Despesas do mês atual." />
+              <TrendingDown className="w-3 h-3 text-red-600" /> Despesas pagas no mês
+              <HelpTip text="Soma das despesas efetivamente pagas (status Pago) com data de pagamento dentro do mês atual. Bate com 'Despesas pagas no mês' de Transações." />
+            </div>
+            <p className="text-xl font-bold mt-1 text-red-600">{fmt(kpisMes.despesasPagasMes)}</p>
+          </CardContent>
+        </Card>
+        <Card className="rounded-2xl">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Wallet className="w-3 h-3 text-primary" /> Saldo do mês
+              <HelpTip text="Recebido no mês menos Despesas pagas no mês. Não inclui pendentes." />
             </div>
             <p
               className={cn(
@@ -370,13 +399,14 @@ export default function VisaoPorClientePage() {
         <Card className="rounded-2xl">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <AlertCircle className="w-3 h-3 text-amber-600" /> Inadimplência
-              <HelpTip text="Total de cobranças vencidas e não pagas (acumulado, todos os clientes)." />
+              <AlertCircle className="w-3 h-3 text-amber-600" /> Inadimplência (acumulada)
+              <HelpTip text="Total de cobranças com vencimento passado ainda não pagas — acumulado histórico de todos os clientes, não apenas do mês." />
             </div>
             <p className="text-xl font-bold mt-1 text-amber-600">{fmt(kpisMes.inadimplencia)}</p>
           </CardContent>
         </Card>
       </div>
+
 
       <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4">
         {/* PAINEL ESQUERDO — lista de clientes */}
