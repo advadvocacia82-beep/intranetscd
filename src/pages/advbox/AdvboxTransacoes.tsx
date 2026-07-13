@@ -168,6 +168,85 @@ function mapAsaasBillingType(t: string): string {
   return m[t] || t.toLowerCase();
 }
 
+function normText(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function descSemParcela(value: unknown): string {
+  return normText(value)
+    .replace(/^parcela\s*\d{1,2}\s*de\s*\d{1,2}\.?\s*/, "")
+    .replace(/^\d{1,2}\s*\/\s*\d{1,2}\.?\s*/, "")
+    .trim();
+}
+
+function parcelaTotal(value: unknown): number | null {
+  const text = normText(value);
+  const explicit = text.match(/^parcela\s*\d{1,2}\s*de\s*(\d{1,2})/);
+  const slash = text.match(/^\d{1,2}\s*\/\s*(\d{1,2})/);
+  const total = Number(explicit?.[1] ?? slash?.[1] ?? 0);
+  return Number.isFinite(total) && total > 1 ? total : null;
+}
+
+function valoresEquivalentes(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(0.05, Math.abs(b) * 0.002);
+}
+
+function descEquivalente(parent: string, parcela: string): boolean {
+  const p = normText(parent);
+  const d = descSemParcela(parcela);
+  return !!p && !!d && (p === d || p.includes(d) || d.includes(p));
+}
+
+function dedupeTransacoes(rows: UnifiedTx[]): UnifiedTx[] {
+  const parcelas = rows.filter((r) => parcelaTotal(r.descricao));
+  const removerPais = new Set<string>();
+
+  for (const parent of rows) {
+    if (parcelaTotal(parent.descricao)) continue;
+    if (parent.tipo !== "receita" || !["pendente", "atrasado"].includes(parent.status)) continue;
+    if (!parent.cliente_nome || !parent.data_vencimento) continue;
+    const hasParcelaEquivalente = parcelas.some((parcela) => {
+      const total = parcelaTotal(parcela.descricao);
+      return total
+        && normText(parcela.cliente_nome) === normText(parent.cliente_nome)
+        && (parcela.data_vencimento || "") >= (parent.data_vencimento || "")
+        && descEquivalente(parent.descricao, parcela.descricao)
+        && valoresEquivalentes(parcela.valor * total, parent.valor);
+    });
+    if (hasParcelaEquivalente) removerPais.add(parent.id);
+  }
+
+  const semPais = rows.filter((r) => !removerPais.has(r.id));
+  const grupos = new Map<string, UnifiedTx[]>();
+  for (const row of semPais) {
+    if (row.tipo !== "receita" || !["pendente", "atrasado"].includes(row.status)) continue;
+    if (!row.cliente_nome || !row.data_vencimento) continue;
+    const key = `${normText(row.cliente_nome)}|${row.data_vencimento}|${row.valor.toFixed(2)}`;
+    const group = grupos.get(key) ?? [];
+    group.push(row);
+    grupos.set(key, group);
+  }
+
+  const removerMesmoValor = new Set<string>();
+  for (const group of grupos.values()) {
+    if (group.length < 2) continue;
+    const sorted = [...group].sort((a, b) => {
+      const rankA = a.source === "asaas" || a.raw?.asaas_charge_id ? 0 : a.raw?.advbox_transaction_id ? 2 : 1;
+      const rankB = b.source === "asaas" || b.raw?.asaas_charge_id ? 0 : b.raw?.advbox_transaction_id ? 2 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      return String(a.raw?.created_at ?? "").localeCompare(String(b.raw?.created_at ?? ""));
+    });
+    for (const dup of sorted.slice(1)) removerMesmoValor.add(dup.id);
+  }
+
+  return semPais.filter((row) => !removerMesmoValor.has(row.id));
+}
+
 export default function AdvboxTransacoes() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -302,7 +381,7 @@ export default function AdvboxTransacoes() {
       });
 
 
-    return [...fromInternal, ...fromAsaas];
+    return dedupeTransacoes([...fromInternal, ...fromAsaas]);
   }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
 
   // Filtros client-side (período aplicado sobre a competência financeira)

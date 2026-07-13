@@ -300,10 +300,9 @@ Deno.serve(async (req) => {
         payload.lawsuit_id = Number(l.processo_id);
       }
 
-      // ---------- RODADA 36: IDEMPOTÊNCIA ANTI-DUPLICAÇÃO ----------
-      // Antes de POST, procura outro fin_lancamento com mesma "fingerprint"
-      // (cliente + valor + vencimento + descrição) que já tenha advbox_transaction_id.
-      // Se existir, reaproveita esse ID (vira PUT) — evita criar duplicata no ADVBox.
+      // Idempotência anti-duplicação: antes de POST, procura outro lançamento
+      // equivalente já vinculado ao ADVBox. Primeiro tenta o fingerprint estrito;
+      // se não achar, usa cliente + valor + vencimento para impedir reenvios como Valda.
       let effectiveAdvboxId: string | null = l.advbox_transaction_id ?? null;
       let effectiveIsUpdate = isUpdate;
       if (!effectiveAdvboxId) {
@@ -317,7 +316,19 @@ Deno.serve(async (req) => {
         if (l.data_vencimento) fpQuery.eq("data_vencimento", l.data_vencimento);
         if (l.cliente_nome) fpQuery.eq("cliente_nome", l.cliente_nome);
         if (l.descricao) fpQuery.eq("descricao", l.descricao);
-        const { data: fpMatches } = await fpQuery;
+        let { data: fpMatches } = await fpQuery;
+        if ((!fpMatches || fpMatches.length === 0) && l.cliente_nome && l.data_vencimento) {
+          const { data: looseMatches } = await supabase
+            .from("fin_lancamentos")
+            .select("id, advbox_transaction_id")
+            .not("advbox_transaction_id", "is", null)
+            .eq("valor", Number(l.valor))
+            .eq("data_vencimento", l.data_vencimento)
+            .eq("cliente_nome", l.cliente_nome)
+            .neq("id", l.id)
+            .limit(5);
+          fpMatches = looseMatches;
+        }
         if (fpMatches && fpMatches.length > 0) {
           effectiveAdvboxId = String(fpMatches[0].advbox_transaction_id);
           effectiveIsUpdate = true;

@@ -24,6 +24,7 @@ import {
   computeRange,
   filtrarLancamentos,
   calcTotais,
+  getConsolidationDiagnostics,
   type DateField,
   type Periodo,
 } from "./consolidarLancamentos";
@@ -127,7 +128,7 @@ export default function TransacoesTab() {
       else if (r.origem.includes("asaas")) byOrigem.asaas++;
       else byOrigem.local++;
     }
-    return { ...byOrigem, consolidado: allRowsEnriched.length, aposFiltros: list.length };
+    return { ...byOrigem, consolidado: allRowsEnriched.length, aposFiltros: list.length, dedupe: getConsolidationDiagnostics() };
   }, [allRowsEnriched, list]);
 
   async function handleSyncTx() {
@@ -172,6 +173,8 @@ export default function TransacoesTab() {
           <span>ADVBOX: <strong className="text-foreground">{debug.advbox}</strong></span>
           <span>Asaas: <strong className="text-foreground">{debug.asaas}</strong></span>
           <span>Consolidado: <strong className="text-foreground">{debug.consolidado}</strong></span>
+          <span>Pais ocultos: <strong className="text-foreground">{debug.dedupe.paisParcelasRemovidos}</strong></span>
+          <span>Mesmo valor ocultos: <strong className="text-foreground">{debug.dedupe.duplicidadesMesmoValorRemovidas}</strong></span>
           <span>Após filtros: <strong className={cn(debug.aposFiltros === 0 ? "text-destructive" : "text-success")}>{debug.aposFiltros}</strong></span>
           {(isLoading || nomesLoading) && <span className="text-muted-foreground">(carregando…)</span>}
         </CardContent>
