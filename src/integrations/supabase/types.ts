@@ -10824,11 +10824,19 @@ export type Database = {
       }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
+      fin_desc_equivalente: {
+        Args: { p_parcela: string; p_parent: string }
+        Returns: boolean
+      }
+      fin_desc_sem_parcela: { Args: { p_text: string }; Returns: string }
       fin_inferir_subtipo: {
         Args: { p_categoria: string; p_descricao: string; p_tipo: string }
         Returns: string
       }
+      fin_is_parcela: { Args: { p_text: string }; Returns: boolean }
+      fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
+      fin_parcela_total: { Args: { p_text: string }; Returns: number }
       get_agent_effective_config: {
         Args: { p_agent_id: string }
         Returns: Json
