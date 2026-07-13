@@ -264,13 +264,48 @@ export function consolidarLancamentos(
     });
   }
 
+  // ==== RODADA 39: filtro de segurança "pai duplicado" ====
+  // Remove qualquer lançamento pendente cujo valor == soma das parcelas de mesmo cliente
+  // (com data_vencimento >= a do pai). Evita mostrar o "cabeça" duplicado ao lado das parcelas.
+  const parcelasIndex = new Map<string, { soma: number; qty: number; minDate: string }>();
+  for (const r of out) {
+    if (!r.isParcela) continue;
+    if (!r.cliente_nome || !r.data_vencimento) continue;
+    const parcelaMatch = /Parcela\s*\d+\s*de\s*\d+\.?\s*/i;
+    const descBase = (r.descricao || "").replace(parcelaMatch, "").trim().toLowerCase();
+    const key = `${r.cliente_nome.toLowerCase()}|${descBase}`;
+    const cur = parcelasIndex.get(key) ?? { soma: 0, qty: 0, minDate: r.data_vencimento };
+    cur.soma += r.valor;
+    cur.qty += 1;
+    if (r.data_vencimento < cur.minDate) cur.minDate = r.data_vencimento;
+    parcelasIndex.set(key, cur);
+  }
+
+  let paisDuplicadosRemovidos = 0;
+  const filtered = out.filter((r) => {
+    if (r.isParcela) return true;
+    if (r.status !== "pendente") return true;
+    if (r.asaas_charge_id) return true;
+    if (!r.cliente_nome || !r.data_vencimento) return true;
+    const descBase = (r.descricao || "").trim().toLowerCase();
+    const key = `${r.cliente_nome.toLowerCase()}|${descBase}`;
+    const grupo = parcelasIndex.get(key);
+    if (!grupo) return true;
+    if (grupo.qty < 2) return true;
+    if (Math.abs(grupo.soma - r.valor) >= 0.05) return true;
+    if (r.data_vencimento > grupo.minDate) return true;
+    paisDuplicadosRemovidos++;
+    return false;
+  });
+
   lastDiagnostics = {
-    duplicidadesAdvboxRemovidas,
+    duplicidadesAdvboxRemovidas: duplicidadesAdvboxRemovidas + paisDuplicadosRemovidos,
     duplicidadesAsaasRemovidas,
-    totalDuplicidadesRemovidas: duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas,
+    totalDuplicidadesRemovidas:
+      duplicidadesAdvboxRemovidas + duplicidadesAsaasRemovidas + paisDuplicadosRemovidos,
   };
 
-  return out;
+  return filtered;
 }
 
 // ===== Helpers de filtro e cálculo =====
