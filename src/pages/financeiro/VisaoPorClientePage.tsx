@@ -200,31 +200,50 @@ export default function VisaoPorClientePage() {
     return Array.from(map.values());
   }, [movs]);
 
-  // KPIs globais do mês
+  // KPIs globais do mês — MESMA lógica usada na aba Transações (fonte da verdade).
+  // Recebido/Despesas pagas usam "competência" (data_pagamento || data_vencimento || created_at).
+  // Pendente do mês usa data_vencimento no mês. Histórico é o acumulado de pendentes.
   const kpisMes = useMemo(() => {
     const inicio = startOfMonth(new Date()).toISOString().slice(0, 10);
     const fim = endOfMonth(new Date()).toISOString().slice(0, 10);
-    let receitas = 0,
-      despesas = 0,
-      recebido = 0,
-      pago = 0,
-      inad = 0;
     const today = new Date();
+    const inMonth = (d: string | null | undefined) => !!d && d >= inicio && d <= fim;
+    const competencia = (m: Mov) =>
+      (m.status === "pago" || m.status === "recebido")
+        ? (m.data_pagamento || m.data_vencimento || m.created_at?.slice(0, 10) || null)
+        : (m.data_vencimento || m.created_at?.slice(0, 10) || m.data_pagamento || null);
+
+    let recebidoMes = 0;
+    let despesasPagasMes = 0;
+    let pendenteMes = 0;
+    let pendenteHist = 0;
+    let inadimplencia = 0;
+
     for (const m of movs) {
-      const ref = m.data_pagamento || m.data_vencimento;
-      if (!ref || ref < inicio || ref > fim) continue;
-      const v = Number(m.valor || 0);
+      if (m.status === "cancelado") continue;
+      const v = Math.abs(Number(m.valor || 0));
+      const pago = m.status === "pago" || m.status === "recebido";
+      const comp = competencia(m);
+
       if (m.tipo === "receita") {
-        receitas += v;
-        if (m.status === "pago" || m.status === "recebido") recebido += v;
-        else if (m.status !== "cancelado" && m.data_vencimento && parseISO(m.data_vencimento) < today)
-          inad += v;
+        if (pago && inMonth(comp)) recebidoMes += v;
+        if (!pago) {
+          pendenteHist += v;
+          if (inMonth(m.data_vencimento)) pendenteMes += v;
+          if (m.data_vencimento && parseISO(m.data_vencimento) < today) inadimplencia += v;
+        }
       } else if (m.tipo === "despesa") {
-        despesas += v;
-        if (m.data_pagamento) pago += v;
+        if (pago && inMonth(comp)) despesasPagasMes += v;
       }
     }
-    return { receitas, despesas, saldo: recebido - pago, inadimplencia: inad };
+    return {
+      recebidoMes,
+      despesasPagasMes,
+      pendenteMes,
+      pendenteHist,
+      inadimplencia,
+      saldo: recebidoMes - despesasPagasMes,
+    };
   }, [movs]);
 
   // Filtragem + ordenação da lista de clientes
