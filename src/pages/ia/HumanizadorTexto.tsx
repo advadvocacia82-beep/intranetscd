@@ -25,6 +25,7 @@ import {
   Download,
   Loader2,
   History,
+  Sparkles,
   RefreshCw,
 } from "lucide-react";
 
