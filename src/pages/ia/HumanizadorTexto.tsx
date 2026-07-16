@@ -195,6 +195,7 @@ export default function HumanizadorTexto() {
     <ModulePage
       title="Humanizador de Texto"
       description="Reescreva textos de forma natural, fluida e adequada ao contexto usando IA (Claude)."
+      icon={Sparkles}
     >
       <Tabs defaultValue="editor" className="w-full">
         <TabsList>
