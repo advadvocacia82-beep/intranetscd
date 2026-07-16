@@ -34,6 +34,7 @@ import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
 import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 import AgentesIA from "@/pages/ia/AgentesIA";
+import HumanizadorTexto from "@/pages/ia/HumanizadorTexto";
 import AgenteChat from "@/pages/ia/AgenteChat";
 import AgentUsageHistoryPage from "@/pages/ia/AgentUsageHistoryPage";
 import RotaDoc from "@/pages/ia/RotaDoc";
