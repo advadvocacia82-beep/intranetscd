@@ -4976,6 +4976,45 @@ export type Database = {
         }
         Relationships: []
       }
+      humanizador_historico: {
+        Row: {
+          created_at: string
+          id: string
+          modelo: string | null
+          nivel_alteracao: string | null
+          tamanho: string | null
+          texto_humanizado: string
+          texto_original: string
+          tipo_texto: string | null
+          tom: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          modelo?: string | null
+          nivel_alteracao?: string | null
+          tamanho?: string | null
+          texto_humanizado: string
+          texto_original: string
+          tipo_texto?: string | null
+          tom?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          modelo?: string | null
+          nivel_alteracao?: string | null
+          tamanho?: string | null
+          texto_humanizado?: string
+          texto_original?: string
+          tipo_texto?: string | null
+          tom?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       implantacao_beneficios: {
         Row: {
           acoes_realizar: string | null
