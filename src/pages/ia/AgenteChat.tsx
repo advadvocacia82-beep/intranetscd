@@ -452,8 +452,17 @@ export default function AgenteChat() {
           }
           try {
             const parsed = JSON.parse(json);
+            if (parsed.progress) {
+              setProgressLabel(parsed.label || parsed.progress);
+              continue;
+            }
+            if (parsed.error) {
+              toast.error(parsed.error);
+              continue;
+            }
             const delta = parsed.choices?.[0]?.delta?.content;
             if (delta) {
+              setProgressLabel(null);
               assistantText += delta;
               setMessages((prev) => {
                 const copy = [...prev];
