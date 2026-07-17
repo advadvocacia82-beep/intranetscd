@@ -173,6 +173,23 @@ export function BirthdayAutomationPanel() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const testReport = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("send-birthday-greetings", {
+        body: { test_report: true },
+      });
+      if (error) throw error;
+      if (data?.ok === false) throw new Error(data?.error || "Falha no envio de teste");
+      return data;
+    },
+    onSuccess: (data: any) => {
+      const okCount = (data?.groups || []).filter((g: any) => g.ok).length;
+      const total = (data?.groups || []).length;
+      toast.success(`Teste enviado para ${okCount}/${total} grupo(s).`);
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   if (!local) {
     return (
       <Card>
@@ -364,6 +381,21 @@ export function BirthdayAutomationPanel() {
                 <RefreshCw className="w-4 h-4 mr-2" />
               )}
               Buscar grupos
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => testReport.mutate()}
+              disabled={testReport.isPending || savedGroups.length === 0}
+              className="gap-1.5"
+              title={savedGroups.length === 0 ? "Selecione ao menos 1 grupo" : "Envia uma mensagem de teste aos grupos selecionados"}
+            >
+              {testReport.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              Envio de teste
             </Button>
             <Button
               size="sm"

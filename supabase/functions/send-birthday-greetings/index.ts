@@ -150,6 +150,35 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const triggeredBy = body?.triggered_by || (req.headers.get("x-cron-source") ? "cron" : "manual");
 
+    const BASE_URL_EARLY = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
+
+    // Short-circuit: teste do relatório para os grupos configurados
+    if (body?.test_report === true) {
+      const { data: groups } = await supabase
+        .from("birthday_report_groups")
+        .select("group_id, group_name")
+        .eq("active", true);
+      const list = (groups || []).filter((g: any) => g.group_id);
+      if (list.length === 0) {
+        return new Response(
+          JSON.stringify({ ok: false, error: "Nenhum grupo selecionado para o relatório." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Fortaleza" });
+      const msg = `🧪 TESTE — Automação de Aniversariantes\n📅 ${now}\n\nEste é um envio de teste do relatório diário. Se você recebeu esta mensagem, a integração com este grupo está funcionando corretamente. ✅\n\nRelatório gerado automaticamente pela Intranet ScD Advocacia.`;
+      const results: any[] = [];
+      for (const g of list) {
+        const r = await sendGroupReport(BASE_URL_EARLY, CLIENT_TOKEN!, g.group_id, msg);
+        results.push({ group_id: g.group_id, group_name: g.group_name, ok: r.ok, status: r.status });
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      return new Response(
+        JSON.stringify({ ok: true, test_report: true, groups: results }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     // 0) Configurações
     const { data: cfgRow } = await supabase
       .from("birthday_automation_settings")
