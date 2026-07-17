@@ -417,7 +417,7 @@ Deno.serve(async (req) => {
         .join("\n");
     };
 
-    // ===== ANTHROPIC =====
+    // ===== ANTHROPIC (com AI Context Engine: continuação automática) =====
     if (model.startsWith("claude-")) {
       const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
       if (!ANTHROPIC_API_KEY) {
@@ -426,54 +426,147 @@ Deno.serve(async (req) => {
         });
       }
 
-      const aiResp = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: maxTokens,
-          temperature,
-          stream: true,
-          // Prompt caching: marca o system prompt como ephemeral (cache 5min).
-          // Economia típica ~90% no input recorrente em conversas longas com o mesmo agente.
-          system: [
-            { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
-          ],
-          messages: messages.map((m: any) => ({
-            role: m.role,
-            content: toAnthropicContent(m.content),
-          })),
-        }),
-      });
-
-      if (!aiResp.ok) {
-        const t = await aiResp.text();
-        console.error("Anthropic error:", aiResp.status, t);
-        return new Response(JSON.stringify({ error: `Erro Anthropic: ${aiResp.status}` }), {
-          status: aiResp.status === 429 ? 429 : 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
+      // Peças longas ganham budget ampliado + até 8 continuações automáticas
+      // (~64k tokens ≈ 45-60 páginas). Chats normais mantêm 2 continuações.
+      const MAX_CONTINUATIONS = isLegalDraft ? 8 : 2;
+      const encoder = new TextEncoder();
       const t0 = Date.now();
-      const stream = anthropicToOpenAIStream(aiResp.body!, (tin, tout, cRead, cCreate) => {
-        logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
-        logAiUsage(supabaseAdmin, {
-          edge_function: "chat-with-agent",
-          model, provider,
-          input_tokens: tin, output_tokens: tout,
-          cache_read_tokens: cRead, cache_creation_tokens: cCreate,
-          user_id: userId, agent_id: agentId,
-          conversation_id: (conversationId as string | undefined) ?? null,
-          prompt_preview: lastUserText.slice(0, 300),
-          request_ms: Date.now() - t0,
-        });
+      let totalIn = 0, totalOut = 0, cRead = 0, cCreate = 0;
+      const workingMessages: any[] = messages.map((m: any) => ({
+        role: m.role,
+        content: toAnthropicContent(m.content),
+      }));
+
+      const outStream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const emitObj = (obj: any) =>
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+          const emitRaw = (raw: string) =>
+            controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
+
+          try {
+            if (isLegalDraft) {
+              emitObj({ progress: "drafting", label: "Elaborando peça jurídica…" });
+            }
+
+            let attempt = 0;
+            while (true) {
+              const aiResp = await fetch("https://api.anthropic.com/v1/messages", {
+                method: "POST",
+                headers: {
+                  "x-api-key": ANTHROPIC_API_KEY,
+                  "anthropic-version": "2023-06-01",
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model,
+                  max_tokens: maxTokens,
+                  temperature,
+                  stream: true,
+                  system: [
+                    { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
+                  ],
+                  messages: workingMessages,
+                }),
+              });
+
+              if (!aiResp.ok) {
+                const t = await aiResp.text();
+                console.error("Anthropic error:", aiResp.status, t);
+                emitObj({ error: `Anthropic ${aiResp.status}: ${t.slice(0, 240)}` });
+                break;
+              }
+
+              const reader = aiResp.body!.getReader();
+              const decoder = new TextDecoder();
+              let buffer = "";
+              let stopReason: string | null = null;
+              let assistantChunkText = "";
+              let doneChunk = false;
+
+              while (!doneChunk) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                let idx;
+                while ((idx = buffer.indexOf("\n")) !== -1) {
+                  let line = buffer.slice(0, idx);
+                  buffer = buffer.slice(idx + 1);
+                  if (line.endsWith("\r")) line = line.slice(0, -1);
+                  if (!line.startsWith("data: ")) continue;
+                  const json = line.slice(6).trim();
+                  if (!json) continue;
+                  try {
+                    const evt = JSON.parse(json);
+                    if (evt.type === "message_start" && evt.message?.usage) {
+                      totalIn += evt.message.usage.input_tokens ?? 0;
+                      totalOut += evt.message.usage.output_tokens ?? 0;
+                      cRead += evt.message.usage.cache_read_input_tokens ?? 0;
+                      cCreate += evt.message.usage.cache_creation_input_tokens ?? 0;
+                    } else if (evt.type === "message_delta") {
+                      if (typeof evt.usage?.output_tokens === "number") totalOut += evt.usage.output_tokens;
+                      if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+                    } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
+                      const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
+                      emitObj(chunk);
+                      assistantChunkText += evt.delta.text;
+                    } else if (evt.type === "message_stop") {
+                      doneChunk = true;
+                      break;
+                    }
+                  } catch { /* ignore */ }
+                }
+              }
+
+              attempt++;
+              const shouldContinue =
+                stopReason === "max_tokens" &&
+                attempt < MAX_CONTINUATIONS &&
+                assistantChunkText.trim().length > 0;
+
+              if (shouldContinue) {
+                emitObj({
+                  progress: "continuing",
+                  label: `Continuando escrita (parte ${attempt + 1})…`,
+                  part: attempt + 1,
+                });
+                workingMessages.push({ role: "assistant", content: assistantChunkText });
+                workingMessages.push({
+                  role: "user",
+                  content:
+                    "Continue EXATAMENTE do ponto em que parou, sem repetir uma única palavra do que já foi escrito, sem reiniciar, sem resumir e sem reintroduzir o assunto. Mantenha a mesma numeração de tópicos, a mesma formatação markdown e o mesmo estilo. Se parou no meio de uma frase, complete-a; se parou no meio de um tópico, siga imediatamente. Só encerre quando a peça estiver realmente completa (com Requerimentos + Fechamento quando for peça jurídica).",
+                });
+                continue;
+              }
+              break;
+            }
+
+            emitRaw("[DONE]");
+            controller.close();
+          } catch (e) {
+            console.error("[chat-with-agent] anthropic stream error:", e);
+            try {
+              emitObj({ error: e instanceof Error ? e.message : String(e) });
+              emitRaw("[DONE]");
+              controller.close();
+            } catch { /* ignore */ }
+          } finally {
+            logUsage(supabaseAdmin, { ...usageBase, tokens_in: totalIn, tokens_out: totalOut });
+            logAiUsage(supabaseAdmin, {
+              edge_function: "chat-with-agent",
+              model, provider,
+              input_tokens: totalIn, output_tokens: totalOut,
+              cache_read_tokens: cRead, cache_creation_tokens: cCreate,
+              user_id: userId, agent_id: agentId,
+              conversation_id: (conversationId as string | undefined) ?? null,
+              prompt_preview: lastUserText.slice(0, 300),
+              request_ms: Date.now() - t0,
+            });
+          }
+        },
       });
-      return new Response(stream, {
+
+      return new Response(outStream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
       });
     }
