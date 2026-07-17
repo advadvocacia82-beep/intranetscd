@@ -129,6 +129,7 @@ export default function AgenteChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
