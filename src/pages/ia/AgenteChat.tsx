@@ -129,6 +129,7 @@ export default function AgenteChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -451,8 +452,17 @@ export default function AgenteChat() {
           }
           try {
             const parsed = JSON.parse(json);
+            if (parsed.progress) {
+              setProgressLabel(parsed.label || parsed.progress);
+              continue;
+            }
+            if (parsed.error) {
+              toast.error(parsed.error);
+              continue;
+            }
             const delta = parsed.choices?.[0]?.delta?.content;
             if (delta) {
+              setProgressLabel(null);
               assistantText += delta;
               setMessages((prev) => {
                 const copy = [...prev];
@@ -485,6 +495,7 @@ export default function AgenteChat() {
       }
     } finally {
       setIsStreaming(false);
+      setProgressLabel(null);
       abortRef.current = null;
     }
   };
@@ -748,6 +759,12 @@ export default function AgenteChat() {
                         <span className="inline-block w-1.5 h-4 bg-current animate-pulse align-middle" />
                       )}
                     </div>
+                    {isStreamingHere && progressLabel && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>{progressLabel}</span>
+                      </div>
+                    )}
                     {showActions && (
                       <AgentMessageActions agentName={agent.name} content={m.content} />
                     )}
