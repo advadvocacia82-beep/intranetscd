@@ -352,18 +352,35 @@ export function BirthdayAutomationPanel() {
 
       {/* Grupos */}
       <Card>
-        <CardHeader className="pb-3 flex flex-row items-center justify-between">
+        <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <Users className="w-4 h-4 text-primary" /> Grupos para o relatório diário
           </CardTitle>
-          <Button size="sm" variant="outline" onClick={loadGroups} disabled={loadingGroups}>
-            {loadingGroups ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <RefreshCw className="w-4 h-4 mr-2" />
-            )}
-            Buscar grupos
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={loadGroups} disabled={loadingGroups}>
+              {loadingGroups ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4 mr-2" />
+              )}
+              Buscar grupos
+            </Button>
+            <Button
+              size="sm"
+              onClick={async () => {
+                await qc.invalidateQueries({ queryKey: ["birthday-report-groups"] });
+                toast.success(
+                  savedGroups.length > 0
+                    ? `${savedGroups.length} grupo(s) salvos para o relatório diário`
+                    : "Nenhum grupo selecionado — o relatório não será enviado",
+                );
+              }}
+              disabled={toggleGroup.isPending}
+              className="gap-1.5"
+            >
+              <CheckCircle2 className="w-4 h-4" /> Salvar seleção
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {savedGroups.length > 0 && (
