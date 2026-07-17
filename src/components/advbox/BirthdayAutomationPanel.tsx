@@ -173,6 +173,23 @@ export function BirthdayAutomationPanel() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const testReport = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("send-birthday-greetings", {
+        body: { test_report: true },
+      });
+      if (error) throw error;
+      if (data?.ok === false) throw new Error(data?.error || "Falha no envio de teste");
+      return data;
+    },
+    onSuccess: (data: any) => {
+      const okCount = (data?.groups || []).filter((g: any) => g.ok).length;
+      const total = (data?.groups || []).length;
+      toast.success(`Teste enviado para ${okCount}/${total} grupo(s).`);
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   if (!local) {
     return (
       <Card>
