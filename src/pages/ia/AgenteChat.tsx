@@ -759,6 +759,12 @@ export default function AgenteChat() {
                         <span className="inline-block w-1.5 h-4 bg-current animate-pulse align-middle" />
                       )}
                     </div>
+                    {isStreamingHere && progressLabel && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>{progressLabel}</span>
+                      </div>
+                    )}
                     {showActions && (
                       <AgentMessageActions agentName={agent.name} content={m.content} />
                     )}
