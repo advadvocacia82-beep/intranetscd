@@ -384,6 +384,21 @@ export function BirthdayAutomationPanel() {
             </Button>
             <Button
               size="sm"
+              variant="outline"
+              onClick={() => testReport.mutate()}
+              disabled={testReport.isPending || savedGroups.length === 0}
+              className="gap-1.5"
+              title={savedGroups.length === 0 ? "Selecione ao menos 1 grupo" : "Envia uma mensagem de teste aos grupos selecionados"}
+            >
+              {testReport.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              Envio de teste
+            </Button>
+            <Button
+              size="sm"
               onClick={async () => {
                 await qc.invalidateQueries({ queryKey: ["birthday-report-groups"] });
                 toast.success(
