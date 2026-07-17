@@ -495,6 +495,7 @@ export default function AgenteChat() {
       }
     } finally {
       setIsStreaming(false);
+      setProgressLabel(null);
       abortRef.current = null;
     }
   };
