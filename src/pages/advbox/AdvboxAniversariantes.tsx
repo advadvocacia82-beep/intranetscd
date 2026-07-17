@@ -20,6 +20,7 @@ import ExportButtons from "@/components/advbox/ExportButtons";
 import type { ExportColumn } from "@/lib/export-utils";
 import BirthdayHistoryPanel from "@/components/advbox/BirthdayHistoryPanel";
 import BirthdayDiagnosticsPanel from "@/components/advbox/BirthdayDiagnosticsPanel";
+import { BirthdayAutomationPanel } from "@/components/advbox/BirthdayAutomationPanel";
 import { Activity } from "lucide-react";
 import { maskPhone, unmask } from "@/lib/masks";
 import { addDays } from "date-fns";
@@ -1049,7 +1050,8 @@ export default function AdvboxAniversariantes() {
           <BirthdayDiagnosticsPanel />
         </TabsContent>
 
-        <TabsContent value="configuracoes" className="mt-4">
+        <TabsContent value="configuracoes" className="mt-4 space-y-6">
+          <BirthdayAutomationPanel />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <VideoUploadSection currentVideoUrl={activeVideoUrl} onVideoChange={handleVideoChange} />
             <TemplateEditorSection

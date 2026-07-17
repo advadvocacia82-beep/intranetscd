@@ -2495,6 +2495,108 @@ export type Database = {
         }
         Relationships: []
       }
+      birthday_automation_settings: {
+        Row: {
+          auto_enabled: boolean
+          created_at: string
+          id: string
+          include_failures: boolean
+          include_no_phone: boolean
+          include_sent: boolean
+          max_retries: number
+          report_enabled: boolean
+          report_when_empty: boolean
+          retry_interval_minutes: number
+          send_time: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          auto_enabled?: boolean
+          created_at?: string
+          id?: string
+          include_failures?: boolean
+          include_no_phone?: boolean
+          include_sent?: boolean
+          max_retries?: number
+          report_enabled?: boolean
+          report_when_empty?: boolean
+          retry_interval_minutes?: number
+          send_time?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          auto_enabled?: boolean
+          created_at?: string
+          id?: string
+          include_failures?: boolean
+          include_no_phone?: boolean
+          include_sent?: boolean
+          max_retries?: number
+          report_enabled?: boolean
+          report_when_empty?: boolean
+          retry_interval_minutes?: number
+          send_time?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      birthday_daily_runs: {
+        Row: {
+          created_at: string
+          details: Json | null
+          finished_at: string | null
+          id: string
+          report_group_ids: string[]
+          report_sent: boolean
+          run_date: string
+          started_at: string
+          status: string
+          total_failed: number
+          total_found: number
+          total_invalid: number
+          total_no_phone: number
+          total_sent: number
+          triggered_by: string
+        }
+        Insert: {
+          created_at?: string
+          details?: Json | null
+          finished_at?: string | null
+          id?: string
+          report_group_ids?: string[]
+          report_sent?: boolean
+          run_date?: string
+          started_at?: string
+          status?: string
+          total_failed?: number
+          total_found?: number
+          total_invalid?: number
+          total_no_phone?: number
+          total_sent?: number
+          triggered_by?: string
+        }
+        Update: {
+          created_at?: string
+          details?: Json | null
+          finished_at?: string | null
+          id?: string
+          report_group_ids?: string[]
+          report_sent?: boolean
+          run_date?: string
+          started_at?: string
+          status?: string
+          total_failed?: number
+          total_found?: number
+          total_invalid?: number
+          total_no_phone?: number
+          total_sent?: number
+          triggered_by?: string
+        }
+        Relationships: []
+      }
       birthday_greetings_log: {
         Row: {
           client_id: number | null
@@ -2564,6 +2666,39 @@ export type Database = {
           name?: string
           updated_at?: string | null
           video_url?: string | null
+        }
+        Relationships: []
+      }
+      birthday_report_groups: {
+        Row: {
+          active: boolean
+          created_at: string
+          group_id: string
+          group_name: string | null
+          id: string
+          participants_count: number | null
+          selected_at: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          group_id: string
+          group_name?: string | null
+          id?: string
+          participants_count?: number | null
+          selected_at?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          group_id?: string
+          group_name?: string | null
+          id?: string
+          participants_count?: number | null
+          selected_at?: string
+          updated_at?: string
         }
         Relationships: []
       }
