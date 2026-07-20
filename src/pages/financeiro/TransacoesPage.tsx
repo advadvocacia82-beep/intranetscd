@@ -565,7 +565,6 @@ export default function TransacoesPage() {
       qtdDespesasPendentes: despesasPendentesMes.length,
       totalVencidas,
       qtdVencidas: vencidas.length,
-      qtdBoletos: boletosMes.length,
     };
   }, [recebidos, pendentesMes, pendentesHist, despesasPagas, despesasPendentesMes, boletosMes]);
 
@@ -758,13 +757,12 @@ export default function TransacoesPage() {
       headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
       {/* KPIs — ordem fintech fixa: Recebido, Pendente, Despesas pagas,
-          Despesas pendentes, Boletos. Recebido sempre à esquerda. */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+          Despesas pendentes. Recebido sempre à esquerda. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-4">
         <KpiCard icon={Wallet} label="Recebido no período" value={fmt(kpi.totalRecebido)} tone="emerald" />
         <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="blue" />
         <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
         <KpiCard icon={AlertCircle} label="Despesas pendentes" value={fmt(kpi.totalDespesasPendentes)} tone="orange" />
-        <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
       </div>
 
       {/* Períodos rápidos */}
