@@ -156,7 +156,7 @@ function VerRegistroDialog({ open, onOpenChange, registro }: { open: boolean; on
   if (!registro) return null;
   const linhas: Array<[string, any]> = [
     ["Tipo", registro.tipo_recebimento],
-    ["Cliente", registro.cliente_nome],
+    ["Cliente", nomeCliente(registro)],
     ["Processo", registro.processo_id],
     ["Nº documento", registro.numero_documento],
     ["Beneficiário", registro.beneficiario],
