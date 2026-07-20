@@ -135,11 +135,27 @@ function mapAsaasStatus(s: string, dueDate: string | null): Status {
   }
 }
 
-function normalizeStatus(tipo: Tipo, status: Status): Status {
-  if (status === "pago" || status === "recebido") {
-    return tipo === "receita" ? "recebido" : "pago";
-  }
-  return status;
+// Aceita variantes livres: PAGO/PAGA/QUITADO/QUITADA/CONCLUÍDO/CONCLUIDA/LIQUIDADO
+// para despesas, e RECEBIDO/RECEBIDA para receitas.
+const PAID_ALIASES = new Set([
+  "pago", "paga", "quitado", "quitada", "quitada.", "concluido", "concluída", "concluido.",
+  "liquidado", "liquidada", "recebido", "recebida",
+]);
+const CANCELLED_ALIASES = new Set([
+  "cancelado", "cancelada", "estornado", "estornada", "refunded", "excluido", "excluida",
+]);
+function normalizeStatus(tipo: Tipo, statusRaw: any): Status {
+  const s = String(statusRaw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  if (PAID_ALIASES.has(s)) return tipo === "receita" ? "recebido" : "pago";
+  if (CANCELLED_ALIASES.has(s)) return "cancelado";
+  if (s === "atrasado" || s === "vencido" || s === "overdue") return "atrasado";
+  if (s === "recebido") return "recebido";
+  if (s === "pago") return "pago";
+  return "pendente";
 }
 
 function calcCompetencia(
