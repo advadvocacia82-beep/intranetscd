@@ -376,8 +376,20 @@ export default function InadimplenciaPage() {
             />
           </div>
 
+          <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoKey)}>
+            <SelectTrigger className="h-9 w-[170px] text-sm"><SelectValue placeholder="Período" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="mes_atual">Mês atual</SelectItem>
+              <SelectItem value="ultimos_3">Últimos 3 meses</SelectItem>
+              <SelectItem value="ultimos_6">Últimos 6 meses</SelectItem>
+              <SelectItem value="ano_atual">Ano atual</SelectItem>
+              <SelectItem value="tudo">Todo o histórico</SelectItem>
+              <SelectItem value="personalizado">Personalizado…</SelectItem>
+            </SelectContent>
+          </Select>
+
           <Select value={clienteFilter} onValueChange={setClienteFilter}>
-            <SelectTrigger className="h-9 w-[200px] text-sm"><SelectValue placeholder="Cliente" /></SelectTrigger>
+            <SelectTrigger className="h-9 w-[180px] text-sm"><SelectValue placeholder="Cliente" /></SelectTrigger>
             <SelectContent className="max-h-72">
               <SelectItem value="__all__">Todos os clientes</SelectItem>
               {clientesDisp.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -385,7 +397,7 @@ export default function InadimplenciaPage() {
           </Select>
 
           <Select value={tipoFilter} onValueChange={setTipoFilter}>
-            <SelectTrigger className="h-9 w-[140px] text-sm"><SelectValue placeholder="Tipo" /></SelectTrigger>
+            <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Tipo" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">Todos os tipos</SelectItem>
               <SelectItem value="asaas">Asaas</SelectItem>
@@ -393,6 +405,16 @@ export default function InadimplenciaPage() {
               <SelectItem value="advbox">ADVBox</SelectItem>
             </SelectContent>
           </Select>
+
+          <Select value={sortKey} onValueChange={(v) => setSortKey(v as any)}>
+            <SelectTrigger className="h-9 w-[180px] text-sm"><SelectValue placeholder="Ordenar" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="venc_asc">Vencimento (mais antigo)</SelectItem>
+              <SelectItem value="atraso_desc">Maior atraso</SelectItem>
+              <SelectItem value="valor_desc">Maior valor</SelectItem>
+            </SelectContent>
+          </Select>
+
 
           <Popover>
             <PopoverTrigger asChild>
