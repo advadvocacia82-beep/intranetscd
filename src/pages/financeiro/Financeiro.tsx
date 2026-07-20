@@ -170,8 +170,8 @@ export default function Financeiro() {
         </div>
       </div>
 
-      {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas, Lançamentos */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+      {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         <KpiCard icon={Wallet} label="Recebido" value={BRL(kpi.totalRecebido)}
           sub={`${kpi.qtdRecebidos} lançamento(s)`} tone="emerald" />
         <KpiCard icon={TrendingUp} label="A Receber" value={BRL(kpi.totalRecebido + kpi.totalPendenteMes)}
@@ -179,11 +179,9 @@ export default function Financeiro() {
         <KpiCard icon={Receipt} label="Pendente" value={BRL(kpi.totalPendenteMes)}
           sub={`${kpi.qtdPendentes} em aberto`} tone="orange" />
         <KpiCard icon={AlertTriangle} label="Inadimplência" value={BRL(kpi.totalPendenteHist)}
-          sub="Vencidas acumuladas" tone="red" />
+          sub="Vencidas acumuladas" tone="rose" />
         <KpiCard icon={TrendingDown} label="Despesas" value={BRL(kpi.totalDespesasPagas)}
           sub={`${kpi.qtdDespesasPagas} paga(s)`} tone="red" />
-        <KpiCard icon={Users} label="Lançamentos" value={String(kpi.qtdLancamentos)}
-          sub={`${kpi.qtdClientesPagantes} cliente(s) pagante(s)`} tone="gray" />
       </div>
 
       {isLoading && (
