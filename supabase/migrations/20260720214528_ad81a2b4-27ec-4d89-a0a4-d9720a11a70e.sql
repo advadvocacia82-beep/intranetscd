@@ -1,0 +1,1 @@
+ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS edited_at timestamptz;
