@@ -1,0 +1,1 @@
+INSERT INTO public.system_modules (module_key, label, enabled) VALUES ('comercial', 'Comercial', true) ON CONFLICT (module_key) DO UPDATE SET enabled = true, updated_at = now();
