@@ -23,9 +23,10 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Landmark, FileText, FileSpreadsheet, Search, Plus, MoreVertical, Eye, Pencil, Copy,
-  Trash2, History as HistoryIcon, RotateCcw, X, Archive,
+  Trash2, History as HistoryIcon, RotateCcw, X, Archive, SlidersHorizontal, Download, FileDown,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
