@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 
-import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2, CheckCircle2 } from "lucide-react";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, MoreVertical, Eye, Pencil, Trash2, CheckCircle2, SlidersHorizontal, Filter } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -21,8 +20,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import PaymentsTab, { PaymentLogsTab } from "@/components/financeiro/PaymentsTab";
-import ExportButtons from "@/components/advbox/ExportButtons";
+import ExportMenu from "@/components/financeiro/ExportMenu";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
