@@ -42,6 +42,26 @@ const fmtDate = (s?: string | null) => {
   const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 };
+// Extrai nome do cliente a partir da descrição quando cliente_nome não veio na importação.
+// Ex.: "HONORÁRIOS PRECATÓRIO - JAIRON CESAR" → "JAIRON CESAR"
+//      "HONORARIOSM MARIA DE LOURDES" → "MARIA DE LOURDES"
+function extrairNomeDaDescricao(desc?: string | null): string | null {
+  if (!desc) return null;
+  const s = String(desc).trim();
+  const partes = s.split(/\s+-\s+/);
+  if (partes.length > 1) {
+    const cand = partes.slice(1).join(" - ").trim();
+    if (cand.length >= 3) return cand;
+  }
+  const m = s.match(/(?:REFERENTE\s+)?(?:HONOR[ÁA]RIOS?M?|PRECAT[ÓO]RIO|RPV|ALVAR[ÁA]|DE\s+ALVAR[ÁA])\s+(?:DE\s+)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ\s]{2,})$/i);
+  if (m && m[1]) return m[1].trim();
+  return null;
+}
+const nomeCliente = (r: any) => {
+  const n = (r?.cliente_nome ?? "").toString().trim();
+  if (n) return n;
+  return extrairNomeDaDescricao(r?.descricao) ?? "—";
+};
 
 type TabKey = "precatorios" | "rpv" | "alvaras";
 const TAB_TO_TIPO: Record<TabKey, TipoRec> = { precatorios: "PRECATORIO", rpv: "RPV", alvaras: "ALVARA" };
