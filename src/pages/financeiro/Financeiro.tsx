@@ -43,6 +43,7 @@ const TONE: Record<string, { ring: string; text: string; bg: string; icon: strin
   blue:    { ring: "ring-sky-500/20",     text: "text-sky-600 dark:text-sky-400",         bg: "bg-sky-500/10",     icon: "text-sky-600 dark:text-sky-400" },
   orange:  { ring: "ring-orange-500/20",  text: "text-orange-600 dark:text-orange-400",   bg: "bg-orange-500/10",  icon: "text-orange-600 dark:text-orange-400" },
   red:     { ring: "ring-red-500/20",     text: "text-red-600 dark:text-red-400",         bg: "bg-red-500/10",     icon: "text-red-600 dark:text-red-400" },
+  rose:    { ring: "ring-rose-500/20",    text: "text-rose-600 dark:text-rose-400",       bg: "bg-rose-500/10",    icon: "text-rose-600 dark:text-rose-400" },
   gray:    { ring: "ring-muted",          text: "text-foreground",                        bg: "bg-muted",          icon: "text-muted-foreground" },
 };
 
@@ -62,7 +63,7 @@ function KpiCard({
             <Icon className={`w-3.5 h-3.5 ${t.icon}`} />
           </div>
         </div>
-        <div className={`text-2xl font-semibold tabular-nums ${t.text}`}>{value}</div>
+        <div className={`text-xl xl:text-2xl font-semibold tabular-nums truncate ${t.text}`}>{value}</div>
         {sub && <div className="text-[11px] text-muted-foreground mt-1">{sub}</div>}
       </CardContent>
     </Card>
@@ -170,8 +171,8 @@ export default function Financeiro() {
         </div>
       </div>
 
-      {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas, Lançamentos */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+      {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         <KpiCard icon={Wallet} label="Recebido" value={BRL(kpi.totalRecebido)}
           sub={`${kpi.qtdRecebidos} lançamento(s)`} tone="emerald" />
         <KpiCard icon={TrendingUp} label="A Receber" value={BRL(kpi.totalRecebido + kpi.totalPendenteMes)}
@@ -179,11 +180,9 @@ export default function Financeiro() {
         <KpiCard icon={Receipt} label="Pendente" value={BRL(kpi.totalPendenteMes)}
           sub={`${kpi.qtdPendentes} em aberto`} tone="orange" />
         <KpiCard icon={AlertTriangle} label="Inadimplência" value={BRL(kpi.totalPendenteHist)}
-          sub="Vencidas acumuladas" tone="red" />
+          sub="Vencidas acumuladas" tone="rose" />
         <KpiCard icon={TrendingDown} label="Despesas" value={BRL(kpi.totalDespesasPagas)}
           sub={`${kpi.qtdDespesasPagas} paga(s)`} tone="red" />
-        <KpiCard icon={Users} label="Lançamentos" value={String(kpi.qtdLancamentos)}
-          sub={`${kpi.qtdClientesPagantes} cliente(s) pagante(s)`} tone="gray" />
       </div>
 
       {isLoading && (
