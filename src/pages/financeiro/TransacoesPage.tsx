@@ -546,19 +546,28 @@ export default function TransacoesPage() {
   );
 
   // KPIs
+  // KPIs — consideram todos os registros filtrados no período (não a página).
   const kpi = useMemo(() => {
     const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
     const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
     const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
     const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
+    const totalDespesasPendentes = despesasPendentesMes.reduce((s, t) => s + t.valor, 0);
+    const vencidas = despesasPendentesMes.filter((t) => t.status === "atrasado");
+    const totalVencidas = vencidas.reduce((s, t) => s + t.valor, 0);
     return {
       totalRecebido,
       totalPendenteMes,
       totalPendenteHist,
       totalDespesasPagas,
+      qtdDespesasPagas: despesasPagas.length,
+      totalDespesasPendentes,
+      qtdDespesasPendentes: despesasPendentesMes.length,
+      totalVencidas,
+      qtdVencidas: vencidas.length,
       qtdBoletos: boletosMes.length,
     };
-  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, boletosMes]);
+  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, despesasPendentesMes, boletosMes]);
 
   // PDFs
   const gerarPdfBoletosConsolidado = () => {
