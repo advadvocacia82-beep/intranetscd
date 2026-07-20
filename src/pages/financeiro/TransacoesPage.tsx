@@ -484,7 +484,7 @@ export default function TransacoesPage() {
     () =>
       sortByPagoDesc(
         filteredBase.filter(
-          (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+          (t) => t.tipo === "receita" && t.status === "recebido" && inPeriodByPay(t),
         ),
       ),
     [filteredBase, dateStart, dateEnd],
@@ -512,7 +512,7 @@ export default function TransacoesPage() {
     () =>
       sortByPagoDesc(
         filteredBase.filter(
-          (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+          (t) => t.tipo === "despesa" && t.status === "pago" && inPeriodByPay(t),
         ),
       ),
     [filteredBase, dateStart, dateEnd],
@@ -576,12 +576,12 @@ export default function TransacoesPage() {
     // tie-breaker cliente ASC. Pendentes vão em seguida por vencimento ASC.
     const recebidasMes = sortByPagoDesc(
       filteredBase.filter(
-        (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+        (t) => t.tipo === "receita" && t.status === "recebido" && inPeriodByPay(t),
       ),
     );
     const outrasReceitasMes = sortByVencAsc(
       filteredBase.filter(
-        (t) => t.tipo === "receita" && t.status !== "recebido" && inMonthByCompetencia(t),
+        (t) => t.tipo === "receita" && t.status !== "recebido" && inPeriodByVenc(t),
       ),
     );
     const rows = [...recebidasMes, ...outrasReceitasMes];
@@ -600,12 +600,12 @@ export default function TransacoesPage() {
     // Mantém ordenação por data_pagamento DESC (não regredir Rodada 33).
     const pagas = sortByPagoDesc(
       filteredBase.filter(
-        (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+        (t) => t.tipo === "despesa" && t.status === "pago" && inPeriodByPay(t),
       ),
     );
     const outras = sortByVencAsc(
       filteredBase.filter(
-        (t) => t.tipo === "despesa" && t.status !== "pago" && inMonthByCompetencia(t),
+        (t) => t.tipo === "despesa" && t.status !== "pago" && inPeriodByVenc(t),
       ),
     );
     const rows = [...pagas, ...outras];
