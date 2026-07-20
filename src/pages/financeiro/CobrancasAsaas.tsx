@@ -353,11 +353,29 @@ export default function CobrancasAsaas() {
     [charges, asaasMap, advboxMap],
   );
 
+  // Filtros avançados
+  const [advTipo, setAdvTipo] = useState<string>("ALL");
+  const [advValMin, setAdvValMin] = useState<string>("");
+  const [advValMax, setAdvValMax] = useState<string>("");
+  const [advVinculo, setAdvVinculo] = useState<"ALL" | "LINKED" | "UNLINKED">("ALL");
+  const advActiveCount =
+    (advTipo !== "ALL" ? 1 : 0) +
+    (advValMin ? 1 : 0) +
+    (advValMax ? 1 : 0) +
+    (advVinculo !== "ALL" ? 1 : 0);
+
   const filteredCharges = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return enrichedCharges.filter((c: any) => {
+    const min = advValMin ? Number(advValMin) : null;
+    const max = advValMax ? Number(advValMax) : null;
+    const list = enrichedCharges.filter((c: any) => {
       if (!c.competencia) return false;
       if (c.competencia < dateRange.from || c.competencia > dateRange.to) return false;
+      if (advTipo !== "ALL" && c.billing_type !== advTipo) return false;
+      if (min != null && (Number(c.value) || 0) < min) return false;
+      if (max != null && (Number(c.value) || 0) > max) return false;
+      if (advVinculo === "LINKED" && !c.asaas_customer_id) return false;
+      if (advVinculo === "UNLINKED" && c.asaas_customer_id) return false;
       if (q) {
         const hay = [
           c.displayName,
@@ -373,7 +391,9 @@ export default function CobrancasAsaas() {
       }
       return true;
     });
-  }, [enrichedCharges, dateRange, search]);
+    // Ordenação padrão: vencimento ASC (mais antigos primeiro)
+    return list.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
+  }, [enrichedCharges, dateRange, search, advTipo, advValMin, advValMax, advVinculo]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
