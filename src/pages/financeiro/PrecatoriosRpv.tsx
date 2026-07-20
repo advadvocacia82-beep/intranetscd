@@ -213,7 +213,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
     let list = data;
     const q = filters.busca.trim().toLowerCase();
     if (q) list = list.filter((r) =>
-      [r.cliente_nome, r.descricao, r.processo_id, r.beneficiario, r.numero_documento]
+      [nomeCliente(r), r.descricao, r.processo_id, r.beneficiario, r.numero_documento]
         .some((s) => (s || "").toString().toLowerCase().includes(q))
     );
     if (filters.status !== "todos") list = list.filter((r) => (r.status || "") === filters.status);
