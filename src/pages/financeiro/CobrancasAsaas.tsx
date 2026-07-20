@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 
-import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, Eye, Pencil, Trash2, CheckCircle2 } from "lucide-react";
+import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, MoreVertical, Eye, Pencil, Trash2, CheckCircle2, SlidersHorizontal, Filter } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -21,8 +20,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import PaymentsTab, { PaymentLogsTab } from "@/components/financeiro/PaymentsTab";
-import ExportButtons from "@/components/advbox/ExportButtons";
+import ExportMenu from "@/components/financeiro/ExportMenu";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
@@ -74,20 +75,29 @@ const STATUS_LABEL: Record<string, { label: string; className: string }> = {
 const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
-type PeriodPreset = "7d" | "month" | "all" | "custom";
+type PeriodPreset = "month" | "3m" | "6m" | "year" | "all" | "custom";
 
 function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
   const today = new Date();
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
-  if (preset === "7d") {
-    const end = new Date(today); end.setDate(end.getDate() + 7);
-    return { from: ymd(today), to: ymd(end) };
-  }
   if (preset === "custom") {
     return { from: from || ymd(today), to: to || ymd(today) };
   }
   if (preset === "all") {
     return { from: "2000-01-01", to: "2999-12-31" };
+  }
+  if (preset === "3m") {
+    const start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return { from: ymd(start), to: ymd(end) };
+  }
+  if (preset === "6m") {
+    const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return { from: ymd(start), to: ymd(end) };
+  }
+  if (preset === "year") {
+    return { from: `${today.getFullYear()}-01-01`, to: `${today.getFullYear()}-12-31` };
   }
   // month (default)
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -343,11 +353,29 @@ export default function CobrancasAsaas() {
     [charges, asaasMap, advboxMap],
   );
 
+  // Filtros avançados
+  const [advTipo, setAdvTipo] = useState<string>("ALL");
+  const [advValMin, setAdvValMin] = useState<string>("");
+  const [advValMax, setAdvValMax] = useState<string>("");
+  const [advVinculo, setAdvVinculo] = useState<"ALL" | "LINKED" | "UNLINKED">("ALL");
+  const advActiveCount =
+    (advTipo !== "ALL" ? 1 : 0) +
+    (advValMin ? 1 : 0) +
+    (advValMax ? 1 : 0) +
+    (advVinculo !== "ALL" ? 1 : 0);
+
   const filteredCharges = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return enrichedCharges.filter((c: any) => {
+    const min = advValMin ? Number(advValMin) : null;
+    const max = advValMax ? Number(advValMax) : null;
+    const list = enrichedCharges.filter((c: any) => {
       if (!c.competencia) return false;
       if (c.competencia < dateRange.from || c.competencia > dateRange.to) return false;
+      if (advTipo !== "ALL" && c.billing_type !== advTipo) return false;
+      if (min != null && (Number(c.value) || 0) < min) return false;
+      if (max != null && (Number(c.value) || 0) > max) return false;
+      if (advVinculo === "LINKED" && !c.asaas_customer_id) return false;
+      if (advVinculo === "UNLINKED" && c.asaas_customer_id) return false;
       if (q) {
         const hay = [
           c.displayName,
@@ -363,7 +391,9 @@ export default function CobrancasAsaas() {
       }
       return true;
     });
-  }, [enrichedCharges, dateRange, search]);
+    // Ordenação padrão: vencimento ASC (mais antigos primeiro)
+    return list.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
+  }, [enrichedCharges, dateRange, search, advTipo, advValMin, advValMax, advVinculo]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
@@ -390,74 +420,66 @@ export default function CobrancasAsaas() {
 
   return (
     <ModulePage
-      title="Cobranças e Pagamentos Asaas"
-      description="Cobranças (boleto/PIX/cartão) e pagamentos (PIX e TED) integrados à conta Asaas"
+      title="Boletos & Cobranças"
+      description="Gestão de cobranças e pagamentos integrados ao Asaas"
       icon={Banknote}
       headerAction={<ManualHelpButton section="fin-asaas" />}
     >
-
-      <HowToUseCard bullets={[
-        "Aqui ficam TODAS as cobranças geradas no Asaas (boleto, PIX, carnê).",
-        "Aba 'Cobranças' lista o que foi enviado e o status atual (paga, pendente, vencida).",
-        "Aba 'Pagamentos' mostra PIX/TED enviados pela conta Asaas (saídas).",
-        "Use os logs para auditar erros de envio ou conferir notificações entregues ao cliente.",
-        "Para criar uma cobrança nova, registre o lançamento como Receita e marque 'A receber'.",
-      ]} />
       <Tabs defaultValue="cobrancas" className="w-full">
-        <TabsList className="mb-4 flex-wrap h-auto">
-          <TabsTrigger value="cobrancas">Cobranças</TabsTrigger>
-          <TabsTrigger value="pagamentos">Pagamentos</TabsTrigger>
-          <TabsTrigger value="payment-logs">Logs de pagamentos</TabsTrigger>
-          <TabsTrigger value="logs">Logs de cobrança</TabsTrigger>
-          <TabsTrigger value="config">Configurações</TabsTrigger>
+        <TabsList className="mb-4 flex-wrap h-auto bg-muted/50 p-1 rounded-xl">
+          <TabsTrigger value="cobrancas" className="rounded-lg data-[state=active]:shadow-sm">Cobranças</TabsTrigger>
+          <TabsTrigger value="pagamentos" className="rounded-lg data-[state=active]:shadow-sm">Pagamentos</TabsTrigger>
+          <TabsTrigger value="payment-logs" className="rounded-lg data-[state=active]:shadow-sm">Logs de pagamentos</TabsTrigger>
+          <TabsTrigger value="logs" className="rounded-lg data-[state=active]:shadow-sm">Logs de cobrança</TabsTrigger>
+          <TabsTrigger value="config" className="rounded-lg data-[state=active]:shadow-sm">Configurações</TabsTrigger>
         </TabsList>
 
         <TabsContent value="cobrancas" className="mt-0">
-          {/* KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-            <Card className="rounded-2xl shadow-sm">
-              <CardContent className="pt-5">
-                <p className="text-xs text-muted-foreground">Recebido</p>
-                <p className="text-xl font-bold text-green-600">{fmtMoney(stats.received)}</p>
+          {/* KPIs compactos em linha única */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
+            <Card className="rounded-xl border-border/60 shadow-sm">
+              <CardContent className="py-3 px-4">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Recebido</p>
+                <p className="text-lg font-semibold text-emerald-600 tabular-nums">{fmtMoney(stats.received)}</p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl shadow-sm">
-              <CardContent className="pt-5">
-                <p className="text-xs text-muted-foreground">Pendente</p>
-                <p className="text-xl font-bold text-yellow-600">{fmtMoney(stats.pending)}</p>
+            <Card className="rounded-xl border-border/60 shadow-sm">
+              <CardContent className="py-3 px-4">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Pendente</p>
+                <p className="text-lg font-semibold text-amber-600 tabular-nums">{fmtMoney(stats.pending)}</p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl shadow-sm">
-              <CardContent className="pt-5">
-                <p className="text-xs text-muted-foreground">Em atraso</p>
-                <p className="text-xl font-bold text-red-600">{fmtMoney(stats.overdue)}</p>
+            <Card className="rounded-xl border-border/60 shadow-sm">
+              <CardContent className="py-3 px-4">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Em atraso</p>
+                <p className="text-lg font-semibold text-red-600 tabular-nums">{fmtMoney(stats.overdue)}</p>
               </CardContent>
             </Card>
-            <Card className="rounded-2xl shadow-sm">
-              <CardContent className="pt-5">
-                <p className="text-xs text-muted-foreground">Total cobranças</p>
-                <p className="text-xl font-bold">{stats.total}</p>
+            <Card className="rounded-xl border-border/60 shadow-sm">
+              <CardContent className="py-3 px-4">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total de cobranças</p>
+                <p className="text-lg font-semibold tabular-nums">{stats.total}</p>
               </CardContent>
             </Card>
           </div>
 
           {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
-            <Card className="rounded-2xl shadow-sm mb-5">
-              <CardContent className="pt-5">
-                <p className="text-sm font-medium mb-2">Distribuição por status</p>
-                <div className="h-48">
+            <Card className="rounded-xl border-border/60 shadow-sm mb-4">
+              <CardContent className="py-3 px-4">
+                <p className="text-xs font-medium text-muted-foreground mb-1">Distribuição por status</p>
+                <div className="h-36">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
                         data={[
-                          { name: "Recebido", value: stats.received, color: "hsl(142 71% 45%)" },
-                          { name: "Pendente", value: stats.pending, color: "hsl(45 93% 47%)" },
-                          { name: "Em atraso", value: stats.overdue, color: "hsl(0 84% 60%)" },
+                          { name: "Recebido", value: stats.received },
+                          { name: "Pendente", value: stats.pending },
+                          { name: "Em atraso", value: stats.overdue },
                         ].filter((d) => d.value > 0)}
                         dataKey="value"
                         nameKey="name"
-                        innerRadius={45}
-                        outerRadius={75}
+                        innerRadius={36}
+                        outerRadius={60}
                         paddingAngle={2}
                       >
                         {["hsl(142 71% 45%)", "hsl(45 93% 47%)", "hsl(0 84% 60%)"].map((c, i) => (
@@ -465,7 +487,7 @@ export default function CobrancasAsaas() {
                         ))}
                       </Pie>
                       <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
-                      <Legend />
+                      <Legend iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -473,61 +495,111 @@ export default function CobrancasAsaas() {
             </Card>
           )}
 
-          <div className="flex flex-col md:flex-row gap-2 mb-4">
-            <div className="relative flex-1">
+          {/* Barra de ações compacta */}
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            <div className="relative flex-1 min-w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && load()}
-                placeholder="Buscar por nome do cliente..."
-                className="pl-9"
+                placeholder="Buscar cliente, CPF, e-mail, descrição..."
+                className="pl-9 h-9"
               />
             </div>
             <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="w-[160px]">
-                <SelectValue />
-              </SelectTrigger>
+              <SelectTrigger className="w-[150px] h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="7d">Próximos 7 dias</SelectItem>
                 <SelectItem value="month">Mês atual</SelectItem>
-                <SelectItem value="all">Todos os períodos</SelectItem>
+                <SelectItem value="3m">3 meses</SelectItem>
+                <SelectItem value="6m">6 meses</SelectItem>
+                <SelectItem value="year">Ano atual</SelectItem>
+                <SelectItem value="all">Tudo</SelectItem>
                 <SelectItem value="custom">Personalizado</SelectItem>
               </SelectContent>
             </Select>
             {periodPreset === "custom" && (
               <>
-                <Input
-                  type="date"
-                  value={customFrom}
-                  onChange={(e) => setCustomFrom(e.target.value)}
-                  className="w-[150px]"
-                />
-                <Input
-                  type="date"
-                  value={customTo}
-                  onChange={(e) => setCustomTo(e.target.value)}
-                  className="w-[150px]"
-                />
+                <Input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="w-[145px] h-9" />
+                <Input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="w-[145px] h-9" />
               </>
             )}
-            <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-              <TabsList>
-                <TabsTrigger value="ALL">Todas</TabsTrigger>
-                <TabsTrigger value="PENDING">Pendentes</TabsTrigger>
-                <TabsTrigger value="RECEIVED">Recebidas</TabsTrigger>
-                <TabsTrigger value="OVERDUE">Atrasadas</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button variant="outline" onClick={() => load({ sync: true })} disabled={loading} className="gap-2">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[140px] h-9"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todos status</SelectItem>
+                <SelectItem value="PENDING">Pendentes</SelectItem>
+                <SelectItem value="RECEIVED">Recebidas</SelectItem>
+                <SelectItem value="OVERDUE">Em atraso</SelectItem>
+                <SelectItem value="CONFIRMED">Confirmadas</SelectItem>
+              </SelectContent>
+            </Select>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-2 h-9">
+                  <SlidersHorizontal className="w-4 h-4" /> Filtros
+                  {advActiveCount > 0 && <Badge className="ml-1 h-5 px-1.5">{advActiveCount}</Badge>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80" align="end">
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">Filtros avançados</p>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Tipo de cobrança</Label>
+                    <Select value={advTipo} onValueChange={setAdvTipo}>
+                      <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Todos</SelectItem>
+                        <SelectItem value="BOLETO">Boleto</SelectItem>
+                        <SelectItem value="PIX">PIX</SelectItem>
+                        <SelectItem value="CREDIT_CARD">Cartão</SelectItem>
+                        <SelectItem value="UNDEFINED">Indefinido</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Vínculo com cliente</Label>
+                    <Select value={advVinculo} onValueChange={(v: any) => setAdvVinculo(v)}>
+                      <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Todos</SelectItem>
+                        <SelectItem value="LINKED">Somente vinculados</SelectItem>
+                        <SelectItem value="UNLINKED">Somente não vinculados</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Valor mín.</Label>
+                      <Input type="number" inputMode="decimal" value={advValMin} onChange={(e) => setAdvValMin(e.target.value)} className="h-8" placeholder="0" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Valor máx.</Label>
+                      <Input type="number" inputMode="decimal" value={advValMax} onChange={(e) => setAdvValMax(e.target.value)} className="h-8" placeholder="0" />
+                    </div>
+                  </div>
+                  {advActiveCount > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => { setAdvTipo("ALL"); setAdvVinculo("ALL"); setAdvValMin(""); setAdvValMax(""); }}
+                    >
+                      Limpar filtros
+                    </Button>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Button variant="outline" size="sm" onClick={() => load({ sync: true })} disabled={loading} className="gap-2 h-9">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               Atualizar
             </Button>
-            <Button variant="outline" onClick={handleResolveNames} disabled={resolvingNames} className="gap-2" title="Buscar nomes reais dos clientes Asaas que estão sem nome">
+            <Button variant="outline" size="sm" onClick={handleResolveNames} disabled={resolvingNames} className="gap-2 h-9" title="Buscar nomes reais dos clientes Asaas">
               {resolvingNames ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               Resolver nomes
             </Button>
-            <ExportButtons
+            <ExportMenu
               data={filteredCharges}
               columns={[
                 { key: "displayName", label: "Cliente" },
@@ -545,100 +617,103 @@ export default function CobrancasAsaas() {
                 { key: "description", label: "Descrição" },
               ]}
               filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
-              title={`Cobranças Asaas (${statusFilter === "ALL" ? "Todas" : STATUS_LABEL[statusFilter]?.label || statusFilter}) — ${dateRange.from} a ${dateRange.to}`}
+              title={`Cobranças Asaas — ${dateRange.from} a ${dateRange.to}`}
             />
-            <Button variant="outline" onClick={handleFullSync} disabled={fullSyncing} className="gap-2" title="Percorre todas as páginas do Asaas e sincroniza cobranças + clientes">
+            <Button variant="outline" size="sm" onClick={handleFullSync} disabled={fullSyncing} className="gap-2 h-9" title="Sincroniza tudo com o Asaas">
               {fullSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              Sincronizar Asaas
+              Sincronizar
             </Button>
-            <Button onClick={() => setOpenCreate(true)} className="gap-2">
+            <Button size="sm" onClick={() => setOpenCreate(true)} className="gap-2 h-9">
               <Plus className="w-4 h-4" /> Nova cobrança
             </Button>
           </div>
 
-
-
-          <Card className="rounded-2xl shadow-sm">
+          <Card className="rounded-xl border-border/60 shadow-sm overflow-hidden">
             <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Competência</TableHead>
-                    <TableHead>Vencimento</TableHead>
-                    <TableHead>Pago em</TableHead>
-                    <TableHead>Lançamento</TableHead>
-                    <TableHead className="text-right">Valor</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredCharges.length === 0 && !loading && (
-                    <TableRow>
-                      <TableCell colSpan={10} className="text-center py-10 text-muted-foreground">
-                        Nenhuma cobrança no período selecionado.
-                      </TableCell>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader className="bg-muted/40 sticky top-0">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="text-xs font-medium">Cliente</TableHead>
+                      <TableHead className="text-xs font-medium">Tipo</TableHead>
+                      <TableHead className="text-xs font-medium text-center">Competência</TableHead>
+                      <TableHead className="text-xs font-medium text-center">Vencimento</TableHead>
+                      <TableHead className="text-xs font-medium text-center">Pago em</TableHead>
+                      <TableHead className="text-xs font-medium text-center">Lançamento</TableHead>
+                      <TableHead className="text-xs font-medium text-right">Valor</TableHead>
+                      <TableHead className="text-xs font-medium">Status</TableHead>
+                      <TableHead className="text-xs font-medium text-right">Ações</TableHead>
                     </TableRow>
-                  )}
-                  {pagedCharges.map((c: any) => {
-                    const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
-                    return (
-                      <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenDetail(c)}>
-                        <TableCell>
-                          <p className="font-medium text-sm">{c.displayName}</p>
-                          {c.customer_cpf_cnpj && <p className="text-xs text-muted-foreground">{c.customer_cpf_cnpj}</p>}
-                        </TableCell>
-                        <TableCell><Badge variant="outline">{c.billing_type}</Badge></TableCell>
-                        <TableCell className="text-sm font-medium">
-                          {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {c.created_at ? format(parseISO(c.created_at), "dd/MM/yyyy") : "—"}
-                        </TableCell>
-                        <TableCell className="text-right font-mono">{fmtMoney(c.value)}</TableCell>
-                        <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                            {c.status !== "RECEIVED" && c.status !== "CONFIRMED" && c.status !== "RECEIVED_IN_CASH" && (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-green-600 hover:text-green-700"
-                                title="Marcar como recebido (dinheiro/PIX externo)"
-                                onClick={() => setOpenReceive(c)}
-                              >
-                                <CheckCircle2 className="w-4 h-4" />
-                              </Button>
-                            )}
-                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Visualizar" onClick={() => setOpenDetail(c)}>
-                              <Eye className="w-4 h-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar" onClick={() => setOpenEdit(c)}>
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-red-600 hover:text-red-700" title="Excluir" onClick={() => setOpenDelete(c)}>
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                            {c.invoice_url && (
-                              <Button size="icon" variant="ghost" className="h-8 w-8" title="Abrir fatura" onClick={() => window.open(c.invoice_url!, "_blank")}>
-                                <ExternalLink className="w-4 h-4" />
-                              </Button>
-                            )}
-                          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredCharges.length === 0 && !loading && (
+                      <TableRow>
+                        <TableCell colSpan={9} className="text-center py-10 text-muted-foreground text-sm">
+                          Nenhuma cobrança no período selecionado.
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                    )}
+                    {pagedCharges.map((c: any) => {
+                      const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
+                      const canReceive = c.status !== "RECEIVED" && c.status !== "CONFIRMED" && c.status !== "RECEIVED_IN_CASH";
+                      return (
+                        <TableRow key={c.id} className="cursor-pointer text-sm" onClick={() => setOpenDetail(c)}>
+                          <TableCell className="max-w-[240px]">
+                            <p className="font-medium truncate">{c.displayName}</p>
+                            {c.customer_cpf_cnpj && <p className="text-[11px] text-muted-foreground truncate">{c.customer_cpf_cnpj}</p>}
+                          </TableCell>
+                          <TableCell><Badge variant="outline" className="text-[11px]">{c.billing_type}</Badge></TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
+                          </TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {c.due_date ? format(parseISO(c.due_date), "dd/MM/yyyy") : "—"}
+                          </TableCell>
+                          <TableCell className="text-center tabular-nums">
+                            {c.payment_date ? format(parseISO(c.payment_date), "dd/MM/yyyy") : "—"}
+                          </TableCell>
+                          <TableCell className="text-center text-xs text-muted-foreground tabular-nums">
+                            {c.created_at ? format(parseISO(c.created_at), "dd/MM/yyyy") : "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums">{fmtMoney(c.value)}</TableCell>
+                          <TableCell><Badge className={st.className}>{st.label}</Badge></TableCell>
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="icon" variant="ghost" className="h-8 w-8">
+                                  <MoreVertical className="w-4 h-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-48">
+                                <DropdownMenuItem onClick={() => setOpenDetail(c)}>
+                                  <Eye className="w-4 h-4 mr-2" /> Visualizar
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => setOpenEdit(c)}>
+                                  <Pencil className="w-4 h-4 mr-2" /> Editar
+                                </DropdownMenuItem>
+                                {canReceive && (
+                                  <DropdownMenuItem onClick={() => setOpenReceive(c)} className="text-emerald-600">
+                                    <CheckCircle2 className="w-4 h-4 mr-2" /> Marcar recebido
+                                  </DropdownMenuItem>
+                                )}
+                                {c.invoice_url && (
+                                  <DropdownMenuItem onClick={() => window.open(c.invoice_url!, "_blank")}>
+                                    <ExternalLink className="w-4 h-4 mr-2" /> Abrir fatura
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => setOpenDelete(c)} className="text-red-600 focus:text-red-600">
+                                  <Trash2 className="w-4 h-4 mr-2" /> Excluir
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
 
