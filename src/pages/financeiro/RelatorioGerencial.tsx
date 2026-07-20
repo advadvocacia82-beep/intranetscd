@@ -148,6 +148,7 @@ type ComposicaoOpen = { title: string; formula: string; rows: Row[] } | null;
 
 export default function RelatorioGerencial() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [periodo, setPeriodo] = useState<Periodo>("mes");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [composicao, setComposicao] = useState<ComposicaoOpen>(null);
