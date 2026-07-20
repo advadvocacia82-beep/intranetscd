@@ -129,8 +129,8 @@ export function inferCategoria(raw: any): string {
 export interface BuildInput {
   internals: any[];
   asaas: any[];
-  asaasMap: Record<string, string>;
-  advboxMap: Record<string, string>;
+  asaasMap: Map<string, string>;
+  advboxMap: Map<number, string>;
 }
 
 export function buildUnifiedTransacoes({ internals, asaas, asaasMap, advboxMap }: BuildInput): UnifiedTx[] {
