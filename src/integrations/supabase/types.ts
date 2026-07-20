@@ -4858,6 +4858,8 @@ export type Database = {
           advbox_transaction_id: string | null
           anexo_urls: string[] | null
           asaas_charge_id: string | null
+          banco: string | null
+          beneficiario: string | null
           categoria: string | null
           centro_custo_id: string | null
           cliente_advbox_id: number | null
@@ -4868,13 +4870,19 @@ export type Database = {
           created_by: string | null
           data_pagamento: string | null
           data_vencimento: string | null
+          deleted_at: string | null
+          deleted_by: string | null
           descricao: string | null
+          ente_devedor: string | null
           forma_pagamento: string | null
           funcionario_nome: string | null
+          honorarios_contratuais: number | null
+          honorarios_sucumbenciais: number | null
           id: string
           juros_percent: number | null
           lawsuit_advbox_id: number | null
           multa_percent: number | null
+          numero_documento: string | null
           observacoes: string | null
           origem: string
           parent_lancamento_id: string | null
@@ -4883,6 +4891,7 @@ export type Database = {
           reembolsado_em: string | null
           reembolsavel: boolean | null
           repetir_meses: number | null
+          responsavel: string | null
           sigilo: boolean | null
           status: string
           subtipo_despesa: string | null
@@ -4895,7 +4904,9 @@ export type Database = {
             | null
           updated_at: string
           valor: number
+          valor_bruto: number | null
           valor_juros: number | null
+          valor_liquido: number | null
         }
         Insert: {
           advbox_category_id?: number | null
@@ -4904,6 +4915,8 @@ export type Database = {
           advbox_transaction_id?: string | null
           anexo_urls?: string[] | null
           asaas_charge_id?: string | null
+          banco?: string | null
+          beneficiario?: string | null
           categoria?: string | null
           centro_custo_id?: string | null
           cliente_advbox_id?: number | null
@@ -4914,13 +4927,19 @@ export type Database = {
           created_by?: string | null
           data_pagamento?: string | null
           data_vencimento?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           descricao?: string | null
+          ente_devedor?: string | null
           forma_pagamento?: string | null
           funcionario_nome?: string | null
+          honorarios_contratuais?: number | null
+          honorarios_sucumbenciais?: number | null
           id?: string
           juros_percent?: number | null
           lawsuit_advbox_id?: number | null
           multa_percent?: number | null
+          numero_documento?: string | null
           observacoes?: string | null
           origem?: string
           parent_lancamento_id?: string | null
@@ -4929,6 +4948,7 @@ export type Database = {
           reembolsado_em?: string | null
           reembolsavel?: boolean | null
           repetir_meses?: number | null
+          responsavel?: string | null
           sigilo?: boolean | null
           status?: string
           subtipo_despesa?: string | null
@@ -4941,7 +4961,9 @@ export type Database = {
             | null
           updated_at?: string
           valor?: number
+          valor_bruto?: number | null
           valor_juros?: number | null
+          valor_liquido?: number | null
         }
         Update: {
           advbox_category_id?: number | null
@@ -4950,6 +4972,8 @@ export type Database = {
           advbox_transaction_id?: string | null
           anexo_urls?: string[] | null
           asaas_charge_id?: string | null
+          banco?: string | null
+          beneficiario?: string | null
           categoria?: string | null
           centro_custo_id?: string | null
           cliente_advbox_id?: number | null
@@ -4960,13 +4984,19 @@ export type Database = {
           created_by?: string | null
           data_pagamento?: string | null
           data_vencimento?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           descricao?: string | null
+          ente_devedor?: string | null
           forma_pagamento?: string | null
           funcionario_nome?: string | null
+          honorarios_contratuais?: number | null
+          honorarios_sucumbenciais?: number | null
           id?: string
           juros_percent?: number | null
           lawsuit_advbox_id?: number | null
           multa_percent?: number | null
+          numero_documento?: string | null
           observacoes?: string | null
           origem?: string
           parent_lancamento_id?: string | null
@@ -4975,6 +5005,7 @@ export type Database = {
           reembolsado_em?: string | null
           reembolsavel?: boolean | null
           repetir_meses?: number | null
+          responsavel?: string | null
           sigilo?: boolean | null
           status?: string
           subtipo_despesa?: string | null
@@ -4987,7 +5018,9 @@ export type Database = {
             | null
           updated_at?: string
           valor?: number
+          valor_bruto?: number | null
           valor_juros?: number | null
+          valor_liquido?: number | null
         }
         Relationships: [
           {
