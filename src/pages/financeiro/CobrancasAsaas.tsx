@@ -112,6 +112,36 @@ export default function CobrancasAsaas() {
   const [receivingNow, setReceivingNow] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [resolvingNames, setResolvingNames] = useState(false);
+  const [fullSyncing, setFullSyncing] = useState(false);
+
+  async function handleFullSync() {
+    setFullSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("asaas-sync-all-charges", {
+        body: {
+          date_from: dateRange.from,
+          date_to: dateRange.to,
+        },
+      });
+      if (error) throw error;
+      if (data?.rate_limited) {
+        toast.warning("Limite da API Asaas atingido. Tente novamente em alguns minutos.");
+      } else if (data?.ok) {
+        toast.success(
+          `Sincronização concluída — Analisadas: ${data.analyzed} • Novas: ${data.created} • Atualizadas: ${data.updated} • Clientes vinculados: ${data.linked} • Erros: ${data.errors?.length ?? 0}`,
+          { duration: 8000 },
+        );
+      } else {
+        toast.error("Sync falhou: " + (data?.error || "erro desconhecido"));
+      }
+      await load({ sync: false });
+    } catch (e: any) {
+      toast.error("Falha ao sincronizar: " + (e?.message || e));
+    } finally {
+      setFullSyncing(false);
+    }
+  }
+
   const { asaasMap, advboxMap } = useCustomerNameMaps();
 
   async function handleResolveNames() {
@@ -517,10 +547,15 @@ export default function CobrancasAsaas() {
               filename={`cobrancas-asaas-${statusFilter.toLowerCase()}-${dateRange.from}-a-${dateRange.to}`}
               title={`Cobranças Asaas (${statusFilter === "ALL" ? "Todas" : STATUS_LABEL[statusFilter]?.label || statusFilter}) — ${dateRange.from} a ${dateRange.to}`}
             />
+            <Button variant="outline" onClick={handleFullSync} disabled={fullSyncing} className="gap-2" title="Percorre todas as páginas do Asaas e sincroniza cobranças + clientes">
+              {fullSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              Sincronizar Asaas
+            </Button>
             <Button onClick={() => setOpenCreate(true)} className="gap-2">
               <Plus className="w-4 h-4" /> Nova cobrança
             </Button>
           </div>
+
 
 
           <Card className="rounded-2xl shadow-sm">
