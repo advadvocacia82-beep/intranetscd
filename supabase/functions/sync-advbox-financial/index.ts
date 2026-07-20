@@ -93,6 +93,12 @@ function isInternalTransfer(categoryName: string): boolean {
 }
 
 function determineTransactionType(categoryName: string, fallbackEntryType?: string): "receita" | "despesa" {
+  // FONTE DE VERDADE: entry_type do ADVBox (income/expense).
+  // Só cai no fallback por categoria quando a API não devolveu entry_type.
+  const et = (fallbackEntryType || "").toLowerCase().trim();
+  if (et === "income" || et === "receita" || et === "credit" || et === "in") return "receita";
+  if (et === "expense" || et === "despesa" || et === "debit" || et === "out") return "despesa";
+
   const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const revenue = [
     "honorarios iniciais", "honorarios finais", "honorarios de sucumbencia", "honorarios sucumbencia",
@@ -117,7 +123,6 @@ function determineTransactionType(categoryName: string, fallbackEntryType?: stri
   ];
   for (const p of revenue) if (c.includes(p)) return "receita";
   for (const p of expense) if (c.includes(p)) return "despesa";
-  if (fallbackEntryType === "income") return "receita";
   return "despesa";
 }
 
