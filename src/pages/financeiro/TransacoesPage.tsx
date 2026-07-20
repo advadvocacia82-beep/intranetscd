@@ -20,6 +20,12 @@ import {
   TrendingDown,
   FileText,
   Loader2,
+  SlidersHorizontal,
+  Download,
+  Plus,
+  FileSpreadsheet,
+  FileType2,
+  CalendarRange,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -30,6 +36,15 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -50,10 +65,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
-import { exportToPDF, type ExportColumn } from "@/lib/export-utils";
+import { exportToPDF, exportToCSV, type ExportColumn } from "@/lib/export-utils";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
+import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import { useLancamentoActions } from "@/hooks/useLancamentoActions";
+
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
