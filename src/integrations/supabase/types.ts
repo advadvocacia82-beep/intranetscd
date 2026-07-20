@@ -10448,6 +10448,7 @@ export type Database = {
           conversation_id: string
           created_at: string
           delivered_at: string | null
+          edited_at: string | null
           id: string
           is_ai_response: boolean
           is_from_contact: boolean
@@ -10470,6 +10471,7 @@ export type Database = {
           conversation_id: string
           created_at?: string
           delivered_at?: string | null
+          edited_at?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
@@ -10492,6 +10494,7 @@ export type Database = {
           conversation_id?: string
           created_at?: string
           delivered_at?: string | null
+          edited_at?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
