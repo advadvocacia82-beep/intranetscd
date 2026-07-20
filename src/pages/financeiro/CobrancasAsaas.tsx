@@ -477,37 +477,8 @@ export default function CobrancasAsaas() {
             </Card>
           </div>
 
-          {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
-            <Card className="rounded-xl border-border/60 shadow-sm mb-4">
-              <CardContent className="py-3 px-4">
-                <p className="text-xs font-medium text-muted-foreground mb-1">Distribuição por status</p>
-                <div className="h-36">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={[
-                          { name: "Recebido", value: stats.received },
-                          { name: "Pendente", value: stats.pending },
-                          { name: "Em atraso", value: stats.overdue },
-                        ].filter((d) => d.value > 0)}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={36}
-                        outerRadius={60}
-                        paddingAngle={2}
-                      >
-                        {["hsl(142 71% 45%)", "hsl(45 93% 47%)", "hsl(0 84% 60%)"].map((c, i) => (
-                          <Cell key={i} fill={c} />
-                        ))}
-                      </Pie>
-                      <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
-                      <Legend iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          {/* Barra de ações compacta */}
+
 
           {/* Barra de ações compacta */}
           <div className="flex flex-wrap items-center gap-2 mb-4">
