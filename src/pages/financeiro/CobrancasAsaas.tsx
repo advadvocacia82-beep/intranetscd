@@ -8,7 +8,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RTooltip, Legend } from "recharts";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,13 +63,27 @@ type Charge = {
 };
 
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
-  PENDING:    { label: "Pendente",    className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
-  CONFIRMED:  { label: "Confirmada",  className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
-  RECEIVED:   { label: "Recebida",    className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
-  OVERDUE:    { label: "Em atraso",   className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
-  REFUNDED:   { label: "Estornada",   className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300" },
-  DELETED:    { label: "Excluída",    className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
-  CHARGEBACK: { label: "Chargeback",  className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+  PENDING:                { label: "Pendente",              className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
+  CONFIRMED:              { label: "Confirmada",            className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
+  RECEIVED:               { label: "Recebida",              className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  RECEIVED_IN_CASH:       { label: "Recebida em dinheiro",  className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300" },
+  OVERDUE:                { label: "Em atraso",             className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
+  REFUNDED:               { label: "Estornada",             className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300" },
+  CANCELED:               { label: "Cancelada",             className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+  DELETED:                { label: "Excluída",              className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+  CHARGEBACK:             { label: "Chargeback",            className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+  AWAITING_RISK_ANALYSIS: { label: "Aguardando análise",    className: "bg-slate-100 text-slate-800 dark:bg-slate-900/30 dark:text-slate-300" },
+  DUNNING_REQUESTED:      { label: "Cobrança solicitada",   className: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300" },
+  DUNNING_RECEIVED:       { label: "Cobrança recebida",     className: "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300" },
+};
+
+const BILLING_TYPE_LABEL: Record<string, string> = {
+  BOLETO: "Boleto",
+  PIX: "PIX",
+  CREDIT_CARD: "Cartão de crédito",
+  DEBIT_CARD: "Cartão de débito",
+  TRANSFER: "Transferência",
+  UNDEFINED: "Indefinido",
 };
 
 const fmtMoney = (v: number | null | undefined) =>
@@ -217,20 +231,10 @@ export default function CobrancasAsaas() {
     }
   }
 
-  // Filtro de período (default: mês atual)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
-    try {
-      const raw = localStorage.getItem(PERIOD_LS_KEY);
-      if (raw) return (JSON.parse(raw).preset as PeriodPreset) || "month";
-    } catch {}
-    return "month";
-  });
-  const [customFrom, setCustomFrom] = useState<string>(() => {
-    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").from || ""; } catch { return ""; }
-  });
-  const [customTo, setCustomTo] = useState<string>(() => {
-    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").to || ""; } catch { return ""; }
-  });
+  // Filtro de período — SEMPRE inicia em "Mês atual" ao abrir a tela.
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("month");
+  const [customFrom, setCustomFrom] = useState<string>("");
+  const [customTo, setCustomTo] = useState<string>("");
 
   useEffect(() => {
     try {
@@ -369,8 +373,9 @@ export default function CobrancasAsaas() {
     const min = advValMin ? Number(advValMin) : null;
     const max = advValMax ? Number(advValMax) : null;
     const list = enrichedCharges.filter((c: any) => {
-      if (!c.competencia) return false;
-      if (c.competencia < dateRange.from || c.competencia > dateRange.to) return false;
+      // Filtro de período baseado no VENCIMENTO da cobrança (due_date)
+      if (!c.due_date) return false;
+      if (c.due_date < dateRange.from || c.due_date > dateRange.to) return false;
       if (advTipo !== "ALL" && c.billing_type !== advTipo) return false;
       if (min != null && (Number(c.value) || 0) < min) return false;
       if (max != null && (Number(c.value) || 0) > max) return false;
@@ -463,38 +468,6 @@ export default function CobrancasAsaas() {
             </Card>
           </div>
 
-          {stats.total > 0 && (stats.received + stats.pending + stats.overdue) > 0 && (
-            <Card className="rounded-xl border-border/60 shadow-sm mb-4">
-              <CardContent className="py-3 px-4">
-                <p className="text-xs font-medium text-muted-foreground mb-1">Distribuição por status</p>
-                <div className="h-36">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={[
-                          { name: "Recebido", value: stats.received },
-                          { name: "Pendente", value: stats.pending },
-                          { name: "Em atraso", value: stats.overdue },
-                        ].filter((d) => d.value > 0)}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={36}
-                        outerRadius={60}
-                        paddingAngle={2}
-                      >
-                        {["hsl(142 71% 45%)", "hsl(45 93% 47%)", "hsl(0 84% 60%)"].map((c, i) => (
-                          <Cell key={i} fill={c} />
-                        ))}
-                      </Pie>
-                      <RTooltip formatter={(v: any) => fmtMoney(Number(v))} />
-                      <Legend iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
           {/* Barra de ações compacta */}
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <div className="relative flex-1 min-w-[220px]">
@@ -530,8 +503,11 @@ export default function CobrancasAsaas() {
                 <SelectItem value="ALL">Todos status</SelectItem>
                 <SelectItem value="PENDING">Pendentes</SelectItem>
                 <SelectItem value="RECEIVED">Recebidas</SelectItem>
+                <SelectItem value="RECEIVED_IN_CASH">Recebidas em dinheiro</SelectItem>
                 <SelectItem value="OVERDUE">Em atraso</SelectItem>
                 <SelectItem value="CONFIRMED">Confirmadas</SelectItem>
+                <SelectItem value="REFUNDED">Estornadas</SelectItem>
+                <SelectItem value="CANCELED">Canceladas</SelectItem>
               </SelectContent>
             </Select>
             <Popover>
@@ -606,7 +582,7 @@ export default function CobrancasAsaas() {
                 { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
-                { key: "billing_type", label: "Tipo" },
+                { key: "billing_type", label: "Tipo", format: (v) => BILLING_TYPE_LABEL[v] || v },
                 { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
@@ -659,10 +635,17 @@ export default function CobrancasAsaas() {
                       return (
                         <TableRow key={c.id} className="cursor-pointer text-sm" onClick={() => setOpenDetail(c)}>
                           <TableCell className="max-w-[240px]">
-                            <p className="font-medium truncate">{c.displayName}</p>
+                            <TooltipProvider delayDuration={300}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <p className="font-medium truncate">{c.displayName}</p>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" align="start">{c.displayName}</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
                             {c.customer_cpf_cnpj && <p className="text-[11px] text-muted-foreground truncate">{c.customer_cpf_cnpj}</p>}
                           </TableCell>
-                          <TableCell><Badge variant="outline" className="text-[11px]">{c.billing_type}</Badge></TableCell>
+                          <TableCell><Badge variant="outline" className="text-[11px]">{BILLING_TYPE_LABEL[c.billing_type] || c.billing_type}</Badge></TableCell>
                           <TableCell className="text-center tabular-nums">
                             {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
                           </TableCell>
