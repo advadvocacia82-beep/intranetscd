@@ -135,11 +135,27 @@ function mapAsaasStatus(s: string, dueDate: string | null): Status {
   }
 }
 
-function normalizeStatus(tipo: Tipo, status: Status): Status {
-  if (status === "pago" || status === "recebido") {
-    return tipo === "receita" ? "recebido" : "pago";
-  }
-  return status;
+// Aceita variantes livres: PAGO/PAGA/QUITADO/QUITADA/CONCLUÍDO/CONCLUIDA/LIQUIDADO
+// para despesas, e RECEBIDO/RECEBIDA para receitas.
+const PAID_ALIASES = new Set([
+  "pago", "paga", "quitado", "quitada", "quitada.", "concluido", "concluída", "concluido.",
+  "liquidado", "liquidada", "recebido", "recebida",
+]);
+const CANCELLED_ALIASES = new Set([
+  "cancelado", "cancelada", "estornado", "estornada", "refunded", "excluido", "excluida",
+]);
+function normalizeStatus(tipo: Tipo, statusRaw: any): Status {
+  const s = String(statusRaw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  if (PAID_ALIASES.has(s)) return tipo === "receita" ? "recebido" : "pago";
+  if (CANCELLED_ALIASES.has(s)) return "cancelado";
+  if (s === "atrasado" || s === "vencido" || s === "overdue") return "atrasado";
+  if (s === "recebido") return "recebido";
+  if (s === "pago") return "pago";
+  return "pendente";
 }
 
 function calcCompetencia(
@@ -314,11 +330,15 @@ export default function TransacoesPage() {
 
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
       const tipo = (l.tipo as Tipo) || "receita";
-      const status = normalizeStatus(tipo, (l.status as Status) || "pendente");
+      let status = normalizeStatus(tipo, l.status ?? "pendente");
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento =
         (l.data_pagamento ?? null) ||
         (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
+      // Regra defensiva: se há data_pagamento, considera pago/recebido.
+      if (data_pagamento && status !== "cancelado") {
+        status = tipo === "receita" ? "recebido" : "pago";
+      }
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
@@ -388,16 +408,18 @@ export default function TransacoesPage() {
         };
       });
 
-    // RODADA 37 — dedupe defensivo: mesmo asaas_charge_id, mesmo id local, ou
-    // mesma chave lógica (tipo|cliente|valor|vencimento|desc) só entra 1 vez.
+    // Dedupe defensivo: prioridade origem+id_transacao (asaas_charge_id).
+    // Fallback: tipo|cliente|valor|vencimento|parcela|categoria|desc.
     const merged = [...fromInternal, ...fromAsaas];
     const seen = new Set<string>();
     const out: UnifiedTx[] = [];
     for (const t of merged) {
       const desc = (t.descricao || "").slice(0, 60).toLowerCase();
       const cli = (t.cliente_nome || "").toLowerCase();
+      const cat = (t.categoria || "").toLowerCase();
+      const parc = extractParcela(t.descricao).label || "";
       const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
-      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${desc}`;
+      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${parc}|${cat}|${desc}`;
       if (chargeKey && seen.has(chargeKey)) continue;
       if (seen.has(logicKey)) continue;
       if (chargeKey) seen.add(chargeKey);
@@ -426,9 +448,13 @@ export default function TransacoesPage() {
     });
   }, [unified, categoria, statusFiltro, clienteBusca]);
 
-  // Helpers de janela do mês
-  const inMonthByCompetencia = (t: UnifiedTx) =>
-    (t.competencia || "") >= dateStart && (t.competencia || "") <= dateEnd;
+  // Helpers de janela do período. Cada aba usa a data que semanticamente lhe
+  // corresponde (pagamento vs. vencimento) — não usa competência para evitar
+  // registros de outros períodos aparecerem indevidamente.
+  const inPeriodByPay = (t: UnifiedTx) =>
+    !!t.data_pagamento && t.data_pagamento >= dateStart && t.data_pagamento <= dateEnd;
+  const inPeriodByVenc = (t: UnifiedTx) =>
+    !!t.data_vencimento && t.data_vencimento >= dateStart && t.data_vencimento <= dateEnd;
   const inMonthByCreation = (t: UnifiedTx) =>
     (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 
@@ -460,7 +486,7 @@ export default function TransacoesPage() {
     () =>
       sortByPagoDesc(
         filteredBase.filter(
-          (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+          (t) => t.tipo === "receita" && t.status === "recebido" && inPeriodByPay(t),
         ),
       ),
     [filteredBase, dateStart, dateEnd],
@@ -488,7 +514,7 @@ export default function TransacoesPage() {
     () =>
       sortByPagoDesc(
         filteredBase.filter(
-          (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+          (t) => t.tipo === "despesa" && t.status === "pago" && inPeriodByPay(t),
         ),
       ),
     [filteredBase, dateStart, dateEnd],
@@ -520,19 +546,28 @@ export default function TransacoesPage() {
   );
 
   // KPIs
+  // KPIs — consideram todos os registros filtrados no período (não a página).
   const kpi = useMemo(() => {
     const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
     const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
     const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
     const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
+    const totalDespesasPendentes = despesasPendentesMes.reduce((s, t) => s + t.valor, 0);
+    const vencidas = despesasPendentesMes.filter((t) => t.status === "atrasado");
+    const totalVencidas = vencidas.reduce((s, t) => s + t.valor, 0);
     return {
       totalRecebido,
       totalPendenteMes,
       totalPendenteHist,
       totalDespesasPagas,
+      qtdDespesasPagas: despesasPagas.length,
+      totalDespesasPendentes,
+      qtdDespesasPendentes: despesasPendentesMes.length,
+      totalVencidas,
+      qtdVencidas: vencidas.length,
       qtdBoletos: boletosMes.length,
     };
-  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, boletosMes]);
+  }, [recebidos, pendentesMes, pendentesHist, despesasPagas, despesasPendentesMes, boletosMes]);
 
   // PDFs
   const gerarPdfBoletosConsolidado = () => {
@@ -552,12 +587,12 @@ export default function TransacoesPage() {
     // tie-breaker cliente ASC. Pendentes vão em seguida por vencimento ASC.
     const recebidasMes = sortByPagoDesc(
       filteredBase.filter(
-        (t) => t.tipo === "receita" && t.status === "recebido" && inMonthByCompetencia(t),
+        (t) => t.tipo === "receita" && t.status === "recebido" && inPeriodByPay(t),
       ),
     );
     const outrasReceitasMes = sortByVencAsc(
       filteredBase.filter(
-        (t) => t.tipo === "receita" && t.status !== "recebido" && inMonthByCompetencia(t),
+        (t) => t.tipo === "receita" && t.status !== "recebido" && inPeriodByVenc(t),
       ),
     );
     const rows = [...recebidasMes, ...outrasReceitasMes];
@@ -576,12 +611,12 @@ export default function TransacoesPage() {
     // Mantém ordenação por data_pagamento DESC (não regredir Rodada 33).
     const pagas = sortByPagoDesc(
       filteredBase.filter(
-        (t) => t.tipo === "despesa" && t.status === "pago" && inMonthByCompetencia(t),
+        (t) => t.tipo === "despesa" && t.status === "pago" && inPeriodByPay(t),
       ),
     );
     const outras = sortByVencAsc(
       filteredBase.filter(
-        (t) => t.tipo === "despesa" && t.status !== "pago" && inMonthByCompetencia(t),
+        (t) => t.tipo === "despesa" && t.status !== "pago" && inPeriodByVenc(t),
       ),
     );
     const rows = [...pagas, ...outras];
@@ -722,12 +757,24 @@ export default function TransacoesPage() {
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
       headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
-      {/* KPIs — 4 cartões compactos em linha única */}
+      {/* KPIs — contextuais à aba ativa. Nas abas de despesas, mostra
+          pagas / pendentes / vencidas do período; nas demais, o painel geral. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
-        <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
-        <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
-        <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
+        {tabParam === "despesas_pagas" || tabParam === "despesas_pendentes" ? (
+          <>
+            <KpiCard icon={TrendingDown} label={`Despesas pagas (${kpi.qtdDespesasPagas})`} value={fmt(kpi.totalDespesasPagas)} tone="red" />
+            <KpiCard icon={AlertCircle} label={`Despesas pendentes (${kpi.qtdDespesasPendentes})`} value={fmt(kpi.totalDespesasPendentes)} tone="amber" />
+            <KpiCard icon={AlertCircle} label={`Vencidas (${kpi.qtdVencidas})`} value={fmt(kpi.totalVencidas)} tone="red" />
+            <KpiCard icon={Wallet} label="Recebido (período)" value={fmt(kpi.totalRecebido)} tone="emerald" />
+          </>
+        ) : (
+          <>
+            <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
+            <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
+            <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
+            <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
+          </>
+        )}
       </div>
 
       {/* Períodos rápidos */}
