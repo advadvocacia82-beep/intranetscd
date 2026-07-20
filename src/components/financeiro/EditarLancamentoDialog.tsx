@@ -207,6 +207,10 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         contaIdFinal = def?.id ?? null;
       }
 
+      // Só re-sincroniza com ADVBox se o lançamento já veio de lá (tem advbox_transaction_id).
+      // Para lançamentos locais/Asaas, não faz sentido empurrar para o ADVBox nem mostrar aviso
+      // de mapeamento pendente toda vez que o usuário edita.
+      const isFromAdvbox = Boolean(lancamento.advbox_transaction_id);
       const updates: any = {
         tipo,
         valor: v,
@@ -222,8 +226,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
         advbox_cost_center_id: centroCustoAdvboxId,
         conta_origem_id: contaIdFinal,
-        // sempre marca pendente para re-sync (cria ou atualiza no ADVBox)
-        pendente_sync_advbox: true,
+        pendente_sync_advbox: isFromAdvbox,
       };
 
       const { error } = await supabase.from("fin_lancamentos").update(updates).eq("id", lancamento.id);
