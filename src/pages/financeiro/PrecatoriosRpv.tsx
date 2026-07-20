@@ -215,7 +215,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
       const b = Number(r.valor_bruto ?? r.valor ?? 0);
       const hc = Number(r.honorarios_contratuais ?? 0);
       const hs = Number(r.honorarios_sucumbenciais ?? 0);
-      const l = Number(r.valor_liquido ?? (b - hc - hs) ?? r.valor ?? 0);
+      const l = Number(r.valor_liquido ?? (b - hc - hs));
       bruto += b; hon += hc + hs; liquido += l;
       if (STATUS_RECEBIDOS.has((r.status || "").toLowerCase()) || r.data_pagamento) recebido += l || b;
     });
