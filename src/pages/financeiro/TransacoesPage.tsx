@@ -891,50 +891,32 @@ export default function TransacoesPage() {
 
 
 
-      {/* Sub-abas */}
+      {/* Sub-abas compactas */}
       <Tabs value={tabParam} onValueChange={setTab}>
-        <TabsList className="flex flex-wrap h-auto">
-          <TabsTrigger value="recebidos">Recebidos no mês ({recebidos.length})</TabsTrigger>
-          <TabsTrigger value="pendentes">
-            {pendentesEscopo === "mes"
-              ? `Pendentes do mês (${pendentesMes.length})`
-              : `Pendentes — histórico (${pendentesHist.length})`}
-          </TabsTrigger>
-          <TabsTrigger value="despesas_pagas">Despesas pagas ({despesasPagas.length})</TabsTrigger>
-          <TabsTrigger value="despesas_pendentes">
-            {pendentesEscopo === "mes"
-              ? `Despesas pendentes do mês (${despesasPendentesMes.length})`
-              : `Despesas pendentes — histórico (${despesasPendentesHist.length})`}
-          </TabsTrigger>
-          <TabsTrigger value="boletos">Boletos do mês ({boletosMes.length})</TabsTrigger>
-        </TabsList>
-
-        {(tabParam === "pendentes" || tabParam === "despesas_pendentes") && (
-          <div className="mt-3 flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Escopo:</span>
-            <Button
-              size="sm"
-              variant={pendentesEscopo === "mes" ? "default" : "outline"}
-              onClick={() => setPendentesEscopo("mes")}
-            >
-              Só do mês ({String(mes).padStart(2, "0")}/{ano})
-            </Button>
-            <Button
-              size="sm"
-              variant={pendentesEscopo === "hist" ? "default" : "outline"}
-              onClick={() => setPendentesEscopo("hist")}
-            >
-              Histórico completo
-            </Button>
-          </div>
-        )}
+        <div className="overflow-x-auto">
+          <TabsList className="h-9 inline-flex w-max">
+            <TabsTrigger value="recebidos" className="text-xs h-7 px-3">
+              Recebidos <span className="ml-1.5 text-[10px] text-muted-foreground">{recebidos.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="pendentes" className="text-xs h-7 px-3">
+              Pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{pendentes.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="despesas_pagas" className="text-xs h-7 px-3">
+              Despesas pagas <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPagas.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="despesas_pendentes" className="text-xs h-7 px-3">
+              Despesas pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPendentes.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="boletos" className="text-xs h-7 px-3">
+              Boletos do período <span className="ml-1.5 text-[10px] text-muted-foreground">{boletosMes.length}</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="recebidos">
           <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="pendentes">
-          {/* RODADA 36 — Item 1: 2ª via de boleto direto na aba Pendentes.
-              Usa GET no Asaas (asaas-bank-slip-pdf) para o MESMO boleto — nunca cria novo. */}
           <BoletosTable
             rows={pendentes}
             loading={isLoading}
@@ -947,7 +929,6 @@ export default function TransacoesPage() {
             deletingId={deletingId}
           />
         </TabsContent>
-
         <TabsContent value="despesas_pagas">
           <TxTable rows={despesasPagas} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
@@ -973,7 +954,9 @@ export default function TransacoesPage() {
         onOpenChange={(v) => !v && setEditar(null)}
         lancamento={editar}
       />
+      <NovoLancamentoDialog open={novoOpen} onOpenChange={setNovoOpen} defaultTipo="receita" />
     </ModulePage>
+
   );
 }
 
