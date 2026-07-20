@@ -63,7 +63,7 @@ function KpiCard({
             <Icon className={`w-3.5 h-3.5 ${t.icon}`} />
           </div>
         </div>
-        <div className={`text-2xl font-semibold tabular-nums ${t.text}`}>{value}</div>
+        <div className={`text-xl xl:text-2xl font-semibold tabular-nums truncate ${t.text}`}>{value}</div>
         {sub && <div className="text-[11px] text-muted-foreground mt-1">{sub}</div>}
       </CardContent>
     </Card>
