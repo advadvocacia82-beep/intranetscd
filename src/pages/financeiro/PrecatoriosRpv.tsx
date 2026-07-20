@@ -340,7 +340,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
   }
   function exportarExcel() {
     const ws = XLSX.utils.json_to_sheet(filtered.map((r) => ({
-      Cliente: r.cliente_nome ?? "", Processo: r.processo_id ?? "", "Nº Documento": r.numero_documento ?? "",
+      Cliente: nomeCliente(r), Processo: r.processo_id ?? "", "Nº Documento": r.numero_documento ?? "",
       Beneficiário: r.beneficiario ?? "", "Ente devedor": r.ente_devedor ?? "", Banco: r.banco ?? "",
       "Valor Bruto": Number(r.valor_bruto ?? r.valor ?? 0),
       "Honor. Contratuais": Number(r.honorarios_contratuais ?? 0),
