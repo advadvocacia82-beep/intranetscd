@@ -757,12 +757,24 @@ export default function TransacoesPage() {
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
       headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
-      {/* KPIs — 4 cartões compactos em linha única */}
+      {/* KPIs — contextuais à aba ativa. Nas abas de despesas, mostra
+          pagas / pendentes / vencidas do período; nas demais, o painel geral. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
-        <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
-        <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
-        <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
+        {tabParam === "despesas_pagas" || tabParam === "despesas_pendentes" ? (
+          <>
+            <KpiCard icon={TrendingDown} label={`Despesas pagas (${kpi.qtdDespesasPagas})`} value={fmt(kpi.totalDespesasPagas)} tone="red" />
+            <KpiCard icon={AlertCircle} label={`Despesas pendentes (${kpi.qtdDespesasPendentes})`} value={fmt(kpi.totalDespesasPendentes)} tone="amber" />
+            <KpiCard icon={AlertCircle} label={`Vencidas (${kpi.qtdVencidas})`} value={fmt(kpi.totalVencidas)} tone="red" />
+            <KpiCard icon={Wallet} label="Recebido (período)" value={fmt(kpi.totalRecebido)} tone="emerald" />
+          </>
+        ) : (
+          <>
+            <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
+            <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
+            <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
+            <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
+          </>
+        )}
       </div>
 
       {/* Períodos rápidos */}
