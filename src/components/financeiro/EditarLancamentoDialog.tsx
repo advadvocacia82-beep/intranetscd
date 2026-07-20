@@ -207,6 +207,10 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         contaIdFinal = def?.id ?? null;
       }
 
+      // Só re-sincroniza com ADVBox se o lançamento já veio de lá (tem advbox_transaction_id).
+      // Para lançamentos locais/Asaas, não faz sentido empurrar para o ADVBox nem mostrar aviso
+      // de mapeamento pendente toda vez que o usuário edita.
+      const isFromAdvbox = Boolean(lancamento.advbox_transaction_id);
       const updates: any = {
         tipo,
         valor: v,
@@ -222,8 +226,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         centro_custo_id: centroCustoId === "__none__" ? null : centroCustoId,
         advbox_cost_center_id: centroCustoAdvboxId,
         conta_origem_id: contaIdFinal,
-        // sempre marca pendente para re-sync (cria ou atualiza no ADVBox)
-        pendente_sync_advbox: true,
+        pendente_sync_advbox: isFromAdvbox,
       };
 
       const { error } = await supabase.from("fin_lancamentos").update(updates).eq("id", lancamento.id);
@@ -267,20 +270,23 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
         }
       }
 
-      // Auto-sync com ADVBox (cria se ainda não existe lá, atualiza se já existe)
-      try {
-        const { data, error: e2 } = await supabase.functions.invoke("push-advbox-transaction", {
-          body: { lancamento_ids: [lancamento.id] },
-        });
-        if (e2) toast.warning(`ADVBox: ${e2.message}`);
-        else if (data?.pending > 0) {
-          const m = (data?.missing_summary ?? []).slice(0, 3).join(" • ");
-          toast.warning(`Pendente no ADVBox. ${m ? "Faltando: " + m : ""} Configure em Sync ADVBox › Mapeamento.`, { duration: 8000 });
-        } else if ((data?.pushed ?? 0) > 0 || (data?.updated ?? 0) > 0) {
-          toast.success(data.updated > 0 ? "Atualizado no ADVBox." : "Sincronizado com ADVBox.");
+      // Auto-sync com ADVBox APENAS quando o registro já existe lá (evita avisos de
+      // mapeamento pendente em lançamentos locais/Asaas que não precisam ir para o ADVBox).
+      if (isFromAdvbox) {
+        try {
+          const { data, error: e2 } = await supabase.functions.invoke("push-advbox-transaction", {
+            body: { lancamento_ids: [lancamento.id] },
+          });
+          if (e2) toast.warning(`ADVBox: ${e2.message}`);
+          else if (data?.pending > 0) {
+            const m = (data?.missing_summary ?? []).slice(0, 3).join(" • ");
+            toast.warning(`Pendente no ADVBox. ${m ? "Faltando: " + m : ""} Configure em Sync ADVBox › Mapeamento.`, { duration: 8000 });
+          } else if ((data?.pushed ?? 0) > 0 || (data?.updated ?? 0) > 0) {
+            toast.success(data.updated > 0 ? "Atualizado no ADVBox." : "Sincronizado com ADVBox.");
+          }
+        } catch (err: any) {
+          toast.warning(`ADVBox: ${err?.message || "erro ao sincronizar"}`);
         }
-      } catch (err: any) {
-        toast.warning(`ADVBox: ${err?.message || "erro ao sincronizar"}`);
       }
 
       await Promise.all([
