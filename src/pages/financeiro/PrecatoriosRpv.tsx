@@ -330,7 +330,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
       startY: 28,
       head: [["Cliente", "Processo", "Nº Doc", "Bruto", "Líquido", "Vencimento", "Pagamento", "Status"]],
       body: filtered.map((r) => [
-        r.cliente_nome ?? "—", r.processo_id ?? "—", r.numero_documento ?? "—",
+        nomeCliente(r), r.processo_id ?? "—", r.numero_documento ?? "—",
         BRL(r.valor_bruto ?? r.valor), BRL(r.valor_liquido ?? r.valor),
         fmtDate(r.data_vencimento), fmtDate(r.data_pagamento), r.status,
       ]),
