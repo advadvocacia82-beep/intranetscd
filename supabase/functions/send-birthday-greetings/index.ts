@@ -306,7 +306,14 @@ serve(async (req) => {
 
       const invokeRes = await fetch(`${SUPABASE_URL}/functions/v1/zapi-send-message`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-service-role-key": SERVICE_KEY },
+        headers: {
+          "Content-Type": "application/json",
+          // Authorization Bearer com service role satisfaz o verify_jwt do runtime
+          // e o x-service-role-key libera o guardião interno requireApprovedUser.
+          "Authorization": `Bearer ${SERVICE_KEY}`,
+          "apikey": SERVICE_KEY,
+          "x-service-role-key": SERVICE_KEY,
+        },
         body: JSON.stringify({
           phone, content: msg,
           messageType: videoUrl ? "video" : "text",
