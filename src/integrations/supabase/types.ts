@@ -4890,6 +4890,9 @@ export type Database = {
           sync_attempted_at: string | null
           sync_error: string | null
           tipo: string
+          tipo_recebimento:
+            | Database["public"]["Enums"]["tipo_recebimento_enum"]
+            | null
           updated_at: string
           valor: number
           valor_juros: number | null
@@ -4933,6 +4936,9 @@ export type Database = {
           sync_attempted_at?: string | null
           sync_error?: string | null
           tipo: string
+          tipo_recebimento?:
+            | Database["public"]["Enums"]["tipo_recebimento_enum"]
+            | null
           updated_at?: string
           valor?: number
           valor_juros?: number | null
@@ -4976,6 +4982,9 @@ export type Database = {
           sync_attempted_at?: string | null
           sync_error?: string | null
           tipo?: string
+          tipo_recebimento?:
+            | Database["public"]["Enums"]["tipo_recebimento_enum"]
+            | null
           updated_at?: string
           valor?: number
           valor_juros?: number | null
@@ -10996,6 +11005,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      detectar_tipo_recebimento: {
+        Args: { _categoria: string; _descricao: string }
+        Returns: Database["public"]["Enums"]["tipo_recebimento_enum"]
+      }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
       fin_desc_equivalente: {
@@ -11146,6 +11159,7 @@ export type Database = {
         | "familia"
         | "consumidor"
         | "outro"
+      tipo_recebimento_enum: "PRECATORIO" | "RPV" | "ALVARA"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -11310,6 +11324,7 @@ export const Constants = {
         "consumidor",
         "outro",
       ],
+      tipo_recebimento_enum: ["PRECATORIO", "RPV", "ALVARA"],
     },
   },
 } as const
