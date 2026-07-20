@@ -408,16 +408,18 @@ export default function TransacoesPage() {
         };
       });
 
-    // RODADA 37 — dedupe defensivo: mesmo asaas_charge_id, mesmo id local, ou
-    // mesma chave lógica (tipo|cliente|valor|vencimento|desc) só entra 1 vez.
+    // Dedupe defensivo: prioridade origem+id_transacao (asaas_charge_id).
+    // Fallback: tipo|cliente|valor|vencimento|parcela|categoria|desc.
     const merged = [...fromInternal, ...fromAsaas];
     const seen = new Set<string>();
     const out: UnifiedTx[] = [];
     for (const t of merged) {
       const desc = (t.descricao || "").slice(0, 60).toLowerCase();
       const cli = (t.cliente_nome || "").toLowerCase();
+      const cat = (t.categoria || "").toLowerCase();
+      const parc = extractParcela(t.descricao).label || "";
       const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
-      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${desc}`;
+      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${parc}|${cat}|${desc}`;
       if (chargeKey && seen.has(chargeKey)) continue;
       if (seen.has(logicKey)) continue;
       if (chargeKey) seen.add(chargeKey);
