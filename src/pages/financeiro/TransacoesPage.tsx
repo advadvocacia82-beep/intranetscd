@@ -1008,23 +1008,26 @@ function KpiCard({
   label: string;
   value: string;
   subValue?: string;
-  tone: "emerald" | "amber" | "red" | "violet";
+  tone: "emerald" | "amber" | "red" | "violet" | "blue" | "orange";
 }) {
-  const toneMap = {
-    emerald: "bg-emerald-500/10 text-emerald-600",
-    amber: "bg-amber-500/10 text-amber-600",
-    red: "bg-red-500/10 text-red-600",
-    violet: "bg-violet-500/10 text-violet-600",
+  const toneMap: Record<string, { bg: string; icon: string; ring: string }> = {
+    emerald: { bg: "bg-emerald-500/10", icon: "text-emerald-600 dark:text-emerald-400", ring: "ring-emerald-500/20" },
+    blue:    { bg: "bg-sky-500/10",     icon: "text-sky-600 dark:text-sky-400",         ring: "ring-sky-500/20" },
+    amber:   { bg: "bg-amber-500/10",   icon: "text-amber-600 dark:text-amber-400",     ring: "ring-amber-500/20" },
+    orange:  { bg: "bg-orange-500/10",  icon: "text-orange-600 dark:text-orange-400",   ring: "ring-orange-500/20" },
+    red:     { bg: "bg-red-500/10",     icon: "text-red-600 dark:text-red-400",         ring: "ring-red-500/20" },
+    violet:  { bg: "bg-violet-500/10",  icon: "text-violet-600 dark:text-violet-400",   ring: "ring-violet-500/20" },
   };
+  const t = toneMap[tone];
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow animate-fade-in">
       <CardContent className="p-4 flex items-center gap-3">
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${toneMap[tone]}`}>
-          <Icon className="h-5 w-5" />
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ring-1 ${t.bg} ${t.icon} ${t.ring}`}>
+          <Icon className="h-[18px] w-[18px]" />
         </div>
-        <div className="min-w-0">
-          <p className="text-[11px] text-muted-foreground truncate">{label}</p>
-          <p className="text-lg font-bold leading-tight truncate">{value}</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground truncate font-medium">{label}</p>
+          <p className="text-[22px] font-bold leading-tight truncate tabular-nums whitespace-nowrap mt-0.5">{value}</p>
           {subValue && (
             <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subValue}</p>
           )}
