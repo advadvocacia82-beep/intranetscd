@@ -231,20 +231,10 @@ export default function CobrancasAsaas() {
     }
   }
 
-  // Filtro de período (default: mês atual)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(() => {
-    try {
-      const raw = localStorage.getItem(PERIOD_LS_KEY);
-      if (raw) return (JSON.parse(raw).preset as PeriodPreset) || "month";
-    } catch {}
-    return "month";
-  });
-  const [customFrom, setCustomFrom] = useState<string>(() => {
-    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").from || ""; } catch { return ""; }
-  });
-  const [customTo, setCustomTo] = useState<string>(() => {
-    try { return JSON.parse(localStorage.getItem(PERIOD_LS_KEY) || "{}").to || ""; } catch { return ""; }
-  });
+  // Filtro de período — SEMPRE inicia em "Mês atual" ao abrir a tela.
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("month");
+  const [customFrom, setCustomFrom] = useState<string>("");
+  const [customTo, setCustomTo] = useState<string>("");
 
   useEffect(() => {
     try {
