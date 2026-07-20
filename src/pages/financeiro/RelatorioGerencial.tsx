@@ -1,31 +1,50 @@
-// Relatório Gerencial — 9 métricas de gestão financeira
+// Relatório Gerencial — visão executiva consolidada a partir de fin_view_unificada
+// Todos os indicadores são recalculados no cliente a partir da mesma fonte usada
+// pelo Painel Financeiro/Transações/Inadimplência, evitando divergências.
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BarChart3, FileText, Info } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { BarChart3, FileText, Info, RefreshCcw, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import ModulePage from "@/components/layout/ModulePage";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const PCT = (v: number) => `${(v * 100).toFixed(1)}%`;
+const DT = (d?: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString("pt-BR") : "—");
 
 type Periodo = "mes" | "3m" | "6m" | "ano" | "custom";
 
 function range(k: Periodo, custom: { from: string; to: string }) {
   const hoje = new Date();
-  const ate = hoje.toISOString().slice(0, 10);
-  const y = hoje.getFullYear(), m = String(hoje.getMonth() + 1).padStart(2, "0");
-  const shift = (mo: number) => { const d = new Date(hoje); d.setMonth(d.getMonth() + mo); return d.toISOString().slice(0, 10); };
+  const y = hoje.getFullYear();
+  const m = hoje.getMonth();
+  const firstOfMonth = (yy: number, mm: number) => `${yy}-${String(mm + 1).padStart(2, "0")}-01`;
+  const lastOfMonth = (yy: number, mm: number) => {
+    const d = new Date(yy, mm + 1, 0);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   switch (k) {
-    case "mes": return { from: `${y}-${m}-01`, to: ate };
-    case "3m": return { from: shift(-3), to: ate };
-    case "6m": return { from: shift(-6), to: ate };
-    case "ano": return { from: `${y}-01-01`, to: ate };
-    case "custom": return custom;
+    case "mes":
+      return { from: firstOfMonth(y, m), to: lastOfMonth(y, m) };
+    case "3m":
+      return { from: firstOfMonth(y, m - 2), to: lastOfMonth(y, m) };
+    case "6m":
+      return { from: firstOfMonth(y, m - 5), to: lastOfMonth(y, m) };
+    case "ano":
+      return { from: `${y}-01-01`, to: `${y}-12-31` };
+    case "custom":
+      return { from: custom.from || firstOfMonth(y, m), to: custom.to || lastOfMonth(y, m) };
   }
 }
 
@@ -34,144 +53,438 @@ function monthsBetween(from: string, to: string) {
   return Math.max(1, (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) + 1);
 }
 
-const FIXO_KEYWORDS = /salar|aluguel|internet|condominio|contador|energia|anuidade|iptu/i;
-const VAR_KEYWORDS = /imposto|tributo|fgts|inss|simples nacional|pgdas|custas|pericia|peri­cia/i;
+// status "vivo" (não cancelado/estornado)
+const STATUS_MORTOS = new Set(["cancelado", "cancelled", "canceled", "estornado", "refunded", "chargeback", "deleted", "excluido"]);
+const STATUS_PAGOS = new Set(["pago", "recebido", "confirmado", "recebido_em_dinheiro", "repassado", "concluido"]);
+
+// Palavras-chave para classificar despesa fixa/variável quando `subtipo_despesa` estiver vazio.
+const FIXO_KW = /salar|alugue|internet|condomin|contador|energia|anuidade|iptu|assinatura|folha/i;
+const VAR_KW = /imposto|tributo|fgts|inss|simples nacional|pgdas|custas|per(?:i|í)cia|diarist|di(?:a|á)ria|processual/i;
+
+type Row = {
+  id: string;
+  tipo: string;
+  valor: number | string;
+  status: string | null;
+  categoria: string | null;
+  descricao: string | null;
+  cliente_nome: string | null;
+  data_vencimento: string | null;
+  data_pagamento: string | null;
+  origem: string | null;
+  asaas_charge_id: string | null;
+  advbox_transaction_id: string | null;
+  subtipo_despesa: string | null;
+};
+
+function isFixa(r: Row) {
+  if (r.subtipo_despesa) return ["fixa", "salario", "associado"].includes(r.subtipo_despesa);
+  return FIXO_KW.test(`${r.categoria ?? ""} ${r.descricao ?? ""}`);
+}
+function isVariavel(r: Row) {
+  if (r.subtipo_despesa) return ["variavel", "imposto", "processual"].includes(r.subtipo_despesa);
+  return VAR_KW.test(`${r.categoria ?? ""} ${r.descricao ?? ""}`);
+}
+
+function dedupe(rows: Row[]): Row[] {
+  // Chave 1: asaas_charge_id  |  Chave 2: advbox_transaction_id  |  Fallback: composto
+  const seen = new Map<string, Row>();
+  for (const r of rows) {
+    const k1 = r.asaas_charge_id ? `asaas:${r.asaas_charge_id}` : null;
+    const k2 = r.advbox_transaction_id ? `advbox:${r.advbox_transaction_id}` : null;
+    const kc = `${r.tipo}|${(r.cliente_nome || "").toLowerCase().trim()}|${r.data_vencimento || ""}|${Number(r.valor || 0).toFixed(2)}|${(r.descricao || "").slice(0, 40).toLowerCase()}`;
+    const key = k1 || k2 || kc;
+    // Preferir linha "paga" quando houver duplicidade
+    const prev = seen.get(key);
+    if (!prev || (!prev.data_pagamento && r.data_pagamento)) seen.set(key, r);
+  }
+  return Array.from(seen.values());
+}
+
+type ComposicaoOpen = { title: string; formula: string; rows: Row[] } | null;
 
 export default function RelatorioGerencial() {
+  const qc = useQueryClient();
   const [periodo, setPeriodo] = useState<Periodo>("mes");
   const [custom, setCustom] = useState({ from: "", to: "" });
+  const [composicao, setComposicao] = useState<ComposicaoOpen>(null);
+  const [syncing, setSyncing] = useState(false);
   const r = range(periodo, custom);
 
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["rel-gerencial", r.from, r.to],
+  const { data: rowsRaw = [], isLoading, dataUpdatedAt, refetch } = useQuery({
+    queryKey: ["rel-gerencial-unificada", r.from, r.to],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fin_lancamentos")
-        .select("id, tipo, valor, status, categoria, descricao, cliente_nome, data_vencimento, data_pagamento")
-        .neq("status", "cancelado")
-        .or(`data_vencimento.gte.${r.from},data_pagamento.gte.${r.from}`)
-        .or(`data_vencimento.lte.${r.to},data_pagamento.lte.${r.to}`);
-      if (error) throw error;
-      return (data ?? []) as any[];
+      // Buscamos linhas cujo vencimento OU pagamento cai dentro do período.
+      const [{ data: byVenc, error: e1 }, { data: byPag, error: e2 }] = await Promise.all([
+        (supabase as any)
+          .from("fin_view_unificada")
+          .select("id,tipo,valor,status,categoria,descricao,cliente_nome,data_vencimento,data_pagamento,origem,asaas_charge_id,advbox_transaction_id,subtipo_despesa")
+          .gte("data_vencimento", r.from)
+          .lte("data_vencimento", r.to)
+          .limit(5000),
+        (supabase as any)
+          .from("fin_view_unificada")
+          .select("id,tipo,valor,status,categoria,descricao,cliente_nome,data_vencimento,data_pagamento,origem,asaas_charge_id,advbox_transaction_id,subtipo_despesa")
+          .gte("data_pagamento", r.from)
+          .lte("data_pagamento", r.to)
+          .limit(5000),
+      ]);
+      if (e1) throw e1;
+      if (e2) throw e2;
+      const merged = new Map<string, Row>();
+      for (const x of [...(byVenc ?? []), ...(byPag ?? [])] as Row[]) merged.set(x.id, x);
+      return Array.from(merged.values());
     },
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   });
+
+  const rows = useMemo(() => {
+    const vivos = (rowsRaw as Row[]).filter((x) => !STATUS_MORTOS.has(String(x.status || "").toLowerCase()));
+    return dedupe(vivos);
+  }, [rowsRaw]);
 
   const k = useMemo(() => {
     const hoje = new Date().toISOString().slice(0, 10);
     const receitas = rows.filter((x) => x.tipo === "receita");
     const despesas = rows.filter((x) => x.tipo === "despesa");
-    const pagos = new Set(["recebido", "pago"]);
 
-    const receitaContratada = receitas.reduce((s, x) => s + Number(x.valor || 0), 0);
-    const receitaRecebida = receitas.filter((x) => pagos.has(x.status)).reduce((s, x) => s + Number(x.valor || 0), 0);
-    const devidoAteHoje = receitas.filter((x) => x.data_vencimento && x.data_vencimento <= hoje).reduce((s, x) => s + Number(x.valor || 0), 0);
-    const vencidoNaoPago = receitas.filter((x) => x.data_vencimento && x.data_vencimento < hoje && !pagos.has(x.status)).reduce((s, x) => s + Number(x.valor || 0), 0);
-    const inadimplencia = devidoAteHoje > 0 ? vencidoNaoPago / devidoAteHoje : 0;
+    const isPago = (x: Row) => STATUS_PAGOS.has(String(x.status || "").toLowerCase()) || !!x.data_pagamento;
 
-    const despesaTotal = despesas.reduce((s, x) => s + Number(x.valor || 0), 0);
-    const despesaPaga = despesas.filter((x) => x.data_pagamento).reduce((s, x) => s + Number(x.valor || 0), 0);
-    const custoFixoTotal = despesas.filter((x) => FIXO_KEYWORDS.test(`${x.categoria ?? ""} ${x.descricao ?? ""}`)).reduce((s, x) => s + Number(x.valor || 0), 0);
-    const custoVariavel = despesas.filter((x) => VAR_KEYWORDS.test(`${x.categoria ?? ""} ${x.descricao ?? ""}`)).reduce((s, x) => s + Number(x.valor || 0), 0);
+    const receitaContratadaRows = receitas;
+    const receitaContratada = receitaContratadaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+
+    const receitaRecebidaRows = receitas.filter((x) => isPago(x) && x.data_pagamento && x.data_pagamento >= r.from && x.data_pagamento <= r.to);
+    const receitaRecebida = receitaRecebidaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+
+    const vencidasRows = receitas.filter((x) => x.data_vencimento && x.data_vencimento <= hoje);
+    const vencidoTotal = vencidasRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const inadimplentesRows = vencidasRows.filter((x) => !isPago(x));
+    const vencidoNaoPago = inadimplentesRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const inadimplenciaPct = vencidoTotal > 0 ? vencidoNaoPago / vencidoTotal : 0;
+
+    const despesaPagaRows = despesas.filter((x) => x.data_pagamento && x.data_pagamento >= r.from && x.data_pagamento <= r.to);
+    const despesaPaga = despesaPagaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const custoFixoRows = despesas.filter(isFixa);
+    const custoFixoTotal = custoFixoRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const custoVariavelRows = despesas.filter((x) => !isFixa(x) && (isVariavel(x) || true));
+    const custoVariavel = custoVariavelRows.reduce((s, x) => s + Number(x.valor || 0), 0);
 
     const meses = monthsBetween(r.from, r.to);
     const custoFixoMensal = custoFixoTotal / meses;
+
     const margemContribuicaoValor = receitaRecebida - custoVariavel;
     const margemContribuicaoPct = receitaRecebida > 0 ? margemContribuicaoValor / receitaRecebida : 0;
+
     const pontoEquilibrio = margemContribuicaoPct > 0 ? custoFixoMensal / margemContribuicaoPct : 0;
 
     const caixaDisponivel = receitaRecebida - despesaPaga;
-    const folegoMeses = custoFixoMensal > 0 ? caixaDisponivel / custoFixoMensal : 0;
+    const folegoMeses = custoFixoMensal > 0 ? caixaDisponivel / custoFixoMensal : null;
 
-    const clientesPagantes = new Set(receitas.filter((x) => pagos.has(x.status)).map((x) => x.cliente_nome).filter(Boolean));
-    const ticketMedio = clientesPagantes.size > 0 ? receitaRecebida / clientesPagantes.size : 0;
+    const clientesPagantesSet = new Set(receitaRecebidaRows.map((x) => (x.cliente_nome || "").trim().toLowerCase()).filter(Boolean));
+    const ticketMedio = clientesPagantesSet.size > 0 ? receitaRecebida / clientesPagantesSet.size : 0;
+
+    // Consistências
+    const alertas: string[] = [];
+    if (receitaRecebida < 0) alertas.push("Receita recebida negativa.");
+    if (inadimplenciaPct < 0) alertas.push("Inadimplência negativa.");
+    if (receitaRecebida > receitaContratada * 1.5)
+      alertas.push("Receita recebida muito acima da contratada — verifique duplicidade Asaas/ADVBox.");
 
     return {
-      receitaContratada, receitaRecebida, inadimplencia, custoFixoMensal, custoFixoTotal,
-      margemContribuicaoValor, margemContribuicaoPct, pontoEquilibrio, caixaDisponivel, folegoMeses,
-      ticketMedio, clientesPagantes: clientesPagantes.size, despesaTotal, despesaPaga, meses,
+      receitaContratada,
+      receitaContratadaRows,
+      receitaRecebida,
+      receitaRecebidaRows,
+      vencidoTotal,
+      vencidoNaoPago,
+      inadimplenciaPct,
+      inadimplentesRows,
+      despesaPaga,
+      despesaPagaRows,
+      custoFixoTotal,
+      custoFixoMensal,
+      custoFixoRows,
+      custoVariavel,
+      custoVariavelRows,
+      margemContribuicaoValor,
+      margemContribuicaoPct,
+      pontoEquilibrio,
+      caixaDisponivel,
+      folegoMeses,
+      ticketMedio,
+      clientesPagantes: clientesPagantesSet.size,
+      meses,
+      alertas,
     };
   }, [rows, r.from, r.to]);
+
+  async function atualizarRelatorio() {
+    try {
+      setSyncing(true);
+      // Reconcilia status Asaas → fin_lancamentos, depois refetch da view unificada.
+      await Promise.allSettled([
+        supabase.functions.invoke("fin-reconciliar-status", { body: {} }),
+        supabase.functions.invoke("asaas-sync-all-charges", { body: { mode: "incremental" } }),
+      ]);
+      await qc.invalidateQueries({ queryKey: ["rel-gerencial-unificada"] });
+      await refetch();
+      toast.success("Relatório atualizado");
+    } catch (err: any) {
+      toast.error("Falha ao atualizar", { description: err?.message });
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   function exportarPDF() {
     const doc = new jsPDF();
     doc.setFontSize(14);
     doc.text("Relatório Gerencial", 14, 15);
     doc.setFontSize(10);
-    doc.text(`Período: ${r.from} a ${r.to} (${k.meses} mês(es))`, 14, 22);
+    doc.text(`Período: ${DT(r.from)} a ${DT(r.to)}  (${k.meses} mês(es))`, 14, 22);
+    doc.text(`Atualizado em: ${new Date(dataUpdatedAt || Date.now()).toLocaleString("pt-BR")}`, 14, 28);
     autoTable(doc, {
-      startY: 28,
-      head: [["Métrica", "Valor"]],
+      startY: 34,
+      head: [["Métrica", "Valor", "Fórmula / origem"]],
       body: [
-        ["Receita contratada", BRL(k.receitaContratada)],
-        ["Receita recebida", BRL(k.receitaRecebida)],
-        ["Índice de inadimplência", PCT(k.inadimplencia)],
-        ["Custo fixo mensal (média)", BRL(k.custoFixoMensal)],
-        ["Margem de contribuição", `${BRL(k.margemContribuicaoValor)} (${PCT(k.margemContribuicaoPct)})`],
-        ["Ponto de equilíbrio (receita/mês)", BRL(k.pontoEquilibrio)],
-        ["Caixa disponível no período", BRL(k.caixaDisponivel)],
-        ["Fôlego (meses cobertos)", `${k.folegoMeses.toFixed(1)} mês(es)`],
-        ["Ticket médio por cliente pagante", `${BRL(k.ticketMedio)} (${k.clientesPagantes} clientes)`],
+        ["Receita contratada", BRL(k.receitaContratada), "Σ receitas do período (fin_view_unificada, dedupe Asaas/ADVBox)"],
+        ["Receita recebida", BRL(k.receitaRecebida), "Σ receitas pagas com data_pagamento no período"],
+        ["Inadimplência", PCT(k.inadimplenciaPct), `vencido não pago (${BRL(k.vencidoNaoPago)}) / vencido total (${BRL(k.vencidoTotal)})`],
+        ["Custo fixo mensal", BRL(k.custoFixoMensal), `custo fixo total (${BRL(k.custoFixoTotal)}) / ${k.meses} meses`],
+        ["Margem de contribuição", `${BRL(k.margemContribuicaoValor)} (${PCT(k.margemContribuicaoPct)})`, "receita recebida − custos/despesas variáveis"],
+        ["Ponto de equilíbrio", BRL(k.pontoEquilibrio), "custo fixo mensal / margem de contribuição %"],
+        ["Caixa disponível", BRL(k.caixaDisponivel), "receita recebida − despesa paga"],
+        ["Fôlego", k.folegoMeses == null ? "Não calculável" : `${k.folegoMeses.toFixed(1)} meses`, "caixa / custo fixo mensal"],
+        ["Ticket médio", `${BRL(k.ticketMedio)} (${k.clientesPagantes} clientes)`, "receita recebida / clientes pagantes distintos"],
       ],
+      styles: { fontSize: 9 },
     });
+    if (k.alertas.length) {
+      const y = (doc as any).lastAutoTable.finalY + 6;
+      doc.setTextColor(180, 60, 60);
+      doc.text("Alertas de consistência:", 14, y);
+      doc.setTextColor(0);
+      k.alertas.forEach((a, i) => doc.text(`• ${a}`, 16, y + 6 + i * 5));
+    }
     doc.save(`relatorio-gerencial-${r.from}_a_${r.to}.pdf`);
   }
 
-  const cards: { label: string; value: string; hint?: string }[] = [
-    { label: "Receita contratada", value: BRL(k.receitaContratada) },
-    { label: "Receita recebida", value: BRL(k.receitaRecebida) },
-    { label: "Inadimplência", value: PCT(k.inadimplencia), hint: "vencido / devido até hoje" },
-    { label: "Custo fixo mensal", value: BRL(k.custoFixoMensal), hint: `média em ${k.meses}m` },
-    { label: "Margem de contribuição", value: `${PCT(k.margemContribuicaoPct)}`, hint: BRL(k.margemContribuicaoValor) },
-    { label: "Ponto de equilíbrio", value: BRL(k.pontoEquilibrio), hint: "receita/mês para cobrir fixo" },
-    { label: "Caixa disponível", value: BRL(k.caixaDisponivel) },
-    { label: "Fôlego", value: `${k.folegoMeses.toFixed(1)} m`, hint: "caixa / custo fixo mensal" },
-    { label: "Ticket médio", value: BRL(k.ticketMedio), hint: `${k.clientesPagantes} clientes pagantes` },
+  const cards = [
+    {
+      label: "Receita contratada",
+      value: BRL(k.receitaContratada),
+      hint: `${k.receitaContratadaRows.length} lançamentos`,
+      formula: "Σ receitas (todos os status ativos) com vencimento no período",
+      rows: k.receitaContratadaRows,
+      tip: "Todas as receitas ativas — inclui pendentes e recebidas do período.",
+    },
+    {
+      label: "Receita recebida",
+      value: BRL(k.receitaRecebida),
+      hint: `${k.receitaRecebidaRows.length} pagamentos`,
+      formula: "Σ receitas com data_pagamento dentro do período",
+      rows: k.receitaRecebidaRows,
+      tip: "Considera apenas valores efetivamente pagos/recebidos.",
+    },
+    {
+      label: "Inadimplência",
+      value: PCT(k.inadimplenciaPct),
+      hint: `${BRL(k.vencidoNaoPago)} • ${k.inadimplentesRows.length} títulos`,
+      formula: "vencido não pago ÷ vencido total",
+      rows: k.inadimplentesRows,
+      tip: "Percentual de títulos vencidos que ainda não foram quitados.",
+    },
+    {
+      label: "Custo fixo mensal",
+      value: BRL(k.custoFixoMensal),
+      hint: `total ${BRL(k.custoFixoTotal)} / ${k.meses}m`,
+      formula: "Σ despesas fixas ÷ meses do período",
+      rows: k.custoFixoRows,
+      tip: "Despesas classificadas como fixas (salários, aluguel, etc.).",
+    },
+    {
+      label: "Margem contribuição",
+      value: PCT(k.margemContribuicaoPct),
+      hint: BRL(k.margemContribuicaoValor),
+      formula: "(receita recebida − despesas variáveis) ÷ receita recebida",
+      rows: k.custoVariavelRows,
+      tip: "Não desconta custos fixos — mede quanto sobra para pagar o fixo.",
+    },
+    {
+      label: "Ponto de equilíbrio",
+      value: k.margemContribuicaoPct > 0 ? BRL(k.pontoEquilibrio) : "Sem dados suficientes",
+      hint: "receita/mês para cobrir o fixo",
+      formula: "custo fixo mensal ÷ margem %",
+      rows: [],
+      tip: "Receita mínima mensal necessária para cobrir os custos fixos.",
+    },
+    {
+      label: "Caixa disponível",
+      value: BRL(k.caixaDisponivel),
+      hint: `pagou ${BRL(k.despesaPaga)}`,
+      formula: "receita recebida − despesa paga",
+      rows: k.despesaPagaRows,
+      tip: "Saldo do período (entradas efetivas − saídas efetivas).",
+    },
+    {
+      label: "Fôlego",
+      value: k.folegoMeses == null ? "Não calculável" : `${k.folegoMeses.toFixed(1)} meses`,
+      hint: "caixa / custo fixo mensal",
+      formula: "caixa disponível ÷ custo fixo mensal",
+      rows: [],
+      tip: "Quantos meses o caixa sustenta o custo fixo atual.",
+    },
+    {
+      label: "Ticket médio",
+      value: BRL(k.ticketMedio),
+      hint: `${k.clientesPagantes} clientes pagantes`,
+      formula: "receita recebida ÷ clientes pagantes distintos",
+      rows: k.receitaRecebidaRows,
+      tip: "Cada cliente conta uma vez, mesmo com vários pagamentos.",
+    },
   ];
 
   return (
-    <ModulePage title="Relatório Gerencial" description="Visão executiva com 9 métricas-chave" icon={BarChart3}>
-      <div className="space-y-4">
-        <Card>
-          <CardContent className="pt-6 flex flex-wrap gap-2 items-center">
-            {(["mes", "3m", "6m", "ano", "custom"] as Periodo[]).map((p) => (
-              <Button key={p} size="sm" variant={periodo === p ? "default" : "outline"} onClick={() => setPeriodo(p)}>
-                {p === "mes" ? "Mês" : p === "3m" ? "3M" : p === "6m" ? "6M" : p === "ano" ? "Ano" : "Personalizado"}
+    <ModulePage title="Relatório Gerencial" description="Consolidação executiva dos módulos financeiros" icon={BarChart3}>
+      <TooltipProvider>
+        <div className="space-y-4">
+          {/* Filtros + ações */}
+          <Card>
+            <CardContent className="pt-4 pb-4 flex flex-wrap gap-2 items-center">
+              {(["mes", "3m", "6m", "ano", "custom"] as Periodo[]).map((p) => (
+                <Button key={p} size="sm" variant={periodo === p ? "default" : "outline"} onClick={() => setPeriodo(p)}>
+                  {p === "mes" ? "Mês atual" : p === "3m" ? "3 meses" : p === "6m" ? "6 meses" : p === "ano" ? "Ano" : "Personalizado"}
+                </Button>
+              ))}
+              {periodo === "custom" && (
+                <>
+                  <Input type="date" className="w-40 h-9" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+                  <Input type="date" className="w-40 h-9" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+                </>
+              )}
+              <div className="flex-1" />
+              <span className="text-xs text-muted-foreground">
+                Atualizado {new Date(dataUpdatedAt || Date.now()).toLocaleTimeString("pt-BR")}
+              </span>
+              <Button variant="outline" size="sm" onClick={atualizarRelatorio} disabled={syncing}>
+                <RefreshCcw className={`h-4 w-4 mr-1 ${syncing ? "animate-spin" : ""}`} />
+                Atualizar relatório
               </Button>
-            ))}
-            {periodo === "custom" && (
-              <>
-                <Input type="date" className="w-40" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
-                <Input type="date" className="w-40" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
-              </>
-            )}
-            <div className="flex-1" />
-            <Button variant="outline" size="sm" onClick={exportarPDF}><FileText className="h-4 w-4 mr-1" /> PDF</Button>
-          </CardContent>
-        </Card>
+              <Button variant="outline" size="sm" onClick={exportarPDF}>
+                <FileText className="h-4 w-4 mr-1" /> PDF
+              </Button>
+            </CardContent>
+          </Card>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cards.map((c) => (
-            <Card key={c.label}>
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">{c.label}</CardTitle></CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{isLoading ? "…" : c.value}</div>
-                {c.hint && <div className="text-xs text-muted-foreground mt-1">{c.hint}</div>}
-              </CardContent>
-            </Card>
-          ))}
+          {k.alertas.length > 0 && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>Inconsistências encontradas</AlertTitle>
+              <AlertDescription>
+                <ul className="list-disc pl-5 mt-1 text-sm">
+                  {k.alertas.map((a, i) => <li key={i}>{a}</li>)}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {/* KPIs compactos */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {isLoading
+              ? Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-[110px] rounded-xl" />)
+              : cards.map((c) => (
+                  <Card key={c.label} className="hover:shadow-md transition-shadow">
+                    <CardHeader className="pb-1 pt-3 flex-row items-center justify-between space-y-0">
+                      <div className="flex items-center gap-1">
+                        <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                          {c.label}
+                        </CardTitle>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Info className="h-3 w-3 text-muted-foreground/60" />
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs text-xs">{c.tip}</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-1 pb-3">
+                      <div className="text-2xl font-bold font-display leading-tight">{c.value}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{c.hint}</div>
+                      <button
+                        className="mt-2 text-[11px] text-primary hover:underline"
+                        onClick={() => setComposicao({ title: c.label, formula: c.formula, rows: c.rows })}
+                      >
+                        Ver composição →
+                      </button>
+                    </CardContent>
+                  </Card>
+                ))}
+          </div>
+
+          {/* ROI — desativado até vínculo mensurável */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Info className="h-4 w-4" /> Retorno sobre investimento (ROI)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              Sem investimentos com vínculo mensurável cadastrados no período. Categorize campanhas em
+              <strong> Custas & Despesas </strong> como <em>investimento</em> para habilitar o cálculo automático.
+            </CardContent>
+          </Card>
         </div>
+      </TooltipProvider>
 
-        <Card>
-          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Info className="h-4 w-4" /> Retorno sobre investimentos</CardTitle></CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Catalogação de investimentos (marketing, ferramentas, eventos, contratações) × resultado obtido —
-              em construção. Use a aba <strong>Custas & Despesas</strong> para categorizar seus investimentos por
-              natureza; próxima versão trará ROI automático por linha.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Drill-down "Ver composição" */}
+      <Dialog open={!!composicao} onOpenChange={(o) => !o && setComposicao(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{composicao?.title}</DialogTitle>
+            <DialogDescription className="text-xs">
+              Fórmula: <span className="font-mono">{composicao?.formula}</span> • Período {DT(r.from)} a {DT(r.to)} •
+              {" "}{composicao?.rows.length ?? 0} registros
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cliente / descrição</TableHead>
+                  <TableHead>Origem</TableHead>
+                  <TableHead>Venc.</TableHead>
+                  <TableHead>Pag.</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(composicao?.rows ?? []).slice(0, 500).map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="text-xs">
+                      <div className="font-medium">{row.cliente_nome || "—"}</div>
+                      <div className="text-muted-foreground truncate max-w-[300px]">{row.descricao || ""}</div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-[10px]">{row.origem || "manual"}</Badge>
+                    </TableCell>
+                    <TableCell className="text-xs">{DT(row.data_vencimento)}</TableCell>
+                    <TableCell className="text-xs">{DT(row.data_pagamento)}</TableCell>
+                    <TableCell className="text-right text-xs font-mono">{BRL(Number(row.valor || 0))}</TableCell>
+                  </TableRow>
+                ))}
+                {(!composicao?.rows || composicao.rows.length === 0) && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-xs text-muted-foreground py-6">
+                      Sem lançamentos que compõem este indicador.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ModulePage>
   );
 }
