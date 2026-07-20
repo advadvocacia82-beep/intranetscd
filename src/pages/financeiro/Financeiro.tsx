@@ -1,163 +1,189 @@
-// PAINEL FINANCEIRO UNIFICADO (FASE 3)
-import HowToUseCard from "@/components/financeiro/HowToUseCard";
-// Lê apenas de fin_view_unificada (que já inclui Asaas via trigger Fase 1).
-// 6 KPIs + 4 abas: Clientes, Lançamentos, Despesas, Resumo Mensal.
-// Rollback: a versão anterior está em /financeiro/legado (FinanceiroLegado.tsx).
-
+/**
+ * PAINEL FINANCEIRO — Dashboard Executivo Premium (Fintech).
+ *
+ * Regra de ouro: consome EXCLUSIVAMENTE `useUnifiedTransacoes`, a mesma fonte
+ * do menu Financeiro → Transações. Nenhum cálculo próprio, nenhuma query
+ * paralela. Alterou Transações? O Painel reflete automaticamente.
+ */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  DollarSign, AlertTriangle, TrendingUp, TrendingDown, Receipt, CreditCard,
-  Plus, FileText, ArrowRight, Loader2, Search,
+  DollarSign, TrendingUp, TrendingDown, ArrowRight, AlertTriangle, Wallet,
+  Receipt, Users, HelpCircle, Plus, FileText, Loader2,
 } from "lucide-react";
-import { format, parseISO, subMonths, startOfMonth, endOfMonth, isAfter } from "date-fns";
+import { format, parseISO, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import {
+  Popover, PopoverContent, PopoverTrigger,
+} from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
-import { useFinLancamentos, type FinLancamento } from "@/hooks/useFinanceiroLocal";
-import FinancePeriodFilter, { type PeriodType, getPeriodRange } from "@/components/financeiro/FinancePeriodFilter";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+} from "recharts";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
-import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
-import { resolveCustomerName } from "@/lib/customer-name";
-import { computeFinKpis } from "@/lib/finKpis";
-import HelpTip from "@/components/ui/HelpTip";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { STATUS_BADGE, type UnifiedTx } from "@/lib/unified-transacoes";
 
 const BRL = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDate = (d?: string | null) =>
+  d ? format(parseISO(d.slice(0, 10)), "dd/MM/yy") : "—";
 
-function KPI({
-  icon: Icon, label, value, sub, tone = "default", tip,
+type QuickPeriod = "mes" | "3m" | "6m" | "year" | "custom";
+
+// ============ KPI (Fintech) ============
+const TONE: Record<string, { ring: string; text: string; bg: string; icon: string }> = {
+  emerald: { ring: "ring-emerald-500/20", text: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10", icon: "text-emerald-600 dark:text-emerald-400" },
+  blue:    { ring: "ring-sky-500/20",     text: "text-sky-600 dark:text-sky-400",         bg: "bg-sky-500/10",     icon: "text-sky-600 dark:text-sky-400" },
+  orange:  { ring: "ring-orange-500/20",  text: "text-orange-600 dark:text-orange-400",   bg: "bg-orange-500/10",  icon: "text-orange-600 dark:text-orange-400" },
+  red:     { ring: "ring-red-500/20",     text: "text-red-600 dark:text-red-400",         bg: "bg-red-500/10",     icon: "text-red-600 dark:text-red-400" },
+  gray:    { ring: "ring-muted",          text: "text-foreground",                        bg: "bg-muted",          icon: "text-muted-foreground" },
+};
+
+function KpiCard({
+  icon: Icon, label, value, sub, tone = "gray",
 }: {
   icon: any; label: string; value: string; sub?: string;
-  tone?: "default" | "danger" | "warn" | "success" | "info";
-  tip?: string;
+  tone?: keyof typeof TONE;
 }) {
-  const toneClass = {
-    default: "text-foreground",
-    danger: "text-destructive",
-    warn: "text-amber-600 dark:text-amber-400",
-    success: "text-emerald-600 dark:text-emerald-400",
-    info: "text-blue-600 dark:text-blue-400",
-  }[tone];
+  const t = TONE[tone];
   return (
-    <Card>
+    <Card className={`rounded-2xl border-border/50 shadow-sm ring-1 ${t.ring} hover:shadow-md transition-all`}>
       <CardContent className="p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground font-medium inline-flex items-center gap-1">
-            {label}
-            {tip && <HelpTip text={tip} />}
-          </span>
-          <Icon className={`w-4 h-4 ${toneClass}`} />
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+          <div className={`p-1.5 rounded-lg ${t.bg}`}>
+            <Icon className={`w-3.5 h-3.5 ${t.icon}`} />
+          </div>
         </div>
-        <div className={`text-xl font-semibold ${toneClass}`}>{value}</div>
-        {sub && <div className="text-xs text-muted-foreground mt-0.5">{sub}</div>}
+        <div className={`text-2xl font-semibold tabular-nums ${t.text}`}>{value}</div>
+        {sub && <div className="text-[11px] text-muted-foreground mt-1">{sub}</div>}
       </CardContent>
     </Card>
   );
 }
 
-const STATUS_BADGE: Record<string, string> = {
-  pago: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-  recebido: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-  pendente: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  atrasado: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  cancelado: "bg-muted text-muted-foreground",
-};
-
 export default function Financeiro() {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState<PeriodType>("mes_atual");
-  const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const now = new Date();
+  const [quickPeriod, setQuickPeriod] = useState<QuickPeriod>("mes");
+  const [customStart, setCustomStart] = useState(format(startOfMonth(now), "yyyy-MM-dd"));
+  const [customEnd, setCustomEnd] = useState(format(endOfMonth(now), "yyyy-MM-dd"));
   const [novoOpen, setNovoOpen] = useState(false);
 
-  const range = useMemo(() => getPeriodRange(period, customRange), [period, customRange]);
-  const startStr = format(range.start, "yyyy-MM-dd");
-  const endStr = format(range.end, "yyyy-MM-dd");
-
-  // Carrega lançamentos do período (data_vencimento OU data_pagamento dentro do range)
-  const { data: lancs = [], isLoading } = useFinLancamentos({
-    competenciaStart: startStr,
-    competenciaEnd: endStr,
-  });
-
-  // Para "Visão por Cliente" - carrega TUDO (até 5000), pra somar pendentes históricos
-  const { data: allLancs = [] } = useFinLancamentos();
-
-  const today = new Date();
-
-  // ============ KPIs ============ (helper compartilhado — paridade com Painel ADVBOX)
-  const kpis = useMemo(() => {
-    const k = computeFinKpis(lancs);
+  const { dateStart, dateEnd, label } = useMemo(() => {
+    if (quickPeriod === "3m") {
+      const s = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+      const e = endOfMonth(now);
+      return { dateStart: format(s, "yyyy-MM-dd"), dateEnd: format(e, "yyyy-MM-dd"), label: "Últimos 3 meses" };
+    }
+    if (quickPeriod === "6m") {
+      const s = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+      const e = endOfMonth(now);
+      return { dateStart: format(s, "yyyy-MM-dd"), dateEnd: format(e, "yyyy-MM-dd"), label: "Últimos 6 meses" };
+    }
+    if (quickPeriod === "year") {
+      return {
+        dateStart: format(new Date(now.getFullYear(), 0, 1), "yyyy-MM-dd"),
+        dateEnd: format(new Date(now.getFullYear(), 11, 31), "yyyy-MM-dd"),
+        label: `Ano ${now.getFullYear()}`,
+      };
+    }
+    if (quickPeriod === "custom") {
+      return { dateStart: customStart, dateEnd: customEnd, label: "Personalizado" };
+    }
     return {
-      pendentes: k.pendentes,
-      inadimplentes: k.inadimplentes,
-      aReceberMes: k.aReceber,
-      recebidoMes: k.recebido,
-      lancamentos: k.lancamentos,
-      despesas: k.despesas,
+      dateStart: format(startOfMonth(now), "yyyy-MM-dd"),
+      dateEnd: format(endOfMonth(now), "yyyy-MM-dd"),
+      label: format(now, "MMMM 'de' yyyy", { locale: ptBR }),
     };
-  }, [lancs]);
+  }, [quickPeriod, customStart, customEnd]);
+
+  // Fonte única de dados
+  const { unified, groups, kpi, isLoading } = useUnifiedTransacoes(dateStart, dateEnd);
 
   return (
     <ModulePage
       title="Painel Financeiro"
-      description="Visão unificada — pendentes, recebíveis, lançamentos e despesas"
+      description={`Visão executiva — ${label}`}
       icon={DollarSign}
     >
-      <HowToUseCard bullets={[
-        "Use os KPIs no topo para ver o saldo do mês, contas a receber e despesas pendentes.",
-        "Clique em 'Nova Receita' ou 'Nova Despesa' para registrar um lançamento.",
-        "O filtro de período no canto superior afeta todos os números e gráficos.",
-        "Tudo que aparece aqui já consolida ADVBox + Asaas + lançamentos internos.",
-        "Para a tela simples (só lista, sem gráficos), use 'Lançamentos (simples)' no menu.",
-      ]} />
-      {/* Header: período + ações */}
+      {/* Cabeçalho: Período + Ajuda + Ações */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <FinancePeriodFilter
-          period={period}
-          customRange={customRange}
-          onPeriodChange={setPeriod}
-          onCustomRangeChange={setCustomRange}
-        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([
+            { v: "mes", label: "Mês Atual" },
+            { v: "3m", label: "3 Meses" },
+            { v: "6m", label: "6 Meses" },
+            { v: "year", label: "Ano" },
+            { v: "custom", label: "Personalizado" },
+          ] as const).map((b) => (
+            <Button
+              key={b.v}
+              size="sm"
+              variant={quickPeriod === b.v ? "default" : "outline"}
+              className="h-8 px-3 text-xs rounded-full"
+              onClick={() => setQuickPeriod(b.v)}
+            >
+              {b.label}
+            </Button>
+          ))}
+          {quickPeriod === "custom" && (
+            <div className="flex items-center gap-1 ml-2">
+              <Input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} className="h-8 text-xs w-[140px]" />
+              <span className="text-xs text-muted-foreground">→</span>
+              <Input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} className="h-8 text-xs w-[140px]" />
+            </div>
+          )}
+          <span className="text-[11px] text-muted-foreground ml-2 hidden md:inline">
+            {fmtDate(dateStart)} — {fmtDate(dateEnd)}
+          </span>
+        </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/financeiro/legado">
-              <FileText className="w-4 h-4 mr-1" /> Versão Anterior
-            </Link>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs">
+                <HelpCircle className="w-3.5 h-3.5" /> Ajuda
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[320px] text-xs leading-relaxed">
+              <div className="font-semibold text-sm mb-2">Sobre o Painel</div>
+              Este painel é apenas uma <b>visão executiva</b> dos dados exibidos em
+              <Link to="/financeiro/transacoes" className="text-primary underline mx-1">Transações</Link>.
+              Todos os indicadores usam a mesma base — se um valor diferir, é
+              porque o filtro de período mudou. Ao trocar o período aqui, KPIs,
+              gráficos, resumos e tabelas se atualizam em conjunto.
+            </PopoverContent>
+          </Popover>
+          <Button variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => navigate("/financeiro/transacoes")}>
+            <FileText className="w-3.5 h-3.5" /> Transações
           </Button>
-          <Button variant="outline" size="sm" onClick={() => navigate("/financeiro/cobrancas")}>
-            <CreditCard className="w-4 h-4 mr-1" /> Nova Cobrança
-          </Button>
-          <Button size="sm" onClick={() => setNovoOpen(true)}>
-            <Plus className="w-4 h-4 mr-1" /> Novo Lançamento
+          <Button size="sm" className="h-8 gap-1 text-xs" onClick={() => setNovoOpen(true)}>
+            <Plus className="w-3.5 h-3.5" /> Novo Lançamento
           </Button>
         </div>
       </div>
 
-      {/* 6 KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-        <KPI icon={AlertTriangle} label="Pendentes" value={BRL(kpis.pendentes.valor)}
-          sub={`${kpis.pendentes.count} cobrança(s)`} tone="warn"
-          tip="Cobranças com vencimento futuro ainda não pagas." />
-        <KPI icon={AlertTriangle} label="Inadimplentes" value={BRL(kpis.inadimplentes.valor)}
-          sub={`${kpis.inadimplentes.count} vencida(s)`} tone="danger"
-          tip="Cobranças vencidas e ainda não pagas (acumulado, todos os clientes)." />
-        <KPI icon={TrendingUp} label="A Receber (período)" value={BRL(kpis.aReceberMes)} tone="info"
-          tip="Total a receber dentro do período filtrado (recebido + pendente)." />
-        <KPI icon={DollarSign} label="Recebido (período)" value={BRL(kpis.recebidoMes)} tone="success"
-          tip="Total efetivamente recebido (entradas pagas) dentro do período filtrado." />
-        <KPI icon={Receipt} label="Lançamentos" value={String(kpis.lancamentos)}
-          sub="no período"
-          tip="Quantidade total de lançamentos (receitas + despesas) dentro do período filtrado." />
-        <KPI icon={TrendingDown} label="Despesas (período)" value={BRL(kpis.despesas)} tone="danger"
-          tip="Total de despesas (saídas) dentro do período filtrado." />
+      {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas, Lançamentos */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+        <KpiCard icon={Wallet} label="Recebido" value={BRL(kpi.totalRecebido)}
+          sub={`${kpi.qtdRecebidos} lançamento(s)`} tone="emerald" />
+        <KpiCard icon={TrendingUp} label="A Receber" value={BRL(kpi.totalRecebido + kpi.totalPendenteMes)}
+          sub="Recebido + Pendente" tone="blue" />
+        <KpiCard icon={Receipt} label="Pendente" value={BRL(kpi.totalPendenteMes)}
+          sub={`${kpi.qtdPendentes} em aberto`} tone="orange" />
+        <KpiCard icon={AlertTriangle} label="Inadimplência" value={BRL(kpi.totalPendenteHist)}
+          sub="Vencidas acumuladas" tone="red" />
+        <KpiCard icon={TrendingDown} label="Despesas" value={BRL(kpi.totalDespesasPagas)}
+          sub={`${kpi.qtdDespesasPagas} paga(s)`} tone="red" />
+        <KpiCard icon={Users} label="Lançamentos" value={String(kpi.qtdLancamentos)}
+          sub={`${kpi.qtdClientesPagantes} cliente(s) pagante(s)`} tone="gray" />
       </div>
 
       {isLoading && (
@@ -166,22 +192,33 @@ export default function Financeiro() {
         </div>
       )}
 
-      {/* 3 Abas (Visão por Cliente foi movida para a rota /financeiro) */}
+      {/* Abas */}
       <Tabs defaultValue="lancamentos" className="w-full">
-        <TabsList>
-          <TabsTrigger value="lancamentos">Lançamentos</TabsTrigger>
-          <TabsTrigger value="despesas">Despesas</TabsTrigger>
-          <TabsTrigger value="resumo">Resumo Mensal</TabsTrigger>
+        <TabsList className="h-10 bg-muted/40 p-1 rounded-xl mb-3">
+          <TabsTrigger value="lancamentos" className="text-xs h-8 px-4 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm font-medium">
+            Lançamentos
+          </TabsTrigger>
+          <TabsTrigger value="despesas" className="text-xs h-8 px-4 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm font-medium">
+            Despesas
+          </TabsTrigger>
+          <TabsTrigger value="resumo" className="text-xs h-8 px-4 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm font-medium">
+            Resumo Mensal
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="lancamentos" className="mt-4">
-          <LancamentosTab lancs={lancs} />
+        <TabsContent value="lancamentos">
+          <div className="grid lg:grid-cols-3 gap-4">
+            <ResumoExecutivo kpi={kpi} className="lg:col-span-1" />
+            <UltimosLancamentos txs={unified} dateStart={dateStart} dateEnd={dateEnd} className="lg:col-span-2" />
+          </div>
         </TabsContent>
-        <TabsContent value="despesas" className="mt-4">
-          <DespesasTab lancs={lancs.filter((l) => l.tipo === "despesa")} />
+
+        <TabsContent value="despesas">
+          <DespesasTab items={groups.despesasPagas.concat(groups.despesasPendentesMes)} />
         </TabsContent>
-        <TabsContent value="resumo" className="mt-4">
-          <ResumoMensalTab lancs={allLancs} />
+
+        <TabsContent value="resumo">
+          <ResumoMensalTab unified={unified} />
         </TabsContent>
       </Tabs>
 
@@ -190,214 +227,95 @@ export default function Financeiro() {
   );
 }
 
-// ============ Aba: Visão por Cliente ============
-function ClientesTab({ lancs }: { lancs: FinLancamento[] }) {
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("todos");
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
-
-  const clientes = useMemo(() => {
-    const map = new Map<string, {
-      nome: string; totalPendente: number; totalPago: number;
-      ultimaCobranca: string | null; inadimplente: boolean;
-    }>();
-    const today = new Date();
-    for (const l of lancs) {
-      if (l.tipo !== "receita") continue;
-      if (l.status === "cancelado") continue;
-      const resolved = resolveCustomerName({
-        saved: l.cliente_nome,
-        asaasCustomerId: (l as any).asaas_customer_id ?? null,
-        advboxCustomerId: (l as any).cliente_advbox_id ?? null,
-        asaasCustomerNames: asaasMap,
-        advboxCustomerNames: advboxMap,
-      });
-      const nome = resolved.trim().toUpperCase();
-      const cur = map.get(nome) || { nome, totalPendente: 0, totalPago: 0, ultimaCobranca: null, inadimplente: false };
-      const v = Number(l.valor || 0);
-      if (l.status === "pago" || l.status === "recebido") cur.totalPago += v;
-      else cur.totalPendente += v;
-
-      const dueDate = l.data_vencimento;
-      if (dueDate && (!cur.ultimaCobranca || dueDate > cur.ultimaCobranca)) cur.ultimaCobranca = dueDate;
-      if (dueDate && parseISO(dueDate) < today && l.status !== "pago" && l.status !== "recebido") {
-        cur.inadimplente = true;
-      }
-      map.set(nome, cur);
-    }
-    return Array.from(map.values()).sort((a, b) => b.totalPendente - a.totalPendente);
-  }, [lancs, asaasMap, advboxMap]);
-
-  const filtered = clientes.filter((c) => {
-    if (q && !c.nome.toLowerCase().includes(q.toLowerCase())) return false;
-    if (statusFilter === "inadimplentes" && !c.inadimplente) return false;
-    if (statusFilter === "em-dia" && c.inadimplente) return false;
-    if (statusFilter === "com-pendente" && c.totalPendente <= 0) return false;
-    return true;
-  });
-
+// ============ Resumo Executivo ============
+function ResumoExecutivo({ kpi, className }: { kpi: ReturnType<typeof useUnifiedTransacoes>["kpi"]; className?: string }) {
+  const rows: Array<[string, string, string?]> = [
+    ["Receita Total", BRL(kpi.totalRecebido), "text-emerald-600 dark:text-emerald-400"],
+    ["Despesa Total", BRL(kpi.totalDespesasPagas), "text-red-600 dark:text-red-400"],
+    ["Saldo", BRL(kpi.saldo), kpi.saldo >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"],
+    ["Inadimplência", BRL(kpi.totalPendenteHist), "text-red-600 dark:text-red-400"],
+    ["Clientes Pagantes", String(kpi.qtdClientesPagantes)],
+    ["Cobranças Pendentes", String(kpi.qtdPendentes)],
+    ["Boletos no Período", String(kpi.qtdBoletos)],
+    ["Recebimentos", String(kpi.qtdRecebidos)],
+  ];
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap gap-2 items-center justify-between">
-          <CardTitle className="text-base">Clientes ({filtered.length})</CardTitle>
-          <div className="flex gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-2 top-2.5 text-muted-foreground" />
-              <Input placeholder="Buscar cliente…" value={q} onChange={(e) => setQ(e.target.value)}
-                className="pl-8 h-9 w-56" />
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-44"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
-                <SelectItem value="com-pendente">Com pendente</SelectItem>
-                <SelectItem value="inadimplentes">Inadimplentes</SelectItem>
-                <SelectItem value="em-dia">Em dia</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+    <Card className={`rounded-2xl border-border/50 shadow-sm ${className || ""}`}>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold">Resumo Executivo</CardTitle>
       </CardHeader>
-      <CardContent className="p-0">
-        <div className="max-h-[500px] overflow-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Cliente</TableHead>
-                <TableHead className="text-right">Pendente</TableHead>
-                <TableHead className="text-right">Pago</TableHead>
-                <TableHead>Última Cobrança</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                  Nenhum cliente encontrado.
-                </TableCell></TableRow>
-              ) : filtered.slice(0, 200).map((c) => (
-                <TableRow key={c.nome}>
-                  <TableCell className="font-medium">{c.nome}</TableCell>
-                  <TableCell className="text-right">{BRL(c.totalPendente)}</TableCell>
-                  <TableCell className="text-right text-emerald-600 dark:text-emerald-400">{BRL(c.totalPago)}</TableCell>
-                  <TableCell>{c.ultimaCobranca ? format(parseISO(c.ultimaCobranca), "dd/MM/yy") : "—"}</TableCell>
-                  <TableCell>
-                    {c.inadimplente
-                      ? <Badge variant="destructive">Inadimplente</Badge>
-                      : c.totalPendente > 0
-                        ? <Badge className={STATUS_BADGE.pendente}>Com pendente</Badge>
-                        : <Badge className={STATUS_BADGE.pago}>Em dia</Badge>}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+      <CardContent className="pt-0">
+        <div className="divide-y divide-border/60">
+          {rows.map(([label, value, cls]) => (
+            <div key={label} className="flex items-center justify-between py-2 text-sm">
+              <span className="text-muted-foreground">{label}</span>
+              <span className={`font-semibold tabular-nums ${cls || ""}`}>{value}</span>
+            </div>
+          ))}
         </div>
       </CardContent>
     </Card>
   );
 }
 
-// ============ Aba: Lançamentos ============
-function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
-  const [origem, setOrigem] = useState<string>("todos");
-  const [status, setStatus] = useState<string>("todos");
-  const [q, setQ] = useState("");
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
-
-  const enriched = useMemo(() => lancs.map((l: any) => ({
-    ...l,
-    cliente_nome_resolved: resolveCustomerName({
-      saved: l.cliente_nome,
-      asaasCustomerId: l.asaas_customer_id ?? null,
-      advboxCustomerId: l.cliente_advbox_id ?? null,
-      asaasCustomerNames: asaasMap,
-      advboxCustomerNames: advboxMap,
-    }),
-  })), [lancs, asaasMap, advboxMap]);
-
-  const filtered = enriched.filter((l: any) => {
-    if (origem !== "todos" && (l as any).origem !== origem && (l as any).fonte !== origem) return false;
-    if (status !== "todos" && l.status !== status) return false;
-    if (q) {
-      const hay = `${l.cliente_nome_resolved || ""} ${l.descricao || ""} ${l.categoria || ""}`.toLowerCase();
-      if (!hay.includes(q.toLowerCase())) return false;
-    }
-    return true;
-  });
+// ============ Últimos Lançamentos ============
+function UltimosLancamentos({
+  txs, dateStart, dateEnd, className,
+}: { txs: UnifiedTx[]; dateStart: string; dateEnd: string; className?: string }) {
+  const rows = useMemo(() => {
+    const inPeriod = (t: UnifiedTx) => {
+      const ref = t.data_pagamento || t.data_vencimento || t.data_lancamento || "";
+      return ref >= dateStart && ref <= dateEnd;
+    };
+    const sortKey = (t: UnifiedTx) => (t.data_pagamento || t.data_vencimento || t.data_lancamento || "") as string;
+    return [...txs].filter(inPeriod).sort((a, b) => sortKey(b).localeCompare(sortKey(a))).slice(0, 15);
+  }, [txs, dateStart, dateEnd]);
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap gap-2 items-center justify-between">
-          <CardTitle className="text-base">Lançamentos ({filtered.length})</CardTitle>
-          <div className="flex gap-2 flex-wrap">
-            <Input placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-48" />
-            <Select value={origem} onValueChange={setOrigem}>
-              <SelectTrigger className="h-9 w-36"><SelectValue placeholder="Origem" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todas Origens</SelectItem>
-                <SelectItem value="asaas">Asaas</SelectItem>
-                <SelectItem value="manual">Manual</SelectItem>
-                <SelectItem value="advbox">ADVBox</SelectItem>
-                <SelectItem value="import_pdf">Import PDF</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger className="h-9 w-36"><SelectValue placeholder="Status" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos Status</SelectItem>
-                <SelectItem value="pago">Pago</SelectItem>
-                <SelectItem value="pendente">Pendente</SelectItem>
-                <SelectItem value="atrasado">Atrasado</SelectItem>
-                <SelectItem value="cancelado">Cancelado</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+    <Card className={`rounded-2xl border-border/50 shadow-sm ${className || ""}`}>
+      <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-sm font-semibold">Últimos Lançamentos</CardTitle>
+        <Button asChild size="sm" variant="ghost" className="h-7 text-[11px] gap-1">
+          <Link to="/financeiro/transacoes">Ver todos <ArrowRight className="w-3 h-3" /></Link>
+        </Button>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="max-h-[500px] overflow-auto">
+        <div className="max-h-[420px] overflow-auto">
           <Table>
-            <TableHeader>
+            <TableHeader className="sticky top-0 bg-background">
               <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>Vencimento</TableHead>
-                <TableHead>Cliente / Descrição</TableHead>
-                <TableHead>Origem</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead className="text-[10px] uppercase">Data</TableHead>
+                <TableHead className="text-[10px] uppercase">Cliente / Descrição</TableHead>
+                <TableHead className="text-[10px] uppercase">Categoria</TableHead>
+                <TableHead className="text-[10px] uppercase">Origem</TableHead>
+                <TableHead className="text-[10px] uppercase text-right">Valor</TableHead>
+                <TableHead className="text-[10px] uppercase">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                  Nenhum lançamento.
+              {rows.length === 0 ? (
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8 text-sm">
+                  Nenhum lançamento no período.
                 </TableCell></TableRow>
-              ) : filtered.slice(0, 300).map((l: any) => (
-                <TableRow key={l.id}>
-                  <TableCell className="whitespace-nowrap text-xs">
-                    {l.data_pagamento || l.data_vencimento
-                      ? format(parseISO((l.data_pagamento || l.data_vencimento)!), "dd/MM/yy")
-                      : "—"}
+              ) : rows.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell className="text-[11px] whitespace-nowrap tabular-nums">
+                    {fmtDate(t.data_pagamento || t.data_vencimento || t.data_lancamento)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs">
-                    {l.data_vencimento ? format(parseISO(l.data_vencimento), "dd/MM/yy") : "—"}
+                  <TableCell className="max-w-[260px]">
+                    <div className="text-xs font-medium truncate">{t.cliente_nome || "—"}</div>
+                    {t.descricao && <div className="text-[10px] text-muted-foreground truncate">{t.descricao}</div>}
                   </TableCell>
-                  <TableCell className="max-w-xs">
-                    <div className="font-medium truncate">{l.cliente_nome_resolved}</div>
-                    {l.descricao && <div className="text-xs text-muted-foreground truncate">{l.descricao}</div>}
+                  <TableCell className="text-[11px]">{t.categoria}</TableCell>
+                  <TableCell><Badge variant="outline" className="text-[10px] h-4">{t.source === "asaas" ? "Asaas" : "Interno"}</Badge></TableCell>
+                  <TableCell className={`text-right text-xs font-semibold tabular-nums ${t.tipo === "receita" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                    {t.tipo === "despesa" ? "-" : ""}{BRL(t.valor)}
                   </TableCell>
-                  <TableCell><Badge variant="outline" className="text-xs">{(l as any).origem || "—"}</Badge></TableCell>
                   <TableCell>
-                    <Badge variant="outline" className={l.tipo === "receita" ? "border-emerald-500 text-emerald-600" : "border-red-500 text-red-600"}>
-                      {l.tipo}
+                    <Badge variant="outline" className={`text-[10px] h-4 ${STATUS_BADGE[t.status].cls}`}>
+                      {STATUS_BADGE[t.status].label}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right whitespace-nowrap font-medium">{BRL(Number(l.valor || 0))}</TableCell>
-                  <TableCell><Badge className={STATUS_BADGE[l.status] || STATUS_BADGE.pendente}>{l.status}</Badge></TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -408,79 +326,54 @@ function LancamentosTab({ lancs }: { lancs: FinLancamento[] }) {
   );
 }
 
-// ============ Aba: Despesas ============
-function DespesasTab({ lancs }: { lancs: FinLancamento[] }) {
+// ============ Despesas Tab ============
+function DespesasTab({ items }: { items: UnifiedTx[] }) {
   const porCategoria = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const l of lancs) {
-      if (l.status === "cancelado") continue;
-      const key = l.categoria || l.subtipo_despesa || "Outras";
-      map.set(key, (map.get(key) || 0) + Number(l.valor || 0));
-    }
-    return Array.from(map.entries()).map(([k, v]) => ({ categoria: k, total: v }))
-      .sort((a, b) => b.total - a.total);
-  }, [lancs]);
+    const m = new Map<string, number>();
+    for (const t of items) m.set(t.categoria || "Outros", (m.get(t.categoria || "Outros") || 0) + t.valor);
+    return Array.from(m.entries()).map(([k, v]) => ({ categoria: k, total: v })).sort((a, b) => b.total - a.total);
+  }, [items]);
   const total = porCategoria.reduce((s, c) => s + c.total, 0);
-
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Despesas por Categoria</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>Categoria</TableHead><TableHead className="text-right">Total</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              {porCategoria.length === 0 ? (
-                <TableRow><TableCell colSpan={2} className="text-center text-muted-foreground py-8">Sem despesas no período.</TableCell></TableRow>
-              ) : porCategoria.map((c) => (
-                <TableRow key={c.categoria}>
-                  <TableCell>{c.categoria}</TableCell>
-                  <TableCell className="text-right text-destructive font-medium">{BRL(c.total)}</TableCell>
-                </TableRow>
-              ))}
-              {porCategoria.length > 0 && (
-                <TableRow className="bg-muted/40">
-                  <TableCell className="font-semibold">Total</TableCell>
-                  <TableCell className="text-right font-semibold text-destructive">{BRL(total)}</TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Últimas Despesas</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>Data</TableHead><TableHead>Descrição</TableHead><TableHead className="text-right">Valor</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              {lancs.slice(0, 50).map((l) => (
-                <TableRow key={l.id}>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {(l.data_pagamento || l.data_vencimento) ? format(parseISO((l.data_pagamento || l.data_vencimento)!), "dd/MM/yy") : "—"}
-                  </TableCell>
-                  <TableCell className="max-w-xs truncate">{l.descricao || l.categoria || "—"}</TableCell>
-                  <TableCell className="text-right text-destructive">{BRL(Number(l.valor || 0))}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </div>
+    <Card className="rounded-2xl border-border/50 shadow-sm">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold">Despesas por Categoria</CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="text-[10px] uppercase">Categoria</TableHead>
+              <TableHead className="text-[10px] uppercase text-right">Total</TableHead>
+              <TableHead className="text-[10px] uppercase text-right w-[80px]">%</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {porCategoria.length === 0 ? (
+              <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground py-8 text-sm">Sem despesas.</TableCell></TableRow>
+            ) : porCategoria.map((c) => (
+              <TableRow key={c.categoria}>
+                <TableCell className="text-xs">{c.categoria}</TableCell>
+                <TableCell className="text-right text-xs font-medium tabular-nums text-red-600 dark:text-red-400">{BRL(c.total)}</TableCell>
+                <TableCell className="text-right text-[11px] text-muted-foreground tabular-nums">{total > 0 ? ((c.total / total) * 100).toFixed(1) : "0"}%</TableCell>
+              </TableRow>
+            ))}
+            {porCategoria.length > 0 && (
+              <TableRow className="bg-muted/40">
+                <TableCell className="text-xs font-semibold">Total</TableCell>
+                <TableCell className="text-right text-xs font-semibold tabular-nums text-red-600 dark:text-red-400">{BRL(total)}</TableCell>
+                <TableCell />
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
-// ============ Aba: Resumo Mensal (últimos 6 meses) ============
-function ResumoMensalTab({ lancs }: { lancs: FinLancamento[] }) {
+// ============ Resumo Mensal (6 meses) ============
+function ResumoMensalTab({ unified }: { unified: UnifiedTx[] }) {
   const data = useMemo(() => {
     const buckets: Record<string, { mes: string; Recebido: number; AReceber: number; Despesas: number; Saldo: number }> = {};
     const hoje = new Date();
@@ -489,53 +382,41 @@ function ResumoMensalTab({ lancs }: { lancs: FinLancamento[] }) {
       const key = format(d, "yyyy-MM");
       buckets[key] = { mes: format(d, "MMM/yy", { locale: ptBR }), Recebido: 0, AReceber: 0, Despesas: 0, Saldo: 0 };
     }
-    for (const l of lancs) {
+    for (const l of unified) {
       if (l.status === "cancelado") continue;
       const ref = l.data_pagamento || l.data_vencimento;
       if (!ref) continue;
       const key = ref.slice(0, 7);
       if (!buckets[key]) continue;
-      const v = Number(l.valor || 0);
       if (l.tipo === "receita") {
-        if (l.status === "pago" || l.status === "recebido") buckets[key].Recebido += v;
-        else buckets[key].AReceber += v;
-      } else {
-        buckets[key].Despesas += v;
+        if (l.status === "recebido" || l.status === "pago") buckets[key].Recebido += l.valor;
+        else buckets[key].AReceber += l.valor;
+      } else if (l.status === "pago") {
+        buckets[key].Despesas += l.valor;
       }
       buckets[key].Saldo = buckets[key].Recebido - buckets[key].Despesas;
     }
     return Object.values(buckets);
-  }, [lancs]);
+  }, [unified]);
 
   return (
-    <Card>
+    <Card className="rounded-2xl border-border/50 shadow-sm">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Recebido vs A Receber vs Despesas — últimos 6 meses</CardTitle>
+        <CardTitle className="text-sm font-semibold">Recebido vs A Receber vs Despesas — últimos 6 meses</CardTitle>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={340}>
+        <ResponsiveContainer width="100%" height={320}>
           <BarChart data={data}>
-            <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-            <XAxis dataKey="mes" fontSize={12} />
-            <YAxis tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} fontSize={12} />
+            <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+            <XAxis dataKey="mes" fontSize={11} />
+            <YAxis tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} fontSize={11} />
             <Tooltip formatter={(v: number) => BRL(v)} />
-            <Legend />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
             <Bar dataKey="Recebido" fill="hsl(160, 60%, 45%)" radius={[6, 6, 0, 0]} />
-            <Bar dataKey="AReceber" fill="hsl(40, 90%, 55%)" radius={[6, 6, 0, 0]} />
+            <Bar dataKey="AReceber" fill="hsl(210, 90%, 55%)" radius={[6, 6, 0, 0]} />
             <Bar dataKey="Despesas" fill="hsl(0, 72%, 55%)" radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-          {data.slice(-1).map((d) => (
-            <div key={d.mes} className="col-span-full text-center text-sm text-muted-foreground">
-              Saldo do mês corrente: <span className={`font-semibold ${d.Saldo >= 0 ? "text-emerald-600" : "text-destructive"}`}>{BRL(d.Saldo)}</span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 text-xs text-muted-foreground flex items-center gap-1">
-          Ver detalhes completos: <Link to="/financeiro/relatorios" className="text-primary hover:underline">Relatórios</Link>
-          <ArrowRight className="w-3 h-3" />
-        </div>
       </CardContent>
     </Card>
   );

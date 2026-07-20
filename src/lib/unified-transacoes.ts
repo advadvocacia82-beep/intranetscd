@@ -1,0 +1,334 @@
+/**
+ * Camada compartilhada de dados de Transações Financeiras.
+ * Fonte única usada por:
+ *  - Financeiro → Transações (TransacoesPage)
+ *  - Financeiro → Painel (Financeiro.tsx)
+ *
+ * Regras de status, dedupe, categorização e agrupamento por período
+ * ficam AQUI para garantir paridade absoluta entre os módulos.
+ */
+import { parseISO, startOfDay } from "date-fns";
+import { resolveCustomerName } from "@/lib/customer-name";
+
+export type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
+export type Tipo = "receita" | "despesa";
+
+export interface UnifiedTx {
+  id: string;
+  source: "internal" | "asaas";
+  tipo: Tipo;
+  descricao: string;
+  cliente_nome: string;
+  categoria: string;
+  valor: number;
+  status: Status;
+  data_vencimento: string | null;
+  data_pagamento: string | null;
+  data_lancamento: string | null;
+  competencia: string | null;
+  asaas_charge_id: string | null;
+  invoice_url: string | null;
+  bank_slip_url: string | null;
+  customer_email: string | null;
+  raw: any;
+}
+
+// ------- Helpers puros -------
+export function extractParcela(desc?: string | null): { label: string | null; rest: string } {
+  const s = String(desc || "").trim();
+  if (!s) return { label: null, rest: "" };
+  let m = s.match(/parcela\s*(\d+)\s*(?:de|\/)\s*(\d+)/i);
+  if (!m) m = s.match(/(?:^|\s)(\d{1,3})\s*\/\s*(\d{1,3})(?=\s|\.|$)/);
+  if (!m) return { label: null, rest: s };
+  const label = `Parcela ${m[1]} de ${m[2]}`;
+  const rest = s.replace(m[0], "").replace(/^[\s\-—.·:]+/, "").trim();
+  return { label, rest };
+}
+
+export function mapAsaasStatus(s: string, dueDate: string | null): Status {
+  const today = startOfDay(new Date());
+  switch (s) {
+    case "RECEIVED":
+    case "RECEIVED_IN_CASH":
+    case "CONFIRMED":
+      return "recebido";
+    case "OVERDUE":
+      return "atrasado";
+    case "REFUNDED":
+    case "CANCELED":
+    case "CHARGEBACK_REQUESTED":
+    case "CHARGEBACK_DISPUTE":
+    case "DUNNING_REQUESTED":
+      return "cancelado";
+    case "PENDING":
+    default:
+      if (dueDate && parseISO(dueDate) < today) return "atrasado";
+      return "pendente";
+  }
+}
+
+const PAID_ALIASES = new Set([
+  "pago", "paga", "quitado", "quitada", "quitada.", "concluido", "concluída", "concluido.",
+  "liquidado", "liquidada", "recebido", "recebida",
+]);
+const CANCELLED_ALIASES = new Set([
+  "cancelado", "cancelada", "estornado", "estornada", "refunded", "excluido", "excluida",
+]);
+export function normalizeStatus(tipo: Tipo, statusRaw: any): Status {
+  const s = String(statusRaw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  if (PAID_ALIASES.has(s)) return tipo === "receita" ? "recebido" : "pago";
+  if (CANCELLED_ALIASES.has(s)) return "cancelado";
+  if (s === "atrasado" || s === "vencido" || s === "overdue") return "atrasado";
+  if (s === "recebido") return "recebido";
+  if (s === "pago") return "pago";
+  return "pendente";
+}
+
+export function calcCompetencia(
+  status: Status,
+  dp: string | null,
+  dv: string | null,
+  dl: string | null,
+): string | null {
+  if (status === "recebido" || status === "pago") return dp || dv || dl;
+  if (status === "pendente" || status === "atrasado" || status === "cancelado")
+    return dv || dl || dp;
+  return dl || dv || dp;
+}
+
+export function inferCategoria(raw: any): string {
+  const tipoRaw = (raw?.tipo || "").toString().toLowerCase();
+  const isDespesa =
+    tipoRaw === "despesa" || tipoRaw === "saida" || tipoRaw === "saída" ||
+    tipoRaw === "expense" || tipoRaw === "debit";
+  const c = (raw?.categoria || raw?.subtipo || raw?.subtipo_receita || raw?.subtipo_despesa || "")
+    .toString().toLowerCase().trim();
+  if (isDespesa) {
+    if (c.includes("salario") || c.includes("salário")) return "Salários";
+    if (c.includes("imposto")) return "Impostos";
+    if (c.includes("internet")) return "Internet";
+    if (c.includes("combust")) return "Combustível";
+    if (c.includes("material")) return "Material de Escritório";
+    return raw?.categoria || "Outros";
+  }
+  if (c.includes("rpv")) return "RPV";
+  if (c.includes("precat")) return "Precatório";
+  if (c.includes("honor") || c.includes("sucumb") || c.includes("acordo") ||
+      c.includes("mensalidade") || c.includes("entrada")) return "Honorários";
+  if (c.includes("salario") || c.includes("salário")) return "Salários";
+  if (c.includes("imposto")) return "Impostos";
+  if (!c && raw?.asaas_charge_id) return "Honorários";
+  return raw?.categoria || "Outros";
+}
+
+// ------- Builder -------
+export interface BuildInput {
+  internals: any[];
+  asaas: any[];
+  asaasMap: Map<string, string>;
+  advboxMap: Map<number, string>;
+}
+
+export function buildUnifiedTransacoes({ internals, asaas, asaasMap, advboxMap }: BuildInput): UnifiedTx[] {
+  const linked = new Set(internals.map((i: any) => i.asaas_charge_id).filter(Boolean));
+
+  const asaasPayDateById = new Map<string, string>();
+  for (const c of asaas as any[]) {
+    const rp = c.raw_payload || {};
+    const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
+    if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+  }
+
+  const fromInternal: UnifiedTx[] = internals.map((l: any) => {
+    const tipo = (l.tipo as Tipo) || "receita";
+    let status = normalizeStatus(tipo, l.status ?? "pendente");
+    const data_vencimento = l.data_vencimento ?? null;
+    const data_pagamento =
+      (l.data_pagamento ?? null) ||
+      (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
+    if (data_pagamento && status !== "cancelado") {
+      status = tipo === "receita" ? "recebido" : "pago";
+    }
+    const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+    const cliente_nome = resolveCustomerName({
+      saved: l.cliente_nome,
+      asaasCustomerId: l.asaas_customer_id ?? null,
+      advboxCustomerId: l.cliente_advbox_id,
+      asaasCustomerNames: asaasMap,
+      advboxCustomerNames: advboxMap,
+    });
+    return {
+      id: `i_${l.id}`,
+      source: l.asaas_charge_id ? "asaas" : "internal",
+      tipo,
+      descricao: l.descricao || l.categoria || "—",
+      cliente_nome,
+      categoria: inferCategoria(l),
+      valor: Number(l.valor || 0),
+      status,
+      data_vencimento,
+      data_pagamento,
+      data_lancamento,
+      competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+      asaas_charge_id: l.asaas_charge_id ?? null,
+      invoice_url: null,
+      bank_slip_url: null,
+      customer_email: null,
+      raw: l,
+    };
+  });
+
+  const fromAsaas: UnifiedTx[] = asaas
+    .filter((c: any) => !linked.has(c.asaas_id))
+    .map((c: any) => {
+      const status = mapAsaasStatus(c.status, c.due_date);
+      const rp = c.raw_payload || {};
+      const data_pagamento =
+        c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate || null;
+      const data_vencimento = c.due_date ?? null;
+      const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+      const cliente_nome = resolveCustomerName({
+        saved: c.customer_name,
+        asaasCustomerId: c.asaas_customer_id,
+        asaasCustomerNames: asaasMap,
+        advboxCustomerNames: advboxMap,
+      });
+      return {
+        id: `a_${c.id}`,
+        source: "asaas",
+        tipo: "receita" as Tipo,
+        descricao: c.description || "Cobrança Asaas",
+        cliente_nome,
+        categoria: "Honorários",
+        valor: Number(c.value || 0),
+        status,
+        data_vencimento,
+        data_pagamento,
+        data_lancamento,
+        competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
+        asaas_charge_id: c.asaas_id ?? null,
+        invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
+        bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
+        customer_email: rp.customerEmail ?? null,
+        raw: c,
+      };
+    });
+
+  const merged = [...fromInternal, ...fromAsaas];
+  const seen = new Set<string>();
+  const out: UnifiedTx[] = [];
+  for (const t of merged) {
+    const desc = (t.descricao || "").slice(0, 60).toLowerCase();
+    const cli = (t.cliente_nome || "").toLowerCase();
+    const cat = (t.categoria || "").toLowerCase();
+    const parc = extractParcela(t.descricao).label || "";
+    const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
+    const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${parc}|${cat}|${desc}`;
+    if (chargeKey && seen.has(chargeKey)) continue;
+    if (seen.has(logicKey)) continue;
+    if (chargeKey) seen.add(chargeKey);
+    seen.add(logicKey);
+    out.push(t);
+  }
+  return out;
+}
+
+// ------- Agrupamento por período (mesma lógica do Transações) -------
+export interface Groups {
+  recebidos: UnifiedTx[];
+  pendentesMes: UnifiedTx[];
+  pendentesHist: UnifiedTx[];
+  despesasPagas: UnifiedTx[];
+  despesasPendentesMes: UnifiedTx[];
+  despesasPendentesHist: UnifiedTx[];
+  boletosMes: UnifiedTx[];
+}
+
+export function computeGroups(unified: UnifiedTx[], dateStart: string, dateEnd: string): Groups {
+  const inPay = (t: UnifiedTx) => !!t.data_pagamento && t.data_pagamento >= dateStart && t.data_pagamento <= dateEnd;
+  const inVenc = (t: UnifiedTx) => !!t.data_vencimento && t.data_vencimento >= dateStart && t.data_vencimento <= dateEnd;
+  const inCreation = (t: UnifiedTx) => (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
+
+  const payKey = (t: UnifiedTx) => (t.data_pagamento || t.competencia || t.data_vencimento || "") as string;
+  const dueKey = (t: UnifiedTx) => (t.data_vencimento || t.competencia || t.data_pagamento || "") as string;
+  const nameKey = (t: UnifiedTx) => (t.cliente_nome || "").toLocaleLowerCase("pt-BR");
+  const sortPagoDesc = (arr: UnifiedTx[]) => [...arr].sort((a, b) => {
+    const cmp = payKey(b).localeCompare(payKey(a));
+    return cmp !== 0 ? cmp : nameKey(a).localeCompare(nameKey(b), "pt-BR");
+  });
+  const sortVencAsc = (arr: UnifiedTx[]) => [...arr].sort((a, b) => {
+    const cmp = dueKey(a).localeCompare(dueKey(b));
+    return cmp !== 0 ? cmp : nameKey(a).localeCompare(nameKey(b), "pt-BR");
+  });
+
+  const recebidos = sortPagoDesc(unified.filter((t) => t.tipo === "receita" && t.status === "recebido" && inPay(t)));
+  const pendentesHist = sortVencAsc(unified.filter((t) => t.tipo === "receita" && (t.status === "pendente" || t.status === "atrasado")));
+  const pendentesMes = pendentesHist.filter(inVenc);
+  const despesasPagas = sortPagoDesc(unified.filter((t) => t.tipo === "despesa" && t.status === "pago" && inPay(t)));
+  const despesasPendentesHist = sortVencAsc(unified.filter((t) => t.tipo === "despesa" && (t.status === "pendente" || t.status === "atrasado")));
+  const despesasPendentesMes = despesasPendentesHist.filter(inVenc);
+  const boletosMes = sortVencAsc(unified.filter((t) => t.source === "asaas" && inCreation(t)));
+
+  return { recebidos, pendentesMes, pendentesHist, despesasPagas, despesasPendentesMes, despesasPendentesHist, boletosMes };
+}
+
+export interface Kpis {
+  totalRecebido: number;
+  totalPendenteMes: number;
+  totalPendenteHist: number;
+  totalDespesasPagas: number;
+  totalDespesasPendentes: number;
+  totalVencidas: number;
+  qtdRecebidos: number;
+  qtdPendentes: number;
+  qtdDespesasPagas: number;
+  qtdDespesasPendentes: number;
+  qtdVencidas: number;
+  qtdBoletos: number;
+  qtdLancamentos: number;
+  qtdClientesPagantes: number;
+  saldo: number;
+}
+
+export function computeKpisFromGroups(g: Groups): Kpis {
+  const sum = (arr: UnifiedTx[]) => arr.reduce((s, t) => s + t.valor, 0);
+  const totalRecebido = sum(g.recebidos);
+  const totalPendenteMes = sum(g.pendentesMes);
+  const totalPendenteHist = sum(g.pendentesHist);
+  const totalDespesasPagas = sum(g.despesasPagas);
+  const totalDespesasPendentes = sum(g.despesasPendentesMes);
+  const vencidas = g.despesasPendentesMes.filter((t) => t.status === "atrasado");
+  const totalVencidas = sum(vencidas);
+  const clientesSet = new Set(g.recebidos.map((t) => (t.cliente_nome || "").toUpperCase().trim()).filter(Boolean));
+  const qtdLancamentos =
+    g.recebidos.length + g.pendentesMes.length + g.despesasPagas.length + g.despesasPendentesMes.length;
+  return {
+    totalRecebido,
+    totalPendenteMes,
+    totalPendenteHist,
+    totalDespesasPagas,
+    totalDespesasPendentes,
+    totalVencidas,
+    qtdRecebidos: g.recebidos.length,
+    qtdPendentes: g.pendentesMes.length,
+    qtdDespesasPagas: g.despesasPagas.length,
+    qtdDespesasPendentes: g.despesasPendentesMes.length,
+    qtdVencidas: vencidas.length,
+    qtdBoletos: g.boletosMes.length,
+    qtdLancamentos,
+    qtdClientesPagantes: clientesSet.size,
+    saldo: totalRecebido - totalDespesasPagas,
+  };
+}
+
+export const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
+  recebido: { label: "Recebido", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
+  pago: { label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
+  pendente: { label: "Pendente", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30" },
+  atrasado: { label: "Em atraso", cls: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30" },
+  cancelado: { label: "Cancelado", cls: "bg-muted text-muted-foreground border-border" },
+};
