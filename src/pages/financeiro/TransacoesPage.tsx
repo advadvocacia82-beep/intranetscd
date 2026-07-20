@@ -446,9 +446,13 @@ export default function TransacoesPage() {
     });
   }, [unified, categoria, statusFiltro, clienteBusca]);
 
-  // Helpers de janela do mês
-  const inMonthByCompetencia = (t: UnifiedTx) =>
-    (t.competencia || "") >= dateStart && (t.competencia || "") <= dateEnd;
+  // Helpers de janela do período. Cada aba usa a data que semanticamente lhe
+  // corresponde (pagamento vs. vencimento) — não usa competência para evitar
+  // registros de outros períodos aparecerem indevidamente.
+  const inPeriodByPay = (t: UnifiedTx) =>
+    !!t.data_pagamento && t.data_pagamento >= dateStart && t.data_pagamento <= dateEnd;
+  const inPeriodByVenc = (t: UnifiedTx) =>
+    !!t.data_vencimento && t.data_vencimento >= dateStart && t.data_vencimento <= dateEnd;
   const inMonthByCreation = (t: UnifiedTx) =>
     (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 
