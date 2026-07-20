@@ -43,6 +43,7 @@ const TONE: Record<string, { ring: string; text: string; bg: string; icon: strin
   blue:    { ring: "ring-sky-500/20",     text: "text-sky-600 dark:text-sky-400",         bg: "bg-sky-500/10",     icon: "text-sky-600 dark:text-sky-400" },
   orange:  { ring: "ring-orange-500/20",  text: "text-orange-600 dark:text-orange-400",   bg: "bg-orange-500/10",  icon: "text-orange-600 dark:text-orange-400" },
   red:     { ring: "ring-red-500/20",     text: "text-red-600 dark:text-red-400",         bg: "bg-red-500/10",     icon: "text-red-600 dark:text-red-400" },
+  rose:    { ring: "ring-rose-500/20",    text: "text-rose-600 dark:text-rose-400",       bg: "bg-rose-500/10",    icon: "text-rose-600 dark:text-rose-400" },
   gray:    { ring: "ring-muted",          text: "text-foreground",                        bg: "bg-muted",          icon: "text-muted-foreground" },
 };
 
