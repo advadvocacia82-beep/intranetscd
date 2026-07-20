@@ -1298,16 +1298,104 @@ function ConvRow({
 // ─── Bubble ────────────────────────────────────────────────────────────────
 function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
   const mine = !m.is_from_contact;
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(m.content || "");
+  const [busy, setBusy] = useState(false);
+  const isText = !m.message_type || m.message_type === "text";
+  const isEdited = Boolean((m as any).edited_at);
+
+  const saveEdit = async () => {
+    const next = draft.trim();
+    if (!next || next === (m.content || "").trim()) {
+      setEditing(false);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from("whatsapp_messages")
+        .update({ content: next, edited_at: new Date().toISOString() } as any)
+        .eq("id", m.id);
+      if (error) throw error;
+      qc.invalidateQueries({ queryKey: ["whatsapp_messages", m.conversation_id] });
+      toast({ title: "Mensagem editada" });
+      setEditing(false);
+    } catch (e: any) {
+      toast({ title: "Falha ao editar", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!confirm("Excluir esta mensagem? A ação não pode ser desfeita.")) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from("whatsapp_messages").delete().eq("id", m.id);
+      if (error) throw error;
+      qc.invalidateQueries({ queryKey: ["whatsapp_messages", m.conversation_id] });
+      toast({ title: "Mensagem excluída" });
+    } catch (e: any) {
+      toast({ title: "Falha ao excluir", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div
-      className={`flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}
-    >
+    <div className={`group flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}>
+      {mine && (
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
+          {isText && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              disabled={busy}
+              onClick={() => { setDraft(m.content || ""); setEditing(true); }}
+              title="Editar"
+            >
+              <Pencil className="h-3 w-3" />
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-destructive"
+            disabled={busy}
+            onClick={remove}
+            title="Excluir"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
       <div
         className={`max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm ${
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
-        {m.message_type && m.message_type !== "text" ? (
+        {editing ? (
+          <div className="space-y-2 min-w-[240px]">
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={3}
+              className="w-full rounded-md border p-2 text-sm text-foreground bg-background"
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditing(false)} disabled={busy}>
+                Cancelar
+              </Button>
+              <Button size="sm" className="h-7 text-xs" onClick={saveEdit} disabled={busy}>
+                {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : "Salvar"}
+              </Button>
+            </div>
+          </div>
+        ) : m.message_type && m.message_type !== "text" ? (
           <MediaMessage
             type={m.message_type}
             url={(m as any).media_url}
@@ -1323,6 +1411,7 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
             mine ? "text-white/80" : "text-muted-foreground"
           }`}
         >
+          {isEdited && <span className="italic opacity-80">editada</span>}
           <span>{fmtTime(m.created_at)}</span>
           {mine &&
             (m.read_at ? (
@@ -1334,6 +1423,21 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
             ))}
         </div>
       </div>
+      {!mine && (
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-destructive"
+            disabled={busy}
+            onClick={remove}
+            title="Excluir"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
