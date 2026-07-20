@@ -565,7 +565,6 @@ export default function TransacoesPage() {
       qtdDespesasPendentes: despesasPendentesMes.length,
       totalVencidas,
       qtdVencidas: vencidas.length,
-      qtdBoletos: boletosMes.length,
     };
   }, [recebidos, pendentesMes, pendentesHist, despesasPagas, despesasPendentesMes, boletosMes]);
 
