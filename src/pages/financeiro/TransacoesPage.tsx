@@ -757,24 +757,14 @@ export default function TransacoesPage() {
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
       headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
-      {/* KPIs — contextuais à aba ativa. Nas abas de despesas, mostra
-          pagas / pendentes / vencidas do período; nas demais, o painel geral. */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        {tabParam === "despesas_pagas" || tabParam === "despesas_pendentes" ? (
-          <>
-            <KpiCard icon={TrendingDown} label={`Despesas pagas (${kpi.qtdDespesasPagas})`} value={fmt(kpi.totalDespesasPagas)} tone="red" />
-            <KpiCard icon={AlertCircle} label={`Despesas pendentes (${kpi.qtdDespesasPendentes})`} value={fmt(kpi.totalDespesasPendentes)} tone="amber" />
-            <KpiCard icon={AlertCircle} label={`Vencidas (${kpi.qtdVencidas})`} value={fmt(kpi.totalVencidas)} tone="red" />
-            <KpiCard icon={Wallet} label="Recebido (período)" value={fmt(kpi.totalRecebido)} tone="emerald" />
-          </>
-        ) : (
-          <>
-            <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
-            <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
-            <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
-            <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
-          </>
-        )}
+      {/* KPIs — ordem fintech fixa: Recebido, Pendente, Despesas pagas,
+          Despesas pendentes, Boletos. Recebido sempre à esquerda. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+        <KpiCard icon={Wallet} label="Recebido no período" value={fmt(kpi.totalRecebido)} tone="emerald" />
+        <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="blue" />
+        <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
+        <KpiCard icon={AlertCircle} label="Despesas pendentes" value={fmt(kpi.totalDespesasPendentes)} tone="orange" />
+        <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
       </div>
 
       {/* Períodos rápidos */}
@@ -938,24 +928,24 @@ export default function TransacoesPage() {
 
 
 
-      {/* Sub-abas compactas */}
+      {/* Sub-abas — estilo fintech (ativa destacada, contadores discretos) */}
       <Tabs value={tabParam} onValueChange={setTab}>
-        <div className="overflow-x-auto">
-          <TabsList className="h-9 inline-flex w-max">
-            <TabsTrigger value="recebidos" className="text-xs h-7 px-3">
-              Recebidos <span className="ml-1.5 text-[10px] text-muted-foreground">{recebidos.length}</span>
+        <div className="overflow-x-auto mb-2">
+          <TabsList className="h-10 inline-flex w-max bg-muted/40 p-1 rounded-xl">
+            <TabsTrigger value="recebidos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400 font-medium">
+              Recebidos <span className="ml-1.5 text-[10px] opacity-60">{recebidos.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="pendentes" className="text-xs h-7 px-3">
-              Pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{pendentes.length}</span>
+            <TabsTrigger value="pendentes" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-sky-700 dark:data-[state=active]:text-sky-400 font-medium">
+              Pendentes <span className="ml-1.5 text-[10px] opacity-60">{pendentes.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="despesas_pagas" className="text-xs h-7 px-3">
-              Despesas pagas <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPagas.length}</span>
+            <TabsTrigger value="despesas_pagas" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-red-700 dark:data-[state=active]:text-red-400 font-medium">
+              Despesas pagas <span className="ml-1.5 text-[10px] opacity-60">{despesasPagas.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="despesas_pendentes" className="text-xs h-7 px-3">
-              Despesas pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPendentes.length}</span>
+            <TabsTrigger value="despesas_pendentes" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-orange-700 dark:data-[state=active]:text-orange-400 font-medium">
+              Despesas pendentes <span className="ml-1.5 text-[10px] opacity-60">{despesasPendentes.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="boletos" className="text-xs h-7 px-3">
-              Boletos do período <span className="ml-1.5 text-[10px] text-muted-foreground">{boletosMes.length}</span>
+            <TabsTrigger value="boletos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-violet-700 dark:data-[state=active]:text-violet-400 font-medium">
+              Boletos <span className="ml-1.5 text-[10px] opacity-60">{boletosMes.length}</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -1018,23 +1008,26 @@ function KpiCard({
   label: string;
   value: string;
   subValue?: string;
-  tone: "emerald" | "amber" | "red" | "violet";
+  tone: "emerald" | "amber" | "red" | "violet" | "blue" | "orange";
 }) {
-  const toneMap = {
-    emerald: "bg-emerald-500/10 text-emerald-600",
-    amber: "bg-amber-500/10 text-amber-600",
-    red: "bg-red-500/10 text-red-600",
-    violet: "bg-violet-500/10 text-violet-600",
+  const toneMap: Record<string, { bg: string; icon: string; ring: string }> = {
+    emerald: { bg: "bg-emerald-500/10", icon: "text-emerald-600 dark:text-emerald-400", ring: "ring-emerald-500/20" },
+    blue:    { bg: "bg-sky-500/10",     icon: "text-sky-600 dark:text-sky-400",         ring: "ring-sky-500/20" },
+    amber:   { bg: "bg-amber-500/10",   icon: "text-amber-600 dark:text-amber-400",     ring: "ring-amber-500/20" },
+    orange:  { bg: "bg-orange-500/10",  icon: "text-orange-600 dark:text-orange-400",   ring: "ring-orange-500/20" },
+    red:     { bg: "bg-red-500/10",     icon: "text-red-600 dark:text-red-400",         ring: "ring-red-500/20" },
+    violet:  { bg: "bg-violet-500/10",  icon: "text-violet-600 dark:text-violet-400",   ring: "ring-violet-500/20" },
   };
+  const t = toneMap[tone];
   return (
-    <Card className="rounded-2xl">
+    <Card className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow animate-fade-in">
       <CardContent className="p-4 flex items-center gap-3">
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${toneMap[tone]}`}>
-          <Icon className="h-5 w-5" />
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ring-1 ${t.bg} ${t.icon} ${t.ring}`}>
+          <Icon className="h-[18px] w-[18px]" />
         </div>
-        <div className="min-w-0">
-          <p className="text-[11px] text-muted-foreground truncate">{label}</p>
-          <p className="text-lg font-bold leading-tight truncate">{value}</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground truncate font-medium">{label}</p>
+          <p className="text-[22px] font-bold leading-tight truncate tabular-nums whitespace-nowrap mt-0.5">{value}</p>
           {subValue && (
             <p className="text-[10px] text-muted-foreground truncate mt-0.5">{subValue}</p>
           )}
@@ -1072,27 +1065,31 @@ function TxTable({
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum registro encontrado.</CardContent></Card>
     );
   return (
-    <Card className="rounded-2xl mt-3">
+    <Card className="rounded-2xl mt-3 border-border/60 shadow-sm overflow-hidden">
       <CardContent className="p-0">
+        <div className="max-h-[calc(100vh-360px)] overflow-auto">
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{dateLabel}</TableHead>
-              <TableHead>Cliente / Descrição</TableHead>
-              <TableHead>Categoria</TableHead>
-              {showOrigem && <TableHead>Origem</TableHead>}
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right w-[110px]">Ações</TableHead>
+          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-center">{dateLabel}</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Cliente / Descrição</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Categoria</TableHead>
+              {showOrigem && <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Origem</TableHead>}
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Valor</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Status</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right w-[110px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((t) => {
               const realId = t.id.replace(/^[ia]_/, "");
+              const valorTone =
+                t.tipo === "despesa" ? "text-red-600 dark:text-red-400" :
+                (t.status === "recebido" ? "text-emerald-600 dark:text-emerald-400" : "");
               return (
-                <TableRow key={t.id}>
-                  <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
-                  <TableCell className="text-xs">
+                <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
+                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t[dateKey])}</TableCell>
+                  <TableCell className="text-sm">
                     <div className="font-medium">{t.cliente_nome || "—"}</div>
                     {(() => { const p = extractParcela(t.descricao); return (
                       <div className="text-[11px] max-w-[280px]">
@@ -1101,7 +1098,7 @@ function TxTable({
                       </div>
                     ); })()}
                   </TableCell>
-                  <TableCell className="text-xs">{t.categoria}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{t.categoria}</TableCell>
                   {showOrigem && (
                     <TableCell>
                       <Badge variant="outline" className="text-[10px]">
@@ -1109,7 +1106,7 @@ function TxTable({
                       </Badge>
                     </TableCell>
                   )}
-                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                  <TableCell className={`text-right text-sm font-semibold tabular-nums whitespace-nowrap ${valorTone}`}>{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
                       {STATUS_BADGE[t.status]?.label || t.status}
@@ -1128,6 +1125,7 @@ function TxTable({
             })}
           </TableBody>
         </Table>
+        </div>
       </CardContent>
     </Card>
   );
@@ -1163,26 +1161,27 @@ function BoletosTable({
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum boleto emitido no período.</CardContent></Card>
     );
   return (
-    <Card className="rounded-2xl mt-3">
+    <Card className="rounded-2xl mt-3 border-border/60 shadow-sm overflow-hidden">
       <CardContent className="p-0">
+        <div className="max-h-[calc(100vh-360px)] overflow-auto">
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Vencimento</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Descrição</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
+          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-center">Vencimento</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Descrição</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Valor</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Status</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((t) => {
               const busy = busyId === t.id;
               return (
-                <TableRow key={t.id}>
-                  <TableCell className="text-xs">{fmtDate(t.data_vencimento)}</TableCell>
-                  <TableCell className="text-xs font-medium">{t.cliente_nome || "—"}</TableCell>
+                <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
+                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t.data_vencimento)}</TableCell>
+                  <TableCell className="text-sm font-medium">{t.cliente_nome || "—"}</TableCell>
                   <TableCell className="text-xs max-w-[300px]">
                     {(() => { const p = extractParcela(t.descricao); return (
                       <div className="flex flex-wrap items-center gap-1">
@@ -1191,7 +1190,7 @@ function BoletosTable({
                       </div>
                     ); })()}
                   </TableCell>
-                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                  <TableCell className="text-right text-sm font-semibold tabular-nums whitespace-nowrap">{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
                       {STATUS_BADGE[t.status]?.label || t.status}
@@ -1231,6 +1230,7 @@ function BoletosTable({
             })}
           </TableBody>
         </Table>
+        </div>
       </CardContent>
     </Card>
   );
