@@ -229,9 +229,11 @@ export default function TransacoesPage() {
   const [clienteBusca, setClienteBusca] = useState("");
   // RODADA 37 — Toggle "Só do mês" / "Histórico" para pendentes.
   const [pendentesEscopo, setPendentesEscopo] = useState<"mes" | "hist">("mes");
-  // Atalhos rápidos de período (não removem os selects manuais de Mês/Ano)
-  type QuickPeriod = "mes" | "3m" | "6m" | "custom";
+  // Atalhos rápidos de período
+  type QuickPeriod = "mes" | "3m" | "6m" | "year" | "custom";
   const [quickPeriod, setQuickPeriod] = useState<QuickPeriod>("mes");
+  const [customStart, setCustomStart] = useState<string>(format(startOfMonth(now), "yyyy-MM-dd"));
+  const [customEnd, setCustomEnd] = useState<string>(format(endOfMonth(now), "yyyy-MM-dd"));
 
   const { dateStart, dateEnd } = useMemo(() => {
     if (quickPeriod === "3m") {
@@ -244,11 +246,20 @@ export default function TransacoesPage() {
       const end = endOfMonth(now);
       return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
     }
-    // "mes" e "custom" seguem os selects manuais de mês/ano
+    if (quickPeriod === "year") {
+      const start = new Date(now.getFullYear(), 0, 1);
+      const end = new Date(now.getFullYear(), 11, 31);
+      return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
+    }
+    if (quickPeriod === "custom") {
+      return { dateStart: customStart, dateEnd: customEnd };
+    }
+    // "mes"
     const start = startOfMonth(new Date(ano, mes - 1, 1));
     const end = endOfMonth(new Date(ano, mes - 1, 1));
     return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
-  }, [quickPeriod, mes, ano]);
+  }, [quickPeriod, mes, ano, customStart, customEnd]);
+
 
 
   const internalQuery = useQuery({
