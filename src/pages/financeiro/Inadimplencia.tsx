@@ -431,8 +431,14 @@ export default function InadimplenciaPage() {
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div><Label className="text-xs">Vencimento de</Label><Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9" /></div>
-                <div><Label className="text-xs">Vencimento até</Label><Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9" /></div>
+                <div>
+                  <Label className="text-xs">Vencimento de {periodo !== "personalizado" && <span className="text-[10px] text-muted-foreground">(use Período: Personalizado)</span>}</Label>
+                  <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPeriodo("personalizado"); }} className="h-9" />
+                </div>
+                <div>
+                  <Label className="text-xs">Vencimento até</Label>
+                  <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPeriodo("personalizado"); }} className="h-9" />
+                </div>
                 <div className="col-span-2">
                   <Label className="text-xs">Status</Label>
                   <Select value={statusFilter} onValueChange={setStatusFilter}>
