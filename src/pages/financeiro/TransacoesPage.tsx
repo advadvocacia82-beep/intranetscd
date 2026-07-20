@@ -1161,26 +1161,27 @@ function BoletosTable({
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum boleto emitido no período.</CardContent></Card>
     );
   return (
-    <Card className="rounded-2xl mt-3">
+    <Card className="rounded-2xl mt-3 border-border/60 shadow-sm overflow-hidden">
       <CardContent className="p-0">
+        <div className="max-h-[calc(100vh-360px)] overflow-auto">
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Vencimento</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Descrição</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
+          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-center">Vencimento</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Cliente</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Descrição</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Valor</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Status</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((t) => {
               const busy = busyId === t.id;
               return (
-                <TableRow key={t.id}>
-                  <TableCell className="text-xs">{fmtDate(t.data_vencimento)}</TableCell>
-                  <TableCell className="text-xs font-medium">{t.cliente_nome || "—"}</TableCell>
+                <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
+                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t.data_vencimento)}</TableCell>
+                  <TableCell className="text-sm font-medium">{t.cliente_nome || "—"}</TableCell>
                   <TableCell className="text-xs max-w-[300px]">
                     {(() => { const p = extractParcela(t.descricao); return (
                       <div className="flex flex-wrap items-center gap-1">
@@ -1189,7 +1190,7 @@ function BoletosTable({
                       </div>
                     ); })()}
                   </TableCell>
-                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                  <TableCell className="text-right text-sm font-semibold tabular-nums whitespace-nowrap">{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
                       {STATUS_BADGE[t.status]?.label || t.status}
@@ -1229,6 +1230,7 @@ function BoletosTable({
             })}
           </TableBody>
         </Table>
+        </div>
       </CardContent>
     </Card>
   );
