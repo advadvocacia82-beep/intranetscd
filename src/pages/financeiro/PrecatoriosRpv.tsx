@@ -600,10 +600,10 @@ export default function PrecatoriosRpv() {
   return (
     <ModulePage title="Precatórios, RPV e Alvarás" description="Gestão separada por categoria de recebimento" icon={Landmark}>
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="precatorios">Precatórios</TabsTrigger>
-          <TabsTrigger value="rpv">RPV</TabsTrigger>
-          <TabsTrigger value="alvaras">Alvarás</TabsTrigger>
+        <TabsList className="h-11 p-1 bg-muted/60">
+          <TabsTrigger value="precatorios" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">Precatórios</TabsTrigger>
+          <TabsTrigger value="rpv" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">RPV</TabsTrigger>
+          <TabsTrigger value="alvaras" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">Alvarás</TabsTrigger>
         </TabsList>
         <TabsContent value="precatorios" forceMount hidden={tab !== "precatorios"}>
           <TabPanel tab="precatorios" />
