@@ -63,13 +63,27 @@ type Charge = {
 };
 
 const STATUS_LABEL: Record<string, { label: string; className: string }> = {
-  PENDING:    { label: "Pendente",    className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
-  CONFIRMED:  { label: "Confirmada",  className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
-  RECEIVED:   { label: "Recebida",    className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
-  OVERDUE:    { label: "Em atraso",   className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
-  REFUNDED:   { label: "Estornada",   className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300" },
-  DELETED:    { label: "Excluída",    className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
-  CHARGEBACK: { label: "Chargeback",  className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+  PENDING:                { label: "Pendente",              className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
+  CONFIRMED:              { label: "Confirmada",            className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
+  RECEIVED:               { label: "Recebida",              className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  RECEIVED_IN_CASH:       { label: "Recebida em dinheiro",  className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300" },
+  OVERDUE:                { label: "Em atraso",             className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
+  REFUNDED:               { label: "Estornada",             className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300" },
+  CANCELED:               { label: "Cancelada",             className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+  DELETED:                { label: "Excluída",              className: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
+  CHARGEBACK:             { label: "Chargeback",            className: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" },
+  AWAITING_RISK_ANALYSIS: { label: "Aguardando análise",    className: "bg-slate-100 text-slate-800 dark:bg-slate-900/30 dark:text-slate-300" },
+  DUNNING_REQUESTED:      { label: "Cobrança solicitada",   className: "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300" },
+  DUNNING_RECEIVED:       { label: "Cobrança recebida",     className: "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300" },
+};
+
+const BILLING_TYPE_LABEL: Record<string, string> = {
+  BOLETO: "Boleto",
+  PIX: "PIX",
+  CREDIT_CARD: "Cartão de crédito",
+  DEBIT_CARD: "Cartão de débito",
+  TRANSFER: "Transferência",
+  UNDEFINED: "Indefinido",
 };
 
 const fmtMoney = (v: number | null | undefined) =>
