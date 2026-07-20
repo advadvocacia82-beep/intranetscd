@@ -187,13 +187,20 @@ export default function InadimplenciaPage() {
     return Array.from(s).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [rows]);
 
+  const range = useMemo(() => periodoRange(periodo, dateFrom, dateTo), [periodo, dateFrom, dateTo]);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
     const min = Number(minVal || 0);
     const max = maxVal ? Number(maxVal) : Infinity;
     const dMin = Number(minDias || 0);
     const dMax = maxDias ? Number(maxDias) : Infinity;
-    return rows.filter((r) => {
+    const list = rows.filter((r) => {
+      // Regra core: só inadimplente = já venceu (diasAtraso > 0)
+      if (r.diasAtraso <= 0) return false;
+      // Período por data de vencimento
+      const venc = r.data_vencimento || "";
+      if (venc < range.start || venc > range.end) return false;
       if (clienteFilter !== "__all__" && r.cliente_nome !== clienteFilter) return false;
       if (tipoFilter !== "__all__") {
         const origem = String(r.origem || "").toLowerCase();
@@ -204,8 +211,6 @@ export default function InadimplenciaPage() {
       if (statusFilter !== "__all__" && r.status !== statusFilter) return false;
       if (origemFilter !== "__all__" && String(r.origem || "").toLowerCase() !== origemFilter) return false;
       if (respFilter !== "__all__" && r.responsavel !== respFilter) return false;
-      if (dateFrom && (r.data_vencimento || "") < dateFrom) return false;
-      if (dateTo && (r.data_vencimento || "") > dateTo) return false;
       if (r.valor < min || r.valor > max) return false;
       if (r.diasAtraso < dMin || r.diasAtraso > dMax) return false;
       if (!t) return true;
@@ -213,7 +218,15 @@ export default function InadimplenciaPage() {
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(t));
     });
-  }, [rows, q, clienteFilter, tipoFilter, statusFilter, origemFilter, respFilter, dateFrom, dateTo, minVal, maxVal, minDias, maxDias]);
+
+    list.sort((a, b) => {
+      if (sortKey === "atraso_desc") return b.diasAtraso - a.diasAtraso || (a.data_vencimento || "").localeCompare(b.data_vencimento || "");
+      if (sortKey === "valor_desc") return b.valor - a.valor;
+      // venc_asc (padrão): vencimento mais antigo primeiro
+      return (a.data_vencimento || "").localeCompare(b.data_vencimento || "") || b.diasAtraso - a.diasAtraso;
+    });
+    return list;
+  }, [rows, q, clienteFilter, tipoFilter, statusFilter, origemFilter, respFilter, range, minVal, maxVal, minDias, maxDias, sortKey]);
 
   const kpis = useMemo(() => {
     const total = filtered.reduce((s, r) => s + r.valor, 0);
@@ -224,7 +237,6 @@ export default function InadimplenciaPage() {
   }, [filtered]);
 
   const advCount = [
-    dateFrom, dateTo,
     statusFilter !== "__all__" ? "s" : "",
     minVal, maxVal, minDias, maxDias,
     respFilter !== "__all__" ? "r" : "",
@@ -232,11 +244,13 @@ export default function InadimplenciaPage() {
   ].filter(Boolean).length;
 
   function limpar() {
-    setQ(""); setClienteFilter("__all__"); setTipoFilter("__all__");
+    setQ(""); setPeriodo("mes_atual"); setClienteFilter("__all__"); setTipoFilter("__all__");
     setDateFrom(""); setDateTo(""); setStatusFilter("__all__");
     setMinVal(""); setMaxVal(""); setMinDias(""); setMaxDias("");
     setRespFilter("__all__"); setOrigemFilter("__all__");
+    setSortKey("venc_asc");
   }
+
 
   async function sincronizarAsaas() {
     setSyncing(true);
