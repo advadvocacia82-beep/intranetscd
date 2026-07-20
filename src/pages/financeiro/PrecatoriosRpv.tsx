@@ -499,7 +499,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
                       const isDeleted = !!r.deleted_at;
                       return (
                         <TableRow key={r.id} className={isDeleted ? "opacity-50" : ""}>
-                          <TableCell className="font-medium">{r.cliente_nome ?? "—"}{isDeleted && <Badge variant="outline" className="ml-2 text-[10px]">excluído</Badge>}</TableCell>
+                          <TableCell className="font-medium">{nomeCliente(r)}{!(r.cliente_nome ?? "").toString().trim() && nomeCliente(r) !== "—" && <Badge variant="outline" className="ml-2 text-[10px] text-muted-foreground">da descrição</Badge>}{isDeleted && <Badge variant="outline" className="ml-2 text-[10px]">excluído</Badge>}</TableCell>
                           <TableCell className="text-xs">{r.processo_id ?? "—"}</TableCell>
                           <TableCell className="text-xs">{r.numero_documento ?? "—"}</TableCell>
                           <TableCell className="text-right font-mono">{BRL(r.valor_bruto ?? r.valor)}</TableCell>
