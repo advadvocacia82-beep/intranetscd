@@ -1065,18 +1065,19 @@ function TxTable({
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Nenhum registro encontrado.</CardContent></Card>
     );
   return (
-    <Card className="rounded-2xl mt-3">
+    <Card className="rounded-2xl mt-3 border-border/60 shadow-sm overflow-hidden">
       <CardContent className="p-0">
+        <div className="max-h-[calc(100vh-360px)] overflow-auto">
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{dateLabel}</TableHead>
-              <TableHead>Cliente / Descrição</TableHead>
-              <TableHead>Categoria</TableHead>
-              {showOrigem && <TableHead>Origem</TableHead>}
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right w-[110px]">Ações</TableHead>
+          <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-center">{dateLabel}</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Cliente / Descrição</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Categoria</TableHead>
+              {showOrigem && <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Origem</TableHead>}
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Valor</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Status</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right w-[110px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
