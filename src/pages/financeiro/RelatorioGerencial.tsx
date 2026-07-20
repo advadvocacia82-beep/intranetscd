@@ -86,19 +86,59 @@ function isVariavel(r: Row) {
   return VAR_KW.test(`${r.categoria ?? ""} ${r.descricao ?? ""}`);
 }
 
+function normDesc(s: string | null) {
+  return String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
+// Prioridade: Asaas (0) > ADVBOX (1) > Manual (2)
+function rankOrigem(r: Row) {
+  if (r.asaas_charge_id) return 0;
+  if (r.advbox_transaction_id) return 1;
+  return 2;
+}
+// Deduplicação em 2 camadas:
+// 1) Chave forte: asaas_charge_id ou advbox_transaction_id (dedupe da mesma fonte).
+// 2) Chave composta lógica (cliente + valor + vencimento + descrição normalizada + tipo)
+//    para colapsar o mesmo lançamento vindo de fontes diferentes (ex.: Asaas + manual).
+//    Ganha o registro de maior prioridade; em empate, o que tiver data_pagamento.
 function dedupe(rows: Row[]): Row[] {
-  // Chave 1: asaas_charge_id  |  Chave 2: advbox_transaction_id  |  Fallback: composto
-  const seen = new Map<string, Row>();
+  const byExt = new Map<string, Row>();
+  const noExt: Row[] = [];
   for (const r of rows) {
-    const k1 = r.asaas_charge_id ? `asaas:${r.asaas_charge_id}` : null;
-    const k2 = r.advbox_transaction_id ? `advbox:${r.advbox_transaction_id}` : null;
-    const kc = `${r.tipo}|${(r.cliente_nome || "").toLowerCase().trim()}|${r.data_vencimento || ""}|${Number(r.valor || 0).toFixed(2)}|${(r.descricao || "").slice(0, 40).toLowerCase()}`;
-    const key = k1 || k2 || kc;
-    // Preferir linha "paga" quando houver duplicidade
-    const prev = seen.get(key);
-    if (!prev || (!prev.data_pagamento && r.data_pagamento)) seen.set(key, r);
+    const k = r.asaas_charge_id
+      ? `asaas:${r.asaas_charge_id}`
+      : r.advbox_transaction_id
+        ? `advbox:${r.advbox_transaction_id}`
+        : null;
+    if (k) {
+      const prev = byExt.get(k);
+      if (!prev || (!prev.data_pagamento && r.data_pagamento)) byExt.set(k, r);
+    } else {
+      noExt.push(r);
+    }
   }
-  return Array.from(seen.values());
+  const compKey = (r: Row) =>
+    `${r.tipo}|${(r.cliente_nome || "").toLowerCase().trim()}|${r.data_vencimento || ""}|${Number(r.valor || 0).toFixed(2)}|${normDesc(r.descricao)}`;
+  const comp = new Map<string, Row>();
+  for (const r of [...byExt.values(), ...noExt]) {
+    const key = compKey(r);
+    const prev = comp.get(key);
+    if (!prev) {
+      comp.set(key, r);
+      continue;
+    }
+    const pr = rankOrigem(prev);
+    const cr = rankOrigem(r);
+    if (cr < pr) comp.set(key, r);
+    else if (cr === pr && !prev.data_pagamento && r.data_pagamento) comp.set(key, r);
+  }
+  return Array.from(comp.values());
 }
 
 type ComposicaoOpen = { title: string; formula: string; rows: Row[] } | null;
