@@ -171,11 +171,6 @@ export default function InadimplenciaPage() {
         } as Row;
       }).filter(Boolean) as Row[];
 
-      // Ordenação padrão: vencimentos mais antigos primeiro (maior atraso primeiro)
-      enriched.sort((a, b) => {
-        if (b.diasAtraso !== a.diasAtraso) return b.diasAtraso - a.diasAtraso;
-        return (a.data_vencimento || "").localeCompare(b.data_vencimento || "");
-      });
       return enriched;
     },
   });
