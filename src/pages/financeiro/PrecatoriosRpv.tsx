@@ -23,9 +23,10 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Landmark, FileText, FileSpreadsheet, Search, Plus, MoreVertical, Eye, Pencil, Copy,
-  Trash2, History as HistoryIcon, RotateCcw, X, Archive,
+  Trash2, History as HistoryIcon, RotateCcw, X, Archive, SlidersHorizontal, Download, FileDown,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -348,15 +349,15 @@ function TabPanel({ tab }: { tab: TabKey }) {
   }
 
   const KpiCard = ({ title, value, color }: { title: string; value: string | number; color?: string }) => (
-    <Card className="rounded-2xl">
-      <CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">{title}</CardTitle></CardHeader>
-      <CardContent><div className={`text-2xl font-bold ${color ?? ""}`}>{value}</div></CardContent>
-    </Card>
+    <div className="rounded-xl border bg-card shadow-sm px-3 py-2.5 flex flex-col justify-center min-h-[68px]">
+      <div className="text-[13px] font-medium text-muted-foreground truncate">{title}</div>
+      <div className={`text-[22px] leading-tight font-semibold tracking-tight ${color ?? "text-foreground"}`}>{value}</div>
+    </div>
   );
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="space-y-4 text-[14px]">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
         <KpiCard title="Quantidade" value={kpis.qtd} />
         <KpiCard title="Valor Bruto" value={BRL(kpis.bruto)} />
         <KpiCard title="Honorários" value={BRL(kpis.hon)} />
@@ -365,59 +366,87 @@ function TabPanel({ tab }: { tab: TabKey }) {
         <KpiCard title="Pendente" value={BRL(kpis.pendente)} color="text-amber-600" />
       </div>
 
-      <Card className="rounded-2xl">
-        <CardHeader className="space-y-3">
+      <Card className="rounded-2xl shadow-sm">
+        <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" placeholder="Buscar cliente, processo, beneficiário, nº…"
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input className="pl-8 h-9 text-[14px]" placeholder="Pesquisar cliente, processo, beneficiário…"
                 value={filters.busca} onChange={(e) => setFilters({ ...filters, busca: e.target.value })} />
             </div>
-            {canEdit && (
-              <Button size="sm" onClick={() => { setEditing(null); setFormOpen(true); }}>
-                <Plus className="h-4 w-4 mr-1" /> Novo Registro
-              </Button>
-            )}
-            {canExport && (
-              <>
-                <Button variant="outline" size="sm" onClick={exportarPDF} disabled={!filtered.length}><FileText className="h-4 w-4 mr-1" /> PDF</Button>
-                <Button variant="outline" size="sm" onClick={exportarExcel} disabled={!filtered.length}><FileSpreadsheet className="h-4 w-4 mr-1" /> Excel</Button>
-                <Button variant="outline" size="sm" onClick={exportarCSV} disabled={!filtered.length}>CSV</Button>
-              </>
-            )}
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+
             <Select value={filters.status} onValueChange={(v) => setFilters({ ...filters, status: v })}>
-              <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectTrigger className="w-[150px] h-9 text-[13px]"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="todos">Todos os status</SelectItem>
                 {statusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={filters.origem} onValueChange={(v) => setFilters({ ...filters, origem: v })}>
-              <SelectTrigger><SelectValue placeholder="Origem" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todas origens</SelectItem>
-                {origens.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Input placeholder="Responsável" value={filters.responsavel} onChange={(e) => setFilters({ ...filters, responsavel: e.target.value })} />
-            <Input placeholder="Banco" value={filters.banco} onChange={(e) => setFilters({ ...filters, banco: e.target.value })} />
-            <Input placeholder="Ente devedor" value={filters.ente_devedor} onChange={(e) => setFilters({ ...filters, ente_devedor: e.target.value })} />
-            <div className="flex items-center gap-1">
-              <Input type="date" value={filters.data_ini} onChange={(e) => setFilters({ ...filters, data_ini: e.target.value })} />
-            </div>
-            <Input type="date" value={filters.data_fim} onChange={(e) => setFilters({ ...filters, data_fim: e.target.value })} />
-            <Input type="number" placeholder="Valor mín" value={filters.valor_min} onChange={(e) => setFilters({ ...filters, valor_min: e.target.value })} />
-            <Input type="number" placeholder="Valor máx" value={filters.valor_max} onChange={(e) => setFilters({ ...filters, valor_max: e.target.value })} />
-            <label className="flex items-center gap-2 text-xs text-muted-foreground col-span-2">
-              <input type="checkbox" checked={filters.incluir_excluidos}
-                onChange={(e) => setFilters({ ...filters, incluir_excluidos: e.target.checked })} />
-              <Archive className="h-3 w-3" /> Mostrar excluídos
-            </label>
-            <Button variant="outline" size="sm" onClick={() => setFilters(emptyFilters)}>
-              <X className="h-3 w-3 mr-1" /> Limpar {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 text-[13px]">
+                  <SlidersHorizontal className="h-4 w-4 mr-1.5" />
+                  Filtros {activeFilterCount > 0 && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[11px]">{activeFilterCount}</Badge>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[360px] p-3 space-y-2.5">
+                <div className="text-[13px] font-semibold mb-1">Filtros avançados</div>
+                <Select value={filters.origem} onValueChange={(v) => setFilters({ ...filters, origem: v })}>
+                  <SelectTrigger className="h-9 text-[13px]"><SelectValue placeholder="Origem" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todas origens</SelectItem>
+                    {origens.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Input className="h-9 text-[13px]" placeholder="Responsável" value={filters.responsavel} onChange={(e) => setFilters({ ...filters, responsavel: e.target.value })} />
+                <Input className="h-9 text-[13px]" placeholder="Banco" value={filters.banco} onChange={(e) => setFilters({ ...filters, banco: e.target.value })} />
+                <Input className="h-9 text-[13px]" placeholder="Ente devedor" value={filters.ente_devedor} onChange={(e) => setFilters({ ...filters, ente_devedor: e.target.value })} />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-muted-foreground">Data inicial</label>
+                    <Input className="h-9 text-[13px]" type="date" value={filters.data_ini} onChange={(e) => setFilters({ ...filters, data_ini: e.target.value })} />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-muted-foreground">Data final</label>
+                    <Input className="h-9 text-[13px]" type="date" value={filters.data_fim} onChange={(e) => setFilters({ ...filters, data_fim: e.target.value })} />
+                  </div>
+                  <Input className="h-9 text-[13px]" type="number" placeholder="Valor mínimo" value={filters.valor_min} onChange={(e) => setFilters({ ...filters, valor_min: e.target.value })} />
+                  <Input className="h-9 text-[13px]" type="number" placeholder="Valor máximo" value={filters.valor_max} onChange={(e) => setFilters({ ...filters, valor_max: e.target.value })} />
+                </div>
+                <label className="flex items-center gap-2 text-[13px] text-muted-foreground pt-1">
+                  <input type="checkbox" checked={filters.incluir_excluidos}
+                    onChange={(e) => setFilters({ ...filters, incluir_excluidos: e.target.checked })} />
+                  <Archive className="h-3.5 w-3.5" /> Mostrar excluídos
+                </label>
+              </PopoverContent>
+            </Popover>
+
+            <Button variant="ghost" size="sm" className="h-9 text-[13px]" onClick={() => setFilters(emptyFilters)} disabled={activeFilterCount === 0}>
+              <X className="h-3.5 w-3.5 mr-1" /> Limpar
             </Button>
+
+            <div className="flex-1" />
+
+            {canEdit && (
+              <Button size="sm" className="h-9 text-[13px]" onClick={() => { setEditing(null); setFormOpen(true); }}>
+                <Plus className="h-4 w-4 mr-1" /> Novo Registro
+              </Button>
+            )}
+            {canExport && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-9 text-[13px]" disabled={!filtered.length}>
+                    <Download className="h-4 w-4 mr-1.5" /> Exportar
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={exportarPDF}><FileText className="h-4 w-4 mr-2" /> Exportar PDF</DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportarExcel}><FileSpreadsheet className="h-4 w-4 mr-2" /> Exportar Excel</DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportarCSV}><FileDown className="h-4 w-4 mr-2" /> Exportar CSV</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -571,10 +600,10 @@ export default function PrecatoriosRpv() {
   return (
     <ModulePage title="Precatórios, RPV e Alvarás" description="Gestão separada por categoria de recebimento" icon={Landmark}>
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="precatorios">Precatórios</TabsTrigger>
-          <TabsTrigger value="rpv">RPV</TabsTrigger>
-          <TabsTrigger value="alvaras">Alvarás</TabsTrigger>
+        <TabsList className="h-11 p-1 bg-muted/60">
+          <TabsTrigger value="precatorios" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">Precatórios</TabsTrigger>
+          <TabsTrigger value="rpv" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">RPV</TabsTrigger>
+          <TabsTrigger value="alvaras" className="text-[15px] font-medium px-5 h-9 data-[state=active]:bg-background data-[state=active]:shadow-sm">Alvarás</TabsTrigger>
         </TabsList>
         <TabsContent value="precatorios" forceMount hidden={tab !== "precatorios"}>
           <TabPanel tab="precatorios" />
