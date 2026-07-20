@@ -582,7 +582,7 @@ export default function CobrancasAsaas() {
                 { key: "customer_cpf_cnpj", label: "CPF/CNPJ" },
                 { key: "customer_email", label: "E-mail" },
                 { key: "customer_phone", label: "Telefone" },
-                { key: "billing_type", label: "Tipo" },
+                { key: "billing_type", label: "Tipo", format: (v) => BILLING_TYPE_LABEL[v] || v },
                 { key: "competencia", label: "Competência", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "due_date", label: "Vencimento", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
                 { key: "payment_date", label: "Pago em", format: (v) => v ? format(parseISO(v), "dd/MM/yyyy") : "" },
