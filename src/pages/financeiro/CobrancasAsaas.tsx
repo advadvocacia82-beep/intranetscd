@@ -632,10 +632,17 @@ export default function CobrancasAsaas() {
                       return (
                         <TableRow key={c.id} className="cursor-pointer text-sm" onClick={() => setOpenDetail(c)}>
                           <TableCell className="max-w-[240px]">
-                            <p className="font-medium truncate">{c.displayName}</p>
+                            <TooltipProvider delayDuration={300}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <p className="font-medium truncate">{c.displayName}</p>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" align="start">{c.displayName}</TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
                             {c.customer_cpf_cnpj && <p className="text-[11px] text-muted-foreground truncate">{c.customer_cpf_cnpj}</p>}
                           </TableCell>
-                          <TableCell><Badge variant="outline" className="text-[11px]">{c.billing_type}</Badge></TableCell>
+                          <TableCell><Badge variant="outline" className="text-[11px]">{BILLING_TYPE_LABEL[c.billing_type] || c.billing_type}</Badge></TableCell>
                           <TableCell className="text-center tabular-nums">
                             {c.competencia ? format(parseISO(c.competencia), "dd/MM/yyyy") : "—"}
                           </TableCell>
