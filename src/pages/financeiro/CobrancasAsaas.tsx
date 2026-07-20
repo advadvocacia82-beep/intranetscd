@@ -74,20 +74,29 @@ const STATUS_LABEL: Record<string, { label: string; className: string }> = {
 const fmtMoney = (v: number | null | undefined) =>
   `R$ ${(Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 
-type PeriodPreset = "7d" | "month" | "all" | "custom";
+type PeriodPreset = "month" | "3m" | "6m" | "year" | "all" | "custom";
 
 function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
   const today = new Date();
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
-  if (preset === "7d") {
-    const end = new Date(today); end.setDate(end.getDate() + 7);
-    return { from: ymd(today), to: ymd(end) };
-  }
   if (preset === "custom") {
     return { from: from || ymd(today), to: to || ymd(today) };
   }
   if (preset === "all") {
     return { from: "2000-01-01", to: "2999-12-31" };
+  }
+  if (preset === "3m") {
+    const start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return { from: ymd(start), to: ymd(end) };
+  }
+  if (preset === "6m") {
+    const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    return { from: ymd(start), to: ymd(end) };
+  }
+  if (preset === "year") {
+    return { from: `${today.getFullYear()}-01-01`, to: `${today.getFullYear()}-12-31` };
   }
   // month (default)
   const first = new Date(today.getFullYear(), today.getMonth(), 1);
