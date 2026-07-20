@@ -1083,10 +1083,13 @@ function TxTable({
           <TableBody>
             {rows.map((t) => {
               const realId = t.id.replace(/^[ia]_/, "");
+              const valorTone =
+                t.tipo === "despesa" ? "text-red-600 dark:text-red-400" :
+                (t.status === "recebido" ? "text-emerald-600 dark:text-emerald-400" : "");
               return (
-                <TableRow key={t.id}>
-                  <TableCell className="text-xs">{fmtDate(t[dateKey])}</TableCell>
-                  <TableCell className="text-xs">
+                <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
+                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t[dateKey])}</TableCell>
+                  <TableCell className="text-sm">
                     <div className="font-medium">{t.cliente_nome || "—"}</div>
                     {(() => { const p = extractParcela(t.descricao); return (
                       <div className="text-[11px] max-w-[280px]">
@@ -1095,7 +1098,7 @@ function TxTable({
                       </div>
                     ); })()}
                   </TableCell>
-                  <TableCell className="text-xs">{t.categoria}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{t.categoria}</TableCell>
                   {showOrigem && (
                     <TableCell>
                       <Badge variant="outline" className="text-[10px]">
@@ -1103,7 +1106,7 @@ function TxTable({
                       </Badge>
                     </TableCell>
                   )}
-                  <TableCell className="text-right text-xs font-semibold">{fmt(t.valor)}</TableCell>
+                  <TableCell className={`text-right text-sm font-semibold tabular-nums whitespace-nowrap ${valorTone}`}>{fmt(t.valor)}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE[t.status]?.cls}`}>
                       {STATUS_BADGE[t.status]?.label || t.status}
@@ -1122,6 +1125,7 @@ function TxTable({
             })}
           </TableBody>
         </Table>
+        </div>
       </CardContent>
     </Card>
   );
