@@ -1,5 +1,5 @@
 // Edge function: humanizar-texto
-// Recebe texto + opções, chama a API do Claude e devolve texto reescrito.
+// Recebe texto + opções, chama Claude e devolve texto reescrito, sanitizado.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -10,10 +10,11 @@ const corsHeaders = {
 };
 
 const MAX_CHARS = 30000;
+const CHUNK_CHARS = 8000;
 
 const TIPO_INSTR: Record<string, string> = {
   juridico:
-    "Utilize linguagem jurídica profissional e tecnicamente adequada. Preserve integralmente nomes das partes, datas, valores, número do processo, pedidos, artigos de lei, jurisprudências, fatos e fundamentos jurídicos. Não crie fatos, leis, julgados, documentos, provas ou pedidos inexistentes.",
+    "Utilize linguagem jurídica profissional e tecnicamente adequada. Preserve integralmente nomes das partes, datas, valores, número do processo, pedidos, artigos de lei, jurisprudências, fatos, fundamentos jurídicos, OAB e assinatura. Não crie fatos, leis, julgados, documentos, provas ou pedidos inexistentes.",
   profissional: "Adote linguagem profissional corporativa, clara e objetiva.",
   academico:
     "Adote registro acadêmico formal, com coesão argumentativa e vocabulário técnico apropriado.",
@@ -39,10 +40,12 @@ const TOM_INSTR: Record<string, string> = {
 };
 
 const NIVEL_INSTR: Record<string, string> = {
-  leve: "Faça ajustes leves, preservando ao máximo a estrutura original.",
-  moderado: "Faça ajustes moderados na estrutura e vocabulário.",
+  leve: "Corrija gramática e melhore fluidez, alterando o mínimo possível da estrutura original.",
+  moderado: "Reorganize frases quando necessário para reduzir a aparência artificial, sem mudar o conteúdo.",
   profundo:
-    "Reescreva profundamente, reorganizando frases e parágrafos, sem alterar informações.",
+    "Reescreva profundamente de forma mais natural, reorganizando frases e parágrafos, preservando integralmente o conteúdo, fatos e informações.",
+  juridico_profissional:
+    "Mantenha linguagem técnica, formal e adequada para peças jurídicas (petições, manifestações, recursos, contratos). Preserve numeração, itens, artigos, jurisprudência, pedidos e assinatura.",
 };
 
 const TAMANHO_INSTR: Record<string, string> = {
@@ -52,6 +55,19 @@ const TAMANHO_INSTR: Record<string, string> = {
     "Expanda o texto com desenvolvimento adicional, sem inventar informações novas.",
 };
 
+const HARD_RULES = `REGRAS OBRIGATÓRIAS DE SAÍDA:
+- Entregue APENAS o texto final, pronto para copiar.
+- NUNCA use Markdown (sem **, *, _, ~, backticks, blocos de código \`\`\`).
+- NUNCA use títulos com # (#, ##, ###, ####).
+- NUNCA use listas artificiais com "- " ou "* " no início de linhas.
+- NUNCA escreva comentários antes ou depois do texto ("Segue abaixo:", "Espero que ajude", "Como IA...", "Texto humanizado:", "Aqui está...").
+- NUNCA use tags HTML.
+- NUNCA diga que o texto foi humanizado ou reescrito.
+- PRESERVE integralmente nomes de partes, CPF/CNPJ, números de processo (CNJ), valores, datas, artigos de lei, jurisprudência, pedidos, assinatura e OAB.
+- PRESERVE numeração jurídica existente (1., 2., 3., I -, II -, a), b), etc.).
+- NÃO invente fatos, leis, julgados, documentos ou provas.
+- NÃO resuma nem remova conteúdo relevante (salvo se o modo pedir resumo).`;
+
 function buildSystemPrompt(opts: {
   tipo?: string;
   tom?: string;
@@ -59,8 +75,8 @@ function buildSystemPrompt(opts: {
   tamanho?: string;
 }) {
   const base =
-    "Reescreva o texto apresentado de maneira natural, clara, fluida e profissional. Preserve o significado original e todas as informações importantes. Reduza repetições, construções mecânicas, frases excessivamente previsíveis e expressões genéricas. Varie o tamanho das frases e melhore a ligação entre os parágrafos. Não invente informações, não altere fatos e não inclua comentários sobre o processo de reescrita. Retorne somente o texto final.";
-  const parts = [base];
+    "Você é um humanizador de textos profissional. Reescreva o texto apresentado de maneira natural, fluida, humana e adequada ao contexto, preservando integralmente o significado e todas as informações relevantes.";
+  const parts = [base, HARD_RULES];
   const tipo = opts.tipo && TIPO_INSTR[opts.tipo];
   if (tipo) parts.push(tipo);
   const tom = opts.tom && TOM_INSTR[opts.tom];
@@ -70,6 +86,94 @@ function buildSystemPrompt(opts: {
   const tamanho = opts.tamanho && TAMANHO_INSTR[opts.tamanho];
   if (tamanho) parts.push(tamanho);
   return parts.join("\n\n");
+}
+
+// Sanitização servidor — mesma regra do cliente, garante nada passe.
+function sanitize(text: string): string {
+  let t = text;
+  // remove blocos de código
+  t = t.replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-zA-Z]*\n?/g, "").replace(/```/g, ""));
+  // remove backticks
+  t = t.replace(/`+/g, "");
+  // remove headings markdown
+  t = t.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+  // remove negrito/italico **, *, __, _ (preserva números tipo 1. no início)
+  t = t.replace(/\*\*([^*]+)\*\*/g, "$1");
+  t = t.replace(/\*([^*\n]+)\*/g, "$1");
+  t = t.replace(/__([^_]+)__/g, "$1");
+  // strike
+  t = t.replace(/~~([^~]+)~~/g, "$1");
+  // bullets no início da linha "- " / "* " / "• "
+  t = t.replace(/^\s*[-*•]\s+/gm, "");
+  // separadores ---
+  t = t.replace(/^\s*[-–—]{3,}\s*$/gm, "");
+  // tags html
+  t = t.replace(/<\/?[a-zA-Z][^>]*>/g, "");
+  // frases-lixo comuns
+  const badPhrases = [
+    /^(aqui (est[aá]|vai) (o|a) (texto|vers[aã]o)[^\n]*:?\s*)/i,
+    /^(segue (abaixo|o texto)[^\n]*:?\s*)/i,
+    /^(texto humanizado\s*:?\s*)/i,
+    /^(vers[aã]o humanizada\s*:?\s*)/i,
+    /^(claro[!,.]\s*)/i,
+  ];
+  for (const rx of badPhrases) t = t.replace(rx, "");
+  // limpa espaços múltiplos e linhas vazias excessivas
+  t = t.replace(/[ \t]+\n/g, "\n");
+  t = t.replace(/\n{3,}/g, "\n\n");
+  return t.trim();
+}
+
+function hasDirtyMarkers(text: string): boolean {
+  return (
+    /\*\*/.test(text) ||
+    /^#{1,6}\s/m.test(text) ||
+    /```/.test(text) ||
+    /<\/?[a-zA-Z][^>]*>/.test(text) ||
+    /(texto humanizado|segue abaixo|espero que (ajude|isso ajude)|como (uma )?ia)/i.test(text)
+  );
+}
+
+async function callClaude(system: string, user: string, apiKey: string, model: string): Promise<string> {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 8000,
+      system,
+      messages: [{ role: "user", content: user }],
+    }),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    console.error("[humanizar-texto] Claude error", resp.status, errText);
+    throw new Error(`Claude ${resp.status}: ${errText.slice(0, 300)}`);
+  }
+  const data = await resp.json();
+  return (data?.content?.[0]?.text ?? "").trim();
+}
+
+// Divide texto em blocos por parágrafo, respeitando CHUNK_CHARS
+function splitIntoChunks(text: string, maxSize = CHUNK_CHARS): string[] {
+  if (text.length <= maxSize) return [text];
+  const paragraphs = text.split(/\n{2,}/);
+  const chunks: string[] = [];
+  let cur = "";
+  for (const p of paragraphs) {
+    if ((cur + "\n\n" + p).length > maxSize && cur) {
+      chunks.push(cur);
+      cur = p;
+    } else {
+      cur = cur ? cur + "\n\n" + p : p;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
 }
 
 Deno.serve(async (req) => {
@@ -108,21 +212,24 @@ Deno.serve(async (req) => {
     }
     if (texto.length > MAX_CHARS) {
       return new Response(
-        JSON.stringify({
-          error: `Texto muito longo. Máximo ${MAX_CHARS} caracteres.`,
-        }),
+        JSON.stringify({ error: `Texto muito longo. Máximo ${MAX_CHARS} caracteres.` }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    const tipo = body.tipo as string | undefined;
-    const tom = body.tom as string | undefined;
-    const nivel = body.nivel as string | undefined;
-    const tamanho = body.tamanho as string | undefined;
+    const tipo = (body.tipo as string) || "juridico";
+    const tom = (body.tom as string) || "natural";
+    const nivel = (body.nivel as string) || "juridico_profissional";
+    const tamanho = (body.tamanho as string) || "manter";
+    const modo = (body.modo as string) || "humanizar"; // "humanizar" | "reduzir_ia"
     const instrucoesExtra = (body.instrucoes_personalizadas ?? "").toString().slice(0, 2000);
 
-    const system = buildSystemPrompt({ tipo, tom, nivel, tamanho }) +
-      (instrucoesExtra ? `\n\nInstruções adicionais do usuário: ${instrucoesExtra}` : "");
+    let system = buildSystemPrompt({ tipo, tom, nivel, tamanho });
+    if (modo === "reduzir_ia") {
+      system +=
+        "\n\nMODO ADICIONAL: o texto abaixo foi identificado como tendo aparência de gerado por IA. Reduza padrões artificiais: varie o comprimento das frases, evite conectivos previsíveis ('além disso', 'ademais', 'em suma', 'por fim'), evite paralelismos excessivos e estruturas simétricas, elimine expressões genéricas. Preserve 100% do conteúdo factual, jurídico, numérico e das partes.";
+    }
+    if (instrucoesExtra) system += `\n\nInstruções adicionais do usuário: ${instrucoesExtra}`;
 
     const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     if (!ANTHROPIC_API_KEY) {
@@ -133,41 +240,43 @@ Deno.serve(async (req) => {
     }
     const model = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 
-    const resp = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 8000,
-        system,
-        messages: [{ role: "user", content: texto }],
-      }),
-    });
+    const chunks = splitIntoChunks(texto);
+    const outParts: string[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const userMsg =
+        chunks.length > 1
+          ? `Parte ${i + 1} de ${chunks.length}. Reescreva apenas esta parte mantendo continuidade natural, sem repetir cabeçalhos ou introduções:\n\n${chunk}`
+          : chunk;
 
-    if (!resp.ok) {
-      const errText = await resp.text();
-      console.error("[humanizar-texto] Claude error", resp.status, errText);
-      return new Response(
-        JSON.stringify({ error: "Falha ao processar com Claude", detail: errText.slice(0, 500) }),
-        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      let raw = "";
+      try {
+        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
+      } catch (e) {
+        // uma retentativa
+        console.warn("[humanizar-texto] retry chunk", i, (e as Error).message);
+        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
+      }
+      let cleaned = sanitize(raw);
+      // se ainda sujo, retenta uma vez pedindo explicitamente limpeza
+      if (!cleaned || hasDirtyMarkers(cleaned)) {
+        try {
+          const retry = await callClaude(
+            system + "\n\nATENÇÃO: A resposta anterior violou as regras. Devolva APENAS o texto final, sem qualquer marcação, símbolo, título ou comentário.",
+            userMsg,
+            ANTHROPIC_API_KEY,
+            model,
+          );
+          cleaned = sanitize(retry);
+        } catch {/* ignore */}
+      }
+      if (!cleaned) throw new Error("Resposta vazia do modelo");
+      outParts.push(cleaned);
     }
 
-    const data = await resp.json();
-    const resultado = data?.content?.[0]?.text?.trim() ?? "";
-    if (!resultado) {
-      return new Response(JSON.stringify({ error: "Resposta vazia do Claude" }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    const resultado = outParts.join("\n\n");
     return new Response(
-      JSON.stringify({ resultado, modelo: model }),
+      JSON.stringify({ resultado, modelo: model, blocos: chunks.length }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
