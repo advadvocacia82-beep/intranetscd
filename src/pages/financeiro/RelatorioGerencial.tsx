@@ -13,11 +13,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { BarChart3, FileText, Info, RefreshCcw, AlertTriangle } from "lucide-react";
+import { BarChart3, Download, FileSpreadsheet, FileText, FileType2, Info, RefreshCcw, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import ModulePage from "@/components/layout/ModulePage";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { exportComposicaoCSV, exportComposicaoPDF, exportComposicaoXLSX, type ComposicaoRow } from "@/lib/composicao-export";
+import { useAuth } from "@/hooks/useAuth";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const PCT = (v: number) => `${(v * 100).toFixed(1)}%`;
