@@ -42,6 +42,26 @@ const fmtDate = (s?: string | null) => {
   const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 };
+// Extrai nome do cliente a partir da descrição quando cliente_nome não veio na importação.
+// Ex.: "HONORÁRIOS PRECATÓRIO - JAIRON CESAR" → "JAIRON CESAR"
+//      "HONORARIOSM MARIA DE LOURDES" → "MARIA DE LOURDES"
+function extrairNomeDaDescricao(desc?: string | null): string | null {
+  if (!desc) return null;
+  const s = String(desc).trim();
+  const partes = s.split(/\s+-\s+/);
+  if (partes.length > 1) {
+    const cand = partes.slice(1).join(" - ").trim();
+    if (cand.length >= 3) return cand;
+  }
+  const m = s.match(/(?:REFERENTE\s+)?(?:HONOR[ÁA]RIOS?M?|PRECAT[ÓO]RIO|RPV|ALVAR[ÁA]|DE\s+ALVAR[ÁA])\s+(?:DE\s+)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ\s]{2,})$/i);
+  if (m && m[1]) return m[1].trim();
+  return null;
+}
+const nomeCliente = (r: any) => {
+  const n = (r?.cliente_nome ?? "").toString().trim();
+  if (n) return n;
+  return extrairNomeDaDescricao(r?.descricao) ?? "—";
+};
 
 type TabKey = "precatorios" | "rpv" | "alvaras";
 const TAB_TO_TIPO: Record<TabKey, TipoRec> = { precatorios: "PRECATORIO", rpv: "RPV", alvaras: "ALVARA" };
@@ -136,7 +156,7 @@ function VerRegistroDialog({ open, onOpenChange, registro }: { open: boolean; on
   if (!registro) return null;
   const linhas: Array<[string, any]> = [
     ["Tipo", registro.tipo_recebimento],
-    ["Cliente", registro.cliente_nome],
+    ["Cliente", nomeCliente(registro)],
     ["Processo", registro.processo_id],
     ["Nº documento", registro.numero_documento],
     ["Beneficiário", registro.beneficiario],
@@ -193,7 +213,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
     let list = data;
     const q = filters.busca.trim().toLowerCase();
     if (q) list = list.filter((r) =>
-      [r.cliente_nome, r.descricao, r.processo_id, r.beneficiario, r.numero_documento]
+      [nomeCliente(r), r.descricao, r.processo_id, r.beneficiario, r.numero_documento]
         .some((s) => (s || "").toString().toLowerCase().includes(q))
     );
     if (filters.status !== "todos") list = list.filter((r) => (r.status || "") === filters.status);
@@ -310,7 +330,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
       startY: 28,
       head: [["Cliente", "Processo", "Nº Doc", "Bruto", "Líquido", "Vencimento", "Pagamento", "Status"]],
       body: filtered.map((r) => [
-        r.cliente_nome ?? "—", r.processo_id ?? "—", r.numero_documento ?? "—",
+        nomeCliente(r), r.processo_id ?? "—", r.numero_documento ?? "—",
         BRL(r.valor_bruto ?? r.valor), BRL(r.valor_liquido ?? r.valor),
         fmtDate(r.data_vencimento), fmtDate(r.data_pagamento), r.status,
       ]),
@@ -320,7 +340,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
   }
   function exportarExcel() {
     const ws = XLSX.utils.json_to_sheet(filtered.map((r) => ({
-      Cliente: r.cliente_nome ?? "", Processo: r.processo_id ?? "", "Nº Documento": r.numero_documento ?? "",
+      Cliente: nomeCliente(r), Processo: r.processo_id ?? "", "Nº Documento": r.numero_documento ?? "",
       Beneficiário: r.beneficiario ?? "", "Ente devedor": r.ente_devedor ?? "", Banco: r.banco ?? "",
       "Valor Bruto": Number(r.valor_bruto ?? r.valor ?? 0),
       "Honor. Contratuais": Number(r.honorarios_contratuais ?? 0),
@@ -336,7 +356,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
   function exportarCSV() {
     const header = ["Cliente","Processo","Nº Documento","Bruto","Líquido","Vencimento","Pagamento","Status"];
     const rows = filtered.map((r) => [
-      r.cliente_nome ?? "", r.processo_id ?? "", r.numero_documento ?? "",
+      nomeCliente(r), r.processo_id ?? "", r.numero_documento ?? "",
       String(r.valor_bruto ?? r.valor ?? 0), String(r.valor_liquido ?? r.valor ?? 0),
       r.data_vencimento ?? "", r.data_pagamento ?? "", r.status,
     ]);
@@ -479,7 +499,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
                       const isDeleted = !!r.deleted_at;
                       return (
                         <TableRow key={r.id} className={isDeleted ? "opacity-50" : ""}>
-                          <TableCell className="font-medium">{r.cliente_nome ?? "—"}{isDeleted && <Badge variant="outline" className="ml-2 text-[10px]">excluído</Badge>}</TableCell>
+                          <TableCell className="font-medium">{nomeCliente(r)}{!(r.cliente_nome ?? "").toString().trim() && nomeCliente(r) !== "—" && <Badge variant="outline" className="ml-2 text-[10px] text-muted-foreground">da descrição</Badge>}{isDeleted && <Badge variant="outline" className="ml-2 text-[10px]">excluído</Badge>}</TableCell>
                           <TableCell className="text-xs">{r.processo_id ?? "—"}</TableCell>
                           <TableCell className="text-xs">{r.numero_documento ?? "—"}</TableCell>
                           <TableCell className="text-right font-mono">{BRL(r.valor_bruto ?? r.valor)}</TableCell>
