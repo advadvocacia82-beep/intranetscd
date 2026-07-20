@@ -696,148 +696,174 @@ export default function TransacoesPage() {
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
       headerAction={<ManualHelpButton section="2.7 Transações" />}
     >
-      {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <KpiCard
-          icon={Wallet}
-          label="Total recebido no mês"
-          value={fmt(kpi.totalRecebido)}
-          tone="emerald"
-        />
-        <KpiCard
-          icon={AlertCircle}
-          label="Total pendente"
-          value={fmt(kpi.totalPendenteMes)}
-          subValue={`Histórico: ${fmt(kpi.totalPendenteHist)}`}
-          tone="amber"
-        />
-        <KpiCard
-          icon={TrendingDown}
-          label="Despesas pagas no mês"
-          value={fmt(kpi.totalDespesasPagas)}
-          tone="red"
-        />
-        <KpiCard
-          icon={FileText}
-          label="Boletos emitidos no mês"
-          value={String(kpi.qtdBoletos)}
-          tone="violet"
-        />
+      {/* KPIs — 4 cartões compactos em linha única */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+        <KpiCard icon={Wallet} label="Recebido" value={fmt(kpi.totalRecebido)} tone="emerald" />
+        <KpiCard icon={AlertCircle} label="Pendente" value={fmt(kpi.totalPendenteMes)} tone="amber" />
+        <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
+        <KpiCard icon={FileText} label="Boletos emitidos" value={String(kpi.qtdBoletos)} tone="violet" />
       </div>
 
-      {/* Botões PDF */}
-      <Card className="rounded-2xl mb-4">
-        <CardContent className="p-3 flex flex-wrap gap-2">
-          <Button onClick={gerarPdfBoletosConsolidado} variant="default" size="sm" className="gap-1.5">
-            <FileDown className="h-4 w-4" /> PDF de TODOS os boletos do mês
+      {/* Períodos rápidos */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+        {([
+          { v: "mes", label: "Mês atual" },
+          { v: "3m", label: "3 meses" },
+          { v: "6m", label: "6 meses" },
+          { v: "year", label: "Ano" },
+          { v: "custom", label: "Personalizado" },
+        ] as const).map((b) => (
+          <Button
+            key={b.v}
+            size="sm"
+            variant={quickPeriod === b.v ? "default" : "outline"}
+            className="h-8 px-3 text-xs rounded-full"
+            onClick={() => {
+              setQuickPeriod(b.v);
+              if (b.v === "mes") {
+                setMes(now.getMonth() + 1);
+                setAno(now.getFullYear());
+              }
+              if (b.v === "custom") setFiltrosOpen(true);
+            }}
+          >
+            {b.label}
           </Button>
-          <Button onClick={gerarPdfReceitas} variant="outline" size="sm" className="gap-1.5">
-            <FileDown className="h-4 w-4" /> Relatório PDF — só Receitas
-          </Button>
-          <Button onClick={gerarPdfDespesas} variant="outline" size="sm" className="gap-1.5">
-            <FileDown className="h-4 w-4" /> Relatório PDF — só Despesas
+        ))}
+        <span className="text-[11px] text-muted-foreground ml-2 hidden sm:inline">
+          {fmtDate(dateStart)} — {fmtDate(dateEnd)}
+        </span>
+      </div>
+
+      {/* Barra principal compacta */}
+      <Card className="rounded-2xl mb-3 border-border/60 shadow-sm">
+        <CardContent className="p-2.5 flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px] max-w-[360px]">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={clienteBusca}
+              onChange={(e) => setClienteBusca(e.target.value)}
+              placeholder="Pesquisar cliente ou descrição..."
+              className="pl-8 h-9 text-sm"
+            />
+          </div>
+
+          <Select value={categoria} onValueChange={setCategoria}>
+            <SelectTrigger className="h-9 w-[150px] text-xs"><SelectValue placeholder="Categoria" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">Todas categorias</SelectItem>
+              {categoriasDisp.map((c) => (
+                <SelectItem key={c} value={c}>{c}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={statusFiltro} onValueChange={setStatusFiltro}>
+            <SelectTrigger className="h-9 w-[140px] text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">Todos status</SelectItem>
+              <SelectItem value="recebido">Recebido</SelectItem>
+              <SelectItem value="pago">Pago</SelectItem>
+              <SelectItem value="pendente">Pendente</SelectItem>
+              <SelectItem value="atrasado">Em atraso</SelectItem>
+              <SelectItem value="cancelado">Cancelado</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Popover open={filtrosOpen} onOpenChange={setFiltrosOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Filtros
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[320px] p-4">
+              <div className="text-sm font-semibold mb-3 flex items-center gap-2">
+                <CalendarRange className="h-4 w-4" /> Filtros avançados
+              </div>
+              {quickPeriod === "custom" ? (
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground block mb-1">Data inicial</label>
+                    <Input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} className="h-9 text-xs" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground block mb-1">Data final</label>
+                    <Input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} className="h-9 text-xs" />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
+                    <Select value={String(mes)} onValueChange={(v) => { setMes(Number(v)); setQuickPeriod("mes"); }}>
+                      <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 12 }, (_, i) => (
+                          <SelectItem key={i + 1} value={String(i + 1)}>{String(i + 1).padStart(2, "0")}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-muted-foreground block mb-1">Ano</label>
+                    <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setQuickPeriod("mes"); }}>
+                      <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                          <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Escopo pendentes:</span>
+                <Button size="sm" variant={pendentesEscopo === "mes" ? "default" : "outline"} className="h-7 text-[11px]" onClick={() => setPendentesEscopo("mes")}>
+                  Só do período
+                </Button>
+                <Button size="sm" variant={pendentesEscopo === "hist" ? "default" : "outline"} className="h-7 text-[11px]" onClick={() => setPendentesEscopo("hist")}>
+                  Histórico
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+                <Download className="h-3.5 w-3.5" /> Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">PDF</DropdownMenuLabel>
+              <DropdownMenuItem onClick={gerarPdfBoletosConsolidado}>
+                <FileText className="h-3.5 w-3.5 mr-2" /> Todos os boletos
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={gerarPdfReceitas}>
+                <FileText className="h-3.5 w-3.5 mr-2" /> Somente receitas
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={gerarPdfDespesas}>
+                <FileText className="h-3.5 w-3.5 mr-2" /> Somente despesas
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Planilha</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => exportarAba("xlsx")}>
+                <FileType2 className="h-3.5 w-3.5 mr-2" /> Excel (aba atual)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportarAba("csv")}>
+                <FileSpreadsheet className="h-3.5 w-3.5 mr-2" /> CSV (aba atual)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={() => setNovoOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> Nova transação
           </Button>
         </CardContent>
       </Card>
 
-      {/* Atalhos rápidos de período */}
-      <Card className="rounded-2xl mb-4">
-        <CardContent className="p-3 flex flex-wrap gap-2 items-center">
-          <span className="text-[11px] text-muted-foreground mr-1">Período rápido:</span>
-          {([
-            { v: "mes", label: "Mês Atual" },
-            { v: "3m", label: "Últimos 3 Meses" },
-            { v: "6m", label: "Últimos 6 Meses" },
-          ] as const).map((b) => (
-            <Button
-              key={b.v}
-              size="sm"
-              variant={quickPeriod === b.v ? "default" : "outline"}
-              onClick={() => {
-                setQuickPeriod(b.v);
-                if (b.v === "mes") {
-                  setMes(now.getMonth() + 1);
-                  setAno(now.getFullYear());
-                }
-              }}
-            >
-              {b.label}
-            </Button>
-          ))}
-          {quickPeriod === "custom" && (
-            <Badge variant="outline" className="ml-1">Personalizado</Badge>
-          )}
-        </CardContent>
-      </Card>
 
-      {/* Filtros */}
-      <Card className="rounded-2xl mb-4">
-        <CardContent className="p-3 flex flex-wrap items-end gap-2">
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
-            <Select value={String(mes)} onValueChange={(v) => { setMes(Number(v)); setQuickPeriod("custom"); }}>
-              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {Array.from({ length: 12 }, (_, i) => (
-                  <SelectItem key={i + 1} value={String(i + 1)}>
-                    {String(i + 1).padStart(2, "0")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Ano</label>
-            <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setQuickPeriod("custom"); }}>
-              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
-                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Categoria</label>
-            <Select value={categoria} onValueChange={setCategoria}>
-              <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">Todas</SelectItem>
-                {categoriasDisp.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Status</label>
-            <Select value={statusFiltro} onValueChange={setStatusFiltro}>
-              <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">Todos</SelectItem>
-                <SelectItem value="recebido">Recebido</SelectItem>
-                <SelectItem value="pago">Pago</SelectItem>
-                <SelectItem value="pendente">Pendente</SelectItem>
-                <SelectItem value="atrasado">Em atraso</SelectItem>
-                <SelectItem value="cancelado">Cancelado</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="ml-auto flex-1 min-w-[200px] max-w-[320px]">
-            <label className="text-[10px] text-muted-foreground block mb-1">Buscar cliente</label>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                value={clienteBusca}
-                onChange={(e) => setClienteBusca(e.target.value)}
-                placeholder="Nome do cliente..."
-                className="pl-8 h-9"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Sub-abas */}
       <Tabs value={tabParam} onValueChange={setTab}>
