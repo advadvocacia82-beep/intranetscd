@@ -644,6 +644,9 @@ export default function TransacoesPage() {
 
   const { remove: removeLancamento, deletingId } = useLancamentoActions();
   const [editar, setEditar] = useState<any | null>(null);
+  const [novoOpen, setNovoOpen] = useState(false);
+  const [filtrosOpen, setFiltrosOpen] = useState(false);
+
 
   // Para rows oriundas só do Asaas (sem fin_lancamentos espelho), buscamos a linha
   // correspondente em fin_lancamentos via asaas_charge_id ao editar.
