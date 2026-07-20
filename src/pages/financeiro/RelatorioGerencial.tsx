@@ -485,11 +485,56 @@ export default function RelatorioGerencial() {
       <Dialog open={!!composicao} onOpenChange={(o) => !o && setComposicao(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{composicao?.title}</DialogTitle>
-            <DialogDescription className="text-xs">
-              Fórmula: <span className="font-mono">{composicao?.formula}</span> • Período {DT(r.from)} a {DT(r.to)} •
-              {" "}{composicao?.rows.length ?? 0} registros
-            </DialogDescription>
+            <div className="flex items-start justify-between gap-2 pr-6">
+              <div className="min-w-0">
+                <DialogTitle>{composicao?.title}</DialogTitle>
+                <DialogDescription className="text-xs">
+                  Fórmula: <span className="font-mono">{composicao?.formula}</span> • Período {DT(r.from)} a {DT(r.to)} •
+                  {" "}{composicao?.rows.length ?? 0} registros
+                </DialogDescription>
+              </div>
+              {composicao && composicao.rows.length > 0 && (() => {
+                const meta = {
+                  indicador: composicao.title,
+                  periodoLabel: `${DT(r.from)} a ${DT(r.to)}`,
+                  totalRegistros: composicao.rows.length,
+                  valorTotal: composicao.rows.reduce((s, x) => s + Number(x.valor || 0), 0),
+                  usuario: user?.email ?? null,
+                };
+                const data: ComposicaoRow[] = composicao.rows.map((x: any) => ({
+                  cliente_nome: x.cliente_nome,
+                  cliente_documento: x.cliente_documento ?? null,
+                  descricao: x.descricao,
+                  origem: x.origem || "manual",
+                  competencia: x.competencia ?? null,
+                  data_vencimento: x.data_vencimento,
+                  data_pagamento: x.data_pagamento,
+                  valor: Number(x.valor || 0),
+                  status: x.status,
+                  responsavel: x.responsavel ?? null,
+                }));
+                return (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" className="gap-2 shrink-0">
+                        <Download className="h-4 w-4" /> Exportar
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem onClick={() => exportComposicaoPDF(data, meta)}>
+                        <FileText className="h-4 w-4 mr-2" /> PDF
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => exportComposicaoXLSX(data, meta)}>
+                        <FileType2 className="h-4 w-4 mr-2" /> Excel (.xlsx)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => exportComposicaoCSV(data, meta)}>
+                        <FileSpreadsheet className="h-4 w-4 mr-2" /> CSV
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              })()}
+            </div>
           </DialogHeader>
           <div className="max-h-[60vh] overflow-auto">
             <Table>
