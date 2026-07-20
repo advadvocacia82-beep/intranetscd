@@ -356,7 +356,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
   function exportarCSV() {
     const header = ["Cliente","Processo","Nº Documento","Bruto","Líquido","Vencimento","Pagamento","Status"];
     const rows = filtered.map((r) => [
-      r.cliente_nome ?? "", r.processo_id ?? "", r.numero_documento ?? "",
+      nomeCliente(r), r.processo_id ?? "", r.numero_documento ?? "",
       String(r.valor_bruto ?? r.valor ?? 0), String(r.valor_liquido ?? r.valor ?? 0),
       r.data_vencimento ?? "", r.data_pagamento ?? "", r.status,
     ]);
