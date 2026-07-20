@@ -1,7 +1,5 @@
-// Página dedicada de Inadimplência (Financeiro > Inadimplência)
-// Fonte: fin_view_unificada (tipo=receita, status atrasado/vencido, vencimento < hoje).
-// Exporta PDF (jsPDF) e Excel (xlsx). Ação de cobrança via WhatsApp/e-mail.
-
+// Financeiro > Inadimplência — layout compacto, filtros inteligentes,
+// varredura completa do Asaas (OVERDUE) via edge function.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -9,24 +7,29 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
-  AlertTriangle, Users, Wallet, Clock, FileText, FileSpreadsheet,
-  RefreshCw, Search, MessageCircle, Mail,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+} from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  AlertTriangle, Users, Wallet, Clock, FileText, FileSpreadsheet, FileDown,
+  RefreshCw, Search, MoreVertical, ExternalLink, Eye, MessageCircle, User as UserIcon,
+  History, SlidersHorizontal, X, Download, Hash,
 } from "lucide-react";
-import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
-import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
 
-
-const BRL = (v: number) =>
-  Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const fmtDate = (s: string | null | undefined) => {
   if (!s) return "—";
@@ -42,6 +45,13 @@ const fmtDoc = (d: string | null | undefined) => {
   return d;
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  pendente: "Pendente",
+  atrasado: "Atrasado",
+  vencido: "Vencido",
+  a_vencer: "A vencer",
+};
+
 type Row = {
   id: string;
   cliente_nome: string | null;
@@ -50,84 +60,58 @@ type Row = {
   data_vencimento: string | null;
   status: string;
   origem: string | null;
+  responsavel: string | null;
   asaas_charge_id: string | null;
+  asaas_status: string | null;
+  invoice_url: string | null;
+  bank_slip_url: string | null;
   cpf: string | null;
   email: string | null;
   phone: string | null;
-  invoice_url: string | null;
-  bank_slip_url: string | null;
+  numero_cobranca: string | null;
   diasAtraso: number;
 };
 
-type PeriodoKey = "mes" | "3m" | "6m" | "ano" | "tudo" | "custom";
-
-function todayStr() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function shiftMonths(base: Date, months: number) {
-  const d = new Date(base);
-  d.setMonth(d.getMonth() + months);
-  return d;
-}
-
-function periodoRange(k: PeriodoKey, custom: { from: string; to: string }) {
-  const hoje = new Date();
-  const yyyy = hoje.getFullYear();
-  const mm = String(hoje.getMonth() + 1).padStart(2, "0");
-  const ate = hoje.toISOString().slice(0, 10);
-  switch (k) {
-    case "mes":
-      return { from: `${yyyy}-${mm}-01`, to: ate };
-    case "3m":
-      return { from: shiftMonths(hoje, -3).toISOString().slice(0, 10), to: ate };
-    case "6m":
-      return { from: shiftMonths(hoje, -6).toISOString().slice(0, 10), to: ate };
-    case "ano":
-      return { from: `${yyyy}-01-01`, to: ate };
-    case "tudo":
-      return { from: "1970-01-01", to: ate };
-    case "custom":
-      return { from: custom.from || "1970-01-01", to: custom.to || ate };
-  }
-}
+const ASAAS_APP_BASE = "https://www.asaas.com/i/";
 
 export default function InadimplenciaPage() {
-  const [periodo, setPeriodo] = useState<PeriodoKey>("6m");
-  const [custom, setCustom] = useState({ from: "", to: "" });
+  // Filtros principais
   const [q, setQ] = useState("");
+  const [clienteFilter, setClienteFilter] = useState("__all__");
+  const [tipoFilter, setTipoFilter] = useState("__all__");
+  // Avançados
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [statusFilter, setStatusFilter] = useState("__all__");
+  const [minVal, setMinVal] = useState("");
+  const [maxVal, setMaxVal] = useState("");
+  const [minDias, setMinDias] = useState("");
+  const [maxDias, setMaxDias] = useState("");
+  const [respFilter, setRespFilter] = useState("__all__");
+  const [origemFilter, setOrigemFilter] = useState("__all__");
+  // Ações
   const [syncing, setSyncing] = useState(false);
-  // RODADA 36 — Item 3: filtros de cliente + tipo de cobrança
-  const [clienteFilter, setClienteFilter] = useState<string>("__all__");
-  const [tipoFilter, setTipoFilter] = useState<string>("__all__");
-
-  const range = periodoRange(periodo, custom);
-
+  const [detalhe, setDetalhe] = useState<Row | null>(null);
+  const [historico, setHistorico] = useState<Row | null>(null);
 
   const { data: rows = [], isLoading, refetch } = useQuery({
-    queryKey: ["inadimplencia", range.from, range.to],
+    queryKey: ["inadimplencia-v2"],
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
-      const today = todayStr();
-      // 1) buscar lançamentos vencidos no período
+      const today = new Date().toISOString().slice(0, 10);
       const { data: lancs, error } = await supabase
         .from("fin_view_unificada")
-        .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id")
+        .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id, responsavel")
         .eq("tipo", "receita")
-        .in("status", ["atrasado", "vencido", "pendente"])
+        .in("status", ["atrasado", "vencido", "pendente", "a_vencer"])
         .lt("data_vencimento", today)
-        .gte("data_vencimento", range.from)
-        .lte("data_vencimento", range.to)
         .order("data_vencimento", { ascending: true })
-        .limit(5000);
+        .limit(10000);
       if (error) throw error;
       const base = (lancs || []) as any[];
 
-      // 2) enriquecer com dados do Asaas em batch
-      const asaasIds = Array.from(
-        new Set(base.map((r) => r.asaas_charge_id).filter(Boolean))
-      );
+      const asaasIds = Array.from(new Set(base.map((r) => r.asaas_charge_id).filter(Boolean)));
       const asaasMap = new Map<string, any>();
       if (asaasIds.length > 0) {
         const CHUNK = 200;
@@ -141,42 +125,39 @@ export default function InadimplenciaPage() {
         }
       }
 
-      const enriched: Row[] = base
-        .map((r) => {
-          const a = r.asaas_charge_id ? asaasMap.get(r.asaas_charge_id) : null;
-          // filtro extra: descartar cobrancas Asaas já quitadas
-          if (a && ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(String(a.status || "").toUpperCase())) {
-            return null;
-          }
-          const due = r.data_vencimento || today;
-          const diff = Math.max(
-            0,
-            Math.round(
-              (new Date(today + "T00:00:00").getTime() -
-                new Date(due + "T00:00:00").getTime()) /
-                86400000
-            )
-          );
-          return {
-            id: r.id,
-            cliente_nome: r.cliente_nome || a?.customer_name || null,
-            descricao: r.descricao,
-            valor: Number(r.valor || 0),
-            data_vencimento: r.data_vencimento,
-            status: r.status,
-            origem: r.origem,
-            asaas_charge_id: r.asaas_charge_id,
-            cpf: a?.customer_cpf_cnpj || null,
-            email: a?.customer_email || null,
-            phone: a?.customer_phone || null,
-            invoice_url: a?.invoice_url || null,
-            bank_slip_url: a?.bank_slip_url || null,
-            diasAtraso: diff,
-          } as Row;
-        })
-        .filter(Boolean) as Row[];
+      const enriched: Row[] = base.map((r) => {
+        const a = r.asaas_charge_id ? asaasMap.get(r.asaas_charge_id) : null;
+        if (a && ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(String(a.status || "").toUpperCase())) return null;
+        const due = r.data_vencimento || today;
+        const diff = Math.max(0, Math.round(
+          (new Date(today + "T00:00:00").getTime() - new Date(due + "T00:00:00").getTime()) / 86400000
+        ));
+        return {
+          id: r.id,
+          cliente_nome: r.cliente_nome || a?.customer_name || null,
+          descricao: r.descricao,
+          valor: Number(r.valor || 0),
+          data_vencimento: r.data_vencimento,
+          status: r.status,
+          origem: r.origem,
+          responsavel: r.responsavel || null,
+          asaas_charge_id: r.asaas_charge_id,
+          asaas_status: a?.status || null,
+          invoice_url: a?.invoice_url || null,
+          bank_slip_url: a?.bank_slip_url || null,
+          cpf: a?.customer_cpf_cnpj || null,
+          email: a?.customer_email || null,
+          phone: a?.customer_phone || null,
+          numero_cobranca: r.asaas_charge_id || null,
+          diasAtraso: diff,
+        } as Row;
+      }).filter(Boolean) as Row[];
 
-      enriched.sort((a, b) => b.diasAtraso - a.diasAtraso);
+      // Ordenação padrão: vencimentos mais antigos primeiro (maior atraso primeiro)
+      enriched.sort((a, b) => {
+        if (b.diasAtraso !== a.diasAtraso) return b.diasAtraso - a.diasAtraso;
+        return (a.data_vencimento || "").localeCompare(b.data_vencimento || "");
+      });
       return enriched;
     },
   });
@@ -187,46 +168,82 @@ export default function InadimplenciaPage() {
     return Array.from(s).sort((a, b) => a.localeCompare(b, "pt-BR"));
   }, [rows]);
 
+  const responsaveis = useMemo(() => {
+    const s = new Set<string>();
+    rows.forEach((r) => r.responsavel && s.add(r.responsavel));
+    return Array.from(s).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
+    const min = Number(minVal || 0);
+    const max = maxVal ? Number(maxVal) : Infinity;
+    const dMin = Number(minDias || 0);
+    const dMax = maxDias ? Number(maxDias) : Infinity;
     return rows.filter((r) => {
       if (clienteFilter !== "__all__" && r.cliente_nome !== clienteFilter) return false;
       if (tipoFilter !== "__all__") {
         const origem = String(r.origem || "").toLowerCase();
-        if (tipoFilter === "asaas" && !r.asaas_charge_id && origem !== "asaas") return false;
+        if (tipoFilter === "asaas" && !r.asaas_charge_id) return false;
         if (tipoFilter === "manual" && (origem !== "manual" || r.asaas_charge_id)) return false;
         if (tipoFilter === "advbox" && origem !== "advbox") return false;
       }
+      if (statusFilter !== "__all__" && r.status !== statusFilter) return false;
+      if (origemFilter !== "__all__" && String(r.origem || "").toLowerCase() !== origemFilter) return false;
+      if (respFilter !== "__all__" && r.responsavel !== respFilter) return false;
+      if (dateFrom && (r.data_vencimento || "") < dateFrom) return false;
+      if (dateTo && (r.data_vencimento || "") > dateTo) return false;
+      if (r.valor < min || r.valor > max) return false;
+      if (r.diasAtraso < dMin || r.diasAtraso > dMax) return false;
       if (!t) return true;
-      return [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone]
+      return [r.cliente_nome, r.cpf, r.descricao, r.email, r.phone, r.numero_cobranca]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(t));
     });
-  }, [rows, q, clienteFilter, tipoFilter]);
-
+  }, [rows, q, clienteFilter, tipoFilter, statusFilter, origemFilter, respFilter, dateFrom, dateTo, minVal, maxVal, minDias, maxDias]);
 
   const kpis = useMemo(() => {
     const total = filtered.reduce((s, r) => s + r.valor, 0);
-    const clientes = new Set(
-      filtered.map((r) => (r.cpf || r.cliente_nome || r.id).toLowerCase())
-    ).size;
+    const clientes = new Set(filtered.map((r) => (r.cpf || r.cliente_nome || r.id).toLowerCase())).size;
     const media = filtered.length ? total / filtered.length : 0;
-    const diasMed = filtered.length
-      ? Math.round(filtered.reduce((s, r) => s + r.diasAtraso, 0) / filtered.length)
-      : 0;
+    const diasMed = filtered.length ? Math.round(filtered.reduce((s, r) => s + r.diasAtraso, 0) / filtered.length) : 0;
     return { total, qtd: filtered.length, clientes, media, diasMed };
   }, [filtered]);
 
-  async function reconciliar() {
+  const advCount = [
+    dateFrom, dateTo,
+    statusFilter !== "__all__" ? "s" : "",
+    minVal, maxVal, minDias, maxDias,
+    respFilter !== "__all__" ? "r" : "",
+    origemFilter !== "__all__" ? "o" : "",
+  ].filter(Boolean).length;
+
+  function limpar() {
+    setQ(""); setClienteFilter("__all__"); setTipoFilter("__all__");
+    setDateFrom(""); setDateTo(""); setStatusFilter("__all__");
+    setMinVal(""); setMaxVal(""); setMinDias(""); setMaxDias("");
+    setRespFilter("__all__"); setOrigemFilter("__all__");
+  }
+
+  async function sincronizarAsaas() {
     setSyncing(true);
     try {
-      const { data, error } = await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
+      toast.loading("Varrendo cobranças em atraso no Asaas…", { id: "sync-asaas" });
+      const { data, error } = await supabase.functions.invoke("asaas-sync-overdue", { body: {} });
       if (error) throw error;
-      const n = (data as any)?.updated ?? 0;
-      toast.success(n > 0 ? `Reconciliado: ${n} título(s) atualizado(s).` : "Nada para reconciliar. Tudo em dia. 🎉");
+      const r: any = data;
+      toast.success(
+        r?.rate_limited
+          ? `Sincronização parcial: ${r?.upserted ?? 0} atualizada(s). Tente novamente em alguns minutos.`
+          : `Asaas sincronizado: ${r?.upserted ?? 0} cobrança(s) em ${r?.pages ?? 0} página(s).`,
+        { id: "sync-asaas" }
+      );
+      const { data: rec } = await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
+      const n = (rec as any)?.updated ?? 0;
+      if (n > 0) toast.info(`Reconciliação: ${n} lançamento(s) atualizado(s).`);
       await refetch();
     } catch (e: any) {
-      toast.error("Falha ao sincronizar: " + (e?.message || e));
+      toast.error("Falha ao sincronizar: " + (e?.message || e), { id: "sync-asaas" });
     } finally {
       setSyncing(false);
     }
@@ -234,14 +251,13 @@ export default function InadimplenciaPage() {
 
   function exportPdf() {
     const doc = new jsPDF({ orientation: "landscape" });
-    const titulo = `Relatório de Inadimplência — ${labelPeriodo(periodo, range)}`;
     doc.setFontSize(14);
-    doc.text(titulo, 14, 14);
+    doc.text(`Relatório de Inadimplência`, 14, 14);
     doc.setFontSize(9);
-    doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")} — ${filtered.length} título(s)`, 14, 20);
+    doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")} — ${filtered.length} título(s) — Total ${BRL(kpis.total)}`, 14, 20);
     autoTable(doc, {
       startY: 26,
-      head: [["Cliente", "CPF/CNPJ", "Descrição", "Vencimento", "Dias atraso", "Valor", "Origem"]],
+      head: [["Cliente", "CPF/CNPJ", "Descrição", "Vencimento", "Atraso", "Valor", "Origem", "Status"]],
       body: filtered.map((r) => [
         r.cliente_nome || "—",
         fmtDoc(r.cpf),
@@ -250,13 +266,14 @@ export default function InadimplenciaPage() {
         `${r.diasAtraso}d`,
         BRL(r.valor),
         (r.origem || "—").toUpperCase(),
+        STATUS_LABEL[r.status] || r.status,
       ]),
       styles: { fontSize: 8 },
       headStyles: { fillColor: [220, 38, 38] },
-      foot: [["", "", "", "", "TOTAL", BRL(kpis.total), ""]],
+      foot: [["", "", "", "", "TOTAL", BRL(kpis.total), "", ""]],
       footStyles: { fillColor: [240, 240, 240], textColor: 20, fontStyle: "bold" },
     });
-    doc.save(`inadimplencia-${range.from}_a_${range.to}.pdf`);
+    doc.save(`inadimplencia-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
 
   function exportXlsx() {
@@ -268,124 +285,178 @@ export default function InadimplenciaPage() {
       "Dias em atraso": r.diasAtraso,
       Valor: r.valor,
       Origem: (r.origem || "").toUpperCase(),
+      Status: STATUS_LABEL[r.status] || r.status,
+      "Nº cobrança": r.numero_cobranca || "",
       Contato: r.phone || r.email || "",
     }));
     const ws = XLSX.utils.json_to_sheet(data);
-    // formatação
     const range2 = XLSX.utils.decode_range(ws["!ref"] || "A1");
     for (let R = 1; R <= range2.e.r; ++R) {
       const dCell = ws[XLSX.utils.encode_cell({ c: 3, r: R })];
-      if (dCell && dCell.v instanceof Date) {
-        dCell.t = "d"; dCell.z = "dd/mm/yyyy";
-      }
+      if (dCell && dCell.v instanceof Date) { dCell.t = "d"; dCell.z = "dd/mm/yyyy"; }
       const vCell = ws[XLSX.utils.encode_cell({ c: 5, r: R })];
       if (vCell) { vCell.t = "n"; vCell.z = 'R$ #,##0.00'; }
     }
-    ws["!cols"] = [{ wch: 32 }, { wch: 18 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 24 }];
+    ws["!cols"] = [{ wch: 32 }, { wch: 18 }, { wch: 34 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 24 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Inadimplência");
-    XLSX.writeFile(wb, `inadimplencia-${range.from}_a_${range.to}.xlsx`);
+    XLSX.writeFile(wb, `inadimplencia-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
+
+  function exportCsv() {
+    const header = ["Cliente","CPF/CNPJ","Descrição","Vencimento","Dias em atraso","Valor","Origem","Status","Nº cobrança"];
+    const lines = filtered.map((r) => [
+      r.cliente_nome || "", fmtDoc(r.cpf), (r.descricao || "").replace(/"/g, '""'),
+      fmtDate(r.data_vencimento), r.diasAtraso, String(r.valor).replace(".", ","),
+      (r.origem || "").toUpperCase(), STATUS_LABEL[r.status] || r.status, r.numero_cobranca || "",
+    ]);
+    const csv = [header, ...lines].map((row) => row.map((c) => `"${c}"`).join(";")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `inadimplencia-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
   }
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4 p-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Inadimplência</h1>
-        <p className="text-sm text-muted-foreground">
-          Quem está devendo. Filtre por período e exporte para PDF ou Excel.
-        </p>
+    <div className="mx-auto max-w-[1440px] space-y-4 p-4 font-[Inter,Roboto,system-ui] text-[14px]">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Inadimplência</h1>
+          <p className="text-sm text-muted-foreground">Cobranças em atraso — sincronizadas em tempo real com o Asaas.</p>
+        </div>
       </div>
 
-      {/* Filtro de período */}
+      {/* KPIs compactos */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <KPI icon={Wallet} label="Total inadimplente" value={BRL(kpis.total)} tone="danger" />
+        <KPI icon={Users} label="Clientes" value={String(kpis.clientes)} tone="danger" />
+        <KPI icon={FileText} label="Títulos" value={String(kpis.qtd)} tone="warning" />
+        <KPI icon={AlertTriangle} label="Valor médio" value={BRL(kpis.media)} tone="warning" />
+        <KPI icon={Clock} label="Dias médios" value={`${kpis.diasMed}d`} tone="warning" />
+      </div>
+
+      {/* Barra de ações */}
       <Card>
-        <CardContent className="flex flex-wrap items-end gap-3 py-4">
-          <div className="flex flex-wrap gap-2">
-            {(["mes", "3m", "6m", "ano", "tudo", "custom"] as PeriodoKey[]).map((k) => (
-              <Button
-                key={k}
-                size="sm"
-                variant={periodo === k ? "default" : "outline"}
-                onClick={() => setPeriodo(k)}
-              >
-                {({ mes: "Mês atual", "3m": "3 meses", "6m": "6 meses", ano: "Ano", tudo: "Tudo", custom: "Personalizado" } as any)[k]}
+        <CardContent className="flex flex-wrap items-center gap-2 p-3">
+          <div className="relative min-w-[260px] flex-1">
+            <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cliente, CPF/CNPJ, e-mail, telefone, descrição, nº cobrança…"
+              className="h-9 pl-7 text-sm"
+            />
+          </div>
+
+          <Select value={clienteFilter} onValueChange={setClienteFilter}>
+            <SelectTrigger className="h-9 w-[200px] text-sm"><SelectValue placeholder="Cliente" /></SelectTrigger>
+            <SelectContent className="max-h-72">
+              <SelectItem value="__all__">Todos os clientes</SelectItem>
+              {clientesDisp.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+
+          <Select value={tipoFilter} onValueChange={setTipoFilter}>
+            <SelectTrigger className="h-9 w-[140px] text-sm"><SelectValue placeholder="Tipo" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">Todos os tipos</SelectItem>
+              <SelectItem value="asaas">Asaas</SelectItem>
+              <SelectItem value="manual">Manual</SelectItem>
+              <SelectItem value="advbox">ADVBox</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="outline" className="h-9">
+                <SlidersHorizontal size={14} className="mr-1" /> Filtros
+                {advCount > 0 && <Badge className="ml-2 h-5 px-1.5">{advCount}</Badge>}
               </Button>
-            ))}
-          </div>
-          {periodo === "custom" && (
-            <div className="flex items-end gap-2">
-              <div>
-                <label className="text-xs text-muted-foreground">De</label>
-                <Input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className="h-9" />
+            </PopoverTrigger>
+            <PopoverContent className="w-[440px]" align="end">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-semibold">Filtros avançados</p>
+                <Button size="sm" variant="ghost" onClick={limpar} className="h-7 px-2 text-xs">
+                  <X size={12} className="mr-1" /> Limpar
+                </Button>
               </div>
-              <div>
-                <label className="text-xs text-muted-foreground">Até</label>
-                <Input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className="h-9" />
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label className="text-xs">Vencimento de</Label><Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9" /></div>
+                <div><Label className="text-xs">Vencimento até</Label><Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9" /></div>
+                <div className="col-span-2">
+                  <Label className="text-xs">Status</Label>
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todos</SelectItem>
+                      <SelectItem value="atrasado">Atrasado</SelectItem>
+                      <SelectItem value="vencido">Vencido</SelectItem>
+                      <SelectItem value="pendente">Pendente</SelectItem>
+                      <SelectItem value="a_vencer">A vencer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div><Label className="text-xs">Valor mín. (R$)</Label><Input type="number" value={minVal} onChange={(e) => setMinVal(e.target.value)} className="h-9" /></div>
+                <div><Label className="text-xs">Valor máx. (R$)</Label><Input type="number" value={maxVal} onChange={(e) => setMaxVal(e.target.value)} className="h-9" /></div>
+                <div><Label className="text-xs">Atraso mín. (dias)</Label><Input type="number" value={minDias} onChange={(e) => setMinDias(e.target.value)} className="h-9" /></div>
+                <div><Label className="text-xs">Atraso máx. (dias)</Label><Input type="number" value={maxDias} onChange={(e) => setMaxDias(e.target.value)} className="h-9" /></div>
+                <div>
+                  <Label className="text-xs">Responsável</Label>
+                  <Select value={respFilter} onValueChange={setRespFilter}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="__all__">Todos</SelectItem>{responsaveis.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">Origem</Label>
+                  <Select value={origemFilter} onValueChange={setOrigemFilter}>
+                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Todas</SelectItem>
+                      <SelectItem value="asaas">Asaas</SelectItem>
+                      <SelectItem value="advbox">ADVBox</SelectItem>
+                      <SelectItem value="manual">Manual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
-          )}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={exportPdf} disabled={!filtered.length}>
-              <FileText size={14} className="mr-1" /> PDF
-            </Button>
-            <Button size="sm" variant="outline" onClick={exportXlsx} disabled={!filtered.length}>
-              <FileSpreadsheet size={14} className="mr-1" /> Excel
-            </Button>
-            <Button size="sm" variant="secondary" onClick={reconciliar} disabled={syncing}>
-              <RefreshCw size={14} className={cn("mr-1", syncing && "animate-spin")} />
-              Sincronizar Asaas
-            </Button>
-          </div>
+            </PopoverContent>
+          </Popover>
+
+          <Button size="sm" variant="ghost" onClick={limpar} className="h-9">
+            <X size={14} className="mr-1" /> Limpar
+          </Button>
+
+          <Button size="sm" onClick={sincronizarAsaas} disabled={syncing} className="h-9">
+            <RefreshCw size={14} className={cn("mr-1", syncing && "animate-spin")} /> Sincronizar Asaas
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="h-9" disabled={!filtered.length}>
+                <Download size={14} className="mr-1" /> Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={exportPdf}><FileText size={14} className="mr-2" /> PDF</DropdownMenuItem>
+              <DropdownMenuItem onClick={exportXlsx}><FileSpreadsheet size={14} className="mr-2" /> Excel</DropdownMenuItem>
+              <DropdownMenuItem onClick={exportCsv}><FileDown size={14} className="mr-2" /> CSV</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </CardContent>
       </Card>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <KPI icon={Wallet} label="Total inadimplente" value={BRL(kpis.total)} sub={`${kpis.qtd} título(s)`} tone="danger" />
-        <KPI icon={Users} label="Clientes distintos" value={String(kpis.clientes)} tone="danger" />
-        <KPI icon={AlertTriangle} label="Valor médio" value={BRL(kpis.media)} tone="warning" />
-        <KPI icon={Clock} label="Dias médios de atraso" value={`${kpis.diasMed}d`} tone="warning" />
-      </div>
-
+      {/* Tabela */}
       <Card>
-        <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <CardTitle className="text-base">Títulos em atraso</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* RODADA 36 — Item 3: filtro Cliente */}
-            <select
-              value={clienteFilter}
-              onChange={(e) => setClienteFilter(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              aria-label="Filtrar por cliente"
-            >
-              <option value="__all__">Todos os clientes</option>
-              {clientesDisp.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            {/* Filtro Tipo de cobrança */}
-            <select
-              value={tipoFilter}
-              onChange={(e) => setTipoFilter(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-              aria-label="Filtrar por tipo de cobrança"
-            >
-              <option value="__all__">Todos os tipos</option>
-              <option value="asaas">Asaas</option>
-              <option value="manual">Manual</option>
-              <option value="advbox">ADVBox</option>
-            </select>
-            <div className="relative w-72">
-              <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente, CPF, descrição…" className="h-9 pl-7" />
-            </div>
-          </div>
+        <CardHeader className="py-3">
+          <CardTitle className="text-sm">Cobranças em atraso <span className="ml-2 text-xs font-normal text-muted-foreground">({filtered.length})</span></CardTitle>
         </CardHeader>
-
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="text-xs">
                   <TableHead>Cliente</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
                   <TableHead>Descrição</TableHead>
@@ -393,59 +464,56 @@ export default function InadimplenciaPage() {
                   <TableHead>Atraso</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Origem</TableHead>
-                  <TableHead className="text-right">Ação</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">Carregando…</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">Carregando…</TableCell></TableRow>
                 ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">Nenhum inadimplente no período selecionado. 🎉</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">Nenhuma inadimplência encontrada. 🎉</TableCell></TableRow>
                 ) : filtered.map((r) => (
-                  <InadRow key={r.id} r={r} />
+                  <InadRow key={r.id} r={r} onView={() => setDetalhe(r)} onHist={() => setHistorico(r)} />
                 ))}
-
               </TableBody>
             </Table>
           </div>
           {filtered.length > 0 && (
             <div className="flex items-center justify-end gap-4 border-t px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Total do período:</span>
-              <span className="font-mono text-base font-bold">{BRL(kpis.total)}</span>
+              <span className="text-muted-foreground">Total filtrado:</span>
+              <span className="font-mono text-base font-semibold">{BRL(kpis.total)}</span>
             </div>
           )}
         </CardContent>
       </Card>
+
+      <DetalheDialog row={detalhe} onOpenChange={(o) => !o && setDetalhe(null)} />
+      <HistoricoDialog row={historico} onOpenChange={(o) => !o && setHistorico(null)} />
     </div>
   );
 }
 
-function KPI({ icon: Icon, label, value, sub, tone }: any) {
-  const ring =
-    tone === "danger" ? "border-red-200 dark:border-red-900/40" : "border-amber-200 dark:border-amber-900/40";
+function KPI({ icon: Icon, label, value, tone }: any) {
+  const ring = tone === "danger" ? "border-red-200 dark:border-red-900/40" : "border-amber-200 dark:border-amber-900/40";
   const c = tone === "danger" ? "text-red-600" : "text-amber-600";
   return (
-    <Card className={cn("border-2", ring)}>
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon size={16} className={c} />
-      </CardHeader>
-      <CardContent>
-        <div className="font-mono text-2xl font-bold">{value}</div>
-        {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
+    <Card className={cn("border", ring)}>
+      <CardContent className="flex items-center justify-between p-3">
+        <div className="min-w-0">
+          <p className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className="mt-0.5 font-mono text-lg font-semibold">{value}</p>
+        </div>
+        <Icon size={18} className={c} />
       </CardContent>
     </Card>
   );
 }
 
-function InadRow({ r }: { r: Row }) {
-  const { remove, deletingId } = useLancamentoActions();
-  const badge =
-    r.diasAtraso < 30
-      ? "bg-amber-100 text-amber-800"
-      : r.diasAtraso <= 60
-      ? "bg-orange-100 text-orange-800"
-      : "bg-red-100 text-red-800";
+function InadRow({ r, onView, onHist }: { r: Row; onView: () => void; onHist: () => void }) {
+  const badge = r.diasAtraso < 30 ? "bg-amber-100 text-amber-800"
+    : r.diasAtraso <= 60 ? "bg-orange-100 text-orange-800"
+    : "bg-red-100 text-red-800";
 
   const link = r.bank_slip_url || r.invoice_url || "";
 
@@ -460,54 +528,129 @@ function InadRow({ r }: { r: Row }) {
       `Em caso de dúvidas estamos à disposição.`;
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
   }
-  function cobrarEmail() {
-    if (!r.email) return toast.warning("Cliente sem e-mail.");
-    const subject = `Cobrança em aberto — ${BRL(r.valor)}`;
-    const body =
-      `Olá, ${r.cliente_nome || "cliente"}.\n\n` +
-      `Identificamos uma cobrança em aberto no valor de ${BRL(r.valor)}, vencida em ${fmtDate(r.data_vencimento)}.\n\n` +
-      (link ? `Link: ${link}\n\n` : "") +
-      `Em caso de dúvidas estamos à disposição.`;
-    window.location.href = `mailto:${r.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  function abrirCliente() {
+    const doc = (r.cpf || "").replace(/\D/g, "");
+    if (doc) window.open(`/crm/clientes?search=${encodeURIComponent(doc)}`, "_blank");
+    else if (r.cliente_nome) window.open(`/crm/clientes?search=${encodeURIComponent(r.cliente_nome)}`, "_blank");
+    else toast.warning("Cliente sem identificação.");
+  }
+
+  function abrirAsaas() {
+    if (!r.asaas_charge_id) return toast.warning("Sem vínculo com Asaas.");
+    const asaasId = r.asaas_charge_id.replace(/^pay_/, "");
+    window.open(link || `${ASAAS_APP_BASE}${asaasId}`, "_blank", "noopener,noreferrer");
   }
 
   return (
-    <TableRow>
+    <TableRow className="text-sm">
       <TableCell className="font-medium">{r.cliente_nome || "—"}</TableCell>
       <TableCell className="font-mono text-xs">{fmtDoc(r.cpf)}</TableCell>
-      <TableCell className="max-w-[280px] truncate text-xs">{r.descricao || "—"}</TableCell>
-      <TableCell>{fmtDate(r.data_vencimento)}</TableCell>
-      <TableCell>
-        <Badge className={cn("font-normal", badge)}>
-          <Clock size={10} className="mr-1" />{r.diasAtraso}d
-        </Badge>
-      </TableCell>
+      <TableCell className="max-w-[280px] truncate text-xs" title={r.descricao || ""}>{r.descricao || "—"}</TableCell>
+      <TableCell className="whitespace-nowrap">{fmtDate(r.data_vencimento)}</TableCell>
+      <TableCell><Badge className={cn("font-normal", badge)}><Clock size={10} className="mr-1" />{r.diasAtraso}d</Badge></TableCell>
       <TableCell className="text-right font-mono">{BRL(r.valor)}</TableCell>
       <TableCell><Badge variant="outline" className="text-[10px] uppercase">{r.origem || "—"}</Badge></TableCell>
-      <TableCell>
-        <div className="flex items-center justify-end gap-1">
-          <Button size="icon" variant="ghost" className="h-8 w-8 text-emerald-600" title="Cobrar via WhatsApp" onClick={cobrarWhats}>
-            <MessageCircle size={14} />
-          </Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" title="Cobrar via e-mail" onClick={cobrarEmail}>
-            <Mail size={14} />
-          </Button>
-          <LancamentoRowActions
-            row={{ id: r.id, asaas_charge_id: (r as any).asaas_charge_id ?? null, cliente_nome: r.cliente_nome, descricao: r.descricao }}
-            onEdit={() => {}}
-            onDelete={(row) => remove(row)}
-            deleting={deletingId === r.id}
-          />
-        </div>
+      <TableCell><Badge variant="secondary" className="text-[10px]">{STATUS_LABEL[r.status] || r.status}</Badge></TableCell>
+      <TableCell className="text-right">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" variant="ghost" className="h-8 w-8"><MoreVertical size={14} /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel>Ações</DropdownMenuLabel>
+            <DropdownMenuItem onClick={onView}><Eye size={14} className="mr-2" /> Visualizar</DropdownMenuItem>
+            <DropdownMenuItem onClick={abrirCliente}><UserIcon size={14} className="mr-2" /> Abrir cliente</DropdownMenuItem>
+            <DropdownMenuItem onClick={abrirAsaas} disabled={!r.asaas_charge_id}>
+              <ExternalLink size={14} className="mr-2" /> Abrir cobrança no Asaas
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={cobrarWhats}><MessageCircle size={14} className="mr-2" /> Enviar cobrança (WhatsApp)</DropdownMenuItem>
+            <DropdownMenuItem onClick={onHist}><History size={14} className="mr-2" /> Ver histórico</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </TableCell>
     </TableRow>
   );
 }
 
+function DetalheDialog({ row, onOpenChange }: { row: Row | null; onOpenChange: (o: boolean) => void }) {
+  return (
+    <Dialog open={!!row} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Detalhes da cobrança</DialogTitle>
+          <DialogDescription>{row?.cliente_nome || "—"}</DialogDescription>
+        </DialogHeader>
+        {row && (
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <Info label="CPF/CNPJ" value={fmtDoc(row.cpf)} />
+            <Info label="E-mail" value={row.email || "—"} />
+            <Info label="Telefone" value={row.phone || "—"} />
+            <Info label="Vencimento" value={fmtDate(row.data_vencimento)} />
+            <Info label="Dias em atraso" value={`${row.diasAtraso}d`} />
+            <Info label="Valor" value={BRL(row.valor)} />
+            <Info label="Origem" value={(row.origem || "—").toUpperCase()} />
+            <Info label="Status" value={STATUS_LABEL[row.status] || row.status} />
+            <div className="col-span-2"><Info label="Descrição" value={row.descricao || "—"} /></div>
+            {row.numero_cobranca && (
+              <div className="col-span-2"><Info label="Nº cobrança (Asaas)" value={row.numero_cobranca} icon={<Hash size={12} />} /></div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-function labelPeriodo(k: PeriodoKey, r: { from: string; to: string }) {
-  if (k === "tudo") return "Tudo";
-  const f = fmtDate(r.from);
-  const t = fmtDate(r.to);
-  return `${f} a ${t}`;
+function HistoricoDialog({ row, onOpenChange }: { row: Row | null; onOpenChange: (o: boolean) => void }) {
+  const { data: eventos = [], isLoading } = useQuery({
+    queryKey: ["inad-hist", row?.asaas_charge_id],
+    enabled: !!row?.asaas_charge_id,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("asaas_webhook_events")
+        .select("event_type, received_at, payload")
+        .contains("payload", { payment: { id: row!.asaas_charge_id } } as any)
+        .order("received_at", { ascending: false })
+        .limit(50);
+      return data || [];
+    },
+  });
+
+  return (
+    <Dialog open={!!row} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Histórico da cobrança</DialogTitle>
+          <DialogDescription>{row?.cliente_nome || "—"}</DialogDescription>
+        </DialogHeader>
+        {!row?.asaas_charge_id ? (
+          <p className="text-sm text-muted-foreground">Sem histórico Asaas para esta cobrança.</p>
+        ) : isLoading ? (
+          <p className="text-sm text-muted-foreground">Carregando…</p>
+        ) : eventos.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhum evento registrado ainda.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {eventos.map((e: any, i: number) => (
+              <li key={i} className="rounded border p-2">
+                <p className="font-medium">{e.event_type}</p>
+                <p className="text-xs text-muted-foreground">{new Date(e.received_at).toLocaleString("pt-BR")}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Info({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-0.5 flex items-center gap-1 font-mono text-sm">{icon}{value}</p>
+    </div>
+  );
 }
