@@ -11,10 +11,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { processFile } from "@/lib/fileExtract";
+import {
+  limparTextoHumanizado,
+  exportHumanizadoPdf,
+  exportHumanizadoWord,
+} from "@/lib/humanizador-utils";
 import {
   Copy,
   Trash2,
@@ -22,11 +29,15 @@ import {
   Wand2,
   Save,
   RotateCcw,
-  Download,
+  FileText,
+  FileType2,
   Loader2,
   History,
   Sparkles,
   RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
 } from "lucide-react";
 
 type HistItem = {
@@ -39,6 +50,14 @@ type HistItem = {
   tamanho: string | null;
   modelo: string | null;
   created_at: string;
+};
+
+type Deteccao = {
+  probabilidade_ia: number;
+  probabilidade_humana: number;
+  nivel_risco: string;
+  trechos_artificiais: string[];
+  sugestoes: string[];
 };
 
 const MAX_CHARS = 30000;
@@ -64,6 +83,7 @@ const TOM_OPTIONS = [
   { v: "simples", l: "Simples" },
 ];
 const NIVEL_OPTIONS = [
+  { v: "juridico_profissional", l: "Jurídico profissional" },
   { v: "leve", l: "Leve" },
   { v: "moderado", l: "Moderado" },
   { v: "profundo", l: "Profundo" },
@@ -74,27 +94,28 @@ const TAMANHO_OPTIONS = [
   { v: "expandir", l: "Expandir" },
 ];
 
-function download(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+function riscoTone(nivel: string): "success" | "warning" | "danger" {
+  const n = nivel.toLowerCase();
+  if (n.includes("baix")) return "success";
+  if (n.includes("moder")) return "warning";
+  return "danger";
 }
 
 export default function HumanizadorTexto() {
   const [texto, setTexto] = useState("");
   const [resultado, setResultado] = useState("");
-  const [tipo, setTipo] = useState("profissional");
+  const [tipo, setTipo] = useState("juridico");
   const [tom, setTom] = useState("natural");
-  const [nivel, setNivel] = useState("moderado");
+  const [nivel, setNivel] = useState("juridico_profissional");
   const [tamanho, setTamanho] = useState("manter");
   const [instrucoes, setInstrucoes] = useState("");
   const [loading, setLoading] = useState(false);
+  const [progresso, setProgresso] = useState(0);
   const [modelo, setModelo] = useState<string | null>(null);
   const [historico, setHistorico] = useState<HistItem[]>([]);
+  const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
+  const [detLoading, setDetLoading] = useState(false);
+  const [reduzindo, setReduzindo] = useState(false);
 
   const carregarHistorico = async () => {
     const { data, error } = await supabase
@@ -130,29 +151,47 @@ export default function HumanizadorTexto() {
     }
   };
 
-  const humanizar = async () => {
-    if (!texto.trim()) {
+  const chamarHumanizador = async (modo: "humanizar" | "reduzir_ia" = "humanizar") => {
+    const input = modo === "reduzir_ia" ? resultado : texto;
+    if (!input.trim()) {
       toast({ title: "Insira um texto", variant: "destructive" });
       return;
     }
-    setLoading(true);
-    setResultado("");
-    try {
-      const { data, error } = await supabase.functions.invoke("humanizar-texto", {
+    if (modo === "humanizar") setLoading(true);
+    else setReduzindo(true);
+    setProgresso(15);
+    if (modo === "humanizar") setResultado("");
+
+    const bump = setInterval(() => setProgresso((p) => (p < 85 ? p + 5 : p)), 700);
+
+    const invoke = async () =>
+      supabase.functions.invoke("humanizar-texto", {
         body: {
-          texto,
+          texto: input,
           tipo,
           tom,
           nivel,
           tamanho,
+          modo,
           instrucoes_personalizadas: tipo === "personalizado" ? instrucoes : undefined,
         },
       });
+
+    try {
+      let { data, error } = await invoke();
+      if (error || !(data as any)?.resultado) {
+        // 1 retry automática
+        ({ data, error } = await invoke());
+      }
       if (error) throw error;
-      const r = (data as any)?.resultado as string;
-      if (!r) throw new Error("Sem resultado");
-      setResultado(r);
+      const raw = (data as any)?.resultado as string;
+      if (!raw) throw new Error("Não foi possível humanizar o texto.");
+      const limpo = limparTextoHumanizado(raw);
+      if (!limpo) throw new Error("O resultado retornou incompleto. Tente novamente.");
+      setResultado(limpo);
       setModelo((data as any)?.modelo ?? null);
+      setDeteccao(null); // limpa detecção antiga
+      setProgresso(100);
     } catch (err: any) {
       toast({
         title: "Falha ao humanizar",
@@ -160,7 +199,30 @@ export default function HumanizadorTexto() {
         variant: "destructive",
       });
     } finally {
+      clearInterval(bump);
+      setTimeout(() => setProgresso(0), 400);
       setLoading(false);
+      setReduzindo(false);
+    }
+  };
+
+  const analisarIA = async () => {
+    if (!resultado.trim()) return;
+    setDetLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("detectar-ia", {
+        body: { texto: resultado },
+      });
+      if (error) throw error;
+      setDeteccao(data as Deteccao);
+    } catch (err: any) {
+      toast({
+        title: "Falha na análise",
+        description: err?.message ?? "Erro desconhecido",
+        variant: "destructive",
+      });
+    } finally {
+      setDetLoading(false);
     }
   };
 
@@ -191,10 +253,26 @@ export default function HumanizadorTexto() {
     carregarHistorico();
   };
 
+  const badgeRisco = (nivel: string) => {
+    const tone = riscoTone(nivel);
+    const cls =
+      tone === "success"
+        ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30"
+        : tone === "warning"
+        ? "bg-amber-500/15 text-amber-600 border-amber-500/30"
+        : "bg-rose-500/15 text-rose-600 border-rose-500/30";
+    const Icon = tone === "success" ? ShieldCheck : tone === "warning" ? ShieldQuestion : ShieldAlert;
+    return (
+      <Badge variant="outline" className={`gap-1 ${cls}`}>
+        <Icon className="w-3.5 h-3.5" /> Risco {nivel}
+      </Badge>
+    );
+  };
+
   return (
     <ModulePage
       title="Humanizador de Texto"
-      description="Reescreva textos de forma natural, fluida e adequada ao contexto usando IA (Claude)."
+      description="Reescreva textos de forma natural, fluida e profissional, com detecção de IA e exportação em PDF/Word."
       icon={Sparkles}
     >
       <Tabs defaultValue="editor" className="w-full">
@@ -233,7 +311,7 @@ export default function HumanizadorTexto() {
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-medium text-muted-foreground">Nível de alteração</label>
+                <label className="text-xs font-medium text-muted-foreground">Nível de humanização</label>
                 <Select value={nivel} onValueChange={setNivel}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -264,6 +342,15 @@ export default function HumanizadorTexto() {
                 maxLength={2000}
               />
             )}
+
+            {progresso > 0 && (
+              <div className="space-y-1">
+                <Progress value={progresso} />
+                <p className="text-[11px] text-muted-foreground">
+                  Humanizando texto: {progresso}%
+                </p>
+              </div>
+            )}
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -271,7 +358,7 @@ export default function HumanizadorTexto() {
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Texto original</h3>
                 <span className="text-xs text-muted-foreground">
-                  {texto.length}/{MAX_CHARS}
+                  {texto.length}/{MAX_CHARS} caracteres
                 </span>
               </div>
               <Textarea
@@ -289,7 +376,7 @@ export default function HumanizadorTexto() {
                     className="hidden"
                     id="humanizador-upload"
                   />
-                  <Button variant="outline" asChild>
+                  <Button variant="outline" asChild size="sm">
                     <span>
                       <Upload className="w-4 h-4 mr-2" />
                       <label htmlFor="humanizador-upload" className="cursor-pointer">
@@ -298,12 +385,13 @@ export default function HumanizadorTexto() {
                     </span>
                   </Button>
                 </label>
-                <Button variant="outline" onClick={() => setTexto("")}>
+                <Button variant="outline" size="sm" onClick={() => setTexto("")}>
                   <Trash2 className="w-4 h-4 mr-2" /> Limpar
                 </Button>
                 <Button
+                  size="sm"
                   className="ml-auto bg-primary text-primary-foreground"
-                  onClick={humanizar}
+                  onClick={() => chamarHumanizador("humanizar")}
                   disabled={loading || !texto.trim()}
                 >
                   {loading ? (
@@ -319,7 +407,16 @@ export default function HumanizadorTexto() {
             <Card className="p-4 space-y-3 border-accent/40">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Texto humanizado</h3>
-                {modelo && <span className="text-xs text-muted-foreground">Modelo: {modelo}</span>}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    {resultado.length} caracteres
+                  </span>
+                  {modelo && (
+                    <Badge variant="outline" className="text-[10px]">
+                      {modelo}
+                    </Badge>
+                  )}
+                </div>
               </div>
               <Textarea
                 value={resultado}
@@ -330,6 +427,7 @@ export default function HumanizadorTexto() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
+                  size="sm"
                   onClick={() => {
                     navigator.clipboard.writeText(resultado);
                     toast({ title: "Copiado" });
@@ -338,48 +436,136 @@ export default function HumanizadorTexto() {
                 >
                   <Copy className="w-4 h-4 mr-2" /> Copiar
                 </Button>
-                <Button variant="outline" onClick={humanizar} disabled={!texto || loading}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => chamarHumanizador("humanizar")}
+                  disabled={!texto || loading}
+                >
                   <RefreshCw className="w-4 h-4 mr-2" /> Nova versão
                 </Button>
                 <Button
                   variant="outline"
+                  size="sm"
                   onClick={() => setTexto(resultado)}
                   disabled={!resultado}
                 >
                   <RotateCcw className="w-4 h-4 mr-2" /> Substituir original
                 </Button>
-                <Button variant="outline" onClick={salvarHistorico} disabled={!resultado}>
+                <Button variant="outline" size="sm" onClick={salvarHistorico} disabled={!resultado}>
                   <Save className="w-4 h-4 mr-2" /> Salvar
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() => download("texto-humanizado.txt", resultado, "text/plain")}
+                  size="sm"
+                  onClick={() => exportHumanizadoPdf(resultado)}
                   disabled={!resultado}
                 >
-                  <Download className="w-4 h-4 mr-2" /> Baixar TXT
+                  <FileText className="w-4 h-4 mr-2" /> Baixar PDF
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() =>
-                    download(
-                      "texto-humanizado.doc",
-                      `<html><body>${resultado
-                        .split("\n")
-                        .map((p) => `<p>${p.replace(/</g, "&lt;")}</p>`)
-                        .join("")}</body></html>`,
-                      "application/msword",
-                    )
-                  }
+                  size="sm"
+                  onClick={() => exportHumanizadoWord(resultado)}
                   disabled={!resultado}
                 >
-                  <Download className="w-4 h-4 mr-2" /> Baixar DOC
+                  <FileType2 className="w-4 h-4 mr-2" /> Baixar Word
                 </Button>
-                <Button variant="ghost" onClick={() => setResultado("")} disabled={!resultado}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setResultado("");
+                    setDeteccao(null);
+                  }}
+                  disabled={!resultado}
+                >
                   <Trash2 className="w-4 h-4 mr-2" /> Limpar
                 </Button>
               </div>
             </Card>
           </div>
+
+          {/* Detector de IA */}
+          <Card className="p-4 space-y-3 border-muted">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="font-semibold flex items-center gap-2">
+                  <ShieldQuestion className="w-4 h-4" /> Detector de IA
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Análise estimativa da aparência de IA no texto humanizado. Resultado indicativo, sem precisão absoluta.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={analisarIA}
+                  disabled={!resultado || detLoading}
+                >
+                  {detLoading ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <ShieldQuestion className="w-4 h-4 mr-2" />
+                  )}
+                  Analisar texto
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => chamarHumanizador("reduzir_ia")}
+                  disabled={!resultado || reduzindo}
+                >
+                  {reduzindo ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 mr-2" />
+                  )}
+                  Reduzir aparência de IA
+                </Button>
+              </div>
+            </div>
+
+            {deteccao && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                <div className="rounded-lg border p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Probabilidade de IA</p>
+                  <p className="text-2xl font-semibold">{deteccao.probabilidade_ia}%</p>
+                  <Progress value={deteccao.probabilidade_ia} className="h-1.5" />
+                </div>
+                <div className="rounded-lg border p-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Probabilidade humana</p>
+                  <p className="text-2xl font-semibold">{deteccao.probabilidade_humana}%</p>
+                  <Progress value={deteccao.probabilidade_humana} className="h-1.5" />
+                </div>
+                <div className="rounded-lg border p-3 space-y-2">
+                  <p className="text-xs text-muted-foreground">Nível de risco</p>
+                  <div>{badgeRisco(deteccao.nivel_risco)}</div>
+                </div>
+                {deteccao.trechos_artificiais.length > 0 && (
+                  <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
+                    <p className="text-xs font-medium">Trechos mais artificiais</p>
+                    <ul className="text-sm list-disc pl-4 space-y-1">
+                      {deteccao.trechos_artificiais.map((t, i) => (
+                        <li key={i} className="text-muted-foreground">{t}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {deteccao.sugestoes.length > 0 && (
+                  <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
+                    <p className="text-xs font-medium">Sugestões de melhoria</p>
+                    <ul className="text-sm list-disc pl-4 space-y-1">
+                      {deteccao.sugestoes.map((t, i) => (
+                        <li key={i} className="text-muted-foreground">{t}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
         </TabsContent>
 
         <TabsContent value="historico" className="space-y-3">
@@ -393,7 +579,7 @@ export default function HumanizadorTexto() {
                   {new Date(h.created_at).toLocaleString("pt-BR")} · {h.tipo_texto} · {h.tom} ·{" "}
                   {h.nivel_alteracao} · {h.modelo}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 flex-wrap">
                   <Button
                     size="sm"
                     variant="outline"
@@ -418,11 +604,18 @@ export default function HumanizadorTexto() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() =>
-                      download(`humanizado-${h.id.slice(0, 6)}.txt`, h.texto_humanizado, "text/plain")
-                    }
+                    onClick={() => exportHumanizadoPdf(h.texto_humanizado)}
+                    title="Baixar PDF"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <FileText className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => exportHumanizadoWord(h.texto_humanizado)}
+                    title="Baixar Word"
+                  >
+                    <FileType2 className="w-3.5 h-3.5" />
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => excluirHistorico(h.id)}>
                     <Trash2 className="w-3.5 h-3.5" />
