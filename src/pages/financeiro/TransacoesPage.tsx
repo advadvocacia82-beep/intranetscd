@@ -212,9 +212,27 @@ export default function TransacoesPage() {
   const [clienteBusca, setClienteBusca] = useState("");
   // RODADA 37 — Toggle "Só do mês" / "Histórico" para pendentes.
   const [pendentesEscopo, setPendentesEscopo] = useState<"mes" | "hist">("mes");
+  // Atalhos rápidos de período (não removem os selects manuais de Mês/Ano)
+  type QuickPeriod = "mes" | "3m" | "6m" | "custom";
+  const [quickPeriod, setQuickPeriod] = useState<QuickPeriod>("mes");
 
-  const dateStart = format(startOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
-  const dateEnd = format(endOfMonth(new Date(ano, mes - 1, 1)), "yyyy-MM-dd");
+  const { dateStart, dateEnd } = useMemo(() => {
+    if (quickPeriod === "3m") {
+      const start = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+      const end = endOfMonth(now);
+      return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
+    }
+    if (quickPeriod === "6m") {
+      const start = startOfMonth(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+      const end = endOfMonth(now);
+      return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
+    }
+    // "mes" e "custom" seguem os selects manuais de mês/ano
+    const start = startOfMonth(new Date(ano, mes - 1, 1));
+    const end = endOfMonth(new Date(ano, mes - 1, 1));
+    return { dateStart: format(start, "yyyy-MM-dd"), dateEnd: format(end, "yyyy-MM-dd") };
+  }, [quickPeriod, mes, ano]);
+
 
   const internalQuery = useQuery({
     queryKey: ["transacoes_v_unif"],
@@ -691,12 +709,42 @@ export default function TransacoesPage() {
         </CardContent>
       </Card>
 
+      {/* Atalhos rápidos de período */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-3 flex flex-wrap gap-2 items-center">
+          <span className="text-[11px] text-muted-foreground mr-1">Período rápido:</span>
+          {([
+            { v: "mes", label: "Mês Atual" },
+            { v: "3m", label: "Últimos 3 Meses" },
+            { v: "6m", label: "Últimos 6 Meses" },
+          ] as const).map((b) => (
+            <Button
+              key={b.v}
+              size="sm"
+              variant={quickPeriod === b.v ? "default" : "outline"}
+              onClick={() => {
+                setQuickPeriod(b.v);
+                if (b.v === "mes") {
+                  setMes(now.getMonth() + 1);
+                  setAno(now.getFullYear());
+                }
+              }}
+            >
+              {b.label}
+            </Button>
+          ))}
+          {quickPeriod === "custom" && (
+            <Badge variant="outline" className="ml-1">Personalizado</Badge>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Filtros */}
       <Card className="rounded-2xl mb-4">
         <CardContent className="p-3 flex flex-wrap items-end gap-2">
           <div>
             <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
-            <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
+            <Select value={String(mes)} onValueChange={(v) => { setMes(Number(v)); setQuickPeriod("custom"); }}>
               <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 12 }, (_, i) => (
@@ -709,7 +757,7 @@ export default function TransacoesPage() {
           </div>
           <div>
             <label className="text-[10px] text-muted-foreground block mb-1">Ano</label>
-            <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+            <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setQuickPeriod("custom"); }}>
               <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
@@ -744,6 +792,7 @@ export default function TransacoesPage() {
               </SelectContent>
             </Select>
           </div>
+
           <div className="ml-auto flex-1 min-w-[200px] max-w-[320px]">
             <label className="text-[10px] text-muted-foreground block mb-1">Buscar cliente</label>
             <div className="relative">
