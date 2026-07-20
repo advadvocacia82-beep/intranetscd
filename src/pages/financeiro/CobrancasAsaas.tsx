@@ -503,8 +503,11 @@ export default function CobrancasAsaas() {
                 <SelectItem value="ALL">Todos status</SelectItem>
                 <SelectItem value="PENDING">Pendentes</SelectItem>
                 <SelectItem value="RECEIVED">Recebidas</SelectItem>
+                <SelectItem value="RECEIVED_IN_CASH">Recebidas em dinheiro</SelectItem>
                 <SelectItem value="OVERDUE">Em atraso</SelectItem>
                 <SelectItem value="CONFIRMED">Confirmadas</SelectItem>
+                <SelectItem value="REFUNDED">Estornadas</SelectItem>
+                <SelectItem value="CANCELED">Canceladas</SelectItem>
               </SelectContent>
             </Select>
             <Popover>
