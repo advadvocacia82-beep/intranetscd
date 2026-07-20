@@ -595,6 +595,32 @@ export default function TransacoesPage() {
     exportToPDF(rows, cols, `Despesas — ${String(mes).padStart(2, "0")}/${ano}`);
   };
 
+  // Exporta a aba atualmente selecionada (respeita período/filtros).
+  const exportarAba = (kind: "csv" | "xlsx") => {
+    const map: Record<string, { rows: UnifiedTx[]; title: string }> = {
+      recebidos: { rows: recebidos, title: "Recebidos" },
+      pendentes: { rows: pendentes, title: "Pendentes" },
+      despesas_pagas: { rows: despesasPagas, title: "Despesas pagas" },
+      despesas_pendentes: { rows: despesasPendentes, title: "Despesas pendentes" },
+      boletos: { rows: boletosMes, title: "Boletos do período" },
+    };
+    const sel = map[tabParam] || map.recebidos;
+    const cols: ExportColumn[] = [
+      { key: "data_vencimento", label: "Vencimento", format: (v) => fmtDate(v) },
+      { key: "data_pagamento", label: "Pagamento", format: (v) => fmtDate(v) },
+      { key: "cliente_nome", label: "Cliente" },
+      { key: "descricao", label: "Descrição" },
+      { key: "categoria", label: "Categoria" },
+      { key: "tipo", label: "Tipo" },
+      { key: "valor", label: "Valor", format: (v) => fmt(Number(v)) },
+      { key: "status", label: "Status", format: (v: Status) => STATUS_BADGE[v]?.label || v },
+    ];
+    const filename = `${sel.title.toLowerCase().replace(/\s+/g, "-")}-${dateStart}_${dateEnd}${kind === "xlsx" ? "-excel" : ""}`;
+    exportToCSV(sel.rows, cols, filename);
+  };
+
+
+
 
   // Ações por boleto
   const [busyId, setBusyId] = useState<string | null>(null);
