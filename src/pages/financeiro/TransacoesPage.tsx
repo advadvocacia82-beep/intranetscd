@@ -330,11 +330,15 @@ export default function TransacoesPage() {
 
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
       const tipo = (l.tipo as Tipo) || "receita";
-      const status = normalizeStatus(tipo, (l.status as Status) || "pendente");
+      let status = normalizeStatus(tipo, l.status ?? "pendente");
       const data_vencimento = l.data_vencimento ?? null;
       const data_pagamento =
         (l.data_pagamento ?? null) ||
         (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
+      // Regra defensiva: se há data_pagamento, considera pago/recebido.
+      if (data_pagamento && status !== "cancelado") {
+        status = tipo === "receita" ? "recebido" : "pago";
+      }
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
