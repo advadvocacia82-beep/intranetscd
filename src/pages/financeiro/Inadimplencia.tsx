@@ -102,7 +102,7 @@ export default function InadimplenciaPage() {
       const today = new Date().toISOString().slice(0, 10);
       const { data: lancs, error } = await supabase
         .from("fin_view_unificada")
-        .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id, responsavel")
+        .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id")
         .eq("tipo", "receita")
         .in("status", ["atrasado", "vencido", "pendente", "a_vencer"])
         .lt("data_vencimento", today)
