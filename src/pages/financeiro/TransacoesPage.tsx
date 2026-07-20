@@ -928,24 +928,24 @@ export default function TransacoesPage() {
 
 
 
-      {/* Sub-abas compactas */}
+      {/* Sub-abas — estilo fintech (ativa destacada, contadores discretos) */}
       <Tabs value={tabParam} onValueChange={setTab}>
-        <div className="overflow-x-auto">
-          <TabsList className="h-9 inline-flex w-max">
-            <TabsTrigger value="recebidos" className="text-xs h-7 px-3">
-              Recebidos <span className="ml-1.5 text-[10px] text-muted-foreground">{recebidos.length}</span>
+        <div className="overflow-x-auto mb-2">
+          <TabsList className="h-10 inline-flex w-max bg-muted/40 p-1 rounded-xl">
+            <TabsTrigger value="recebidos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400 font-medium">
+              Recebidos <span className="ml-1.5 text-[10px] opacity-60">{recebidos.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="pendentes" className="text-xs h-7 px-3">
-              Pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{pendentes.length}</span>
+            <TabsTrigger value="pendentes" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-sky-700 dark:data-[state=active]:text-sky-400 font-medium">
+              Pendentes <span className="ml-1.5 text-[10px] opacity-60">{pendentes.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="despesas_pagas" className="text-xs h-7 px-3">
-              Despesas pagas <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPagas.length}</span>
+            <TabsTrigger value="despesas_pagas" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-red-700 dark:data-[state=active]:text-red-400 font-medium">
+              Despesas pagas <span className="ml-1.5 text-[10px] opacity-60">{despesasPagas.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="despesas_pendentes" className="text-xs h-7 px-3">
-              Despesas pendentes <span className="ml-1.5 text-[10px] text-muted-foreground">{despesasPendentes.length}</span>
+            <TabsTrigger value="despesas_pendentes" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-orange-700 dark:data-[state=active]:text-orange-400 font-medium">
+              Despesas pendentes <span className="ml-1.5 text-[10px] opacity-60">{despesasPendentes.length}</span>
             </TabsTrigger>
-            <TabsTrigger value="boletos" className="text-xs h-7 px-3">
-              Boletos do período <span className="ml-1.5 text-[10px] text-muted-foreground">{boletosMes.length}</span>
+            <TabsTrigger value="boletos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-violet-700 dark:data-[state=active]:text-violet-400 font-medium">
+              Boletos <span className="ml-1.5 text-[10px] opacity-60">{boletosMes.length}</span>
             </TabsTrigger>
           </TabsList>
         </div>
