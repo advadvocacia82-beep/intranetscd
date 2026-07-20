@@ -74,12 +74,28 @@ type Row = {
 
 const ASAAS_APP_BASE = "https://www.asaas.com/i/";
 
+type PeriodoKey = "mes_atual" | "ultimos_3" | "ultimos_6" | "ano_atual" | "tudo" | "personalizado";
+
+function periodoRange(k: PeriodoKey, from: string, to: string): { start: string; end: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  if (k === "mes_atual") return { start: iso(new Date(y, m, 1)), end: iso(new Date(y, m + 1, 0)) };
+  if (k === "ultimos_3") return { start: iso(new Date(y, m - 2, 1)), end: iso(new Date(y, m + 1, 0)) };
+  if (k === "ultimos_6") return { start: iso(new Date(y, m - 5, 1)), end: iso(new Date(y, m + 1, 0)) };
+  if (k === "ano_atual") return { start: iso(new Date(y, 0, 1)), end: iso(new Date(y, 11, 31)) };
+  if (k === "personalizado") return { start: from || "1900-01-01", end: to || "2999-12-31" };
+  return { start: "1900-01-01", end: "2999-12-31" };
+}
+
 export default function InadimplenciaPage() {
   // Filtros principais
   const [q, setQ] = useState("");
+  const [periodo, setPeriodo] = useState<PeriodoKey>("mes_atual");
   const [clienteFilter, setClienteFilter] = useState("__all__");
   const [tipoFilter, setTipoFilter] = useState("__all__");
-  // Avançados
+  // Avançados (dateFrom/dateTo só valem com periodo=personalizado)
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [statusFilter, setStatusFilter] = useState("__all__");
@@ -89,6 +105,8 @@ export default function InadimplenciaPage() {
   const [maxDias, setMaxDias] = useState("");
   const [respFilter, setRespFilter] = useState("__all__");
   const [origemFilter, setOrigemFilter] = useState("__all__");
+  // Ordenação
+  const [sortKey, setSortKey] = useState<"venc_asc" | "atraso_desc" | "valor_desc">("venc_asc");
   // Ações
   const [syncing, setSyncing] = useState(false);
   const [detalhe, setDetalhe] = useState<Row | null>(null);
