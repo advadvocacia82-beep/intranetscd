@@ -373,8 +373,9 @@ export default function CobrancasAsaas() {
     const min = advValMin ? Number(advValMin) : null;
     const max = advValMax ? Number(advValMax) : null;
     const list = enrichedCharges.filter((c: any) => {
-      if (!c.competencia) return false;
-      if (c.competencia < dateRange.from || c.competencia > dateRange.to) return false;
+      // Filtro de período baseado no VENCIMENTO da cobrança (due_date)
+      if (!c.due_date) return false;
+      if (c.due_date < dateRange.from || c.due_date > dateRange.to) return false;
       if (advTipo !== "ALL" && c.billing_type !== advTipo) return false;
       if (min != null && (Number(c.value) || 0) < min) return false;
       if (max != null && (Number(c.value) || 0) > max) return false;
