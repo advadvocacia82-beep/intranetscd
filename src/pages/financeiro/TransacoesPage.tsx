@@ -726,8 +726,55 @@ export default function TransacoesPage() {
             </Select>
           </div>
           <div>
+      {/* Atalhos rápidos de período */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-3 flex flex-wrap gap-2 items-center">
+          <span className="text-[11px] text-muted-foreground mr-1">Período rápido:</span>
+          {([
+            { v: "mes", label: "Mês Atual" },
+            { v: "3m", label: "Últimos 3 Meses" },
+            { v: "6m", label: "Últimos 6 Meses" },
+          ] as const).map((b) => (
+            <Button
+              key={b.v}
+              size="sm"
+              variant={quickPeriod === b.v ? "default" : "outline"}
+              onClick={() => {
+                setQuickPeriod(b.v);
+                if (b.v === "mes") {
+                  setMes(now.getMonth() + 1);
+                  setAno(now.getFullYear());
+                }
+              }}
+            >
+              {b.label}
+            </Button>
+          ))}
+          {quickPeriod === "custom" && (
+            <Badge variant="outline" className="ml-1">Personalizado</Badge>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Filtros */}
+      <Card className="rounded-2xl mb-4">
+        <CardContent className="p-3 flex flex-wrap items-end gap-2">
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
+            <Select value={String(mes)} onValueChange={(v) => { setMes(Number(v)); setQuickPeriod("custom"); }}>
+              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <SelectItem key={i + 1} value={String(i + 1)}>
+                    {String(i + 1).padStart(2, "0")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
             <label className="text-[10px] text-muted-foreground block mb-1">Ano</label>
-            <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+            <Select value={String(ano)} onValueChange={(v) => { setAno(Number(v)); setQuickPeriod("custom"); }}>
               <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
@@ -738,20 +785,7 @@ export default function TransacoesPage() {
           </div>
           <div>
             <label className="text-[10px] text-muted-foreground block mb-1">Categoria</label>
-            <Select value={categoria} onValueChange={setCategoria}>
-              <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">Todas</SelectItem>
-                {categoriasDisp.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Status</label>
-            <Select value={statusFiltro} onValueChange={setStatusFiltro}>
-              <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
+
               <SelectContent>
                 <SelectItem value="__all__">Todos</SelectItem>
                 <SelectItem value="recebido">Recebido</SelectItem>
