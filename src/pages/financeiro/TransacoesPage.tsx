@@ -709,23 +709,6 @@ export default function TransacoesPage() {
         </CardContent>
       </Card>
 
-      {/* Filtros */}
-      <Card className="rounded-2xl mb-4">
-        <CardContent className="p-3 flex flex-wrap items-end gap-2">
-          <div>
-            <label className="text-[10px] text-muted-foreground block mb-1">Mês</label>
-            <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-              <SelectTrigger className="h-9 w-24"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {Array.from({ length: 12 }, (_, i) => (
-                  <SelectItem key={i + 1} value={String(i + 1)}>
-                    {String(i + 1).padStart(2, "0")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
       {/* Atalhos rápidos de período */}
       <Card className="rounded-2xl mb-4">
         <CardContent className="p-3 flex flex-wrap gap-2 items-center">
@@ -785,7 +768,20 @@ export default function TransacoesPage() {
           </div>
           <div>
             <label className="text-[10px] text-muted-foreground block mb-1">Categoria</label>
-
+            <Select value={categoria} onValueChange={setCategoria}>
+              <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todas</SelectItem>
+                {categoriasDisp.map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="text-[10px] text-muted-foreground block mb-1">Status</label>
+            <Select value={statusFiltro} onValueChange={setStatusFiltro}>
+              <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all__">Todos</SelectItem>
                 <SelectItem value="recebido">Recebido</SelectItem>
@@ -796,6 +792,7 @@ export default function TransacoesPage() {
               </SelectContent>
             </Select>
           </div>
+
           <div className="ml-auto flex-1 min-w-[200px] max-w-[320px]">
             <label className="text-[10px] text-muted-foreground block mb-1">Buscar cliente</label>
             <div className="relative">
