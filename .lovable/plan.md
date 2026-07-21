@@ -1,48 +1,81 @@
-## Plano de correção dos duplicados em Transações
 
-### Diagnóstico encontrado
-- Os exemplos do print continuam duplicados porque a correção anterior só removia “pais” quando a soma das parcelas já existentes aparecia completa no mês.
-- Em vários casos só existe a parcela do mês atual na tela, mas a descrição informa o total de parcelas. Ex.: Ádila tem “Parcela 1 de 12” de R$ 870,17; o total esperado é R$ 10.442,04, praticamente igual ao lançamento pai de R$ 10.442,00.
-- Januário, Ádila e Reinaldo são lançamentos criados pela intranet e empurrados ao ADVBox (`_origin: intranet_push`), depois voltaram pela sincronização como lançamento pai. Então a duplicação nasce no fluxo da intranet/integração, não como cobrança parcelada isolada.
-- Valda aparece com três lançamentos de R$ 1.296,80 no mesmo vencimento: um local sem ADVBox e dois registros vinculados ao ADVBox, ambos marcados como origem de push da intranet. Isso indica reenvio/duplicação do mesmo lançamento.
-- Também há duplicidade entre Asaas e ADVBox em parcelas vindas de conta/banco “ASAAS”, como Denilson e Elaine, porque o mesmo recebível aparece nas duas fontes.
+# Portal do Cliente — Plano de Implementação
 
-### Correção proposta
-1. **Auditoria completa dos pendentes do mês**
-   - Rodar uma consulta de varredura para todos os pendentes de julho/2026, não só os nomes enviados.
-   - Classificar cada duplicidade em:
-     - `pai_parcela`: valor total duplicando parcela(s) Asaas.
-     - `mesmo_valor`: mesmo cliente, vencimento e valor repetidos.
-     - `asaas_advbox`: parcela Asaas duplicada por transação ADVBox com banco/descrição Asaas.
-     - `intranet_push_repetido`: reenvio do mesmo lançamento pela intranet.
+Módulo grande e sensível (auth, LGPD, dados de terceiros). Vou entregar em **4 fases** para evitar um deploy monolítico arriscado. Confirme o plano e eu executo tudo em sequência.
 
-2. **Limpeza de dados com auditoria**
-   - Remover os lançamentos duplicados atuais da base, gravando cada remoção em `fin_audit_log` com motivo claro.
-   - Preservar sempre o lançamento mais confiável:
-     - Parcela Asaas quando existir cobrança Asaas.
-     - Um único registro quando houver duplicidade exata de mesmo valor.
-     - O lançamento pai só fica se não houver parcela/cobrança correspondente.
-   - Informar no log se o item removido veio de push da intranet ou se parece estar também no ADVBox.
+## Fase 1 — Fundação (backend + auth WhatsApp)
 
-3. **Correção definitiva da exibição**
-   - Ajustar `consolidarLancamentos.ts` para esconder pais cujo valor bata com `valor_da_parcela × total_de_parcelas`, mesmo quando só a parcela do mês atual está carregada.
-   - Ajustar o dedupe para também remover duplicidade Asaas × ADVBox quando a transação ADVBox representa a mesma cobrança do Asaas.
+**Banco (migração única):**
+- `portal_clientes` — user_id, nome, cpf (unique), whatsapp, advbox_client_id, status (pendente/ativo/bloqueado), last_login_at, ip_ultimo_acesso
+- `portal_verificacao_codigos` — cpf, whatsapp, code_hash (bcrypt), expires_at, tentativas, usado, ip
+- `portal_processos_vinculados` — portal_cliente_id, advbox_process_id (unique), advbox_client_id, dados JSON
+- `portal_movimentacoes` — advbox_movement_id (unique), advbox_process_id, texto_original, texto_traduzido, precisa_acao, proximo_passo, enviada_whatsapp, status_whatsapp
+- `portal_documentos` — portal_cliente_id, advbox_process_id, nome, url, origem (cliente/escritorio), autorizado
+- `portal_convites` — cpf, whatsapp, nome, status (nao_enviado/enviado/iniciado/concluido/bloqueado), token
+- `portal_notif_prefs` — portal_cliente_id, receber_todas, so_importantes, audiencias, documentos, pagamento
+- `portal_duvidas` — portal_cliente_id, advbox_process_id, texto, respondida
+- `portal_logs` — portal_cliente_id, acao, detalhes, ip, ua
 
-4. **Proteção contra regressão no backend**
-   - Atualizar a trigger `fin_lancamentos_prevent_parent_duplicate` para bloquear novo “pai” duplicado quando já existir parcela cujo valor × quantidade total bate com o valor total.
-   - Criar uma proteção adicional contra reenvio do mesmo lançamento: mesmo cliente + vencimento + valor + descrição normalizada não deve gerar múltiplos registros pendentes equivalentes.
-   - Ajustar a função de sync/push do ADVBox para reconhecer duplicidade por fingerprint normalizado antes de criar ou reimportar um lançamento.
+Todas com RLS: cliente vê só suas linhas (via `auth.uid()` → `portal_clientes.user_id`); admin/aprovado escritório vê tudo. GRANTs completos.
 
-5. **Diagnóstico visível para conferência**
-   - Melhorar o bloco de diagnóstico da aba Transações para mostrar quantos itens foram ocultados por consolidação e por qual categoria.
-   - Isso ajuda a verificar rapidamente se ainda existem duplicidades sem precisar somar manualmente.
+**Edge Functions:**
+- `portal-solicitar-codigo` — valida CPF/WA, gera código 6 dígitos, hasheia, envia via Z-API (rate limit + bloqueio)
+- `portal-verificar-codigo` — confere hash, cria user Supabase, cria `portal_clientes`, vincula processos por CPF via ADVBox
+- `portal-recuperar-senha` — mesmo fluxo de código via WA
+- `portal-sync-processos` — puxa ADVBox por `advbox_client_id`, upsert em `portal_processos_vinculados` e `portal_movimentacoes`
+- `portal-traduzir-movimentacao` — chama Lovable AI (openai/gpt-5.5) com prompt "Tradutor Jurídico"; salva texto simplificado
+- `portal-enviar-atualizacao-wa` — envia mensagem traduzida via Z-API + registra status
+- `portal-convite` — dispara mensagem de convite pelo WA
+- Cron horário: `portal-sync-all` (sync + traduz + notifica novas movimentações)
 
-6. **Validação final**
-   - Conferir especificamente Januário, Ádila, Valda e Reinaldo.
-   - Conferir todos os pendentes do mês por consulta geral.
-   - Confirmar que os totais da aba Transações não contam lançamentos pai duplicados nem duplicidade Asaas/ADVBox.
+## Fase 2 — Portal externo (cliente)
 
-### Resultado esperado
-- Na aba **Financeiro > Transações > Pendentes do mês**, não deve aparecer simultaneamente o valor total e a parcela do mesmo acordo.
-- Valda e casos semelhantes ficam com apenas um lançamento válido.
-- Se a origem real estiver no ADVBox, a auditoria indicará quais IDs/lançamentos precisam ser corrigidos lá; se for duplicação da intranet, o sistema passa a bloquear a reincidência.
+Rota `/portal` isolada (sem sidebar da intranet). Design **acessível**: fonte grande (18-20px base), botões grandes, alto contraste, mobile-first.
+
+- `/portal/cadastro` — nome, CPF, WA, senha → envia código WA → confirma
+- `/portal/login` — CPF + senha
+- `/portal/recuperar` — CPF → código WA → nova senha
+- `/portal` (home) — saudação, cards (processos, novidades, audiências, documentos), lista de processos
+- `/portal/processo/:id` — situação atual, o que aconteceu, o que acontece agora, precisa fazer algo, linha do tempo
+- `/portal/documentos` — listar/baixar/enviar (câmera mobile)
+- `/portal/comunicacao` — 3 botões grandes (Falar / Enviar documento / Enviar dúvida)
+- `/portal/notificacoes` — preferências
+- `/portal/perfil` — alterar senha, sair, encerrar sessões
+
+Botão **"Ouvir explicação"** em cada movimentação usando Lovable AI TTS (`openai/gpt-4o-mini-tts`).
+
+## Fase 3 — Menu admin na intranet
+
+Novo grupo **"Portal do Cliente"** na sidebar (independente, não dentro de Comunicação), `adminOnly: true`:
+
+- `/admin/portal-cliente` — Visão geral (KPIs)
+- `/admin/portal-cliente/clientes` — lista com último acesso, ações (bloquear, redefinir senha, alterar WA, ver processos)
+- `/admin/portal-cliente/processos` — vinculações; vincular manualmente
+- `/admin/portal-cliente/convites` — enviar convite WA, copiar link, status
+- `/admin/portal-cliente/atualizacoes` — mensagens enviadas + status de entrega
+- `/admin/portal-cliente/configuracoes` — agente tradutor, templates, cron
+- `/admin/portal-cliente/logs` — auditoria completa
+
+## Fase 4 — Segurança, LGPD, polish
+
+- Termo de acesso + política privacidade no cadastro (checkbox obrigatório)
+- Rate limiting nas edges de código (5 tentativas / bloqueio 30min)
+- Registro de IP/UA em todos os logs
+- Isolamento RLS testado (cliente A não vê nada do B)
+- Mensagens de erro amigáveis padronizadas
+- Ícone "Ouvir" em toda explicação (TTS)
+
+## Detalhes técnicos
+
+- **Auth clientes**: Supabase Auth com email sintético `cpf@portal.local` (senha real). Roles: nova `cliente_portal` no `user_roles`.
+- **Envio WA**: usa Z-API já configurado (`ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`). Sem novos segredos.
+- **IA**: Lovable AI Gateway, modelo `openai/gpt-5.5` para tradução, `openai/gpt-4o-mini-tts` para áudio. Sem custo extra de setup.
+- **ADVBox**: reutiliza `ADVBOX_API_TOKEN` existente + endpoint `advbox_clients` já sincronizado.
+- Rotas `/portal/*` ficam **fora** do `ProtectedRoute` intranet — usam `ClientPortalRoute` próprio (já existe embrião em `ClientProtectedRoute.tsx`, será estendido para checar `portal_clientes.status='ativo'`).
+
+## Confirmações antes de executar
+
+1. **Ok começar pela Fase 1 (migração + edges + cadastro por WA)** e ir liberando as próximas em sequência?
+2. **CPF do cliente** deve virar chave única global (bloqueia cadastro duplicado). Confirma?
+3. **Vinculação processos**: se não achar CPF no ADVBox, deixo o cadastro ativo mas mostrando "nenhum processo encontrado, contate o escritório" — ok?
+4. **TTS** é pago por request (Lovable AI credits) — pode ativar ou prefere só na Fase 4 opcional?

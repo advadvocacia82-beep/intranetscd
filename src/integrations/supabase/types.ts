@@ -6365,6 +6365,440 @@ export type Database = {
           },
         ]
       }
+      portal_clientes: {
+        Row: {
+          advbox_client_id: string | null
+          consentimento_at: string | null
+          consentimento_lgpd: boolean
+          cpf: string
+          created_at: string
+          id: string
+          ip_ultimo_acesso: string | null
+          last_login_at: string | null
+          nome: string
+          status: string
+          updated_at: string
+          user_id: string | null
+          whatsapp: string
+        }
+        Insert: {
+          advbox_client_id?: string | null
+          consentimento_at?: string | null
+          consentimento_lgpd?: boolean
+          cpf: string
+          created_at?: string
+          id?: string
+          ip_ultimo_acesso?: string | null
+          last_login_at?: string | null
+          nome: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+          whatsapp: string
+        }
+        Update: {
+          advbox_client_id?: string | null
+          consentimento_at?: string | null
+          consentimento_lgpd?: boolean
+          cpf?: string
+          created_at?: string
+          id?: string
+          ip_ultimo_acesso?: string | null
+          last_login_at?: string | null
+          nome?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+          whatsapp?: string
+        }
+        Relationships: []
+      }
+      portal_convites: {
+        Row: {
+          cpf: string
+          created_at: string
+          criado_por: string | null
+          enviado_at: string | null
+          id: string
+          nome: string | null
+          status: string
+          token: string
+          whatsapp: string | null
+        }
+        Insert: {
+          cpf: string
+          created_at?: string
+          criado_por?: string | null
+          enviado_at?: string | null
+          id?: string
+          nome?: string | null
+          status?: string
+          token?: string
+          whatsapp?: string | null
+        }
+        Update: {
+          cpf?: string
+          created_at?: string
+          criado_por?: string | null
+          enviado_at?: string | null
+          id?: string
+          nome?: string | null
+          status?: string
+          token?: string
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
+      portal_documentos: {
+        Row: {
+          autorizado: boolean
+          created_at: string
+          id: string
+          mime_type: string | null
+          nome: string
+          origem: string
+          portal_cliente_id: string
+          processo_id: string | null
+          storage_path: string
+        }
+        Insert: {
+          autorizado?: boolean
+          created_at?: string
+          id?: string
+          mime_type?: string | null
+          nome: string
+          origem?: string
+          portal_cliente_id: string
+          processo_id?: string | null
+          storage_path: string
+        }
+        Update: {
+          autorizado?: boolean
+          created_at?: string
+          id?: string
+          mime_type?: string | null
+          nome?: string
+          origem?: string
+          portal_cliente_id?: string
+          processo_id?: string | null
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_documentos_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_documentos_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "portal_processos_vinculados"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_duvidas: {
+        Row: {
+          created_at: string
+          id: string
+          portal_cliente_id: string
+          processo_id: string | null
+          respondida: boolean | null
+          respondida_at: string | null
+          respondida_por: string | null
+          resposta: string | null
+          texto: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          portal_cliente_id: string
+          processo_id?: string | null
+          respondida?: boolean | null
+          respondida_at?: string | null
+          respondida_por?: string | null
+          resposta?: string | null
+          texto: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          portal_cliente_id?: string
+          processo_id?: string | null
+          respondida?: boolean | null
+          respondida_at?: string | null
+          respondida_por?: string | null
+          resposta?: string | null
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_duvidas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_duvidas_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "portal_processos_vinculados"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_logs: {
+        Row: {
+          acao: string
+          created_at: string
+          detalhes: Json | null
+          id: string
+          ip: string | null
+          portal_cliente_id: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          acao: string
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          ip?: string | null
+          portal_cliente_id?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          acao?: string
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          ip?: string | null
+          portal_cliente_id?: string | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_logs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_movimentacoes: {
+        Row: {
+          advbox_movement_id: string | null
+          created_at: string
+          data_movimentacao: string | null
+          enviada_at: string | null
+          enviada_whatsapp: boolean | null
+          id: string
+          importante: boolean | null
+          o_que_aconteceu: string | null
+          o_que_significa: string | null
+          precisa_acao: boolean | null
+          processo_id: string
+          proximo_passo: string | null
+          status_whatsapp: string | null
+          texto_original: string | null
+          texto_traduzido: string | null
+        }
+        Insert: {
+          advbox_movement_id?: string | null
+          created_at?: string
+          data_movimentacao?: string | null
+          enviada_at?: string | null
+          enviada_whatsapp?: boolean | null
+          id?: string
+          importante?: boolean | null
+          o_que_aconteceu?: string | null
+          o_que_significa?: string | null
+          precisa_acao?: boolean | null
+          processo_id: string
+          proximo_passo?: string | null
+          status_whatsapp?: string | null
+          texto_original?: string | null
+          texto_traduzido?: string | null
+        }
+        Update: {
+          advbox_movement_id?: string | null
+          created_at?: string
+          data_movimentacao?: string | null
+          enviada_at?: string | null
+          enviada_whatsapp?: boolean | null
+          id?: string
+          importante?: boolean | null
+          o_que_aconteceu?: string | null
+          o_que_significa?: string | null
+          precisa_acao?: boolean | null
+          processo_id?: string
+          proximo_passo?: string | null
+          status_whatsapp?: string | null
+          texto_original?: string | null
+          texto_traduzido?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_movimentacoes_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "portal_processos_vinculados"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_notif_prefs: {
+        Row: {
+          audiencias: boolean | null
+          documentos: boolean | null
+          pagamento: boolean | null
+          portal_cliente_id: string
+          receber_todas: boolean | null
+          silenciar_informativas: boolean | null
+          so_importantes: boolean | null
+          updated_at: string
+        }
+        Insert: {
+          audiencias?: boolean | null
+          documentos?: boolean | null
+          pagamento?: boolean | null
+          portal_cliente_id: string
+          receber_todas?: boolean | null
+          silenciar_informativas?: boolean | null
+          so_importantes?: boolean | null
+          updated_at?: string
+        }
+        Update: {
+          audiencias?: boolean | null
+          documentos?: boolean | null
+          pagamento?: boolean | null
+          portal_cliente_id?: string
+          receber_todas?: boolean | null
+          silenciar_informativas?: boolean | null
+          so_importantes?: boolean | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_notif_prefs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: true
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_processos_vinculados: {
+        Row: {
+          advbox_client_id: string | null
+          advbox_process_id: string
+          advogado_responsavel: string | null
+          comarca: string | null
+          created_at: string
+          dados: Json | null
+          id: string
+          nome_simples: string | null
+          numero_processo: string | null
+          parte_contraria: string | null
+          portal_cliente_id: string
+          status: string | null
+          tipo_acao: string | null
+          tribunal: string | null
+          ultima_atualizacao: string | null
+          updated_at: string
+          vara: string | null
+        }
+        Insert: {
+          advbox_client_id?: string | null
+          advbox_process_id: string
+          advogado_responsavel?: string | null
+          comarca?: string | null
+          created_at?: string
+          dados?: Json | null
+          id?: string
+          nome_simples?: string | null
+          numero_processo?: string | null
+          parte_contraria?: string | null
+          portal_cliente_id: string
+          status?: string | null
+          tipo_acao?: string | null
+          tribunal?: string | null
+          ultima_atualizacao?: string | null
+          updated_at?: string
+          vara?: string | null
+        }
+        Update: {
+          advbox_client_id?: string | null
+          advbox_process_id?: string
+          advogado_responsavel?: string | null
+          comarca?: string | null
+          created_at?: string
+          dados?: Json | null
+          id?: string
+          nome_simples?: string | null
+          numero_processo?: string | null
+          parte_contraria?: string | null
+          portal_cliente_id?: string
+          status?: string | null
+          tipo_acao?: string | null
+          tribunal?: string | null
+          ultima_atualizacao?: string | null
+          updated_at?: string
+          vara?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_processos_vinculados_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_verificacao_codigos: {
+        Row: {
+          code_hash: string
+          cpf: string
+          created_at: string
+          expires_at: string
+          finalidade: string
+          id: string
+          ip: string | null
+          tentativas: number
+          usado: boolean
+          whatsapp: string
+        }
+        Insert: {
+          code_hash: string
+          cpf: string
+          created_at?: string
+          expires_at: string
+          finalidade?: string
+          id?: string
+          ip?: string | null
+          tentativas?: number
+          usado?: boolean
+          whatsapp: string
+        }
+        Update: {
+          code_hash?: string
+          cpf?: string
+          created_at?: string
+          expires_at?: string
+          finalidade?: string
+          id?: string
+          ip?: string | null
+          tentativas?: number
+          usado?: boolean
+          whatsapp?: string
+        }
+        Relationships: []
+      }
       prazos_processuais: {
         Row: {
           created_at: string

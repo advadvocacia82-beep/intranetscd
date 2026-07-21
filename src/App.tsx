@@ -147,6 +147,7 @@ import TermosAcordo from "@/pages/documentos/TermosAcordo";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
+import PortalAdmin from "@/pages/admin/PortalAdmin";
 import AdminPainel from "@/pages/admin/AdminPainel";
 import AdminLogs from "@/pages/admin/AdminLogs";
 import AdminPerfis from "@/pages/admin/AdminPerfis";
@@ -385,6 +386,7 @@ const App = () => (
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
+                <Route path="/admin/portal-cliente" element={<PortalAdmin />} />
                 <Route path="/admin/painel" element={<AdminPainel />} />
                 <Route path="/admin/logs" element={<AdminLogs />} />
                 <Route path="/admin/seguranca/perfis" element={<AdminPerfis />} />
