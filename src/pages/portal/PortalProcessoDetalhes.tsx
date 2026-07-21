@@ -41,11 +41,11 @@ export default function PortalProcessoDetalhes() {
     enabled: !!id,
     refetchInterval: (query) => {
       const rows = (query.state.data as any[] | undefined) || [];
-      return rows.some(
-        (m: any) => !m.o_que_aconteceu && m.texto_original && m.status_traducao !== "erro" && m.status_traducao !== "fallback",
-      )
-        ? 4000
-        : false;
+      const latest = rows[0];
+      if (!latest || !latest.texto_original) return false;
+      if (latest.o_que_aconteceu) return false;
+      if (latest.status_traducao === "erro" || latest.status_traducao === "fallback") return false;
+      return 4000;
     },
     queryFn: async () => {
       const { data, error } = await supabase
@@ -81,20 +81,17 @@ export default function PortalProcessoDetalhes() {
     }
   };
 
-  // Traduz automaticamente: mais recente primeiro, com até 3 em paralelo.
+  // Traduz automaticamente APENAS a movimentação mais recente.
+  // Anteriores permanecem apenas com data + título + origem.
   useEffect(() => {
-    const MAX_PARALELAS = 3;
-    const pendentes = movimentacoes.filter(
-      (m: any) => !m.o_que_aconteceu && m.texto_original
-        && !jaTraduzidos.current.has(m.id)
-        && !emAndamento.current.has(m.id),
-    );
-    const vagas = Math.max(0, MAX_PARALELAS - emAndamento.current.size);
-    // Query já ordenada DESC → mais recentes primeiro.
-    for (const m of pendentes.slice(0, vagas)) {
-      jaTraduzidos.current.add(m.id);
-      traduzirOne(m.id);
-    }
+    if (!movimentacoes.length) return;
+    const latest = movimentacoes[0]; // query DESC, [0] = mais recente
+    if (!latest?.texto_original) return;
+    if (latest.o_que_aconteceu) return;
+    if (jaTraduzidos.current.has(latest.id)) return;
+    if (emAndamento.current.has(latest.id)) return;
+    jaTraduzidos.current.add(latest.id);
+    traduzirOne(latest.id);
   }, [movimentacoes]);
 
   const tentarNovamente = (movId: string) => {
@@ -227,9 +224,9 @@ function TimelineSection({
   const total = asc.length;
   const latest = total > 0 ? asc[total - 1] : null;
   const previous = total > 1 ? asc.slice(0, -1) : [];
-  // Inicialmente mostra até 4 anteriores + a mais recente (=5 no total).
-  const previousVisible = mostrarTudo ? previous : previous.slice(-4);
-  const hasHidden = previous.length > previousVisible.length;
+  // Por padrão histórico anterior fica oculto; abrir com "Ver histórico completo".
+  const previousVisible = mostrarTudo ? previous : [];
+  const hasHidden = previous.length > 0 && !mostrarTudo;
 
   return (
     <div>
@@ -247,38 +244,24 @@ function TimelineSection({
           {hasHidden && (
             <div className="flex justify-center">
               <Button variant="outline" size="sm" onClick={() => setMostrarTudo(true)}>
-                <ChevronDown className="w-4 h-4 mr-2" /> Ver histórico completo ({previous.length - previousVisible.length} anteriores)
+                <ChevronDown className="w-4 h-4 mr-2" /> Ver histórico completo ({previous.length} anteriores)
               </Button>
             </div>
           )}
 
-          {/* Movimentações anteriores — resumo curto em formato de timeline */}
+          {/* Movimentações anteriores — apenas data + título + origem, sem IA */}
           {previousVisible.length > 0 && (
-            <ol className="relative border-l-2 border-muted pl-6 space-y-4">
+            <ol className="relative border-l-2 border-muted pl-6 space-y-3">
               {previousVisible.map((m: any) => (
                 <li key={m.id} className="relative">
                   <span className="absolute -left-[31px] top-1.5 w-3 h-3 rounded-full bg-muted-foreground/40 border-2 border-background" />
                   <div className="flex flex-col gap-1">
                     <p className="text-sm font-medium text-muted-foreground">
                       {m.data_movimentacao && format(new Date(m.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                      {m.tipo_movimentacao && <span className="ml-2 text-xs font-normal">· {m.tipo_movimentacao}</span>}
                       <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
                     </p>
-                    {m.o_que_aconteceu ? (
-                      <p className="text-base leading-relaxed">{m.o_que_aconteceu}</p>
-                    ) : m.status_traducao === "erro" ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm text-muted-foreground italic">
-                          Não foi possível preparar esta explicação agora.
-                        </p>
-                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzindo}>
-                          Tentar novamente
-                        </Button>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground italic flex items-center gap-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Estamos preparando uma explicação simples desta movimentação.
-                      </p>
+                    {m.tipo_movimentacao && (
+                      <p className="text-base leading-snug">{m.tipo_movimentacao}</p>
                     )}
                     {m.texto_original && (
                       <details className="text-xs mt-1">
@@ -295,6 +278,7 @@ function TimelineSection({
               ))}
             </ol>
           )}
+
 
           {/* Movimentação mais recente — cartão detalhado */}
           {latest && (
