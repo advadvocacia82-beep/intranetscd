@@ -80,21 +80,22 @@ Deno.serve(async (req) => {
         : { data: null } as any;
       const existing: any = existByCpf || existByEmail;
       if (existing) {
-        const patch: any = { nome: body.nome, whatsapp: wa, email, status: 'ativo' };
-        await sb.from('portal_clientes').update(patch).eq('id', existing.id);
+        // Reaproveita SEM alterar nome/e-mail/whatsapp já cadastrados de outro usuário.
+        // Apenas gera nova senha temporária para o próprio cadastro existente e reenvia o login pelo WhatsApp cadastrado.
         if (existing.user_id) {
           await sb.auth.admin.updateUserById(existing.user_id, {
             password: tempPass, email_confirm: true,
-            user_metadata: { full_name: body.nome, is_client: true, cpf },
           }).catch(() => {});
         }
         await sb.from('portal_logs').insert({
           portal_cliente_id: existing.id,
           acao: 'reaproveitado_por_admin',
-          detalhes: { motivo: existByCpf ? 'cpf_existente' : 'email_existente' },
+          detalhes: { motivo: existByCpf ? 'cpf_existente' : 'email_existente', preservou_dados: true },
         } as any);
-        try { await sendWa(wa, portalLoginMessage({ nome: body.nome, email, cpf }, tempPass)); } catch (e) { console.error('[create/reuse] sendWa falhou', e); }
-        return new Response(JSON.stringify({ ok: true, id: existing.id, reused: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        try {
+          await sendWa(existing.whatsapp || wa, portalLoginMessage(existing, tempPass));
+        } catch (e) { console.error('[create/reuse] sendWa falhou', e); }
+        return new Response(JSON.stringify({ ok: true, id: existing.id, reused: true, preserved: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
       let authUserId: string | null = null;
