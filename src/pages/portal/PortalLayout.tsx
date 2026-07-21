@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FolderOpen, MessageSquare, User, LogOut, Scale, LayoutDashboard } from "lucide-react";
 import logo from "@/assets/logo-scd.jpeg";
+import AccessibilityBar from "@/components/portal/AccessibilityBar";
 
 const navItems = [
   { label: "Meus Processos", path: "/portal", icon: Scale },
@@ -50,6 +51,7 @@ export default function PortalLayout() {
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
+            <AccessibilityBar />
             <Avatar className="h-8 w-8">
               <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">{initials}</AvatarFallback>
             </Avatar>
