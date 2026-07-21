@@ -345,9 +345,55 @@ function PipelineScroller({
   const topRef = useRef<HTMLDivElement>(null);
   const kanbanRef = useRef<HTMLDivElement>(null);
   const syncingRef = useRef<"top" | "kanban" | null>(null);
+  const columnRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [contentWidth, setContentWidth] = useState(0);
   const [needsScroll, setNeedsScroll] = useState(false);
   const [progress, setProgress] = useState(0); // 0..1
+  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+
+  const focusColumn = useCallback((i: number) => {
+    const clamped = Math.max(0, Math.min(stages.length - 1, i));
+    const el = columnRefs.current[clamped];
+    if (!el) return;
+    el.focus({ preventScroll: false });
+    el.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    setFocusedIndex(clamped);
+  }, [stages.length]);
+
+  const onKanbanKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Only handle when focus is on a column (not on inner cards/buttons)
+    const target = e.target as HTMLElement;
+    const isColumn = target.getAttribute("role") === "group" && target.getAttribute("aria-label")?.startsWith("Etapa");
+    const current = focusedIndex ?? 0;
+    if (e.key === "ArrowRight") {
+      if (!isColumn && focusedIndex === null) { focusColumn(0); e.preventDefault(); return; }
+      focusColumn(current + 1); e.preventDefault();
+    } else if (e.key === "ArrowLeft") {
+      if (!isColumn && focusedIndex === null) { focusColumn(0); e.preventDefault(); return; }
+      focusColumn(current - 1); e.preventDefault();
+    } else if (e.key === "Home") {
+      focusColumn(0); e.preventDefault();
+    } else if (e.key === "End") {
+      focusColumn(stages.length - 1); e.preventDefault();
+    } else if (e.key === "PageDown") {
+      focusColumn(current + 3); e.preventDefault();
+    } else if (e.key === "PageUp") {
+      focusColumn(current - 3); e.preventDefault();
+    }
+  };
+
+  // Track which column has focus (via focusin bubbling)
+  useEffect(() => {
+    const container = kanbanRef.current;
+    if (!container) return;
+    const handler = (e: FocusEvent) => {
+      const idx = columnRefs.current.findIndex((el) => el === e.target);
+      if (idx >= 0) setFocusedIndex(idx);
+    };
+    container.addEventListener("focusin", handler);
+    return () => container.removeEventListener("focusin", handler);
+  }, []);
+
 
   const recompute = useCallback(() => {
     const k = kanbanRef.current;
