@@ -90,38 +90,13 @@ export default function Clientes() {
     toast.success("Link copiado");
   };
 
-  const enviarConviteWa = async (c: any) => {
-    const url = `https://intranetscd.lovable.app/portal-cliente/cadastro`;
-    const msg = encodeURIComponent(
-      `Olá ${c.nome}! Você já pode acessar o Portal do Cliente da ScD Advocacia para acompanhar seus processos:\n\n${url}\n\nDúvidas? Responda esta mensagem.`
-    );
-    const phone = (c.whatsapp || "").replace(/\D/g, "");
-    if (!phone) return toast.error("Cliente sem WhatsApp");
-    window.open(`https://wa.me/55${phone}?text=${msg}`, "_blank");
-  };
-
   const enviarDadosLogin = async (c: any) => {
     const phone = (c.whatsapp || "").replace(/\D/g, "");
     if (!phone) return toast.error("Cliente sem WhatsApp");
-    const loginUrl = `https://intranetscd.lovable.app/portal-cliente/login`;
-    const resetUrl = `https://intranetscd.lovable.app/portal-cliente/redefinir-senha`;
-    const cpfFmt = maskCPF(c.cpf || "");
-    const linhas = [
-      `Olá ${c.nome}! 👋`,
-      ``,
-      `Seus dados de acesso ao *Portal do Cliente ScD Advocacia*:`,
-      ``,
-      `🔗 Link: ${loginUrl}`,
-      c.email ? `📧 E-mail: ${c.email}` : null,
-      cpfFmt ? `🆔 CPF: ${cpfFmt}` : null,
-      ``,
-      `Você pode entrar com *e-mail + senha* ou *CPF + senha*.`,
-      `Esqueceu a senha? ${resetUrl}`,
-      ``,
-      `Qualquer dúvida, é só responder por aqui.`,
-    ].filter(Boolean).join("\n");
-    window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(linhas)}`, "_blank");
-    toast.success("Mensagem preparada no WhatsApp");
+    const ok = confirm(`Enviar dados de login para ${c.nome} pela Z-API do escritório? Uma nova senha temporária será gerada.`);
+    if (!ok) return;
+    await callAdmin({ action: "send_login_info", id: c.id });
+    toast.success("Dados de login enviados pela Z-API do escritório");
   };
 
   return (
@@ -219,7 +194,7 @@ export default function Clientes() {
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => setEditing(c)}><Pencil className="w-4 h-4 mr-2" /> Editar</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => gerarLink(c)}><Copy className="w-4 h-4 mr-2" /> Copiar link</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => enviarConviteWa(c)}><Send className="w-4 h-4 mr-2" /> Enviar por WhatsApp</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><Send className="w-4 h-4 mr-2" /> Enviar por Z-API</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><LogIn className="w-4 h-4 mr-2" /> Enviar dados de login (WhatsApp)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => callAdmin({ action: "reset_password", id: c.id })}><KeyRound className="w-4 h-4 mr-2" /> Redefinir senha</DropdownMenuItem>

@@ -12,11 +12,43 @@ const onlyDigits = (s: string) => (s || '').replace(/\D/g, '');
 async function sendWa(phone: string, message: string) {
   const p = onlyDigits(phone);
   const finalPhone = p.length === 11 ? `55${p}` : p.startsWith('55') ? p : `55${p}`;
-  await fetch(`https://api.z-api.io/instances/${ZAPI_INSTANCE}/token/${ZAPI_TOKEN}/send-text`, {
+  if (!ZAPI_INSTANCE || !ZAPI_TOKEN || !ZAPI_CLIENT_TOKEN) {
+    throw new Error('Z-API do escritório não configurada');
+  }
+  const response = await fetch(`https://api.z-api.io/instances/${ZAPI_INSTANCE}/token/${ZAPI_TOKEN}/send-text`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Client-Token': ZAPI_CLIENT_TOKEN },
     body: JSON.stringify({ phone: finalPhone, message }),
-  }).catch(() => {});
+  });
+  const text = await response.text();
+  let data: any = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  const ok = response.ok && !data?.error && !data?.message?.includes?.('Error');
+  if (!ok) {
+    console.error('[portal-admin-cliente] Z-API envio falhou', response.status, data);
+    throw new Error(`Falha ao enviar WhatsApp pela Z-API (${response.status})`);
+  }
+  return data;
+}
+
+function portalLoginMessage(cliente: any, tempPass?: string) {
+  const PORTAL_URL = 'https://intranetscd.lovable.app/portal-cliente/login';
+  const cpf = onlyDigits(cliente.cpf);
+  return [
+    `Olá ${cliente.nome}! 👋`,
+    ``,
+    `Seus dados de acesso ao *Portal do Cliente ScD Advocacia*:`,
+    ``,
+    `🔗 Link: ${PORTAL_URL}`,
+    cliente.email ? `📧 E-mail: ${cliente.email}` : null,
+    cpf ? `🆔 CPF: ${cpf}` : null,
+    tempPass ? `🔐 Senha temporária: *${tempPass}*` : null,
+    ``,
+    `Você pode entrar com *e-mail + senha* ou *CPF + senha*.`,
+    tempPass ? `Troque a senha após o primeiro acesso.` : null,
+    ``,
+    `Qualquer dúvida, é só responder por aqui.`,
+  ].filter(Boolean).join('\n');
 }
 
 Deno.serve(async (req) => {
@@ -89,8 +121,7 @@ Deno.serve(async (req) => {
       await sb.from('portal_notif_prefs').insert({ portal_cliente_id: pc.id } as any);
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'criado_por_admin', detalhes: {} } as any);
 
-      const PORTAL_URL = 'https://intranetscd.lovable.app/portal-cliente/login';
-      await sendWa(wa, `Olá ${body.nome}!\n\nSua conta no Portal do Cliente ScD Advocacia foi criada.\n\nAcesse: ${PORTAL_URL}\n\nLogin (e-mail): ${email}\nOu CPF: ${cpf}\nSenha temporária: *${tempPass}*\n\nTroque a senha após o primeiro acesso.`);
+      await sendWa(wa, portalLoginMessage({ nome: body.nome, email, cpf }, tempPass));
 
       return new Response(JSON.stringify({ ok: true, id: pc.id }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -117,6 +148,17 @@ Deno.serve(async (req) => {
       await sb.auth.admin.updateUserById(cliente.user_id, { password: tempPass });
       await sb.from('portal_logs').insert({ portal_cliente_id: id, acao: 'senha_redefinida_por_admin', detalhes: {} } as any);
       await sendWa(cliente.whatsapp, `Olá ${cliente.nome}!\n\nSua nova senha temporária do Portal do Cliente ScD Advocacia é:\n\n*${tempPass}*\n\nTroque no primeiro acesso.`);
+    } else if (action === 'send_login_info') {
+      if (!cliente.whatsapp) throw new Error('Cliente sem WhatsApp cadastrado');
+      const tempPass = Math.random().toString(36).slice(-10) + 'A1!';
+      await sb.auth.admin.updateUserById(cliente.user_id, { password: tempPass });
+      const zapi = await sendWa(cliente.whatsapp, portalLoginMessage(cliente, tempPass));
+      await sb.from('portal_logs').insert({
+        portal_cliente_id: id,
+        acao: 'dados_login_enviados_zapi',
+        detalhes: { canal: 'z-api', messageId: zapi?.messageId || zapi?.id || zapi?.zaapId || null },
+      } as any);
+      return new Response(JSON.stringify({ ok: true, sent: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     } else if (action === 'sync_processos') {
       // Executa e aguarda a sincronização individual para retornar o resultado real ao painel.
       const syncResp = await fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
