@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export default function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  const [status, setStatus] = useState<"loading" | "ok" | "no-cliente" | "inativo">("loading");
+  const [status, setStatus] = useState<"loading" | "ok" | "no-cliente" | "inativo" | "bloqueado">("loading");
 
   useEffect(() => {
     let cancel = false;
@@ -13,13 +13,19 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
       if (!user) return;
       const { data } = await supabase
         .from("portal_clientes" as any)
-        .select("status")
+        .select("status,bloqueado")
         .eq("user_id", user.id)
         .maybeSingle();
       if (cancel) return;
-      if (!data) setStatus("no-cliente");
-      else if ((data as any).status !== "ativo") setStatus("inativo");
-      else setStatus("ok");
+      const row = data as any;
+      if (!row) setStatus("no-cliente");
+      else if (row.bloqueado) setStatus("bloqueado");
+      else if (row.status !== "ativo") setStatus("inativo");
+      else {
+        setStatus("ok");
+        // Marca último acesso (fire-and-forget)
+        supabase.from("portal_clientes" as any).update({ ultimo_acesso: new Date().toISOString() } as any).eq("user_id", user.id).then();
+      }
     })();
     return () => { cancel = true; };
   }, [user]);
@@ -35,14 +41,25 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
     );
   }
 
-  if (!user) return <Navigate to="/portal/login" replace />;
+  if (!user) return <Navigate to="/portal-cliente/login" replace />;
 
   if (status === "no-cliente") {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-background text-center">
         <div className="max-w-md space-y-3">
           <h1 className="text-xl font-bold">Cadastro não encontrado</h1>
-          <p className="text-muted-foreground">Sua conta ainda não está vinculada como cliente do portal. Complete o cadastro em <a className="text-primary underline" href="/portal/cadastro">/portal/cadastro</a>.</p>
+          <p className="text-muted-foreground">Sua conta ainda não está vinculada como cliente do portal. Complete o cadastro em <a className="text-primary underline" href="/portal-cliente/cadastro">/portal-cliente/cadastro</a>.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "bloqueado") {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-background text-center">
+        <div className="max-w-md space-y-3">
+          <h1 className="text-xl font-bold">Acesso bloqueado</h1>
+          <p className="text-muted-foreground">Seu acesso foi bloqueado pelo escritório. Entre em contato pelo WhatsApp (98) 97022-7644.</p>
         </div>
       </div>
     );
