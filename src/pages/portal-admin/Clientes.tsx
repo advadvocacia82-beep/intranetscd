@@ -228,6 +228,8 @@ export default function Clientes() {
       <EditDialog cliente={editing} onClose={() => setEditing(null)} onSave={(p) => callAdmin({ action: "update", id: editing.id, ...p }).then(() => setEditing(null))} busy={busy} />
       {/* Novo */}
       <NovoDialog open={novoOpen} onClose={() => setNovoOpen(false)} onSave={(p) => callAdmin({ action: "create", ...p }).then(() => setNovoOpen(false))} busy={busy} />
+      {/* Upload documento */}
+      <UploadDocDialog cliente={uploadCliente} onClose={() => setUploadCliente(null)} />
     </div>
   );
 }
