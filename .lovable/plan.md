@@ -1,51 +1,87 @@
-## Plano de correção do Portal do Cliente com ADVBox
+# Portal do Cliente — Sync automático + Redesign
 
-### Diagnóstico confirmado
-- Os clientes do Portal têm CPF válido e existem no cache do ADVBox por CPF.
-- Exemplo confirmado no banco:
-  - **SUELI PEREIRA DIAS**: CPF encontrado no ADVBox, **18 processos** no cache.
-  - **LEONARDO RIBEIRO DE ARAUJO**: CPF encontrado no ADVBox, **5 processos** no cache.
-- Mesmo assim, o Portal mostra **0 processos**, porque a sincronização não está sendo efetivamente executada a partir do botão/fluxo atual.
-- Também encontrei que a ação individual “Vincular processos (ADVBox)” apenas dispara a função em background e retorna sucesso antes de confirmar se vinculou algo.
+O portal já possui `portal-sync-processos` funcional (busca por CPF, importa lawsuits + movements, deduplica, valida CNJ de 20 dígitos, upsert em `portal_processos_vinculados` e `portal_movimentacoes`). Vou reforçar os **gatilhos** de execução, o **feedback visual** e refazer o **design** do portal e documentos.
 
-### O que vou ajustar
+---
 
-1. **Corrigir a sincronização individual no painel administrativo**
-   - Alterar a ação “Vincular processos (ADVBox)” para chamar a função de sincronização e aguardar o resultado real.
-   - Mostrar mensagem clara com quantidade de processos e andamentos importados.
-   - Atualizar a tabela imediatamente após concluir.
+## 1. Sincronização automática pós-cadastro
 
-2. **Garantir o cruzamento por CPF normalizado**
-   - Manter a prioridade por CPF do cliente do Portal.
-   - Buscar no ADVBox comparando CPF/documento sem pontos, traços ou espaços.
-   - Salvar o `advbox_client_id` encontrado no cadastro do cliente do Portal.
+Onde disparar `portal-sync-processos` com service key (via `x-internal-key`):
 
-3. **Importar processos com número CNJ**
-   - Buscar os processos no ADVBox pelo cliente encontrado via CPF.
-   - Gravar em “Processos Vinculados” o número CNJ (`numero_processo`) e demais dados disponíveis: tipo de ação, tribunal, comarca, vara, responsável, status e última atualização.
-   - Quando o número CNJ principal estiver vazio, usar fallback dos dados brutos do ADVBox para não deixar o processo invisível.
+- **portal-admin-cliente**: ao criar/reaproveitar cliente, disparar sync em background (fire-and-forget) logo após atualizar `advbox_client_id`.
+- **portal-verificar-codigo** (fluxo self-signup): ao concluir verificação de CPF, disparar sync.
+- **Primeiro login do cliente**: hook no `PortalHome` chama edge se `ultima_sincronizacao_advbox` for null ou > 6h.
+- **Cron a cada 6h**: já existe `portal-cron-sync` horário → ajustar cadência ou manter (aceitável).
+- **Botão "Atualizar processos"** já existente permanece.
 
-4. **Importar andamentos processuais**
-   - Buscar os andamentos do ADVBox para cada processo vinculado.
-   - Gravar no Portal com data, texto original e identificação do andamento para evitar duplicidade.
-   - Se o processo não tiver andamento no cache, ele ainda aparecerá na lista de processos.
+## 2. Estado visual da sincronização
 
-5. **Corrigir o botão global “Sincronizar clientes, processos e andamentos do ADVBox”**
-   - Fazer o botão exibir resultado detalhado por cliente.
-   - Invalidar e recarregar as consultas de Clientes, Processos Vinculados e visão do cliente depois da sincronização.
+**Portal (cliente):** no topo de `PortalProcessos`:
 
-6. **Validar com dados reais**
-   - Testar a função com os clientes já visíveis na tela.
-   - Confirmar que os processos aparecem em “Processos Vinculados”.
-   - Confirmar que o portal individual do cliente passa a listar processos e andamentos.
+- Se `status_sincronizacao === 'pending'` ou primeira execução → banner "Sincronizando seus processos…" com spinner.
+- Se `nao_encontrado`/`duplicado` E `ultima_sincronizacao_advbox` recente (< 2 min) → mostrar o mesmo banner de sincronização (não dizer que não há processos ainda).
+- Após 2 min sem resultado → "Estamos verificando seus processos no sistema do escritório."
+- Rodapé: "Última atualização: <data/hora>" + botão "Atualizar agora".
 
-### Arquivos que serão alterados
-- `supabase/functions/portal-admin-cliente/index.ts`
-- `supabase/functions/portal-sync-processos/index.ts`
-- `src/pages/portal-admin/Clientes.tsx`
-- Se necessário para exibição final: página do portal do cliente/processos vinculados correspondente.
+**Admin (`portal-admin/Clientes.tsx`):** nova coluna/painel com CPF, `processos_encontrados` (via join count), última sync, status colorido, erro (se houver), botão "Sincronizar".
 
-### Resultado esperado
-- Ao clicar em sincronizar, o sistema usa o CPF do cliente, localiza o cliente no ADVBox, importa os processos com CNJ e importa os andamentos.
-- A coluna “Processos” deixa de ficar zerada quando há processos no ADVBox.
-- O cliente consegue visualizar seus processos e movimentações no Portal.
+## 3. Redesign do Portal do Cliente
+
+Manter estilo mobile-first já existente, mas mais **compacto e premium**:
+
+- Reduzir tamanhos de título (h1 `text-xl`, não `text-3xl`).
+- Cards de home com ícone circular menor, título curto, descrição 1 linha.
+- Reordenar home: **Meus Processos → Atualizações → Documentos → Mensagens → Meu Perfil → Alterar Senha**.
+- FAB do chat com `bottom: env(safe-area-inset-bottom) + 16px`, não sobrepor navegação.
+- Header fixo mais fino (48px).
+- Espaçamento consistente (`gap-3`, `p-4`).
+- Ícones padronizados via lucide (já em uso).
+
+Arquivos: `PortalLayout.tsx`, `PortalHome.tsx`, `PortalProcessos.tsx`, `PortalDocumentos.tsx`, `PortalPerfil.tsx`, `PortalMensagens.tsx`, `ChatFab.tsx`.
+
+## 4. Área de Documentos
+
+**Admin (`portal-admin/DocumentosAdmin.tsx`):**
+
+- Novo dialog de upload com: cliente (search), processo vinculado (dropdown filtrado pelo cliente), título, categoria (select: Petição/Comprovante/Contrato/Decisão/Outros), descrição, arquivo, toggle "Autorizado para o cliente ver".
+- Tabela: cliente, título, processo, categoria, data, tamanho, badge autorizado/oculto, ações (toggle visibilidade, substituir versão, excluir).
+- Registrar em `portal_logs` cada ação (upload/toggle/delete/replace).
+
+**Cliente (`PortalDocumentos.tsx`):**
+
+- Cards compactos com título, processo, categoria (badge), data, tamanho, botões Visualizar (signed URL) e Baixar.
+- Filtros: processo (select), categoria (chips), período (mês/tudo).
+- Empty state melhorado.
+
+## 5. Migração de schema (mínima)
+
+Colunas novas em `portal_documentos` se ainda não existirem: `categoria text`, `descricao text`, `processo_vinculado_id uuid` (fk portal_processos_vinculados), `tamanho_bytes bigint`, `versao int default 1`. Manter `autorizado` boolean já existente.
+
+Coluna `status_sincronizacao text` já existe em `portal_clientes` (confirmar antes de recriar).
+
+## 6. Segurança (RLS)
+
+Confirmar que:
+- `portal_documentos`: SELECT policy exige `portal_cliente_id IN (SELECT id FROM portal_clientes WHERE user_id = auth.uid())` E `autorizado = true`.
+- `portal_processos_vinculados` / `portal_movimentacoes`: mesmo padrão.
+- `client_messages`: manter isolamento já corrigido.
+
+Sem novas tabelas — apenas verificar/ajustar policies existentes se necessário.
+
+---
+
+## Ordem de execução
+
+1. Migração: colunas novas em `portal_documentos` + verificar `status_sincronizacao` em `portal_clientes`.
+2. Editar `portal-admin-cliente` e `portal-verificar-codigo` para disparar sync pós-cadastro.
+3. Redesign: `PortalLayout`, `PortalHome`, `PortalProcessos` (com banner de sync), `PortalDocumentos`.
+4. Refazer `portal-admin/DocumentosAdmin.tsx` com dialog completo e tabela premium.
+5. Publicar (bloqueio pré-existente do `crm_leads` continua — reporto ao final).
+
+## Fora de escopo
+
+- Não vou reescrever `portal-sync-processos` (já robusto).
+- Não vou mexer no chatbot IA (já isolado por usuário).
+- Não vou publicar automaticamente sem antes resolver o achado crítico do `crm_leads` — vou perguntar se você quer que eu corrija essas policies para liberar o deploy.
+
+Confirma para eu executar?

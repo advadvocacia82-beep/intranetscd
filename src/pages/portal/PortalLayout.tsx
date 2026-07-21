@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { usePortalCliente } from "@/hooks/usePortalCliente";
+import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -22,11 +24,23 @@ const navItems = [
 
 export default function PortalLayout() {
   const { user, signOut } = useAuth();
+  const { cliente } = usePortalCliente();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const name = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Cliente";
   const initials = name.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase();
+
+  // Auto-sync ADVBox: dispara em background no primeiro acesso ou se a última sync > 6h.
+  const autoSyncRef = useRef(false);
+  useEffect(() => {
+    if (!cliente?.id || autoSyncRef.current) return;
+    const ultima = cliente.ultima_sincronizacao_advbox ? new Date(cliente.ultima_sincronizacao_advbox).getTime() : 0;
+    const stale = !ultima || Date.now() - ultima > 6 * 60 * 60 * 1000;
+    if (!stale) return;
+    autoSyncRef.current = true;
+    supabase.functions.invoke("portal-sync-processos", { body: { portal_cliente_id: cliente.id } }).catch(() => {});
+  }, [cliente?.id, cliente?.ultima_sincronizacao_advbox]);
 
   const isActive = (path: string, end?: boolean) =>
     end ? location.pathname === path : location.pathname.startsWith(path);

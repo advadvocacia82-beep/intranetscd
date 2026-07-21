@@ -6507,7 +6507,9 @@ export type Database = {
       portal_documentos: {
         Row: {
           autorizado: boolean
+          categoria: string | null
           created_at: string
+          descricao: string | null
           id: string
           mime_type: string | null
           nome: string
@@ -6515,10 +6517,14 @@ export type Database = {
           portal_cliente_id: string
           processo_id: string | null
           storage_path: string
+          tamanho_bytes: number | null
+          versao: number
         }
         Insert: {
           autorizado?: boolean
+          categoria?: string | null
           created_at?: string
+          descricao?: string | null
           id?: string
           mime_type?: string | null
           nome: string
@@ -6526,10 +6532,14 @@ export type Database = {
           portal_cliente_id: string
           processo_id?: string | null
           storage_path: string
+          tamanho_bytes?: number | null
+          versao?: number
         }
         Update: {
           autorizado?: boolean
+          categoria?: string | null
           created_at?: string
+          descricao?: string | null
           id?: string
           mime_type?: string | null
           nome?: string
@@ -6537,6 +6547,8 @@ export type Database = {
           portal_cliente_id?: string
           processo_id?: string | null
           storage_path?: string
+          tamanho_bytes?: number | null
+          versao?: number
         }
         Relationships: [
           {

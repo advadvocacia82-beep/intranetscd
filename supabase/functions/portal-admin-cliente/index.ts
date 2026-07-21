@@ -118,6 +118,12 @@ Deno.serve(async (req) => {
         try {
           await sendWa(existing.whatsapp || wa, portalLoginMessage(existing, tempPass));
         } catch (e) { console.error('[create/reuse] sendWa falhou', e); }
+        // Reforça sync em background após reaproveitamento.
+        fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
+          body: JSON.stringify({ portal_cliente_id: existing.id }),
+        }).catch(() => {});
         return new Response(JSON.stringify({ ok: true, id: existing.id, reused: true, preserved: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
@@ -162,8 +168,16 @@ Deno.serve(async (req) => {
 
       await sb.from('portal_notif_prefs').insert({ portal_cliente_id: pc.id } as any);
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'criado_por_admin', detalhes: {} } as any);
+      await sb.from('portal_clientes').update({ status_sincronizacao: 'pendente' }).eq('id', pc.id);
 
       await sendWa(wa, portalLoginMessage({ nome: body.nome, email, cpf }, tempPass));
+
+      // Fire-and-forget: sincroniza processos do ADVBox em background para exibir imediatamente após primeiro acesso.
+      fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
+        body: JSON.stringify({ portal_cliente_id: pc.id }),
+      }).catch((err) => console.error('[portal-admin-cliente] auto-sync falhou', err));
 
       return new Response(JSON.stringify({ ok: true, id: pc.id }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }

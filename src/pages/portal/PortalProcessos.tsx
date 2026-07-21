@@ -1,21 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { usePortalCliente } from "@/hooks/usePortalCliente";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Scale, FolderOpen, ChevronRight, MessageCircle } from "lucide-react";
-import { format } from "date-fns";
+import { Loader2, Scale, FolderOpen, ChevronRight, MessageCircle, RefreshCw, Clock } from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { PORTAL_WHATSAPP_URL } from "@/config/portal";
+import { toast } from "sonner";
 
 const WA_LINK = `${PORTAL_WHATSAPP_URL}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu processo.")}`;
 
 export default function PortalProcessos() {
-  const { cliente, loading: clienteLoading } = usePortalCliente();
+  const { cliente, loading: clienteLoading, refetch: refetchCliente } = usePortalCliente();
+  const qc = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
 
-  const { data: processos = [], isLoading } = useQuery({
+  const { data: processos = [], isLoading, refetch: refetchProcessos } = useQuery({
     queryKey: ["portal-processos-v", cliente?.id],
     enabled: !!cliente?.id,
     queryFn: async () => {
@@ -25,7 +29,6 @@ export default function PortalProcessos() {
         .eq("portal_cliente_id", cliente!.id)
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      // Somente processos com CNJ válido (20 dígitos) e pelo menos 1 andamento no ADVBox
       return ((data || []) as any[]).filter((p) => {
         const cnj = String(p.numero_processo || "").replace(/\D/g, "");
         const movs = p.portal_movimentacoes?.[0]?.count ?? 0;
@@ -34,70 +37,116 @@ export default function PortalProcessos() {
     },
   });
 
+  const sincronizar = async () => {
+    if (!cliente?.id || syncing) return;
+    setSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("portal-sync-processos", {
+        body: { portal_cliente_id: cliente.id },
+      });
+      if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+      toast.success("Processos atualizados");
+      await Promise.all([refetchCliente(), refetchProcessos()]);
+      qc.invalidateQueries({ queryKey: ["portal-home-count"] });
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível atualizar agora");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const ultimaSync = cliente?.ultima_sincronizacao_advbox ? new Date(cliente.ultima_sincronizacao_advbox) : null;
+  const status = cliente?.status_sincronizacao as string | undefined;
+  const nuncaSincronizou = !ultimaSync;
+  const recemSincronizou = ultimaSync && Date.now() - ultimaSync.getTime() < 2 * 60 * 1000;
+  // Mostra "sincronizando" enquanto não temos processos e a sync é recente OU nunca rodou
+  const mostrarSincronizando =
+    processos.length === 0 && (nuncaSincronizou || (recemSincronizou && (status === "nao_encontrado" || status === "pendente"))) || syncing;
+
   if (clienteLoading || isLoading) {
-    return <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+    return <div className="flex items-center justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>;
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-display font-bold text-foreground flex items-center gap-3">
-          <Scale className="w-7 h-7 text-primary" aria-hidden />
-          Meus Processos
-        </h1>
-        <p className="text-base text-muted-foreground mt-1">
-          Acompanhe o andamento de cada caso em linguagem simples.
-        </p>
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-display font-bold text-foreground flex items-center gap-2">
+            <Scale className="w-5 h-5 text-primary" aria-hidden />
+            Meus Processos
+          </h1>
+          <p className="text-xs text-muted-foreground mt-0.5">Andamento em linguagem simples.</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={sincronizar} disabled={syncing} className="h-9 shrink-0">
+          {syncing ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1.5" />}
+          Atualizar
+        </Button>
       </div>
 
-      {processos.length === 0 ? (
-        <Card className="p-6 sm:p-8 text-center space-y-4">
-          <div className="mx-auto w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-            <FolderOpen size={32} className="text-muted-foreground" aria-hidden />
-          </div>
-          <div className="space-y-2">
-            <p className="text-lg font-semibold">Você ainda não possui processos vinculados.</p>
-            <p className="text-base text-muted-foreground">
-              Assim que o escritório cadastrar seu processo, ele aparecerá aqui.
+      {/* Status da sincronização */}
+      <Card className="p-3 flex items-center gap-3 bg-muted/40">
+        <Clock className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden />
+        <div className="flex-1 min-w-0 text-xs">
+          {mostrarSincronizando ? (
+            <p className="text-foreground">Sincronizando seus processos…</p>
+          ) : ultimaSync ? (
+            <p className="text-muted-foreground">
+              Última atualização: {formatDistanceToNow(ultimaSync, { locale: ptBR, addSuffix: true })}
             </p>
-            <p className="text-sm text-muted-foreground">Caso tenha dúvidas, fale conosco pelo WhatsApp.</p>
+          ) : (
+            <p className="text-muted-foreground">Aguardando primeira sincronização…</p>
+          )}
+        </div>
+      </Card>
+
+      {processos.length === 0 ? (
+        <Card className="p-5 text-center space-y-3">
+          <div className="mx-auto w-14 h-14 rounded-full bg-muted flex items-center justify-center">
+            <FolderOpen size={26} className="text-muted-foreground" aria-hidden />
           </div>
-          <Button asChild size="lg" className="w-full sm:w-auto h-12 text-base bg-[#25D366] hover:bg-[#20bd5a] text-white">
+          <div className="space-y-1.5">
+            <p className="text-base font-semibold">
+              {mostrarSincronizando ? "Sincronizando seus processos…" : "Estamos verificando seus processos no sistema do escritório."}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {mostrarSincronizando
+                ? "Isso pode levar alguns instantes na primeira vez."
+                : "Se você acredita que já deveria ter processos aqui, fale com o escritório."}
+            </p>
+          </div>
+          <Button asChild size="sm" className="h-10 bg-[#25D366] hover:bg-[#20bd5a] text-white">
             <a href={WA_LINK} target="_blank" rel="noopener noreferrer">
-              <MessageCircle className="w-5 h-5 mr-2" /> Falar com o Escritório
+              <MessageCircle className="w-4 h-4 mr-1.5" /> Falar com o Escritório
             </a>
           </Button>
         </Card>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid gap-2.5">
           {processos.map((p: any) => (
-            <Link key={p.id} to={`/portal-cliente/processo/${p.id}`} className="block focus:outline-none focus:ring-2 focus:ring-primary rounded-2xl">
-              <Card className="p-4 sm:p-5 hover:border-primary transition-colors active:scale-[0.99]">
+            <Link key={p.id} to={`/portal-cliente/processo/${p.id}`} className="block focus:outline-none focus:ring-2 focus:ring-primary rounded-xl">
+              <Card className="p-3.5 hover:border-primary transition-colors active:scale-[0.99]">
                 <div className="flex items-start gap-3">
-                  <div className="p-2.5 rounded-xl bg-primary/10 shrink-0">
-                    <Scale className="w-5 h-5 text-primary" aria-hidden />
+                  <div className="p-2 rounded-lg bg-primary/10 shrink-0">
+                    <Scale className="w-4 h-4 text-primary" aria-hidden />
                   </div>
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <h3 className="font-semibold text-base sm:text-lg text-foreground leading-snug break-words">
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <h3 className="font-semibold text-sm text-foreground leading-snug break-words">
                       {p.nome_simples || p.tipo_acao || p.numero_processo || "Processo"}
                     </h3>
-                    <p className="text-sm text-muted-foreground break-all">Nº {p.numero_processo || "—"}</p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <p className="text-xs text-muted-foreground break-all">Nº {p.numero_processo || "—"}</p>
+                    <div className="flex flex-wrap gap-1">
                       {(p.status_amigavel || p.status) && (
-                        <Badge className="text-xs">{p.status_amigavel || p.status}</Badge>
+                        <Badge className="text-[10px] h-5">{p.status_amigavel || p.status}</Badge>
                       )}
-                      {p.tipo_acao && <Badge variant="outline" className="text-xs">{p.tipo_acao}</Badge>}
-                      {p.tribunal && <Badge variant="outline" className="text-xs">{p.tribunal}</Badge>}
+                      {p.tribunal && <Badge variant="outline" className="text-[10px] h-5">{p.tribunal}</Badge>}
                     </div>
                     {p.updated_at && (
-                      <p className="text-xs text-muted-foreground">
-                        Última atualização: {format(new Date(p.updated_at), "dd 'de' MMM 'de' yyyy", { locale: ptBR })}
+                      <p className="text-[10px] text-muted-foreground">
+                        Atualizado {format(new Date(p.updated_at), "dd/MM/yy", { locale: ptBR })}
                       </p>
                     )}
-                    <Button size="sm" variant="outline" className="mt-2 h-11 w-full sm:w-auto text-sm">
-                      Ver Processo <ChevronRight className="w-4 h-4 ml-1" />
-                    </Button>
                   </div>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 mt-1" />
                 </div>
               </Card>
             </Link>
