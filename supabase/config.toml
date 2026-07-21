@@ -169,7 +169,7 @@ verify_jwt = true
 verify_jwt = false
 
 [functions.portal-admin-cliente]
-verify_jwt = true
+verify_jwt = false
 
 [functions.portal-convite]
 verify_jwt = true
@@ -184,7 +184,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.portal-sync-processos]
-verify_jwt = true
+verify_jwt = false
 
 [functions.portal-traduzir-movimentacao]
 verify_jwt = false

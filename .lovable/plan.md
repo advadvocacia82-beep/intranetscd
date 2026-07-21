@@ -1,84 +1,51 @@
-# Reestruturação Completa — Portal do Cliente
+## Plano de correção do Portal do Cliente com ADVBox
 
-Refaço o módulo inteiro em duas áreas isoladas, unificando o menu (mantendo o item logo abaixo de "Dashboards" como principal e removendo o antigo `/comunicacao/portal`).
+### Diagnóstico confirmado
+- Os clientes do Portal têm CPF válido e existem no cache do ADVBox por CPF.
+- Exemplo confirmado no banco:
+  - **SUELI PEREIRA DIAS**: CPF encontrado no ADVBox, **18 processos** no cache.
+  - **LEONARDO RIBEIRO DE ARAUJO**: CPF encontrado no ADVBox, **5 processos** no cache.
+- Mesmo assim, o Portal mostra **0 processos**, porque a sincronização não está sendo efetivamente executada a partir do botão/fluxo atual.
+- Também encontrei que a ação individual “Vincular processos (ADVBox)” apenas dispara a função em background e retorna sucesso antes de confirmar se vinculou algo.
 
-## 1. Unificação do menu (sidebar)
+### O que vou ajustar
 
-- Remover a entrada duplicada em "Comunicação → Portal" (`/comunicacao/portal`).
-- Substituir o item atual "Portal do Cliente" (abaixo de Dashboards) por um **grupo colapsável** com submenus:
-  - Visão Geral → `/portal-admin`
-  - Clientes → `/portal-admin/clientes`
-  - Processos Vinculados → `/portal-admin/processos`
-  - Convites e Links → `/portal-admin/convites`
-  - Atualizações Enviadas → `/portal-admin/atualizacoes`
-  - Documentos → `/portal-admin/documentos`
-  - Configurações → `/portal-admin/configuracoes`
-  - Logs → `/portal-admin/logs`
+1. **Corrigir a sincronização individual no painel administrativo**
+   - Alterar a ação “Vincular processos (ADVBox)” para chamar a função de sincronização e aguardar o resultado real.
+   - Mostrar mensagem clara com quantidade de processos e andamentos importados.
+   - Atualizar a tabela imediatamente após concluir.
 
-`/admin/portal-cliente` e `/comunicacao/portal` passam a redirecionar para `/portal-admin`.
+2. **Garantir o cruzamento por CPF normalizado**
+   - Manter a prioridade por CPF do cliente do Portal.
+   - Buscar no ADVBox comparando CPF/documento sem pontos, traços ou espaços.
+   - Salvar o `advbox_client_id` encontrado no cadastro do cliente do Portal.
 
-## 2. Área externa isolada `/portal-cliente/*`
+3. **Importar processos com número CNJ**
+   - Buscar os processos no ADVBox pelo cliente encontrado via CPF.
+   - Gravar em “Processos Vinculados” o número CNJ (`numero_processo`) e demais dados disponíveis: tipo de ação, tribunal, comarca, vara, responsável, status e última atualização.
+   - Quando o número CNJ principal estiver vazio, usar fallback dos dados brutos do ADVBox para não deixar o processo invisível.
 
-Layout público SEM sidebar/topbar da intranet. Rotas:
+4. **Importar andamentos processuais**
+   - Buscar os andamentos do ADVBox para cada processo vinculado.
+   - Gravar no Portal com data, texto original e identificação do andamento para evitar duplicidade.
+   - Se o processo não tiver andamento no cache, ele ainda aparecerá na lista de processos.
 
-- `/portal-cliente/login` — CPF + senha, mostrar/ocultar, lembrar, esqueci senha, suporte WhatsApp.
-- `/portal-cliente/cadastro` — Nome, CPF, WhatsApp, senha, confirmação.
-- `/portal-cliente/verificar` — código de 6 dígitos.
-- `/portal-cliente/recuperar-senha` — fluxo por código WhatsApp.
-- `/portal-cliente/inicio`, `/processos`, `/processos/:id`, `/documentos`, `/perfil` (área logada, layout acessível).
+5. **Corrigir o botão global “Sincronizar clientes, processos e andamentos do ADVBox”**
+   - Fazer o botão exibir resultado detalhado por cliente.
+   - Invalidar e recarregar as consultas de Clientes, Processos Vinculados e visão do cliente depois da sincronização.
 
-Rotas antigas `/portal/*` passam a redirecionar para `/portal-cliente/*` (mantém compatibilidade com convites já enviados).
+6. **Validar com dados reais**
+   - Testar a função com os clientes já visíveis na tela.
+   - Confirmar que os processos aparecem em “Processos Vinculados”.
+   - Confirmar que o portal individual do cliente passa a listar processos e andamentos.
 
-## 3. Área administrativa (intranet)
+### Arquivos que serão alterados
+- `supabase/functions/portal-admin-cliente/index.ts`
+- `supabase/functions/portal-sync-processos/index.ts`
+- `src/pages/portal-admin/Clientes.tsx`
+- Se necessário para exibição final: página do portal do cliente/processos vinculados correspondente.
 
-Nova pasta `src/pages/portal-admin/` com uma página por submenu:
-
-- **VisãoGeral**: KPIs (clientes, ativos, pendentes, convites abertos, atualizações 7d, WhatsApp falhas), link público destacado com **Copiar / Abrir / Enviar por WhatsApp / Gerar convite individual**.
-- **Clientes**: tabela com Nome, CPF, WhatsApp, e-mail, status, nº processos, cadastrado em, último acesso, verificação WA, ações. Botão **+ Novo cliente**. Ações por linha: Visualizar, Editar, Gerar link, Enviar convite, Redefinir senha, Alterar WhatsApp, Vincular processo, Bloquear/Desbloquear, Excluir acesso, Ver histórico. Dialog de edição com todos os campos + preferências e observações. Update imediato via React Query.
-- **ProcessosVinculados**: lista `portal_processos_vinculados` com busca, filtro por cliente, ações de vincular manual (busca no ADVBox), remover vínculo, corrigir vínculo.
-- **Convites**: `portal_convites` com status (Não enviado, Enviado, Visualizado, Cadastro iniciado, Concluído, Expirado, Cancelado), reenviar, cancelar, copiar link com token.
-- **Atualizações**: `portal_movimentacoes` com filtros por período/cliente, coluna WhatsApp enviado/falha, botão reenviar.
-- **Documentos**: reaproveita dialog atual expandido em página inteira, com upload, vínculo a processo, autorizado sim/não, remover.
-- **Configurações**: preferências globais (link base, texto padrão de convite, janela de bloqueio por tentativas).
-- **Logs**: `portal_logs` com filtros por ação, cliente e data.
-
-## 4. Backend (edge functions e migrations)
-
-Migration única:
-
-- `portal_convites`: adicionar `token uuid unique`, `status text`, `visualizado_at`, `iniciado_at`, `cancelado_at`, `expires_at` (se faltar). GRANTs + RLS admin-only.
-- `portal_clientes`: adicionar `bloqueado boolean default false`, `bloqueado_motivo text`, `ultimo_acesso timestamptz`, `observacoes text`, `email text`. Trigger `updated_at`.
-- `portal_verificacao_codigos`: adicionar índice em (cpf, finalidade, usado, expires_at) — já existe uso.
-- Nova view `v_portal_clientes_admin` juntando cliente + contagem de processos + último log de acesso.
-
-Edge functions (novas/atualizadas):
-
-- `portal-admin-cliente` (POST/PATCH/DELETE) — CRUD admin usando service role: criar cliente (com auth user), editar, alterar WhatsApp (com re-verificação opcional), redefinir senha (gera senha temp + envia WhatsApp), bloquear/desbloquear, excluir.
-- `portal-convite` (já existe) — expandir para gerar token, status e reenvio.
-- `portal-vincular-processo` — busca ADVBox por CPF/ID/nome/WhatsApp e cria linha em `portal_processos_vinculados`.
-- `portal-solicitar-codigo` / `portal-verificar-codigo` — já existem, ok.
-- `portal-recuperar-senha` — envia código; `portal-redefinir-senha` — valida código e faz `auth.admin.updateUserById`.
-- `portal-traduzir-movimentacao` — já existe; ajustar system prompt para o formato "O que aconteceu / O que significa / Cliente precisa / Escritório já cuida / Próximo passo".
-
-## 5. Detalhes técnicos
-
-- Layout externo em `src/pages/portal-cliente/PortalClienteLayout.tsx` (sem AppLayout).
-- `ClientProtectedRoute` passa a usar `/portal-cliente/login` como fallback.
-- `AccessibilityBar` reaproveitado.
-- Sessões separadas: cliente autentica em Supabase Auth com metadata `is_client=true`; `ProtectedRoute` da intranet rejeita `is_client`, `ClientProtectedRoute` exige `is_client`.
-- Tradução IA continua via Lovable AI Gateway (openai/gpt-5.5) na função `portal-traduzir-movimentacao`.
-- Link público derivado de `window.location.origin` no admin (funciona no preview e em produção).
-
-## 6. Escopo excluído (para não estourar)
-
-- TTS (já existe) — mantido como está.
-- Redesenho visual profundo da área externa — manter layout atual acessível, ajustando só onde a rota mudar.
-- Upload de documento pelo cliente (foto) — botão fica visível mas usa fluxo já existente de mensagens/documentos; se faltar, entra como observação "em breve" em vez de meia-implementação.
-
-## 7. Publicação
-
-Ao final: `preview_ui--publish` conforme instrução do usuário.
-
----
-
-Confirma que posso executar tudo isso de uma vez? Como é uma reestruturação grande, quero garantir antes de escrever ~15 arquivos e rodar migration + 4 edge functions novas.
+### Resultado esperado
+- Ao clicar em sincronizar, o sistema usa o CPF do cliente, localiza o cliente no ADVBox, importa os processos com CNJ e importa os andamentos.
+- A coluna “Processos” deixa de ficar zerada quando há processos no ADVBox.
+- O cliente consegue visualizar seus processos e movimentações no Portal.

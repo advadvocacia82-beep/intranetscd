@@ -43,12 +43,25 @@ export default function PortalHome() {
     !!user,
     `msgs-${user?.id}`,
   );
-  const atualizacoes = useCount(
-    "portal_movimentacoes",
-    (q) => q,
-    !!cliente?.id,
-    `mov-${cliente?.id}`,
-  );
+  const atualizacoes = useQuery({
+    queryKey: ["portal-home-count", `mov-${cliente?.id}`],
+    enabled: !!cliente?.id,
+    queryFn: async () => {
+      const { data: processosCliente, error: procError } = await supabase
+        .from("portal_processos_vinculados" as any)
+        .select("id")
+        .eq("portal_cliente_id", cliente!.id);
+      if (procError) return 0;
+      const ids = (processosCliente || []).map((p: any) => p.id).filter(Boolean);
+      if (!ids.length) return 0;
+      const { count, error } = await supabase
+        .from("portal_movimentacoes" as any)
+        .select("id", { count: "exact", head: true })
+        .in("processo_id", ids);
+      if (error) return 0;
+      return count || 0;
+    },
+  });
 
   const cards = [
     { title: "Meus Processos", desc: "Veja o andamento dos seus casos", icon: Scale, path: "/portal-cliente/processos", count: processos.data, color: "bg-primary/10 text-primary" },

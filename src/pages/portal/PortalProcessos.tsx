@@ -73,11 +73,11 @@ export default function PortalProcessos() {
                   </div>
                   <div className="flex-1 min-w-0 space-y-2">
                     <h3 className="font-semibold text-base sm:text-lg text-foreground leading-snug break-words">
-                      {p.nome_simples || p.tipo_acao || "Processo"}
+                      {p.nome_simples || p.tipo_acao || p.numero_processo || "Processo"}
                     </h3>
                     <p className="text-sm text-muted-foreground break-all">Nº {p.numero_processo || "—"}</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {p.fase && <Badge className="text-xs">Fase: {p.fase}</Badge>}
+                      {p.status && <Badge className="text-xs">Status: {p.status}</Badge>}
                       {p.tipo_acao && <Badge variant="outline" className="text-xs">{p.tipo_acao}</Badge>}
                       {p.tribunal && <Badge variant="outline" className="text-xs">{p.tribunal}</Badge>}
                     </div>

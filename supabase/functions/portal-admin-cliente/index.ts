@@ -23,6 +23,14 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
     const sb = createClient(SUPABASE_URL, SERVICE_KEY);
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) throw new Error('Sessão obrigatória');
+    const { data: userData, error: userErr } = await sb.auth.getUser(token);
+    const userId = userData?.user?.id;
+    if (userErr || !userId) throw new Error('Sessão inválida');
+    const { data: allowed, error: allowedErr } = await sb.rpc('is_approved', { _user_id: userId });
+    if (allowedErr || allowed !== true) throw new Error('Sem permissão para administrar clientes');
+
     const body = await req.json();
     const { action, id } = body;
 
@@ -79,13 +87,20 @@ Deno.serve(async (req) => {
       await sb.from('portal_logs').insert({ portal_cliente_id: id, acao: 'senha_redefinida_por_admin', detalhes: {} } as any);
       await sendWa(cliente.whatsapp, `Olá ${cliente.nome}!\n\nSua nova senha temporária do Portal do Cliente ScD Advocacia é:\n\n*${tempPass}*\n\nTroque no primeiro acesso.`);
     } else if (action === 'sync_processos') {
-      // dispara sync individual
-      fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
+      // Executa e aguarda a sincronização individual para retornar o resultado real ao painel.
+      const syncResp = await fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
+        headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
         body: JSON.stringify({ portal_cliente_id: id }),
-      }).catch(() => {});
-      await sb.from('portal_logs').insert({ portal_cliente_id: id, acao: 'sync_disparado', detalhes: {} } as any);
+      });
+      const syncText = await syncResp.text();
+      let syncData: any = {};
+      try { syncData = syncText ? JSON.parse(syncText) : {}; } catch { syncData = { raw: syncText }; }
+      if (!syncResp.ok || syncData?.error) {
+        throw new Error(syncData?.error || `Falha ao sincronizar processos (${syncResp.status})`);
+      }
+      await sb.from('portal_logs').insert({ portal_cliente_id: id, acao: 'sync_concluido', detalhes: syncData } as any);
+      return new Response(JSON.stringify({ ok: true, sync: syncData }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     } else if (action === 'delete') {
       await sb.auth.admin.deleteUser(cliente.user_id).catch(() => {});
       await sb.from('portal_clientes').delete().eq('id', id);
