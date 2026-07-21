@@ -275,7 +275,8 @@ Deno.serve(async (req) => {
     // Histórico recente (últimas 12 mensagens da mesma conversa)
     let q = admin
       .from("client_messages")
-      .select("sender_type, content, created_at")
+      .select("id, sender_type, content, created_at")
+      .lte("created_at", msg.created_at)
       .order("created_at", { ascending: false })
       .limit(12);
     q = msg.processo_id
@@ -288,6 +289,11 @@ Deno.serve(async (req) => {
       role: m.sender_type === "cliente" ? "user" : "assistant",
       content: m.content,
     }));
+
+    const last = history[history.length - 1];
+    if (!last || last.role !== "user" || last.content !== msg.content) {
+      history.push({ role: "user", content: msg.content });
+    }
 
     const contextoSystem = `${nome ? `O cliente se chama ${nome}. Use o primeiro nome ao falar com ele.` : ""}${processosContexto}`;
     if (contextoSystem.trim()) {
