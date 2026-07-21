@@ -451,6 +451,16 @@ function PipelineScroller({
         </div>
       )}
 
+      {/* Screen-reader instructions */}
+      <p className="sr-only" id="pipeline-kbd-help">
+        Use as setas esquerda e direita para navegar entre as colunas do pipeline.
+        Home vai para a primeira coluna, End para a última. Page Up e Page Down rolam por várias colunas.
+      </p>
+      {/* Live region announcing the focused column */}
+      <div className="sr-only" aria-live="polite" role="status">
+        {focusedIndex !== null ? `${stages[focusedIndex]?.label}, coluna ${focusedIndex + 1} de ${stages.length}, ${(byStage[stages[focusedIndex]?.id] ?? []).length} leads` : ""}
+      </div>
+
       <div
         ref={kanbanRef}
         onScroll={onKanbanScroll}
@@ -459,11 +469,27 @@ function PipelineScroller({
         onMouseMove={onMouseMove}
         onMouseUp={endDrag}
         onMouseLeave={endDrag}
+        onKeyDown={onKanbanKeyDown}
+        role="list"
+        aria-label="Colunas do pipeline"
+        aria-describedby="pipeline-kbd-help"
         className="flex gap-3 overflow-x-auto pb-6 snap-x pipeline-thin-scroll select-none"
       >
-        {stages.map((stage) => (
-          <div key={stage.id} className="snap-start" data-lead-card>
-            <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} onAcceptAi={acceptAiSuggestion} onDismissAi={dismissAiSuggestion} />
+        {stages.map((stage, i) => (
+          <div key={stage.id} role="listitem" className="snap-start" data-lead-card>
+            <StageColumn
+              stage={stage}
+              leads={byStage[stage.id] ?? []}
+              isOver={overId === stage.id}
+              onEdit={openEdit}
+              onNote={openNote}
+              onDelete={setDeleteLead}
+              onAcceptAi={acceptAiSuggestion}
+              onDismissAi={dismissAiSuggestion}
+              columnRef={(el) => { columnRefs.current[i] = el; }}
+              index={i}
+              total={stages.length}
+            />
           </div>
         ))}
       </div>
