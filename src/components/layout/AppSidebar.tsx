@@ -170,6 +170,7 @@ const navSections: NavSection[] = [
   {
     label: "Utilidades",
     icon: Wrench,
+    adminOnly: true,
     moduleKey: "utilidades",
     children: [
       { label: "QR Code", path: "/utilidades/qrcode" },
@@ -187,6 +188,7 @@ const navSections: NavSection[] = [
   {
     label: "Integrações",
     icon: Plug,
+    adminOnly: true,
     moduleKey: "integracoes",
     children: [
       { label: "Central", path: "/integracoes" },
