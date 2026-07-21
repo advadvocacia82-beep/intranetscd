@@ -946,13 +946,18 @@ export default function TransacoesPage() {
             size="sm"
             variant="outline"
             className="h-9 gap-1.5 text-xs"
-            onClick={() => {
-              internalQuery.refetch();
-              asaasQuery.refetch();
-              toast.success("Atualizando transações...");
+            onClick={async () => {
+              const t = toast.loading("Reconciliando status e recarregando...");
+              try {
+                await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
+              } catch (e) {
+                console.warn("[Transacoes] reconciliar falhou (segue com refetch)", e);
+              }
+              await Promise.all([internalQuery.refetch(), asaasQuery.refetch()]);
+              toast.success("Transações atualizadas", { id: t });
             }}
             disabled={internalQuery.isFetching || asaasQuery.isFetching}
-            title="Recarregar dados"
+            title="Reconciliar status e recarregar dados"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${internalQuery.isFetching || asaasQuery.isFetching ? "animate-spin" : ""}`} />
             Atualizar
