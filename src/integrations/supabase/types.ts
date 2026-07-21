@@ -2831,6 +2831,7 @@ export type Database = {
           id: string
           processo_id: string | null
           read_at: string | null
+          recipient_id: string | null
           sender_id: string
           sender_type: string
         }
@@ -2840,6 +2841,7 @@ export type Database = {
           id?: string
           processo_id?: string | null
           read_at?: string | null
+          recipient_id?: string | null
           sender_id: string
           sender_type?: string
         }
@@ -2849,6 +2851,7 @@ export type Database = {
           id?: string
           processo_id?: string | null
           read_at?: string | null
+          recipient_id?: string | null
           sender_id?: string
           sender_type?: string
         }
