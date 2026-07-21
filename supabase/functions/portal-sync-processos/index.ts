@@ -185,27 +185,35 @@ async function syncCliente(sb: any, portalClienteId: string) {
     .eq('id', pc.id);
 
   // 2) Buscar todos os processos deste cliente no cache local do ADVBox.
+  // Fonte única = ADVBox. Paginamos para nunca cortar em 1000 resultados.
   const cid = Number(advboxClientId);
-  const { data: lawsuits, error: lsErr } = await sb
-    .from('advbox_lawsuits')
-    .select('*')
-    .eq('customer_id', cid)
-    .order('updated_at', { ascending: false })
-    .limit(1000);
-  if (lsErr) throw lsErr;
+  const lawsuits = await fetchAllPages<any>(sb, (from, to) =>
+    sb
+      .from('advbox_lawsuits')
+      .select('*')
+      .eq('customer_id', cid)
+      .order('updated_at', { ascending: false })
+      .range(from, to),
+  );
 
   const uniqueLawsuits = uniqueByAdvboxId(lawsuits ?? []);
 
-  if (!uniqueLawsuits.length) {
+  // Filtro obrigatório: só processos com número CNJ válido (20 dígitos).
+  const cnjValidos = uniqueLawsuits.filter((l: any) => {
+    const raw: any = l.raw ?? {};
+    return isCnjValido(l.number || raw?.process_number || raw?.protocol_number);
+  });
+
+  if (!cnjValidos.length) {
     result.status = 'sem_processos';
-    result.mensagem = 'Nenhum processo encontrado para este CPF';
+    result.mensagem = 'Nenhum processo com CNJ válido encontrado para este CPF';
     await marcarSync(sb, pc.id, result);
     return result;
   }
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
-  for (const l of uniqueLawsuits) {
+  for (const l of cnjValidos) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
     if (!advboxProcessId) continue;
