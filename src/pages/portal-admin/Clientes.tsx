@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2 } from "lucide-react";
+import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn } from "lucide-react";
 import { format } from "date-fns";
 
 function maskCPF(v: string) {
@@ -100,6 +100,30 @@ export default function Clientes() {
     window.open(`https://wa.me/55${phone}?text=${msg}`, "_blank");
   };
 
+  const enviarDadosLogin = async (c: any) => {
+    const phone = (c.whatsapp || "").replace(/\D/g, "");
+    if (!phone) return toast.error("Cliente sem WhatsApp");
+    const loginUrl = `https://intranetscd.lovable.app/portal-cliente/login`;
+    const resetUrl = `https://intranetscd.lovable.app/portal-cliente/redefinir-senha`;
+    const cpfFmt = maskCPF(c.cpf || "");
+    const linhas = [
+      `Olá ${c.nome}! 👋`,
+      ``,
+      `Seus dados de acesso ao *Portal do Cliente ScD Advocacia*:`,
+      ``,
+      `🔗 Link: ${loginUrl}`,
+      c.email ? `📧 E-mail: ${c.email}` : null,
+      cpfFmt ? `🆔 CPF: ${cpfFmt}` : null,
+      ``,
+      `Você pode entrar com *e-mail + senha* ou *CPF + senha*.`,
+      `Esqueceu a senha? ${resetUrl}`,
+      ``,
+      `Qualquer dúvida, é só responder por aqui.`,
+    ].filter(Boolean).join("\n");
+    window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(linhas)}`, "_blank");
+    toast.success("Mensagem preparada no WhatsApp");
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-center">
@@ -184,6 +208,10 @@ export default function Clientes() {
                       </TableCell>
                       <TableCell className="text-xs">{c.created_at ? format(new Date(c.created_at), "dd/MM/yyyy") : "—"}</TableCell>
                       <TableCell className="text-right">
+                        <div className="flex items-center gap-1 justify-end">
+                          <Button size="sm" variant="outline" onClick={() => enviarDadosLogin(c)} title="Enviar dados de login por WhatsApp">
+                            <LogIn className="w-3.5 h-3.5 mr-1" /> Login
+                          </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button size="icon" variant="ghost"><MoreHorizontal className="w-4 h-4" /></Button>
@@ -192,6 +220,7 @@ export default function Clientes() {
                             <DropdownMenuItem onClick={() => setEditing(c)}><Pencil className="w-4 h-4 mr-2" /> Editar</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => gerarLink(c)}><Copy className="w-4 h-4 mr-2" /> Copiar link</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => enviarConviteWa(c)}><Send className="w-4 h-4 mr-2" /> Enviar por WhatsApp</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><LogIn className="w-4 h-4 mr-2" /> Enviar dados de login (WhatsApp)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => callAdmin({ action: "reset_password", id: c.id })}><KeyRound className="w-4 h-4 mr-2" /> Redefinir senha</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => callAdmin({ action: "sync_processos", id: c.id })}><RefreshCw className="w-4 h-4 mr-2" /> Vincular processos (ADVBox)</DropdownMenuItem>
@@ -207,6 +236,7 @@ export default function Clientes() {
                             }}><Trash2 className="w-4 h-4 mr-2" /> Excluir acesso</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
