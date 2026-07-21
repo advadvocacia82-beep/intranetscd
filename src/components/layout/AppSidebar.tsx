@@ -244,16 +244,16 @@ export default function AppSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Módulos globais: sempre visíveis a qualquer usuário aprovado,
-  // independentemente do toggle em system_modules (evita bloqueio quando
-  // a leitura da tabela falha por RLS ou o módulo é desmarcado por engano).
-  const ALWAYS_VISIBLE_MODULES = new Set(["comercial"]);
+  // Acesso ao menu Comercial é restrito: admins + usuários selecionados
+  // pelo admin em /admin/comercial-access.
+  const { hasComercialAccess } = useComercialAccess();
 
   const baseVisibleSections = navSections.filter((s) => {
     if (s.adminOnly && !isAdmin) return false;
+    if (s.moduleKey === "comercial" && !hasComercialAccess) return false;
     if (
       s.moduleKey &&
-      !ALWAYS_VISIBLE_MODULES.has(s.moduleKey) &&
+      s.moduleKey !== "comercial" &&
       !enabledModules.has(s.moduleKey)
     )
       return false;
