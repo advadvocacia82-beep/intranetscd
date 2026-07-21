@@ -9,19 +9,23 @@ import { useToast } from "@/hooks/use-toast";
 import { Mail, Lock, User, ArrowRight, Phone, ShieldCheck, KeyRound } from "lucide-react";
 import { motion } from "framer-motion";
 import { maskPhone, unmask } from "@/lib/masks";
+import { isValidCpf } from "@/lib/br-doc";
 import logo from "@/assets/logo-scd.jpeg";
 
 function maskCPF(v: string) {
   const d = v.replace(/\D/g, "").slice(0, 11);
   return d.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 }
+const isEmailFmt = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 export default function PortalCadastro() {
   const [etapa, setEtapa] = useState<1 | 2>(1);
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
+  const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [senha, setSenha] = useState("");
+  const [confirma, setConfirma] = useState("");
   const [codigo, setCodigo] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -31,10 +35,13 @@ export default function PortalCadastro() {
   if (user && !done) return <Navigate to="/portal-cliente" replace />;
 
   const solicitarCodigo = async () => {
-    if (!nome.trim() || unmask(cpf).length !== 11 || unmask(whatsapp).length < 10 || senha.length < 6) {
-      toast({ variant: "destructive", title: "Dados incompletos", description: "Preencha nome, CPF, WhatsApp e senha (mín. 6)." });
-      return;
-    }
+    if (!nome.trim()) return toast({ variant: "destructive", title: "Informe o nome completo" });
+    if (!isValidCpf(cpf)) return toast({ variant: "destructive", title: "CPF inválido" });
+    if (!isEmailFmt(email)) return toast({ variant: "destructive", title: "E-mail inválido" });
+    if (unmask(whatsapp).length < 10) return toast({ variant: "destructive", title: "WhatsApp inválido" });
+    if (senha.length < 6) return toast({ variant: "destructive", title: "Senha muito curta", description: "Mínimo 6 caracteres." });
+    if (senha !== confirma) return toast({ variant: "destructive", title: "As senhas não conferem" });
+
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("portal-solicitar-codigo", {
@@ -49,18 +56,14 @@ export default function PortalCadastro() {
   };
 
   const confirmarCodigo = async () => {
-    if (codigo.length !== 6) {
-      toast({ variant: "destructive", title: "Código inválido", description: "Digite os 6 dígitos." });
-      return;
-    }
+    if (codigo.length !== 6) return toast({ variant: "destructive", title: "Código inválido", description: "Digite os 6 dígitos." });
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("portal-verificar-codigo", {
-        body: { cpf: unmask(cpf), whatsapp: unmask(whatsapp), code: codigo, nome, senha, finalidade: "cadastro" },
+        body: { cpf: unmask(cpf), whatsapp: unmask(whatsapp), code: codigo, nome, senha, email: email.trim().toLowerCase(), finalidade: "cadastro" },
       });
       if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
       setDone(true);
-      // Auto-login
       await supabase.auth.signInWithPassword({ email: (data as any).email, password: senha });
     } catch (err: any) {
       toast({ variant: "destructive", title: "Erro", description: err.message });
@@ -123,6 +126,13 @@ export default function PortalCadastro() {
                 <Input value={cpf} onChange={(e) => setCpf(maskCPF(e.target.value))} placeholder="000.000.000-00" maxLength={14} />
               </div>
               <div className="space-y-1.5">
+                <Label>E-mail *</Label>
+                <div className="relative">
+                  <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" placeholder="seu@email.com" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
                 <Label>WhatsApp *</Label>
                 <div className="relative">
                   <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -134,6 +144,13 @@ export default function PortalCadastro() {
                 <div className="relative">
                   <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} className="pl-10" minLength={6} placeholder="Mínimo 6 caracteres" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Confirmar senha *</Label>
+                <div className="relative">
+                  <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input type="password" value={confirma} onChange={(e) => setConfirma(e.target.value)} className="pl-10" minLength={6} placeholder="Repita a senha" />
                 </div>
               </div>
               <Button className="w-full" onClick={solicitarCodigo} disabled={loading}>
@@ -157,7 +174,7 @@ export default function PortalCadastro() {
           )}
 
           <div className="mt-6 text-center">
-            <a href="/portal/login" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <a href="/portal-cliente/login" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
               Já tem conta? <span className="font-medium text-accent">Faça login</span>
             </a>
           </div>
