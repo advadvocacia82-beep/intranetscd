@@ -158,7 +158,6 @@ const navSections: NavSection[] = [
   },
   { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos-escritorio" },
   { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
-  { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   {
     label: "Gestão",
     icon: BarChart3,
