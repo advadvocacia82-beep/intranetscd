@@ -114,6 +114,9 @@ verify_jwt = false
 [functions.comercial-auto-qualify]
 verify_jwt = false
 
+[functions.portal-client-ai-reply]
+verify_jwt = false
+
 [functions.comercial-sync-messages]
 verify_jwt = true
 
