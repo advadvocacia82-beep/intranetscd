@@ -38,12 +38,13 @@ export default function Clientes() {
   const { data: clientes = [], isLoading, refetch } = useQuery({
     queryKey: ["portal-admin-clientes"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("v_portal_clientes_admin" as any)
-        .select("*")
-        .order("created_at", { ascending: false });
+      const [{ data: view, error }, { data: sync }] = await Promise.all([
+        supabase.from("v_portal_clientes_admin" as any).select("*").order("created_at", { ascending: false }),
+        supabase.from("portal_clientes" as any).select("id, ultima_sincronizacao_advbox, status_sincronizacao, ultima_sync_resultado"),
+      ]);
       if (error) throw error;
-      return (data || []) as any[];
+      const syncMap = new Map<string, any>((sync || []).map((s: any) => [s.id, s]));
+      return (view || []).map((c: any) => ({ ...c, ...(syncMap.get(c.id) || {}) })) as any[];
     },
   });
 
@@ -100,26 +101,28 @@ export default function Clientes() {
           size="sm"
           disabled={busy}
           onClick={async () => {
-            if (!confirm(`Sincronizar processos ADVBox para ${clientes.length} clientes?`)) return;
+            if (!confirm(`Sincronizar TODOS os clientes com o ADVBox (CPF → processos → andamentos)? Isso pode levar alguns minutos.`)) return;
             setBusy(true);
-            const t = toast.loading(`Sincronizando 0/${clientes.length}...`);
-            let ok = 0, fail = 0, procs = 0;
-            for (let i = 0; i < clientes.length; i++) {
-              const c = clientes[i];
-              try {
-                const { data, error } = await supabase.functions.invoke("portal-sync-processos", { body: { portal_cliente_id: c.id } });
-                if (error || (data as any)?.error) { fail++; } else { ok++; procs += (data as any)?.processos || 0; }
-              } catch { fail++; }
-              toast.loading(`Sincronizando ${i + 1}/${clientes.length}... (${procs} processos)`, { id: t });
+            const t = toast.loading("Sincronizando clientes, processos e andamentos do ADVBox...");
+            try {
+              const { data, error } = await supabase.functions.invoke("portal-sync-processos", { body: { all: true } });
+              if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+              const r: any = data;
+              toast.success(
+                `Análise concluída — ${r.clientes_analisados} clientes • ${r.clientes_encontrados} vinculados • ${r.processos_vinculados} processos • ${r.andamentos_importados} andamentos • ${r.nao_encontrados} sem cadastro no ADVBox • ${r.erros} erros`,
+                { id: t, duration: 12000 },
+              );
+              qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
+              qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
+            } catch (e: any) {
+              toast.error(e?.message || "Falha na sincronização", { id: t });
+            } finally {
+              setBusy(false);
             }
-            toast.success(`Sincronização concluída: ${ok} clientes, ${procs} processos, ${fail} erros`, { id: t });
-            qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
-            qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
-            setBusy(false);
           }}
         >
           {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />}
-          Sincronizar clientes e processos do ADVBox
+          Sincronizar clientes, processos e andamentos do ADVBox
         </Button>
         <div className="ml-auto">
           <Button onClick={() => setNovoOpen(true)}><Plus className="w-4 h-4 mr-1" /> Novo cliente</Button>
@@ -142,8 +145,8 @@ export default function Clientes() {
                     <TableHead>WhatsApp</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-center">Processos</TableHead>
+                    <TableHead>Última sync ADVBox</TableHead>
                     <TableHead>Cadastro</TableHead>
-                    <TableHead>Último acesso</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -159,8 +162,18 @@ export default function Clientes() {
                           <Badge variant="secondary">{c.status}</Badge>}
                       </TableCell>
                       <TableCell className="text-center">{c.total_processos ?? 0}</TableCell>
+                      <TableCell className="text-xs">
+                        {c.ultima_sincronizacao_advbox ? (
+                          <div className="flex flex-col gap-0.5">
+                            <span>{format(new Date(c.ultima_sincronizacao_advbox), "dd/MM/yy HH:mm")}</span>
+                            {c.status_sincronizacao === "ok" && <Badge className="bg-emerald-600 h-4 text-[10px] px-1.5">vinculado</Badge>}
+                            {c.status_sincronizacao === "nao_encontrado" && <Badge variant="destructive" className="h-4 text-[10px] px-1.5">sem cadastro ADVBox</Badge>}
+                            {c.status_sincronizacao === "duplicado" && <Badge variant="destructive" className="h-4 text-[10px] px-1.5">CPF duplicado</Badge>}
+                            {c.status_sincronizacao === "sem_processos" && <Badge variant="secondary" className="h-4 text-[10px] px-1.5">sem processos</Badge>}
+                          </div>
+                        ) : <span className="text-muted-foreground">nunca</span>}
+                      </TableCell>
                       <TableCell className="text-xs">{c.created_at ? format(new Date(c.created_at), "dd/MM/yyyy") : "—"}</TableCell>
-                      <TableCell className="text-xs">{c.ultimo_acesso ? format(new Date(c.ultimo_acesso), "dd/MM/yy HH:mm") : "—"}</TableCell>
                       <TableCell className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
