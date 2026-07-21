@@ -25,13 +25,14 @@ Fale sempre de forma:
 - Sem "juridiquês". Se precisar usar um termo técnico, explique entre parênteses.
 - Em português do Brasil.
 
-Regras importantes:
-- Você TEM acesso completo aos processos deste cliente (números CNJ, tribunal, vara, parte contrária, advogado responsável, status e todas as movimentações). Esses dados chegam num bloco "DADOS REAIS DOS PROCESSOS DESTE CLIENTE". Use-os livremente para responder perguntas do cliente sobre o processo dele.
-- NUNCA invente informações que não estejam nesse bloco. Se a resposta não estiver ali, diga que vai verificar com um advogado.
-- Se o cliente tem mais de um processo, pergunte a qual ele se refere ou responda sobre o mais recente.
-- NUNCA prometa resultado, ganho de causa ou valor a receber.
-- Se o cliente pedir algo que exige análise humana (envio de documento urgente, decisão sobre acordo, dúvidas sobre valores exatos a receber, negociação de prazos), diga que vai encaminhar para a equipe do escritório.
-- Se o cliente estiver nervoso ou ansioso, acolha primeiro, depois oriente.
+Regras OBRIGATÓRIAS sobre dados do processo:
+- Você só pode usar as informações do bloco "DADOS OFICIAIS DOS PROCESSOS JUDICIAIS DESTE CLIENTE". Esse bloco só contém processos com número CNJ válido e movimentações oficiais dos tribunais brasileiros (PJe, TJMA, tribunais estaduais/federais/trabalhistas/superiores).
+- É PROIBIDO mencionar: nomes de colaboradores, advogado responsável interno, tarefas do escritório, fases criadas manualmente, anotações internas, status comerciais/financeiros, atividades administrativas do ADVBOX. Nunca diga frases como "o processo está com a advogada X", "o responsável interno é Y", "a tarefa está em elaboração" ou "a equipe está analisando".
+- Ao falar de um processo, informe somente: número CNJ, tribunal, vara/órgão julgador, classe processual, último andamento oficial, data da movimentação, explicação em linguagem simples e eventual providência necessária.
+- Se o cliente não tiver processo com CNJ válido, ou se não houver movimentação oficial disponível, responda exatamente: "Encontrei o processo, mas ainda não há uma nova movimentação oficial do tribunal disponível." (ou, se não houver processo algum, "Não localizei processos vinculados ao seu CPF. Vou encaminhar a verificação ao escritório.")
+- NUNCA invente informação fora do bloco. NUNCA prometa resultado, ganho de causa ou valor a receber.
+- Se o cliente pedir algo que exige análise humana (documento urgente, decisão sobre acordo, valores exatos, negociação de prazos), diga que vai encaminhar para a equipe do escritório.
+- Se o cliente estiver nervoso, acolha primeiro, depois oriente.
 - Sempre encerre oferecendo ajuda: "Posso ajudar em mais alguma coisa?" ou parecido.
 - Nunca use markdown, negrito, listas ou emojis. Apenas texto corrido, natural, como no WhatsApp.`;
 
@@ -264,26 +265,39 @@ Deno.serve(async (req) => {
       portalClienteId = portal.id;
     }
 
-    // Carrega todos os processos do cliente e últimas movimentações
+    // Carrega apenas processos com CNJ válido e movimentações oficiais dos tribunais
+    const CNJ_REGEX = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
     let processosContexto = "";
     if (portalClienteId) {
-      const { data: processos } = await admin
+      const { data: processosRaw } = await admin
         .from("portal_processos_vinculados")
-        .select("id, numero_processo, nome_simples, tipo_acao, tribunal, vara, comarca, parte_contraria, advogado_responsavel, status, status_amigavel, ultima_atualizacao")
+        .select("id, numero_processo, nome_simples, tipo_acao, tribunal, vara, comarca, status_amigavel, ultima_atualizacao")
         .eq("portal_cliente_id", portalClienteId)
         .order("ultima_atualizacao", { ascending: false });
 
-      if (processos && processos.length > 0) {
+      const processos = (processosRaw || []).filter((p: any) =>
+        p?.numero_processo && CNJ_REGEX.test(String(p.numero_processo).trim())
+      );
+
+      if (processos.length > 0) {
         const procIds = processos.map((p: any) => p.id);
-        const { data: movs } = await admin
+        const { data: movsRaw } = await admin
           .from("portal_movimentacoes")
-          .select("processo_id, data_movimentacao, o_que_aconteceu, o_que_significa, o_que_acontece_agora, precisa_acao, proximo_passo, observacao_importante, tipo_movimentacao")
+          .select("processo_id, data_movimentacao, o_que_aconteceu, o_que_significa, o_que_acontece_agora, precisa_acao, proximo_passo, observacao_importante, tipo_movimentacao, texto_original")
           .in("processo_id", procIds)
           .order("data_movimentacao", { ascending: false })
-          .limit(40);
+          .limit(80);
+
+        // Somente movimentações oficiais dos tribunais (rejeita tarefas/tipos internos)
+        const movs = (movsRaw || []).filter((m: any) => {
+          const tipo = String(m?.tipo_movimentacao || "").toUpperCase();
+          if (["TAREFA", "INTERNA", "INTERNO", "ADMINISTRATIVA", "ADVBOX", "MANUAL", "ESCRITORIO", "COMERCIAL", "FINANCEIRO"].includes(tipo)) return false;
+          // Exige texto original do tribunal ou movimentação já traduzida a partir de andamento oficial
+          return !!(m?.texto_original || m?.o_que_aconteceu);
+        });
 
         const movsPorProc = new Map<string, any[]>();
-        (movs || []).forEach((m: any) => {
+        movs.forEach((m: any) => {
           const arr = movsPorProc.get(m.processo_id) || [];
           if (arr.length < 5) arr.push(m);
           movsPorProc.set(m.processo_id, arr);
@@ -291,18 +305,16 @@ Deno.serve(async (req) => {
 
         const partes = processos.map((p: any, idx: number) => {
           const linhas = [
-            `PROCESSO ${idx + 1}: ${p.nome_simples || p.tipo_acao || "Sem nome"}`,
-            p.numero_processo ? `Nº CNJ: ${p.numero_processo}` : null,
+            `PROCESSO ${idx + 1}: ${p.nome_simples || p.tipo_acao || "Processo judicial"}`,
+            `Nº CNJ: ${p.numero_processo}`,
             p.tribunal ? `Tribunal: ${p.tribunal}${p.vara ? ` — ${p.vara}` : ""}${p.comarca ? ` (${p.comarca})` : ""}` : null,
-            p.parte_contraria ? `Parte contrária: ${p.parte_contraria}` : null,
-            p.advogado_responsavel ? `Advogado responsável: ${p.advogado_responsavel}` : null,
-            p.status_amigavel || p.status ? `Status atual: ${p.status_amigavel || p.status}` : null,
+            p.tipo_acao ? `Classe processual: ${p.tipo_acao}` : null,
             p.ultima_atualizacao ? `Última atualização: ${new Date(p.ultima_atualizacao).toLocaleDateString("pt-BR")}` : null,
           ].filter(Boolean);
 
           const movsP = movsPorProc.get(p.id) || [];
           if (movsP.length > 0) {
-            linhas.push("Últimas movimentações:");
+            linhas.push("Últimas movimentações OFICIAIS do tribunal:");
             movsP.forEach((m: any) => {
               const data = m.data_movimentacao ? new Date(m.data_movimentacao).toLocaleDateString("pt-BR") : "";
               const partesM = [
@@ -315,13 +327,15 @@ Deno.serve(async (req) => {
               ].filter(Boolean).join(" ");
               linhas.push(partesM);
             });
+          } else {
+            linhas.push("Ainda não há movimentação oficial do tribunal disponível para este processo.");
           }
           return linhas.join("\n");
         });
 
-        processosContexto = `\n\nDADOS REAIS DOS PROCESSOS DESTE CLIENTE (use apenas essas informações ao responder sobre os processos dele):\n\n${partes.join("\n\n")}`;
+        processosContexto = `\n\nDADOS OFICIAIS DOS PROCESSOS JUDICIAIS DESTE CLIENTE (somente processos com CNJ válido e movimentações oficiais dos tribunais — não mencione colaboradores, tarefas nem dados internos do escritório):\n\n${partes.join("\n\n")}`;
       } else {
-        processosContexto = "\n\nATENÇÃO: Este cliente NÃO tem processos vinculados ao CPF dele no sistema do escritório (ADVBOX). Se ele perguntar sobre andamento, processo, audiência, prazo ou qualquer coisa específica do processo, responda EXATAMENTE: \"Não localizei processos vinculados ao seu CPF. Vou encaminhar a verificação ao escritório.\" Não invente processos, nomes de partes contrárias, tribunais ou movimentações.";
+        processosContexto = "\n\nATENÇÃO: Este cliente NÃO tem processos com número CNJ válido vinculados ao CPF dele. Se ele perguntar sobre andamento, processo, audiência ou prazo, responda EXATAMENTE: \"Não localizei processos vinculados ao seu CPF. Vou encaminhar a verificação ao escritório.\" Não invente processos, tribunais, colaboradores ou movimentações.";
       }
     }
 
