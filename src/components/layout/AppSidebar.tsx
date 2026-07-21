@@ -157,32 +157,7 @@ const navSections: NavSection[] = [
     ],
   },
   { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos-escritorio" },
-  {
-    label: "Documentos",
-    icon: FolderOpen,
-    moduleKey: "documentos",
-    children: [
-      { label: "Templates", path: "/documentos/templates" },
-      { label: "Biblioteca", path: "/documentos/biblioteca" },
-      { label: "Contratos de Honorários", path: "/documentos/contratos" },
-      { label: "Procurações", path: "/documentos/procuracoes" },
-      { label: "Justiça Gratuita", path: "/documentos/justica-gratuita" },
-      { label: "Substabelecimentos", path: "/documentos/substabelecimentos" },
-      { label: "Templates de Contratos", path: "/documentos/templates-contratos" },
-      { label: "Recibos e Notas", path: "/documentos/recibos-notas" },
-      { label: "Cartas e Notificações", path: "/documentos/cartas-notificacoes" },
-      { label: "Termos de Acordo", path: "/documentos/termos-acordo" },
-    ],
-  },
-  {
-    label: "Projetos e Tarefas",
-    icon: FolderKanban,
-    moduleKey: "projetos",
-    children: [
-      { label: "Todos os Projetos", path: "/projetos" },
-      { label: "Minhas Tarefas", path: "/projetos/minhas-tarefas" },
-    ],
-  },
+  { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   {
     label: "Gestão",
