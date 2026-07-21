@@ -94,7 +94,7 @@ export default function PortalProcessoDetalhes() {
 
   return (
     <div className="space-y-6">
-      <Link to="/portal" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/portal-cliente" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft size={16} /> Voltar
       </Link>
 

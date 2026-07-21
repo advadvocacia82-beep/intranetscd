@@ -24,7 +24,7 @@ export default function PortalLayout() {
       {/* Top navbar */}
       <header className="sticky top-0 z-50 bg-card border-b">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
-          <Link to="/portal" className="flex items-center gap-3 shrink-0">
+          <Link to="/portal-cliente" className="flex items-center gap-3 shrink-0">
             <img src={logo} alt="ScD Advocacia" className="w-9 h-9 rounded-lg object-cover" />
             <div className="hidden sm:block">
               <h1 className="text-sm font-bold font-display text-foreground">Portal do Cliente</h1>
