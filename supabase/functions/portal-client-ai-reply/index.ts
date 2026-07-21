@@ -80,18 +80,81 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ disabled: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    // Nome do cliente
+    // Dados do cliente + processos + movimentações (acesso total)
     let nome: string | null = null;
+    let portalClienteId: string | null = null;
     const { data: portal } = await admin
       .from("portal_clientes")
-      .select("nome")
+      .select("id, nome, cpf")
       .eq("user_id", msg.sender_id)
       .maybeSingle();
-    if (portal?.nome) nome = portal.nome;
+    if (portal) {
+      nome = portal.nome;
+      portalClienteId = portal.id;
+    }
+
+    // Carrega todos os processos do cliente e últimas movimentações
+    let processosContexto = "";
+    if (portalClienteId) {
+      const { data: processos } = await admin
+        .from("portal_processos_vinculados")
+        .select("id, numero_processo, nome_simples, tipo_acao, tribunal, vara, comarca, parte_contraria, advogado_responsavel, status, status_amigavel, ultima_atualizacao")
+        .eq("portal_cliente_id", portalClienteId)
+        .order("ultima_atualizacao", { ascending: false });
+
+      if (processos && processos.length > 0) {
+        const procIds = processos.map((p: any) => p.id);
+        const { data: movs } = await admin
+          .from("portal_movimentacoes")
+          .select("processo_id, data_movimentacao, o_que_aconteceu, o_que_significa, o_que_acontece_agora, precisa_acao, proximo_passo, observacao_importante, tipo_movimentacao")
+          .in("processo_id", procIds)
+          .order("data_movimentacao", { ascending: false })
+          .limit(40);
+
+        const movsPorProc = new Map<string, any[]>();
+        (movs || []).forEach((m: any) => {
+          const arr = movsPorProc.get(m.processo_id) || [];
+          if (arr.length < 5) arr.push(m);
+          movsPorProc.set(m.processo_id, arr);
+        });
+
+        const partes = processos.map((p: any, idx: number) => {
+          const linhas = [
+            `PROCESSO ${idx + 1}: ${p.nome_simples || p.tipo_acao || "Sem nome"}`,
+            p.numero_processo ? `Nº CNJ: ${p.numero_processo}` : null,
+            p.tribunal ? `Tribunal: ${p.tribunal}${p.vara ? ` — ${p.vara}` : ""}${p.comarca ? ` (${p.comarca})` : ""}` : null,
+            p.parte_contraria ? `Parte contrária: ${p.parte_contraria}` : null,
+            p.advogado_responsavel ? `Advogado responsável: ${p.advogado_responsavel}` : null,
+            p.status_amigavel || p.status ? `Status atual: ${p.status_amigavel || p.status}` : null,
+            p.ultima_atualizacao ? `Última atualização: ${new Date(p.ultima_atualizacao).toLocaleDateString("pt-BR")}` : null,
+          ].filter(Boolean);
+
+          const movsP = movsPorProc.get(p.id) || [];
+          if (movsP.length > 0) {
+            linhas.push("Últimas movimentações:");
+            movsP.forEach((m: any) => {
+              const data = m.data_movimentacao ? new Date(m.data_movimentacao).toLocaleDateString("pt-BR") : "";
+              const partesM = [
+                data && `- [${data}]`,
+                m.o_que_aconteceu && `${m.o_que_aconteceu}`,
+                m.o_que_significa && `(significa: ${m.o_que_significa})`,
+                m.o_que_acontece_agora && `Agora: ${m.o_que_acontece_agora}`,
+                m.precisa_acao && m.proximo_passo && `AÇÃO NECESSÁRIA: ${m.proximo_passo}`,
+                m.observacao_importante && `Obs: ${m.observacao_importante}`,
+              ].filter(Boolean).join(" ");
+              linhas.push(partesM);
+            });
+          }
+          return linhas.join("\n");
+        });
+
+        processosContexto = `\n\nDADOS REAIS DOS PROCESSOS DESTE CLIENTE (use apenas essas informações ao responder sobre os processos dele):\n\n${partes.join("\n\n")}`;
+      } else {
+        processosContexto = "\n\nEste cliente ainda não tem processos ativos vinculados ao portal.";
+      }
+    }
 
     // Histórico recente (últimas 12 mensagens da mesma conversa)
-    const filterKey = msg.processo_id ? "processo_id" : "sender_id";
-    const filterVal = msg.processo_id || msg.sender_id;
     let q = admin
       .from("client_messages")
       .select("sender_type, content, created_at")
@@ -108,8 +171,9 @@ Deno.serve(async (req) => {
       content: m.content,
     }));
 
-    if (nome) {
-      history.unshift({ role: "system", content: `O cliente se chama ${nome}. Use o primeiro nome ao falar com ele.` } as any);
+    const contextoSystem = `${nome ? `O cliente se chama ${nome}. Use o primeiro nome ao falar com ele.` : ""}${processosContexto}`;
+    if (contextoSystem.trim()) {
+      history.unshift({ role: "system", content: contextoSystem } as any);
     }
 
     const reply = await replyWithAI(history);
