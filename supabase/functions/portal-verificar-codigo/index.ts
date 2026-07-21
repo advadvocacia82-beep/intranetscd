@@ -5,6 +5,16 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
 function onlyDigits(s: string) { return (s || '').replace(/\D/g, ''); }
+function isValidEmail(v: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((v || '').trim()); }
+function isValidCpf(v: string) {
+  const d = onlyDigits(v);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const calc = (base: string, factor: number) => {
+    let sum = 0; for (let i = 0; i < base.length; i++) sum += parseInt(base[i], 10) * (factor - i);
+    const mod = (sum * 10) % 11; return mod === 10 ? 0 : mod;
+  };
+  return calc(d.slice(0, 9), 10) === +d[9] && calc(d.slice(0, 10), 11) === +d[10];
+}
 async function hashCode(code: string) {
   const buf = new TextEncoder().encode(code + ':portal-scd-2026');
   const d = await crypto.subtle.digest('SHA-256', buf);
@@ -14,7 +24,8 @@ async function hashCode(code: string) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const { cpf, whatsapp, code, nome, senha, finalidade = 'cadastro' } = await req.json();
+    const body = await req.json();
+    const { cpf, whatsapp, code, nome, senha, email, finalidade = 'cadastro' } = body;
     const cpfClean = onlyDigits(cpf);
     const waClean = onlyDigits(whatsapp);
     if (cpfClean.length !== 11) throw new Error('CPF inválido');
@@ -23,7 +34,6 @@ Deno.serve(async (req) => {
     const sb = createClient(SUPABASE_URL, SERVICE_KEY);
     const code_hash = await hashCode(code);
 
-    // Busca código ativo mais recente
     const { data: rows } = await sb.from('portal_verificacao_codigos')
       .select('*')
       .eq('cpf', cpfClean)
@@ -35,50 +45,48 @@ Deno.serve(async (req) => {
     const codigo = rows?.[0];
     if (!codigo) throw new Error('Código expirado ou não encontrado. Solicite outro.');
     if ((codigo.tentativas ?? 0) >= 5) throw new Error('Excesso de tentativas. Solicite outro código.');
-
     if (codigo.code_hash !== code_hash) {
       await sb.from('portal_verificacao_codigos').update({ tentativas: (codigo.tentativas ?? 0) + 1 }).eq('id', codigo.id);
       throw new Error('Código incorreto.');
     }
-
     await sb.from('portal_verificacao_codigos').update({ usado: true }).eq('id', codigo.id);
 
     if (finalidade === 'cadastro') {
-      if (!senha || senha.length < 6) throw new Error('Senha inválida');
+      if (!senha || senha.length < 6) throw new Error('Senha inválida (mínimo 6 caracteres)');
       if (!nome) throw new Error('Nome obrigatório');
-      const email = `${cpfClean}@portal.scd.local`;
+      if (!isValidCpf(cpfClean)) throw new Error('CPF inválido');
+      const emailClean = String(email || '').trim().toLowerCase();
+      if (!isValidEmail(emailClean)) throw new Error('E-mail inválido');
 
-      // Verifica se CPF já registrado
-      const { data: exist } = await sb.from('portal_clientes').select('id').eq('cpf', cpfClean).maybeSingle();
-      if (exist) throw new Error('Este CPF já está cadastrado. Faça login ou recupere sua senha.');
+      // CPF duplicado
+      const { data: existCpf } = await sb.from('portal_clientes').select('id').eq('cpf', cpfClean).maybeSingle();
+      if (existCpf) throw new Error('Este CPF já está cadastrado. Faça login ou redefina sua senha.');
 
-      // Cria usuário auth
+      // E-mail duplicado
+      const { data: existEmail } = await sb.from('portal_clientes').select('id').ilike('email', emailClean).maybeSingle();
+      if (existEmail) throw new Error('Este e-mail já está em uso. Faça login ou redefina sua senha.');
+
       const { data: authData, error: authErr } = await sb.auth.admin.createUser({
-        email, password: senha, email_confirm: true,
+        email: emailClean, password: senha, email_confirm: true,
         user_metadata: { full_name: nome, is_client: true, cpf: cpfClean },
       });
       if (authErr) throw new Error('Erro ao criar conta: ' + authErr.message);
 
-      // Busca advbox_client_id por CPF
       const { data: advClient } = await sb.from('advbox_clients')
-        .select('advbox_id')
-        .eq('cpf_cnpj', cpfClean)
-        .maybeSingle();
+        .select('advbox_id').eq('cpf_cnpj', cpfClean).maybeSingle();
 
       const { data: pc, error: pcErr } = await sb.from('portal_clientes').insert({
         user_id: authData.user!.id,
-        nome, cpf: cpfClean, whatsapp: waClean,
+        nome, cpf: cpfClean, whatsapp: waClean, email: emailClean,
         advbox_client_id: advClient?.advbox_id ? String(advClient.advbox_id) : null,
-        status: 'ativo',
-        consentimento_lgpd: true,
-        consentimento_at: new Date().toISOString(),
+        status: 'ativo', whatsapp_verificado: true,
+        consentimento_lgpd: true, consentimento_at: new Date().toISOString(),
       }).select().single();
       if (pcErr) throw pcErr;
 
       await sb.from('portal_notif_prefs').insert({ portal_cliente_id: pc.id });
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'cadastro_concluido', detalhes: { advbox: !!advClient } });
 
-      // Dispara sync inicial (não bloqueia)
       if (advClient?.advbox_id) {
         fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
           method: 'POST',
@@ -87,13 +95,25 @@ Deno.serve(async (req) => {
         }).catch(() => {});
       }
 
-      return new Response(JSON.stringify({ ok: true, email, portal_cliente_id: pc.id }), {
+      return new Response(JSON.stringify({ ok: true, email: emailClean, portal_cliente_id: pc.id }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // Recuperação de senha: só valida — o cliente redefine na próxima chamada
-    return new Response(JSON.stringify({ ok: true, token: codigo.id }), {
+    if (finalidade === 'recuperar_senha') {
+      if (!senha || senha.length < 6) throw new Error('Senha inválida (mínimo 6 caracteres)');
+      const { data: pc } = await sb.from('portal_clientes')
+        .select('id, user_id, email').eq('cpf', cpfClean).maybeSingle();
+      if (!pc?.user_id) throw new Error('Cadastro não encontrado para este CPF.');
+      const { error: updErr } = await sb.auth.admin.updateUserById(pc.user_id, { password: senha });
+      if (updErr) throw new Error('Erro ao atualizar senha: ' + updErr.message);
+      await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'senha_redefinida_whatsapp' });
+      return new Response(JSON.stringify({ ok: true, email: pc.email }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new Response(JSON.stringify({ ok: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {
