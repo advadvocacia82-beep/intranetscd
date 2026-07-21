@@ -269,6 +269,9 @@ function StageColumn({
   onDelete,
   onAcceptAi,
   onDismissAi,
+  columnRef,
+  index,
+  total,
 }: {
   stage: Stage;
   leads: Lead[];
@@ -278,17 +281,27 @@ function StageColumn({
   onDelete: (l: Lead) => void;
   onAcceptAi: (l: Lead) => void;
   onDismissAi: (l: Lead) => void;
+  columnRef?: (el: HTMLDivElement | null) => void;
+  index?: number;
+  total?: number;
 }) {
   const { setNodeRef } = useDroppable({ id: stage.id });
+  const positionLabel = index !== undefined && total !== undefined ? ` (coluna ${index + 1} de ${total})` : "";
   return (
-    <div className="min-w-[280px] w-[280px] flex flex-col">
-      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} />
+    <div
+      ref={columnRef}
+      tabIndex={0}
+      role="group"
+      aria-label={`Etapa ${stage.label}${positionLabel} — ${leads.length} ${leads.length === 1 ? "lead" : "leads"}`}
+      className="min-w-[280px] w-[280px] flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
+    >
+      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} aria-hidden="true" />
       <div className="px-3 py-2 bg-card border-x border-b border-border/60 rounded-b-xl flex items-center gap-2">
-        <span className="text-base leading-none">{stage.emoji}</span>
+        <span className="text-base leading-none" aria-hidden="true">{stage.emoji}</span>
         <span className="text-xs font-semibold uppercase tracking-wide text-foreground truncate">
           {stage.label}
         </span>
-        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`}>{leads.length}</Badge>
+        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`} aria-label={`${leads.length} leads`}>{leads.length}</Badge>
       </div>
       <div
         ref={setNodeRef}
@@ -308,6 +321,7 @@ function StageColumn({
     </div>
   );
 }
+
 
 function PipelineScroller({
   stages,
@@ -331,9 +345,55 @@ function PipelineScroller({
   const topRef = useRef<HTMLDivElement>(null);
   const kanbanRef = useRef<HTMLDivElement>(null);
   const syncingRef = useRef<"top" | "kanban" | null>(null);
+  const columnRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [contentWidth, setContentWidth] = useState(0);
   const [needsScroll, setNeedsScroll] = useState(false);
   const [progress, setProgress] = useState(0); // 0..1
+  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+
+  const focusColumn = useCallback((i: number) => {
+    const clamped = Math.max(0, Math.min(stages.length - 1, i));
+    const el = columnRefs.current[clamped];
+    if (!el) return;
+    el.focus({ preventScroll: false });
+    el.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    setFocusedIndex(clamped);
+  }, [stages.length]);
+
+  const onKanbanKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Only handle when focus is on a column (not on inner cards/buttons)
+    const target = e.target as HTMLElement;
+    const isColumn = target.getAttribute("role") === "group" && target.getAttribute("aria-label")?.startsWith("Etapa");
+    const current = focusedIndex ?? 0;
+    if (e.key === "ArrowRight") {
+      if (!isColumn && focusedIndex === null) { focusColumn(0); e.preventDefault(); return; }
+      focusColumn(current + 1); e.preventDefault();
+    } else if (e.key === "ArrowLeft") {
+      if (!isColumn && focusedIndex === null) { focusColumn(0); e.preventDefault(); return; }
+      focusColumn(current - 1); e.preventDefault();
+    } else if (e.key === "Home") {
+      focusColumn(0); e.preventDefault();
+    } else if (e.key === "End") {
+      focusColumn(stages.length - 1); e.preventDefault();
+    } else if (e.key === "PageDown") {
+      focusColumn(current + 3); e.preventDefault();
+    } else if (e.key === "PageUp") {
+      focusColumn(current - 3); e.preventDefault();
+    }
+  };
+
+  // Track which column has focus (via focusin bubbling)
+  useEffect(() => {
+    const container = kanbanRef.current;
+    if (!container) return;
+    const handler = (e: FocusEvent) => {
+      const idx = columnRefs.current.findIndex((el) => el === e.target);
+      if (idx >= 0) setFocusedIndex(idx);
+    };
+    container.addEventListener("focusin", handler);
+    return () => container.removeEventListener("focusin", handler);
+  }, []);
+
 
   const recompute = useCallback(() => {
     const k = kanbanRef.current;
@@ -437,6 +497,16 @@ function PipelineScroller({
         </div>
       )}
 
+      {/* Screen-reader instructions */}
+      <p className="sr-only" id="pipeline-kbd-help">
+        Use as setas esquerda e direita para navegar entre as colunas do pipeline.
+        Home vai para a primeira coluna, End para a última. Page Up e Page Down rolam por várias colunas.
+      </p>
+      {/* Live region announcing the focused column */}
+      <div className="sr-only" aria-live="polite" role="status">
+        {focusedIndex !== null ? `${stages[focusedIndex]?.label}, coluna ${focusedIndex + 1} de ${stages.length}, ${(byStage[stages[focusedIndex]?.id] ?? []).length} leads` : ""}
+      </div>
+
       <div
         ref={kanbanRef}
         onScroll={onKanbanScroll}
@@ -445,11 +515,27 @@ function PipelineScroller({
         onMouseMove={onMouseMove}
         onMouseUp={endDrag}
         onMouseLeave={endDrag}
+        onKeyDown={onKanbanKeyDown}
+        role="list"
+        aria-label="Colunas do pipeline"
+        aria-describedby="pipeline-kbd-help"
         className="flex gap-3 overflow-x-auto pb-6 snap-x pipeline-thin-scroll select-none"
       >
-        {stages.map((stage) => (
-          <div key={stage.id} className="snap-start" data-lead-card>
-            <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} onAcceptAi={acceptAiSuggestion} onDismissAi={dismissAiSuggestion} />
+        {stages.map((stage, i) => (
+          <div key={stage.id} role="listitem" className="snap-start" data-lead-card>
+            <StageColumn
+              stage={stage}
+              leads={byStage[stage.id] ?? []}
+              isOver={overId === stage.id}
+              onEdit={openEdit}
+              onNote={openNote}
+              onDelete={setDeleteLead}
+              onAcceptAi={acceptAiSuggestion}
+              onDismissAi={dismissAiSuggestion}
+              columnRef={(el) => { columnRefs.current[i] = el; }}
+              index={i}
+              total={stages.length}
+            />
           </div>
         ))}
       </div>
