@@ -248,6 +248,42 @@ export default function PortalAdmin() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-base">Últimas movimentações detectadas</CardTitle>
+            <Button size="sm" variant="ghost" onClick={carregarMonitor}><RefreshCw size={14} /></Button>
+          </CardHeader>
+          <CardContent className="max-h-[320px] overflow-y-auto space-y-2">
+            {monitor.length === 0 ? <p className="text-sm text-muted-foreground text-center py-6">Nenhuma movimentação registrada.</p> :
+              monitor.map((m) => (
+                <div key={m.id} className="p-2 rounded border text-sm">
+                  <div className="flex items-center gap-2 mb-1">
+                    {m.importante && <Badge variant="destructive" className="text-[10px]">Importante</Badge>}
+                    {m.notificado_whatsapp ? <Badge className="text-[10px]">WhatsApp ✓</Badge> : <Badge variant="secondary" className="text-[10px]">Sem WA</Badge>}
+                    <span className="text-xs text-muted-foreground ml-auto">{new Date(m.created_at).toLocaleString("pt-BR")}</span>
+                  </div>
+                  <div className="text-xs line-clamp-2">{m.texto_original}</div>
+                </div>
+              ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-base">Logs recentes do portal</CardTitle></CardHeader>
+          <CardContent className="max-h-[320px] overflow-y-auto space-y-1">
+            {logs.length === 0 ? <p className="text-sm text-muted-foreground text-center py-6">Nenhum log ainda.</p> :
+              logs.map((l) => (
+                <div key={l.id} className="text-xs p-2 rounded border flex items-center gap-2">
+                  <Badge variant="outline" className="text-[10px]">{l.acao || l.tipo || "evento"}</Badge>
+                  <span className="truncate flex-1">{l.detalhes ? JSON.stringify(l.detalhes).slice(0, 120) : (l.mensagem || "")}</span>
+                  <span className="text-muted-foreground">{new Date(l.created_at).toLocaleTimeString("pt-BR")}</span>
+                </div>
+              ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
