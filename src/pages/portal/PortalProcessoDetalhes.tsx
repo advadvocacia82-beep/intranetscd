@@ -171,6 +171,8 @@ export default function PortalProcessoDetalhes() {
         mostrarTudo={mostrarTudo}
         setMostrarTudo={setMostrarTudo}
         falar={falar}
+        tentarNovamente={tentarNovamente}
+        traduzindo={traduzir.isPending}
       />
 
 
