@@ -1034,7 +1034,15 @@ export default function TransacoesPage() {
         onOpenChange={(v) => !v && setEditar(null)}
         lancamento={editar}
       />
-      <NovoLancamentoDialog open={novoOpen} onOpenChange={setNovoOpen} defaultTipo="receita" />
+      <NovoLancamentoDialog
+        open={novoOpen}
+        onOpenChange={setNovoOpen}
+        defaultTipo="receita"
+        onSaved={() => {
+          internalQuery.refetch();
+          asaasQuery.refetch();
+        }}
+      />
     </ModulePage>
 
   );
