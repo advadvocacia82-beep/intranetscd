@@ -157,6 +157,7 @@ import CustosIA from "@/pages/admin/CustosIA";
 import BackupRecuperacao from "@/pages/admin/BackupRecuperacao";
 import ConfiguracaoSistema from "@/pages/admin/ConfiguracaoSistema";
 import ProdutividadeUsuarios from "@/pages/admin/ProdutividadeUsuarios";
+import ComercialAccess from "@/pages/admin/ComercialAccess";
 
 // Projetos & OKRs
 import ProjetosDashboard from "@/pages/projetos/ProjetosDashboard";
@@ -395,6 +396,7 @@ const App = () => (
                 <Route path="/admin/backup" element={<BackupRecuperacao />} />
                 <Route path="/admin/configuracao-sistema" element={<ConfiguracaoSistema />} />
                 <Route path="/admin/produtividade" element={<ProdutividadeUsuarios />} />
+                <Route path="/admin/comercial-access" element={<ComercialAccess />} />
 
                 {/* Projetos & OKRs */}
                 <Route path="/projetos" element={<ProjetosDashboard />} />
