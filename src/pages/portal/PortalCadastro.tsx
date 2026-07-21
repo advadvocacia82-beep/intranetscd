@@ -28,7 +28,7 @@ export default function PortalCadastro() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  if (user && !done) return <Navigate to="/portal" replace />;
+  if (user && !done) return <Navigate to="/portal-cliente" replace />;
 
   const solicitarCodigo = async () => {
     if (!nome.trim() || unmask(cpf).length !== 11 || unmask(whatsapp).length < 10 || senha.length < 6) {
