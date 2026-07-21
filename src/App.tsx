@@ -219,6 +219,13 @@ import PortalAdminAtualizacoes from "@/pages/portal-admin/AtualizacoesEnviadas";
 import PortalAdminDocumentos from "@/pages/portal-admin/DocumentosAdmin";
 import PortalAdminConfiguracoes from "@/pages/portal-admin/ConfiguracoesPortal";
 import PortalAdminLogs from "@/pages/portal-admin/LogsPortal";
+import { useParams, Navigate as RRNavigate } from "react-router-dom";
+
+function PortalProcessoRedirect() {
+  const { id } = useParams();
+  return <RRNavigate to={`/portal-cliente/processo/${id}`} replace />;
+}
+
 
 const queryClient = new QueryClient({
   defaultOptions: {
