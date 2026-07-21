@@ -8,6 +8,11 @@ const norm = (s?: string | null) => String(s || '').replace(/\D/g, '');
 const asText = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
 const firstText = (...values: unknown[]) => values.map(asText).find(Boolean) || null;
 
+// CNJ válido: exatamente 20 dígitos (formato NNNNNNN-DD.AAAA.J.TR.OOOO).
+function isCnjValido(numero?: string | null): boolean {
+  return norm(numero).length === 20;
+}
+
 function uniqueByAdvboxId(rows: any[]) {
   const map = new Map<string, any>();
   for (const row of rows ?? []) {
@@ -15,6 +20,26 @@ function uniqueByAdvboxId(rows: any[]) {
     if (id && !map.has(id)) map.set(id, row);
   }
   return Array.from(map.values());
+}
+
+// Pagina lawsuits/movements sem limite fixo (evita cap de 1000 do PostgREST).
+async function fetchAllPages<T = any>(
+  sb: any,
+  buildQuery: (from: number, to: number) => any,
+  pageSize = 1000,
+): Promise<T[]> {
+  const acc: T[] = [];
+  let from = 0;
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await buildQuery(from, to);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    acc.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return acc;
 }
 
 /**
