@@ -303,15 +303,18 @@ export default function MensagensClientes() {
             <div className="space-y-3">
               {currentMessages.map((m) => {
                 const mine = m.sender_type !== "cliente";
+                const isIA = m.sender_type === "ia";
                 return (
                   <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                     <div
                       className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
-                        mine ? "bg-primary text-primary-foreground" : "bg-muted"
+                        isIA ? "bg-violet-500/15 border border-violet-500/30 text-foreground"
+                             : mine ? "bg-primary text-primary-foreground" : "bg-muted"
                       }`}
                     >
+                      {isIA && <p className="text-[10px] font-semibold text-violet-500 mb-1">🤖 Assistente IA</p>}
                       <p className="whitespace-pre-wrap">{m.content}</p>
-                      <p className={`text-[10px] mt-1 ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                      <p className={`text-[10px] mt-1 ${mine && !isIA ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
                         {format(new Date(m.created_at), "dd/MM HH:mm", { locale: ptBR })}
                         {mine && m.read_at ? " · lida" : ""}
                       </p>
