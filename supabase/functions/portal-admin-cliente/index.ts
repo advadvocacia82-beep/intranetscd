@@ -118,6 +118,12 @@ Deno.serve(async (req) => {
         try {
           await sendWa(existing.whatsapp || wa, portalLoginMessage(existing, tempPass));
         } catch (e) { console.error('[create/reuse] sendWa falhou', e); }
+        // Reforça sync em background após reaproveitamento.
+        fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
+          body: JSON.stringify({ portal_cliente_id: existing.id }),
+        }).catch(() => {});
         return new Response(JSON.stringify({ ok: true, id: existing.id, reused: true, preserved: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
