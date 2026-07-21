@@ -256,7 +256,7 @@ Deno.serve(async (req) => {
     const temperature = Number(agent.temperature ?? 0.7);
     let maxTokens = Number((agent as any).max_tokens ?? 8192);
 
-    // Detecta pedido de peça jurídica para turbinar saída + reforçar completude.
+    // Detecta pedido de peça jurídica / documento longo para turbinar saída + reforçar completude.
     const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user");
     const lastUserText: string = (() => {
       const c = lastUserMsg?.content;
@@ -264,8 +264,9 @@ Deno.serve(async (req) => {
       if (Array.isArray(c)) return c.map((p: any) => p?.text || "").join(" ");
       return "";
     })();
-    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral)\b/i;
-    const isLegalDraft = LEGAL_REGEX.test(lastUserText);
+    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer(?:\s+jur[ií]dico)?|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral|contrato|acordo|notifica[cç][aã]o\s+extrajudicial|estudo\s+jur[ií]dico|minuta)\b/i;
+    const LONG_INTENT_REGEX = /\b(completo|completa|longo|longa|detalhado|detalhada|aprofundad[oa]|integral|na\s+[ií]ntegra|40\s*p[aá]ginas?|extenso|extensa|robust[oa])\b/i;
+    const isLegalDraft = LEGAL_REGEX.test(lastUserText) || LONG_INTENT_REGEX.test(lastUserText);
     if (isLegalDraft) {
       const ceiling = model.startsWith("claude-") ? 8192
         : model.startsWith("google/") ? 16384
@@ -274,6 +275,21 @@ Deno.serve(async (req) => {
       maxTokens = Math.max(maxTokens, ceiling);
     }
     console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens, "msgs:", messages.length, "legal:", isLegalDraft);
+
+    // Heurística para detectar corte prematuro em qualquer provedor.
+    // Considera "encerrada" quando a peça terminou com marcador claro de fechamento
+    // (Nestes/Nesses termos, pede deferimento, assinatura, etc.) OU quando a última linha
+    // for sentença completa curta E não indicar tópico em aberto.
+    const isDraftComplete = (text: string): boolean => {
+      const clean = text.replace(/\s+$/g, "");
+      if (!clean) return false;
+      if (/(nesse?s?\s+termos[\s\S]{0,80}pede\s+deferimento|p\.?\s*deferimento|pede\s+deferimento|advogad[oa]\s*\(?a?\)?\s*—?\s*OAB|OAB[\/\s]?[A-Z]{2}\s*n?º?\s*\d)/i.test(clean)) return true;
+      // Se termina em título/subtítulo vazio ou em enumeração seguida de dois pontos, não está pronto.
+      if (/(:|[-–—])\s*$/.test(clean)) return false;
+      if (/\b(continua|prossegue|prosseguir|(?:vamos|iremos)\s+(?:agora|abordar))\b\s*$/i.test(clean)) return false;
+      // Sem marcador de fechamento e sem terminação forte -> assumir incompleto para peças jurídicas.
+      return !isLegalDraft;
+    };
 
     const provider: string = model.startsWith("claude-")
       ? "anthropic"
@@ -426,9 +442,9 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Peças longas ganham budget ampliado + até 8 continuações automáticas
-      // (~64k tokens ≈ 45-60 páginas). Chats normais mantêm 2 continuações.
-      const MAX_CONTINUATIONS = isLegalDraft ? 8 : 2;
+      // Peças longas ganham budget ampliado + até 12 continuações automáticas
+      // (~100k tokens ≈ 60-80 páginas). Chats normais mantêm 2 continuações.
+      const MAX_CONTINUATIONS = isLegalDraft ? 12 : 2;
       const encoder = new TextEncoder();
       const t0 = Date.now();
       let totalIn = 0, totalOut = 0, cRead = 0, cCreate = 0;
@@ -443,6 +459,8 @@ Deno.serve(async (req) => {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
           const emitRaw = (raw: string) =>
             controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
+
+          let accumulatedText = "";
 
           try {
             if (isLegalDraft) {
@@ -518,9 +536,12 @@ Deno.serve(async (req) => {
                 }
               }
 
+              accumulatedText += assistantChunkText;
               attempt++;
+              const hitLimit = stopReason === "max_tokens";
+              const incomplete = isLegalDraft && !isDraftComplete(accumulatedText);
               const shouldContinue =
-                stopReason === "max_tokens" &&
+                (hitLimit || incomplete) &&
                 attempt < MAX_CONTINUATIONS &&
                 assistantChunkText.trim().length > 0;
 
@@ -633,7 +654,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ===== LOVABLE AI GATEWAY (Google / OpenAI) =====
+    // ===== LOVABLE AI GATEWAY (Google / OpenAI) — com continuação automática =====
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       return new Response(JSON.stringify({ error: "LOVABLE_API_KEY not configured" }), {
@@ -642,59 +663,146 @@ Deno.serve(async (req) => {
       });
     }
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature,
-        stream: true,
-        max_tokens: maxTokens,
-        stream_options: { include_usage: true },
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages,
-        ],
-      }),
-    });
-
-    if (!aiResp.ok) {
-      if (aiResp.status === 429) {
-        return new Response(JSON.stringify({ error: "Limite de requisições. Tente em alguns instantes." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (aiResp.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos da IA esgotados. Adicione créditos no workspace." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await aiResp.text();
-      console.error("AI gateway error:", aiResp.status, t);
-      return new Response(JSON.stringify({ error: "Erro na IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    const MAX_CONT_LOVABLE = isLegalDraft ? 12 : 2;
+    const encoderL = new TextEncoder();
     const tL = Date.now();
-    const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
-      logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
-      logAiUsage(supabaseAdmin, {
-        edge_function: "chat-with-agent", model, provider,
-        input_tokens: tin, output_tokens: tout,
-        user_id: userId, agent_id: agentId,
-        conversation_id: (conversationId as string | undefined) ?? null,
-        prompt_preview: lastUserText.slice(0, 300),
-        request_ms: Date.now() - tL,
-      });
+    let inTokLovable = 0;
+    let outTokLovable = 0;
+    const workingMsgsLovable: any[] = messages.map((m: any) => ({ role: m.role, content: m.content }));
+
+    const lovableStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const emitObj = (obj: any) =>
+          controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        const emitRaw = (raw: string) =>
+          controller.enqueue(encoderL.encode(`data: ${raw}\n\n`));
+
+        let accumulated = "";
+        try {
+          if (isLegalDraft) {
+            emitObj({ progress: "drafting", label: "Elaborando peça jurídica…" });
+          }
+
+          let attempt = 0;
+          while (true) {
+            const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${LOVABLE_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model,
+                temperature,
+                stream: true,
+                max_tokens: maxTokens,
+                stream_options: { include_usage: true },
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  ...workingMsgsLovable,
+                ],
+              }),
+            });
+
+            if (!aiResp.ok) {
+              const t = await aiResp.text();
+              console.error("AI gateway error:", aiResp.status, t);
+              const msg = aiResp.status === 429
+                ? "Limite de requisições. Tente em alguns instantes."
+                : aiResp.status === 402
+                ? "Créditos da IA esgotados. Adicione créditos no workspace."
+                : `Erro na IA (${aiResp.status})`;
+              emitObj({ error: msg });
+              break;
+            }
+
+            const reader = aiResp.body!.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let chunkText = "";
+            let finishReason: string | null = null;
+            let done = false;
+
+            while (!done) {
+              const { value, done: d } = await reader.read();
+              if (d) break;
+              buffer += decoder.decode(value, { stream: true });
+              let idx;
+              while ((idx = buffer.indexOf("\n")) !== -1) {
+                let line = buffer.slice(0, idx);
+                buffer = buffer.slice(idx + 1);
+                if (line.endsWith("\r")) line = line.slice(0, -1);
+                if (!line.startsWith("data: ")) continue;
+                const json = line.slice(6).trim();
+                if (!json) continue;
+                if (json === "[DONE]") { done = true; break; }
+                try {
+                  const evt = JSON.parse(json);
+                  if (evt.usage) {
+                    if (typeof evt.usage.prompt_tokens === "number") inTokLovable = evt.usage.prompt_tokens;
+                    if (typeof evt.usage.completion_tokens === "number") outTokLovable += evt.usage.completion_tokens;
+                  }
+                  const choice = evt.choices?.[0];
+                  const delta = choice?.delta?.content;
+                  if (delta) {
+                    emitObj({ choices: [{ delta: { content: delta } }] });
+                    chunkText += delta;
+                  }
+                  if (choice?.finish_reason) finishReason = choice.finish_reason;
+                } catch { /* ignore */ }
+              }
+            }
+
+            accumulated += chunkText;
+            attempt++;
+            const hitLimit = finishReason === "length" || finishReason === "max_tokens";
+            const incomplete = isLegalDraft && !isDraftComplete(accumulated);
+            const shouldContinue =
+              (hitLimit || incomplete) &&
+              attempt < MAX_CONT_LOVABLE &&
+              chunkText.trim().length > 0;
+
+            if (shouldContinue) {
+              emitObj({
+                progress: "continuing",
+                label: `Continuando escrita (parte ${attempt + 1})…`,
+                part: attempt + 1,
+              });
+              workingMsgsLovable.push({ role: "assistant", content: chunkText });
+              workingMsgsLovable.push({
+                role: "user",
+                content:
+                  "Continue EXATAMENTE do ponto em que parou, sem repetir uma única palavra do que já foi escrito, sem reiniciar, sem resumir e sem reintroduzir o assunto. Mantenha a mesma numeração de tópicos, a mesma formatação markdown e o mesmo estilo. Se parou no meio de uma frase, complete-a; se parou no meio de um tópico, siga imediatamente. Só encerre quando a peça estiver realmente completa (com Requerimentos + Fechamento quando for peça jurídica).",
+              });
+              continue;
+            }
+            break;
+          }
+
+          emitRaw("[DONE]");
+          controller.close();
+        } catch (e) {
+          console.error("[chat-with-agent] lovable stream error:", e);
+          try {
+            emitObj({ error: e instanceof Error ? e.message : String(e) });
+            emitRaw("[DONE]");
+            controller.close();
+          } catch { /* ignore */ }
+        } finally {
+          logUsage(supabaseAdmin, { ...usageBase, tokens_in: inTokLovable, tokens_out: outTokLovable });
+          logAiUsage(supabaseAdmin, {
+            edge_function: "chat-with-agent", model, provider,
+            input_tokens: inTokLovable, output_tokens: outTokLovable,
+            user_id: userId, agent_id: agentId,
+            conversation_id: (conversationId as string | undefined) ?? null,
+            prompt_preview: lastUserText.slice(0, 300),
+            request_ms: Date.now() - tL,
+          });
+        }
+      },
     });
-    return new Response(stream, {
+
+    return new Response(lovableStream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
