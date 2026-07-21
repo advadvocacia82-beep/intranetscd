@@ -309,6 +309,159 @@ function StageColumn({
   );
 }
 
+function PipelineScroller({
+  stages,
+  byStage,
+  overId,
+  openEdit,
+  openNote,
+  setDeleteLead,
+  acceptAiSuggestion,
+  dismissAiSuggestion,
+}: {
+  stages: Stage[];
+  byStage: Record<string, Lead[]>;
+  overId: string | null;
+  openEdit: (l: Lead) => void;
+  openNote: (l: Lead) => void;
+  setDeleteLead: (l: Lead) => void;
+  acceptAiSuggestion: (l: Lead) => void;
+  dismissAiSuggestion: (l: Lead) => void;
+}) {
+  const topRef = useRef<HTMLDivElement>(null);
+  const kanbanRef = useRef<HTMLDivElement>(null);
+  const syncingRef = useRef<"top" | "kanban" | null>(null);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [needsScroll, setNeedsScroll] = useState(false);
+  const [progress, setProgress] = useState(0); // 0..1
+
+  const recompute = useCallback(() => {
+    const k = kanbanRef.current;
+    if (!k) return;
+    setContentWidth(k.scrollWidth);
+    setNeedsScroll(k.scrollWidth > k.clientWidth + 4);
+    const max = k.scrollWidth - k.clientWidth;
+    setProgress(max > 0 ? k.scrollLeft / max : 0);
+  }, []);
+
+  useEffect(() => {
+    recompute();
+    const k = kanbanRef.current;
+    if (!k) return;
+    const ro = new ResizeObserver(recompute);
+    ro.observe(k);
+    Array.from(k.children).forEach((c) => ro.observe(c as Element));
+    window.addEventListener("resize", recompute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", recompute);
+    };
+  }, [recompute, byStage]);
+
+  const onTopScroll = () => {
+    if (syncingRef.current === "kanban") { syncingRef.current = null; return; }
+    const t = topRef.current, k = kanbanRef.current;
+    if (!t || !k) return;
+    syncingRef.current = "top";
+    k.scrollLeft = t.scrollLeft;
+    const max = k.scrollWidth - k.clientWidth;
+    setProgress(max > 0 ? k.scrollLeft / max : 0);
+  };
+  const onKanbanScroll = () => {
+    if (syncingRef.current === "top") { syncingRef.current = null; return; }
+    const t = topRef.current, k = kanbanRef.current;
+    if (!t || !k) return;
+    syncingRef.current = "kanban";
+    t.scrollLeft = k.scrollLeft;
+    const max = k.scrollWidth - k.clientWidth;
+    setProgress(max > 0 ? k.scrollLeft / max : 0);
+  };
+
+  // Shift + wheel → horizontal scroll (native wheel usually already does this,
+  // but we also translate vertical wheel to horizontal when Shift is held).
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const k = kanbanRef.current;
+    if (!k) return;
+    if (e.shiftKey && e.deltaY !== 0) {
+      k.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  };
+
+  // Drag-to-scroll on empty areas of the kanban container
+  const dragState = useRef<{ startX: number; startLeft: number; active: boolean }>({ startX: 0, startLeft: 0, active: false });
+  const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // Only start drag on the container background, not on cards/buttons
+    if (target.closest("[data-lead-card], button, a, input, textarea, [role='menu']")) return;
+    const k = kanbanRef.current;
+    if (!k) return;
+    dragState.current = { startX: e.clientX, startLeft: k.scrollLeft, active: true };
+    k.style.cursor = "grabbing";
+  };
+  const endDrag = () => {
+    dragState.current.active = false;
+    if (kanbanRef.current) kanbanRef.current.style.cursor = "";
+  };
+  const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!dragState.current.active) return;
+    const k = kanbanRef.current;
+    if (!k) return;
+    k.scrollLeft = dragState.current.startLeft - (e.clientX - dragState.current.startX);
+  };
+
+  return (
+    <div className="relative">
+      {/* Sticky top horizontal scrollbar */}
+      {needsScroll && (
+        <div className="sticky top-0 z-20 -mx-1 px-1 pb-2 pt-1 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 border-b border-border/40 rounded-md">
+          <div
+            ref={topRef}
+            onScroll={onTopScroll}
+            className="overflow-x-auto overflow-y-hidden pipeline-thin-scroll"
+            style={{ height: 14 }}
+            aria-label="Rolagem horizontal do pipeline"
+          >
+            <div style={{ width: contentWidth, height: 1 }} />
+          </div>
+          {/* Progress indicator */}
+          <div className="mt-1 h-0.5 w-full bg-border/40 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-primary/60 rounded-full transition-[width] duration-150"
+              style={{ width: `${Math.max(6, Math.min(100, (topRef.current && kanbanRef.current ? (kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1)) * 100 : 20))) }%`, transform: `translateX(${progress * 100 * ((1 - (kanbanRef.current ? kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1) : 0.2)))}%)` }}
+            />
+          </div>
+        </div>
+      )}
+
+      <div
+        ref={kanbanRef}
+        onScroll={onKanbanScroll}
+        onWheel={onWheel}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseMove}
+        onMouseUp={endDrag}
+        onMouseLeave={endDrag}
+        className="flex gap-3 overflow-x-auto pb-6 snap-x pipeline-thin-scroll select-none"
+      >
+        {stages.map((stage) => (
+          <div key={stage.id} className="snap-start" data-lead-card>
+            <StageColumn stage={stage} leads={byStage[stage.id] ?? []} isOver={overId === stage.id} onEdit={openEdit} onNote={openNote} onDelete={setDeleteLead} onAcceptAi={acceptAiSuggestion} onDismissAi={dismissAiSuggestion} />
+          </div>
+        ))}
+      </div>
+
+      <style>{`
+        .pipeline-thin-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .pipeline-thin-scroll::-webkit-scrollbar-track { background: transparent; }
+        .pipeline-thin-scroll::-webkit-scrollbar-thumb { background: hsl(var(--muted-foreground) / 0.35); border-radius: 9999px; }
+        .pipeline-thin-scroll::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.55); }
+        .pipeline-thin-scroll { scrollbar-width: thin; scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent; }
+      `}</style>
+    </div>
+  );
+}
+
 export default function CrmPipelinePage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
