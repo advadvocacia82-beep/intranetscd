@@ -208,8 +208,11 @@ export default function Clientes() {
                       </TableCell>
                       <TableCell className="text-xs">{c.created_at ? format(new Date(c.created_at), "dd/MM/yyyy") : "—"}</TableCell>
                       <TableCell className="text-right">
+                        <div className="flex items-center gap-1 justify-end">
+                          <Button size="sm" variant="outline" onClick={() => enviarDadosLogin(c)} title="Enviar dados de login por WhatsApp">
+                            <LogIn className="w-3.5 h-3.5 mr-1" /> Login
+                          </Button>
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
                             <Button size="icon" variant="ghost"><MoreHorizontal className="w-4 h-4" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
