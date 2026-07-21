@@ -162,8 +162,8 @@ export default function PortalProcessoDetalhes() {
           <div className="space-y-4">
             {movimentacoes.map((m: any) => {
               const traduzido = !!m.o_que_aconteceu;
-              const traduzindoEste = traduzir.isPending && traduzir.variables === m.id;
               return (
+
                 <Card key={m.id} className={m.importante ? "border-primary border-2" : ""}>
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
