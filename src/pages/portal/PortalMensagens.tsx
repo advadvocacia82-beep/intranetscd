@@ -57,10 +57,20 @@ export default function PortalMensagens() {
 
   const sendMessage = useMutation({
     mutationFn: async (content: string) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("client_messages" as any)
-        .insert({ content, sender_id: user!.id, sender_type: "cliente" } as any);
+        .insert({ content, sender_id: user!.id, sender_type: "cliente" } as any)
+        .select("id")
+        .single();
       if (error) throw error;
+
+      const { error: aiError } = await supabase.functions.invoke("portal-client-ai-reply", {
+        body: { message_id: (data as any).id },
+      });
+      if (aiError) {
+        console.error("[PortalMensagens] Falha ao chamar assistente IA", aiError);
+        toast.info("Mensagem enviada. A assistente está processando a resposta.");
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["portal-messages"] });
