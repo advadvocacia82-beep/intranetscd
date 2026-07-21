@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
 
     if (waClean.length < 10) throw new Error('WhatsApp inválido');
 
-    const sb = createClient(SUPABASE_URL, SERVICE_KEY);
+    const sb = sbLookup;
 
     // Rate limit: 3 códigos ativos em 10min
     const { count } = await sb.from('portal_verificacao_codigos')
