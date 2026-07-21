@@ -206,6 +206,7 @@ import PortalProcessos from "@/pages/portal/PortalProcessos";
 import PortalDocumentos from "@/pages/portal/PortalDocumentos";
 import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
+import PortalProcessoDetalhes from "@/pages/portal/PortalProcessoDetalhes";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
 
 const queryClient = new QueryClient({
@@ -465,6 +466,7 @@ const App = () => (
                 }
               >
                 <Route path="/portal" element={<PortalProcessos />} />
+                <Route path="/portal/processo/:id" element={<PortalProcessoDetalhes />} />
                 <Route path="/portal/documentos" element={<PortalDocumentos />} />
                 <Route path="/portal/mensagens" element={<PortalMensagens />} />
                 <Route path="/portal/perfil" element={<PortalPerfil />} />
