@@ -59,41 +59,51 @@ export default function PortalProcessoDetalhes() {
   });
 
 
-  const traduzir = useMutation({
-    mutationFn: async (movId: string) => {
-      // A edge sempre responde 200 (com ok:false em caso de falha temporária)
-      const { data } = await supabase.functions.invoke("portal-traduzir-movimentacao", {
+  const emAndamento = useRef<Set<string>>(new Set());
+  const jaTraduzidos = useRef<Set<string>>(new Set());
+  const [_, setTick] = useState(0);
+
+  const traduzirOne = async (movId: string) => {
+    if (emAndamento.current.has(movId)) return;
+    emAndamento.current.add(movId);
+    setTick((t) => t + 1);
+    try {
+      await supabase.functions.invoke("portal-traduzir-movimentacao", {
         body: { movimentacao_id: movId },
       });
-      return data;
-    },
-    onSuccess: () => {
+    } catch {
+      // silencioso — polling + botão "Tentar novamente" cobrem falha
+    } finally {
+      emAndamento.current.delete(movId);
       qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
       qc.invalidateQueries({ queryKey: ["portal-processo", id] });
-    },
-    onError: () => {
-      // Não expor erro técnico ao cliente. O polling e o botão "Tentar novamente" cuidam do restante.
-    },
-  });
+      setTick((t) => t + 1);
+    }
+  };
 
-  // Traduz automaticamente: PRIMEIRO a movimentação mais recente, depois as anteriores em fila.
-  const jaTraduzidos = useRef<Set<string>>(new Set());
+  // Traduz automaticamente: mais recente primeiro, com até 3 em paralelo.
   useEffect(() => {
-    if (traduzir.isPending) return;
+    const MAX_PARALELAS = 3;
     const pendentes = movimentacoes.filter(
-      (m: any) => !m.o_que_aconteceu && m.texto_original && !jaTraduzidos.current.has(m.id),
+      (m: any) => !m.o_que_aconteceu && m.texto_original
+        && !jaTraduzidos.current.has(m.id)
+        && !emAndamento.current.has(m.id),
     );
-    if (pendentes.length === 0) return;
-    // A query já vem ordenada por data_movimentacao DESC → índice 0 é a mais recente.
-    const proxima = pendentes[0];
-    jaTraduzidos.current.add(proxima.id);
-    traduzir.mutate(proxima.id);
-  }, [movimentacoes, traduzir.isPending]);
+    const vagas = Math.max(0, MAX_PARALELAS - emAndamento.current.size);
+    // Query já ordenada DESC → mais recentes primeiro.
+    for (const m of pendentes.slice(0, vagas)) {
+      jaTraduzidos.current.add(m.id);
+      traduzirOne(m.id);
+    }
+  }, [movimentacoes]);
 
   const tentarNovamente = (movId: string) => {
     jaTraduzidos.current.delete(movId);
-    traduzir.mutate(movId);
+    traduzirOne(movId);
   };
+
+  const traduzir = { isPending: emAndamento.current.size > 0 };
+
 
 
   const falar = (texto: string) => {
