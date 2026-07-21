@@ -62,8 +62,6 @@ const navSections: NavSection[] = [
       { label: "Principal", path: "/" },
       { label: "Aniversariantes", path: "/juridico/aniversariantes", badge: "via ADVBox" },
       { label: "Agenda", path: "/utilidades/agenda", badge: "Google" },
-      
-      { label: "Executivo", path: "/dashboard/executivo" },
     ],
   },
   {
@@ -75,7 +73,6 @@ const navSections: NavSection[] = [
       { label: "CRM & Pipeline", path: "/comercial/crm" },
       { label: "Agenda", path: "/comercial/agenda" },
       { label: "Automação & Agentes IA", path: "/automacao/agentes?sector=comercial" },
-      { label: "Dashboard Comercial", path: "/comercial/dashboard" },
     ],
   },
   {
