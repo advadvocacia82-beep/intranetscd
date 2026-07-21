@@ -109,7 +109,7 @@ async function tryClaude(texto: string, timeoutMs: number): Promise<any> {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-3-5-haiku-20241022',
+        model: 'claude-haiku-4-5',
         max_tokens: 1500,
         system: SYSTEM,
         messages: [{ role: 'user', content: `Movimentação oficial recebida do tribunal:\n\n${texto}\n\nResponda APENAS com o JSON solicitado.` }],
@@ -177,23 +177,16 @@ async function tryGemini(texto: string, timeoutMs: number): Promise<any> {
   throw new Error(lastErr);
 }
 
-async function callGateway(texto: string, timeoutMs = 10000): Promise<{ parsed: any; provider: string; duration_ms: number }> {
+async function callGateway(texto: string, timeoutMs = 8000): Promise<{ parsed: any; provider: string; duration_ms: number }> {
   const t0 = Date.now();
-  // 1ª tentativa: Claude (principal)
+  // 1) Claude (principal, até 8s)
   try {
     const parsed = await tryClaude(texto, timeoutMs);
     return { parsed, provider: 'claude', duration_ms: Date.now() - t0 };
   } catch (e) {
-    console.warn('[traduzir] claude falhou (1ª tentativa):', (e as Error).message);
+    console.warn('[traduzir] claude falhou, tentando gemini:', (e as Error).message);
   }
-  // 2ª tentativa automática: Claude novamente (retry)
-  try {
-    const parsed = await tryClaude(texto, timeoutMs);
-    return { parsed, provider: 'claude-retry', duration_ms: Date.now() - t0 };
-  } catch (e) {
-    console.warn('[traduzir] claude falhou (retry), tentando gemini:', (e as Error).message);
-  }
-  // Fallback: Gemini
+  // 2) Gemini (fallback automático, até 8s)
   const parsed = await tryGemini(texto, timeoutMs);
   return { parsed, provider: 'gemini', duration_ms: Date.now() - t0 };
 }

@@ -1,0 +1,1 @@
+update public.portal_movimentacoes set status_traducao='pendente', o_que_aconteceu=null, o_que_significa=null, o_que_acontece_agora=null, proximo_passo=null, texto_traduzido=null, traducao_erro=null, traducao_tentativas=0 where status_traducao in ('fallback','erro');
