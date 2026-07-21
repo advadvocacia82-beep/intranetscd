@@ -1879,37 +1879,88 @@ export default function ComercialWhatsApp() {
   };
 
 
+  // Status leve para o cabeçalho premium
+  const { data: waStatus } = useQuery({
+    queryKey: ["comercial-wa-header-status"],
+    queryFn: async () => {
+      const { data } = await supabase.functions.invoke("zapi-comercial-qr", {
+        body: { action: "status" },
+      });
+      return (data?.status as "connected" | "waiting_scan" | "disconnected") ?? "disconnected";
+    },
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const isOnline = waStatus === "connected";
+
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 px-4 py-3 border-b bg-card shrink-0">
-        <div className="flex items-center gap-2">
-          <MessageCircle className="h-5 w-5 text-primary" />
-          <div>
-            <h1 className="text-base font-bold leading-tight">
+      {/* Header premium — compacto, apenas título + status + Sincronizar + ⋮ */}
+      <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b bg-card shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <MessageCircle className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold leading-tight truncate">
               WhatsApp Comercial
             </h1>
-            <p className="text-[11px] text-muted-foreground leading-tight">
-              Instância dedicada · qualificação automática de leads
-            </p>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isOnline ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/40"
+                }`}
+              />
+              <span className="text-[11px] text-muted-foreground leading-tight">
+                {isOnline ? "Online" : waStatus === "waiting_scan" ? "Aguardando QR" : "Offline"}
+              </span>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5">
           <SyncMessagesButton conversationId={activeId} />
-          <ConectarWhatsAppButton />
-          <Link to="/comercial/whatsapp/configuracoes">
-            <Button variant="outline" size="sm" className="h-8 gap-1.5">
-              <Settings className="h-3.5 w-3.5" />
-              <span className="text-xs">Atendente humano</span>
-            </Button>
-          </Link>
-          <SetupWebhookButton />
-          <ZapiTestConnectionButton />
-
-          <DiagnosticsButton />
-          <ScheduleForwardingButton />
-          {/* Toggles 24/7 e Auto-qualificação removidos da UI — controle agora centralizado em Automação > Agentes IA. Lógica de backend permanece ativa. */}
-
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Mais ações"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64 p-2">
+              <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                Conexão
+              </DropdownMenuLabel>
+              <div className="flex flex-col gap-1 py-1 [&_button]:w-full [&_button]:justify-start [&_a]:w-full">
+                <ConectarWhatsAppButton />
+                <ZapiTestConnectionButton />
+                <DiagnosticsButton />
+                <SetupWebhookButton />
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                Atendimento
+              </DropdownMenuLabel>
+              <div className="flex flex-col gap-1 py-1 [&_button]:w-full [&_button]:justify-start [&_a]:w-full">
+                <Link to="/comercial/whatsapp/configuracoes">
+                  <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
+                    <Settings className="h-3.5 w-3.5" />
+                    <span className="text-xs">Atendente humano</span>
+                  </Button>
+                </Link>
+                <ScheduleForwardingButton />
+                <Link to="/comercial/whatsapp/configuracoes">
+                  <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
+                    <Settings className="h-3.5 w-3.5" />
+                    <span className="text-xs">Configurações da instância</span>
+                  </Button>
+                </Link>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
