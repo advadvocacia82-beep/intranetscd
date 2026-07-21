@@ -11,6 +11,7 @@ const tabs = [
   { label: "Processos Vinculados", path: "/portal-admin/processos" },
   { label: "Convites e Links", path: "/portal-admin/convites" },
   { label: "Atualizações Enviadas", path: "/portal-admin/atualizacoes" },
+  { label: "Mensagens dos Clientes", path: "/portal-admin/mensagens" },
   { label: "Documentos", path: "/portal-admin/documentos" },
   { label: "Configurações", path: "/portal-admin/configuracoes" },
   { label: "Logs", path: "/portal-admin/logs" },
