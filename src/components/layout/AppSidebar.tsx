@@ -220,6 +220,7 @@ const navSections: NavSection[] = [
       { label: "Painel Administrativo", path: "/admin/painel" },
       { label: "Gerenciar Usuários", path: "/admin/usuarios" },
       { label: "Perfis e Permissões", path: "/admin/seguranca/perfis" },
+      { label: "Acesso ao Comercial", path: "/admin/comercial-access" },
       { label: "Logs de Auditoria", path: "/admin/logs" },
       { label: "Histórico de Uso", path: "/admin/historico-uso" },
       { label: "Custos de IA", path: "/admin/custos-ia" },
