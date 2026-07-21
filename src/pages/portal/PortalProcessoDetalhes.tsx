@@ -224,9 +224,9 @@ function TimelineSection({
   const total = asc.length;
   const latest = total > 0 ? asc[total - 1] : null;
   const previous = total > 1 ? asc.slice(0, -1) : [];
-  // Inicialmente mostra até 4 anteriores + a mais recente (=5 no total).
-  const previousVisible = mostrarTudo ? previous : previous.slice(-4);
-  const hasHidden = previous.length > previousVisible.length;
+  // Por padrão histórico anterior fica oculto; abrir com "Ver histórico completo".
+  const previousVisible = mostrarTudo ? previous : [];
+  const hasHidden = previous.length > 0 && !mostrarTudo;
 
   return (
     <div>
@@ -244,38 +244,24 @@ function TimelineSection({
           {hasHidden && (
             <div className="flex justify-center">
               <Button variant="outline" size="sm" onClick={() => setMostrarTudo(true)}>
-                <ChevronDown className="w-4 h-4 mr-2" /> Ver histórico completo ({previous.length - previousVisible.length} anteriores)
+                <ChevronDown className="w-4 h-4 mr-2" /> Ver histórico completo ({previous.length} anteriores)
               </Button>
             </div>
           )}
 
-          {/* Movimentações anteriores — resumo curto em formato de timeline */}
+          {/* Movimentações anteriores — apenas data + título + origem, sem IA */}
           {previousVisible.length > 0 && (
-            <ol className="relative border-l-2 border-muted pl-6 space-y-4">
+            <ol className="relative border-l-2 border-muted pl-6 space-y-3">
               {previousVisible.map((m: any) => (
                 <li key={m.id} className="relative">
                   <span className="absolute -left-[31px] top-1.5 w-3 h-3 rounded-full bg-muted-foreground/40 border-2 border-background" />
                   <div className="flex flex-col gap-1">
                     <p className="text-sm font-medium text-muted-foreground">
                       {m.data_movimentacao && format(new Date(m.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                      {m.tipo_movimentacao && <span className="ml-2 text-xs font-normal">· {m.tipo_movimentacao}</span>}
                       <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
                     </p>
-                    {m.o_que_aconteceu ? (
-                      <p className="text-base leading-relaxed">{m.o_que_aconteceu}</p>
-                    ) : m.status_traducao === "erro" ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm text-muted-foreground italic">
-                          Não foi possível preparar esta explicação agora.
-                        </p>
-                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzindo}>
-                          Tentar novamente
-                        </Button>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground italic flex items-center gap-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Estamos preparando uma explicação simples desta movimentação.
-                      </p>
+                    {m.tipo_movimentacao && (
+                      <p className="text-base leading-snug">{m.tipo_movimentacao}</p>
                     )}
                     {m.texto_original && (
                       <details className="text-xs mt-1">
@@ -292,6 +278,7 @@ function TimelineSection({
               ))}
             </ol>
           )}
+
 
           {/* Movimentação mais recente — cartão detalhado */}
           {latest && (
