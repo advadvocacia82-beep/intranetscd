@@ -162,8 +162,18 @@ export default function Clientes() {
                           <Badge variant="secondary">{c.status}</Badge>}
                       </TableCell>
                       <TableCell className="text-center">{c.total_processos ?? 0}</TableCell>
+                      <TableCell className="text-xs">
+                        {c.ultima_sincronizacao_advbox ? (
+                          <div className="flex flex-col gap-0.5">
+                            <span>{format(new Date(c.ultima_sincronizacao_advbox), "dd/MM/yy HH:mm")}</span>
+                            {c.status_sincronizacao === "ok" && <Badge className="bg-emerald-600 h-4 text-[10px] px-1.5">vinculado</Badge>}
+                            {c.status_sincronizacao === "nao_encontrado" && <Badge variant="destructive" className="h-4 text-[10px] px-1.5">sem cadastro ADVBox</Badge>}
+                            {c.status_sincronizacao === "duplicado" && <Badge variant="destructive" className="h-4 text-[10px] px-1.5">CPF duplicado</Badge>}
+                            {c.status_sincronizacao === "sem_processos" && <Badge variant="secondary" className="h-4 text-[10px] px-1.5">sem processos</Badge>}
+                          </div>
+                        ) : <span className="text-muted-foreground">nunca</span>}
+                      </TableCell>
                       <TableCell className="text-xs">{c.created_at ? format(new Date(c.created_at), "dd/MM/yyyy") : "—"}</TableCell>
-                      <TableCell className="text-xs">{c.ultimo_acesso ? format(new Date(c.ultimo_acesso), "dd/MM/yy HH:mm") : "—"}</TableCell>
                       <TableCell className="text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
