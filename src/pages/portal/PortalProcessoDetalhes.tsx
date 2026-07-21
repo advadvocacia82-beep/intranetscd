@@ -252,6 +252,15 @@ function TimelineSection({
                     </p>
                     {m.o_que_aconteceu ? (
                       <p className="text-base leading-relaxed">{m.o_que_aconteceu}</p>
+                    ) : m.status_traducao === "erro" ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm text-muted-foreground italic">
+                          Não foi possível preparar esta explicação agora.
+                        </p>
+                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzir.isPending}>
+                          Tentar novamente
+                        </Button>
+                      </div>
                     ) : (
                       <p className="text-sm text-muted-foreground italic flex items-center gap-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Estamos preparando uma explicação simples desta movimentação.
