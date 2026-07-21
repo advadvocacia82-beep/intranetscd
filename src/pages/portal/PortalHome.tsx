@@ -68,6 +68,7 @@ export default function PortalHome() {
     { title: "Atualizações", desc: "Movimentações recentes", icon: Bell, path: "/portal-cliente/processos", count: atualizacoes.data, color: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
     { title: "Documentos", desc: "Arquivos autorizados", icon: FolderOpen, path: "/portal-cliente/documentos", count: docs.data, color: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
     { title: "Mensagens", desc: "Fale com o escritório", icon: MessageSquare, path: "/portal-cliente/mensagens", count: msgs.data, color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+    { title: "Alterar senha", desc: "Atualize sua senha de acesso", icon: KeyRound, path: "/portal-cliente/alterar-senha", count: undefined, color: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
   ];
 
   return (
