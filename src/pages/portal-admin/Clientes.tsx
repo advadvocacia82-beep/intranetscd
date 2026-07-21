@@ -216,6 +216,7 @@ export default function Clientes() {
                             <DropdownMenuItem onClick={() => setEditing(c)}><Pencil className="w-4 h-4 mr-2" /> Editar</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => gerarLink(c)}><Copy className="w-4 h-4 mr-2" /> Copiar link</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => enviarConviteWa(c)}><Send className="w-4 h-4 mr-2" /> Enviar por WhatsApp</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><LogIn className="w-4 h-4 mr-2" /> Enviar dados de login (WhatsApp)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => callAdmin({ action: "reset_password", id: c.id })}><KeyRound className="w-4 h-4 mr-2" /> Redefinir senha</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => callAdmin({ action: "sync_processos", id: c.id })}><RefreshCw className="w-4 h-4 mr-2" /> Vincular processos (ADVBox)</DropdownMenuItem>
