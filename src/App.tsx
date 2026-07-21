@@ -201,6 +201,7 @@ import AdvboxTarefas from "@/pages/advbox/AdvboxTarefas";
 // Portal do Cliente (externo)
 import PortalLogin from "@/pages/portal/PortalLogin";
 import PortalCadastro from "@/pages/portal/PortalCadastro";
+import PortalRedefinirSenha from "@/pages/portal/PortalRedefinirSenha";
 import PortalLayout from "@/pages/portal/PortalLayout";
 import PortalProcessos from "@/pages/portal/PortalProcessos";
 import PortalDocumentos from "@/pages/portal/PortalDocumentos";
@@ -489,6 +490,8 @@ const App = () => (
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />
               <Route path="/portal-cliente/cadastro" element={<PortalCadastro />} />
+              <Route path="/portal-cliente/redefinir-senha" element={<PortalRedefinirSenha />} />
+              <Route path="/portal/redefinir-senha" element={<Navigate to="/portal-cliente/redefinir-senha" replace />} />
               <Route path="/portal" element={<Navigate to="/portal-cliente" replace />} />
               <Route path="/portal/login" element={<Navigate to="/portal-cliente/login" replace />} />
               <Route path="/portal/cadastro" element={<Navigate to="/portal-cliente/cadastro" replace />} />

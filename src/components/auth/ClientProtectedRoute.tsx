@@ -1,11 +1,13 @@
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { PORTAL_WHATSAPP_NUMERO, PORTAL_WHATSAPP_URL } from "@/config/portal";
 
 export default function ClientProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const navigate = useNavigate();
   const [status, setStatus] = useState<"loading" | "ok" | "no-cliente" | "inativo" | "bloqueado">("loading");
 
   useEffect(() => {
@@ -24,7 +26,6 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
       else if (row.status !== "ativo") setStatus("inativo");
       else {
         setStatus("ok");
-        // Marca último acesso (fire-and-forget)
         supabase.from("portal_clientes" as any).update({ ultimo_acesso: new Date().toISOString() } as any).eq("user_id", user.id).then();
       }
     })();
@@ -44,25 +45,50 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
 
   if (!user) return <Navigate to="/portal-cliente/login" replace />;
 
+  const WhatsAppHelp = () => (
+    <p className="text-xs text-muted-foreground pt-4">
+      Dúvidas? Fale conosco pelo WhatsApp{" "}
+      <a
+        href={PORTAL_WHATSAPP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-accent hover:underline"
+      >
+        {PORTAL_WHATSAPP_NUMERO}
+      </a>
+    </p>
+  );
+
   if (status === "no-cliente") {
+    const completarCadastro = async () => {
+      // Sign out first so OTP-based cadastro flow can recreate the account cleanly
+      await supabase.auth.signOut();
+      navigate("/portal-cliente/cadastro?modo=completar", { replace: true });
+    };
+
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-background text-center">
         <div className="max-w-md space-y-4">
           <h1 className="text-xl font-bold">Seu cadastro ainda não está concluído</h1>
           <p className="text-muted-foreground">
-            Clique abaixo para completar seus dados e acessar o portal.
+            Complete seus dados para acessar o portal, redefina sua senha ou saia da conta.
           </p>
-          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
-            <Button onClick={() => (window.location.href = "/portal-cliente/cadastro")}>
-              Completar cadastro
+          <div className="flex flex-col gap-2 pt-2">
+            <Button onClick={completarCadastro}>Completar cadastro</Button>
+            <Button variant="outline" asChild>
+              <Link to="/portal-cliente/redefinir-senha">Redefinir senha</Link>
             </Button>
-            <Button variant="outline" onClick={async () => { await supabase.auth.signOut(); window.location.href = "/portal-cliente/login"; }}>
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                await supabase.auth.signOut();
+                window.location.href = "/portal-cliente/login";
+              }}
+            >
               Sair
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground pt-4">
-            Dúvidas? WhatsApp (98) 97022-7644
-          </p>
+          <WhatsAppHelp />
         </div>
       </div>
     );
@@ -73,7 +99,10 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
       <div className="min-h-screen flex items-center justify-center p-6 bg-background text-center">
         <div className="max-w-md space-y-3">
           <h1 className="text-xl font-bold">Acesso bloqueado</h1>
-          <p className="text-muted-foreground">Seu acesso foi bloqueado pelo escritório. Entre em contato pelo WhatsApp (98) 97022-7644.</p>
+          <p className="text-muted-foreground">
+            Seu acesso foi bloqueado pelo escritório.
+          </p>
+          <WhatsAppHelp />
         </div>
       </div>
     );
@@ -85,6 +114,7 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
         <div className="max-w-md space-y-3">
           <h1 className="text-xl font-bold">Acesso suspenso</h1>
           <p className="text-muted-foreground">Seu acesso ao portal está inativo. Entre em contato com o escritório.</p>
+          <WhatsAppHelp />
         </div>
       </div>
     );
