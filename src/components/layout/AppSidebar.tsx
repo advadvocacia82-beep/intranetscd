@@ -64,6 +64,7 @@ const navSections: NavSection[] = [
       { label: "Agenda", path: "/utilidades/agenda", badge: "Google" },
     ],
   },
+  { label: "Portal do Cliente", icon: User, path: "/comunicacao/portal", moduleKey: "portal-cliente" },
   {
     label: "Comercial",
     icon: Target,
