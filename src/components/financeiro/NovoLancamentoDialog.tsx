@@ -49,9 +49,10 @@ interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   defaultTipo?: Tipo;
+  onSaved?: () => void;
 }
 
-export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo = "despesa" }: Props) {
+export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo = "despesa", onSaved }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
 
@@ -495,6 +496,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const result = await insertLancamentos("only");
       if (!result) return;
       toast.success(`Lançamento salvo${numParcelas > 1 ? ` (${numParcelas}x)` : ""}.`);
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveOnly]", e);
@@ -579,6 +581,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
       toast.success(`Cobrança gerada! Abrindo ${opened.length} link(s)...`);
       opened.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCharge]", e);
@@ -675,6 +678,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       } else {
         toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
       }
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCarne]", e);

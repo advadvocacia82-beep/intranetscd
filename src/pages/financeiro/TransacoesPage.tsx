@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   FileType2,
   CalendarRange,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -940,6 +941,22 @@ export default function TransacoesPage() {
             </DropdownMenuContent>
           </DropdownMenu>
 
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5 text-xs"
+            onClick={() => {
+              internalQuery.refetch();
+              asaasQuery.refetch();
+              toast.success("Atualizando transações...");
+            }}
+            disabled={internalQuery.isFetching || asaasQuery.isFetching}
+            title="Recarregar dados"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${internalQuery.isFetching || asaasQuery.isFetching ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+
           <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={() => setNovoOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> Nova transação
           </Button>
@@ -1017,7 +1034,15 @@ export default function TransacoesPage() {
         onOpenChange={(v) => !v && setEditar(null)}
         lancamento={editar}
       />
-      <NovoLancamentoDialog open={novoOpen} onOpenChange={setNovoOpen} defaultTipo="receita" />
+      <NovoLancamentoDialog
+        open={novoOpen}
+        onOpenChange={setNovoOpen}
+        defaultTipo="receita"
+        onSaved={() => {
+          internalQuery.refetch();
+          asaasQuery.refetch();
+        }}
+      />
     </ModulePage>
 
   );
