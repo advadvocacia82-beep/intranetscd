@@ -581,6 +581,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
       toast.success(`Cobrança gerada! Abrindo ${opened.length} link(s)...`);
       opened.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCharge]", e);
