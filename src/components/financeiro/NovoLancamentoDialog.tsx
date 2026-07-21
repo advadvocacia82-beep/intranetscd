@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
-import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import CurrencyInputBRL from "@/components/financeiro/painel/CurrencyInputAdvbox";
 import HelpTip from "@/components/ui/HelpTip";
 import { parseBRL, formatBRL } from "@/lib/currency-brl";
 import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
@@ -363,8 +363,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    */
   async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
     if (!user) return null;
-    if (!valor || parseBRL(valor) <= 0) {
-      toast.error("Informe um valor válido"); return null;
+    const valorNum = parseBRL(valor);
+    if (!valor || !Number.isFinite(valorNum) || valorNum <= 0) {
+      toast.error("Informe um valor válido maior que R$ 0,00.");
+      return null;
+    }
+    if (Math.round(valorNum * 100) / 100 !== valorNum) {
+      toast.error("O valor deve ter no máximo duas casas decimais.");
+      return null;
     }
     if (!descricao.trim()) {
       toast.error("Informe uma descrição"); return null;
@@ -464,6 +470,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
 
     qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+    qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+    qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+    qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
     return { rootId: ids[0], ids };
   }
 
@@ -553,6 +562,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+      qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
       toast.success(`Cobrança gerada! Abrindo ${opened.length} link(s)...`);
       opened.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
       onOpenChange(false);
@@ -638,6 +650,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+      qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
 
       if (installmentId) {
         toast.success(`Carnê com ${numParcelas} parcelas gerado! Abrindo PDF...`);
