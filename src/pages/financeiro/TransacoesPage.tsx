@@ -3,7 +3,7 @@
  * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
  * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO, startOfMonth, endOfMonth, startOfDay } from "date-fns";
@@ -308,7 +308,7 @@ export default function TransacoesPage() {
     refetchOnWindowFocus: false,
   });
 
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
+  const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps();
 
   const unified: UnifiedTx[] = useMemo(() => {
     const internals = internalQuery.data ?? [];
@@ -343,8 +343,10 @@ export default function TransacoesPage() {
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
         asaasCustomerId: l.asaas_customer_id ?? null,
+        asaasChargeId: l.asaas_charge_id ?? null,
         advboxCustomerId: l.cliente_advbox_id,
         asaasCustomerNames: asaasMap,
+        asaasChargeNames: asaasChargeMap,
         advboxCustomerNames: advboxMap,
       });
       return {
@@ -384,7 +386,9 @@ export default function TransacoesPage() {
         const cliente_nome = resolveCustomerName({
           saved: c.customer_name,
           asaasCustomerId: c.asaas_customer_id,
+          asaasChargeId: c.asaas_id ?? null,
           asaasCustomerNames: asaasMap,
+          asaasChargeNames: asaasChargeMap,
           advboxCustomerNames: advboxMap,
         });
         return {
@@ -427,7 +431,7 @@ export default function TransacoesPage() {
       out.push(t);
     }
     return out;
-  }, [internalQuery.data, asaasQuery.data, asaasMap, advboxMap]);
+  }, [internalQuery.data, asaasQuery.data, asaasMap, asaasChargeMap, advboxMap]);
 
 
 
@@ -447,6 +451,14 @@ export default function TransacoesPage() {
       return true;
     });
   }, [unified, categoria, statusFiltro, clienteBusca]);
+
+  const buscaAtiva = clienteBusca.trim().length > 0;
+  useEffect(() => {
+    if (buscaAtiva && tabParam !== "todos") {
+      params.set("tab", "todos");
+      setParams(params, { replace: true });
+    }
+  }, [buscaAtiva, tabParam, params, setParams]);
 
   // Helpers de janela do período. Cada aba usa a data que semanticamente lhe
   // corresponde (pagamento vs. vencimento) — não usa competência para evitar
@@ -508,7 +520,7 @@ export default function TransacoesPage() {
     () => pendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
     [pendentesHist, dateStart, dateEnd],
   );
-  const pendentes = pendentesEscopo === "mes" ? pendentesMes : pendentesHist;
+  const pendentes = buscaAtiva || pendentesEscopo === "hist" ? pendentesHist : pendentesMes;
 
   const despesasPagas = useMemo(
     () =>
@@ -535,7 +547,7 @@ export default function TransacoesPage() {
     () => despesasPendentesHist.filter((t) => (t.data_vencimento || "") >= dateStart && (t.data_vencimento || "") <= dateEnd),
     [despesasPendentesHist, dateStart, dateEnd],
   );
-  const despesasPendentes = pendentesEscopo === "mes" ? despesasPendentesMes : despesasPendentesHist;
+  const despesasPendentes = buscaAtiva || pendentesEscopo === "hist" ? despesasPendentesHist : despesasPendentesMes;
 
   const boletosMes = useMemo(
     () =>
@@ -543,6 +555,15 @@ export default function TransacoesPage() {
         filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
       ),
     [filteredBase, dateStart, dateEnd],
+  );
+
+  const todosResultados = useMemo(
+    () =>
+      sortByVencAsc(filteredBase).sort((a, b) => {
+        const createdCmp = (b.data_lancamento || "").localeCompare(a.data_lancamento || "");
+        return createdCmp !== 0 ? createdCmp : 0;
+      }),
+    [filteredBase],
   );
 
   // KPIs
@@ -632,6 +653,7 @@ export default function TransacoesPage() {
   // Exporta a aba atualmente selecionada (respeita período/filtros).
   const exportarAba = (kind: "csv" | "xlsx") => {
     const map: Record<string, { rows: UnifiedTx[]; title: string }> = {
+      todos: { rows: todosResultados, title: "Todos os resultados" },
       recebidos: { rows: recebidos, title: "Recebidos" },
       pendentes: { rows: pendentes, title: "Pendentes" },
       despesas_pagas: { rows: despesasPagas, title: "Despesas pagas" },
@@ -930,6 +952,9 @@ export default function TransacoesPage() {
       <Tabs value={tabParam} onValueChange={setTab}>
         <div className="overflow-x-auto mb-2">
           <TabsList className="h-10 inline-flex w-max bg-muted/40 p-1 rounded-xl">
+            <TabsTrigger value="todos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-primary font-medium">
+              Todos <span className="ml-1.5 text-[10px] opacity-60">{todosResultados.length}</span>
+            </TabsTrigger>
             <TabsTrigger value="recebidos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-emerald-700 dark:data-[state=active]:text-emerald-400 font-medium">
               Recebidos <span className="ml-1.5 text-[10px] opacity-60">{recebidos.length}</span>
             </TabsTrigger>
@@ -948,6 +973,9 @@ export default function TransacoesPage() {
           </TabsList>
         </div>
 
+        <TabsContent value="todos">
+          <TxTable rows={todosResultados} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
+        </TabsContent>
         <TabsContent value="recebidos">
           <TxTable rows={recebidos} loading={isLoading} dateLabel="Pago em" dateKey="data_pagamento" showOrigem onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>

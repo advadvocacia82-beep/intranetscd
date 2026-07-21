@@ -130,10 +130,11 @@ export interface BuildInput {
   internals: any[];
   asaas: any[];
   asaasMap: Map<string, string>;
+  asaasChargeMap?: Map<string, string>;
   advboxMap: Map<number, string>;
 }
 
-export function buildUnifiedTransacoes({ internals, asaas, asaasMap, advboxMap }: BuildInput): UnifiedTx[] {
+export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasChargeMap, advboxMap }: BuildInput): UnifiedTx[] {
   const linked = new Set(internals.map((i: any) => i.asaas_charge_id).filter(Boolean));
 
   const asaasPayDateById = new Map<string, string>();
@@ -157,8 +158,10 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, advboxMap }
     const cliente_nome = resolveCustomerName({
       saved: l.cliente_nome,
       asaasCustomerId: l.asaas_customer_id ?? null,
+      asaasChargeId: l.asaas_charge_id ?? null,
       advboxCustomerId: l.cliente_advbox_id,
       asaasCustomerNames: asaasMap,
+      asaasChargeNames: asaasChargeMap,
       advboxCustomerNames: advboxMap,
     });
     return {
@@ -194,7 +197,9 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, advboxMap }
       const cliente_nome = resolveCustomerName({
         saved: c.customer_name,
         asaasCustomerId: c.asaas_customer_id,
+        asaasChargeId: c.asaas_id ?? null,
         asaasCustomerNames: asaasMap,
+        asaasChargeNames: asaasChargeMap,
         advboxCustomerNames: advboxMap,
       });
       return {
