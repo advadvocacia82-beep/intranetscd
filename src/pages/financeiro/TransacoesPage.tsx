@@ -550,10 +550,11 @@ export default function TransacoesPage() {
   );
   const despesasPendentes = buscaAtiva || pendentesEscopo === "hist" ? despesasPendentesHist : despesasPendentesMes;
 
+  // Boletos: cobrança emitida no Asaas com vencimento no período (regra Rodada 40).
   const boletosMes = useMemo(
     () =>
       sortByVencAsc(
-        filteredBase.filter((t) => t.source === "asaas" && inMonthByCreation(t)),
+        filteredBase.filter((t) => t.source === "asaas" && inPeriodByVenc(t)),
       ),
     [filteredBase, dateStart, dateEnd],
   );
