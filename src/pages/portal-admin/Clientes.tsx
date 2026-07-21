@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn } from "lucide-react";
+import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn, Upload, FileText } from "lucide-react";
 import { format } from "date-fns";
 
 function maskCPF(v: string) {
@@ -33,6 +33,7 @@ export default function Clientes() {
   const [busca, setBusca] = useState("");
   const [editing, setEditing] = useState<any | null>(null);
   const [novoOpen, setNovoOpen] = useState(false);
+  const [uploadCliente, setUploadCliente] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { data: clientes = [], isLoading, refetch } = useQuery({
@@ -198,6 +199,7 @@ export default function Clientes() {
                             <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><LogIn className="w-4 h-4 mr-2" /> Enviar dados de login (WhatsApp)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => callAdmin({ action: "reset_password", id: c.id })}><KeyRound className="w-4 h-4 mr-2" /> Redefinir senha</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setUploadCliente(c)}><Upload className="w-4 h-4 mr-2" /> Enviar documento ao cliente</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => callAdmin({ action: "sync_processos", id: c.id })}><RefreshCw className="w-4 h-4 mr-2" /> Vincular processos (ADVBox)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             {c.bloqueado ? (
@@ -226,6 +228,8 @@ export default function Clientes() {
       <EditDialog cliente={editing} onClose={() => setEditing(null)} onSave={(p) => callAdmin({ action: "update", id: editing.id, ...p }).then(() => setEditing(null))} busy={busy} />
       {/* Novo */}
       <NovoDialog open={novoOpen} onClose={() => setNovoOpen(false)} onSave={(p) => callAdmin({ action: "create", ...p }).then(() => setNovoOpen(false))} busy={busy} />
+      {/* Upload documento */}
+      <UploadDocDialog cliente={uploadCliente} onClose={() => setUploadCliente(null)} />
     </div>
   );
 }
@@ -274,6 +278,96 @@ function NovoDialog({ open, onClose, onSave, busy }: any) {
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button disabled={busy || !f.nome || f.cpf.length !== 11 || f.whatsapp.length < 10} onClick={() => onSave(f)}>
             {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Criar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function UploadDocDialog({ cliente, onClose }: { cliente: any; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [nome, setNome] = useState("");
+  const [autorizado, setAutorizado] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  if (!cliente) return null;
+
+  const handleFile = (f: File | null) => {
+    setFile(f);
+    if (f && !nome) setNome(f.name.replace(/\.[^.]+$/, ""));
+  };
+
+  const enviar = async () => {
+    if (!file) return toast.error("Selecione um arquivo");
+    if (file.size > 25 * 1024 * 1024) return toast.error("Arquivo maior que 25 MB");
+    setBusy(true);
+    try {
+      const safe = file.name.replace(/[^\w.\-]+/g, "_");
+      const path = `escritorio/${cliente.id}/${Date.now()}_${safe}`;
+      const { error: upErr } = await supabase.storage
+        .from("portal-documentos")
+        .upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+      if (upErr) throw upErr;
+      const { error: insErr } = await supabase.from("portal_documentos" as any).insert({
+        portal_cliente_id: cliente.id,
+        nome: nome || file.name,
+        storage_path: path,
+        mime_type: file.type || null,
+        origem: "escritorio",
+        autorizado,
+      });
+      if (insErr) {
+        await supabase.storage.from("portal-documentos").remove([path]);
+        throw insErr;
+      }
+      toast.success("Documento enviado ao cliente");
+      qc.invalidateQueries({ queryKey: ["portal-admin-docs"] });
+      qc.invalidateQueries({ queryKey: ["portal-docs-v", cliente.id] });
+      setFile(null); setNome(""); setAutorizado(true);
+      onClose();
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao enviar documento");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Enviar documento para {cliente.nome}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Arquivo</Label>
+            <label className="flex items-center gap-3 p-3 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/40 transition-colors">
+              <FileText className="w-6 h-6 text-primary shrink-0" />
+              <span className="text-sm flex-1 truncate">
+                {file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : "Clique para selecionar (PDF, imagens, DOC — até 25 MB)"}
+              </span>
+              <input
+                type="file"
+                className="hidden"
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.txt"
+                onChange={(e) => handleFile(e.target.files?.[0] || null)}
+              />
+            </label>
+          </div>
+          <div>
+            <Label>Nome exibido ao cliente</Label>
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Contrato de honorários" />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={autorizado} onChange={(e) => setAutorizado(e.target.checked)} />
+            Autorizar visualização imediata pelo cliente
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancelar</Button>
+          <Button onClick={enviar} disabled={busy || !file}>
+            {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+            Enviar
           </Button>
         </DialogFooter>
       </DialogContent>
