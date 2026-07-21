@@ -470,6 +470,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     }
 
     qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+    qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+    qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+    qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
     return { rootId: ids[0], ids };
   }
 
