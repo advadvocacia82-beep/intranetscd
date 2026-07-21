@@ -252,6 +252,7 @@ const navSections: NavSection[] = [
       { label: "LGPD", path: "/admin/lgpd" },
       { label: "Gerenciar Solicitações", path: "/solicitacoes" },
       { label: "Configuração do Sistema", path: "/admin/configuracao-sistema" },
+      { label: "Produtividade dos Usuários", path: "/admin/produtividade" },
     ],
   },
 ];
