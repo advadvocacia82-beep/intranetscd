@@ -361,11 +361,22 @@ function TimelineSection({
                       <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
                     )}
                     <div className="space-y-2 flex-1">
-                      <p className="text-base">
+                      <p className="text-base font-medium">
                         {latest.status_traducao === "erro"
                           ? "Não foi possível preparar esta explicação agora. Tente novamente em instantes."
-                          : "Estamos preparando uma explicação detalhada desta movimentação."}
+                          : "Preparando explicação da última atualização..."}
                       </p>
+                      {latest.status_traducao !== "erro" && (
+                        <>
+                          <p className="text-sm text-muted-foreground">
+                            Estamos analisando o que o tribunal publicou. Isso leva apenas alguns segundos.
+                          </p>
+                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden" role="progressbar" aria-label="Preparando explicação">
+                            <div className="h-full w-1/3 bg-primary rounded-full animate-[progress_1.4s_ease-in-out_infinite]" style={{ animation: "progress-slide 1.4s ease-in-out infinite" }} />
+                          </div>
+                          <style>{`@keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
+                        </>
+                      )}
                       {latest.status_traducao === "erro" && (
                         <Button size="sm" variant="outline" onClick={() => tentarNovamente(latest.id)} disabled={traduzindo}>
                           Tentar novamente
