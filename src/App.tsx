@@ -216,6 +216,7 @@ import PortalAdminClientes from "@/pages/portal-admin/Clientes";
 import PortalAdminProcessos from "@/pages/portal-admin/ProcessosVinculados";
 import PortalAdminConvites from "@/pages/portal-admin/ConvitesLinks";
 import PortalAdminAtualizacoes from "@/pages/portal-admin/AtualizacoesEnviadas";
+import PortalAdminMensagens from "@/pages/portal-admin/MensagensClientes";
 import PortalAdminDocumentos from "@/pages/portal-admin/DocumentosAdmin";
 import PortalAdminConfiguracoes from "@/pages/portal-admin/ConfiguracoesPortal";
 import PortalAdminLogs from "@/pages/portal-admin/LogsPortal";
