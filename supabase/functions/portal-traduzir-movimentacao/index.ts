@@ -222,14 +222,23 @@ Deno.serve(async (req) => {
     let parsed: any;
     let status = 'traduzido';
     let erroMsg: string | null = null;
+    let provider: string | null = null;
+    let durationMs = 0;
+    const t0 = Date.now();
     try {
-      parsed = await callGateway(originalText);
+      const r = await callGateway(originalText);
+      parsed = r.parsed;
+      provider = r.provider;
+      durationMs = r.duration_ms;
     } catch (e) {
       erroMsg = (e as Error).message;
+      durationMs = Date.now() - t0;
       console.error('[portal-traduzir-movimentacao] fallback', erroMsg);
       parsed = localFallback(originalText);
       status = 'fallback';
+      provider = 'local';
     }
+    console.log('[traduzir]', JSON.stringify({ movId, provider, status, duration_ms: durationMs, tentativa: tentativas + 1, erro: erroMsg }));
 
     const payload = {
       tipo_movimentacao: clean(parsed.tipo_movimentacao),
