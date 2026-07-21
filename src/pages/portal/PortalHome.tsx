@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePortalCliente } from "@/hooks/usePortalCliente";
 import { Card } from "@/components/ui/card";
-import { Scale, FolderOpen, MessageSquare, Bell, ChevronRight } from "lucide-react";
+import { Scale, FolderOpen, MessageSquare, Bell, ChevronRight, KeyRound } from "lucide-react";
 
 function useCount(table: string, filter: (q: any) => any, enabled: boolean, key: string) {
   return useQuery({
