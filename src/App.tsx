@@ -207,6 +207,7 @@ import PortalDocumentos from "@/pages/portal/PortalDocumentos";
 import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
 import PortalProcessoDetalhes from "@/pages/portal/PortalProcessoDetalhes";
+import PortalHome from "@/pages/portal/PortalHome";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
 
 // Portal do Cliente (admin — nova estrutura)
@@ -502,7 +503,8 @@ const App = () => (
                   </ClientProtectedRoute>
                 }
               >
-                <Route path="/portal-cliente" element={<PortalProcessos />} />
+                <Route path="/portal-cliente" element={<PortalHome />} />
+                <Route path="/portal-cliente/processos" element={<PortalProcessos />} />
                 <Route path="/portal-cliente/processo/:id" element={<PortalProcessoDetalhes />} />
                 <Route path="/portal-cliente/documentos" element={<PortalDocumentos />} />
                 <Route path="/portal-cliente/mensagens" element={<PortalMensagens />} />
