@@ -44,14 +44,44 @@ Deno.serve(async (req) => {
       const { data: exist } = await sb.from('portal_clientes').select('id').eq('cpf', cpf).maybeSingle();
       if (exist) throw new Error('CPF já cadastrado no portal');
 
+      const { data: existEmail } = await sb.from('portal_clientes').select('id').eq('email', email).maybeSingle();
+      if (existEmail) throw new Error('E-mail já cadastrado no portal');
+
+      let authUserId: string | null = null;
       const { data: auth, error: authErr } = await sb.auth.admin.createUser({
         email, password: tempPass, email_confirm: true,
         user_metadata: { full_name: body.nome, is_client: true, cpf },
       });
-      if (authErr) throw authErr;
+      if (authErr) {
+        const msg = (authErr as any)?.message || '';
+        const code = (authErr as any)?.code || '';
+        if (code === 'email_exists' || /already.*registered|exists/i.test(msg)) {
+          // Reaproveita auth user órfão (sem portal_clientes vinculado)
+          let foundId: string | null = null;
+          for (let page = 1; page <= 20 && !foundId; page++) {
+            const { data: list, error: listErr } = await sb.auth.admin.listUsers({ page, perPage: 200 });
+            if (listErr) break;
+            const u = list.users.find((x: any) => (x.email || '').toLowerCase() === email.toLowerCase());
+            if (u) foundId = u.id;
+            if (!list.users.length || list.users.length < 200) break;
+          }
+          if (!foundId) throw new Error('E-mail já registrado; não foi possível reaproveitar a conta.');
+          const { error: updErr } = await sb.auth.admin.updateUserById(foundId, {
+            password: tempPass,
+            email_confirm: true,
+            user_metadata: { full_name: body.nome, is_client: true, cpf },
+          });
+          if (updErr) throw updErr;
+          authUserId = foundId;
+        } else {
+          throw authErr;
+        }
+      } else {
+        authUserId = auth.user!.id;
+      }
 
       const { data: pc, error: pcErr } = await sb.from('portal_clientes').insert({
-        user_id: auth.user!.id, nome: body.nome, cpf, whatsapp: wa, email,
+        user_id: authUserId, nome: body.nome, cpf, whatsapp: wa, email,
         status: 'ativo', consentimento_lgpd: false,
       } as any).select().single();
       if (pcErr) throw pcErr;
