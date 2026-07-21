@@ -462,12 +462,18 @@ export default function TransacoesPage() {
   }, [buscaAtiva, tabParam, params, setParams]);
 
   // Helpers de janela do período. Cada aba usa a data que semanticamente lhe
-  // corresponde (pagamento vs. vencimento) — não usa competência para evitar
-  // registros de outros períodos aparecerem indevidamente.
+  // corresponde (pagamento vs. vencimento). Fallback: quando a data primária
+  // está nula (ex.: baixa manual sem data_pagamento; Asaas RECEIVED_IN_CASH
+  // sem sync), usa competência → vencimento → data_lancamento — evitando
+  // que registros pagos/recebidos "somem" das abas.
+  const inRange = (d?: string | null) =>
+    !!d && d >= dateStart && d <= dateEnd;
   const inPeriodByPay = (t: UnifiedTx) =>
-    !!t.data_pagamento && t.data_pagamento >= dateStart && t.data_pagamento <= dateEnd;
+    inRange(t.data_pagamento) ||
+    (!t.data_pagamento && (inRange(t.competencia) || inRange(t.data_vencimento) || inRange(t.data_lancamento)));
   const inPeriodByVenc = (t: UnifiedTx) =>
-    !!t.data_vencimento && t.data_vencimento >= dateStart && t.data_vencimento <= dateEnd;
+    inRange(t.data_vencimento) ||
+    (!t.data_vencimento && (inRange(t.competencia) || inRange(t.data_pagamento) || inRange(t.data_lancamento)));
   const inMonthByCreation = (t: UnifiedTx) =>
     (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 

@@ -254,8 +254,13 @@ export interface Groups {
 }
 
 export function computeGroups(unified: UnifiedTx[], dateStart: string, dateEnd: string): Groups {
-  const inPay = (t: UnifiedTx) => !!t.data_pagamento && t.data_pagamento >= dateStart && t.data_pagamento <= dateEnd;
-  const inVenc = (t: UnifiedTx) => !!t.data_vencimento && t.data_vencimento >= dateStart && t.data_vencimento <= dateEnd;
+  const inR = (d?: string | null) => !!d && d >= dateStart && d <= dateEnd;
+  const inPay = (t: UnifiedTx) =>
+    inR(t.data_pagamento) ||
+    (!t.data_pagamento && (inR(t.competencia) || inR(t.data_vencimento) || inR(t.data_lancamento)));
+  const inVenc = (t: UnifiedTx) =>
+    inR(t.data_vencimento) ||
+    (!t.data_vencimento && (inR(t.competencia) || inR(t.data_pagamento) || inR(t.data_lancamento)));
   const inCreation = (t: UnifiedTx) => (t.data_lancamento || "") >= dateStart && (t.data_lancamento || "") <= dateEnd;
 
   const payKey = (t: UnifiedTx) => (t.data_pagamento || t.competencia || t.data_vencimento || "") as string;
