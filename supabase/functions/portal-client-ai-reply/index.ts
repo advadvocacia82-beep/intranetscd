@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
             `PROCESSO ${idx + 1}: ${p.nome_simples || p.tipo_acao || "Processo judicial"}`,
             `Nº CNJ: ${p.numero_processo}`,
             p.tribunal ? `Tribunal: ${p.tribunal}${p.vara ? ` — ${p.vara}` : ""}${p.comarca ? ` (${p.comarca})` : ""}` : null,
-            p.classe_processual ? `Classe processual: ${p.classe_processual}` : null,
+            p.tipo_acao ? `Classe processual: ${p.tipo_acao}` : null,
             p.ultima_atualizacao ? `Última atualização: ${new Date(p.ultima_atualizacao).toLocaleDateString("pt-BR")}` : null,
           ].filter(Boolean);
 
