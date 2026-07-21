@@ -55,11 +55,24 @@ export default function PortalProcessoDetalhes() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Tradução gerada!");
       qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
+      qc.invalidateQueries({ queryKey: ["portal-processo", id] });
     },
     onError: (e: any) => toast.error(e.message || "Erro ao traduzir"),
   });
+
+  // Traduz automaticamente andamentos ainda sem explicação da IA (em fila, um por vez).
+  const jaTraduzidos = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const pendente = movimentacoes.find(
+      (m: any) => !m.o_que_aconteceu && m.texto_original && !jaTraduzidos.current.has(m.id),
+    );
+    if (pendente && !traduzir.isPending) {
+      jaTraduzidos.current.add(pendente.id);
+      traduzir.mutate(pendente.id);
+    }
+  }, [movimentacoes, traduzir.isPending]);
+
 
   const falar = (texto: string) => {
     try {
