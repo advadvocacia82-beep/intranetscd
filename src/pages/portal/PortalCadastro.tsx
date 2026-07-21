@@ -77,7 +77,7 @@ export default function PortalCadastro() {
           <p className="text-sm text-muted-foreground leading-relaxed">
             Seu acesso ao Portal do Cliente foi criado. Estamos vinculando seus processos...
           </p>
-          <Button onClick={() => (window.location.href = "/portal")}>Entrar no Portal</Button>
+          <Button onClick={() => (window.location.href = "/portal-cliente")}>Entrar no Portal</Button>
         </motion.div>
       </div>
     );
