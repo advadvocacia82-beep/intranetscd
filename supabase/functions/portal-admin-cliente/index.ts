@@ -23,6 +23,14 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
     const sb = createClient(SUPABASE_URL, SERVICE_KEY);
+    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) throw new Error('Sessão obrigatória');
+    const { data: userData, error: userErr } = await sb.auth.getUser(token);
+    const userId = userData?.user?.id;
+    if (userErr || !userId) throw new Error('Sessão inválida');
+    const { data: allowed, error: allowedErr } = await sb.rpc('is_approved', { _user_id: userId });
+    if (allowedErr || allowed !== true) throw new Error('Sem permissão para administrar clientes');
+
     const body = await req.json();
     const { action, id } = body;
 
