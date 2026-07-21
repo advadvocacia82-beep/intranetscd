@@ -398,7 +398,17 @@ const App = () => (
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
-                <Route path="/admin/portal-cliente" element={<PortalAdmin />} />
+                <Route path="/admin/portal-cliente" element={<Navigate to="/portal-admin" replace />} />
+                <Route path="/portal-admin" element={<PortalAdminLayout />}>
+                  <Route index element={<PortalAdminVisaoGeral />} />
+                  <Route path="clientes" element={<PortalAdminClientes />} />
+                  <Route path="processos" element={<PortalAdminProcessos />} />
+                  <Route path="convites" element={<PortalAdminConvites />} />
+                  <Route path="atualizacoes" element={<PortalAdminAtualizacoes />} />
+                  <Route path="documentos" element={<PortalAdminDocumentos />} />
+                  <Route path="configuracoes" element={<PortalAdminConfiguracoes />} />
+                  <Route path="logs" element={<PortalAdminLogs />} />
+                </Route>
                 <Route path="/admin/painel" element={<AdminPainel />} />
                 <Route path="/admin/logs" element={<AdminLogs />} />
                 <Route path="/admin/seguranca/perfis" element={<AdminPerfis />} />
