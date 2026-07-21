@@ -31,9 +31,10 @@ function toNumber(value: any): number | null {
   return Number.isFinite(n) && !Number.isNaN(n) ? n : null;
 }
 
-export function useCustomerNameMaps() {
+export function useCustomerNameMaps(options: { extended?: boolean } = {}) {
+  const extended = options.extended ?? true;
   const maps = useQuery({
-    queryKey: ["customer_name_resolution_maps_v7_paginated"],
+    queryKey: ["customer_name_resolution_maps_v8_paginated", extended ? "extended" : "lean"],
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
@@ -44,14 +45,12 @@ export function useCustomerNameMaps() {
         fetchAllPaginated((f, t) => supabase.from("asaas_customers").select("asaas_id, name").range(f, t)),
         fetchAllPaginated((f, t) => supabase.from("asaas_charges").select("asaas_id, asaas_customer_id, customer_name").range(f, t)),
         fetchAllPaginated((f, t) => supabase.from("advbox_clients").select("advbox_id, name, raw").range(f, t)),
-        fetchAllPaginated((f, t) => supabase.from("advbox_lawsuits").select("advbox_id, customer_id, customer_name, responsible_name, raw").range(f, t)),
-        fetchAllPaginated((f, t) => supabase.from("processos" as any).select("id, cliente_nome").range(f, t)),
-        fetchAllPaginated((f, t) => supabase.from("advbox_financial_sync").select("advbox_transaction_id, advbox_data").range(f, t)),
-        fetchAllPaginated((f, t) => supabase.from("centros_custo").select("id, nome, descricao").range(f, t)),
-        fetchAllPaginated((f, t) => supabase.from("contas_financeiras").select("id, descricao").range(f, t)),
+        extended ? fetchAllPaginated((f, t) => supabase.from("advbox_lawsuits").select("advbox_id, customer_id, customer_name, responsible_name, raw").range(f, t)) : Promise.resolve([]),
+        extended ? fetchAllPaginated((f, t) => supabase.from("processos" as any).select("id, cliente_nome").range(f, t)) : Promise.resolve([]),
+        extended ? fetchAllPaginated((f, t) => supabase.from("advbox_financial_sync").select("advbox_transaction_id, advbox_data").range(f, t)) : Promise.resolve([]),
+        extended ? fetchAllPaginated((f, t) => supabase.from("centros_custo").select("id, nome, descricao").range(f, t)) : Promise.resolve([]),
+        extended ? fetchAllPaginated((f, t) => supabase.from("contas_financeiras").select("id, descricao").range(f, t)) : Promise.resolve([]),
       ]);
-      console.log(`[useCustomerNameMaps] paginated counts: asaas=${asaas.length} charges=${charges.length} advbox=${advbox.length} lawsuits=${lawsuits.length} processos=${processos.length} txs=${txs.length} centros=${centros.length} contas=${contas.length}`);
-
 
       const asaasMap = new Map<string, string>();
       for (const row of asaas as any[]) {

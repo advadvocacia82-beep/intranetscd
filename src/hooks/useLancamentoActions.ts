@@ -42,17 +42,27 @@ export function useLancamentoActions() {
           toast.success("Lançamento excluído.");
         }
         await Promise.all([
+          qc.setQueryData<any[]>(["transacoes_v_unif"], (old) =>
+            Array.isArray(old)
+              ? old.filter((item: any) =>
+                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_charge_id !== row.asaas_charge_id),
+                )
+              : old,
+          ),
+          qc.setQueryData<any[]>(["transacoes_v_asaas"], (old) =>
+            Array.isArray(old)
+              ? old.filter((item: any) =>
+                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_id !== row.asaas_charge_id),
+                )
+              : old,
+          ),
           qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),
           qc.invalidateQueries({ queryKey: ["visao_cliente_movs"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_internal"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_asaas"] }),
-          qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] }),
-          qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_unif"], refetchType: "none" }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"], refetchType: "none" }),
           qc.invalidateQueries({ queryKey: ["painel_advbox_data"] }),
-        ]);
-        await Promise.all([
-          qc.refetchQueries({ queryKey: ["transacoes_v_unif"] }),
-          qc.refetchQueries({ queryKey: ["transacoes_v_asaas"] }),
         ]);
         return true;
       } catch (e: any) {
