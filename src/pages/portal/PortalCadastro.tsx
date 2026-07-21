@@ -28,7 +28,7 @@ export default function PortalCadastro() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  if (user && !done) return <Navigate to="/portal" replace />;
+  if (user && !done) return <Navigate to="/portal-cliente" replace />;
 
   const solicitarCodigo = async () => {
     if (!nome.trim() || unmask(cpf).length !== 11 || unmask(whatsapp).length < 10 || senha.length < 6) {
@@ -77,7 +77,7 @@ export default function PortalCadastro() {
           <p className="text-sm text-muted-foreground leading-relaxed">
             Seu acesso ao Portal do Cliente foi criado. Estamos vinculando seus processos...
           </p>
-          <Button onClick={() => (window.location.href = "/portal")}>Entrar no Portal</Button>
+          <Button onClick={() => (window.location.href = "/portal-cliente")}>Entrar no Portal</Button>
         </motion.div>
       </div>
     );

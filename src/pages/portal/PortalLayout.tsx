@@ -7,11 +7,12 @@ import logo from "@/assets/logo-scd.jpeg";
 import AccessibilityBar from "@/components/portal/AccessibilityBar";
 
 const navItems = [
-  { label: "Meus Processos", path: "/portal", icon: Scale },
-  { label: "Documentos", path: "/portal/documentos", icon: FolderOpen },
-  { label: "Mensagens", path: "/portal/mensagens", icon: MessageSquare },
-  { label: "Meu Perfil", path: "/portal/perfil", icon: User },
+  { label: "Meus Processos", path: "/portal-cliente", icon: Scale },
+  { label: "Documentos", path: "/portal-cliente/documentos", icon: FolderOpen },
+  { label: "Mensagens", path: "/portal-cliente/mensagens", icon: MessageSquare },
+  { label: "Meu Perfil", path: "/portal-cliente/perfil", icon: User },
 ];
+
 
 export default function PortalLayout() {
   const { user, signOut } = useAuth();
@@ -24,7 +25,7 @@ export default function PortalLayout() {
       {/* Top navbar */}
       <header className="sticky top-0 z-50 bg-card border-b">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
-          <Link to="/portal" className="flex items-center gap-3 shrink-0">
+          <Link to="/portal-cliente" className="flex items-center gap-3 shrink-0">
             <img src={logo} alt="ScD Advocacia" className="w-9 h-9 rounded-lg object-cover" />
             <div className="hidden sm:block">
               <h1 className="text-sm font-bold font-display text-foreground">Portal do Cliente</h1>
