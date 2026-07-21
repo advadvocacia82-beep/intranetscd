@@ -44,12 +44,16 @@ export function useLancamentoActions() {
         await Promise.all([
           qc.setQueryData<any[]>(["transacoes_v_unif"], (old) =>
             Array.isArray(old)
-              ? old.filter((item: any) => item.id !== row.id && item.asaas_charge_id !== row.asaas_charge_id)
+              ? old.filter((item: any) =>
+                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_charge_id !== row.asaas_charge_id),
+                )
               : old,
           ),
           qc.setQueryData<any[]>(["transacoes_v_asaas"], (old) =>
             Array.isArray(old)
-              ? old.filter((item: any) => item.id !== row.id && item.asaas_id !== row.asaas_charge_id)
+              ? old.filter((item: any) =>
+                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_id !== row.asaas_charge_id),
+                )
               : old,
           ),
           qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),
