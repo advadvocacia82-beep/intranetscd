@@ -405,7 +405,7 @@ function ScheduleForwardingButton() {
   );
 }
 
-// ─── Sync messages button ──────────────────────────────────────────────────
+// ─── Sync messages button + status panel ───────────────────────────────────
 function SyncMessagesButton({
   conversationId,
 }: {
@@ -413,6 +413,8 @@ function SyncMessagesButton({
 }) {
   const qc = useQueryClient();
   const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [report, setReport] = useState<any>(null);
   const run = async () => {
     setLoading(true);
     try {
@@ -424,6 +426,8 @@ function SyncMessagesButton({
         },
       );
       if (error) throw error;
+      setReport(data);
+      setOpen(true);
       toast({
         title: "Sincronização concluída",
         description: `${data?.messagesImported ?? 0} mensagem(ns) novas em ${data?.conversationsTouched ?? 0} conversa(s).`,
@@ -434,6 +438,8 @@ function SyncMessagesButton({
           queryKey: ["whatsapp_messages", conversationId],
         });
     } catch (e: any) {
+      setReport({ error: e?.message || String(e), ranAt: new Date().toISOString() });
+      setOpen(true);
       toast({
         title: "Falha ao sincronizar",
         description: e?.message || String(e),
@@ -443,21 +449,121 @@ function SyncMessagesButton({
       setLoading(false);
     }
   };
+
+  const rows = Array.isArray(report?.report) ? report.report : [];
+  const withErrors = rows.filter((r: any) => r.error);
+  const zeroOutgoing = rows.filter((r: any) => r.inserted > 0 && r.inserted_outgoing === 0);
+  const fmt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={run}
-      disabled={loading}
-      className="h-8 gap-1.5"
-    >
-      {loading ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : (
-        <RefreshCw className="h-3.5 w-3.5" />
-      )}
-      <span className="text-xs">Sincronizar</span>
-    </Button>
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={run}
+        disabled={loading}
+        className="h-8 gap-1.5"
+      >
+        {loading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3.5 w-3.5" />
+        )}
+        <span className="text-xs">Sincronizar</span>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Status da sincronização</DialogTitle>
+          </DialogHeader>
+          {report?.error && !rows.length ? (
+            <div className="p-4 rounded-md bg-destructive/10 text-destructive text-sm">
+              {report.error}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                <div className="p-2 rounded-md bg-muted">
+                  <div className="text-muted-foreground">Executado</div>
+                  <div className="font-semibold">{fmt(report?.ranAt)}</div>
+                </div>
+                <div className="p-2 rounded-md bg-muted">
+                  <div className="text-muted-foreground">Conversas alvo</div>
+                  <div className="font-semibold">{report?.targets ?? 0}</div>
+                </div>
+                <div className="p-2 rounded-md bg-muted">
+                  <div className="text-muted-foreground">Mensagens novas</div>
+                  <div className="font-semibold">{report?.messagesImported ?? 0}</div>
+                </div>
+                <div className="p-2 rounded-md bg-muted">
+                  <div className="text-muted-foreground">Chats novos</div>
+                  <div className="font-semibold">{report?.chatsImported ?? 0}</div>
+                </div>
+              </div>
+              {(withErrors.length > 0 || zeroOutgoing.length > 0) && (
+                <div className="text-xs space-y-1">
+                  {withErrors.length > 0 && (
+                    <div className="text-destructive">
+                      {withErrors.length} conversa(s) com erro na Z-API.
+                    </div>
+                  )}
+                  {zeroOutgoing.length > 0 && (
+                    <div className="text-amber-600">
+                      {zeroOutgoing.length} conversa(s) só receberam mensagens do contato — nenhuma
+                      resposta sua foi retornada pela Z-API neste histórico.
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="overflow-auto border rounded-md">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/60 sticky top-0">
+                    <tr className="text-left">
+                      <th className="p-2">Telefone</th>
+                      <th className="p-2 text-right">Retornadas</th>
+                      <th className="p-2 text-right">Novas</th>
+                      <th className="p-2 text-right">Suas</th>
+                      <th className="p-2 text-right">Lead</th>
+                      <th className="p-2 text-right">Duplicadas</th>
+                      <th className="p-2 text-right">Sem conteúdo</th>
+                      <th className="p-2">Primeira</th>
+                      <th className="p-2">Última</th>
+                      <th className="p-2">Erro</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 && (
+                      <tr>
+                        <td colSpan={10} className="p-4 text-center text-muted-foreground">
+                          Nenhuma conversa processada.
+                        </td>
+                      </tr>
+                    )}
+                    {rows.map((r: any) => (
+                      <tr key={r.conversation_id} className="border-t">
+                        <td className="p-2 font-mono">{r.phone}</td>
+                        <td className="p-2 text-right">{r.fetched}</td>
+                        <td className="p-2 text-right font-semibold">{r.inserted}</td>
+                        <td className="p-2 text-right">{r.inserted_outgoing}</td>
+                        <td className="p-2 text-right">{r.inserted_incoming}</td>
+                        <td className="p-2 text-right text-muted-foreground">{r.skipped_duplicate}</td>
+                        <td className="p-2 text-right text-muted-foreground">{r.skipped_no_content}</td>
+                        <td className="p-2 whitespace-nowrap">{fmt(r.first_ts)}</td>
+                        <td className="p-2 whitespace-nowrap">{fmt(r.last_ts)}</td>
+                        <td className="p-2 text-destructive max-w-[200px] truncate" title={r.error || ""}>
+                          {r.error || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
