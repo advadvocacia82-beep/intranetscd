@@ -213,6 +213,7 @@ export default function Clientes() {
                             <LogIn className="w-3.5 h-3.5 mr-1" /> Login
                           </Button>
                         <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
                             <Button size="icon" variant="ghost"><MoreHorizontal className="w-4 h-4" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -235,6 +236,7 @@ export default function Clientes() {
                             }}><Trash2 className="w-4 h-4 mr-2" /> Excluir acesso</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
