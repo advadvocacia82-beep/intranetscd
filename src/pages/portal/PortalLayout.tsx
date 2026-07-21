@@ -129,6 +129,7 @@ export default function PortalLayout() {
       </main>
 
       <WhatsAppFab />
+      <ChatFab />
     </div>
   );
 }
