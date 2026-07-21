@@ -6661,14 +6661,17 @@ export type Database = {
           enviada_whatsapp: boolean | null
           id: string
           importante: boolean | null
+          o_que_acontece_agora: string | null
           o_que_aconteceu: string | null
           o_que_significa: string | null
+          observacao_importante: string | null
           precisa_acao: boolean | null
           processo_id: string
           proximo_passo: string | null
           status_whatsapp: string | null
           texto_original: string | null
           texto_traduzido: string | null
+          tipo_movimentacao: string | null
         }
         Insert: {
           advbox_movement_id?: string | null
@@ -6678,14 +6681,17 @@ export type Database = {
           enviada_whatsapp?: boolean | null
           id?: string
           importante?: boolean | null
+          o_que_acontece_agora?: string | null
           o_que_aconteceu?: string | null
           o_que_significa?: string | null
+          observacao_importante?: string | null
           precisa_acao?: boolean | null
           processo_id: string
           proximo_passo?: string | null
           status_whatsapp?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
+          tipo_movimentacao?: string | null
         }
         Update: {
           advbox_movement_id?: string | null
@@ -6695,14 +6701,17 @@ export type Database = {
           enviada_whatsapp?: boolean | null
           id?: string
           importante?: boolean | null
+          o_que_acontece_agora?: string | null
           o_que_aconteceu?: string | null
           o_que_significa?: string | null
+          observacao_importante?: string | null
           precisa_acao?: boolean | null
           processo_id?: string
           proximo_passo?: string | null
           status_whatsapp?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
+          tipo_movimentacao?: string | null
         }
         Relationships: [
           {
@@ -6776,6 +6785,7 @@ export type Database = {
           parte_contraria: string | null
           portal_cliente_id: string
           status: string | null
+          status_amigavel: string | null
           tipo_acao: string | null
           tribunal: string | null
           ultima_atualizacao: string | null
@@ -6795,6 +6805,7 @@ export type Database = {
           parte_contraria?: string | null
           portal_cliente_id: string
           status?: string | null
+          status_amigavel?: string | null
           tipo_acao?: string | null
           tribunal?: string | null
           ultima_atualizacao?: string | null
@@ -6814,6 +6825,7 @@ export type Database = {
           parte_contraria?: string | null
           portal_cliente_id?: string
           status?: string | null
+          status_amigavel?: string | null
           tipo_acao?: string | null
           tribunal?: string | null
           ultima_atualizacao?: string | null
