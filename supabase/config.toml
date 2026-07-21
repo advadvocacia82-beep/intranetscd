@@ -167,3 +167,27 @@ verify_jwt = true
 
 [functions.check-mensalidade-atrasada]
 verify_jwt = false
+
+[functions.portal-admin-cliente]
+verify_jwt = true
+
+[functions.portal-convite]
+verify_jwt = true
+
+[functions.portal-cron-sync]
+verify_jwt = false
+
+[functions.portal-detect-movimentacoes]
+verify_jwt = false
+
+[functions.portal-solicitar-codigo]
+verify_jwt = false
+
+[functions.portal-sync-processos]
+verify_jwt = true
+
+[functions.portal-traduzir-movimentacao]
+verify_jwt = false
+
+[functions.portal-verificar-codigo]
+verify_jwt = false
