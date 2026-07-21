@@ -171,6 +171,24 @@ function calcCompetencia(
   return dl || dv || dp;
 }
 
+const PAGE_SIZE = 1000;
+
+async function fetchAllRows(table: "fin_view_unificada" | "asaas_charges", orderColumn: string) {
+  const rows: any[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await (supabase as any)
+      .from(table)
+      .select("*")
+      .order(orderColumn, { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
   recebido: { label: "Recebido", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
   pago: { label: "Pago", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
@@ -281,30 +299,14 @@ export default function TransacoesPage() {
 
   const internalQuery = useQuery({
     queryKey: ["transacoes_v_unif"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("fin_view_unificada")
-        .select("*")
-        .order("data_vencimento", { ascending: false })
-        .limit(5000);
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: () => fetchAllRows("fin_view_unificada", "data_vencimento"),
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
   const asaasQuery = useQuery({
     queryKey: ["transacoes_v_asaas"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("asaas_charges")
-        .select("*")
-        .order("due_date", { ascending: false })
-        .limit(5000);
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: () => fetchAllRows("asaas_charges", "due_date"),
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
