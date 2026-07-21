@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn } from "lucide-react";
+import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn, Upload, FileText } from "lucide-react";
 import { format } from "date-fns";
 
 function maskCPF(v: string) {
