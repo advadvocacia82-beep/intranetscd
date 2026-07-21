@@ -479,8 +479,13 @@ const App = () => (
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />
               <Route path="/portal-cliente/cadastro" element={<PortalCadastro />} />
+              <Route path="/portal" element={<Navigate to="/portal-cliente" replace />} />
               <Route path="/portal/login" element={<Navigate to="/portal-cliente/login" replace />} />
               <Route path="/portal/cadastro" element={<Navigate to="/portal-cliente/cadastro" replace />} />
+              <Route path="/portal/documentos" element={<Navigate to="/portal-cliente/documentos" replace />} />
+              <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
+              <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
+              <Route path="/portal/processo/:id" element={<PortalRedirectProcesso />} />
               <Route
                 element={
                   <ClientProtectedRoute>
@@ -493,12 +498,8 @@ const App = () => (
                 <Route path="/portal-cliente/documentos" element={<PortalDocumentos />} />
                 <Route path="/portal-cliente/mensagens" element={<PortalMensagens />} />
                 <Route path="/portal-cliente/perfil" element={<PortalPerfil />} />
-                <Route path="/portal" element={<Navigate to="/portal-cliente" replace />} />
-                <Route path="/portal/processo/:id" element={<PortalProcessoDetalhes />} />
-                <Route path="/portal/documentos" element={<Navigate to="/portal-cliente/documentos" replace />} />
-                <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
-                <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
               </Route>
+
 
               <Route path="*" element={<NotFound />} />
             </Routes>
