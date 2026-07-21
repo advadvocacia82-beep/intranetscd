@@ -3,7 +3,7 @@
  * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
  * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO, startOfMonth, endOfMonth, startOfDay } from "date-fns";
@@ -172,6 +172,7 @@ function calcCompetencia(
 }
 
 const PAGE_SIZE = 1000;
+const TABLE_RENDER_BATCH = 100;
 
 async function fetchAllRows(table: "fin_view_unificada" | "asaas_charges", orderColumn: string) {
   const rows: any[] = [];
@@ -262,6 +263,7 @@ export default function TransacoesPage() {
   const [categoria, setCategoria] = useState<string>("__all__");
   const [statusFiltro, setStatusFiltro] = useState<string>("__all__");
   const [clienteBusca, setClienteBusca] = useState("");
+  const deferredClienteBusca = useDeferredValue(clienteBusca);
   // RODADA 37 — Toggle "Só do mês" / "Histórico" para pendentes.
   const [pendentesEscopo, setPendentesEscopo] = useState<"mes" | "hist">("mes");
   // Atalhos rápidos de período
@@ -443,8 +445,8 @@ export default function TransacoesPage() {
     return unified.filter((t) => {
       if (categoria !== "__all__" && t.categoria !== categoria) return false;
       if (statusFiltro !== "__all__" && t.status !== statusFiltro) return false;
-      if (clienteBusca.trim()) {
-        const b = clienteBusca.trim().toLowerCase();
+      if (deferredClienteBusca.trim()) {
+        const b = deferredClienteBusca.trim().toLowerCase();
         if (
           !t.cliente_nome.toLowerCase().includes(b) &&
           !t.descricao.toLowerCase().includes(b)
@@ -453,9 +455,9 @@ export default function TransacoesPage() {
       }
       return true;
     });
-  }, [unified, categoria, statusFiltro, clienteBusca]);
+  }, [unified, categoria, statusFiltro, deferredClienteBusca]);
 
-  const buscaAtiva = clienteBusca.trim().length > 0;
+  const buscaAtiva = deferredClienteBusca.trim().length > 0;
   useEffect(() => {
     if (buscaAtiva && tabParam !== "todos") {
       params.set("tab", "todos");
@@ -955,12 +957,7 @@ export default function TransacoesPage() {
             variant="outline"
             className="h-9 gap-1.5 text-xs"
             onClick={async () => {
-              const t = toast.loading("Reconciliando status e recarregando...");
-              try {
-                await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
-              } catch (e) {
-                console.warn("[Transacoes] reconciliar falhou (segue com refetch)", e);
-              }
+              const t = toast.loading("Recarregando transações...");
               await Promise.all([internalQuery.refetch(), asaasQuery.refetch()]);
               toast.success("Transações atualizadas", { id: t });
             }}
@@ -1121,6 +1118,12 @@ function TxTable({
   onDelete: (t: UnifiedTx) => void;
   deletingId: string | null;
 }) {
+  const [visibleCount, setVisibleCount] = useState(TABLE_RENDER_BATCH);
+  useEffect(() => {
+    setVisibleCount(TABLE_RENDER_BATCH);
+  }, [rows]);
+  const visibleRows = rows.slice(0, visibleCount);
+
   if (loading)
     return (
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Carregando...</CardContent></Card>
@@ -1146,7 +1149,7 @@ function TxTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((t) => {
+            {visibleRows.map((t) => {
               const realId = t.id.replace(/^[ia]_/, "");
               const valorTone =
                 t.tipo === "despesa" ? "text-red-600 dark:text-red-400" :
@@ -1190,6 +1193,19 @@ function TxTable({
             })}
           </TableBody>
         </Table>
+        {visibleCount < rows.length && (
+          <div className="sticky bottom-0 flex items-center justify-center border-t bg-background/95 p-2 backdrop-blur">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => setVisibleCount((count) => Math.min(count + TABLE_RENDER_BATCH, rows.length))}
+            >
+              Carregar mais {Math.min(TABLE_RENDER_BATCH, rows.length - visibleCount)} de {rows.length}
+            </Button>
+          </div>
+        )}
         </div>
       </CardContent>
     </Card>
@@ -1217,6 +1233,12 @@ function BoletosTable({
   onDelete: (t: UnifiedTx) => void;
   deletingId: string | null;
 }) {
+  const [visibleCount, setVisibleCount] = useState(TABLE_RENDER_BATCH);
+  useEffect(() => {
+    setVisibleCount(TABLE_RENDER_BATCH);
+  }, [rows]);
+  const visibleRows = rows.slice(0, visibleCount);
+
   if (loading)
     return (
       <Card className="rounded-2xl mt-3"><CardContent className="p-8 text-center text-sm text-muted-foreground">Carregando...</CardContent></Card>
@@ -1241,7 +1263,7 @@ function BoletosTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((t) => {
+            {visibleRows.map((t) => {
               const busy = busyId === t.id;
               return (
                 <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
@@ -1295,6 +1317,19 @@ function BoletosTable({
             })}
           </TableBody>
         </Table>
+        {visibleCount < rows.length && (
+          <div className="sticky bottom-0 flex items-center justify-center border-t bg-background/95 p-2 backdrop-blur">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => setVisibleCount((count) => Math.min(count + TABLE_RENDER_BATCH, rows.length))}
+            >
+              Carregar mais {Math.min(TABLE_RENDER_BATCH, rows.length - visibleCount)} de {rows.length}
+            </Button>
+          </div>
+        )}
         </div>
       </CardContent>
     </Card>
