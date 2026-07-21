@@ -54,7 +54,7 @@ export default function ConvitesLinks() {
   };
 
   const copiarLink = (token: string) => {
-    const url = `${window.location.origin}/portal-cliente/cadastro?convite=${token}`;
+    const url = `https://intranetscd.lovable.app/portal-cliente/cadastro?convite=${token}`;
     navigator.clipboard.writeText(url);
     toast.success("Link copiado");
   };
@@ -66,22 +66,22 @@ export default function ConvitesLinks() {
           <p className="font-medium">Links públicos do Portal do Cliente</p>
           <div className="grid gap-2 md:grid-cols-3">
             <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
-              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente/login</span>
-              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente/login`); toast.success("Link de login copiado"); }}>
+              <span className="flex-1 truncate font-mono">https://intranetscd.lovable.app/portal-cliente/login</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`https://intranetscd.lovable.app/portal-cliente/login`); toast.success("Link de login copiado"); }}>
                 <Copy className="w-4 h-4" />
               </Button>
               <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente/login", "_blank")}>Abrir</Button>
             </div>
             <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
-              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente/cadastro</span>
-              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente/cadastro`); toast.success("Link de cadastro copiado"); }}>
+              <span className="flex-1 truncate font-mono">https://intranetscd.lovable.app/portal-cliente/cadastro</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`https://intranetscd.lovable.app/portal-cliente/cadastro`); toast.success("Link de cadastro copiado"); }}>
                 <Copy className="w-4 h-4" />
               </Button>
               <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente/cadastro", "_blank")}>Abrir</Button>
             </div>
             <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
-              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente</span>
-              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente`); toast.success("Link do portal copiado"); }}>
+              <span className="flex-1 truncate font-mono">https://intranetscd.lovable.app/portal-cliente</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`https://intranetscd.lovable.app/portal-cliente`); toast.success("Link do portal copiado"); }}>
                 <Copy className="w-4 h-4" />
               </Button>
               <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente", "_blank")}>Abrir</Button>

@@ -19,8 +19,8 @@ const tabs = [
 
 export default function PortalAdminLayout() {
   const loc = useLocation();
-  const publicLink = `${window.location.origin}/portal-cliente/login`;
-  const cadastroLink = `${window.location.origin}/portal-cliente/cadastro`;
+  const publicLink = `https://intranetscd.lovable.app/portal-cliente/login`;
+  const cadastroLink = `https://intranetscd.lovable.app/portal-cliente/cadastro`;
 
   const copy = (url: string, label: string) => {
     navigator.clipboard.writeText(url);
