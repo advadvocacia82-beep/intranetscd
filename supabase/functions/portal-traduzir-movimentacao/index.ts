@@ -109,7 +109,7 @@ async function tryClaude(texto: string, timeoutMs: number): Promise<any> {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-3-5-haiku-20241022',
+        model: 'claude-haiku-4-5',
         max_tokens: 1500,
         system: SYSTEM,
         messages: [{ role: 'user', content: `Movimentação oficial recebida do tribunal:\n\n${texto}\n\nResponda APENAS com o JSON solicitado.` }],
