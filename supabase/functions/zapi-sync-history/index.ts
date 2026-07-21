@@ -124,7 +124,7 @@ serve(async (req) => {
         const msgsData = await msgsRes.json();
         const msgs = Array.isArray(msgsData) ? msgsData : (msgsData.messages || []);
 
-        for (const msg of msgs.slice(0, 100)) {
+        for (const msg of msgs.slice(0, 200)) {
           const msgId = msg.messageId || msg.id;
           if (!msgId) continue;
 
@@ -136,20 +136,46 @@ serve(async (req) => {
             .maybeSingle();
           if (existing) continue;
 
-          const content = msg.text?.message || msg.body || msg.message || "";
+          const rawText =
+            msg.text?.message ||
+            msg.body ||
+            msg.message?.conversation ||
+            msg.message?.extendedTextMessage?.text ||
+            (typeof msg.message === "string" ? msg.message : "") ||
+            msg.caption ||
+            msg.image?.caption ||
+            msg.video?.caption ||
+            msg.document?.caption ||
+            "";
+          let type = "text";
+          if (msg.image || msg.message?.imageMessage) type = "image";
+          else if (msg.video || msg.message?.videoMessage) type = "video";
+          else if (msg.audio || msg.message?.audioMessage) type = "audio";
+          else if (msg.document || msg.message?.documentMessage) type = "document";
+          else if (msg.sticker || msg.message?.stickerMessage) type = "sticker";
+          const placeholder =
+            type === "image" ? "[imagem]"
+            : type === "video" ? "[vídeo]"
+            : type === "audio" ? "[áudio]"
+            : type === "document" ? "[documento]"
+            : type === "sticker" ? "[figurinha]"
+            : "";
+          const content = rawText || placeholder;
           if (!content) continue;
 
           await supabase.from("whatsapp_messages").insert({
             conversation_id: conv.id,
             user_id: adminUserId,
-            message_type: "text",
+            message_type: type,
             content,
             is_from_contact: !msg.fromMe,
             is_ai_response: false,
             zapi_message_id: msgId,
             status: "delivered",
             channel: "whatsapp",
-            created_at: msg.timestamp ? new Date(msg.timestamp * 1000).toISOString() : new Date().toISOString(),
+            created_at: msg.timestamp
+              ? new Date(Number(msg.timestamp) > 1e12 ? Number(msg.timestamp) : Number(msg.timestamp) * 1000).toISOString()
+              : new Date().toISOString(),
           });
           messagesImported++;
         }

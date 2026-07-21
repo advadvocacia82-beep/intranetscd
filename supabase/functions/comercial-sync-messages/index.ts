@@ -149,6 +149,42 @@ serve(async (req) => {
   let messagesImported = 0;
   let conversationsTouched = 0;
 
+  // Extrai texto do payload considerando todos os formatos que a Z-API devolve
+  // (varia por tipo de mensagem e direção). Retorna string vazia quando é mídia
+  // sem legenda — nesse caso usamos placeholder baseado no tipo.
+  const extractContent = (m: any): { content: string; type: string } => {
+    const text =
+      m.text?.message ||
+      m.body ||
+      m.message?.conversation ||
+      m.message?.extendedTextMessage?.text ||
+      (typeof m.message === "string" ? m.message : "") ||
+      m.caption ||
+      m.image?.caption ||
+      m.video?.caption ||
+      m.document?.caption ||
+      m.audio?.caption ||
+      "";
+    let type = "text";
+    if (m.image || m.message?.imageMessage) type = "image";
+    else if (m.video || m.message?.videoMessage) type = "video";
+    else if (m.audio || m.message?.audioMessage) type = "audio";
+    else if (m.document || m.message?.documentMessage) type = "document";
+    else if (m.sticker || m.message?.stickerMessage) type = "sticker";
+    else if (m.location || m.message?.locationMessage) type = "location";
+    if (text) return { content: text, type };
+    const label =
+      type === "image" ? "imagem"
+      : type === "video" ? "vídeo"
+      : type === "audio" ? "áudio"
+      : type === "document" ? "documento"
+      : type === "sticker" ? "figurinha"
+      : type === "location" ? "localização"
+      : "";
+    if (label) return { content: `[${label}]`, type };
+    return { content: "", type };
+  };
+
   for (const t of targets) {
     if (!t.phone) continue;
     try {
@@ -156,24 +192,31 @@ serve(async (req) => {
       if (!res.ok) continue;
       const j = await res.json();
       const msgs = Array.isArray(j) ? j : j.messages || [];
-      for (const m of msgs.slice(0, 100)) {
+      for (const m of msgs.slice(0, 200)) {
         const mid = m.messageId || m.id;
-        const content = m.text?.message || m.body || m.message || "";
-        if (!mid || !content) continue;
+        if (!mid) continue;
+        const fromMe = m.fromMe === true;
+        const { content, type } = extractContent(m);
+        // Aceita mensagens outgoing (fromMe) mesmo sem conteúdo textual —
+        // usa placeholder do tipo. Sem isso conversas ficavam com só os
+        // recados do lead. Só descarta se realmente não houver nada.
+        if (!content) continue;
         const { data: existing } = await supabase
           .from("whatsapp_messages").select("id").eq("zapi_message_id", mid).maybeSingle();
         if (existing) continue;
         await supabase.from("whatsapp_messages").insert({
           conversation_id: t.id,
           user_id: adminUserId,
-          message_type: "text",
+          message_type: type,
           content,
-          is_from_contact: !m.fromMe,
+          is_from_contact: !fromMe,
           is_ai_response: false,
           zapi_message_id: mid,
           status: "delivered",
           channel: "whatsapp",
-          created_at: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : new Date().toISOString(),
+          created_at: m.timestamp
+            ? new Date(Number(m.timestamp) > 1e12 ? Number(m.timestamp) : Number(m.timestamp) * 1000).toISOString()
+            : new Date().toISOString(),
         });
         messagesImported++;
       }
