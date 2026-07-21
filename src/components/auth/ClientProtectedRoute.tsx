@@ -47,9 +47,22 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
   if (status === "no-cliente") {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-background text-center">
-        <div className="max-w-md space-y-3">
-          <h1 className="text-xl font-bold">Cadastro não encontrado</h1>
-          <p className="text-muted-foreground">Sua conta ainda não está vinculada como cliente do portal. Complete o cadastro em <a className="text-primary underline" href="/portal-cliente/cadastro">/portal-cliente/cadastro</a>.</p>
+        <div className="max-w-md space-y-4">
+          <h1 className="text-xl font-bold">Seu cadastro ainda não está concluído</h1>
+          <p className="text-muted-foreground">
+            Clique abaixo para completar seus dados e acessar o portal.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
+            <Button onClick={() => (window.location.href = "/portal-cliente/cadastro")}>
+              Completar cadastro
+            </Button>
+            <Button variant="outline" onClick={async () => { await supabase.auth.signOut(); window.location.href = "/portal-cliente/login"; }}>
+              Sair
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground pt-4">
+            Dúvidas? WhatsApp (98) 97022-7644
+          </p>
         </div>
       </div>
     );
