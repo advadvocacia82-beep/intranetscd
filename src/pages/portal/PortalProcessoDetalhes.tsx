@@ -18,6 +18,7 @@ import { usePortalCliente } from "@/hooks/usePortalCliente";
 export default function PortalProcessoDetalhes() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
+  const { cliente } = usePortalCliente();
   const [duvida, setDuvida] = useState("");
   const [mostrarTudo, setMostrarTudo] = useState(false);
 
