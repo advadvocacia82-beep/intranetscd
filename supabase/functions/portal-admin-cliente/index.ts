@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
       // Executa e aguarda a sincronização individual para retornar o resultado real ao painel.
       const syncResp = await fetch(`${SUPABASE_URL}/functions/v1/portal-sync-processos`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
+        headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
         body: JSON.stringify({ portal_cliente_id: id }),
       });
       const syncText = await syncResp.text();
