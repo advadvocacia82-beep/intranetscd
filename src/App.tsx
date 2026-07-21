@@ -413,6 +413,7 @@ const App = () => (
                   <Route path="processos" element={<PortalAdminProcessos />} />
                   <Route path="convites" element={<PortalAdminConvites />} />
                   <Route path="atualizacoes" element={<PortalAdminAtualizacoes />} />
+                  <Route path="mensagens" element={<PortalAdminMensagens />} />
                   <Route path="documentos" element={<PortalAdminDocumentos />} />
                   <Route path="configuracoes" element={<PortalAdminConfiguracoes />} />
                   <Route path="logs" element={<PortalAdminLogs />} />
