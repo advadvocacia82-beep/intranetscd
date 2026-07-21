@@ -650,6 +650,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+      qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
 
       if (installmentId) {
         toast.success(`Carnê com ${numParcelas} parcelas gerado! Abrindo PDF...`);
