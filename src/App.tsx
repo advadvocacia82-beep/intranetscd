@@ -476,17 +476,6 @@ const App = () => (
                 <Route path="/advbox/tarefas" element={<AdvboxTarefas />} />
               </Route>
 
-              {/* Portal do Cliente */}
-              <Route path="/portal/login" element={<PortalLogin />} />
-              <Route path="/portal/cadastro" element={<PortalCadastro />} />
-              <Route
-                element={
-                  <ClientProtectedRoute>
-                    <PortalLayout />
-                  </ClientProtectedRoute>
-                }
-              >
-                <Route path="/portal" element={<PortalProcessos />} />
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />
               <Route path="/portal-cliente/cadastro" element={<PortalCadastro />} />
@@ -508,6 +497,8 @@ const App = () => (
                 <Route path="/portal/processo/:id" element={<PortalProcessoDetalhes />} />
                 <Route path="/portal/documentos" element={<Navigate to="/portal-cliente/documentos" replace />} />
                 <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
+                <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
+              </Route>
                 <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
               </Route>
 
