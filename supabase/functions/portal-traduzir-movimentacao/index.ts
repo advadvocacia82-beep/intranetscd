@@ -179,16 +179,23 @@ async function tryGemini(texto: string, timeoutMs: number): Promise<any> {
 
 async function callGateway(texto: string, timeoutMs = 10000): Promise<{ parsed: any; provider: string; duration_ms: number }> {
   const t0 = Date.now();
-  // 1ª tentativa: Gemini (mais rápido)
+  // 1ª tentativa: Claude (principal)
   try {
-    const parsed = await tryGemini(texto, timeoutMs);
-    return { parsed, provider: 'gemini', duration_ms: Date.now() - t0 };
+    const parsed = await tryClaude(texto, timeoutMs);
+    return { parsed, provider: 'claude', duration_ms: Date.now() - t0 };
   } catch (e) {
-    console.warn('[traduzir] gemini falhou, tentando claude:', (e as Error).message);
+    console.warn('[traduzir] claude falhou (1ª tentativa):', (e as Error).message);
   }
-  // 2ª tentativa: Claude (fallback)
-  const parsed = await tryClaude(texto, timeoutMs);
-  return { parsed, provider: 'claude', duration_ms: Date.now() - t0 };
+  // 2ª tentativa automática: Claude novamente (retry)
+  try {
+    const parsed = await tryClaude(texto, timeoutMs);
+    return { parsed, provider: 'claude-retry', duration_ms: Date.now() - t0 };
+  } catch (e) {
+    console.warn('[traduzir] claude falhou (retry), tentando gemini:', (e as Error).message);
+  }
+  // Fallback: Gemini
+  const parsed = await tryGemini(texto, timeoutMs);
+  return { parsed, provider: 'gemini', duration_ms: Date.now() - t0 };
 }
 
 Deno.serve(async (req) => {
