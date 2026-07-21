@@ -6,34 +6,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, ArrowRight } from "lucide-react";
+import { User, Lock, ArrowRight } from "lucide-react";
 import { motion } from "framer-motion";
 import logo from "@/assets/logo-scd.jpeg";
 
 export default function PortalLogin() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const { signIn, user } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
 
-  if (user) {
-    return <Navigate to="/portal-cliente" replace />;
-  }
-
+  if (user) return <Navigate to="/portal-cliente" replace />;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const { error } = await signIn(email, password);
+      let email = identifier.trim();
+      // Se não é e-mail, faz lookup por CPF
+      if (!email.includes("@")) {
+        const { data, error } = await supabase.functions.invoke("portal-lookup-email", {
+          body: { identifier: email },
+        });
+        if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+        email = (data as any).email;
+      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         toast({
           variant: "destructive",
           title: "Erro ao entrar",
-          description: error.message === "Invalid login credentials" ? "Email ou senha incorretos." : error.message,
+          description: error.message === "Invalid login credentials" ? "E-mail/CPF ou senha incorretos." : error.message,
         });
       }
+    } catch (err: any) {
+      toast({ variant: "destructive", title: "Erro ao entrar", description: err.message });
     } finally {
       setLoading(false);
     }
@@ -70,15 +78,15 @@ export default function PortalLogin() {
 
           <div className="mb-6">
             <h2 className="text-2xl font-display font-bold text-foreground">Bem-vindo de volta</h2>
-            <p className="text-sm text-muted-foreground mt-1">Entre com suas credenciais para acessar o portal</p>
+            <p className="text-sm text-muted-foreground mt-1">Entre com seu e-mail ou CPF e a senha</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Email</Label>
+              <Label className="text-sm font-medium">E-mail ou CPF</Label>
               <div className="relative">
-                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input type="email" placeholder="seu@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" required />
+                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input type="text" placeholder="seu@email.com ou 000.000.000-00" value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="pl-10" required />
               </div>
             </div>
             <div className="space-y-1.5">
@@ -101,10 +109,7 @@ export default function PortalLogin() {
             <a href="/portal-cliente/cadastro" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">
               Não tem conta? <span className="font-medium text-accent">Criar cadastro</span>
             </a>
-            <a
-              href="/portal-cliente/redefinir-senha"
-              className="block text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <a href="/portal-cliente/redefinir-senha" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">
               Esqueci ou quero <span className="font-medium text-accent">redefinir minha senha</span>
             </a>
             <div>
