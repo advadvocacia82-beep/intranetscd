@@ -89,7 +89,8 @@ Deno.serve(async (req) => {
       await sb.from('portal_notif_prefs').insert({ portal_cliente_id: pc.id } as any);
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'criado_por_admin', detalhes: {} } as any);
 
-      await sendWa(wa, `Olá ${body.nome}!\n\nSua conta no Portal do Cliente ScD Advocacia foi criada.\n\nAcesse: ${new URL(SUPABASE_URL).origin.replace('supabase.co', 'lovable.app')}/portal-cliente/login\n\nCPF: ${cpf}\nSenha temporária: *${tempPass}*\n\nTroque a senha após o primeiro acesso.`);
+      const PORTAL_URL = 'https://intranetscd.lovable.app/portal-cliente/login';
+      await sendWa(wa, `Olá ${body.nome}!\n\nSua conta no Portal do Cliente ScD Advocacia foi criada.\n\nAcesse: ${PORTAL_URL}\n\nLogin (e-mail): ${email}\nOu CPF: ${cpf}\nSenha temporária: *${tempPass}*\n\nTroque a senha após o primeiro acesso.`);
 
       return new Response(JSON.stringify({ ok: true, id: pc.id }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
