@@ -33,6 +33,7 @@ export default function Clientes() {
   const [busca, setBusca] = useState("");
   const [editing, setEditing] = useState<any | null>(null);
   const [novoOpen, setNovoOpen] = useState(false);
+  const [uploadCliente, setUploadCliente] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { data: clientes = [], isLoading, refetch } = useQuery({
