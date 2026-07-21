@@ -2,11 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { usePortalCliente } from "@/hooks/usePortalCliente";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Scale, FolderOpen, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, Scale, FolderOpen, ChevronRight, MessageCircle } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+
+const WA_LINK = "https://wa.me/5598970227644";
 
 export default function PortalProcessos() {
   const { cliente, loading: clienteLoading } = usePortalCliente();
@@ -30,43 +33,64 @@ export default function PortalProcessos() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-3xl font-display font-bold text-foreground flex items-center gap-3">
-          <Scale className="w-8 h-8 text-primary" aria-hidden />
+        <h1 className="text-2xl sm:text-3xl font-display font-bold text-foreground flex items-center gap-3">
+          <Scale className="w-7 h-7 text-primary" aria-hidden />
           Meus Processos
         </h1>
-        <p className="text-base text-muted-foreground mt-2">Acompanhe o andamento de cada caso em linguagem simples.</p>
+        <p className="text-base text-muted-foreground mt-1">
+          Acompanhe o andamento de cada caso em linguagem simples.
+        </p>
       </div>
 
       {processos.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-          <FolderOpen size={56} className="mb-4 opacity-30" aria-hidden />
-          <p className="text-lg font-medium">Nenhum processo vinculado ainda</p>
-          <p className="text-base mt-1">Assim que o escritório vincular seus processos, eles aparecerão aqui.</p>
-        </div>
+        <Card className="p-6 sm:p-8 text-center space-y-4">
+          <div className="mx-auto w-16 h-16 rounded-full bg-muted flex items-center justify-center">
+            <FolderOpen size={32} className="text-muted-foreground" aria-hidden />
+          </div>
+          <div className="space-y-2">
+            <p className="text-lg font-semibold">Você ainda não possui processos vinculados.</p>
+            <p className="text-base text-muted-foreground">
+              Assim que o escritório cadastrar seu processo, ele aparecerá aqui.
+            </p>
+            <p className="text-sm text-muted-foreground">Caso tenha dúvidas, fale conosco pelo WhatsApp.</p>
+          </div>
+          <Button asChild size="lg" className="w-full sm:w-auto h-12 text-base bg-[#25D366] hover:bg-[#20bd5a] text-white">
+            <a href={WA_LINK} target="_blank" rel="noopener noreferrer">
+              <MessageCircle className="w-5 h-5 mr-2" /> Falar com o Escritório
+            </a>
+          </Button>
+        </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {processos.map((p: any) => (
-            <Link key={p.id} to={`/portal/processo/${p.id}`} className="block focus:outline-none focus:ring-2 focus:ring-primary rounded-xl">
-              <Card className="hover:border-primary transition-colors">
-                <CardContent className="p-5 flex items-center gap-4">
-                  <div className="flex-1 space-y-2">
-                    <h3 className="font-semibold text-lg text-foreground">{p.nome_simples || p.tipo_acao || "Processo"}</h3>
-                    <p className="text-sm text-muted-foreground">Nº {p.numero_processo || "—"}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {p.tipo_acao && <Badge variant="outline">{p.tipo_acao}</Badge>}
-                      {p.tribunal && <Badge variant="outline">{p.tribunal}</Badge>}
-                      {p.fase && <Badge variant="outline">Fase: {p.fase}</Badge>}
+            <Link key={p.id} to={`/portal-cliente/processo/${p.id}`} className="block focus:outline-none focus:ring-2 focus:ring-primary rounded-2xl">
+              <Card className="p-4 sm:p-5 hover:border-primary transition-colors active:scale-[0.99]">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 rounded-xl bg-primary/10 shrink-0">
+                    <Scale className="w-5 h-5 text-primary" aria-hidden />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <h3 className="font-semibold text-base sm:text-lg text-foreground leading-snug break-words">
+                      {p.nome_simples || p.tipo_acao || "Processo"}
+                    </h3>
+                    <p className="text-sm text-muted-foreground break-all">Nº {p.numero_processo || "—"}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {p.fase && <Badge className="text-xs">Fase: {p.fase}</Badge>}
+                      {p.tipo_acao && <Badge variant="outline" className="text-xs">{p.tipo_acao}</Badge>}
+                      {p.tribunal && <Badge variant="outline" className="text-xs">{p.tribunal}</Badge>}
                     </div>
                     {p.updated_at && (
                       <p className="text-xs text-muted-foreground">
-                        Atualizado em {format(new Date(p.updated_at), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                        Última atualização: {format(new Date(p.updated_at), "dd 'de' MMM 'de' yyyy", { locale: ptBR })}
                       </p>
                     )}
+                    <Button size="sm" variant="outline" className="mt-2 h-11 w-full sm:w-auto text-sm">
+                      Ver Processo <ChevronRight className="w-4 h-4 ml-1" />
+                    </Button>
                   </div>
-                  <ChevronRight className="w-6 h-6 text-muted-foreground shrink-0" aria-hidden />
-                </CardContent>
+                </div>
               </Card>
             </Link>
           ))}
