@@ -5,6 +5,17 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
 const norm = (s?: string | null) => String(s || '').replace(/\D/g, '');
+const asText = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+const firstText = (...values: unknown[]) => values.map(asText).find(Boolean) || null;
+
+function uniqueByAdvboxId(rows: any[]) {
+  const map = new Map<string, any>();
+  for (const row of rows ?? []) {
+    const id = asText(row?.advbox_id);
+    if (id && !map.has(id)) map.set(id, row);
+  }
+  return Array.from(map.values());
+}
 
 /**
  * Sincroniza processos e andamentos do ADVBox para um cliente do Portal,
@@ -94,29 +105,30 @@ async function syncCliente(sb: any, portalClienteId: string) {
     mensagem: '' as string,
   };
 
-  // 1) Localizar advbox_client_id (persistente ou por CPF/document)
-  let advboxClientId: string | null = pc.advbox_client_id || null;
+  // 1) Localizar advbox_client_id prioritariamente por CPF/document normalizado.
+  // Mesmo que já exista um vínculo antigo, revalidamos pelo CPF para corrigir vínculos vazios/obsoletos.
+  let advboxClientId: string | null = null;
   let duplicado = false;
-  if (!advboxClientId && cpfNorm) {
-    // Busca em cpf ou document — ambos gravam CPF normalizado
+  if (cpfNorm.length === 11) {
     const { data: matches } = await sb
       .from('advbox_clients')
-      .select('advbox_id, name, cpf, document')
+      .select('advbox_id, name, cpf, document, raw')
       .or(`cpf.eq.${cpfNorm},document.eq.${cpfNorm}`)
-      .limit(5);
+      .limit(20);
 
     const distintos = Array.from(
-      new Set((matches ?? []).map((m: any) => String(m.advbox_id))),
+      new Set((matches ?? []).map((m: any) => asText(m.advbox_id)).filter(Boolean)),
     );
     if (distintos.length === 1) {
       advboxClientId = distintos[0];
-      await sb
-        .from('portal_clientes')
-        .update({ advbox_client_id: advboxClientId })
-        .eq('id', pc.id);
     } else if (distintos.length > 1) {
       duplicado = true;
     }
+  }
+
+  // Fallback: usa vínculo persistido apenas se o CPF não encontrou duplicidade.
+  if (!advboxClientId && !duplicado && pc.advbox_client_id) {
+    advboxClientId = asText(pc.advbox_client_id);
   }
 
   if (!advboxClientId) {
@@ -129,15 +141,24 @@ async function syncCliente(sb: any, portalClienteId: string) {
   }
   result.advbox_client_id = advboxClientId;
 
-  // 2) Buscar todos os processos deste cliente no cache local
+  await sb
+    .from('portal_clientes')
+    .update({ advbox_client_id: advboxClientId })
+    .eq('id', pc.id);
+
+  // 2) Buscar todos os processos deste cliente no cache local do ADVBox.
   const cid = Number(advboxClientId);
   const { data: lawsuits, error: lsErr } = await sb
     .from('advbox_lawsuits')
     .select('*')
-    .eq('customer_id', cid);
+    .eq('customer_id', cid)
+    .order('updated_at', { ascending: false })
+    .limit(1000);
   if (lsErr) throw lsErr;
 
-  if (!lawsuits?.length) {
+  const uniqueLawsuits = uniqueByAdvboxId(lawsuits ?? []);
+
+  if (!uniqueLawsuits.length) {
     result.status = 'sem_processos';
     result.mensagem = 'Nenhum processo encontrado para este CPF';
     await marcarSync(sb, pc.id, result);
@@ -146,24 +167,33 @@ async function syncCliente(sb: any, portalClienteId: string) {
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
-  for (const l of lawsuits) {
+  for (const l of uniqueLawsuits) {
     const raw: any = l.raw ?? {};
-    const advboxProcessId = String(l.advbox_id);
+    const advboxProcessId = asText(l.advbox_id);
+    if (!advboxProcessId) continue;
+    const numeroProcesso = firstText(l.number, raw?.process_number, raw?.protocol_number);
+    const nomeSimples = firstText(
+      raw?.folder,
+      l.name,
+      raw?.type,
+      l.area,
+      numeroProcesso ? `Processo ${numeroProcesso}` : `Processo ADVBox ${advboxProcessId}`,
+    );
     const upsertRow = {
       portal_cliente_id: pc.id,
       advbox_process_id: advboxProcessId,
       advbox_client_id: advboxClientId,
-      numero_processo: l.number ?? raw?.number ?? null,
-      nome_simples: raw?.folder ?? l.name ?? null,
-      tipo_acao: l.area ?? raw?.action ?? null,
-      tribunal: l.court ?? raw?.court ?? null,
-      vara: raw?.jurisdiction ?? null,
-      comarca: raw?.district ?? null,
+      numero_processo: numeroProcesso,
+      nome_simples: nomeSimples,
+      tipo_acao: firstText(l.area, raw?.type, raw?.action, raw?.group),
+      tribunal: firstText(l.court, raw?.court),
+      vara: firstText(raw?.jurisdiction, raw?.court_district),
+      comarca: firstText(raw?.district, raw?.city),
       parte_contraria: Array.isArray(raw?.opposing) ? raw.opposing[0]?.name ?? null : null,
-      advogado_responsavel: l.responsible_name ?? null,
-      status: l.status ?? l.phase ?? null,
+      advogado_responsavel: firstText(l.responsible_name, raw?.responsible),
+      status: firstText(l.status, l.phase, raw?.stage, raw?.status_closure, raw?.step),
       ultima_atualizacao: l.last_movement_at ?? l.updated_at ?? null,
-      dados: raw,
+      dados: { ...raw, advbox_lawsuit_id: advboxProcessId, cpf_cliente: cpfNorm, cnj: numeroProcesso },
     };
     const { data: up, error: upErr } = await sb
       .from('portal_processos_vinculados')
@@ -174,7 +204,7 @@ async function syncCliente(sb: any, portalClienteId: string) {
       console.error('[portal-sync-processos] upsert processo falhou', upErr);
       continue;
     }
-    processoIdsPorLawsuit.set(Number(l.advbox_id), up.id);
+    processoIdsPorLawsuit.set(Number(advboxProcessId), up.id);
     result.processos++;
   }
 
@@ -201,24 +231,29 @@ async function syncCliente(sb: any, portalClienteId: string) {
     );
 
     const rows: any[] = [];
+    const vistosNoLote = new Set<string>();
     for (const m of movs ?? []) {
       const processoId = processoIdsPorLawsuit.get(Number(m.lawsuit_id));
       if (!processoId) continue;
-      const advboxMovId = String(m.advbox_id ?? m.id);
+      const advboxMovId = asText(m.advbox_id ?? m.id);
+      if (!advboxMovId) continue;
       const key = `${processoId}|${advboxMovId}`;
-      if (jaTem.has(key)) continue;
+      if (jaTem.has(key) || vistosNoLote.has(advboxMovId)) continue;
+      vistosNoLote.add(advboxMovId);
       rows.push({
         processo_id: processoId,
         advbox_movement_id: advboxMovId,
         data_movimentacao: m.date,
-        texto_original: [m.type, m.description].filter(Boolean).join(' — ').slice(0, 4000),
+        texto_original: firstText([m.type, m.description].filter(Boolean).join(' — '), m.description, m.type)?.slice(0, 4000),
       });
     }
 
-    // Insert em blocos de 200
+    // Upsert em blocos de 200 para permitir re-sync sem erro de duplicidade.
     for (let i = 0; i < rows.length; i += 200) {
       const slice = rows.slice(i, i + 200);
-      const { error } = await sb.from('portal_movimentacoes').insert(slice);
+      const { error } = await sb
+        .from('portal_movimentacoes')
+        .upsert(slice, { onConflict: 'advbox_movement_id' });
       if (error) {
         console.error('[portal-sync-processos] insert andamentos falhou', error);
       } else {
