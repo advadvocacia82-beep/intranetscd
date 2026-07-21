@@ -678,6 +678,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       } else {
         toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
       }
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCarne]", e);
