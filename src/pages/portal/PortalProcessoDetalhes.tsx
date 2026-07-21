@@ -41,11 +41,11 @@ export default function PortalProcessoDetalhes() {
     enabled: !!id,
     refetchInterval: (query) => {
       const rows = (query.state.data as any[] | undefined) || [];
-      return rows.some(
-        (m: any) => !m.o_que_aconteceu && m.texto_original && m.status_traducao !== "erro" && m.status_traducao !== "fallback",
-      )
-        ? 4000
-        : false;
+      const latest = rows[0];
+      if (!latest || !latest.texto_original) return false;
+      if (latest.o_que_aconteceu) return false;
+      if (latest.status_traducao === "erro" || latest.status_traducao === "fallback") return false;
+      return 4000;
     },
     queryFn: async () => {
       const { data, error } = await supabase
