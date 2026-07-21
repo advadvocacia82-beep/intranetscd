@@ -262,7 +262,7 @@ export default function MensagensClientes() {
                   </p>
                   <p className="text-xs text-muted-foreground truncate mt-1">
                     <span className="font-medium">
-                      {t.last.sender_type === "cliente" ? "Cliente: " : "Você: "}
+                      {t.last.sender_type === "cliente" ? "Cliente: " : t.last.sender_type === "ia" ? "Assistente IA: " : "Você: "}
                     </span>
                     {t.last.content}
                   </p>
