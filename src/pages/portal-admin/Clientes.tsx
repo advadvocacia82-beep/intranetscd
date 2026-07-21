@@ -38,12 +38,13 @@ export default function Clientes() {
   const { data: clientes = [], isLoading, refetch } = useQuery({
     queryKey: ["portal-admin-clientes"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("v_portal_clientes_admin" as any)
-        .select("*")
-        .order("created_at", { ascending: false });
+      const [{ data: view, error }, { data: sync }] = await Promise.all([
+        supabase.from("v_portal_clientes_admin" as any).select("*").order("created_at", { ascending: false }),
+        supabase.from("portal_clientes" as any).select("id, ultima_sincronizacao_advbox, status_sincronizacao, ultima_sync_resultado"),
+      ]);
       if (error) throw error;
-      return (data || []) as any[];
+      const syncMap = new Map<string, any>((sync || []).map((s: any) => [s.id, s]));
+      return (view || []).map((c: any) => ({ ...c, ...(syncMap.get(c.id) || {}) })) as any[];
     },
   });
 
