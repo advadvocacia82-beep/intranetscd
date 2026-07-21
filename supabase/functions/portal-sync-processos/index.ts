@@ -211,9 +211,30 @@ async function syncCliente(sb: any, portalClienteId: string) {
     return result;
   }
 
+  // Só mantém processos que possuem pelo menos 1 andamento no ADVBox.
+  const lawsuitIdsCandidatos = cnjValidos
+    .map((l: any) => Number(l.advbox_id))
+    .filter((n) => Number.isFinite(n));
+  const movsCount = await fetchAllPages<any>(sb, (from, to) =>
+    sb
+      .from('advbox_movements')
+      .select('lawsuit_id')
+      .in('lawsuit_id', lawsuitIdsCandidatos)
+      .range(from, to),
+  );
+  const lawsuitsComMov = new Set(movsCount.map((m: any) => Number(m.lawsuit_id)));
+  const processosComMov = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
+
+  if (!processosComMov.length) {
+    result.status = 'sem_andamentos';
+    result.mensagem = 'Nenhum processo com andamentos encontrado no ADVBox';
+    await marcarSync(sb, pc.id, result);
+    return result;
+  }
+
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
-  for (const l of cnjValidos) {
+  for (const l of processosComMov) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
     if (!advboxProcessId) continue;

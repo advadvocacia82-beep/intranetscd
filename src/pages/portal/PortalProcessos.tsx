@@ -20,11 +20,16 @@ export default function PortalProcessos() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_processos_vinculados" as any)
-        .select("*")
+        .select("*, portal_movimentacoes(count)")
         .eq("portal_cliente_id", cliente!.id)
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      return (data || []) as any[];
+      // Somente processos com CNJ válido (20 dígitos) e pelo menos 1 andamento no ADVBox
+      return ((data || []) as any[]).filter((p) => {
+        const cnj = String(p.numero_processo || "").replace(/\D/g, "");
+        const movs = p.portal_movimentacoes?.[0]?.count ?? 0;
+        return cnj.length === 20 && movs > 0;
+      });
     },
   });
 
