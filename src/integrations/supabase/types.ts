@@ -11816,8 +11816,6 @@ export type Database = {
         }
         Returns: number
       }
-      show_limit: { Args: never; Returns: number }
-      show_trgm: { Args: { "": string }; Returns: string[] }
       sync_asaas_charge_to_fin_lancamento: {
         Args: { p_charge_id: string }
         Returns: undefined
