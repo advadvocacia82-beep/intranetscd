@@ -448,9 +448,21 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       .from("fin_lancamentos")
       .insert(rows)
       .select("id");
-    if (insErr) throw insErr;
+    if (insErr) {
+      // A trigger de proteção contra duplicidade agora lança mensagem clara.
+      const msg = insErr.message || "Erro ao salvar o lançamento.";
+      toast.error(msg, { duration: 8000 });
+      return null;
+    }
 
     const ids = (inserted ?? []).map((r: any) => r.id);
+    if (ids.length === 0) {
+      toast.error(
+        "Nenhum lançamento foi criado. Verifique se já existe um registro equivalente (mesmo cliente, vencimento e valor).",
+        { duration: 8000 },
+      );
+      return null;
+    }
 
     // Sincronização com ADVBox (best-effort, não bloqueia retorno)
     if (ids.length > 0) {
