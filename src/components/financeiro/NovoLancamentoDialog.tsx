@@ -562,6 +562,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+      qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+      qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
       toast.success(`Cobrança gerada! Abrindo ${opened.length} link(s)...`);
       opened.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
       onOpenChange(false);
