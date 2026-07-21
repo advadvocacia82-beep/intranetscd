@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { Navigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -96,10 +97,24 @@ export default function PortalLogin() {
             </Button>
           </form>
 
-          <div className="mt-6 text-center">
-            <a href="/portal/cadastro" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-              Não tem conta? <span className="font-medium text-accent">Cadastre-se</span>
+          <div className="mt-6 space-y-2 text-center">
+            <a href="/portal-cliente/cadastro" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">
+              Não tem conta? <span className="font-medium text-accent">Criar cadastro</span>
             </a>
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+              onClick={async () => {
+                if (!email) return toast({ variant: "destructive", title: "Informe o e-mail", description: "Digite seu e-mail acima e clique em Esqueci minha senha." });
+                const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/portal-cliente/login` });
+                toast(error ? { variant: "destructive", title: "Erro", description: error.message } : { title: "E-mail enviado", description: "Verifique sua caixa de entrada para redefinir a senha." });
+              }}
+            >
+              Esqueci minha senha
+            </button>
+            <div>
+              <a href="/" className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">← Voltar ao site</a>
+            </div>
           </div>
         </motion.div>
       </div>
