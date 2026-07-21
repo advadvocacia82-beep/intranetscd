@@ -284,3 +284,93 @@ function NovoDialog({ open, onClose, onSave, busy }: any) {
     </Dialog>
   );
 }
+
+function UploadDocDialog({ cliente, onClose }: { cliente: any; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [nome, setNome] = useState("");
+  const [autorizado, setAutorizado] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  if (!cliente) return null;
+
+  const handleFile = (f: File | null) => {
+    setFile(f);
+    if (f && !nome) setNome(f.name.replace(/\.[^.]+$/, ""));
+  };
+
+  const enviar = async () => {
+    if (!file) return toast.error("Selecione um arquivo");
+    if (file.size > 25 * 1024 * 1024) return toast.error("Arquivo maior que 25 MB");
+    setBusy(true);
+    try {
+      const safe = file.name.replace(/[^\w.\-]+/g, "_");
+      const path = `escritorio/${cliente.id}/${Date.now()}_${safe}`;
+      const { error: upErr } = await supabase.storage
+        .from("portal-documentos")
+        .upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+      if (upErr) throw upErr;
+      const { error: insErr } = await supabase.from("portal_documentos" as any).insert({
+        portal_cliente_id: cliente.id,
+        nome: nome || file.name,
+        storage_path: path,
+        mime_type: file.type || null,
+        origem: "escritorio",
+        autorizado,
+      });
+      if (insErr) {
+        await supabase.storage.from("portal-documentos").remove([path]);
+        throw insErr;
+      }
+      toast.success("Documento enviado ao cliente");
+      qc.invalidateQueries({ queryKey: ["portal-admin-docs"] });
+      qc.invalidateQueries({ queryKey: ["portal-docs-v", cliente.id] });
+      setFile(null); setNome(""); setAutorizado(true);
+      onClose();
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao enviar documento");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Enviar documento para {cliente.nome}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>Arquivo</Label>
+            <label className="flex items-center gap-3 p-3 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/40 transition-colors">
+              <FileText className="w-6 h-6 text-primary shrink-0" />
+              <span className="text-sm flex-1 truncate">
+                {file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : "Clique para selecionar (PDF, imagens, DOC — até 25 MB)"}
+              </span>
+              <input
+                type="file"
+                className="hidden"
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.txt"
+                onChange={(e) => handleFile(e.target.files?.[0] || null)}
+              />
+            </label>
+          </div>
+          <div>
+            <Label>Nome exibido ao cliente</Label>
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Contrato de honorários" />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={autorizado} onChange={(e) => setAutorizado(e.target.checked)} />
+            Autorizar visualização imediata pelo cliente
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancelar</Button>
+          <Button onClick={enviar} disabled={busy || !file}>
+            {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
+            Enviar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
