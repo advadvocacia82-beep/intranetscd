@@ -85,13 +85,23 @@ export default function ChatFab() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Load messages
+  // Limpa contexto ao trocar de usuário / logout
+  useEffect(() => {
+    setMessages([]);
+    setInput("");
+  }, [user?.id]);
+
+  // Load messages — SEMPRE filtrado pelo usuário autenticado
   const loadMessages = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setMessages([]);
+      return;
+    }
     const { data, error } = await supabase
       .from("client_messages" as any)
       .select("*")
       .is("processo_id", null)
+      .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
       .order("created_at", { ascending: true })
       .limit(50);
     if (!error && data) setMessages(data as unknown as ClientMessage[]);

@@ -29,11 +29,13 @@ export default function PortalMensagens() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const { data: messages = [], isLoading } = useQuery({
-    queryKey: ["portal-messages"],
+    queryKey: ["portal-messages", user?.id],
     queryFn: async () => {
+      if (!user) return [] as ClientMessage[];
       const { data, error } = await supabase
         .from("client_messages" as any)
         .select("*")
+        .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
         .order("created_at", { ascending: true });
       if (error) throw error;
       return (data || []) as unknown as ClientMessage[];
@@ -42,14 +44,15 @@ export default function PortalMensagens() {
   });
 
   useEffect(() => {
+    if (!user) return;
     const channel = supabase
-      .channel("portal-messages")
+      .channel(`portal-messages-${user.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "client_messages" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["portal-messages"] });
+        queryClient.invalidateQueries({ queryKey: ["portal-messages", user.id] });
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [queryClient]);
+  }, [queryClient, user?.id]);
 
   // Auto-scroll only inside the messages area (avoid scrolling the whole page)
   useEffect(() => {
