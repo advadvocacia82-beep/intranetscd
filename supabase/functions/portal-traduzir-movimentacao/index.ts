@@ -74,8 +74,66 @@ function localFallback(texto: string) {
   };
 }
 
-async function callGateway(texto: string, timeoutMs = 15000): Promise<any> {
-  const attempts: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
+function extractJson(content: string): any | null {
+  try { return JSON.parse(content); } catch {}
+  const m = content.match(/\{[\s\S]*\}/);
+  if (m) { try { return JSON.parse(m[0]); } catch {} }
+  return null;
+}
+
+function isValid(p: any): boolean {
+  return !!(p && typeof p === 'object'
+    && typeof p.o_que_aconteceu === 'string' && p.o_que_aconteceu.trim().length > 20
+    && typeof p.o_que_significa === 'string' && p.o_que_significa.trim().length > 20
+    && typeof p.o_que_acontece_agora === 'string' && p.o_que_acontece_agora.trim().length > 10);
+}
+
+async function tryClaude(texto: string, timeoutMs: number): Promise<any> {
+  if (!ANTHROPIC_KEY) throw new Error('sem_claude_key');
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_KEY,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-3-5-haiku-20241022',
+        max_tokens: 1500,
+        system: SYSTEM,
+        messages: [{ role: 'user', content: `Movimentação oficial recebida do tribunal:\n\n${texto}\n\nResponda APENAS com o JSON solicitado.` }],
+      }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(to);
+    if (!r.ok) throw new Error(`claude ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    const content = j.content?.[0]?.text || '';
+    const parsed = extractJson(content);
+    if (!isValid(parsed)) throw new Error('claude_resposta_invalida');
+    return parsed;
+  } finally {
+    clearTimeout(to);
+  }
+}
+
+async function tryGemini(texto: string, timeoutMs: number): Promise<any> {
+  const attempts: Array<{ url: string; headers: Record<string, string>; body: any; parse: (j: any) => string }> = [];
+  if (GEMINI_KEY) {
+    attempts.push({
+      url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: `Movimentação oficial recebida do tribunal:\n\n${texto}` }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      },
+      parse: (j) => j.candidates?.[0]?.content?.parts?.[0]?.text || '',
+    });
+  }
   if (LOVABLE_KEY) {
     attempts.push({
       url: 'https://ai.gateway.lovable.dev/v1/chat/completions',
@@ -88,61 +146,41 @@ async function callGateway(texto: string, timeoutMs = 15000): Promise<any> {
         ],
         response_format: { type: 'json_object' },
       },
+      parse: (j) => j.choices?.[0]?.message?.content || '',
     });
   }
-  if (GEMINI_KEY) {
-    attempts.push({
-      url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
-      headers: { 'Content-Type': 'application/json' },
-      body: {
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: `Movimentação oficial recebida do tribunal:\n\n${texto}` }] }],
-        generationConfig: { responseMimeType: 'application/json' },
-      },
-    });
-  }
-
-  let lastErr: string = 'sem provedores de IA disponíveis';
+  let lastErr = 'sem_provedor_gemini';
   for (const a of attempts) {
-    for (let retry = 0; retry < 2; retry++) {
-      const ctrl = new AbortController();
-      const to = setTimeout(() => ctrl.abort(), timeoutMs);
-      try {
-        const r = await fetch(a.url, {
-          method: 'POST',
-          headers: a.headers,
-          body: JSON.stringify(a.body),
-          signal: ctrl.signal,
-        });
-        clearTimeout(to);
-        if (!r.ok) {
-          const t = await r.text();
-          lastErr = `${r.status} ${t.slice(0, 200)}`;
-          console.error('[traduzir] provider fail', a.url, lastErr);
-          if (r.status === 402 || r.status === 401) break; // sem retry
-          continue;
-        }
-        const j = await r.json();
-        const content =
-          j.choices?.[0]?.message?.content ??
-          j.candidates?.[0]?.content?.parts?.[0]?.text ??
-          '{}';
-        try {
-          return JSON.parse(content);
-        } catch {
-          const m = content.match(/\{[\s\S]*\}/);
-          if (m) return JSON.parse(m[0]);
-          lastErr = 'JSON inválido';
-          continue;
-        }
-      } catch (e) {
-        clearTimeout(to);
-        lastErr = (e as Error).message || 'timeout';
-        console.error('[traduzir] provider throw', a.url, lastErr);
-      }
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const r = await fetch(a.url, { method: 'POST', headers: a.headers, body: JSON.stringify(a.body), signal: ctrl.signal });
+      clearTimeout(to);
+      if (!r.ok) { lastErr = `gemini ${r.status}: ${(await r.text()).slice(0, 200)}`; continue; }
+      const j = await r.json();
+      const parsed = extractJson(a.parse(j));
+      if (isValid(parsed)) return parsed;
+      lastErr = 'gemini_resposta_invalida';
+    } catch (e) {
+      clearTimeout(to);
+      lastErr = (e as Error).message || 'gemini_timeout';
     }
   }
   throw new Error(lastErr);
+}
+
+async function callGateway(texto: string, timeoutMs = 15000): Promise<{ parsed: any; provider: string; duration_ms: number }> {
+  const t0 = Date.now();
+  // 1ª tentativa: Claude
+  try {
+    const parsed = await tryClaude(texto, timeoutMs);
+    return { parsed, provider: 'claude', duration_ms: Date.now() - t0 };
+  } catch (e) {
+    console.warn('[traduzir] claude falhou, tentando gemini:', (e as Error).message);
+  }
+  // 2ª tentativa: Gemini
+  const parsed = await tryGemini(texto, timeoutMs);
+  return { parsed, provider: 'gemini', duration_ms: Date.now() - t0 };
 }
 
 Deno.serve(async (req) => {
