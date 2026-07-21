@@ -6368,83 +6368,116 @@ export type Database = {
       portal_clientes: {
         Row: {
           advbox_client_id: string | null
+          bloqueado: boolean
+          bloqueado_motivo: string | null
           consentimento_at: string | null
           consentimento_lgpd: boolean
           cpf: string
           created_at: string
+          email: string | null
           id: string
           ip_ultimo_acesso: string | null
           last_login_at: string | null
           nome: string
+          observacoes: string | null
           status: string
+          ultimo_acesso: string | null
           updated_at: string
           user_id: string | null
           whatsapp: string
+          whatsapp_verificado: boolean
         }
         Insert: {
           advbox_client_id?: string | null
+          bloqueado?: boolean
+          bloqueado_motivo?: string | null
           consentimento_at?: string | null
           consentimento_lgpd?: boolean
           cpf: string
           created_at?: string
+          email?: string | null
           id?: string
           ip_ultimo_acesso?: string | null
           last_login_at?: string | null
           nome: string
+          observacoes?: string | null
           status?: string
+          ultimo_acesso?: string | null
           updated_at?: string
           user_id?: string | null
           whatsapp: string
+          whatsapp_verificado?: boolean
         }
         Update: {
           advbox_client_id?: string | null
+          bloqueado?: boolean
+          bloqueado_motivo?: string | null
           consentimento_at?: string | null
           consentimento_lgpd?: boolean
           cpf?: string
           created_at?: string
+          email?: string | null
           id?: string
           ip_ultimo_acesso?: string | null
           last_login_at?: string | null
           nome?: string
+          observacoes?: string | null
           status?: string
+          ultimo_acesso?: string | null
           updated_at?: string
           user_id?: string | null
           whatsapp?: string
+          whatsapp_verificado?: boolean
         }
         Relationships: []
       }
       portal_convites: {
         Row: {
+          cancelado_at: string | null
+          concluido_at: string | null
           cpf: string
           created_at: string
           criado_por: string | null
           enviado_at: string | null
+          expires_at: string
           id: string
+          iniciado_at: string | null
           nome: string | null
           status: string
           token: string
+          visualizado_at: string | null
           whatsapp: string | null
         }
         Insert: {
+          cancelado_at?: string | null
+          concluido_at?: string | null
           cpf: string
           created_at?: string
           criado_por?: string | null
           enviado_at?: string | null
+          expires_at?: string
           id?: string
+          iniciado_at?: string | null
           nome?: string | null
           status?: string
           token?: string
+          visualizado_at?: string | null
           whatsapp?: string | null
         }
         Update: {
+          cancelado_at?: string | null
+          concluido_at?: string | null
           cpf?: string
           created_at?: string
           criado_por?: string | null
           enviado_at?: string | null
+          expires_at?: string
           id?: string
+          iniciado_at?: string | null
           nome?: string | null
           status?: string
           token?: string
+          visualizado_at?: string | null
           whatsapp?: string | null
         }
         Relationships: []
@@ -6489,6 +6522,13 @@ export type Database = {
             columns: ["portal_cliente_id"]
             isOneToOne: false
             referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_documentos_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
           },
           {
@@ -6543,6 +6583,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "portal_duvidas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_clientes_admin"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "portal_duvidas_processo_id_fkey"
             columns: ["processo_id"]
             isOneToOne: false
@@ -6585,6 +6632,13 @@ export type Database = {
             columns: ["portal_cliente_id"]
             isOneToOne: false
             referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_logs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
           },
         ]
@@ -6690,6 +6744,13 @@ export type Database = {
             referencedRelation: "portal_clientes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "portal_notif_prefs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: true
+            referencedRelation: "v_portal_clientes_admin"
+            referencedColumns: ["id"]
+          },
         ]
       }
       portal_processos_vinculados: {
@@ -6756,6 +6817,13 @@ export type Database = {
             columns: ["portal_cliente_id"]
             isOneToOne: false
             referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_processos_vinculados_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
           },
         ]
@@ -11486,6 +11554,78 @@ export type Database = {
           origens: string[] | null
           tipo: string | null
           valor: number | null
+        }
+        Relationships: []
+      }
+      v_portal_clientes_admin: {
+        Row: {
+          advbox_client_id: string | null
+          bloqueado: boolean | null
+          bloqueado_motivo: string | null
+          consentimento_at: string | null
+          consentimento_lgpd: boolean | null
+          cpf: string | null
+          created_at: string | null
+          email: string | null
+          id: string | null
+          ip_ultimo_acesso: string | null
+          last_login_at: string | null
+          nome: string | null
+          observacoes: string | null
+          status: string | null
+          total_processos: number | null
+          ultimo_acesso: string | null
+          ultimo_login_at: string | null
+          updated_at: string | null
+          user_id: string | null
+          whatsapp: string | null
+          whatsapp_verificado: boolean | null
+        }
+        Insert: {
+          advbox_client_id?: string | null
+          bloqueado?: boolean | null
+          bloqueado_motivo?: string | null
+          consentimento_at?: string | null
+          consentimento_lgpd?: boolean | null
+          cpf?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string | null
+          ip_ultimo_acesso?: string | null
+          last_login_at?: string | null
+          nome?: string | null
+          observacoes?: string | null
+          status?: string | null
+          total_processos?: never
+          ultimo_acesso?: string | null
+          ultimo_login_at?: never
+          updated_at?: string | null
+          user_id?: string | null
+          whatsapp?: string | null
+          whatsapp_verificado?: boolean | null
+        }
+        Update: {
+          advbox_client_id?: string | null
+          bloqueado?: boolean | null
+          bloqueado_motivo?: string | null
+          consentimento_at?: string | null
+          consentimento_lgpd?: boolean | null
+          cpf?: string | null
+          created_at?: string | null
+          email?: string | null
+          id?: string | null
+          ip_ultimo_acesso?: string | null
+          last_login_at?: string | null
+          nome?: string | null
+          observacoes?: string | null
+          status?: string | null
+          total_processos?: never
+          ultimo_acesso?: string | null
+          ultimo_login_at?: never
+          updated_at?: string | null
+          user_id?: string | null
+          whatsapp?: string | null
+          whatsapp_verificado?: boolean | null
         }
         Relationships: []
       }
