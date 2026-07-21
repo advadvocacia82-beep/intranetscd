@@ -100,6 +100,30 @@ export default function Clientes() {
     window.open(`https://wa.me/55${phone}?text=${msg}`, "_blank");
   };
 
+  const enviarDadosLogin = async (c: any) => {
+    const phone = (c.whatsapp || "").replace(/\D/g, "");
+    if (!phone) return toast.error("Cliente sem WhatsApp");
+    const loginUrl = `https://intranetscd.lovable.app/portal-cliente/login`;
+    const resetUrl = `https://intranetscd.lovable.app/portal-cliente/redefinir-senha`;
+    const cpfFmt = maskCPF(c.cpf || "");
+    const linhas = [
+      `Olá ${c.nome}! 👋`,
+      ``,
+      `Seus dados de acesso ao *Portal do Cliente ScD Advocacia*:`,
+      ``,
+      `🔗 Link: ${loginUrl}`,
+      c.email ? `📧 E-mail: ${c.email}` : null,
+      cpfFmt ? `🆔 CPF: ${cpfFmt}` : null,
+      ``,
+      `Você pode entrar com *e-mail + senha* ou *CPF + senha*.`,
+      `Esqueceu a senha? ${resetUrl}`,
+      ``,
+      `Qualquer dúvida, é só responder por aqui.`,
+    ].filter(Boolean).join("\n");
+    window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(linhas)}`, "_blank");
+    toast.success("Mensagem preparada no WhatsApp");
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 items-center">
