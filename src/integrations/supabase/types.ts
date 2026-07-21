@@ -6381,6 +6381,9 @@ export type Database = {
           nome: string
           observacoes: string | null
           status: string
+          status_sincronizacao: string | null
+          ultima_sincronizacao_advbox: string | null
+          ultima_sync_resultado: Json | null
           ultimo_acesso: string | null
           updated_at: string
           user_id: string | null
@@ -6402,6 +6405,9 @@ export type Database = {
           nome: string
           observacoes?: string | null
           status?: string
+          status_sincronizacao?: string | null
+          ultima_sincronizacao_advbox?: string | null
+          ultima_sync_resultado?: Json | null
           ultimo_acesso?: string | null
           updated_at?: string
           user_id?: string | null
@@ -6423,6 +6429,9 @@ export type Database = {
           nome?: string
           observacoes?: string | null
           status?: string
+          status_sincronizacao?: string | null
+          ultima_sincronizacao_advbox?: string | null
+          ultima_sync_resultado?: Json | null
           ultimo_acesso?: string | null
           updated_at?: string
           user_id?: string | null
