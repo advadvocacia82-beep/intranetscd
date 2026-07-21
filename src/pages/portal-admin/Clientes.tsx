@@ -101,26 +101,28 @@ export default function Clientes() {
           size="sm"
           disabled={busy}
           onClick={async () => {
-            if (!confirm(`Sincronizar processos ADVBox para ${clientes.length} clientes?`)) return;
+            if (!confirm(`Sincronizar TODOS os clientes com o ADVBox (CPF → processos → andamentos)? Isso pode levar alguns minutos.`)) return;
             setBusy(true);
-            const t = toast.loading(`Sincronizando 0/${clientes.length}...`);
-            let ok = 0, fail = 0, procs = 0;
-            for (let i = 0; i < clientes.length; i++) {
-              const c = clientes[i];
-              try {
-                const { data, error } = await supabase.functions.invoke("portal-sync-processos", { body: { portal_cliente_id: c.id } });
-                if (error || (data as any)?.error) { fail++; } else { ok++; procs += (data as any)?.processos || 0; }
-              } catch { fail++; }
-              toast.loading(`Sincronizando ${i + 1}/${clientes.length}... (${procs} processos)`, { id: t });
+            const t = toast.loading("Sincronizando clientes, processos e andamentos do ADVBox...");
+            try {
+              const { data, error } = await supabase.functions.invoke("portal-sync-processos", { body: { all: true } });
+              if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+              const r: any = data;
+              toast.success(
+                `Análise concluída — ${r.clientes_analisados} clientes • ${r.clientes_encontrados} vinculados • ${r.processos_vinculados} processos • ${r.andamentos_importados} andamentos • ${r.nao_encontrados} sem cadastro no ADVBox • ${r.erros} erros`,
+                { id: t, duration: 12000 },
+              );
+              qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
+              qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
+            } catch (e: any) {
+              toast.error(e?.message || "Falha na sincronização", { id: t });
+            } finally {
+              setBusy(false);
             }
-            toast.success(`Sincronização concluída: ${ok} clientes, ${procs} processos, ${fail} erros`, { id: t });
-            qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
-            qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
-            setBusy(false);
           }}
         >
           {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />}
-          Sincronizar clientes e processos do ADVBox
+          Sincronizar clientes, processos e andamentos do ADVBox
         </Button>
         <div className="ml-auto">
           <Button onClick={() => setNovoOpen(true)}><Plus className="w-4 h-4 mr-1" /> Novo cliente</Button>
