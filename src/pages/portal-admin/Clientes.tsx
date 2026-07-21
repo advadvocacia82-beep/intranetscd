@@ -199,6 +199,7 @@ export default function Clientes() {
                             <DropdownMenuItem onClick={() => enviarDadosLogin(c)}><LogIn className="w-4 h-4 mr-2" /> Enviar dados de login (WhatsApp)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => callAdmin({ action: "reset_password", id: c.id })}><KeyRound className="w-4 h-4 mr-2" /> Redefinir senha</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setUploadCliente(c)}><Upload className="w-4 h-4 mr-2" /> Enviar documento ao cliente</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => callAdmin({ action: "sync_processos", id: c.id })}><RefreshCw className="w-4 h-4 mr-2" /> Vincular processos (ADVBox)</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             {c.bloqueado ? (
