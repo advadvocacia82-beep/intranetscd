@@ -256,7 +256,7 @@ Deno.serve(async (req) => {
     const temperature = Number(agent.temperature ?? 0.7);
     let maxTokens = Number((agent as any).max_tokens ?? 8192);
 
-    // Detecta pedido de peça jurídica para turbinar saída + reforçar completude.
+    // Detecta pedido de peça jurídica / documento longo para turbinar saída + reforçar completude.
     const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user");
     const lastUserText: string = (() => {
       const c = lastUserMsg?.content;
@@ -264,8 +264,9 @@ Deno.serve(async (req) => {
       if (Array.isArray(c)) return c.map((p: any) => p?.text || "").join(" ");
       return "";
     })();
-    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral)\b/i;
-    const isLegalDraft = LEGAL_REGEX.test(lastUserText);
+    const LEGAL_REGEX = /\b(peti[cç][aã]o\s+inicial|peti[cç][aã]o|recurso|apela[cç][aã]o|agravo|embargo[s]?|contesta[cç][aã]o|r[eé]plica|manifesta[cç][aã]o|cumprimento\s+de\s+senten[cç]a|parecer(?:\s+jur[ií]dico)?|impugna[cç][aã]o|memoriais|ra[zs][oõ]es\s+finais|sustenta[cç][aã]o\s+oral|contrato|acordo|notifica[cç][aã]o\s+extrajudicial|estudo\s+jur[ií]dico|minuta)\b/i;
+    const LONG_INTENT_REGEX = /\b(completo|completa|longo|longa|detalhado|detalhada|aprofundad[oa]|integral|na\s+[ií]ntegra|40\s*p[aá]ginas?|extenso|extensa|robust[oa])\b/i;
+    const isLegalDraft = LEGAL_REGEX.test(lastUserText) || LONG_INTENT_REGEX.test(lastUserText);
     if (isLegalDraft) {
       const ceiling = model.startsWith("claude-") ? 8192
         : model.startsWith("google/") ? 16384
@@ -274,6 +275,21 @@ Deno.serve(async (req) => {
       maxTokens = Math.max(maxTokens, ceiling);
     }
     console.log("[chat-with-agent] model:", model, "max_tokens:", maxTokens, "msgs:", messages.length, "legal:", isLegalDraft);
+
+    // Heurística para detectar corte prematuro em qualquer provedor.
+    // Considera "encerrada" quando a peça terminou com marcador claro de fechamento
+    // (Nestes/Nesses termos, pede deferimento, assinatura, etc.) OU quando a última linha
+    // for sentença completa curta E não indicar tópico em aberto.
+    const isDraftComplete = (text: string): boolean => {
+      const clean = text.replace(/\s+$/g, "");
+      if (!clean) return false;
+      if (/(nesse?s?\s+termos[\s\S]{0,80}pede\s+deferimento|p\.?\s*deferimento|pede\s+deferimento|advogad[oa]\s*\(?a?\)?\s*—?\s*OAB|OAB[\/\s]?[A-Z]{2}\s*n?º?\s*\d)/i.test(clean)) return true;
+      // Se termina em título/subtítulo vazio ou em enumeração seguida de dois pontos, não está pronto.
+      if (/(:|[-–—])\s*$/.test(clean)) return false;
+      if (/\b(continua|prossegue|prosseguir|(?:vamos|iremos)\s+(?:agora|abordar))\b\s*$/i.test(clean)) return false;
+      // Sem marcador de fechamento e sem terminação forte -> assumir incompleto para peças jurídicas.
+      return !isLegalDraft;
+    };
 
     const provider: string = model.startsWith("claude-")
       ? "anthropic"
