@@ -73,11 +73,29 @@ Deno.serve(async (req) => {
       const email = body.email || `${cpf}@portal.scd.local`;
       const tempPass = Math.random().toString(36).slice(-10) + 'A1!';
 
-      const { data: exist } = await sb.from('portal_clientes').select('id').eq('cpf', cpf).maybeSingle();
-      if (exist) throw new Error('CPF já cadastrado no portal');
-
-      const { data: existEmail } = await sb.from('portal_clientes').select('id').eq('email', email).maybeSingle();
-      if (existEmail) throw new Error('E-mail já cadastrado no portal');
+      // Se CPF ou e-mail já existir, reaproveita o cadastro: atualiza dados, reseta senha e reenvia login por WhatsApp.
+      const { data: existByCpf } = await sb.from('portal_clientes').select('*').eq('cpf', cpf).maybeSingle();
+      const { data: existByEmail } = !existByCpf
+        ? await sb.from('portal_clientes').select('*').eq('email', email).maybeSingle()
+        : { data: null } as any;
+      const existing: any = existByCpf || existByEmail;
+      if (existing) {
+        const patch: any = { nome: body.nome, whatsapp: wa, email, status: 'ativo' };
+        await sb.from('portal_clientes').update(patch).eq('id', existing.id);
+        if (existing.user_id) {
+          await sb.auth.admin.updateUserById(existing.user_id, {
+            password: tempPass, email_confirm: true,
+            user_metadata: { full_name: body.nome, is_client: true, cpf },
+          }).catch(() => {});
+        }
+        await sb.from('portal_logs').insert({
+          portal_cliente_id: existing.id,
+          acao: 'reaproveitado_por_admin',
+          detalhes: { motivo: existByCpf ? 'cpf_existente' : 'email_existente' },
+        } as any);
+        try { await sendWa(wa, portalLoginMessage({ nome: body.nome, email, cpf }, tempPass)); } catch (e) { console.error('[create/reuse] sendWa falhou', e); }
+        return new Response(JSON.stringify({ ok: true, id: existing.id, reused: true }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
 
       let authUserId: string | null = null;
       const { data: auth, error: authErr } = await sb.auth.admin.createUser({
