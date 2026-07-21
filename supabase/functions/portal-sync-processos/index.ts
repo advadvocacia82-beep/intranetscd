@@ -257,12 +257,15 @@ async function syncCliente(sb: any, portalClienteId: string) {
   // 4) Andamentos por lawsuit_id
   const lawsuitIds = Array.from(processoIdsPorLawsuit.keys());
   if (lawsuitIds.length) {
-    // Busca todos os movements em lote
-    const { data: movs } = await sb
-      .from('advbox_movements')
-      .select('*')
-      .in('lawsuit_id', lawsuitIds)
-      .order('date', { ascending: false });
+    // Busca todos os movements em lote (paginado, sem cortar em 1000).
+    const movs = await fetchAllPages<any>(sb, (from, to) =>
+      sb
+        .from('advbox_movements')
+        .select('*')
+        .in('lawsuit_id', lawsuitIds)
+        .order('date', { ascending: false })
+        .range(from, to),
+    );
 
     // IDs já sincronizados no portal para estes processos (para dedupe)
     const portalProcIds = Array.from(processoIdsPorLawsuit.values());
