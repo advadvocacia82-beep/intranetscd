@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, MessageSquare, Send } from "lucide-react";
+import { Loader2, MessageSquare, Send, X } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
@@ -22,8 +22,10 @@ interface ClientMessage {
 
 export default function PortalMensagens() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [newMessage, setNewMessage] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const { data: messages = [], isLoading } = useQuery({
@@ -39,7 +41,6 @@ export default function PortalMensagens() {
     enabled: !!user,
   });
 
-  // Realtime subscription
   useEffect(() => {
     const channel = supabase
       .channel("portal-messages")
@@ -47,12 +48,13 @@ export default function PortalMensagens() {
         queryClient.invalidateQueries({ queryKey: ["portal-messages"] });
       })
       .subscribe();
-
     return () => { supabase.removeChannel(channel); };
   }, [queryClient]);
 
+  // Auto-scroll only inside the messages area (avoid scrolling the whole page)
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   const sendMessage = useMutation({
@@ -85,69 +87,126 @@ export default function PortalMensagens() {
     sendMessage.mutate(text);
   };
 
+  const handleClose = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate("/portal-cliente");
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-3">
-          <MessageSquare className="w-7 h-7 text-primary" />
-          Mensagens
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">Comunique-se com o escritório</p>
-      </div>
-
-      <Card className="flex flex-col h-[60vh]">
-        <CardContent className="flex-1 overflow-y-auto p-4 space-y-3">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
-          ) : messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
-              <MessageSquare size={48} className="mb-4 opacity-30" />
-              <p className="text-lg font-medium">Nenhuma mensagem</p>
-              <p className="text-sm">Envie uma mensagem para o escritório</p>
-            </div>
-          ) : (
-            messages.map((msg) => {
-              const isMe = msg.sender_type === "cliente" && msg.sender_id === user!.id;
-              const isIA = msg.sender_type === "ia";
-              return (
-                <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[80%] rounded-xl px-4 py-2.5 ${
-                    isMe ? "bg-primary text-primary-foreground"
-                         : isIA ? "bg-violet-500/10 border border-violet-500/30 text-foreground"
-                                : "bg-muted text-foreground"
-                  }`}>
-                    {isIA && <p className="text-[10px] font-semibold text-violet-600 mb-1">🤖 Assistente Virtual</p>}
-                    <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                    <p className={`text-[10px] mt-1 ${isMe ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
-                      {format(new Date(msg.created_at), "dd/MM HH:mm", { locale: ptBR })}
-                    </p>
-                  </div>
-                </div>
-              );
-            })
-          )}
-          <div ref={bottomRef} />
-        </CardContent>
-
-        <div className="border-t p-4">
-          <div className="flex gap-2">
-            <Textarea
-              placeholder="Digite sua mensagem..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              className="min-h-[44px] max-h-32 resize-none"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-              }}
-            />
-            <Button onClick={handleSend} disabled={sendMessage.isPending || !newMessage.trim()} size="icon" className="shrink-0 h-11 w-11">
-              <Send className="w-4 h-4" />
-            </Button>
+    <div
+      className="mx-auto flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm"
+      style={{
+        width: "calc(100vw - 24px)",
+        maxWidth: "900px",
+        height: "75dvh",
+        maxHeight: "75dvh",
+        paddingBottom: "env(safe-area-inset-bottom)",
+      }}
+    >
+      {/* Cabeçalho fixo */}
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b bg-card/95 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-2 min-w-0">
+          <MessageSquare className="h-5 w-5 shrink-0 text-primary" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight">Mensagens</p>
+            <p className="truncate text-[11px] text-muted-foreground">Fale com o escritório</p>
           </div>
         </div>
-      </Card>
+        <Button
+          onClick={handleClose}
+          variant="ghost"
+          size="icon"
+          aria-label="Fechar"
+          className="h-9 w-9 shrink-0 rounded-full hover:bg-muted"
+        >
+          <X className="h-5 w-5" />
+        </Button>
+      </div>
+
+      {/* Área de mensagens (única com rolagem) */}
+      <div
+        ref={scrollRef}
+        className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-4"
+        style={{ overscrollBehavior: "contain" }}
+      >
+        {isLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <MessageSquare size={44} className="mb-3 opacity-30" />
+            <p className="text-base font-medium">Nenhuma mensagem</p>
+            <p className="text-xs">Envie uma mensagem para o escritório</p>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            const isMe = msg.sender_type === "cliente" && msg.sender_id === user!.id;
+            const isIA = msg.sender_type === "ia";
+            return (
+              <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 shadow-sm ${
+                    isMe
+                      ? "bg-primary text-primary-foreground"
+                      : isIA
+                      ? "border border-violet-500/30 bg-violet-500/10 text-foreground"
+                      : "bg-muted text-foreground"
+                  }`}
+                >
+                  {isIA && (
+                    <p className="mb-1 text-[10px] font-semibold text-violet-600">🤖 Assistente Virtual</p>
+                  )}
+                  {!isMe && !isIA && (
+                    <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Escritório</p>
+                  )}
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+                  <p
+                    className={`mt-1 text-[10px] ${
+                      isMe ? "text-primary-foreground/70" : "text-muted-foreground"
+                    }`}
+                  >
+                    {format(new Date(msg.created_at), "dd/MM HH:mm", { locale: ptBR })}
+                  </p>
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Campo de digitação fixo */}
+      <div className="sticky bottom-0 z-10 border-t bg-card/95 px-3 py-2.5 backdrop-blur sm:px-4">
+        <div className="flex items-end gap-2">
+          <Textarea
+            placeholder="Digite sua mensagem..."
+            value={newMessage}
+            onChange={(e) => setNewMessage(e.target.value)}
+            className="min-h-[44px] max-h-28 flex-1 resize-none overflow-y-auto"
+            style={{ fontSize: "16px" }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+          />
+          <Button
+            onClick={handleSend}
+            disabled={sendMessage.isPending || !newMessage.trim()}
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            aria-label="Enviar"
+          >
+            {sendMessage.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
