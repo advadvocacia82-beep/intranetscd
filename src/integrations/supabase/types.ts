@@ -9063,6 +9063,50 @@ export type Database = {
         }
         Relationships: []
       }
+      user_activity_events: {
+        Row: {
+          action: string | null
+          created_at: string
+          event_type: string
+          id: string
+          metadata: Json | null
+          module: string | null
+          path: string | null
+          session_id: string | null
+          user_id: string
+        }
+        Insert: {
+          action?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          metadata?: Json | null
+          module?: string | null
+          path?: string | null
+          session_id?: string | null
+          user_id: string
+        }
+        Update: {
+          action?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          metadata?: Json | null
+          module?: string | null
+          path?: string | null
+          session_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_activity_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "user_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -9080,6 +9124,48 @@ export type Database = {
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_sessions: {
+        Row: {
+          active_seconds: number
+          created_at: string
+          device: string | null
+          ended_at: string | null
+          id: string
+          idle_seconds: number
+          ip: string | null
+          last_seen_at: string
+          started_at: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          active_seconds?: number
+          created_at?: string
+          device?: string | null
+          ended_at?: string | null
+          id?: string
+          idle_seconds?: number
+          ip?: string | null
+          last_seen_at?: string
+          started_at?: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          active_seconds?: number
+          created_at?: string
+          device?: string | null
+          ended_at?: string | null
+          id?: string
+          idle_seconds?: number
+          ip?: string | null
+          last_seen_at?: string
+          started_at?: string
+          user_agent?: string | null
           user_id?: string
         }
         Relationships: []
