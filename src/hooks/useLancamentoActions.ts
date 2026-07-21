@@ -46,7 +46,13 @@ export function useLancamentoActions() {
           qc.invalidateQueries({ queryKey: ["visao_cliente_movs"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_internal"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_asaas"] }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] }),
           qc.invalidateQueries({ queryKey: ["painel_advbox_data"] }),
+        ]);
+        await Promise.all([
+          qc.refetchQueries({ queryKey: ["transacoes_v_unif"] }),
+          qc.refetchQueries({ queryKey: ["transacoes_v_asaas"] }),
         ]);
         return true;
       } catch (e: any) {
