@@ -321,7 +321,7 @@ Deno.serve(async (req) => {
 
         processosContexto = `\n\nDADOS REAIS DOS PROCESSOS DESTE CLIENTE (use apenas essas informações ao responder sobre os processos dele):\n\n${partes.join("\n\n")}`;
       } else {
-        processosContexto = "\n\nEste cliente ainda não tem processos ativos vinculados ao portal.";
+        processosContexto = "\n\nATENÇÃO: Este cliente NÃO tem processos vinculados ao CPF dele no sistema do escritório (ADVBOX). Se ele perguntar sobre andamento, processo, audiência, prazo ou qualquer coisa específica do processo, responda EXATAMENTE: \"Não localizei processos vinculados ao seu CPF. Vou encaminhar a verificação ao escritório.\" Não invente processos, nomes de partes contrárias, tribunais ou movimentações.";
       }
     }
 
