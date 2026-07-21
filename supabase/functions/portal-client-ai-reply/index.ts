@@ -8,6 +8,7 @@ const corsHeaders = {
 };
 
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_AI_API_KEY");
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
@@ -36,6 +37,17 @@ Regras importantes:
 
 async function replyWithAI(history: Array<{ role: string; content: string }>): Promise<string> {
   const errors: string[] = [];
+
+  if (GEMINI_API_KEY) {
+    try {
+      return await replyWithGeminiDirect(history);
+    } catch (error: any) {
+      errors.push(error?.message || "Falha no Gemini direto");
+    }
+  } else {
+    errors.push("GEMINI_API_KEY ausente");
+  }
+
   if (LOVABLE_API_KEY) {
     try {
       return await tryLovableGateway(history);
@@ -69,6 +81,47 @@ async function replyWithAI(history: Array<{ role: string; content: string }>): P
   }
 
   throw new Error(errors.join(" | "));
+}
+
+async function replyWithGeminiDirect(history: Array<{ role: string; content: string }>): Promise<string> {
+  const systemParts = [SYSTEM_PROMPT, ...history.filter((m) => m.role === "system").map((m) => m.content)]
+    .filter(Boolean)
+    .join("\n\n");
+  const conversation = history
+    .filter((m) => m.role !== "system")
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+
+  const contents = conversation.length ? conversation : [{ role: "user", parts: [{ text: "Oi" }] }];
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemParts }] },
+        contents,
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 350,
+        },
+      }),
+    },
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Gemini direto ${res.status}: ${text}`);
+  }
+  const data = await res.json();
+  const reply = (data?.candidates?.[0]?.content?.parts || [])
+    .map((part: any) => part?.text || "")
+    .join("\n")
+    .trim();
+  if (!reply) throw new Error("Resposta vazia do Gemini direto");
+  return reply.replace(/\*\*/g, "").replace(/^#{1,6}\s+/gm, "").trim();
 }
 
 async function tryLovableGateway(history: Array<{ role: string; content: string }>): Promise<string> {
@@ -305,7 +358,7 @@ Deno.serve(async (req) => {
 
     const { error: insErr } = await admin.from("client_messages").insert({
       processo_id: msg.processo_id,
-      sender_id: msg.sender_id, // placeholder — o campo NOT NULL exige um uuid; usar o próprio cliente evita confundir com outros advogados
+      sender_id: msg.sender_id, // mantém vínculo técnico com o cliente; sender_type identifica como IA
       sender_type: "ia",
       recipient_id: msg.sender_id,
       reply_to_message_id: msg.id,
