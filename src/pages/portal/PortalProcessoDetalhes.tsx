@@ -41,7 +41,11 @@ export default function PortalProcessoDetalhes() {
     enabled: !!id,
     refetchInterval: (query) => {
       const rows = (query.state.data as any[] | undefined) || [];
-      return rows.some((m: any) => !m.o_que_aconteceu && m.texto_original) ? 5000 : false;
+      return rows.some(
+        (m: any) => !m.o_que_aconteceu && m.texto_original && m.status_traducao !== "erro" && m.status_traducao !== "fallback",
+      )
+        ? 4000
+        : false;
     },
     queryFn: async () => {
       const { data, error } = await supabase
@@ -57,27 +61,39 @@ export default function PortalProcessoDetalhes() {
 
   const traduzir = useMutation({
     mutationFn: async (movId: string) => {
-      const { error } = await supabase.functions.invoke("portal-traduzir-movimentacao", { body: { movimentacao_id: movId } });
-      if (error) throw error;
+      // A edge sempre responde 200 (com ok:false em caso de falha temporária)
+      const { data } = await supabase.functions.invoke("portal-traduzir-movimentacao", {
+        body: { movimentacao_id: movId },
+      });
+      return data;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
       qc.invalidateQueries({ queryKey: ["portal-processo", id] });
     },
-    onError: (e: any) => toast.error(e.message || "Erro ao traduzir"),
+    onError: () => {
+      // Não expor erro técnico ao cliente. O polling e o botão "Tentar novamente" cuidam do restante.
+    },
   });
 
-  // Traduz automaticamente andamentos ainda sem explicação da IA (em fila, um por vez).
+  // Traduz automaticamente: PRIMEIRO a movimentação mais recente, depois as anteriores em fila.
   const jaTraduzidos = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const pendente = movimentacoes.find(
+    if (traduzir.isPending) return;
+    const pendentes = movimentacoes.filter(
       (m: any) => !m.o_que_aconteceu && m.texto_original && !jaTraduzidos.current.has(m.id),
     );
-    if (pendente && !traduzir.isPending) {
-      jaTraduzidos.current.add(pendente.id);
-      traduzir.mutate(pendente.id);
-    }
+    if (pendentes.length === 0) return;
+    // A query já vem ordenada por data_movimentacao DESC → índice 0 é a mais recente.
+    const proxima = pendentes[0];
+    jaTraduzidos.current.add(proxima.id);
+    traduzir.mutate(proxima.id);
   }, [movimentacoes, traduzir.isPending]);
+
+  const tentarNovamente = (movId: string) => {
+    jaTraduzidos.current.delete(movId);
+    traduzir.mutate(movId);
+  };
 
 
   const falar = (texto: string) => {
