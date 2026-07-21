@@ -10,6 +10,7 @@ import {
 import logo from "@/assets/logo-scd.jpeg";
 import AccessibilityBar from "@/components/portal/AccessibilityBar";
 import WhatsAppFab from "@/components/portal/WhatsAppFab";
+import ChatFab from "@/components/portal/ChatFab";
 
 const navItems = [
   { label: "Início", path: "/portal-cliente", icon: Home, end: true },
@@ -128,6 +129,7 @@ export default function PortalLayout() {
       </main>
 
       <WhatsAppFab />
+      <ChatFab />
     </div>
   );
 }
