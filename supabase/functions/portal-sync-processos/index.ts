@@ -32,6 +32,19 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const sb = createClient(SUPABASE_URL, SERVICE_KEY);
 
+    const internalKey = req.headers.get('x-internal-key');
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    const isInternal = internalKey && internalKey === SERVICE_KEY;
+    if (!isInternal) {
+      if (!token) throw new Error('Sessão obrigatória');
+      const { data: userData, error: userErr } = await sb.auth.getUser(token);
+      const userId = userData?.user?.id;
+      if (userErr || !userId) throw new Error('Sessão inválida');
+      const { data: allowed, error: allowedErr } = await sb.rpc('is_approved', { _user_id: userId });
+      if (allowedErr || allowed !== true) throw new Error('Sem permissão para sincronizar processos');
+    }
+
     // Modo global
     if (body?.all === true) {
       const { data: clientes, error } = await sb
