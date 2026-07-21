@@ -3,13 +3,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const LOVABLE_KEY = Deno.env.get('LOVABLE_API_KEY')!;
+const LOVABLE_KEY = Deno.env.get('LOVABLE_API_KEY') || '';
+const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 
-// Prompt do Tradutor Jurídico do Portal do Cliente.
-// A IA JAMAIS pode inventar informações, prometer resultado, resumir demais,
-// alterar o conteúdo jurídico ou gerar interpretações que não estejam
-// amparadas pelo andamento oficial. Sempre explicar em detalhes, em português
-// simples, com no mínimo várias frases por seção. Sem markdown, sem símbolos.
 const SYSTEM = `Você é o "Tradutor Jurídico do Portal do Cliente" de um escritório de advocacia. Sua função é explicar, para um cliente TOTALMENTE LEIGO, o que significa uma movimentação judicial oficial recebida do tribunal.
 
 REGRAS ABSOLUTAS
@@ -19,68 +15,182 @@ REGRAS ABSOLUTAS
 - Preserve integralmente o sentido jurídico do texto original.
 - Use português brasileiro simples, natural, educado e profissional. Sem juridiquês, sem linguagem robótica.
 - NÃO use markdown, asteriscos, listas, símbolos, marcadores, numeração ou caracteres especiais. Apenas texto corrido em parágrafos.
-- Reconheça o tipo da movimentação (Despacho, Decisão, Sentença, Acórdão, Certidão, Audiência, Publicação, Intimação, Distribuição, Cumprimento de Sentença, Execução, Recurso, Arquivamento, Expedição de Alvará, RPV, Precatório, Conclusos, Baixa, Suspensão, Sobrestamento, Outro) e escreva uma explicação específica para ele — nunca genérica.
-- Gere também um status amigável do processo com base neste andamento, escolhendo entre expressões como: Aguardando decisão do juiz, Aguardando manifestação da outra parte, Audiência marcada, Processo em recurso, Processo aguardando pagamento, Cumprimento de sentença, Aguardando expedição do alvará, Aguardando RPV, Aguardando precatório, Processo encerrado, Em andamento normal.
+- Reconheça o tipo da movimentação e escreva uma explicação específica para ele.
 
-RESPONDA ESTRITAMENTE EM JSON, seguindo este formato:
+RESPONDA ESTRITAMENTE EM JSON:
 {
   "tipo_movimentacao": "Despacho | Decisão | Sentença | Acórdão | Certidão | Audiência | Publicação | Intimação | Distribuição | Cumprimento de Sentença | Execução | Recurso | Arquivamento | Expedição de Alvará | RPV | Precatório | Conclusos | Baixa | Suspensão | Sobrestamento | Outro",
   "status_amigavel": "frase curta com o status atual do processo",
-  "o_que_aconteceu": "Explique em várias frases, em linguagem simples, exatamente qual movimentação ocorreu. Traduza o juridiquês para português comum.",
-  "o_que_significa": "Explique em várias frases por que esse andamento ocorreu, qual o efeito jurídico e em qual fase o processo entrou.",
-  "o_que_acontece_agora": "Explique em várias frases qual deve ser o próximo passo natural do processo. Se não for possível prever, diga isso claramente sem inventar.",
+  "o_que_aconteceu": "várias frases",
+  "o_que_significa": "várias frases",
+  "o_que_acontece_agora": "várias frases",
   "precisa_acao": true,
-  "proximo_passo": "Se precisa_acao for true, escreva o que exatamente o cliente precisa fazer. Se for false, escreva que ele só precisa aguardar enquanto o escritório acompanha.",
-  "observacao_importante": "Uma frase acolhedora lembrando o cliente que o escritório continua acompanhando diariamente e avisará quando houver qualquer novidade.",
+  "proximo_passo": "o que o cliente precisa fazer, ou que basta aguardar",
+  "observacao_importante": "frase acolhedora",
   "importante": true
+}`;
+
+const clean = (s: any) =>
+  typeof s === 'string' ? s.replace(/[*_`#>]/g, '').replace(/\s+\n/g, '\n').trim() : null;
+
+function detectTipo(t: string): string {
+  const s = t.toLowerCase();
+  if (/senten[çc]a/.test(s)) return 'Sentença';
+  if (/ac[óo]rd[ãa]o/.test(s)) return 'Acórdão';
+  if (/decis[ãa]o/.test(s)) return 'Decisão';
+  if (/despacho/.test(s)) return 'Despacho';
+  if (/audi[êe]ncia/.test(s)) return 'Audiência';
+  if (/intima[çc][ãa]o/.test(s)) return 'Intimação';
+  if (/publica[çc][ãa]o/.test(s)) return 'Publicação';
+  if (/certid[ãa]o/.test(s)) return 'Certidão';
+  if (/distribui[çc][ãa]o/.test(s)) return 'Distribuição';
+  if (/cumprimento de senten[çc]a/.test(s)) return 'Cumprimento de Sentença';
+  if (/execu[çc][ãa]o/.test(s)) return 'Execução';
+  if (/recurso|apela[çc][ãa]o|agravo/.test(s)) return 'Recurso';
+  if (/arquiv/.test(s)) return 'Arquivamento';
+  if (/alvar[áa]/.test(s)) return 'Expedição de Alvará';
+  if (/\brpv\b/.test(s)) return 'RPV';
+  if (/precat[óo]rio/.test(s)) return 'Precatório';
+  if (/conclus/.test(s)) return 'Conclusos';
+  if (/baixa/.test(s)) return 'Baixa';
+  if (/suspens/.test(s)) return 'Suspensão';
+  return 'Outro';
 }
 
-Marque "importante" como true apenas se a movimentação tiver impacto real no processo (decisão, sentença, audiência marcada, prazo do cliente, alvará, RPV, precatório, recurso julgado). Movimentações rotineiras devem ficar como false.`;
+function localFallback(texto: string) {
+  const tipo = detectTipo(texto);
+  const trecho = texto.trim().slice(0, 400);
+  return {
+    tipo_movimentacao: tipo,
+    status_amigavel: 'Em andamento normal',
+    o_que_aconteceu: `Foi registrada no seu processo uma movimentação do tipo ${tipo}. O tribunal publicou o seguinte texto oficial: "${trecho}". Este registro faz parte do acompanhamento regular do seu processo.`,
+    o_que_significa: `Movimentações do tipo ${tipo} fazem parte do andamento normal de qualquer processo judicial e indicam que o caso continua ativo e sendo acompanhado pelo tribunal e pela equipe do escritório.`,
+    o_que_acontece_agora: 'O escritório vai analisar essa movimentação e, se houver qualquer providência necessária, você será avisado. Enquanto isso, o processo continua seu curso normal.',
+    precisa_acao: false,
+    proximo_passo: 'Você não precisa fazer nada agora. Basta aguardar enquanto o escritório continua acompanhando.',
+    observacao_importante: 'O escritório continua acompanhando diariamente o seu processo e avisará assim que houver qualquer nova movimentação relevante.',
+    importante: /senten[çc]a|ac[óo]rd[ãa]o|audi[êe]ncia|alvar[áa]|rpv|precat[óo]rio/i.test(texto),
+  };
+}
 
-Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  try {
-    const { movimentacao_id, texto } = await req.json();
-    const sb = createClient(SUPABASE_URL, SERVICE_KEY);
-
-    let originalText = texto;
-    let processoId: string | null = null;
-    if (movimentacao_id) {
-      const { data } = await sb
-        .from('portal_movimentacoes')
-        .select('texto_original, processo_id')
-        .eq('id', movimentacao_id)
-        .single();
-      originalText = originalText || data?.texto_original;
-      processoId = data?.processo_id ?? null;
-    }
-    if (!originalText) throw new Error('Texto obrigatório');
-
-    const resp = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
+async function callGateway(texto: string, timeoutMs = 15000): Promise<any> {
+  const attempts: Array<{ url: string; headers: Record<string, string>; body: any }> = [];
+  if (LOVABLE_KEY) {
+    attempts.push({
+      url: 'https://ai.gateway.lovable.dev/v1/chat/completions',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${LOVABLE_KEY}` },
-      body: JSON.stringify({
+      body: {
         model: 'google/gemini-2.5-flash',
         messages: [
           { role: 'system', content: SYSTEM },
-          { role: 'user', content: `Movimentação oficial recebida do tribunal:\n\n${originalText}` },
+          { role: 'user', content: `Movimentação oficial recebida do tribunal:\n\n${texto}` },
         ],
         response_format: { type: 'json_object' },
-      }),
+      },
     });
-    if (!resp.ok) {
-      const t = await resp.text();
-      throw new Error(`AI Gateway ${resp.status}: ${t}`);
-    }
-    const j = await resp.json();
-    const content = j.choices?.[0]?.message?.content ?? '{}';
-    let parsed: any = {};
-    try { parsed = JSON.parse(content); } catch { parsed = {}; }
+  }
+  if (GEMINI_KEY) {
+    attempts.push({
+      url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`,
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: `Movimentação oficial recebida do tribunal:\n\n${texto}` }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      },
+    });
+  }
 
-    const clean = (s: any) =>
-      typeof s === 'string'
-        ? s.replace(/[*_`#>]/g, '').replace(/\s+\n/g, '\n').trim()
-        : null;
+  let lastErr: string = 'sem provedores de IA disponíveis';
+  for (const a of attempts) {
+    for (let retry = 0; retry < 2; retry++) {
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const r = await fetch(a.url, {
+          method: 'POST',
+          headers: a.headers,
+          body: JSON.stringify(a.body),
+          signal: ctrl.signal,
+        });
+        clearTimeout(to);
+        if (!r.ok) {
+          const t = await r.text();
+          lastErr = `${r.status} ${t.slice(0, 200)}`;
+          console.error('[traduzir] provider fail', a.url, lastErr);
+          if (r.status === 402 || r.status === 401) break; // sem retry
+          continue;
+        }
+        const j = await r.json();
+        const content =
+          j.choices?.[0]?.message?.content ??
+          j.candidates?.[0]?.content?.parts?.[0]?.text ??
+          '{}';
+        try {
+          return JSON.parse(content);
+        } catch {
+          const m = content.match(/\{[\s\S]*\}/);
+          if (m) return JSON.parse(m[0]);
+          lastErr = 'JSON inválido';
+          continue;
+        }
+      } catch (e) {
+        clearTimeout(to);
+        lastErr = (e as Error).message || 'timeout';
+        console.error('[traduzir] provider throw', a.url, lastErr);
+      }
+    }
+  }
+  throw new Error(lastErr);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const sb = createClient(SUPABASE_URL, SERVICE_KEY);
+  let movId: string | null = null;
+  try {
+    const body = await req.json();
+    movId = body.movimentacao_id || null;
+    let originalText: string | undefined = body.texto;
+    let processoId: string | null = null;
+    let jaTraduzido = false;
+    let tentativas = 0;
+
+    if (movId) {
+      const { data } = await sb
+        .from('portal_movimentacoes')
+        .select('texto_original, processo_id, o_que_aconteceu, status_traducao, traducao_tentativas')
+        .eq('id', movId)
+        .single();
+      originalText = originalText || data?.texto_original;
+      processoId = data?.processo_id ?? null;
+      jaTraduzido = !!data?.o_que_aconteceu && data?.status_traducao === 'traduzido';
+      tentativas = data?.traducao_tentativas ?? 0;
+    }
+
+    if (jaTraduzido) {
+      return new Response(JSON.stringify({ ok: true, cached: true }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    if (!originalText) {
+      return new Response(JSON.stringify({ ok: false, error: 'sem_texto' }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    let parsed: any;
+    let status = 'traduzido';
+    let erroMsg: string | null = null;
+    try {
+      parsed = await callGateway(originalText);
+    } catch (e) {
+      erroMsg = (e as Error).message;
+      console.error('[portal-traduzir-movimentacao] fallback', erroMsg);
+      parsed = localFallback(originalText);
+      status = 'fallback';
+    }
 
     const payload = {
       tipo_movimentacao: clean(parsed.tipo_movimentacao),
@@ -93,33 +203,49 @@ Deno.serve(async (req) => {
         clean(parsed.observacao_importante) ||
         'O escritório continua acompanhando diariamente o seu processo e avisará assim que houver qualquer nova movimentação.',
       importante: !!parsed.importante,
-      texto_traduzido: [
-        clean(parsed.o_que_aconteceu),
-        clean(parsed.o_que_significa),
-        clean(parsed.o_que_acontece_agora),
-      ].filter(Boolean).join('\n\n'),
+      texto_traduzido: [clean(parsed.o_que_aconteceu), clean(parsed.o_que_significa), clean(parsed.o_que_acontece_agora)]
+        .filter(Boolean)
+        .join('\n\n'),
+      status_traducao: status,
+      traducao_tentativas: tentativas + 1,
+      traducao_erro: erroMsg,
+      traducao_atualizada_em: new Date().toISOString(),
     };
 
-    if (movimentacao_id) {
-      await sb.from('portal_movimentacoes').update(payload).eq('id', movimentacao_id);
+    if (movId) {
+      await sb.from('portal_movimentacoes').update(payload).eq('id', movId);
     }
 
-    // Atualiza o status amigável do processo com base no andamento mais recente traduzido.
     const statusAmigavel = clean(parsed.status_amigavel);
-    if (processoId && statusAmigavel) {
+    if (processoId && statusAmigavel && status === 'traduzido') {
       await sb
         .from('portal_processos_vinculados')
         .update({ status_amigavel: statusAmigavel })
         .eq('id', processoId);
     }
 
-    return new Response(JSON.stringify({ ok: true, status_amigavel: statusAmigavel, ...payload }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ ok: true, status, status_amigavel: statusAmigavel, ...payload }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    );
   } catch (e) {
-    console.error('[portal-traduzir-movimentacao]', e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    console.error('[portal-traduzir-movimentacao] fatal', e);
+    // Nunca devolver 4xx/5xx ao cliente — retorna 200 com flag de erro.
+    if (movId) {
+      try {
+        await sb
+          .from('portal_movimentacoes')
+          .update({
+            status_traducao: 'erro',
+            traducao_erro: (e as Error).message?.slice(0, 500) || 'erro desconhecido',
+            traducao_atualizada_em: new Date().toISOString(),
+          })
+          .eq('id', movId);
+      } catch (_) { /* ignora */ }
+    }
+    return new Response(
+      JSON.stringify({ ok: false, error: 'falha_temporaria' }),
+      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    );
   }
 });

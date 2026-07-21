@@ -6693,10 +6693,14 @@ export type Database = {
           precisa_acao: boolean | null
           processo_id: string
           proximo_passo: string | null
+          status_traducao: string | null
           status_whatsapp: string | null
           texto_original: string | null
           texto_traduzido: string | null
           tipo_movimentacao: string | null
+          traducao_atualizada_em: string | null
+          traducao_erro: string | null
+          traducao_tentativas: number | null
         }
         Insert: {
           advbox_movement_id?: string | null
@@ -6713,10 +6717,14 @@ export type Database = {
           precisa_acao?: boolean | null
           processo_id: string
           proximo_passo?: string | null
+          status_traducao?: string | null
           status_whatsapp?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
           tipo_movimentacao?: string | null
+          traducao_atualizada_em?: string | null
+          traducao_erro?: string | null
+          traducao_tentativas?: number | null
         }
         Update: {
           advbox_movement_id?: string | null
@@ -6733,10 +6741,14 @@ export type Database = {
           precisa_acao?: boolean | null
           processo_id?: string
           proximo_passo?: string | null
+          status_traducao?: string | null
           status_whatsapp?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
           tipo_movimentacao?: string | null
+          traducao_atualizada_em?: string | null
+          traducao_erro?: string | null
+          traducao_tentativas?: number | null
         }
         Relationships: [
           {

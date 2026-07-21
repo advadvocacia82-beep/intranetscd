@@ -41,7 +41,11 @@ export default function PortalProcessoDetalhes() {
     enabled: !!id,
     refetchInterval: (query) => {
       const rows = (query.state.data as any[] | undefined) || [];
-      return rows.some((m: any) => !m.o_que_aconteceu && m.texto_original) ? 5000 : false;
+      return rows.some(
+        (m: any) => !m.o_que_aconteceu && m.texto_original && m.status_traducao !== "erro" && m.status_traducao !== "fallback",
+      )
+        ? 4000
+        : false;
     },
     queryFn: async () => {
       const { data, error } = await supabase
@@ -57,27 +61,39 @@ export default function PortalProcessoDetalhes() {
 
   const traduzir = useMutation({
     mutationFn: async (movId: string) => {
-      const { error } = await supabase.functions.invoke("portal-traduzir-movimentacao", { body: { movimentacao_id: movId } });
-      if (error) throw error;
+      // A edge sempre responde 200 (com ok:false em caso de falha temporária)
+      const { data } = await supabase.functions.invoke("portal-traduzir-movimentacao", {
+        body: { movimentacao_id: movId },
+      });
+      return data;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
       qc.invalidateQueries({ queryKey: ["portal-processo", id] });
     },
-    onError: (e: any) => toast.error(e.message || "Erro ao traduzir"),
+    onError: () => {
+      // Não expor erro técnico ao cliente. O polling e o botão "Tentar novamente" cuidam do restante.
+    },
   });
 
-  // Traduz automaticamente andamentos ainda sem explicação da IA (em fila, um por vez).
+  // Traduz automaticamente: PRIMEIRO a movimentação mais recente, depois as anteriores em fila.
   const jaTraduzidos = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const pendente = movimentacoes.find(
+    if (traduzir.isPending) return;
+    const pendentes = movimentacoes.filter(
       (m: any) => !m.o_que_aconteceu && m.texto_original && !jaTraduzidos.current.has(m.id),
     );
-    if (pendente && !traduzir.isPending) {
-      jaTraduzidos.current.add(pendente.id);
-      traduzir.mutate(pendente.id);
-    }
+    if (pendentes.length === 0) return;
+    // A query já vem ordenada por data_movimentacao DESC → índice 0 é a mais recente.
+    const proxima = pendentes[0];
+    jaTraduzidos.current.add(proxima.id);
+    traduzir.mutate(proxima.id);
   }, [movimentacoes, traduzir.isPending]);
+
+  const tentarNovamente = (movId: string) => {
+    jaTraduzidos.current.delete(movId);
+    traduzir.mutate(movId);
+  };
 
 
   const falar = (texto: string) => {
@@ -155,6 +171,8 @@ export default function PortalProcessoDetalhes() {
         mostrarTudo={mostrarTudo}
         setMostrarTudo={setMostrarTudo}
         falar={falar}
+        tentarNovamente={tentarNovamente}
+        traduzindo={traduzir.isPending}
       />
 
 
@@ -184,13 +202,15 @@ export default function PortalProcessoDetalhes() {
 }
 
 function TimelineSection({
-  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar,
+  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar, tentarNovamente, traduzindo,
 }: {
   loadingMov: boolean;
   movimentacoes: any[];
   mostrarTudo: boolean;
   setMostrarTudo: (v: boolean) => void;
   falar: (texto: string) => void;
+  tentarNovamente: (movId: string) => void;
+  traduzindo: boolean;
 }) {
   // movimentacoes vem DESC (mais recente primeiro). Timeline usa ASC (mais antigo -> mais recente).
   const asc = useMemo(() => [...movimentacoes].reverse(), [movimentacoes]);
@@ -236,6 +256,15 @@ function TimelineSection({
                     </p>
                     {m.o_que_aconteceu ? (
                       <p className="text-base leading-relaxed">{m.o_que_aconteceu}</p>
+                    ) : m.status_traducao === "erro" ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm text-muted-foreground italic">
+                          Não foi possível preparar esta explicação agora.
+                        </p>
+                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzindo}>
+                          Tentar novamente
+                        </Button>
+                      </div>
                     ) : (
                       <p className="text-sm text-muted-foreground italic flex items-center gap-2">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Estamos preparando uma explicação simples desta movimentação.
@@ -331,10 +360,23 @@ function TimelineSection({
                     </div>
                   </>
                 ) : (
-                  <div className="p-4 rounded-lg bg-muted/40 border border-dashed flex items-start gap-3">
-                    <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
-                    <div className="space-y-2">
-                      <p className="text-base">Estamos preparando uma explicação detalhada desta movimentação.</p>
+                  <div className={`p-4 rounded-lg border ${latest.status_traducao === "erro" ? "bg-destructive/5 border-destructive/30" : "bg-muted/40 border-dashed"} flex items-start gap-3`}>
+                    {latest.status_traducao === "erro" ? (
+                      <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden />
+                    ) : (
+                      <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
+                    )}
+                    <div className="space-y-2 flex-1">
+                      <p className="text-base">
+                        {latest.status_traducao === "erro"
+                          ? "Não foi possível preparar esta explicação agora. Tente novamente em instantes."
+                          : "Estamos preparando uma explicação detalhada desta movimentação."}
+                      </p>
+                      {latest.status_traducao === "erro" && (
+                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(latest.id)} disabled={traduzindo}>
+                          Tentar novamente
+                        </Button>
+                      )}
                       {latest.texto_original && (
                         <details className="text-sm">
                           <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
