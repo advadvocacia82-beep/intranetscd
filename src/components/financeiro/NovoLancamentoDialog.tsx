@@ -49,9 +49,10 @@ interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   defaultTipo?: Tipo;
+  onSaved?: () => void;
 }
 
-export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo = "despesa" }: Props) {
+export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo = "despesa", onSaved }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
 
