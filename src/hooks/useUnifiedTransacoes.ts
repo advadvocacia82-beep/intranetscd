@@ -46,7 +46,7 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
     refetchOnWindowFocus: false,
   });
 
-  const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps();
+  const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps({ extended: false });
 
   const unified: UnifiedTx[] = useMemo(
     () =>
