@@ -191,3 +191,6 @@ verify_jwt = false
 
 [functions.portal-verificar-codigo]
 verify_jwt = false
+
+[functions.portal-lookup-email]
+verify_jwt = false
