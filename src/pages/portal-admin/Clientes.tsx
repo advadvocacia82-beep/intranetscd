@@ -85,13 +85,13 @@ export default function Clientes() {
   };
 
   const gerarLink = (c: any) => {
-    const url = `${window.location.origin}/portal-cliente/login`;
+    const url = `https://intranetscd.lovable.app/portal-cliente/login`;
     navigator.clipboard.writeText(url);
     toast.success("Link copiado");
   };
 
   const enviarConviteWa = async (c: any) => {
-    const url = `${window.location.origin}/portal-cliente/cadastro`;
+    const url = `https://intranetscd.lovable.app/portal-cliente/cadastro`;
     const msg = encodeURIComponent(
       `Olá ${c.nome}! Você já pode acessar o Portal do Cliente da ScD Advocacia para acompanhar seus processos:\n\n${url}\n\nDúvidas? Responda esta mensagem.`
     );
