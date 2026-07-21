@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.idx_fin_lanc_dedupe_manual;
