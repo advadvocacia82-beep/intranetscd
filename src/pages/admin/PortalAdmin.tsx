@@ -22,7 +22,20 @@ export default function PortalAdmin() {
   const [docProcessoId, setDocProcessoId] = useState<string>("");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docUploading, setDocUploading] = useState(false);
+  const [monitor, setMonitor] = useState<any[]>([]);
+  const [logs, setLogs] = useState<any[]>([]);
   const { toast } = useToast();
+
+  const carregarMonitor = async () => {
+    const [{ data: movs }, { data: lg }] = await Promise.all([
+      supabase.from("portal_movimentacoes").select("id, texto_original, importante, notificado_whatsapp, created_at, portal_cliente_id").order("created_at", { ascending: false }).limit(20),
+      supabase.from("portal_logs").select("*").order("created_at", { ascending: false }).limit(20),
+    ]);
+    setMonitor(movs ?? []);
+    setLogs(lg ?? []);
+  };
+
+  useEffect(() => { carregarMonitor(); }, []);
 
   const carregar = async () => {
     setLoading(true);
