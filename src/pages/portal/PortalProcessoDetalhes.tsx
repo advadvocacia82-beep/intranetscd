@@ -38,6 +38,10 @@ export default function PortalProcessoDetalhes() {
   const { data: movimentacoes = [], isLoading: loadingMov } = useQuery({
     queryKey: ["portal-movimentacoes", id],
     enabled: !!id,
+    refetchInterval: (query) => {
+      const rows = (query.state.data as any[] | undefined) || [];
+      return rows.some((m: any) => !m.o_que_aconteceu && m.texto_original) ? 5000 : false;
+    },
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_movimentacoes" as any)
@@ -48,6 +52,7 @@ export default function PortalProcessoDetalhes() {
       return (data || []) as any[];
     },
   });
+
 
   const traduzir = useMutation({
     mutationFn: async (movId: string) => {
