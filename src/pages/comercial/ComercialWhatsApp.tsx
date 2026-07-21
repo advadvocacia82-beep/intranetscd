@@ -52,6 +52,7 @@ import {
   Paperclip,
   Mic,
   Square,
+  MoreVertical,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
