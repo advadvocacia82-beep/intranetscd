@@ -64,7 +64,20 @@ const navSections: NavSection[] = [
       { label: "Agenda", path: "/utilidades/agenda", badge: "Google" },
     ],
   },
-  { label: "Portal do Cliente", icon: User, path: "/comunicacao/portal" },
+  {
+    label: "Portal do Cliente",
+    icon: User,
+    children: [
+      { label: "Visão Geral", path: "/portal-admin" },
+      { label: "Clientes", path: "/portal-admin/clientes" },
+      { label: "Processos Vinculados", path: "/portal-admin/processos" },
+      { label: "Convites e Links", path: "/portal-admin/convites" },
+      { label: "Atualizações Enviadas", path: "/portal-admin/atualizacoes" },
+      { label: "Documentos", path: "/portal-admin/documentos" },
+      { label: "Configurações", path: "/portal-admin/configuracoes" },
+      { label: "Logs", path: "/portal-admin/logs" },
+    ],
+  },
   {
     label: "Comercial",
     icon: Target,
