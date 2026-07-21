@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS portal_clientes_email_uidx ON public.portal_clientes (lower(email)) WHERE email IS NOT NULL;
