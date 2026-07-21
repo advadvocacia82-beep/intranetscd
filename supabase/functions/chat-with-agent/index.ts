@@ -654,7 +654,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ===== LOVABLE AI GATEWAY (Google / OpenAI) =====
+    // ===== LOVABLE AI GATEWAY (Google / OpenAI) — com continuação automática =====
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       return new Response(JSON.stringify({ error: "LOVABLE_API_KEY not configured" }), {
@@ -663,59 +663,146 @@ Deno.serve(async (req) => {
       });
     }
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature,
-        stream: true,
-        max_tokens: maxTokens,
-        stream_options: { include_usage: true },
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages,
-        ],
-      }),
-    });
-
-    if (!aiResp.ok) {
-      if (aiResp.status === 429) {
-        return new Response(JSON.stringify({ error: "Limite de requisições. Tente em alguns instantes." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (aiResp.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos da IA esgotados. Adicione créditos no workspace." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await aiResp.text();
-      console.error("AI gateway error:", aiResp.status, t);
-      return new Response(JSON.stringify({ error: "Erro na IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    const MAX_CONT_LOVABLE = isLegalDraft ? 12 : 2;
+    const encoderL = new TextEncoder();
     const tL = Date.now();
-    const stream = openAIPassthroughWithUsage(aiResp.body!, (tin, tout) => {
-      logUsage(supabaseAdmin, { ...usageBase, tokens_in: tin, tokens_out: tout });
-      logAiUsage(supabaseAdmin, {
-        edge_function: "chat-with-agent", model, provider,
-        input_tokens: tin, output_tokens: tout,
-        user_id: userId, agent_id: agentId,
-        conversation_id: (conversationId as string | undefined) ?? null,
-        prompt_preview: lastUserText.slice(0, 300),
-        request_ms: Date.now() - tL,
-      });
+    let inTokLovable = 0;
+    let outTokLovable = 0;
+    const workingMsgsLovable: any[] = messages.map((m: any) => ({ role: m.role, content: m.content }));
+
+    const lovableStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const emitObj = (obj: any) =>
+          controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        const emitRaw = (raw: string) =>
+          controller.enqueue(encoderL.encode(`data: ${raw}\n\n`));
+
+        let accumulated = "";
+        try {
+          if (isLegalDraft) {
+            emitObj({ progress: "drafting", label: "Elaborando peça jurídica…" });
+          }
+
+          let attempt = 0;
+          while (true) {
+            const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${LOVABLE_API_KEY}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model,
+                temperature,
+                stream: true,
+                max_tokens: maxTokens,
+                stream_options: { include_usage: true },
+                messages: [
+                  { role: "system", content: systemPrompt },
+                  ...workingMsgsLovable,
+                ],
+              }),
+            });
+
+            if (!aiResp.ok) {
+              const t = await aiResp.text();
+              console.error("AI gateway error:", aiResp.status, t);
+              const msg = aiResp.status === 429
+                ? "Limite de requisições. Tente em alguns instantes."
+                : aiResp.status === 402
+                ? "Créditos da IA esgotados. Adicione créditos no workspace."
+                : `Erro na IA (${aiResp.status})`;
+              emitObj({ error: msg });
+              break;
+            }
+
+            const reader = aiResp.body!.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            let chunkText = "";
+            let finishReason: string | null = null;
+            let done = false;
+
+            while (!done) {
+              const { value, done: d } = await reader.read();
+              if (d) break;
+              buffer += decoder.decode(value, { stream: true });
+              let idx;
+              while ((idx = buffer.indexOf("\n")) !== -1) {
+                let line = buffer.slice(0, idx);
+                buffer = buffer.slice(idx + 1);
+                if (line.endsWith("\r")) line = line.slice(0, -1);
+                if (!line.startsWith("data: ")) continue;
+                const json = line.slice(6).trim();
+                if (!json) continue;
+                if (json === "[DONE]") { done = true; break; }
+                try {
+                  const evt = JSON.parse(json);
+                  if (evt.usage) {
+                    if (typeof evt.usage.prompt_tokens === "number") inTokLovable = evt.usage.prompt_tokens;
+                    if (typeof evt.usage.completion_tokens === "number") outTokLovable += evt.usage.completion_tokens;
+                  }
+                  const choice = evt.choices?.[0];
+                  const delta = choice?.delta?.content;
+                  if (delta) {
+                    emitObj({ choices: [{ delta: { content: delta } }] });
+                    chunkText += delta;
+                  }
+                  if (choice?.finish_reason) finishReason = choice.finish_reason;
+                } catch { /* ignore */ }
+              }
+            }
+
+            accumulated += chunkText;
+            attempt++;
+            const hitLimit = finishReason === "length" || finishReason === "max_tokens";
+            const incomplete = isLegalDraft && !isDraftComplete(accumulated);
+            const shouldContinue =
+              (hitLimit || incomplete) &&
+              attempt < MAX_CONT_LOVABLE &&
+              chunkText.trim().length > 0;
+
+            if (shouldContinue) {
+              emitObj({
+                progress: "continuing",
+                label: `Continuando escrita (parte ${attempt + 1})…`,
+                part: attempt + 1,
+              });
+              workingMsgsLovable.push({ role: "assistant", content: chunkText });
+              workingMsgsLovable.push({
+                role: "user",
+                content:
+                  "Continue EXATAMENTE do ponto em que parou, sem repetir uma única palavra do que já foi escrito, sem reiniciar, sem resumir e sem reintroduzir o assunto. Mantenha a mesma numeração de tópicos, a mesma formatação markdown e o mesmo estilo. Se parou no meio de uma frase, complete-a; se parou no meio de um tópico, siga imediatamente. Só encerre quando a peça estiver realmente completa (com Requerimentos + Fechamento quando for peça jurídica).",
+              });
+              continue;
+            }
+            break;
+          }
+
+          emitRaw("[DONE]");
+          controller.close();
+        } catch (e) {
+          console.error("[chat-with-agent] lovable stream error:", e);
+          try {
+            emitObj({ error: e instanceof Error ? e.message : String(e) });
+            emitRaw("[DONE]");
+            controller.close();
+          } catch { /* ignore */ }
+        } finally {
+          logUsage(supabaseAdmin, { ...usageBase, tokens_in: inTokLovable, tokens_out: outTokLovable });
+          logAiUsage(supabaseAdmin, {
+            edge_function: "chat-with-agent", model, provider,
+            input_tokens: inTokLovable, output_tokens: outTokLovable,
+            user_id: userId, agent_id: agentId,
+            conversation_id: (conversationId as string | undefined) ?? null,
+            prompt_preview: lastUserText.slice(0, 300),
+            request_ms: Date.now() - tL,
+          });
+        }
+      },
     });
-    return new Response(stream, {
+
+    return new Response(lovableStream, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
