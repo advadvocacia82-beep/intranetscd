@@ -269,6 +269,9 @@ function StageColumn({
   onDelete,
   onAcceptAi,
   onDismissAi,
+  columnRef,
+  index,
+  total,
 }: {
   stage: Stage;
   leads: Lead[];
@@ -278,17 +281,27 @@ function StageColumn({
   onDelete: (l: Lead) => void;
   onAcceptAi: (l: Lead) => void;
   onDismissAi: (l: Lead) => void;
+  columnRef?: (el: HTMLDivElement | null) => void;
+  index?: number;
+  total?: number;
 }) {
   const { setNodeRef } = useDroppable({ id: stage.id });
+  const positionLabel = index !== undefined && total !== undefined ? ` (coluna ${index + 1} de ${total})` : "";
   return (
-    <div className="min-w-[280px] w-[280px] flex flex-col">
-      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} />
+    <div
+      ref={columnRef}
+      tabIndex={0}
+      role="group"
+      aria-label={`Etapa ${stage.label}${positionLabel} — ${leads.length} ${leads.length === 1 ? "lead" : "leads"}`}
+      className="min-w-[280px] w-[280px] flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
+    >
+      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} aria-hidden="true" />
       <div className="px-3 py-2 bg-card border-x border-b border-border/60 rounded-b-xl flex items-center gap-2">
-        <span className="text-base leading-none">{stage.emoji}</span>
+        <span className="text-base leading-none" aria-hidden="true">{stage.emoji}</span>
         <span className="text-xs font-semibold uppercase tracking-wide text-foreground truncate">
           {stage.label}
         </span>
-        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`}>{leads.length}</Badge>
+        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`} aria-label={`${leads.length} leads`}>{leads.length}</Badge>
       </div>
       <div
         ref={setNodeRef}
@@ -308,6 +321,7 @@ function StageColumn({
     </div>
   );
 }
+
 
 function PipelineScroller({
   stages,
