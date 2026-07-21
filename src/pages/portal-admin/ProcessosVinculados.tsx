@@ -45,15 +45,15 @@ export default function ProcessosVinculados() {
           {isLoading ? <div className="p-6 space-y-2">{Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-10" />)}</div> :
            filtered.length === 0 ? <p className="text-center text-muted-foreground py-12">Nenhum processo vinculado.</p> : (
             <Table>
-              <TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>Número</TableHead><TableHead>Tipo</TableHead><TableHead>Tribunal</TableHead><TableHead>Fase</TableHead><TableHead></TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Cliente</TableHead><TableHead>Número/CNJ</TableHead><TableHead>Tipo</TableHead><TableHead>Tribunal</TableHead><TableHead>Status</TableHead><TableHead></TableHead></TableRow></TableHeader>
               <TableBody>
                 {filtered.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="font-medium">{p.portal_clientes?.nome || "—"}</TableCell>
-                    <TableCell className="font-mono text-xs">{p.numero_processo}</TableCell>
+                    <TableCell className="font-mono text-xs">{p.numero_processo || "—"}</TableCell>
                     <TableCell>{p.tipo_acao || "—"}</TableCell>
                     <TableCell>{p.tribunal || "—"}</TableCell>
-                    <TableCell>{p.fase ? <Badge variant="outline">{p.fase}</Badge> : "—"}</TableCell>
+                    <TableCell>{p.status ? <Badge variant="outline">{p.status}</Badge> : "—"}</TableCell>
                     <TableCell className="text-right"><Button size="icon" variant="ghost" onClick={() => remover(p.id)}><Trash2 className="w-4 h-4" /></Button></TableCell>
                   </TableRow>
                 ))}

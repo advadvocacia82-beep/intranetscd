@@ -100,13 +100,13 @@ export default function PortalProcessoDetalhes() {
 
       <Card>
         <CardContent className="p-6 space-y-3">
-          <h1 className="text-2xl font-display font-bold">{processo.nome_simples || processo.tipo_acao || "Processo"}</h1>
+          <h1 className="text-2xl font-display font-bold">{processo.nome_simples || processo.tipo_acao || processo.numero_processo || "Processo"}</h1>
           <p className="text-base text-muted-foreground">Nº {processo.numero_processo || "—"}</p>
           <div className="flex flex-wrap gap-2">
             {processo.tipo_acao && <Badge variant="outline">{processo.tipo_acao}</Badge>}
             {processo.tribunal && <Badge variant="outline">{processo.tribunal}</Badge>}
             {processo.vara && <Badge variant="outline">{processo.vara}</Badge>}
-            {processo.fase && <Badge>Fase atual: {processo.fase}</Badge>}
+            {processo.status && <Badge>Status atual: {processo.status}</Badge>}
           </div>
           {processo.resumo_simples && (
             <div className="mt-3 p-4 bg-primary/5 rounded-lg">

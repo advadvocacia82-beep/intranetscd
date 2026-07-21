@@ -45,7 +45,10 @@ export default function PortalHome() {
   );
   const atualizacoes = useCount(
     "portal_movimentacoes",
-    (q) => q,
+    (q) => q.in(
+      "processo_id",
+      processos.data && cliente?.id ? [] : [],
+    ),
     !!cliente?.id,
     `mov-${cliente?.id}`,
   );

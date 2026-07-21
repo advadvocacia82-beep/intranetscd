@@ -64,8 +64,17 @@ export default function Clientes() {
     try {
       const { data, error } = await supabase.functions.invoke("portal-admin-cliente", { body: payload });
       if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
-      toast.success("Operação realizada");
+      const sync = (data as any)?.sync;
+      if (payload?.action === "sync_processos" && sync) {
+        toast.success(
+          `Sincronização concluída — ${sync.processos ?? 0} processos e ${sync.andamentos ?? 0} andamentos. ${sync.mensagem || ""}`,
+          { duration: 10000 },
+        );
+      } else {
+        toast.success("Operação realizada");
+      }
       qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
+      qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
       return data;
     } catch (e: any) {
       toast.error(e.message || "Erro");
