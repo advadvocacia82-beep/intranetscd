@@ -261,7 +261,7 @@ function TimelineSection({
                         <p className="text-sm text-muted-foreground italic">
                           Não foi possível preparar esta explicação agora.
                         </p>
-                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzir.isPending}>
+                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(m.id)} disabled={traduzindo}>
                           Tentar novamente
                         </Button>
                       </div>
