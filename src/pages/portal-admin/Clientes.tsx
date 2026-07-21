@@ -95,6 +95,32 @@ export default function Clientes() {
       <div className="flex flex-wrap gap-2 items-center">
         <Input placeholder="Buscar por nome, CPF, WhatsApp ou e-mail..." value={busca} onChange={(e) => setBusca(e.target.value)} className="max-w-md" />
         <Button variant="outline" size="sm" onClick={() => refetch()}><RefreshCw className="w-4 h-4 mr-1" /> Atualizar</Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            if (!confirm(`Sincronizar processos ADVBox para ${clientes.length} clientes?`)) return;
+            setBusy(true);
+            const t = toast.loading(`Sincronizando 0/${clientes.length}...`);
+            let ok = 0, fail = 0, procs = 0;
+            for (let i = 0; i < clientes.length; i++) {
+              const c = clientes[i];
+              try {
+                const { data, error } = await supabase.functions.invoke("portal-sync-processos", { body: { portal_cliente_id: c.id } });
+                if (error || (data as any)?.error) { fail++; } else { ok++; procs += (data as any)?.processos || 0; }
+              } catch { fail++; }
+              toast.loading(`Sincronizando ${i + 1}/${clientes.length}... (${procs} processos)`, { id: t });
+            }
+            toast.success(`Sincronização concluída: ${ok} clientes, ${procs} processos, ${fail} erros`, { id: t });
+            qc.invalidateQueries({ queryKey: ["portal-admin-clientes"] });
+            qc.invalidateQueries({ queryKey: ["portal-admin-processos"] });
+            setBusy(false);
+          }}
+        >
+          {busy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />}
+          Sincronizar clientes e processos do ADVBox
+        </Button>
         <div className="ml-auto">
           <Button onClick={() => setNovoOpen(true)}><Plus className="w-4 h-4 mr-1" /> Novo cliente</Button>
         </div>
