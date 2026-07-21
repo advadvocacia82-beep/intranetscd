@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
 import { SUBTIPO_RECEITA_LABELS, SUBTIPO_DESPESA_LABELS, type SubtipoReceita, type SubtipoDespesa } from "@/hooks/useFinanceiroLocal";
 import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvboxLocal";
-import CurrencyInputBRL from "@/components/financeiro/CurrencyInputBRL";
+import CurrencyInputBRL from "@/components/financeiro/painel/CurrencyInputAdvbox";
 import HelpTip from "@/components/ui/HelpTip";
 import { parseBRL, formatBRL } from "@/lib/currency-brl";
 import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
