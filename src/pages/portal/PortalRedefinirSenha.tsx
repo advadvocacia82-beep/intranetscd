@@ -1,79 +1,69 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, ArrowRight, ArrowLeft } from "lucide-react";
+import { Lock, ArrowRight, ArrowLeft, KeyRound, IdCard } from "lucide-react";
 import { motion } from "framer-motion";
 import { PORTAL_WHATSAPP_NUMERO, PORTAL_WHATSAPP_URL } from "@/config/portal";
+import { unmask } from "@/lib/masks";
 import logo from "@/assets/logo-scd.jpeg";
+
+function maskCPF(v: string) {
+  const d = v.replace(/\D/g, "").slice(0, 11);
+  return d.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
 
 export default function PortalRedefinirSenha() {
   const { toast } = useToast();
-  // "request" = pedir e-mail; "reset" = definir nova senha (após clicar no link do e-mail)
-  const [mode, setMode] = useState<"request" | "reset">("request");
-  const [email, setEmail] = useState("");
+  const [etapa, setEtapa] = useState<1 | 2 | 3>(1);
+  const [cpf, setCpf] = useState("");
+  const [codigo, setCodigo] = useState("");
   const [senha, setSenha] = useState("");
   const [confirma, setConfirma] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [mascaraWa, setMascaraWa] = useState("");
 
-  useEffect(() => {
-    // Se o Supabase abriu esta página a partir do link do e-mail, o hash conterá type=recovery
-    const hash = window.location.hash || "";
-    if (hash.includes("type=recovery") || hash.includes("access_token")) {
-      setMode("reset");
-    }
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setMode("reset");
-    });
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const enviarLink = async (e: React.FormEvent) => {
+  const solicitarCodigo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
-      toast({ variant: "destructive", title: "Informe o e-mail" });
-      return;
-    }
+    if (unmask(cpf).length !== 11) return toast({ variant: "destructive", title: "CPF inválido" });
     setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/portal-cliente/redefinir-senha`,
+      const { data, error } = await supabase.functions.invoke("portal-solicitar-codigo", {
+        body: { cpf: unmask(cpf), finalidade: "recuperar_senha" },
       });
-      if (error) throw error;
-      setSent(true);
-      toast({ title: "E-mail enviado", description: "Enviamos um link de redefinição para seu e-mail." });
-    } catch (err: any) {
-      const msg = /not found|invalid/i.test(err.message || "")
-        ? "E-mail não localizado."
-        : err.message;
-      toast({ variant: "destructive", title: "Erro", description: msg });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const salvarSenha = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (senha.length < 6) return toast({ variant: "destructive", title: "Senha muito curta", description: "Mínimo de 6 caracteres." });
-    if (senha !== confirma) return toast({ variant: "destructive", title: "Senhas não conferem" });
-    setLoading(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password: senha });
-      if (error) {
-        if (/expired|invalid/i.test(error.message)) throw new Error("Link expirado. Solicite um novo.");
-        throw error;
-      }
-      toast({ title: "Senha alterada com sucesso" });
-      await supabase.auth.signOut();
-      setTimeout(() => (window.location.href = "/portal-cliente/login"), 800);
+      if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+      // Máscara pelo lookup (não expõe telefone completo)
+      try {
+        const { data: look } = await supabase.functions.invoke("portal-lookup-email", { body: { identifier: unmask(cpf) } });
+        const wa = (look as any)?.whatsapp || "";
+        if (wa.length >= 4) setMascaraWa(`•••••${wa.slice(-4)}`);
+      } catch { /* opcional */ }
+      toast({ title: "Código enviado", description: "Enviamos um código de 6 dígitos no seu WhatsApp cadastrado." });
+      setEtapa(2);
     } catch (err: any) {
       toast({ variant: "destructive", title: "Erro", description: err.message });
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
+  };
+
+  const confirmarESalvar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (codigo.length !== 6) return toast({ variant: "destructive", title: "Código inválido" });
+    if (senha.length < 6) return toast({ variant: "destructive", title: "Senha muito curta", description: "Mínimo 6 caracteres." });
+    if (senha !== confirma) return toast({ variant: "destructive", title: "As senhas não conferem" });
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("portal-verificar-codigo", {
+        body: { cpf: unmask(cpf), code: codigo, senha, finalidade: "recuperar_senha" },
+      });
+      if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+      toast({ title: "Senha alterada com sucesso" });
+      setEtapa(3);
+      setTimeout(() => (window.location.href = "/portal-cliente/login"), 1200);
+    } catch (err: any) {
+      toast({ variant: "destructive", title: "Erro", description: err.message });
+    } finally { setLoading(false); }
   };
 
   return (
@@ -85,7 +75,7 @@ export default function PortalRedefinirSenha() {
             <h1 className="text-4xl font-display font-bold mb-4">Redefinir senha</h1>
             <p className="text-lg opacity-80">Portal do Cliente — ScD Advocacia</p>
             <p className="text-sm opacity-70 max-w-md leading-relaxed mt-6">
-              Enviaremos um link seguro para você criar uma nova senha.
+              Enviaremos um código de 6 dígitos pelo WhatsApp cadastrado para você criar uma nova senha.
             </p>
           </motion.div>
         </div>
@@ -95,35 +85,39 @@ export default function PortalRedefinirSenha() {
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
           <div className="mb-6">
             <h2 className="text-2xl font-display font-bold text-foreground">
-              {mode === "reset" ? "Criar nova senha" : "Esqueci minha senha"}
+              {etapa === 1 ? "Esqueci minha senha" : etapa === 2 ? "Confirmar código" : "Senha atualizada"}
             </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              {mode === "reset"
-                ? "Escolha uma nova senha de acesso ao portal."
-                : "Informe seu e-mail cadastrado para receber o link de redefinição."}
+              {etapa === 1 && "Informe seu CPF. Enviaremos um código pelo WhatsApp cadastrado."}
+              {etapa === 2 && `Digite o código enviado no WhatsApp ${mascaraWa ? `(${mascaraWa})` : ""} e defina a nova senha.`}
+              {etapa === 3 && "Redirecionando para o login..."}
             </p>
           </div>
 
-          {mode === "request" ? (
-            <form onSubmit={enviarLink} className="space-y-4">
+          {etapa === 1 && (
+            <form onSubmit={solicitarCodigo} className="space-y-4">
               <div className="space-y-1.5">
-                <Label>E-mail</Label>
+                <Label>CPF</Label>
                 <div className="relative">
-                  <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10" placeholder="seu@email.com" required />
+                  <IdCard size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={cpf} onChange={(e) => setCpf(maskCPF(e.target.value))} className="pl-10" placeholder="000.000.000-00" maxLength={14} required />
                 </div>
               </div>
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" /> : <>Enviar link <ArrowRight size={16} className="ml-2" /></>}
+                {loading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" /> : <>Enviar código no WhatsApp <ArrowRight size={16} className="ml-2" /></>}
               </Button>
-              {sent && (
-                <p className="text-sm text-emerald-600 text-center">
-                  Enviamos um link de redefinição para seu e-mail. Verifique sua caixa de entrada.
-                </p>
-              )}
             </form>
-          ) : (
-            <form onSubmit={salvarSenha} className="space-y-4">
+          )}
+
+          {etapa === 2 && (
+            <form onSubmit={confirmarESalvar} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Código de 6 dígitos</Label>
+                <div className="relative">
+                  <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} className="pl-10 tracking-[0.5em] text-center text-lg" maxLength={6} placeholder="000000" />
+                </div>
+              </div>
               <div className="space-y-1.5">
                 <Label>Nova senha</Label>
                 <div className="relative">
@@ -141,6 +135,7 @@ export default function PortalRedefinirSenha() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" /> : "Salvar nova senha"}
               </Button>
+              <Button type="button" variant="ghost" className="w-full" onClick={() => setEtapa(1)} disabled={loading}>Voltar</Button>
             </form>
           )}
 
