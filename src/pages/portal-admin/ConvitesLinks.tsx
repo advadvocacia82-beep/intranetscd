@@ -62,6 +62,34 @@ export default function ConvitesLinks() {
   return (
     <div className="space-y-4">
       <Card>
+        <CardContent className="p-4 space-y-3">
+          <p className="font-medium">Links públicos do Portal do Cliente</p>
+          <div className="grid gap-2 md:grid-cols-3">
+            <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente/login</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente/login`); toast.success("Link de login copiado"); }}>
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente/login", "_blank")}>Abrir</Button>
+            </div>
+            <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente/cadastro</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente/cadastro`); toast.success("Link de cadastro copiado"); }}>
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente/cadastro", "_blank")}>Abrir</Button>
+            </div>
+            <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <span className="flex-1 truncate font-mono">{window.location.origin}/portal-cliente</span>
+              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal-cliente`); toast.success("Link do portal copiado"); }}>
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => window.open("/portal-cliente", "_blank")}>Abrir</Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
         <CardContent className="p-4">
           <p className="font-medium mb-3 flex items-center gap-2"><Plus className="w-4 h-4" /> Gerar convite individual</p>
           <div className="grid md:grid-cols-4 gap-2">
