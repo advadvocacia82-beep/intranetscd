@@ -496,6 +496,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const result = await insertLancamentos("only");
       if (!result) return;
       toast.success(`Lançamento salvo${numParcelas > 1 ? ` (${numParcelas}x)` : ""}.`);
+      onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveOnly]", e);
