@@ -363,8 +363,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    */
   async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
     if (!user) return null;
-    if (!valor || parseBRL(valor) <= 0) {
-      toast.error("Informe um valor válido"); return null;
+    const valorNum = parseBRL(valor);
+    if (!valor || !Number.isFinite(valorNum) || valorNum <= 0) {
+      toast.error("Informe um valor válido maior que R$ 0,00.");
+      return null;
+    }
+    if (Math.round(valorNum * 100) / 100 !== valorNum) {
+      toast.error("O valor deve ter no máximo duas casas decimais.");
+      return null;
     }
     if (!descricao.trim()) {
       toast.error("Informe uma descrição"); return null;
