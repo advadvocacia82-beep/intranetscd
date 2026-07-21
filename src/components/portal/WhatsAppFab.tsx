@@ -1,12 +1,12 @@
 import { MessageCircle } from "lucide-react";
+import { PORTAL_WHATSAPP_URL } from "@/config/portal";
 
-const PHONE = "5598970227644"; // (98) 97022-7644
 const MSG = encodeURIComponent("Olá! Preciso de ajuda com meu processo.");
 
 export default function WhatsAppFab() {
   return (
     <a
-      href={`https://wa.me/${PHONE}?text=${MSG}`}
+      href={`${PORTAL_WHATSAPP_URL}?text=${MSG}`}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Falar com o escritório no WhatsApp"
