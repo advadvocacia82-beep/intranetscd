@@ -485,7 +485,7 @@ const App = () => (
               <Route path="/portal/documentos" element={<Navigate to="/portal-cliente/documentos" replace />} />
               <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
               <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
-              <Route path="/portal/processo/:id" element={<PortalRedirectProcesso />} />
+              <Route path="/portal/processo/:id" element={<PortalProcessoRedirect />} />
               <Route
                 element={
                   <ClientProtectedRoute>
