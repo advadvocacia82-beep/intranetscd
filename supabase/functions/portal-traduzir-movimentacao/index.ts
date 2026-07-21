@@ -38,7 +38,6 @@ RESPONDA ESTRITAMENTE EM JSON, sem texto antes nem depois:
   "observacao_importante": "uma frase acolhedora, tranquilizando o cliente e lembrando que o escritório está acompanhando",
   "importante": true
 }`;
-}`;
 
 const clean = (s: any) =>
   typeof s === 'string' ? s.replace(/[*_`#>]/g, '').replace(/\s+\n/g, '\n').trim() : null;
