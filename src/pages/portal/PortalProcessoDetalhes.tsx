@@ -202,13 +202,15 @@ export default function PortalProcessoDetalhes() {
 }
 
 function TimelineSection({
-  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar,
+  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar, tentarNovamente, traduzindo,
 }: {
   loadingMov: boolean;
   movimentacoes: any[];
   mostrarTudo: boolean;
   setMostrarTudo: (v: boolean) => void;
   falar: (texto: string) => void;
+  tentarNovamente: (movId: string) => void;
+  traduzindo: boolean;
 }) {
   // movimentacoes vem DESC (mais recente primeiro). Timeline usa ASC (mais antigo -> mais recente).
   const asc = useMemo(() => [...movimentacoes].reverse(), [movimentacoes]);
