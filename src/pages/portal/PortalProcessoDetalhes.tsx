@@ -81,20 +81,17 @@ export default function PortalProcessoDetalhes() {
     }
   };
 
-  // Traduz automaticamente: mais recente primeiro, com até 3 em paralelo.
+  // Traduz automaticamente APENAS a movimentação mais recente.
+  // Anteriores permanecem apenas com data + título + origem.
   useEffect(() => {
-    const MAX_PARALELAS = 3;
-    const pendentes = movimentacoes.filter(
-      (m: any) => !m.o_que_aconteceu && m.texto_original
-        && !jaTraduzidos.current.has(m.id)
-        && !emAndamento.current.has(m.id),
-    );
-    const vagas = Math.max(0, MAX_PARALELAS - emAndamento.current.size);
-    // Query já ordenada DESC → mais recentes primeiro.
-    for (const m of pendentes.slice(0, vagas)) {
-      jaTraduzidos.current.add(m.id);
-      traduzirOne(m.id);
-    }
+    if (!movimentacoes.length) return;
+    const latest = movimentacoes[0]; // query DESC, [0] = mais recente
+    if (!latest?.texto_original) return;
+    if (latest.o_que_aconteceu) return;
+    if (jaTraduzidos.current.has(latest.id)) return;
+    if (emAndamento.current.has(latest.id)) return;
+    jaTraduzidos.current.add(latest.id);
+    traduzirOne(latest.id);
   }, [movimentacoes]);
 
   const tentarNovamente = (movId: string) => {
