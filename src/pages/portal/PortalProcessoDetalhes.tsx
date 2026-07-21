@@ -38,6 +38,10 @@ export default function PortalProcessoDetalhes() {
   const { data: movimentacoes = [], isLoading: loadingMov } = useQuery({
     queryKey: ["portal-movimentacoes", id],
     enabled: !!id,
+    refetchInterval: (query) => {
+      const rows = (query.state.data as any[] | undefined) || [];
+      return rows.some((m: any) => !m.o_que_aconteceu && m.texto_original) ? 5000 : false;
+    },
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_movimentacoes" as any)
@@ -48,6 +52,7 @@ export default function PortalProcessoDetalhes() {
       return (data || []) as any[];
     },
   });
+
 
   const traduzir = useMutation({
     mutationFn: async (movId: string) => {
@@ -157,8 +162,8 @@ export default function PortalProcessoDetalhes() {
           <div className="space-y-4">
             {movimentacoes.map((m: any) => {
               const traduzido = !!m.o_que_aconteceu;
-              const traduzindoEste = traduzir.isPending && traduzir.variables === m.id;
               return (
+
                 <Card key={m.id} className={m.importante ? "border-primary border-2" : ""}>
                   <CardHeader className="pb-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
@@ -229,14 +234,24 @@ export default function PortalProcessoDetalhes() {
                         </div>
                       </>
                     ) : (
-                      <>
-                        <p className="text-sm text-muted-foreground italic whitespace-pre-line">{m.texto_original}</p>
-                        <Button size="sm" variant="outline" onClick={() => traduzir.mutate(m.id)} disabled={traduzir.isPending}>
-                          {traduzindoEste ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2" />}
-                          {traduzindoEste ? "Traduzindo com IA..." : "Traduzir para linguagem simples"}
-                        </Button>
-                      </>
+                      <div className="p-4 rounded-lg bg-muted/40 border border-dashed flex items-start gap-3">
+                        <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
+                        <div className="space-y-2">
+                          <p className="text-base">
+                            Estamos preparando uma explicação simples desta movimentação.
+                          </p>
+                          <details className="text-sm">
+                            <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
+                              Ver texto original do tribunal
+                            </summary>
+                            <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
+                              {m.texto_original}
+                            </p>
+                          </details>
+                        </div>
+                      </div>
                     )}
+
                   </CardContent>
                 </Card>
               );

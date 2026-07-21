@@ -332,10 +332,34 @@ async function syncCliente(sb: any, portalClienteId: string) {
     }
   }
 
+  // Dispara tradução automática (fire-and-forget) para todo andamento sem explicação.
+  try {
+    const processoIds = Array.from(processoIdsPorLawsuit.values());
+    if (processoIds.length) {
+      const { data: pendentes } = await sb
+        .from('portal_movimentacoes')
+        .select('id')
+        .in('processo_id', processoIds)
+        .is('o_que_aconteceu', null)
+        .not('texto_original', 'is', null)
+        .limit(500);
+      for (const p of pendentes ?? []) {
+        fetch(`${SUPABASE_URL}/functions/v1/portal-traduzir-movimentacao`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
+          body: JSON.stringify({ movimentacao_id: (p as any).id }),
+        }).catch(() => {});
+      }
+    }
+  } catch (e) {
+    console.error('[portal-sync-processos] enfileiramento de tradução falhou', e);
+  }
+
   result.mensagem = `Cliente vinculado: ${result.processos} processos e ${result.andamentos} andamentos importados.`;
   await marcarSync(sb, pc.id, result);
   return result;
 }
+
 
 async function marcarSync(sb: any, portalClienteId: string, result: any) {
   await sb
