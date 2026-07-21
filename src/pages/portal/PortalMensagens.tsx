@@ -44,14 +44,15 @@ export default function PortalMensagens() {
   });
 
   useEffect(() => {
+    if (!user) return;
     const channel = supabase
-      .channel("portal-messages")
+      .channel(`portal-messages-${user.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "client_messages" }, () => {
-        queryClient.invalidateQueries({ queryKey: ["portal-messages"] });
+        queryClient.invalidateQueries({ queryKey: ["portal-messages", user.id] });
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [queryClient]);
+  }, [queryClient, user?.id]);
 
   // Auto-scroll only inside the messages area (avoid scrolling the whole page)
   useEffect(() => {
