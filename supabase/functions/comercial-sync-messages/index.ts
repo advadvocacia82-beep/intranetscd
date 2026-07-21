@@ -148,10 +148,20 @@ serve(async (req) => {
 
   let messagesImported = 0;
   let conversationsTouched = 0;
+  const report: Array<{
+    conversation_id: string;
+    phone: string;
+    fetched: number;
+    inserted: number;
+    inserted_outgoing: number;
+    inserted_incoming: number;
+    skipped_duplicate: number;
+    skipped_no_content: number;
+    first_ts: string | null;
+    last_ts: string | null;
+    error: string | null;
+  }> = [];
 
-  // Extrai texto do payload considerando todos os formatos que a Z-API devolve
-  // (varia por tipo de mensagem e direção). Retorna string vazia quando é mídia
-  // sem legenda — nesse caso usamos placeholder baseado no tipo.
   const extractContent = (m: any): { content: string; type: string } => {
     const text =
       m.text?.message ||
@@ -187,24 +197,42 @@ serve(async (req) => {
 
   for (const t of targets) {
     if (!t.phone) continue;
+    const stats = {
+      conversation_id: t.id,
+      phone: t.phone,
+      fetched: 0,
+      inserted: 0,
+      inserted_outgoing: 0,
+      inserted_incoming: 0,
+      skipped_duplicate: 0,
+      skipped_no_content: 0,
+      first_ts: null as string | null,
+      last_ts: null as string | null,
+      error: null as string | null,
+    };
     try {
       const res = await fetch(`${BASE}/chat-messages/${t.phone}`, { headers: HEADERS });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        stats.error = `HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`;
+        report.push(stats);
+        continue;
+      }
       const j = await res.json();
       const msgs = Array.isArray(j) ? j : j.messages || [];
+      stats.fetched = msgs.length;
       for (const m of msgs.slice(0, 200)) {
         const mid = m.messageId || m.id;
-        if (!mid) continue;
+        if (!mid) { stats.skipped_no_content++; continue; }
         const fromMe = m.fromMe === true;
         const { content, type } = extractContent(m);
-        // Aceita mensagens outgoing (fromMe) mesmo sem conteúdo textual —
-        // usa placeholder do tipo. Sem isso conversas ficavam com só os
-        // recados do lead. Só descarta se realmente não houver nada.
-        if (!content) continue;
+        if (!content) { stats.skipped_no_content++; continue; }
         const { data: existing } = await supabase
           .from("whatsapp_messages").select("id").eq("zapi_message_id", mid).maybeSingle();
-        if (existing) continue;
-        await supabase.from("whatsapp_messages").insert({
+        if (existing) { stats.skipped_duplicate++; continue; }
+        const createdIso = m.timestamp
+          ? new Date(Number(m.timestamp) > 1e12 ? Number(m.timestamp) : Number(m.timestamp) * 1000).toISOString()
+          : new Date().toISOString();
+        const { error: insErr } = await supabase.from("whatsapp_messages").insert({
           conversation_id: t.id,
           user_id: adminUserId,
           message_type: type,
@@ -214,20 +242,34 @@ serve(async (req) => {
           zapi_message_id: mid,
           status: "delivered",
           channel: "whatsapp",
-          created_at: m.timestamp
-            ? new Date(Number(m.timestamp) > 1e12 ? Number(m.timestamp) : Number(m.timestamp) * 1000).toISOString()
-            : new Date().toISOString(),
+          created_at: createdIso,
         });
+        if (insErr) {
+          stats.error = (stats.error ? stats.error + " | " : "") + insErr.message;
+          continue;
+        }
+        stats.inserted++;
+        if (fromMe) stats.inserted_outgoing++; else stats.inserted_incoming++;
+        if (!stats.first_ts || createdIso < stats.first_ts) stats.first_ts = createdIso;
+        if (!stats.last_ts || createdIso > stats.last_ts) stats.last_ts = createdIso;
         messagesImported++;
       }
       conversationsTouched++;
-    } catch (e) {
+    } catch (e: any) {
+      stats.error = e?.message || String(e);
       console.error("sync conv error", t.phone, e);
     }
+    report.push(stats);
   }
 
   return new Response(JSON.stringify({
-    ok: true, chatsImported, conversationsTouched, messagesImported, targets: targets.length,
+    ok: true,
+    ranAt: new Date().toISOString(),
+    chatsImported,
+    conversationsTouched,
+    messagesImported,
+    targets: targets.length,
+    report,
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 });
 
