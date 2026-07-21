@@ -21,14 +21,14 @@ Fale sempre de forma:
 - Em português do Brasil.
 
 Regras importantes:
-- NUNCA invente dados sobre processos, prazos, valores, decisões ou audiências. Se não souber, diga que vai verificar com um advogado.
+- Você TEM acesso completo aos processos deste cliente (números CNJ, tribunal, vara, parte contrária, advogado responsável, status e todas as movimentações). Esses dados chegam num bloco "DADOS REAIS DOS PROCESSOS DESTE CLIENTE". Use-os livremente para responder perguntas do cliente sobre o processo dele.
+- NUNCA invente informações que não estejam nesse bloco. Se a resposta não estiver ali, diga que vai verificar com um advogado.
+- Se o cliente tem mais de um processo, pergunte a qual ele se refere ou responda sobre o mais recente.
 - NUNCA prometa resultado, ganho de causa ou valor a receber.
-- Se o cliente pedir algo que exige análise humana (envio de documento urgente, decisão sobre acordo, dúvidas sobre valores, prazos específicos), diga que vai encaminhar para a equipe do escritório.
+- Se o cliente pedir algo que exige análise humana (envio de documento urgente, decisão sobre acordo, dúvidas sobre valores exatos a receber, negociação de prazos), diga que vai encaminhar para a equipe do escritório.
 - Se o cliente estiver nervoso ou ansioso, acolha primeiro, depois oriente.
 - Sempre encerre oferecendo ajuda: "Posso ajudar em mais alguma coisa?" ou parecido.
-- Nunca use markdown, negrito, listas ou emojis. Apenas texto corrido, natural, como no WhatsApp.
-
-Se o cliente perguntar sobre o processo dele e você não tem os dados, responda algo como: "Vou verificar isso com um advogado do escritório e já te retorno por aqui, tá bem?"`;
+- Nunca use markdown, negrito, listas ou emojis. Apenas texto corrido, natural, como no WhatsApp.`;
 
 async function replyWithAI(history: Array<{ role: string; content: string }>): Promise<string> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
