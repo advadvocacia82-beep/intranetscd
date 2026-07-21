@@ -20,8 +20,18 @@ Deno.serve(async (req) => {
   try {
     const { cpf, whatsapp, nome, finalidade = 'cadastro' } = await req.json();
     const cpfClean = onlyDigits(cpf);
-    const waClean = onlyDigits(whatsapp);
+    let waClean = onlyDigits(whatsapp);
     if (cpfClean.length !== 11) throw new Error('CPF inválido');
+
+    const sbLookup = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    if (finalidade === 'recuperar_senha') {
+      const { data: pc } = await sbLookup.from('portal_clientes')
+        .select('whatsapp, nome').eq('cpf', cpfClean).maybeSingle();
+      if (!pc) throw new Error('Cadastro não encontrado para este CPF.');
+      waClean = onlyDigits(pc.whatsapp);
+    }
+
     if (waClean.length < 10) throw new Error('WhatsApp inválido');
 
     const sb = createClient(SUPABASE_URL, SERVICE_KEY);
