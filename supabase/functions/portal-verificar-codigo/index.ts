@@ -21,8 +21,40 @@ async function hashCode(code: string) {
   return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+function friendly(msg: string): string {
+  const m = (msg || '').toLowerCase();
+  if (m.includes('código expirado') || m.includes('expirado')) return 'Código expirado. Solicite outro.';
+  if (m.includes('código incorreto') || m.includes('incorreto')) return 'Código inválido.';
+  if (m.includes('excesso de tentativas')) return 'Excesso de tentativas. Solicite outro código.';
+  if (m.includes('cpf inválido')) return 'CPF inválido.';
+  if (m.includes('e-mail inválido') || m.includes('email inválido')) return 'E-mail inválido.';
+  if (m.includes('senha inválida')) return 'Senha inválida (mínimo 6 caracteres).';
+  if (m.includes('já está cadastrado') || m.includes('já está em uso') || m.includes('already been registered')) {
+    return 'Este CPF ou e-mail já está cadastrado. Faça login ou redefina sua senha.';
+  }
+  return 'Não foi possível concluir seu cadastro. Tente novamente.';
+}
+
+async function findAuthUserByEmail(sb: any, email: string): Promise<string | null> {
+  // paginate through admin users looking for email (case-insensitive)
+  const target = email.toLowerCase();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) return null;
+    const users = data?.users || [];
+    const found = users.find((u: any) => (u.email || '').toLowerCase() === target);
+    if (found) return found.id;
+    if (users.length < 200) return null;
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+
+  const respond = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
   try {
     const body = await req.json();
     const { cpf, whatsapp, code, nome, senha, email, finalidade = 'cadastro' } = body;
@@ -58,31 +90,63 @@ Deno.serve(async (req) => {
       const emailClean = String(email || '').trim().toLowerCase();
       if (!isValidEmail(emailClean)) throw new Error('E-mail inválido');
 
-      // CPF duplicado
+      // CPF já cadastrado no portal
       const { data: existCpf } = await sb.from('portal_clientes').select('id').eq('cpf', cpfClean).maybeSingle();
       if (existCpf) throw new Error('Este CPF já está cadastrado. Faça login ou redefina sua senha.');
 
-      // E-mail duplicado
-      const { data: existEmail } = await sb.from('portal_clientes').select('id').ilike('email', emailClean).maybeSingle();
+      // E-mail já cadastrado no portal
+      const { data: existEmail } = await sb.from('portal_clientes')
+        .select('id').ilike('email', emailClean).maybeSingle();
       if (existEmail) throw new Error('Este e-mail já está em uso. Faça login ou redefina sua senha.');
 
+      // Criar (ou reaproveitar) usuário de auth
+      let userId: string | null = null;
       const { data: authData, error: authErr } = await sb.auth.admin.createUser({
         email: emailClean, password: senha, email_confirm: true,
         user_metadata: { full_name: nome, is_client: true, cpf: cpfClean },
       });
-      if (authErr) throw new Error('Erro ao criar conta: ' + authErr.message);
+
+      if (authErr) {
+        const msg = (authErr.message || '').toLowerCase();
+        const alreadyExists = msg.includes('already') || msg.includes('registered') || msg.includes('exists');
+        if (!alreadyExists) {
+          console.error('[portal-verificar-codigo] createUser failed:', authErr);
+          throw new Error('Não foi possível concluir seu cadastro. Tente novamente.');
+        }
+        // Reaproveita conta órfã (auth existe, portal_clientes não)
+        const existingId = await findAuthUserByEmail(sb, emailClean);
+        if (!existingId) {
+          console.error('[portal-verificar-codigo] auth user exists mas não localizado:', emailClean);
+          throw new Error('Este e-mail já está em uso. Faça login ou redefina sua senha.');
+        }
+        const { error: updErr } = await sb.auth.admin.updateUserById(existingId, {
+          password: senha,
+          email_confirm: true,
+          user_metadata: { full_name: nome, is_client: true, cpf: cpfClean },
+        });
+        if (updErr) {
+          console.error('[portal-verificar-codigo] updateUserById failed:', updErr);
+          throw new Error('Não foi possível concluir seu cadastro. Tente novamente.');
+        }
+        userId = existingId;
+      } else {
+        userId = authData.user!.id;
+      }
 
       const { data: advClient } = await sb.from('advbox_clients')
         .select('advbox_id').eq('cpf_cnpj', cpfClean).maybeSingle();
 
       const { data: pc, error: pcErr } = await sb.from('portal_clientes').insert({
-        user_id: authData.user!.id,
+        user_id: userId,
         nome, cpf: cpfClean, whatsapp: waClean, email: emailClean,
         advbox_client_id: advClient?.advbox_id ? String(advClient.advbox_id) : null,
         status: 'ativo', whatsapp_verificado: true,
         consentimento_lgpd: true, consentimento_at: new Date().toISOString(),
       }).select().single();
-      if (pcErr) throw pcErr;
+      if (pcErr) {
+        console.error('[portal-verificar-codigo] insert portal_clientes failed:', pcErr);
+        throw new Error('Não foi possível concluir seu cadastro. Tente novamente.');
+      }
 
       await sb.from('portal_notif_prefs').insert({ portal_cliente_id: pc.id });
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'cadastro_concluido', detalhes: { advbox: !!advClient } });
@@ -95,9 +159,7 @@ Deno.serve(async (req) => {
         }).catch(() => {});
       }
 
-      return new Response(JSON.stringify({ ok: true, email: emailClean, portal_cliente_id: pc.id }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return respond(200, { ok: true, email: emailClean, portal_cliente_id: pc.id });
     }
 
     if (finalidade === 'recuperar_senha') {
@@ -106,20 +168,22 @@ Deno.serve(async (req) => {
         .select('id, user_id, email').eq('cpf', cpfClean).maybeSingle();
       if (!pc?.user_id) throw new Error('Cadastro não encontrado para este CPF.');
       const { error: updErr } = await sb.auth.admin.updateUserById(pc.user_id, { password: senha });
-      if (updErr) throw new Error('Erro ao atualizar senha: ' + updErr.message);
+      if (updErr) {
+        console.error('[portal-verificar-codigo] recuperar_senha update failed:', updErr);
+        throw new Error('Não foi possível redefinir sua senha. Tente novamente.');
+      }
       await sb.from('portal_logs').insert({ portal_cliente_id: pc.id, acao: 'senha_redefinida_whatsapp' });
-      return new Response(JSON.stringify({ ok: true, email: pc.email }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return respond(200, { ok: true, email: pc.email });
     }
 
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return respond(200, { ok: true });
   } catch (e) {
-    console.error(e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    const raw = (e as Error).message || '';
+    console.error('[portal-verificar-codigo] error:', raw);
+    // Devolve 200 com error amigável para não disparar "non-2xx" no cliente.
+    return new Response(JSON.stringify({ error: friendly(raw) }), {
+      status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
 });
+
