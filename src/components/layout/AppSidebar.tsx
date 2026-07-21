@@ -190,6 +190,7 @@ const navSections: NavSection[] = [
     moduleKey: "gestao",
     children: [
       { label: "Relatórios de Produtividade", path: "/gestao/produtividade" },
+      { label: "Produtividade dos Usuários", path: "/admin/produtividade" },
     ],
   },
   { label: "WhatsApp", icon: MessageCircle, path: "/whatsapp", moduleKey: "whatsapp" },
@@ -252,7 +253,6 @@ const navSections: NavSection[] = [
       { label: "LGPD", path: "/admin/lgpd" },
       { label: "Gerenciar Solicitações", path: "/solicitacoes" },
       { label: "Configuração do Sistema", path: "/admin/configuracao-sistema" },
-      { label: "Produtividade dos Usuários", path: "/admin/produtividade" },
     ],
   },
 ];
