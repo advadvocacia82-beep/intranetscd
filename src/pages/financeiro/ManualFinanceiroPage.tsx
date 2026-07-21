@@ -540,7 +540,7 @@ export default function ManualFinanceiroPage() {
           </div>
           <Button asChild size="sm">
             <a
-              href="https://wa.me/5598970227644"
+              href="https://wa.me/98985946924"
               target="_blank"
               rel="noopener noreferrer"
             >

@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Scale, FolderOpen, ChevronRight, MessageCircle } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { PORTAL_WHATSAPP_URL } from "@/config/portal";
 
-const WA_LINK = "https://wa.me/5598970227644";
+const WA_LINK = `${PORTAL_WHATSAPP_URL}?text=${encodeURIComponent("Olá! Preciso de ajuda com meu processo.")}`;
 
 export default function PortalProcessos() {
   const { cliente, loading: clienteLoading } = usePortalCliente();
