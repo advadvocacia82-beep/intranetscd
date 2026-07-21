@@ -145,8 +145,8 @@ export default function Clientes() {
                     <TableHead>WhatsApp</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-center">Processos</TableHead>
+                    <TableHead>Última sync ADVBox</TableHead>
                     <TableHead>Cadastro</TableHead>
-                    <TableHead>Último acesso</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
