@@ -33,7 +33,7 @@ function toNumber(value: any): number | null {
 
 export function useCustomerNameMaps() {
   const maps = useQuery({
-    queryKey: ["customer_name_resolution_maps_v6_paginated"],
+    queryKey: ["customer_name_resolution_maps_v7_paginated"],
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {

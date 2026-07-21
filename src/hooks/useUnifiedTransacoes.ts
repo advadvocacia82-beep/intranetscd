@@ -44,7 +44,7 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
     refetchOnWindowFocus: false,
   });
 
-  const { asaasMap, advboxMap } = useCustomerNameMaps();
+  const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps();
 
   const unified: UnifiedTx[] = useMemo(
     () =>
@@ -52,9 +52,10 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
         internals: internalQuery.data ?? [],
         asaas: asaasQuery.data ?? [],
         asaasMap,
+        asaasChargeMap,
         advboxMap,
       }),
-    [internalQuery.data, asaasQuery.data, asaasMap, advboxMap],
+    [internalQuery.data, asaasQuery.data, asaasMap, asaasChargeMap, advboxMap],
   );
 
   const groups = useMemo(() => computeGroups(unified, dateStart, dateEnd), [unified, dateStart, dateEnd]);
