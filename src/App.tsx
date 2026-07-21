@@ -499,8 +499,6 @@ const App = () => (
                 <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
                 <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
               </Route>
-                <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
-              </Route>
 
               <Route path="*" element={<NotFound />} />
             </Routes>
