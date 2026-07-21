@@ -77,7 +77,9 @@ export default function PortalProcessos() {
                     </h3>
                     <p className="text-sm text-muted-foreground break-all">Nº {p.numero_processo || "—"}</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {p.status && <Badge className="text-xs">Status: {p.status}</Badge>}
+                      {(p.status_amigavel || p.status) && (
+                        <Badge className="text-xs">{p.status_amigavel || p.status}</Badge>
+                      )}
                       {p.tipo_acao && <Badge variant="outline" className="text-xs">{p.tipo_acao}</Badge>}
                       {p.tribunal && <Badge variant="outline" className="text-xs">{p.tribunal}</Badge>}
                     </div>

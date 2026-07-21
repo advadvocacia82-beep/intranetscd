@@ -8,6 +8,11 @@ const norm = (s?: string | null) => String(s || '').replace(/\D/g, '');
 const asText = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
 const firstText = (...values: unknown[]) => values.map(asText).find(Boolean) || null;
 
+// CNJ válido: exatamente 20 dígitos (formato NNNNNNN-DD.AAAA.J.TR.OOOO).
+function isCnjValido(numero?: string | null): boolean {
+  return norm(numero).length === 20;
+}
+
 function uniqueByAdvboxId(rows: any[]) {
   const map = new Map<string, any>();
   for (const row of rows ?? []) {
@@ -15,6 +20,26 @@ function uniqueByAdvboxId(rows: any[]) {
     if (id && !map.has(id)) map.set(id, row);
   }
   return Array.from(map.values());
+}
+
+// Pagina lawsuits/movements sem limite fixo (evita cap de 1000 do PostgREST).
+async function fetchAllPages<T = any>(
+  sb: any,
+  buildQuery: (from: number, to: number) => any,
+  pageSize = 1000,
+): Promise<T[]> {
+  const acc: T[] = [];
+  let from = 0;
+  while (true) {
+    const to = from + pageSize - 1;
+    const { data, error } = await buildQuery(from, to);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    acc.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return acc;
 }
 
 /**
@@ -160,27 +185,35 @@ async function syncCliente(sb: any, portalClienteId: string) {
     .eq('id', pc.id);
 
   // 2) Buscar todos os processos deste cliente no cache local do ADVBox.
+  // Fonte única = ADVBox. Paginamos para nunca cortar em 1000 resultados.
   const cid = Number(advboxClientId);
-  const { data: lawsuits, error: lsErr } = await sb
-    .from('advbox_lawsuits')
-    .select('*')
-    .eq('customer_id', cid)
-    .order('updated_at', { ascending: false })
-    .limit(1000);
-  if (lsErr) throw lsErr;
+  const lawsuits = await fetchAllPages<any>(sb, (from, to) =>
+    sb
+      .from('advbox_lawsuits')
+      .select('*')
+      .eq('customer_id', cid)
+      .order('updated_at', { ascending: false })
+      .range(from, to),
+  );
 
   const uniqueLawsuits = uniqueByAdvboxId(lawsuits ?? []);
 
-  if (!uniqueLawsuits.length) {
+  // Filtro obrigatório: só processos com número CNJ válido (20 dígitos).
+  const cnjValidos = uniqueLawsuits.filter((l: any) => {
+    const raw: any = l.raw ?? {};
+    return isCnjValido(l.number || raw?.process_number || raw?.protocol_number);
+  });
+
+  if (!cnjValidos.length) {
     result.status = 'sem_processos';
-    result.mensagem = 'Nenhum processo encontrado para este CPF';
+    result.mensagem = 'Nenhum processo com CNJ válido encontrado para este CPF';
     await marcarSync(sb, pc.id, result);
     return result;
   }
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
-  for (const l of uniqueLawsuits) {
+  for (const l of cnjValidos) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
     if (!advboxProcessId) continue;
@@ -224,12 +257,15 @@ async function syncCliente(sb: any, portalClienteId: string) {
   // 4) Andamentos por lawsuit_id
   const lawsuitIds = Array.from(processoIdsPorLawsuit.keys());
   if (lawsuitIds.length) {
-    // Busca todos os movements em lote
-    const { data: movs } = await sb
-      .from('advbox_movements')
-      .select('*')
-      .in('lawsuit_id', lawsuitIds)
-      .order('date', { ascending: false });
+    // Busca todos os movements em lote (paginado, sem cortar em 1000).
+    const movs = await fetchAllPages<any>(sb, (from, to) =>
+      sb
+        .from('advbox_movements')
+        .select('*')
+        .in('lawsuit_id', lawsuitIds)
+        .order('date', { ascending: false })
+        .range(from, to),
+    );
 
     // IDs já sincronizados no portal para estes processos (para dedupe)
     const portalProcIds = Array.from(processoIdsPorLawsuit.values());
