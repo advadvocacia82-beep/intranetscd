@@ -424,11 +424,14 @@ function PipelineScroller({
           >
             <div style={{ width: contentWidth, height: 1 }} />
           </div>
-          {/* Progress indicator */}
-          <div className="mt-1 h-0.5 w-full bg-border/40 rounded-full overflow-hidden">
+          {/* Progress indicator (position of viewport across content) */}
+          <div className="mt-1 h-0.5 w-full bg-border/40 rounded-full relative overflow-hidden">
             <div
-              className="h-full bg-primary/60 rounded-full transition-[width] duration-150"
-              style={{ width: `${Math.max(6, Math.min(100, (topRef.current && kanbanRef.current ? (kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1)) * 100 : 20))) }%`, transform: `translateX(${progress * 100 * ((1 - (kanbanRef.current ? kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1) : 0.2)))}%)` }}
+              className="absolute top-0 h-full bg-primary/60 rounded-full transition-all duration-150"
+              style={{
+                width: `${kanbanRef.current ? Math.max(8, (kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1)) * 100) : 20}%`,
+                left: `${progress * (100 - (kanbanRef.current ? (kanbanRef.current.clientWidth / Math.max(kanbanRef.current.scrollWidth, 1)) * 100 : 20))}%`,
+              }}
             />
           </div>
         </div>
