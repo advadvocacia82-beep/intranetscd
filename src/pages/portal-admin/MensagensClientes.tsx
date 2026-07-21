@@ -69,13 +69,40 @@ export default function MensagensClientes() {
         const senderIds = list.map((m) => m.sender_id).filter(Boolean) as string[];
         const allUserIds = Array.from(new Set([...userIds, ...senderIds]));
         if (allUserIds.length) {
+          const cmap: Record<string, string> = {};
+          const { data: portais } = await supabase
+            .from("portal_clientes")
+            .select("user_id, nome")
+            .in("user_id", allUserIds);
+          (portais || []).forEach((p: any) => {
+            if (p.user_id && p.nome) cmap[p.user_id] = p.nome;
+          });
           const { data: profs } = await supabase
             .from("profiles")
             .select("user_id, full_name")
             .in("user_id", allUserIds);
-          const cmap: Record<string, string> = {};
           (profs || []).forEach((p: any) => {
-            cmap[p.user_id] = p.full_name || "Sem nome";
+            if (!cmap[p.user_id] && p.full_name) cmap[p.user_id] = p.full_name;
+          });
+          setClientes(cmap);
+        }
+      } else {
+        const senderIds = Array.from(new Set(list.map((m) => m.sender_id).filter(Boolean))) as string[];
+        if (senderIds.length) {
+          const cmap: Record<string, string> = {};
+          const { data: portais } = await supabase
+            .from("portal_clientes")
+            .select("user_id, nome")
+            .in("user_id", senderIds);
+          (portais || []).forEach((p: any) => {
+            if (p.user_id && p.nome) cmap[p.user_id] = p.nome;
+          });
+          const { data: profs } = await supabase
+            .from("profiles")
+            .select("user_id, full_name")
+            .in("user_id", senderIds);
+          (profs || []).forEach((p: any) => {
+            if (!cmap[p.user_id] && p.full_name) cmap[p.user_id] = p.full_name;
           });
           setClientes(cmap);
         }
