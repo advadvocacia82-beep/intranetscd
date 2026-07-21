@@ -10,6 +10,7 @@ import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
 import { useBrowserNotifications } from "@/hooks/useBrowserNotifications";
 import BudgetBanner from "@/components/admin/BudgetBanner";
+import { useActivityTracker } from "@/hooks/useActivityTracker";
 
 export default function AppLayout() {
   const location = useLocation();
@@ -22,6 +23,7 @@ export default function AppLayout() {
   const { total } = useUnreadMessages();
   useDocumentTitleUnread(total);
   useBrowserNotifications();
+  useActivityTracker();
 
   return (
     <div className="flex min-h-screen bg-background">
