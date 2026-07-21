@@ -271,7 +271,7 @@ Deno.serve(async (req) => {
     if (portalClienteId) {
       const { data: processosRaw } = await admin
         .from("portal_processos_vinculados")
-        .select("id, numero_processo, nome_simples, tipo_acao, tribunal, vara, comarca, classe_processual, status_amigavel, ultima_atualizacao")
+        .select("id, numero_processo, nome_simples, tipo_acao, tribunal, vara, comarca, status_amigavel, ultima_atualizacao")
         .eq("portal_cliente_id", portalClienteId)
         .order("ultima_atualizacao", { ascending: false });
 
@@ -283,21 +283,17 @@ Deno.serve(async (req) => {
         const procIds = processos.map((p: any) => p.id);
         const { data: movsRaw } = await admin
           .from("portal_movimentacoes")
-          .select("processo_id, data_movimentacao, o_que_aconteceu, o_que_significa, o_que_acontece_agora, precisa_acao, proximo_passo, observacao_importante, tipo_movimentacao, origem")
+          .select("processo_id, data_movimentacao, o_que_aconteceu, o_que_significa, o_que_acontece_agora, precisa_acao, proximo_passo, observacao_importante, tipo_movimentacao, texto_original")
           .in("processo_id", procIds)
           .order("data_movimentacao", { ascending: false })
           .limit(80);
 
-        // Somente movimentações oficiais dos tribunais
+        // Somente movimentações oficiais dos tribunais (rejeita tarefas/tipos internos)
         const movs = (movsRaw || []).filter((m: any) => {
-          const origem = String(m?.origem || "").toUpperCase();
           const tipo = String(m?.tipo_movimentacao || "").toUpperCase();
-          if (origem === "TRIBUNAL" || origem === "PJE" || origem === "OFICIAL") return true;
-          // Rejeita explicitamente internos
-          if (["INTERNO", "ADVBOX", "MANUAL", "ESCRITORIO", "TAREFA"].includes(origem)) return false;
-          if (["TAREFA", "INTERNA", "ADMINISTRATIVA"].includes(tipo)) return false;
-          // Se origem estiver vazia, aceita apenas quando não parece tarefa interna
-          return origem === "";
+          if (["TAREFA", "INTERNA", "INTERNO", "ADMINISTRATIVA", "ADVBOX", "MANUAL", "ESCRITORIO", "COMERCIAL", "FINANCEIRO"].includes(tipo)) return false;
+          // Exige texto original do tribunal ou movimentação já traduzida a partir de andamento oficial
+          return !!(m?.texto_original || m?.o_que_aconteceu);
         });
 
         const movsPorProc = new Map<string, any[]>();
