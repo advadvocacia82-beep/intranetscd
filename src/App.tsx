@@ -198,7 +198,7 @@ import AdvboxMovimentacoes from "@/pages/advbox/AdvboxMovimentacoes";
 import AdvboxTransacoes from "@/pages/advbox/AdvboxTransacoes";
 import AdvboxTarefas from "@/pages/advbox/AdvboxTarefas";
 
-// Portal do Cliente
+// Portal do Cliente (externo)
 import PortalLogin from "@/pages/portal/PortalLogin";
 import PortalCadastro from "@/pages/portal/PortalCadastro";
 import PortalLayout from "@/pages/portal/PortalLayout";
@@ -208,6 +208,17 @@ import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
 import PortalProcessoDetalhes from "@/pages/portal/PortalProcessoDetalhes";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
+
+// Portal do Cliente (admin — nova estrutura)
+import PortalAdminLayout from "@/pages/portal-admin/PortalAdminLayout";
+import PortalAdminVisaoGeral from "@/pages/portal-admin/VisaoGeral";
+import PortalAdminClientes from "@/pages/portal-admin/Clientes";
+import PortalAdminProcessos from "@/pages/portal-admin/ProcessosVinculados";
+import PortalAdminConvites from "@/pages/portal-admin/ConvitesLinks";
+import PortalAdminAtualizacoes from "@/pages/portal-admin/AtualizacoesEnviadas";
+import PortalAdminDocumentos from "@/pages/portal-admin/DocumentosAdmin";
+import PortalAdminConfiguracoes from "@/pages/portal-admin/ConfiguracoesPortal";
+import PortalAdminLogs from "@/pages/portal-admin/LogsPortal";
 
 const queryClient = new QueryClient({
   defaultOptions: {
