@@ -216,6 +216,7 @@ import PortalAdminClientes from "@/pages/portal-admin/Clientes";
 import PortalAdminProcessos from "@/pages/portal-admin/ProcessosVinculados";
 import PortalAdminConvites from "@/pages/portal-admin/ConvitesLinks";
 import PortalAdminAtualizacoes from "@/pages/portal-admin/AtualizacoesEnviadas";
+import PortalAdminMensagens from "@/pages/portal-admin/MensagensClientes";
 import PortalAdminDocumentos from "@/pages/portal-admin/DocumentosAdmin";
 import PortalAdminConfiguracoes from "@/pages/portal-admin/ConfiguracoesPortal";
 import PortalAdminLogs from "@/pages/portal-admin/LogsPortal";
@@ -412,6 +413,7 @@ const App = () => (
                   <Route path="processos" element={<PortalAdminProcessos />} />
                   <Route path="convites" element={<PortalAdminConvites />} />
                   <Route path="atualizacoes" element={<PortalAdminAtualizacoes />} />
+                  <Route path="mensagens" element={<PortalAdminMensagens />} />
                   <Route path="documentos" element={<PortalAdminDocumentos />} />
                   <Route path="configuracoes" element={<PortalAdminConfiguracoes />} />
                   <Route path="logs" element={<PortalAdminLogs />} />
