@@ -101,17 +101,12 @@ export default function PortalLogin() {
             <a href="/portal-cliente/cadastro" className="block text-sm text-muted-foreground hover:text-foreground transition-colors">
               Não tem conta? <span className="font-medium text-accent">Criar cadastro</span>
             </a>
-            <button
-              type="button"
-              className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-              onClick={async () => {
-                if (!email) return toast({ variant: "destructive", title: "Informe o e-mail", description: "Digite seu e-mail acima e clique em Esqueci minha senha." });
-                const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/portal-cliente/login` });
-                toast(error ? { variant: "destructive", title: "Erro", description: error.message } : { title: "E-mail enviado", description: "Verifique sua caixa de entrada para redefinir a senha." });
-              }}
+            <a
+              href="/portal-cliente/redefinir-senha"
+              className="block text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              Esqueci minha senha
-            </button>
+              Esqueci ou quero <span className="font-medium text-accent">redefinir minha senha</span>
+            </a>
             <div>
               <a href="/" className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">← Voltar ao site</a>
             </div>
