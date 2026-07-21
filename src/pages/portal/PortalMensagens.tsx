@@ -99,12 +99,16 @@ export default function PortalMensagens() {
             </div>
           ) : (
             messages.map((msg) => {
-              const isMe = msg.sender_id === user!.id;
+              const isMe = msg.sender_type === "cliente" && msg.sender_id === user!.id;
+              const isIA = msg.sender_type === "ia";
               return (
                 <div key={msg.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[80%] rounded-xl px-4 py-2.5 ${
-                    isMe ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"
+                    isMe ? "bg-primary text-primary-foreground"
+                         : isIA ? "bg-violet-500/10 border border-violet-500/30 text-foreground"
+                                : "bg-muted text-foreground"
                   }`}>
+                    {isIA && <p className="text-[10px] font-semibold text-violet-600 mb-1">🤖 Assistente Virtual</p>}
                     <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
                     <p className={`text-[10px] mt-1 ${isMe ? "text-primary-foreground/60" : "text-muted-foreground"}`}>
                       {format(new Date(msg.created_at), "dd/MM HH:mm", { locale: ptBR })}
