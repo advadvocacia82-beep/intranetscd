@@ -7,11 +7,12 @@ import logo from "@/assets/logo-scd.jpeg";
 import AccessibilityBar from "@/components/portal/AccessibilityBar";
 
 const navItems = [
-  { label: "Meus Processos", path: "/portal", icon: Scale },
-  { label: "Documentos", path: "/portal/documentos", icon: FolderOpen },
-  { label: "Mensagens", path: "/portal/mensagens", icon: MessageSquare },
-  { label: "Meu Perfil", path: "/portal/perfil", icon: User },
+  { label: "Meus Processos", path: "/portal-cliente", icon: Scale },
+  { label: "Documentos", path: "/portal-cliente/documentos", icon: FolderOpen },
+  { label: "Mensagens", path: "/portal-cliente/mensagens", icon: MessageSquare },
+  { label: "Meu Perfil", path: "/portal-cliente/perfil", icon: User },
 ];
+
 
 export default function PortalLayout() {
   const { user, signOut } = useAuth();
