@@ -207,6 +207,7 @@ import PortalProcessos from "@/pages/portal/PortalProcessos";
 import PortalDocumentos from "@/pages/portal/PortalDocumentos";
 import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
+import PortalAlterarSenha from "@/pages/portal/PortalAlterarSenha";
 import PortalProcessoDetalhes from "@/pages/portal/PortalProcessoDetalhes";
 import PortalHome from "@/pages/portal/PortalHome";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
@@ -512,6 +513,7 @@ const App = () => (
                 <Route path="/portal-cliente/documentos" element={<PortalDocumentos />} />
                 <Route path="/portal-cliente/mensagens" element={<PortalMensagens />} />
                 <Route path="/portal-cliente/perfil" element={<PortalPerfil />} />
+                <Route path="/portal-cliente/alterar-senha" element={<PortalAlterarSenha />} />
               </Route>
 
 
