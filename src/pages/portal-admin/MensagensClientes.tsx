@@ -200,8 +200,9 @@ export default function MensagensClientes() {
         processo_id: currentThread.processo_id,
         sender_id: userData.user?.id,
         sender_type: "advogado",
+        recipient_id: currentThread.cliente_user_id,
         content: reply.trim(),
-      });
+      } as any);
       if (error) throw error;
       setReply("");
       toast.success("Resposta enviada");
