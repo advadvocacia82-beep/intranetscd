@@ -80,8 +80,31 @@ Deno.serve(async (req) => {
         : { data: null } as any;
       const existing: any = existByCpf || existByEmail;
       if (existing) {
-        // Reaproveita SEM alterar nome/e-mail/whatsapp já cadastrados de outro usuário.
-        // Apenas gera nova senha temporária para o próprio cadastro existente e reenvia o login pelo WhatsApp cadastrado.
+        // Idempotência: se já houve reaproveitamento/envio de login recente (janela de 10 min),
+        // não gera novo convite, não reseta senha e não reenvia WhatsApp.
+        const dedupWindow = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        const { data: recentLog } = await sb
+          .from('portal_logs')
+          .select('id, acao, created_at')
+          .eq('portal_cliente_id', existing.id)
+          .in('acao', ['reaproveitado_por_admin', 'dados_login_enviados_zapi', 'criado_por_admin'])
+          .gte('created_at', dedupWindow)
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        if (recentLog && recentLog.length > 0) {
+          return new Response(
+            JSON.stringify({
+              ok: true, id: existing.id, reused: true, preserved: true, idempotent: true,
+              skipped_reason: 'convite_recente',
+              last_action_at: recentLog[0].created_at,
+            }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+          );
+        }
+
+        // Reaproveita SEM alterar nome/e-mail/whatsapp já cadastrados.
+        // Reseta senha e reenvia login apenas quando não há convite recente.
         if (existing.user_id) {
           await sb.auth.admin.updateUserById(existing.user_id, {
             password: tempPass, email_confirm: true,
