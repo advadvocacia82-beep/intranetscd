@@ -1,81 +1,84 @@
+# Reestruturação Completa — Portal do Cliente
 
-# Portal do Cliente — Plano de Implementação
+Refaço o módulo inteiro em duas áreas isoladas, unificando o menu (mantendo o item logo abaixo de "Dashboards" como principal e removendo o antigo `/comunicacao/portal`).
 
-Módulo grande e sensível (auth, LGPD, dados de terceiros). Vou entregar em **4 fases** para evitar um deploy monolítico arriscado. Confirme o plano e eu executo tudo em sequência.
+## 1. Unificação do menu (sidebar)
 
-## Fase 1 — Fundação (backend + auth WhatsApp)
+- Remover a entrada duplicada em "Comunicação → Portal" (`/comunicacao/portal`).
+- Substituir o item atual "Portal do Cliente" (abaixo de Dashboards) por um **grupo colapsável** com submenus:
+  - Visão Geral → `/portal-admin`
+  - Clientes → `/portal-admin/clientes`
+  - Processos Vinculados → `/portal-admin/processos`
+  - Convites e Links → `/portal-admin/convites`
+  - Atualizações Enviadas → `/portal-admin/atualizacoes`
+  - Documentos → `/portal-admin/documentos`
+  - Configurações → `/portal-admin/configuracoes`
+  - Logs → `/portal-admin/logs`
 
-**Banco (migração única):**
-- `portal_clientes` — user_id, nome, cpf (unique), whatsapp, advbox_client_id, status (pendente/ativo/bloqueado), last_login_at, ip_ultimo_acesso
-- `portal_verificacao_codigos` — cpf, whatsapp, code_hash (bcrypt), expires_at, tentativas, usado, ip
-- `portal_processos_vinculados` — portal_cliente_id, advbox_process_id (unique), advbox_client_id, dados JSON
-- `portal_movimentacoes` — advbox_movement_id (unique), advbox_process_id, texto_original, texto_traduzido, precisa_acao, proximo_passo, enviada_whatsapp, status_whatsapp
-- `portal_documentos` — portal_cliente_id, advbox_process_id, nome, url, origem (cliente/escritorio), autorizado
-- `portal_convites` — cpf, whatsapp, nome, status (nao_enviado/enviado/iniciado/concluido/bloqueado), token
-- `portal_notif_prefs` — portal_cliente_id, receber_todas, so_importantes, audiencias, documentos, pagamento
-- `portal_duvidas` — portal_cliente_id, advbox_process_id, texto, respondida
-- `portal_logs` — portal_cliente_id, acao, detalhes, ip, ua
+`/admin/portal-cliente` e `/comunicacao/portal` passam a redirecionar para `/portal-admin`.
 
-Todas com RLS: cliente vê só suas linhas (via `auth.uid()` → `portal_clientes.user_id`); admin/aprovado escritório vê tudo. GRANTs completos.
+## 2. Área externa isolada `/portal-cliente/*`
 
-**Edge Functions:**
-- `portal-solicitar-codigo` — valida CPF/WA, gera código 6 dígitos, hasheia, envia via Z-API (rate limit + bloqueio)
-- `portal-verificar-codigo` — confere hash, cria user Supabase, cria `portal_clientes`, vincula processos por CPF via ADVBox
-- `portal-recuperar-senha` — mesmo fluxo de código via WA
-- `portal-sync-processos` — puxa ADVBox por `advbox_client_id`, upsert em `portal_processos_vinculados` e `portal_movimentacoes`
-- `portal-traduzir-movimentacao` — chama Lovable AI (openai/gpt-5.5) com prompt "Tradutor Jurídico"; salva texto simplificado
-- `portal-enviar-atualizacao-wa` — envia mensagem traduzida via Z-API + registra status
-- `portal-convite` — dispara mensagem de convite pelo WA
-- Cron horário: `portal-sync-all` (sync + traduz + notifica novas movimentações)
+Layout público SEM sidebar/topbar da intranet. Rotas:
 
-## Fase 2 — Portal externo (cliente)
+- `/portal-cliente/login` — CPF + senha, mostrar/ocultar, lembrar, esqueci senha, suporte WhatsApp.
+- `/portal-cliente/cadastro` — Nome, CPF, WhatsApp, senha, confirmação.
+- `/portal-cliente/verificar` — código de 6 dígitos.
+- `/portal-cliente/recuperar-senha` — fluxo por código WhatsApp.
+- `/portal-cliente/inicio`, `/processos`, `/processos/:id`, `/documentos`, `/perfil` (área logada, layout acessível).
 
-Rota `/portal` isolada (sem sidebar da intranet). Design **acessível**: fonte grande (18-20px base), botões grandes, alto contraste, mobile-first.
+Rotas antigas `/portal/*` passam a redirecionar para `/portal-cliente/*` (mantém compatibilidade com convites já enviados).
 
-- `/portal/cadastro` — nome, CPF, WA, senha → envia código WA → confirma
-- `/portal/login` — CPF + senha
-- `/portal/recuperar` — CPF → código WA → nova senha
-- `/portal` (home) — saudação, cards (processos, novidades, audiências, documentos), lista de processos
-- `/portal/processo/:id` — situação atual, o que aconteceu, o que acontece agora, precisa fazer algo, linha do tempo
-- `/portal/documentos` — listar/baixar/enviar (câmera mobile)
-- `/portal/comunicacao` — 3 botões grandes (Falar / Enviar documento / Enviar dúvida)
-- `/portal/notificacoes` — preferências
-- `/portal/perfil` — alterar senha, sair, encerrar sessões
+## 3. Área administrativa (intranet)
 
-Botão **"Ouvir explicação"** em cada movimentação usando Lovable AI TTS (`openai/gpt-4o-mini-tts`).
+Nova pasta `src/pages/portal-admin/` com uma página por submenu:
 
-## Fase 3 — Menu admin na intranet
+- **VisãoGeral**: KPIs (clientes, ativos, pendentes, convites abertos, atualizações 7d, WhatsApp falhas), link público destacado com **Copiar / Abrir / Enviar por WhatsApp / Gerar convite individual**.
+- **Clientes**: tabela com Nome, CPF, WhatsApp, e-mail, status, nº processos, cadastrado em, último acesso, verificação WA, ações. Botão **+ Novo cliente**. Ações por linha: Visualizar, Editar, Gerar link, Enviar convite, Redefinir senha, Alterar WhatsApp, Vincular processo, Bloquear/Desbloquear, Excluir acesso, Ver histórico. Dialog de edição com todos os campos + preferências e observações. Update imediato via React Query.
+- **ProcessosVinculados**: lista `portal_processos_vinculados` com busca, filtro por cliente, ações de vincular manual (busca no ADVBox), remover vínculo, corrigir vínculo.
+- **Convites**: `portal_convites` com status (Não enviado, Enviado, Visualizado, Cadastro iniciado, Concluído, Expirado, Cancelado), reenviar, cancelar, copiar link com token.
+- **Atualizações**: `portal_movimentacoes` com filtros por período/cliente, coluna WhatsApp enviado/falha, botão reenviar.
+- **Documentos**: reaproveita dialog atual expandido em página inteira, com upload, vínculo a processo, autorizado sim/não, remover.
+- **Configurações**: preferências globais (link base, texto padrão de convite, janela de bloqueio por tentativas).
+- **Logs**: `portal_logs` com filtros por ação, cliente e data.
 
-Novo grupo **"Portal do Cliente"** na sidebar (independente, não dentro de Comunicação), `adminOnly: true`:
+## 4. Backend (edge functions e migrations)
 
-- `/admin/portal-cliente` — Visão geral (KPIs)
-- `/admin/portal-cliente/clientes` — lista com último acesso, ações (bloquear, redefinir senha, alterar WA, ver processos)
-- `/admin/portal-cliente/processos` — vinculações; vincular manualmente
-- `/admin/portal-cliente/convites` — enviar convite WA, copiar link, status
-- `/admin/portal-cliente/atualizacoes` — mensagens enviadas + status de entrega
-- `/admin/portal-cliente/configuracoes` — agente tradutor, templates, cron
-- `/admin/portal-cliente/logs` — auditoria completa
+Migration única:
 
-## Fase 4 — Segurança, LGPD, polish
+- `portal_convites`: adicionar `token uuid unique`, `status text`, `visualizado_at`, `iniciado_at`, `cancelado_at`, `expires_at` (se faltar). GRANTs + RLS admin-only.
+- `portal_clientes`: adicionar `bloqueado boolean default false`, `bloqueado_motivo text`, `ultimo_acesso timestamptz`, `observacoes text`, `email text`. Trigger `updated_at`.
+- `portal_verificacao_codigos`: adicionar índice em (cpf, finalidade, usado, expires_at) — já existe uso.
+- Nova view `v_portal_clientes_admin` juntando cliente + contagem de processos + último log de acesso.
 
-- Termo de acesso + política privacidade no cadastro (checkbox obrigatório)
-- Rate limiting nas edges de código (5 tentativas / bloqueio 30min)
-- Registro de IP/UA em todos os logs
-- Isolamento RLS testado (cliente A não vê nada do B)
-- Mensagens de erro amigáveis padronizadas
-- Ícone "Ouvir" em toda explicação (TTS)
+Edge functions (novas/atualizadas):
 
-## Detalhes técnicos
+- `portal-admin-cliente` (POST/PATCH/DELETE) — CRUD admin usando service role: criar cliente (com auth user), editar, alterar WhatsApp (com re-verificação opcional), redefinir senha (gera senha temp + envia WhatsApp), bloquear/desbloquear, excluir.
+- `portal-convite` (já existe) — expandir para gerar token, status e reenvio.
+- `portal-vincular-processo` — busca ADVBox por CPF/ID/nome/WhatsApp e cria linha em `portal_processos_vinculados`.
+- `portal-solicitar-codigo` / `portal-verificar-codigo` — já existem, ok.
+- `portal-recuperar-senha` — envia código; `portal-redefinir-senha` — valida código e faz `auth.admin.updateUserById`.
+- `portal-traduzir-movimentacao` — já existe; ajustar system prompt para o formato "O que aconteceu / O que significa / Cliente precisa / Escritório já cuida / Próximo passo".
 
-- **Auth clientes**: Supabase Auth com email sintético `cpf@portal.local` (senha real). Roles: nova `cliente_portal` no `user_roles`.
-- **Envio WA**: usa Z-API já configurado (`ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`). Sem novos segredos.
-- **IA**: Lovable AI Gateway, modelo `openai/gpt-5.5` para tradução, `openai/gpt-4o-mini-tts` para áudio. Sem custo extra de setup.
-- **ADVBox**: reutiliza `ADVBOX_API_TOKEN` existente + endpoint `advbox_clients` já sincronizado.
-- Rotas `/portal/*` ficam **fora** do `ProtectedRoute` intranet — usam `ClientPortalRoute` próprio (já existe embrião em `ClientProtectedRoute.tsx`, será estendido para checar `portal_clientes.status='ativo'`).
+## 5. Detalhes técnicos
 
-## Confirmações antes de executar
+- Layout externo em `src/pages/portal-cliente/PortalClienteLayout.tsx` (sem AppLayout).
+- `ClientProtectedRoute` passa a usar `/portal-cliente/login` como fallback.
+- `AccessibilityBar` reaproveitado.
+- Sessões separadas: cliente autentica em Supabase Auth com metadata `is_client=true`; `ProtectedRoute` da intranet rejeita `is_client`, `ClientProtectedRoute` exige `is_client`.
+- Tradução IA continua via Lovable AI Gateway (openai/gpt-5.5) na função `portal-traduzir-movimentacao`.
+- Link público derivado de `window.location.origin` no admin (funciona no preview e em produção).
 
-1. **Ok começar pela Fase 1 (migração + edges + cadastro por WA)** e ir liberando as próximas em sequência?
-2. **CPF do cliente** deve virar chave única global (bloqueia cadastro duplicado). Confirma?
-3. **Vinculação processos**: se não achar CPF no ADVBox, deixo o cadastro ativo mas mostrando "nenhum processo encontrado, contate o escritório" — ok?
-4. **TTS** é pago por request (Lovable AI credits) — pode ativar ou prefere só na Fase 4 opcional?
+## 6. Escopo excluído (para não estourar)
+
+- TTS (já existe) — mantido como está.
+- Redesenho visual profundo da área externa — manter layout atual acessível, ajustando só onde a rota mudar.
+- Upload de documento pelo cliente (foto) — botão fica visível mas usa fluxo já existente de mensagens/documentos; se faltar, entra como observação "em breve" em vez de meia-implementação.
+
+## 7. Publicação
+
+Ao final: `preview_ui--publish` conforme instrução do usuário.
+
+---
+
+Confirma que posso executar tudo isso de uma vez? Como é uma reestruturação grande, quero garantir antes de escrever ~15 arquivos e rodar migration + 4 edge functions novas.

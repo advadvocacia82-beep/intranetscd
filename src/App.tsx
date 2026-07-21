@@ -198,7 +198,7 @@ import AdvboxMovimentacoes from "@/pages/advbox/AdvboxMovimentacoes";
 import AdvboxTransacoes from "@/pages/advbox/AdvboxTransacoes";
 import AdvboxTarefas from "@/pages/advbox/AdvboxTarefas";
 
-// Portal do Cliente
+// Portal do Cliente (externo)
 import PortalLogin from "@/pages/portal/PortalLogin";
 import PortalCadastro from "@/pages/portal/PortalCadastro";
 import PortalLayout from "@/pages/portal/PortalLayout";
@@ -208,6 +208,17 @@ import PortalMensagens from "@/pages/portal/PortalMensagens";
 import PortalPerfil from "@/pages/portal/PortalPerfil";
 import PortalProcessoDetalhes from "@/pages/portal/PortalProcessoDetalhes";
 import ClientProtectedRoute from "@/components/auth/ClientProtectedRoute";
+
+// Portal do Cliente (admin — nova estrutura)
+import PortalAdminLayout from "@/pages/portal-admin/PortalAdminLayout";
+import PortalAdminVisaoGeral from "@/pages/portal-admin/VisaoGeral";
+import PortalAdminClientes from "@/pages/portal-admin/Clientes";
+import PortalAdminProcessos from "@/pages/portal-admin/ProcessosVinculados";
+import PortalAdminConvites from "@/pages/portal-admin/ConvitesLinks";
+import PortalAdminAtualizacoes from "@/pages/portal-admin/AtualizacoesEnviadas";
+import PortalAdminDocumentos from "@/pages/portal-admin/DocumentosAdmin";
+import PortalAdminConfiguracoes from "@/pages/portal-admin/ConfiguracoesPortal";
+import PortalAdminLogs from "@/pages/portal-admin/LogsPortal";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -387,7 +398,17 @@ const App = () => (
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
-                <Route path="/admin/portal-cliente" element={<PortalAdmin />} />
+                <Route path="/admin/portal-cliente" element={<Navigate to="/portal-admin" replace />} />
+                <Route path="/portal-admin" element={<PortalAdminLayout />}>
+                  <Route index element={<PortalAdminVisaoGeral />} />
+                  <Route path="clientes" element={<PortalAdminClientes />} />
+                  <Route path="processos" element={<PortalAdminProcessos />} />
+                  <Route path="convites" element={<PortalAdminConvites />} />
+                  <Route path="atualizacoes" element={<PortalAdminAtualizacoes />} />
+                  <Route path="documentos" element={<PortalAdminDocumentos />} />
+                  <Route path="configuracoes" element={<PortalAdminConfiguracoes />} />
+                  <Route path="logs" element={<PortalAdminLogs />} />
+                </Route>
                 <Route path="/admin/painel" element={<AdminPainel />} />
                 <Route path="/admin/logs" element={<AdminLogs />} />
                 <Route path="/admin/seguranca/perfis" element={<AdminPerfis />} />
@@ -455,9 +476,11 @@ const App = () => (
                 <Route path="/advbox/tarefas" element={<AdvboxTarefas />} />
               </Route>
 
-              {/* Portal do Cliente */}
-              <Route path="/portal/login" element={<PortalLogin />} />
-              <Route path="/portal/cadastro" element={<PortalCadastro />} />
+              {/* Portal do Cliente (externo, novo namespace) */}
+              <Route path="/portal-cliente/login" element={<PortalLogin />} />
+              <Route path="/portal-cliente/cadastro" element={<PortalCadastro />} />
+              <Route path="/portal/login" element={<Navigate to="/portal-cliente/login" replace />} />
+              <Route path="/portal/cadastro" element={<Navigate to="/portal-cliente/cadastro" replace />} />
               <Route
                 element={
                   <ClientProtectedRoute>
@@ -465,11 +488,16 @@ const App = () => (
                   </ClientProtectedRoute>
                 }
               >
-                <Route path="/portal" element={<PortalProcessos />} />
+                <Route path="/portal-cliente" element={<PortalProcessos />} />
+                <Route path="/portal-cliente/processo/:id" element={<PortalProcessoDetalhes />} />
+                <Route path="/portal-cliente/documentos" element={<PortalDocumentos />} />
+                <Route path="/portal-cliente/mensagens" element={<PortalMensagens />} />
+                <Route path="/portal-cliente/perfil" element={<PortalPerfil />} />
+                <Route path="/portal" element={<Navigate to="/portal-cliente" replace />} />
                 <Route path="/portal/processo/:id" element={<PortalProcessoDetalhes />} />
-                <Route path="/portal/documentos" element={<PortalDocumentos />} />
-                <Route path="/portal/mensagens" element={<PortalMensagens />} />
-                <Route path="/portal/perfil" element={<PortalPerfil />} />
+                <Route path="/portal/documentos" element={<Navigate to="/portal-cliente/documentos" replace />} />
+                <Route path="/portal/mensagens" element={<Navigate to="/portal-cliente/mensagens" replace />} />
+                <Route path="/portal/perfil" element={<Navigate to="/portal-cliente/perfil" replace />} />
               </Route>
 
               <Route path="*" element={<NotFound />} />
