@@ -442,9 +442,9 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Peças longas ganham budget ampliado + até 8 continuações automáticas
-      // (~64k tokens ≈ 45-60 páginas). Chats normais mantêm 2 continuações.
-      const MAX_CONTINUATIONS = isLegalDraft ? 8 : 2;
+      // Peças longas ganham budget ampliado + até 12 continuações automáticas
+      // (~100k tokens ≈ 60-80 páginas). Chats normais mantêm 2 continuações.
+      const MAX_CONTINUATIONS = isLegalDraft ? 12 : 2;
       const encoder = new TextEncoder();
       const t0 = Date.now();
       let totalIn = 0, totalOut = 0, cRead = 0, cCreate = 0;
@@ -459,6 +459,8 @@ Deno.serve(async (req) => {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
           const emitRaw = (raw: string) =>
             controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
+
+          let accumulatedText = "";
 
           try {
             if (isLegalDraft) {
@@ -534,9 +536,12 @@ Deno.serve(async (req) => {
                 }
               }
 
+              accumulatedText += assistantChunkText;
               attempt++;
+              const hitLimit = stopReason === "max_tokens";
+              const incomplete = isLegalDraft && !isDraftComplete(accumulatedText);
               const shouldContinue =
-                stopReason === "max_tokens" &&
+                (hitLimit || incomplete) &&
                 attempt < MAX_CONTINUATIONS &&
                 assistantChunkText.trim().length > 0;
 
