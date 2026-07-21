@@ -221,3 +221,19 @@
 .wa-dark * {
   transition: background-color 0.2s, border-color 0.2s, color 0.15s;
 }
+
+/* Portal do Cliente - alto contraste */
+html.portal-hc {
+  --background: 0 0% 0%;
+  --foreground: 60 100% 90%;
+  --card: 0 0% 5%;
+  --card-foreground: 60 100% 90%;
+  --primary: 55 100% 55%;
+  --primary-foreground: 0 0% 0%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 55 60% 80%;
+  --border: 55 100% 55%;
+  --input: 0 0% 10%;
+  --accent: 55 100% 55%;
+  --accent-foreground: 0 0% 0%;
+}
