@@ -360,10 +360,23 @@ function TimelineSection({
                     </div>
                   </>
                 ) : (
-                  <div className="p-4 rounded-lg bg-muted/40 border border-dashed flex items-start gap-3">
-                    <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
-                    <div className="space-y-2">
-                      <p className="text-base">Estamos preparando uma explicação detalhada desta movimentação.</p>
+                  <div className={`p-4 rounded-lg border ${latest.status_traducao === "erro" ? "bg-destructive/5 border-destructive/30" : "bg-muted/40 border-dashed"} flex items-start gap-3`}>
+                    {latest.status_traducao === "erro" ? (
+                      <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden />
+                    ) : (
+                      <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
+                    )}
+                    <div className="space-y-2 flex-1">
+                      <p className="text-base">
+                        {latest.status_traducao === "erro"
+                          ? "Não foi possível preparar esta explicação agora. Tente novamente em instantes."
+                          : "Estamos preparando uma explicação detalhada desta movimentação."}
+                      </p>
+                      {latest.status_traducao === "erro" && (
+                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(latest.id)} disabled={traduzindo}>
+                          Tentar novamente
+                        </Button>
+                      )}
                       {latest.texto_original && (
                         <details className="text-sm">
                           <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
