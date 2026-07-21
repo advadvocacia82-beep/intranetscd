@@ -10,7 +10,7 @@ export default function ChatFab() {
     <Link
       to="/portal-cliente/mensagens"
       aria-label="Falar com assistente virtual"
-      className="fixed bottom-24 right-4 z-50 flex items-center gap-2 rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl transition-all px-4 py-3 md:bottom-6"
+      className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl active:scale-95 transition-all h-14 px-5"
       style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.18)" }}
     >
       <MessageCircle className="w-5 h-5" />

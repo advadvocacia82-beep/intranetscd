@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import logo from "@/assets/logo-scd.jpeg";
 import AccessibilityBar from "@/components/portal/AccessibilityBar";
-import WhatsAppFab from "@/components/portal/WhatsAppFab";
 import ChatFab from "@/components/portal/ChatFab";
 
 const navItems = [
@@ -128,7 +127,6 @@ export default function PortalLayout() {
         <Outlet />
       </main>
 
-      <WhatsAppFab />
       <ChatFab />
     </div>
   );

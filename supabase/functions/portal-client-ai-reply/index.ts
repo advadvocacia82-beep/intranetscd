@@ -8,6 +8,10 @@ const corsHeaders = {
 };
 
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
+const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
+const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -31,6 +35,43 @@ Regras importantes:
 - Nunca use markdown, negrito, listas ou emojis. Apenas texto corrido, natural, como no WhatsApp.`;
 
 async function replyWithAI(history: Array<{ role: string; content: string }>): Promise<string> {
+  const errors: string[] = [];
+  if (LOVABLE_API_KEY) {
+    try {
+      return await tryLovableGateway(history);
+    } catch (error: any) {
+      errors.push(error?.message || "Falha no AI Gateway");
+    }
+  } else {
+    errors.push("LOVABLE_API_KEY ausente");
+  }
+
+  if (ANTHROPIC_API_KEY) {
+    try {
+      console.warn("[portal-client-ai-reply] Usando fallback Claude:", errors[errors.length - 1]);
+      return await replyWithClaude(history);
+    } catch (error: any) {
+      errors.push(error?.message || "Falha no Claude");
+    }
+  } else {
+    errors.push("ANTHROPIC_API_KEY ausente");
+  }
+
+  if (OPENAI_API_KEY) {
+    try {
+      console.warn("[portal-client-ai-reply] Usando fallback OpenAI:", errors[errors.length - 1]);
+      return await replyWithOpenAI(history);
+    } catch (error: any) {
+      errors.push(error?.message || "Falha no OpenAI");
+    }
+  } else {
+    errors.push("OPENAI_API_KEY ausente");
+  }
+
+  throw new Error(errors.join(" | "));
+}
+
+async function tryLovableGateway(history: Array<{ role: string; content: string }>): Promise<string> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -49,14 +90,78 @@ async function replyWithAI(history: Array<{ role: string; content: string }>): P
     throw new Error(`AI Gateway ${res.status}: ${text}`);
   }
   const data = await res.json();
-  return (data.choices?.[0]?.message?.content || "").trim();
+  const reply = (data.choices?.[0]?.message?.content || "").trim();
+  if (!reply) throw new Error("Resposta vazia da IA Gateway");
+  return reply;
+}
+
+async function replyWithClaude(history: Array<{ role: string; content: string }>): Promise<string> {
+  const extraSystem = history
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+  const messages = history
+    .filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }));
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": ANTHROPIC_API_KEY!,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 350,
+      temperature: 0.6,
+      system: extraSystem ? `${SYSTEM_PROMPT}\n\n${extraSystem}` : SYSTEM_PROMPT,
+      messages: messages.length ? messages : [{ role: "user", content: "Oi" }],
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Claude ${res.status}: ${text}`);
+  }
+  const data = await res.json();
+  const reply = (data?.content || [])
+    .filter((part: any) => part?.type === "text")
+    .map((part: any) => part.text)
+    .join("\n")
+    .trim();
+  if (!reply) throw new Error("Resposta vazia da IA Claude");
+  return reply.replace(/\*\*/g, "").replace(/^#{1,6}\s+/gm, "").trim();
+}
+
+async function replyWithOpenAI(history: Array<{ role: string; content: string }>): Promise<string> {
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: OPENAI_MODEL,
+      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history],
+      temperature: 0.6,
+      max_tokens: 350,
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`OpenAI ${res.status}: ${text}`);
+  }
+  const data = await res.json();
+  const reply = (data.choices?.[0]?.message?.content || "").trim();
+  if (!reply) throw new Error("Resposta vazia da IA OpenAI");
+  return reply.replace(/\*\*/g, "").replace(/^#{1,6}\s+/gm, "").trim();
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY ausente");
+    if (!LOVABLE_API_KEY && !ANTHROPIC_API_KEY && !OPENAI_API_KEY) throw new Error("Nenhum provedor de IA configurado");
     const body = await req.json().catch(() => ({}));
     const messageId: string | undefined = body.message_id;
     if (!messageId) throw new Error("message_id ausente");
@@ -71,6 +176,19 @@ Deno.serve(async (req) => {
     if (msgErr) throw msgErr;
     if (!msg || msg.sender_type !== "cliente") {
       return new Response(JSON.stringify({ skipped: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    const { data: existingReply, error: existingReplyErr } = await admin
+      .from("client_messages")
+      .select("id")
+      .eq("reply_to_message_id", msg.id)
+      .eq("sender_type", "ia")
+      .maybeSingle();
+    if (existingReplyErr) throw existingReplyErr;
+    if (existingReply) {
+      return new Response(JSON.stringify({ ok: true, skipped: "already_replied" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Verifica config global
@@ -184,6 +302,7 @@ Deno.serve(async (req) => {
       sender_id: msg.sender_id, // placeholder — o campo NOT NULL exige um uuid; usar o próprio cliente evita confundir com outros advogados
       sender_type: "ia",
       recipient_id: msg.sender_id,
+      reply_to_message_id: msg.id,
       content: reply,
     });
     if (insErr) throw insErr;

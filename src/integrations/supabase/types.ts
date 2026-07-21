@@ -2832,6 +2832,7 @@ export type Database = {
           processo_id: string | null
           read_at: string | null
           recipient_id: string | null
+          reply_to_message_id: string | null
           sender_id: string
           sender_type: string
         }
@@ -2842,6 +2843,7 @@ export type Database = {
           processo_id?: string | null
           read_at?: string | null
           recipient_id?: string | null
+          reply_to_message_id?: string | null
           sender_id: string
           sender_type?: string
         }
@@ -2852,6 +2854,7 @@ export type Database = {
           processo_id?: string | null
           read_at?: string | null
           recipient_id?: string | null
+          reply_to_message_id?: string | null
           sender_id?: string
           sender_type?: string
         }
@@ -2861,6 +2864,13 @@ export type Database = {
             columns: ["processo_id"]
             isOneToOne: false
             referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_messages_reply_to_message_id_fkey"
+            columns: ["reply_to_message_id"]
+            isOneToOne: false
+            referencedRelation: "client_messages"
             referencedColumns: ["id"]
           },
         ]
