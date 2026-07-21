@@ -17,8 +17,9 @@ export default function PortalLogin() {
   const { toast } = useToast();
 
   if (user) {
-    return <Navigate to="/portal" replace />;
+    return <Navigate to="/portal-cliente" replace />;
   }
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
