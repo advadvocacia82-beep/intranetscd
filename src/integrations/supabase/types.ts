@@ -259,6 +259,7 @@ export type Database = {
           advbox_id: number
           cnpj: string | null
           cpf: string | null
+          cpf_digits: string | null
           created_at: string
           document: string | null
           email: string | null
@@ -273,6 +274,7 @@ export type Database = {
           advbox_id: number
           cnpj?: string | null
           cpf?: string | null
+          cpf_digits?: string | null
           created_at?: string
           document?: string | null
           email?: string | null
@@ -287,6 +289,7 @@ export type Database = {
           advbox_id?: number
           cnpj?: string | null
           cpf?: string | null
+          cpf_digits?: string | null
           created_at?: string
           document?: string | null
           email?: string | null
@@ -3531,6 +3534,7 @@ export type Database = {
           cargo_contato: string | null
           contato_principal: string | null
           cpf_cnpj: string | null
+          cpf_digits: string | null
           created_at: string
           created_by: string
           email: string | null
@@ -3546,6 +3550,7 @@ export type Database = {
           cargo_contato?: string | null
           contato_principal?: string | null
           cpf_cnpj?: string | null
+          cpf_digits?: string | null
           created_at?: string
           created_by: string
           email?: string | null
@@ -3561,6 +3566,7 @@ export type Database = {
           cargo_contato?: string | null
           contato_principal?: string | null
           cpf_cnpj?: string | null
+          cpf_digits?: string | null
           created_at?: string
           created_by?: string
           email?: string | null
@@ -4896,6 +4902,13 @@ export type Database = {
             referencedColumns: ["advbox_id"]
           },
           {
+            foreignKeyName: "fin_alerts_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["advbox_client_id"]
+          },
+          {
             foreignKeyName: "fin_alerts_lancamento_id_fkey"
             columns: ["lancamento_id"]
             isOneToOne: false
@@ -5213,6 +5226,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "advbox_clients"
             referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["advbox_client_id"]
           },
           {
             foreignKeyName: "fin_lancamentos_conta_origem_id_fkey"
@@ -6550,6 +6570,7 @@ export type Database = {
           consentimento_at: string | null
           consentimento_lgpd: boolean
           cpf: string
+          cpf_digits: string | null
           created_at: string
           email: string | null
           id: string
@@ -6574,6 +6595,7 @@ export type Database = {
           consentimento_at?: string | null
           consentimento_lgpd?: boolean
           cpf: string
+          cpf_digits?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -6598,6 +6620,7 @@ export type Database = {
           consentimento_at?: string | null
           consentimento_lgpd?: boolean
           cpf?: string
+          cpf_digits?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -6730,6 +6753,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "portal_documentos_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
+          },
+          {
             foreignKeyName: "portal_documentos_processo_id_fkey"
             columns: ["processo_id"]
             isOneToOne: false
@@ -6788,6 +6818,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "portal_duvidas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
+          },
+          {
             foreignKeyName: "portal_duvidas_processo_id_fkey"
             columns: ["processo_id"]
             isOneToOne: false
@@ -6838,6 +6875,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_logs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
           },
         ]
       }
@@ -6970,6 +7014,13 @@ export type Database = {
             referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "portal_notif_prefs_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: true
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
+          },
         ]
       }
       portal_processos_vinculados: {
@@ -7048,6 +7099,13 @@ export type Database = {
             referencedRelation: "v_portal_clientes_admin"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "portal_processos_vinculados_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
+          },
         ]
       }
       portal_verificacao_codigos: {
@@ -7088,6 +7146,70 @@ export type Database = {
           whatsapp?: string
         }
         Relationships: []
+      }
+      portal_vinculo_falhas: {
+        Row: {
+          cliente_nome: string | null
+          cpf_digits: string | null
+          created_at: string
+          detalhes: Json | null
+          id: string
+          motivo: string
+          portal_cliente_id: string | null
+          resolvido: boolean
+          resolvido_at: string | null
+          resolvido_por: string | null
+          updated_at: string
+        }
+        Insert: {
+          cliente_nome?: string | null
+          cpf_digits?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          motivo: string
+          portal_cliente_id?: string | null
+          resolvido?: boolean
+          resolvido_at?: string | null
+          resolvido_por?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cliente_nome?: string | null
+          cpf_digits?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          id?: string
+          motivo?: string
+          portal_cliente_id?: string | null
+          resolvido?: boolean
+          resolvido_at?: string | null
+          resolvido_por?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_vinculo_falhas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "portal_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_vinculo_falhas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_clientes_admin"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_vinculo_falhas_portal_cliente_id_fkey"
+            columns: ["portal_cliente_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["portal_cliente_id"]
+          },
+        ]
       }
       prazos_processuais: {
         Row: {
@@ -11848,6 +11970,23 @@ export type Database = {
           user_id?: string | null
           whatsapp?: string | null
           whatsapp_verificado?: boolean | null
+        }
+        Relationships: []
+      }
+      v_portal_diagnostico: {
+        Row: {
+          advbox_client_id: number | null
+          advbox_client_name: string | null
+          cpf: string | null
+          cpf_digits: string | null
+          motivo_provavel: string | null
+          nome: string | null
+          portal_cliente_id: string | null
+          processos_advbox: number | null
+          processos_vinculados: number | null
+          status: string | null
+          status_sincronizacao: string | null
+          ultima_sincronizacao_advbox: string | null
         }
         Relationships: []
       }
