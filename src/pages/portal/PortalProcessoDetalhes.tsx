@@ -43,7 +43,8 @@ export default function PortalProcessoDetalhes() {
       const rows = (query.state.data as any[] | undefined) || [];
       const latest = rows[0];
       if (!latest) return false;
-      if (latest.explicacao_status === "ok" || latest.explicacao_status === "glossario") return false;
+      const done = ["ok", "glossario", "sem_conteudo", "erro"];
+      if (done.includes(latest.explicacao_status)) return false;
       return 15000;
     },
     queryFn: async () => {
@@ -156,6 +157,58 @@ export default function PortalProcessoDetalhes() {
   );
 }
 
+function MovimentacaoConteudo({ mov, falar, destaque = false }: { mov: any; falar: (t: string) => void; destaque?: boolean }) {
+  const [expandido, setExpandido] = useState(false);
+  const explicacao: string | null = mov.explicacao_cliente
+    || (mov.o_que_aconteceu
+      ? [mov.o_que_aconteceu, mov.o_que_significa, mov.o_que_acontece_agora].filter(Boolean).join("\n\n")
+      : null);
+  const textoTribunal: string | null = (mov.texto_original && String(mov.texto_original).trim())
+    || (mov.tipo_movimentacao && String(mov.tipo_movimentacao).trim())
+    || null;
+  const LIMITE = 480;
+  const precisaTruncar = !!(textoTribunal && textoTribunal.length > LIMITE && !expandido);
+  const textoExibido = precisaTruncar ? textoTribunal!.slice(0, LIMITE).trimEnd() + "…" : textoTribunal;
+
+  return (
+    <div className="space-y-3">
+      {explicacao && (
+        <div>
+          <p className={destaque ? "text-base leading-relaxed whitespace-pre-line" : "text-sm leading-relaxed whitespace-pre-line"}>
+            {explicacao}
+          </p>
+          {destaque && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={() => falar(explicacao)}>
+              <Volume2 className="w-4 h-4 mr-2" /> Ouvir explicação
+            </Button>
+          )}
+        </div>
+      )}
+
+      {textoTribunal ? (
+        <div className="rounded-lg border border-muted bg-muted/30 p-3">
+          <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">O que o tribunal publicou</p>
+          <p className="text-sm whitespace-pre-line text-foreground/90">{textoExibido}</p>
+          {textoTribunal.length > LIMITE && (
+            <button
+              type="button"
+              className="mt-2 text-xs font-medium text-primary hover:underline"
+              onClick={() => setExpandido((v) => !v)}
+            >
+              {expandido ? "Ver menos" : "Ver mais"}
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground italic flex items-start gap-1.5">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden />
+          O tribunal registrou este andamento sem publicar o texto detalhado. Se precisar de mais informações, envie sua dúvida abaixo.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TimelineSection({
   loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar,
 }: {
@@ -194,93 +247,38 @@ function TimelineSection({
           )}
 
           {previousVisible.length > 0 && (
-            <ol className="relative border-l-2 border-muted pl-6 space-y-3">
+            <ol className="relative border-l-2 border-muted pl-6 space-y-4">
               {previousVisible.map((m: any) => (
                 <li key={m.id} className="relative">
                   <span className="absolute -left-[31px] top-1.5 w-3 h-3 rounded-full bg-muted-foreground/40 border-2 border-background" />
-                  <div className="flex flex-col gap-1">
+                  <div className="space-y-2">
                     <p className="text-sm font-medium text-muted-foreground">
                       {m.data_movimentacao && format(new Date(m.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
                       <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
                     </p>
-                    {m.tipo_movimentacao && (
-                      <p className="text-base leading-snug">{m.tipo_movimentacao}</p>
-                    )}
-                    {m.texto_original && (
-                      <details className="text-xs mt-1">
-                        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                          Ver texto original do tribunal
-                        </summary>
-                        <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
-                          {m.texto_original}
-                        </p>
-                      </details>
-                    )}
+                    <MovimentacaoConteudo mov={m} falar={falar} />
                   </div>
                 </li>
               ))}
             </ol>
           )}
 
-          {latest && (() => {
-            const explicacaoPronta = latest.explicacao_status === "ok" || latest.explicacao_status === "glossario";
-            const textoExplicacao: string | null = latest.explicacao_cliente
-              || (latest.o_que_aconteceu
-                ? [latest.o_que_aconteceu, latest.o_que_significa, latest.o_que_acontece_agora].filter(Boolean).join("\n\n")
-                : null);
-            return (
-              <Card className="border-primary border-2 shadow-md">
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex flex-col gap-1">
-                      <Badge className="bg-primary w-fit"><Sparkles size={12} className="mr-1" /> Última atualização</Badge>
-                      <CardTitle className="text-base font-medium text-muted-foreground">
-                        {latest.data_movimentacao && format(new Date(latest.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                        <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
-                      </CardTitle>
-                      {latest.tipo_movimentacao && (
-                        <Badge variant="secondary" className="w-fit">{latest.tipo_movimentacao}</Badge>
-                      )}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {explicacaoPronta && textoExplicacao ? (
-                    <>
-                      <p className="text-base leading-relaxed whitespace-pre-line">{textoExplicacao}</p>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <Button variant="ghost" size="sm" onClick={() => falar(textoExplicacao)}>
-                          <Volume2 className="w-4 h-4 mr-2" /> Ouvir explicação
-                        </Button>
-                        {latest.texto_original && (
-                          <details className="text-sm">
-                            <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
-                              Ver texto original do tribunal
-                            </summary>
-                            <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
-                              {latest.texto_original}
-                            </p>
-                          </details>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="p-3 rounded-lg bg-muted/40 flex gap-2">
-                        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden />
-                        <p className="text-sm text-muted-foreground leading-relaxed">
-                          Atualização recebida do tribunal. A explicação em linguagem simples estará disponível em instantes.
-                        </p>
-                      </div>
-                      {latest.texto_original && (
-                        <p className="p-3 bg-muted/20 rounded text-sm whitespace-pre-line">{latest.texto_original}</p>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })()}
+          {latest && (
+            <Card className="border-primary border-2 shadow-md">
+              <CardHeader className="pb-3">
+                <div className="flex flex-col gap-1">
+                  <Badge className="bg-primary w-fit"><Sparkles size={12} className="mr-1" /> Última atualização</Badge>
+                  <CardTitle className="text-base font-medium text-muted-foreground">
+                    {latest.data_movimentacao && format(new Date(latest.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                    <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
+                  </CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <MovimentacaoConteudo mov={latest} falar={falar} destaque />
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
     </div>

@@ -86,7 +86,9 @@ Deno.serve(async (req) => {
   let processed = 0, fromCache = 0, fromAI = 0, fromGlossario = 0, errors = 0;
 
   try {
-    let q = sb.from('portal_movimentacoes').select('id, texto_original, texto_hash, explicacao_tentativas, processo_id').eq('explicacao_status', 'pendente');
+    // Frente 2: o glossário já foi aplicado pelo trigger BEFORE INSERT.
+    // A IA aqui é apenas melhoria opcional para linhas que ainda estão pendentes ou glossário e têm texto rico.
+    let q = sb.from('portal_movimentacoes').select('id, texto_original, texto_hash, explicacao_tentativas, processo_id, explicacao_status').in('explicacao_status', ['pendente', 'glossario']);
     if (body.movimentacao_id) q = q.eq('id', body.movimentacao_id).limit(1);
     else if (body.portal_cliente_id) {
       const { data: vinc } = await sb.from('portal_processos_vinculados').select('id').eq('portal_cliente_id', body.portal_cliente_id);
