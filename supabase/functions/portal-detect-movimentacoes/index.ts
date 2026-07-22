@@ -76,34 +76,26 @@ Deno.serve(async (req) => {
         (a: any, b: any) => new Date(b.data_movimentacao || 0).getTime() - new Date(a.data_movimentacao || 0).getTime(),
       )[0];
       if (ultimaInserida) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Gera explicação em segundo plano (cache-first). Não bloqueia esta função.
         try {
-          const ctrl = new AbortController();
-          timer = setTimeout(() => ctrl.abort(), 9000);
-          const tr = await fetch(`${SUPABASE_URL}/functions/v1/portal-traduzir-movimentacao`, {
+          fetch(`${SUPABASE_URL}/functions/v1/gerar-explicacoes`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
             body: JSON.stringify({ movimentacao_id: ultimaInserida.id }),
-            signal: ctrl.signal,
-          });
-          clearTimeout(timer);
-          timer = undefined;
-          const trJson = await tr.json().catch(() => ({}));
+          }).catch(() => {});
+        } catch (_) { /* noop */ }
 
-          // Envia WA se cliente ativo, aceita e (importante || receber_todas)
-          const podeNotificar =
-            cliente?.status === 'ativo' &&
-            cliente?.whatsapp &&
-            (prefs?.receber_todas ?? true) &&
-            (!prefs?.so_importantes || trJson?.importante === true);
+        // Envio de WhatsApp — usa preferências (não depende mais do resultado da IA).
+        const podeNotificar =
+          cliente?.status === 'ativo' &&
+          cliente?.whatsapp &&
+          (prefs?.receber_todas ?? true) &&
+          !prefs?.so_importantes; // "só importantes" agora só é aplicado após a IA processar
 
-          if (podeNotificar) {
-            const nome = cliente?.nome ?? 'Cliente';
-            const linha1 = trJson?.o_que_aconteceu ?? 'Há uma novidade no seu processo.';
-            const linha2 = trJson?.o_que_significa ?? '';
-            const acao = trJson?.precisa_acao && trJson?.proximo_passo ? `\n\n📌 *Próximo passo:* ${trJson.proximo_passo}` : '';
-            const msg = `Olá, ${nome}. 👋\n\nHá uma atualização no seu processo *${v.numero_processo ?? ''}*:\n\n${linha1}${linha2 ? `\n${linha2}` : ''}${acao}\n\nAcesse o Portal do Cliente para ver mais detalhes.`;
-
+        if (podeNotificar) {
+          const nome = cliente?.nome ?? 'Cliente';
+          const msg = `Olá, ${nome}. 👋\n\nHá uma nova atualização no seu processo *${v.numero_processo ?? ''}*.\n\nAcesse o Portal do Cliente para ver a explicação em linguagem simples.`;
+          try {
             const phone = (cliente!.whatsapp!.replace(/\D/g, '')).replace(/^(?!55)/, '55');
             const resp = await fetch(`https://api.z-api.io/instances/${ZAPI_INSTANCE}/token/${ZAPI_TOKEN}/send-text`, {
               method: 'POST',
@@ -117,11 +109,9 @@ Deno.serve(async (req) => {
               enviada_at: new Date().toISOString(),
             }).eq('id', ultimaInserida.id);
             if (ok) enviadasWa++;
+          } catch (err) {
+            console.error('erro wa mov', ultimaInserida.id, err);
           }
-        } catch (err) {
-          console.error('erro tradução/wa mov', ultimaInserida.id, err);
-        } finally {
-          if (timer) clearTimeout(timer);
         }
       }
 
