@@ -54,7 +54,11 @@ function DiagnosticoTab() {
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
-  const semVinculo = data.filter((d) => (d.processos_vinculados ?? 0) === 0).length;
+  const semVinculo = data.filter((d) => {
+    const m = MOTIVO_LABEL[d.motivo_provavel];
+    return (d.processos_vinculados ?? 0) === 0 && !m?.neutro && d.motivo_provavel !== 'ok';
+  }).length;
+
 
   return (
     <div className="space-y-4">
