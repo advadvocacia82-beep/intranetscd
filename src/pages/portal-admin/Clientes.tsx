@@ -12,8 +12,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn, Upload, FileText } from "lucide-react";
+import { MoreHorizontal, Plus, Copy, Send, KeyRound, Ban, CheckCircle2, Trash2, Pencil, RefreshCw, Loader2, LogIn, Upload, FileText, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
+import { Link } from "react-router-dom";
 
 function maskCPF(v: string) {
   if (!v) return "";
@@ -47,6 +48,20 @@ export default function Clientes() {
       const syncMap = new Map<string, any>((sync || []).map((s: any) => [s.id, s]));
       return (view || []).map((c: any) => ({ ...c, ...(syncMap.get(c.id) || {}) })) as any[];
     },
+  });
+
+  const { data: falhas = [] } = useQuery({
+    queryKey: ["portal-vinculo-falhas-abertas"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("portal_vinculo_falhas" as any)
+        .select("id, cliente_nome, motivo, created_at")
+        .eq("resolvido", false)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      return (data || []) as any[];
+    },
+    staleTime: 60_000,
   });
 
   const filtered = clientes.filter((c) => {
@@ -102,6 +117,23 @@ export default function Clientes() {
 
   return (
     <div className="space-y-4">
+      {falhas.length > 0 && (
+        <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-destructive">
+              {falhas.length} {falhas.length === 1 ? "cliente sem processo vinculado" : "clientes sem processo vinculado"} — verificar
+            </p>
+            <p className="text-xs text-destructive/80 mt-0.5 truncate">
+              {falhas.slice(0, 3).map((f) => f.cliente_nome || "—").join(" · ")}
+              {falhas.length > 3 ? ` +${falhas.length - 3}` : ""}
+            </p>
+          </div>
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/portal-admin/configuracoes">Ver diagnóstico</Link>
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 items-center">
         <Input placeholder="Buscar por nome, CPF, WhatsApp ou e-mail..." value={busca} onChange={(e) => setBusca(e.target.value)} className="max-w-md" />
         <Button variant="outline" size="sm" onClick={() => refetch()}><RefreshCw className="w-4 h-4 mr-1" /> Atualizar</Button>
