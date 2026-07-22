@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
 import {
   BarChart3, Download, TrendingUp, TrendingDown, DollarSign, Loader2, Search,
   Wallet, AlertTriangle, Target, Sparkles, Receipt, ArrowUpRight, ArrowDownRight,
@@ -354,7 +355,7 @@ export default function RelatoriosFinanceiros() {
   ] as const;
 
   return (
-    <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3}>
+    <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3} headerAction={<ManualHelpButton section="fin-relatorios" />}>
       <HowToUseCard
         title="Como usar — Relatórios Financeiros"
         bullets={[

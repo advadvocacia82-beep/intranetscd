@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -787,6 +788,7 @@ export default function TransacoesPage() {
       icon={Receipt}
       title="Transações"
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
+      headerAction={<ManualHelpButton section="fin-lancamentos" />}
     >
       {/* KPIs — ordem fintech fixa: Recebido, Pendente, Despesas pagas,
           Despesas pendentes. Recebido sempre à esquerda. */}
