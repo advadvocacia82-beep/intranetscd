@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2, ArrowLeft, Sparkles, Volume2, HelpCircle, Send, Clock, ChevronDown, Info,
+  FolderOpen, Download, FileText, Image as ImageIcon, File,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
