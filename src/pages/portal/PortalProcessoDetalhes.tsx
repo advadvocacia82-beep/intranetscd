@@ -104,6 +104,7 @@ export default function PortalProcessoDetalhes() {
     const latest = movimentacoes[0]; // query DESC, [0] = mais recente
     if (!latest?.texto_original) return;
     if (latest.o_que_aconteceu) return;
+    if (latest.status_traducao === "erro" || latest.status_traducao === "fallback") return;
     if (jaTraduzidos.current.has(latest.id)) return;
     if (emAndamento.current.has(latest.id)) return;
     jaTraduzidos.current.add(latest.id);
@@ -300,7 +301,7 @@ function TimelineSection({
 
           {/* Movimentação mais recente — cartão detalhado */}
           {latest && (() => {
-            const hasTranslationError = latest.status_traducao === "erro" || Boolean(translationErrors[latest.id]);
+            const hasTranslationError = latest.status_traducao === "erro" || latest.status_traducao === "fallback" || Boolean(translationErrors[latest.id]);
             return (
             <Card className="border-primary border-2 shadow-md">
               <CardHeader className="pb-3">
