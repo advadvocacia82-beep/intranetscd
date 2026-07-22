@@ -50,6 +50,20 @@ export default function Clientes() {
     },
   });
 
+  const { data: falhas = [] } = useQuery({
+    queryKey: ["portal-vinculo-falhas-abertas"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("portal_vinculo_falhas" as any)
+        .select("id, cliente_nome, motivo, created_at")
+        .eq("resolvido", false)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      return (data || []) as any[];
+    },
+    staleTime: 60_000,
+  });
+
   const filtered = clientes.filter((c) => {
     if (!busca) return true;
     const b = busca.toLowerCase();
