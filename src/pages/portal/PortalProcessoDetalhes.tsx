@@ -173,15 +173,19 @@ function MovimentacaoConteudo({ mov, falar, destaque = false }: { mov: any; fala
   return (
     <div className="space-y-3">
       {explicacao && (
-        <div>
+        <div className="space-y-3">
           <p className={destaque ? "text-base leading-relaxed whitespace-pre-line" : "text-sm leading-relaxed whitespace-pre-line"}>
             {explicacao}
           </p>
-          {destaque && (
-            <Button variant="ghost" size="sm" className="mt-2" onClick={() => falar(explicacao)}>
-              <Volume2 className="w-4 h-4 mr-2" /> Ouvir explicação
-            </Button>
-          )}
+          <Button
+            variant={destaque ? "default" : "secondary"}
+            size={destaque ? "default" : "sm"}
+            onClick={() => falar(explicacao)}
+            className="gap-2"
+          >
+            <Volume2 className={destaque ? "w-5 h-5" : "w-4 h-4"} />
+            Ouvir explicação
+          </Button>
         </div>
       )}
 
