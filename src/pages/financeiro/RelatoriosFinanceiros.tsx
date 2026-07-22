@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import HowToUseCard from "@/components/financeiro/HowToUseCard";
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
 import {
   BarChart3, Download, TrendingUp, TrendingDown, DollarSign, Loader2, Search,
   Wallet, AlertTriangle, Target, Sparkles, Receipt, ArrowUpRight, ArrowDownRight,
