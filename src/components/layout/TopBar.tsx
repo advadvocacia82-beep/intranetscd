@@ -1,4 +1,4 @@
-import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users, CheckCheck, Check, BookOpen } from "lucide-react";
+import { Bell, Sun, Moon, MessageCircle, MessageSquare, X, Users, CheckCheck, Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
@@ -123,12 +123,6 @@ export default function TopBar() {
         {today}
       </div>
       <div className="flex items-center gap-2">
-        <Link to="/manual" title="Manual de uso" data-tour="manual-button">
-          <Button variant="ghost" size="sm" className="h-9 gap-1.5 text-muted-foreground hover:text-foreground">
-            <BookOpen size={16} />
-            <span className="hidden md:inline text-xs font-medium">Manual</span>
-          </Button>
-        </Link>
         <Button
           variant="ghost"
           size="icon"

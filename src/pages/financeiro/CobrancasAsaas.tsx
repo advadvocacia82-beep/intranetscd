@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
-import ManualHelpButton from "@/components/help/ManualHelpButton";
-
 import { Banknote, Plus, RefreshCw, Search, Loader2, ExternalLink, Copy, QrCode, MessageCircle, MoreVertical, Eye, Pencil, Trash2, CheckCircle2, SlidersHorizontal, Filter } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -428,7 +426,6 @@ export default function CobrancasAsaas() {
       title="Boletos & Cobranças"
       description="Gestão de cobranças e pagamentos integrados ao Asaas"
       icon={Banknote}
-      headerAction={<ManualHelpButton section="fin-asaas" />}
     >
       <Tabs defaultValue="cobrancas" className="w-full">
         <TabsList className="mb-4 flex-wrap h-auto bg-muted/50 p-1 rounded-xl">

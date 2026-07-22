@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   DollarSign, TrendingUp, TrendingDown, ArrowRight, AlertTriangle, Wallet,
-  Receipt, Users, HelpCircle, Plus, FileText, Loader2,
+  Receipt, Users, Plus, FileText, Loader2,
 } from "lucide-react";
 import { format, parseISO, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -115,7 +115,7 @@ export default function Financeiro() {
       description={`Visão executiva — ${label}`}
       icon={DollarSign}
     >
-      {/* Cabeçalho: Período + Ajuda + Ações */}
+      {/* Cabeçalho: Período + Ações */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex flex-wrap items-center gap-1.5">
           {([
@@ -147,21 +147,6 @@ export default function Financeiro() {
           </span>
         </div>
         <div className="flex gap-2">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs">
-                <HelpCircle className="w-3.5 h-3.5" /> Ajuda
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[320px] text-xs leading-relaxed">
-              <div className="font-semibold text-sm mb-2">Sobre o Painel</div>
-              Este painel é apenas uma <b>visão executiva</b> dos dados exibidos em
-              <Link to="/financeiro/transacoes" className="text-primary underline mx-1">Transações</Link>.
-              Todos os indicadores usam a mesma base — se um valor diferir, é
-              porque o filtro de período mudou. Ao trocar o período aqui, KPIs,
-              gráficos, resumos e tabelas se atualizam em conjunto.
-            </PopoverContent>
-          </Popover>
           <Button variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => navigate("/financeiro/transacoes")}>
             <FileText className="w-3.5 h-3.5" /> Transações
           </Button>

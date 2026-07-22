@@ -9,8 +9,6 @@ import {
   CreditCard, ExternalLink, Pencil, Trash2, Eye, ChevronDown,
 } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
-import ManualHelpButton from "@/components/help/ManualHelpButton";
-
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -226,7 +224,6 @@ export default function PainelAdvbox() {
       title="Painel Financeiro (ADVBOX)"
       description="Mesma base do Financeiro Principal — visualização no estilo ADVBOX"
       icon={LayoutDashboard}
-      headerAction={<ManualHelpButton section="fin-lancamentos" />}
     >
 
       <Tabs defaultValue="dashboard" className="space-y-4">

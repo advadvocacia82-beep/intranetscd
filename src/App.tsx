@@ -13,7 +13,7 @@ import AuthPage from "@/pages/Auth";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
 import Perfil from "@/pages/Perfil";
-import Manual from "@/pages/Manual";
+
 
 // Jurídico
 import Prazos from "@/pages/juridico/Prazos";
@@ -60,8 +60,6 @@ import PrecatorioPage from "@/pages/financeiro/Precatorio";
 import CobrancasAsaas from "@/pages/financeiro/CobrancasAsaas";
 import SyncAdvbox from "@/pages/financeiro/SyncAdvbox";
 import LancamentosFinanceiros from "@/pages/financeiro/LancamentosFinanceiros";
-import ManualFinanceiroPage from "@/pages/financeiro/ManualFinanceiroPage";
-import ManualFinanceiroPrint from "@/pages/financeiro/ManualFinanceiroPrint";
 import Lancamentos from "@/pages/financeiro/Lancamentos";
 import ImportarFinanceiro from "@/pages/financeiro/ImportarFinanceiro";
 import ProjecaoFluxo from "@/pages/financeiro/ProjecaoFluxo";
@@ -267,7 +265,6 @@ const App = () => (
               >
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/perfil" element={<Perfil />} />
-                <Route path="/manual" element={<Manual />} />
 
                 {/* Jurídico (unificado com ADVBOX API) */}
                 <Route path="/juridico/clientes" element={<AdvboxClientes />} />
@@ -339,8 +336,6 @@ const App = () => (
                 <Route path="/financeiro/relatorio-clientes" element={<FinancialProtectedRoute><RelatorioPorCliente /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/projecao" element={<FinancialProtectedRoute><ProjecaoFluxo /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/lancamentos-legado" element={<FinancialProtectedRoute><LancamentosFinanceiros /></FinancialProtectedRoute>} />
-                <Route path="/financeiro/manual" element={<FinancialProtectedRoute><ManualFinanceiroPage /></FinancialProtectedRoute>} />
-                <Route path="/financeiro/manual/pdf" element={<FinancialProtectedRoute><ManualFinanceiroPrint /></FinancialProtectedRoute>} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />

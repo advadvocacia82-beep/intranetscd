@@ -11,7 +11,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ModulePage from "@/components/layout/ModulePage";
-import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,7 +126,6 @@ export default function FaturamentoPorCliente() {
       title="Faturamento por Cliente"
       description="Relatório executivo: valor contratado, recebido, a receber e projeção 6 meses"
       icon={Receipt}
-      headerAction={<ManualHelpButton section="fin-faturamento-cliente" />}
     >
       {/* Header / exports */}
       <Card className="rounded-2xl border-border/60 mb-4">

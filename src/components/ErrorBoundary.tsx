@@ -36,7 +36,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             </div>
             <h1 className="text-2xl font-bold text-foreground">Algo deu errado</h1>
             <p className="text-muted-foreground text-sm leading-relaxed">
-              Ocorreu um erro inesperado ao carregar esta página. Tente recarregar ou entre em contato com o suporte se o problema persistir.
+              Ocorreu um erro inesperado ao carregar esta página. Tente recarregar.
             </p>
             {this.state.error && (
               <details className="text-left bg-muted rounded-lg p-3 text-xs text-muted-foreground">

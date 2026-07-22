@@ -1,8 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
-import RoutePageGuide from "@/components/help/RoutePageGuide";
-import OnboardingTour from "@/components/OnboardingTour";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDocumentTitleUnread } from "@/hooks/useDocumentTitleUnread";
@@ -27,14 +25,12 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar />
         <BudgetBanner />
-        <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
-          <ErrorBoundary>
-            {!isWhatsappPage && <RoutePageGuide />}
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-      </div>
-      <OnboardingTour />
+      <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
+      </main>
     </div>
-  );
+  </div>
+);
 }
