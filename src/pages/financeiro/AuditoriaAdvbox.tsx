@@ -17,8 +17,6 @@ import { formatBRL } from "@/lib/currency-brl";
 import { Download, Loader2, RefreshCw, AlertTriangle, FileSpreadsheet, Info, ChevronRight, ChevronDown, Eye, Trash2 } from "lucide-react";
 
 import { toast } from "sonner";
-import ManualHelpButton from "@/components/help/ManualHelpButton";
-
 
 interface Ghost {
   id: string;
