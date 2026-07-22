@@ -26,19 +26,6 @@ const STEPS: Step[] = [
     placement: "right",
   },
   {
-    target: '[data-tour="manual-button"]',
-    title: "Manual completo",
-    content:
-      "Esqueceu como faz alguma coisa? Clique aqui pra abrir o manual completo. Tem passo-a-passo de cada área.",
-  },
-  {
-    target: '[data-tour="help-fab"]',
-    title: 'Botão "Ajuda" (?)',
-    content:
-      "Em qualquer tela, esse botão abre um guia rápido daquela tela específica. Use sempre que tiver dúvida.",
-    placement: "left",
-  },
-  {
     target: '[data-tour="profile-area"]',
     title: "Seu perfil",
     content:
