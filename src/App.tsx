@@ -26,6 +26,7 @@ import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
 import DecisaoForm from "@/pages/juridico/DecisaoForm";
 import Andamentos from "@/pages/juridico/Andamentos";
 import PublicacoesDJE from "@/pages/PublicacoesDJE";
+import PublicacoesDJEN from "@/pages/juridico/PublicacoesDJEN";
 import ResumoTecnico from "@/pages/juridico/ResumoTecnico";
 import InssAdministrativo from "@/pages/juridico/InssAdministrativo";
 import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
