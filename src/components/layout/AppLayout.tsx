@@ -1,7 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
-import HelpFab from "@/components/help/HelpFab";
 import RoutePageGuide from "@/components/help/RoutePageGuide";
 import OnboardingTour from "@/components/OnboardingTour";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -35,7 +34,6 @@ export default function AppLayout() {
           </ErrorBoundary>
         </main>
       </div>
-      {!isWhatsappPage && <HelpFab />}
       <OnboardingTour />
     </div>
   );
