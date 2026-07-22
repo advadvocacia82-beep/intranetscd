@@ -4717,6 +4717,33 @@ export type Database = {
         }
         Relationships: []
       }
+      explicacoes_cache: {
+        Row: {
+          criada_em: string
+          explicacao: string
+          id: string
+          texto_hash: string
+          texto_original: string | null
+          usos: number
+        }
+        Insert: {
+          criada_em?: string
+          explicacao: string
+          id?: string
+          texto_hash: string
+          texto_original?: string | null
+          usos?: number
+        }
+        Update: {
+          criada_em?: string
+          explicacao?: string
+          id?: string
+          texto_hash?: string
+          texto_original?: string | null
+          usos?: number
+        }
+        Relationships: []
+      }
       exportacoes_contabeis: {
         Row: {
           arquivo_url: string | null
@@ -6892,6 +6919,10 @@ export type Database = {
           data_movimentacao: string | null
           enviada_at: string | null
           enviada_whatsapp: boolean | null
+          explicacao_cliente: string | null
+          explicacao_gerada_em: string | null
+          explicacao_status: string
+          explicacao_tentativas: number
           id: string
           importante: boolean | null
           o_que_acontece_agora: string | null
@@ -6903,6 +6934,7 @@ export type Database = {
           proximo_passo: string | null
           status_traducao: string | null
           status_whatsapp: string | null
+          texto_hash: string | null
           texto_original: string | null
           texto_traduzido: string | null
           tipo_movimentacao: string | null
@@ -6916,6 +6948,10 @@ export type Database = {
           data_movimentacao?: string | null
           enviada_at?: string | null
           enviada_whatsapp?: boolean | null
+          explicacao_cliente?: string | null
+          explicacao_gerada_em?: string | null
+          explicacao_status?: string
+          explicacao_tentativas?: number
           id?: string
           importante?: boolean | null
           o_que_acontece_agora?: string | null
@@ -6927,6 +6963,7 @@ export type Database = {
           proximo_passo?: string | null
           status_traducao?: string | null
           status_whatsapp?: string | null
+          texto_hash?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
           tipo_movimentacao?: string | null
@@ -6940,6 +6977,10 @@ export type Database = {
           data_movimentacao?: string | null
           enviada_at?: string | null
           enviada_whatsapp?: boolean | null
+          explicacao_cliente?: string | null
+          explicacao_gerada_em?: string | null
+          explicacao_status?: string
+          explicacao_tentativas?: number
           id?: string
           importante?: boolean | null
           o_que_acontece_agora?: string | null
@@ -6951,6 +6992,7 @@ export type Database = {
           proximo_passo?: string | null
           status_traducao?: string | null
           status_whatsapp?: string | null
+          texto_hash?: string | null
           texto_original?: string | null
           texto_traduzido?: string | null
           tipo_movimentacao?: string | null
@@ -12082,6 +12124,10 @@ export type Database = {
       fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       fin_parcela_total: { Args: { p_text: string }; Returns: number }
+      fin_texto_hash_movimentacao: {
+        Args: { p_texto: string }
+        Returns: string
+      }
       get_agent_effective_config: {
         Args: { p_agent_id: string }
         Returns: Json
