@@ -24,8 +24,15 @@ import {
   BarChart3,
   MessageCircle,
   HardDrive,
-  Database,
   CreditCard,
+  Newspaper,
+  Activity,
+  CalendarClock,
+  CheckSquare,
+  GitBranch,
+  Landmark,
+  FileCheck,
+  ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -41,8 +48,13 @@ import logo from "@/assets/logo-scd.jpeg";
 interface NavChild {
   label: string;
   path: string;
-  // Badge sutil exibido após o label (ex.: "via ADVBox" para itens jurídicos consumindo dados ADVBox)
-  badge?: string;
+  icon?: React.ElementType;
+  /** Grupo dentro da seção (ex.: "CADASTROS") */
+  group?: string;
+  /** Marca como sincronizado com ADVBox (dot em vez de badge de texto) */
+  advboxSync?: boolean;
+  /** Sinônimos para a busca do menu */
+  synonyms?: string[];
 }
 
 interface NavSection {
@@ -52,7 +64,12 @@ interface NavSection {
   children?: NavChild[];
   adminOnly?: boolean;
   moduleKey?: string;
+  /** Ordem dos grupos dentro da seção */
+  groupOrder?: string[];
+  /** Legenda no rodapé do grupo (ex.: legenda ADVBox) */
+  footerNote?: string;
 }
+
 
 const navSections: NavSection[] = [
   {
