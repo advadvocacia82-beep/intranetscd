@@ -180,8 +180,8 @@ Deno.serve(async (req) => {
   } catch (e) {
     const raw = (e as Error).message || '';
     console.error('[portal-verificar-codigo] error:', raw);
-    // Devolve 200 com error amigável para não disparar "non-2xx" no cliente.
-    return new Response(JSON.stringify({ error: friendly(raw) }), {
+    // Devolve 200 com error amigável + detail com o motivo real (para diagnóstico do cliente/escritório).
+    return new Response(JSON.stringify({ error: friendly(raw), detail: raw }), {
       status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }

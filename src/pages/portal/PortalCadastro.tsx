@@ -62,11 +62,18 @@ export default function PortalCadastro() {
       const { data, error } = await supabase.functions.invoke("portal-verificar-codigo", {
         body: { cpf: unmask(cpf), whatsapp: unmask(whatsapp), code: codigo, nome, senha, email: email.trim().toLowerCase(), finalidade: "cadastro" },
       });
-      if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+      const payload = (data as any) || {};
+      if (error || payload.error) {
+        const titulo = payload.error || error?.message || "Erro ao concluir cadastro";
+        const detalhe = payload.detail && payload.detail !== payload.error ? String(payload.detail) : undefined;
+        toast({ variant: "destructive", title: titulo, description: detalhe });
+        setLoading(false);
+        return;
+      }
       setDone(true);
-      await supabase.auth.signInWithPassword({ email: (data as any).email, password: senha });
+      await supabase.auth.signInWithPassword({ email: payload.email, password: senha });
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Erro", description: err.message });
+      toast({ variant: "destructive", title: "Erro inesperado", description: err.message });
     } finally { setLoading(false); }
   };
 
