@@ -60,8 +60,8 @@ beforeEach(() => {
   movimentacoesFixture = [];
 });
 
-describe("PortalProcessoDetalhes — estados de explicação", () => {
-  it("mostra aviso discreto (sem spinner infinito) quando status = pendente", async () => {
+describe("PortalProcessoDetalhes — card sempre com conteúdo", () => {
+  it("sempre exibe o texto do tribunal, mesmo sem explicação simples", async () => {
     movimentacoesFixture = [
       {
         id: "m1",
@@ -74,52 +74,50 @@ describe("PortalProcessoDetalhes — estados de explicação", () => {
     ];
     renderPage();
     await waitFor(() =>
-      expect(
-        screen.getByText(/explicação em linguagem simples estará disponível em instantes/i),
-      ).toBeInTheDocument(),
+      expect(screen.getByText(/O que o tribunal publicou/i)).toBeInTheDocument(),
     );
     expect(screen.getByText(/Autos conclusos para despacho\./i)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/estará disponível em instantes/i),
+    ).not.toBeInTheDocument();
   });
 
-  it("também mostra o aviso quando status = erro, sem quebrar a tela", async () => {
-    movimentacoesFixture = [
-      {
-        id: "m2",
-        data_movimentacao: "2026-07-19",
-        tipo_movimentacao: "Intimação",
-        texto_original: "Intimação da parte autora.",
-        explicacao_status: "erro",
-        explicacao_cliente: null,
-      },
-    ];
-    renderPage();
-    await waitFor(() =>
-      expect(
-        screen.getByText(/explicação em linguagem simples estará disponível em instantes/i),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.getByText(/Intimação da parte autora\./i)).toBeInTheDocument();
-  });
-
-  it("renderiza a explicação pronta quando status = ok", async () => {
+  it("mostra explicação simples acima e texto do tribunal abaixo quando ambos existem", async () => {
     movimentacoesFixture = [
       {
         id: "m3",
         data_movimentacao: "2026-07-18",
         tipo_movimentacao: "Sentença",
-        texto_original: "Sentença proferida.",
+        texto_original: "Sentença proferida nos autos.",
         explicacao_status: "ok",
         explicacao_cliente: "O juiz decidiu esta etapa do seu processo.",
       },
     ];
     renderPage();
     await waitFor(() =>
+      expect(screen.getByText(/O juiz decidiu esta etapa do seu processo\./i)).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Sentença proferida nos autos\./i)).toBeInTheDocument();
+    expect(screen.getByText(/O que o tribunal publicou/i)).toBeInTheDocument();
+  });
+
+  it("mostra aviso discreto quando o tribunal não publicou texto algum", async () => {
+    movimentacoesFixture = [
+      {
+        id: "m4",
+        data_movimentacao: "2026-07-15",
+        tipo_movimentacao: null,
+        texto_original: null,
+        explicacao_status: "sem_conteudo",
+        explicacao_cliente: null,
+      },
+    ];
+    renderPage();
+    await waitFor(() =>
       expect(
-        screen.getByText(/O juiz decidiu esta etapa do seu processo\./i),
+        screen.getByText(/sem publicar o texto detalhado/i),
       ).toBeInTheDocument(),
     );
-    expect(
-      screen.queryByText(/explicação em linguagem simples estará disponível em instantes/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/O que o tribunal publicou/i)).not.toBeInTheDocument();
   });
 });
