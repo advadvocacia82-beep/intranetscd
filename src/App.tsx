@@ -338,6 +338,8 @@ const App = () => (
                 <Route path="/financeiro/relatorio-clientes" element={<FinancialProtectedRoute><RelatorioPorCliente /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/projecao" element={<FinancialProtectedRoute><ProjecaoFluxo /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/lancamentos-legado" element={<FinancialProtectedRoute><LancamentosFinanceiros /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/manual" element={<FinancialProtectedRoute><ManualFinanceiroPage /></FinancialProtectedRoute>} />
+                <Route path="/manual" element={<Manual />} />
 
                 {/* CRM */}
                 <Route path="/crm/clientes" element={<Clientes />} />
