@@ -274,7 +274,7 @@ const App = () => (
                 <Route path="/juridico/processos" element={<AdvboxProcessos />} />
                 <Route path="/juridico/processos/:id" element={<AdvboxProcessoDetalhes />} />
                 <Route path="/juridico/andamentos" element={<Andamentos />} />
-                <Route path="/publicacoes-dje" element={<Navigate to="/juridico/publicacoes" replace />} />
+                <Route path="/publicacoes-dje" element={<PublicacoesDJE />} />
                 <Route path="/juridico/prazos" element={<Prazos />} />
                 <Route path="/juridico/tarefas" element={<Tarefas />} />
                 <Route path="/juridico/publicacoes" element={<PublicacoesDJEN />} />
