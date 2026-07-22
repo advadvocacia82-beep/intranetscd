@@ -70,10 +70,7 @@ async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 5):
 
   const baseHeaders = {
     "User-Agent": BROWSER_UA,
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
-    "Referer": "https://comunica.pje.jus.br/",
-    "Origin": "https://comunica.pje.jus.br",
+    "Accept": "application/json",
   };
   const mergedInit: RequestInit = {
     ...init,
