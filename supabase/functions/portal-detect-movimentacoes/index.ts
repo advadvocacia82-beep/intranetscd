@@ -76,9 +76,10 @@ Deno.serve(async (req) => {
         (a: any, b: any) => new Date(b.data_movimentacao || 0).getTime() - new Date(a.data_movimentacao || 0).getTime(),
       )[0];
       if (ultimaInserida) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 9000);
+          timer = setTimeout(() => ctrl.abort(), 9000);
           const tr = await fetch(`${SUPABASE_URL}/functions/v1/portal-traduzir-movimentacao`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
@@ -86,6 +87,7 @@ Deno.serve(async (req) => {
             signal: ctrl.signal,
           });
           clearTimeout(timer);
+          timer = undefined;
           const trJson = await tr.json().catch(() => ({}));
 
           // Envia WA se cliente ativo, aceita e (importante || receber_todas)
@@ -118,6 +120,8 @@ Deno.serve(async (req) => {
           }
         } catch (err) {
           console.error('erro tradução/wa mov', ultimaInserida.id, err);
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       }
 
