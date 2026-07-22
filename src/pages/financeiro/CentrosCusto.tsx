@@ -53,7 +53,7 @@ export default function CentrosCusto() {
   const pieData = expensesByCenter.map((e) => ({ name: e.name, value: e.totalDespesa + e.totalReceita })).filter(d => d.value > 0);
 
   return (
-    <ModulePage title="Centros de Custo" description="Agrupamento por centro de custo da ADVBOX" icon={DollarSign}>
+    <ModulePage title="Centros de Custo" description="Agrupamento por centro de custo da ADVBOX" icon={DollarSign} headerAction={<ManualHelpButton section="fin-config" />}>
       <HowToUseCard
         title="Como usar — Centros de Custo"
         bullets={[
