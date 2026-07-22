@@ -225,6 +225,7 @@ export default function PainelAdvbox() {
       title="Painel Financeiro (ADVBOX)"
       description="Mesma base do Financeiro Principal — visualização no estilo ADVBOX"
       icon={LayoutDashboard}
+      headerAction={<ManualHelpButton section="financeiro" />}
     >
 
       <Tabs defaultValue="dashboard" className="space-y-4">
