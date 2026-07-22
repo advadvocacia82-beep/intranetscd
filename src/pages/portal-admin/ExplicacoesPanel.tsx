@@ -17,7 +17,7 @@ export default function ExplicacoesPanel() {
     queryKey: ["explicacoes-stats"],
     queryFn: async () => {
       const buckets = ["ok", "pendente", "erro", "glossario"] as const;
-      const counts: Record<string, number> = {};
+      const counts: Record<string, number> = { ok: 0, pendente: 0, erro: 0, glossario: 0 };
       await Promise.all(
         buckets.map(async (s) => {
           const { count } = await supabase
@@ -34,7 +34,14 @@ export default function ExplicacoesPanel() {
         .from("explicacoes_cache" as any)
         .select("usos");
       const totalUsos = (usos || []).reduce((s: number, r: any) => s + (r.usos || 0), 0);
-      return { ...counts, cacheCount: cacheCount || 0, totalUsos };
+      return {
+        ok: counts.ok,
+        pendente: counts.pendente,
+        erro: counts.erro,
+        glossario: counts.glossario,
+        cacheCount: cacheCount || 0,
+        totalUsos,
+      };
     },
     refetchInterval: 30_000,
   });
