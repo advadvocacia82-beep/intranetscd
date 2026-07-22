@@ -43,7 +43,7 @@ export default function PortalProcessoDetalhes() {
       const rows = (query.state.data as any[] | undefined) || [];
       const latest = rows[0];
       if (!latest) return false;
-      const done = ["ok", "glossario", "sem_conteudo", "erro"];
+      const done = ["ok", "glossario", "sem_conteudo", "erro", "fase_classe"];
       if (done.includes(latest.explicacao_status)) return false;
       return 15000;
     },
