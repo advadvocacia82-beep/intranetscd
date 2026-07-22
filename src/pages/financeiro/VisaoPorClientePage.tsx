@@ -346,6 +346,7 @@ export default function VisaoPorClientePage() {
       icon={Users}
       title="Financeiro — Visão por Cliente"
       description="Selecione um cliente para ver tudo dele: pagamentos, cobranças, parcelas e vencimentos em um só lugar."
+      headerAction={<ManualHelpButton section="fin-visao-cliente" />}
     >
 
       {/* KPIs globais — alinhados 1:1 com a aba Transações (fonte da verdade) */}
