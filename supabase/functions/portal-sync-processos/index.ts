@@ -359,10 +359,13 @@ async function marcarSync(sb: any, portalClienteId: string, result: any) {
     detalhes: result,
   });
 
-  // Registra/atualiza falha estruturada quando o cliente não terminou com processos
-  const falhou = result.status !== 'ok' || (result.processos ?? 0) === 0;
+  // Registra/atualiza falha estruturada quando o cliente não terminou com processos.
+  // Estados definitivos (sem CNJ / sem andamentos) NÃO são tratados como falha de vínculo:
+  // são situações estruturais do ADVBox, não pendências de sincronização.
+  const definitivos = new Set(['sem_processos', 'sem_andamentos']);
+  const falhouReal = result.status !== 'ok' && !definitivos.has(result.status);
   try {
-    if (falhou) {
+    if (falhouReal) {
       const { data: pc } = await sb
         .from('portal_clientes')
         .select('nome, cpf_digits')
@@ -372,7 +375,7 @@ async function marcarSync(sb: any, portalClienteId: string, result: any) {
         portal_cliente_id: portalClienteId,
         cliente_nome: pc?.nome ?? null,
         cpf_digits: pc?.cpf_digits ?? null,
-        motivo: result.status || 'sem_processos',
+        motivo: result.status || 'sync_pendente',
         detalhes: {
           mensagem: result.mensagem,
           advbox_client_id: result.advbox_client_id,
@@ -391,3 +394,4 @@ async function marcarSync(sb: any, portalClienteId: string, result: any) {
     console.error('[portal-sync-processos] registrar falha', e);
   }
 }
+
