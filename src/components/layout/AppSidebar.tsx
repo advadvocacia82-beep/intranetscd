@@ -480,48 +480,42 @@ export default function AppSidebar() {
               </button>
               {!collapsed && expanded && section.children && (
                 <div className="ml-5 pl-4 border-l border-sidebar-border/50 mt-1 space-y-0.5">
-                  {section.children.map((child) => {
-                    const isMensagens = child.path === "/comunicacao/mensagens";
+                  {(() => {
+                    // Agrupamento opcional (Jurídico usa groupOrder)
+                    const useGroups = !!section.groupOrder && section.children!.some((c) => c.group);
+                    if (!useGroups) {
+                      return section.children!.map((child) => renderChild(child));
+                    }
+                    const order = section.groupOrder!;
+                    const grouped = order
+                      .map((g) => ({ group: g, items: section.children!.filter((c) => c.group === g) }))
+                      .filter((x) => x.items.length > 0);
                     return (
-                      <Link
-                        key={child.path}
-                        to={child.path}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-md text-[12px] transition-all duration-150 ${
-                          isActive(child.path)
-                            ? "bg-sidebar-primary/15 text-sidebar-primary font-semibold"
-                            : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
-                        }`}
-                      >
-                        <span className="flex-1 truncate" title={child.label}>{child.label}</span>
-                        {/* Badge sutil "via ADVBox" para itens jurídicos/financeiros que consomem ADVBox (V16) */}
-                        {child.badge && (
-                          <span
-                            title="Dados oriundos da integração ADVBox"
-                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-sidebar-accent/40 text-sidebar-foreground/55 border border-sidebar-border/60"
-                          >
-                            <Database className="w-2.5 h-2.5" />
-                            {child.badge}
-                          </span>
+                      <>
+                        {grouped.map(({ group, items }, idx) => (
+                          <div key={group} className={idx > 0 ? "mt-2" : ""}>
+                            <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                              {group}
+                            </div>
+                            {items.map((child) => renderChild(child))}
+                          </div>
+                        ))}
+                        {section.footerNote && (
+                          <div className="px-3 pt-2 mt-1 border-t border-sidebar-border/40 text-[10px] text-sidebar-foreground/45 flex items-center gap-1.5">
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-sidebar-primary/70" />
+                            <span>sincronizado com ADVBOX</span>
+                          </div>
                         )}
-                        {isMensagens && unreadInternal > 0 && (
-                          <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
-                            {unreadInternal > 99 ? "99+" : unreadInternal}
-                          </span>
-                        )}
-                        {child.path === "/juridico/publicacoes" && djenNovas > 0 && (
-                          <span className="min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
-                            {djenNovas > 99 ? "99+" : djenNovas}
-                          </span>
-                        )}
-                      </Link>
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
               )}
             </div>
           );
         })}
       </nav>
+
 
       {/* User + Logout */}
       <div data-tour="profile-area" className="border-t border-sidebar-border p-3">
