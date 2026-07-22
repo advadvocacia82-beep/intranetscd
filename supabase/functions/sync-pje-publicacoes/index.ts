@@ -64,20 +64,33 @@ async function searchDataJud(url: string, query: any): Promise<any> {
   }
 }
 
-async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3): Promise<any> {
+async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 5): Promise<any> {
   let lastStatus: number | null = null;
   let lastText = "";
 
+  const baseHeaders = {
+    "User-Agent": BROWSER_UA,
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+    "Referer": "https://comunica.pje.jus.br/",
+    "Origin": "https://comunica.pje.jus.br",
+  };
+  const mergedInit: RequestInit = {
+    ...init,
+    headers: { ...baseHeaders, ...(init.headers as Record<string, string> | undefined) },
+  };
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetch(url, init);
+      const response = await fetch(url, mergedInit);
       if (response.ok) {
         return { ok: true, data: await response.json() };
       }
 
       lastStatus = response.status;
       lastText = (await response.text()).substring(0, 200);
-      const shouldRetry = [429, 502, 503, 504].includes(response.status) && attempt < attempts;
+      // ComunicaPJe WAF sometimes returns 403 intermitentemente — trate como transitório
+      const shouldRetry = [403, 429, 500, 502, 503, 504].includes(response.status) && attempt < attempts;
       if (!shouldRetry) {
         return { ok: false, status: response.status, error: lastText };
       }
@@ -88,7 +101,9 @@ async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3):
       }
     }
 
-    await new Promise((resolve) => setTimeout(resolve, attempt * 800));
+    // backoff exponencial com jitter: 1s, 2s, 4s, 8s...
+    const delay = Math.min(8000, 1000 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 400);
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
 
   return { ok: false, status: lastStatus, error: lastText || "Falha ao consultar serviço externo" };
