@@ -12215,6 +12215,10 @@ export type Database = {
         }
         Returns: number
       }
+      portal_glossario_explicacao: {
+        Args: { p_texto: string }
+        Returns: string
+      }
       sync_asaas_charge_to_fin_lancamento: {
         Args: { p_charge_id: string }
         Returns: undefined
