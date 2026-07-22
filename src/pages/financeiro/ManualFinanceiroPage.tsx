@@ -24,7 +24,6 @@ import {
   Eye,
   Bell,
   BarChart3,
-  MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -526,29 +525,6 @@ export default function ManualFinanceiroPage() {
         </CardContent>
       </Card>
 
-      {/* Suporte */}
-      <Card className="rounded-2xl border-primary/30">
-        <CardContent className="p-4 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <MessageCircle className="w-8 h-8 text-primary" />
-            <div>
-              <p className="font-semibold text-sm">Não achou sua dúvida?</p>
-              <p className="text-xs text-muted-foreground">
-                Chame o Rafael Egg Nunes (IDEA) no WhatsApp.
-              </p>
-            </div>
-          </div>
-          <Button asChild size="sm">
-            <a
-              href="https://wa.me/98985946924"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Abrir WhatsApp
-            </a>
-          </Button>
-        </CardContent>
-      </Card>
     </ModulePage>
   );
 }
