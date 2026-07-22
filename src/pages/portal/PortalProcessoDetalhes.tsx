@@ -170,6 +170,41 @@ export default function PortalProcessoDetalhes() {
       />
 
       <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FolderOpen className="w-5 h-5 text-primary" aria-hidden />
+            Documentos deste processo
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loadingDocs ? (
+            <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
+          ) : documentos.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-3">Nenhum documento disponibilizado para este processo ainda.</p>
+          ) : (
+            <div className="grid gap-2">
+              {documentos.map((doc: any) => {
+                const Icon = iconeDoc(doc.mime_type);
+                return (
+                  <div key={doc.id} className="flex items-center gap-3 p-3 rounded-lg border bg-card">
+                    <div className="p-2 rounded-lg bg-primary/10 shrink-0"><Icon className="w-4 h-4 text-primary" /></div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm truncate">{doc.nome}</p>
+                      {doc.categoria && <p className="text-[11px] text-muted-foreground">{doc.categoria}</p>}
+                    </div>
+                    <Button size="sm" className="gap-1.5 shrink-0" onClick={() => baixarDoc(doc, true)}>
+                      <Download className="w-4 h-4" /> Baixar
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+
+      <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <HelpCircle className="w-5 h-5 text-primary" aria-hidden />
