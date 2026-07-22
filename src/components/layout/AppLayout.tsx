@@ -25,14 +25,12 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar />
         <BudgetBanner />
-        <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
-          <ErrorBoundary>
-            {!isWhatsappPage && <RoutePageGuide />}
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-      </div>
-      <OnboardingTour />
+      <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
+        <ErrorBoundary>
+          <Outlet />
+        </ErrorBoundary>
+      </main>
     </div>
-  );
+  </div>
+);
 }
