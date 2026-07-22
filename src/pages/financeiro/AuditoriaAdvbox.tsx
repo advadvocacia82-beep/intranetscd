@@ -217,6 +217,7 @@ export default function AuditoriaAdvbox() {
           </p>
         </div>
         <div className="flex gap-2">
+          <ManualHelpButton section="fin-auditoria" />
           <Button onClick={runAudit} disabled={loading}>
             {loading ? (<><Loader2 className="h-4 w-4 mr-2 animate-spin" />Auditando...</>) : (<><RefreshCw className="h-4 w-4 mr-2" /> Rodar auditoria</>)}
           </Button>
