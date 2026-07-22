@@ -460,24 +460,6 @@ export default function PublicacoesDJE() {
       description="Diário de Justiça Eletrônico — DJEN (Comunica PJe) + DataJud. Monitora publicações oficiais dos advogados do escritório e dispara alertas no menu lateral."
       icon={FileText}
     >
-      {syncParada && (
-        <Card className="p-3 rounded-2xl mb-4 border-amber-500/40 bg-amber-500/5">
-          <div className="flex items-start gap-2 text-sm">
-            <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-            <div className="flex-1">
-              <div className="font-semibold text-amber-800 dark:text-amber-300">
-                Sincronização automática parada há {horasDesdeSync}h
-              </div>
-              <div className="text-xs text-amber-700/80 dark:text-amber-300/70">
-                Última execução: {new Date(ultimaSync!).toLocaleString("pt-BR")}. Clique em
-                "Buscar no Comunica PJe" ou "Buscar no DataJud" para forçar uma nova sincronização.
-                O cron oficial roda 06:30 e 14:00 BRT em dias úteis.
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
-
       {/* Painel de busca */}
       <Card className="p-4 rounded-2xl mb-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
