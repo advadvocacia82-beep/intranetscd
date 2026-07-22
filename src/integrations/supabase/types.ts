@@ -4147,6 +4147,170 @@ export type Database = {
         }
         Relationships: []
       }
+      djen_monitoramentos: {
+        Row: {
+          apelido: string | null
+          ativo: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          nome_advogado: string | null
+          numero_oab: string | null
+          numero_processo: string | null
+          tipo: string
+          uf_oab: string | null
+          ultima_sincronizacao: string | null
+        }
+        Insert: {
+          apelido?: string | null
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nome_advogado?: string | null
+          numero_oab?: string | null
+          numero_processo?: string | null
+          tipo: string
+          uf_oab?: string | null
+          ultima_sincronizacao?: string | null
+        }
+        Update: {
+          apelido?: string | null
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          nome_advogado?: string | null
+          numero_oab?: string | null
+          numero_processo?: string | null
+          tipo?: string
+          uf_oab?: string | null
+          ultima_sincronizacao?: string | null
+        }
+        Relationships: []
+      }
+      djen_publicacoes: {
+        Row: {
+          advogados: Json | null
+          area_direito: string | null
+          created_at: string
+          data_disponibilizacao: string
+          destinatarios: Json | null
+          hash: string | null
+          id: string
+          id_djen: string
+          link: string | null
+          monitoramento_id: string | null
+          nome_classe: string | null
+          nome_orgao: string | null
+          numero_processo: string | null
+          numero_processo_mascara: string | null
+          observacao: string | null
+          prazo_id: string | null
+          processo_id: string | null
+          responsavel_id: string | null
+          sigla_tribunal: string | null
+          status: string
+          texto_html: string | null
+          texto_limpo: string | null
+          tipo_comunicacao: string | null
+          tipo_documento: string | null
+        }
+        Insert: {
+          advogados?: Json | null
+          area_direito?: string | null
+          created_at?: string
+          data_disponibilizacao: string
+          destinatarios?: Json | null
+          hash?: string | null
+          id?: string
+          id_djen: string
+          link?: string | null
+          monitoramento_id?: string | null
+          nome_classe?: string | null
+          nome_orgao?: string | null
+          numero_processo?: string | null
+          numero_processo_mascara?: string | null
+          observacao?: string | null
+          prazo_id?: string | null
+          processo_id?: string | null
+          responsavel_id?: string | null
+          sigla_tribunal?: string | null
+          status?: string
+          texto_html?: string | null
+          texto_limpo?: string | null
+          tipo_comunicacao?: string | null
+          tipo_documento?: string | null
+        }
+        Update: {
+          advogados?: Json | null
+          area_direito?: string | null
+          created_at?: string
+          data_disponibilizacao?: string
+          destinatarios?: Json | null
+          hash?: string | null
+          id?: string
+          id_djen?: string
+          link?: string | null
+          monitoramento_id?: string | null
+          nome_classe?: string | null
+          nome_orgao?: string | null
+          numero_processo?: string | null
+          numero_processo_mascara?: string | null
+          observacao?: string | null
+          prazo_id?: string | null
+          processo_id?: string | null
+          responsavel_id?: string | null
+          sigla_tribunal?: string | null
+          status?: string
+          texto_html?: string | null
+          texto_limpo?: string | null
+          tipo_comunicacao?: string | null
+          tipo_documento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "djen_publicacoes_monitoramento_id_fkey"
+            columns: ["monitoramento_id"]
+            isOneToOne: false
+            referencedRelation: "djen_monitoramentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      djen_sync_logs: {
+        Row: {
+          duracao_ms: number | null
+          erros: Json | null
+          executado_em: string
+          id: string
+          monitoramentos_processados: number | null
+          origem: string
+          total_encontradas: number | null
+          total_novas: number | null
+        }
+        Insert: {
+          duracao_ms?: number | null
+          erros?: Json | null
+          executado_em?: string
+          id?: string
+          monitoramentos_processados?: number | null
+          origem: string
+          total_encontradas?: number | null
+          total_novas?: number | null
+        }
+        Update: {
+          duracao_ms?: number | null
+          erros?: Json | null
+          executado_em?: string
+          id?: string
+          monitoramentos_processados?: number | null
+          origem?: string
+          total_encontradas?: number | null
+          total_novas?: number | null
+        }
+        Relationships: []
+      }
       doc_arquivos: {
         Row: {
           conteudo: string | null
