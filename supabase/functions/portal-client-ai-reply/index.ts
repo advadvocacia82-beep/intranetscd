@@ -362,10 +362,19 @@ Deno.serve(async (req) => {
       history.push({ role: "user", content: msg.content });
     }
 
-    const contextoSystem = `${nome ? `O cliente se chama ${nome}. Use o primeiro nome ao falar com ele.` : ""}${processosContexto}`;
+    // Detecta intenção: cliente pediu para explicar a última movimentação
+    const perguntaCliente = String(msg.content || "").toLowerCase();
+    const querUltimaMov = /(\bulti[mn]a?\b|recente|novidade|nov[ao]|andamento|movimenta|movimento|aconteceu|passou|explic|entend)/i.test(perguntaCliente);
+
+    const instrucaoUltimaMov = querUltimaMov
+      ? "\n\nO CLIENTE QUER SABER A ÚLTIMA MOVIMENTAÇÃO. Pegue a movimentação mais recente (a primeira listada em 'Últimas movimentações OFICIAIS do tribunal' — a com a data mais nova) do processo mais atualizado. Conte em formato de historinha bem simples, como se fosse para uma pessoa de baixa escolaridade: (1) o que o juiz/tribunal fez, (2) o que isso significa na vida dele, (3) se precisa fazer algo agora, (4) o próximo passo esperado. Use no máximo 4 frases curtas, sem juridiquês, sem markdown. Se não houver movimentação oficial, use a frase padrão indicada nas regras."
+      : "";
+
+    const contextoSystem = `${nome ? `O cliente se chama ${nome}. Use o primeiro nome ao falar com ele.` : ""}${processosContexto}${instrucaoUltimaMov}`;
     if (contextoSystem.trim()) {
       history.unshift({ role: "system", content: contextoSystem } as any);
     }
+
 
     const reply = await replyWithAI(history);
     if (!reply) throw new Error("Resposta vazia da IA");

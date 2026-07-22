@@ -19,11 +19,13 @@ const TIP_KEY = "portal_chatfab_tip_dismissed_v1";
 const FAB_SIZE = 60;
 
 const QUICK_SUGGESTIONS = [
+  "Explique a última movimentação do meu processo",
   "Qual é o andamento do meu processo?",
   "Preciso enviar algum documento?",
   "Existe audiência marcada?",
   "Qual é o próximo passo?",
 ];
+
 
 function clampPos(x: number, y: number) {
   const w = window.innerWidth;
