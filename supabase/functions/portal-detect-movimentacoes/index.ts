@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
         data_movimentacao: a.data_movimentacao,
         texto_original: [a.tipo, a.descricao].filter(Boolean).join(' — ').slice(0, 4000),
       }));
-      const { data: inseridas } = await sb.from('portal_movimentacoes').insert(rows).select('id, texto_original');
+      const { data: inseridas } = await sb.from('portal_movimentacoes').insert(rows).select('id, texto_original, data_movimentacao');
 
       novasTotal += inseridas?.length ?? 0;
 
@@ -71,14 +71,23 @@ Deno.serve(async (req) => {
         .eq('id', v.portal_cliente_id)
         .maybeSingle();
 
-      // Traduz cada nova em background
-      for (const m of inseridas ?? []) {
+      // Traduz somente a última movimentação oficial do tribunal.
+      const ultimaInserida = [...(inseridas ?? [])].sort(
+        (a: any, b: any) => new Date(b.data_movimentacao || 0).getTime() - new Date(a.data_movimentacao || 0).getTime(),
+      )[0];
+      if (ultimaInserida) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
+          const ctrl = new AbortController();
+          timer = setTimeout(() => ctrl.abort(), 9000);
           const tr = await fetch(`${SUPABASE_URL}/functions/v1/portal-traduzir-movimentacao`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
-            body: JSON.stringify({ movimentacao_id: m.id }),
+            body: JSON.stringify({ movimentacao_id: ultimaInserida.id }),
+            signal: ctrl.signal,
           });
+          clearTimeout(timer);
+          timer = undefined;
           const trJson = await tr.json().catch(() => ({}));
 
           // Envia WA se cliente ativo, aceita e (importante || receber_todas)
@@ -106,11 +115,13 @@ Deno.serve(async (req) => {
               enviada_whatsapp: ok,
               status_whatsapp: ok ? 'enviado' : `erro: ${resp.status}`,
               enviada_at: new Date().toISOString(),
-            }).eq('id', m.id);
+            }).eq('id', ultimaInserida.id);
             if (ok) enviadasWa++;
           }
         } catch (err) {
-          console.error('erro tradução/wa mov', m.id, err);
+          console.error('erro tradução/wa mov', ultimaInserida.id, err);
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       }
 
