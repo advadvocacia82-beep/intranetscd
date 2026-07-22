@@ -15,6 +15,8 @@ import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
 import { usePortalCliente } from "@/hooks/usePortalCliente";
 
+const TRANSLATION_TIMEOUT_MS = 8000;
+
 export default function PortalProcessoDetalhes() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
@@ -61,18 +63,32 @@ export default function PortalProcessoDetalhes() {
 
   const emAndamento = useRef<Set<string>>(new Set());
   const jaTraduzidos = useRef<Set<string>>(new Set());
+  const [translationErrors, setTranslationErrors] = useState<Record<string, string>>({});
   const [_, setTick] = useState(0);
 
   const traduzirOne = async (movId: string) => {
     if (emAndamento.current.has(movId)) return;
     emAndamento.current.add(movId);
+    setTranslationErrors((prev) => {
+      const next = { ...prev };
+      delete next[movId];
+      return next;
+    });
     setTick((t) => t + 1);
     try {
-      await supabase.functions.invoke("portal-traduzir-movimentacao", {
+      const invokePromise = supabase.functions.invoke("portal-traduzir-movimentacao", {
         body: { movimentacao_id: movId },
       });
-    } catch {
-      // silencioso — polling + botão "Tentar novamente" cobrem falha
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        window.setTimeout(() => reject(new Error("tempo_esgotado_8s")), TRANSLATION_TIMEOUT_MS);
+      });
+      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
+      if (error) throw error;
+      if ((data as any)?.ok === false) throw new Error((data as any)?.error || "falha_traducao");
+    } catch (e: any) {
+      const message = e?.message || "Não foi possível preparar a explicação agora.";
+      console.error("[portal] tradução da movimentação falhou", { movId, message });
+      setTranslationErrors((prev) => ({ ...prev, [movId]: message }));
     } finally {
       emAndamento.current.delete(movId);
       qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
@@ -180,6 +196,7 @@ export default function PortalProcessoDetalhes() {
         falar={falar}
         tentarNovamente={tentarNovamente}
         traduzindo={traduzir.isPending}
+        translationErrors={translationErrors}
       />
 
 
@@ -209,7 +226,7 @@ export default function PortalProcessoDetalhes() {
 }
 
 function TimelineSection({
-  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar, tentarNovamente, traduzindo,
+  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar, tentarNovamente, traduzindo, translationErrors,
 }: {
   loadingMov: boolean;
   movimentacoes: any[];
@@ -218,6 +235,7 @@ function TimelineSection({
   falar: (texto: string) => void;
   tentarNovamente: (movId: string) => void;
   traduzindo: boolean;
+  translationErrors: Record<string, string>;
 }) {
   // movimentacoes vem DESC (mais recente primeiro). Timeline usa ASC (mais antigo -> mais recente).
   const asc = useMemo(() => [...movimentacoes].reverse(), [movimentacoes]);
@@ -281,7 +299,9 @@ function TimelineSection({
 
 
           {/* Movimentação mais recente — cartão detalhado */}
-          {latest && (
+          {latest && (() => {
+            const hasTranslationError = latest.status_traducao === "erro" || Boolean(translationErrors[latest.id]);
+            return (
             <Card className="border-primary border-2 shadow-md">
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
@@ -354,19 +374,22 @@ function TimelineSection({
                     </div>
                   </>
                 ) : (
-                  <div className={`p-4 rounded-lg border ${latest.status_traducao === "erro" ? "bg-destructive/5 border-destructive/30" : "bg-muted/40 border-dashed"} flex items-start gap-3`}>
-                    {latest.status_traducao === "erro" ? (
+                  <div className={`p-4 rounded-lg border ${hasTranslationError ? "bg-destructive/5 border-destructive/30" : "bg-muted/40 border-dashed"} flex items-start gap-3`}>
+                    {hasTranslationError ? (
                       <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden />
                     ) : (
                       <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
                     )}
                     <div className="space-y-2 flex-1">
                       <p className="text-base font-medium">
-                        {latest.status_traducao === "erro"
+                        {hasTranslationError
                           ? "Não foi possível preparar esta explicação agora. Tente novamente em instantes."
                           : "Preparando explicação da última atualização..."}
                       </p>
-                      {latest.status_traducao !== "erro" && (
+                      {hasTranslationError && translationErrors[latest.id] && (
+                        <p className="text-xs text-destructive/80">Erro registrado: {translationErrors[latest.id]}</p>
+                      )}
+                      {!hasTranslationError && (
                         <>
                           <p className="text-sm text-muted-foreground">
                             Estamos analisando o que o tribunal publicou. Isso leva apenas alguns segundos.
@@ -377,7 +400,7 @@ function TimelineSection({
                           <style>{`@keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
                         </>
                       )}
-                      {latest.status_traducao === "erro" && (
+                      {hasTranslationError && (
                         <Button size="sm" variant="outline" onClick={() => tentarNovamente(latest.id)} disabled={traduzindo}>
                           Tentar novamente
                         </Button>
@@ -397,7 +420,8 @@ function TimelineSection({
                 )}
               </CardContent>
             </Card>
-          )}
+            );
+          })()}
         </div>
       )}
     </div>
