@@ -177,9 +177,13 @@ export default function ConfiguracoesPortal() {
         <TabsTrigger value="diagnostico">
           <Stethoscope className="w-4 h-4 mr-1" /> Diagnóstico de vínculos
         </TabsTrigger>
+        <TabsTrigger value="explicacoes">
+          <Sparkles className="w-4 h-4 mr-1" /> Explicações
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="geral" className="mt-4"><GeralTab /></TabsContent>
       <TabsContent value="diagnostico" className="mt-4"><DiagnosticoTab /></TabsContent>
+      <TabsContent value="explicacoes" className="mt-4"><ExplicacoesPanel /></TabsContent>
     </Tabs>
   );
 }
