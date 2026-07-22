@@ -454,24 +454,6 @@ export default function PublicacoesDJE() {
     );
   }
 
-  // Aviso de sincronização parada: usa a última execução registrada em dje_sync_historico
-  const [ultimaSync, setUltimaSync] = useState<string | null>(null);
-  useEffect(() => {
-    (async () => {
-      const { data } = await (supabase as any)
-        .from("dje_sync_historico")
-        .select("executado_em")
-        .order("executado_em", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      setUltimaSync(data?.executado_em ?? null);
-    })();
-  }, []);
-  const horasDesdeSync = ultimaSync
-    ? Math.floor((Date.now() - new Date(ultimaSync).getTime()) / 3_600_000)
-    : null;
-  const syncParada = horasDesdeSync !== null && horasDesdeSync >= 24;
-
   return (
     <ModulePage
       title="Publicações"
