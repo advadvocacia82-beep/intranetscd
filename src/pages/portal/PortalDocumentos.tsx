@@ -156,11 +156,11 @@ export default function PortalDocumentos() {
                     </p>
                   </div>
                   <div className="flex flex-col gap-1 shrink-0">
-                    <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => abrir(doc)}>
-                      <Eye className="w-3.5 h-3.5" />
+                    <Button size="sm" className="h-8 px-3 gap-1.5" onClick={() => abrir(doc, true)}>
+                      <Download className="w-3.5 h-3.5" /> Baixar
                     </Button>
-                    <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => abrir(doc, true)}>
-                      <Download className="w-3.5 h-3.5" />
+                    <Button size="sm" variant="outline" className="h-8 px-3 gap-1.5" onClick={() => abrir(doc)}>
+                      <Eye className="w-3.5 h-3.5" /> Ver
                     </Button>
                   </div>
                 </div>
