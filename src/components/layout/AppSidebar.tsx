@@ -24,8 +24,15 @@ import {
   BarChart3,
   MessageCircle,
   HardDrive,
-  Database,
   CreditCard,
+  Newspaper,
+  Activity,
+  CalendarClock,
+  CheckSquare,
+  GitBranch,
+  Landmark,
+  FileCheck,
+  ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -41,8 +48,13 @@ import logo from "@/assets/logo-scd.jpeg";
 interface NavChild {
   label: string;
   path: string;
-  // Badge sutil exibido após o label (ex.: "via ADVBox" para itens jurídicos consumindo dados ADVBox)
-  badge?: string;
+  icon?: React.ElementType;
+  /** Grupo dentro da seção (ex.: "CADASTROS") */
+  group?: string;
+  /** Marca como sincronizado com ADVBox (dot em vez de badge de texto) */
+  advboxSync?: boolean;
+  /** Sinônimos para a busca do menu */
+  synonyms?: string[];
 }
 
 interface NavSection {
@@ -52,7 +64,12 @@ interface NavSection {
   children?: NavChild[];
   adminOnly?: boolean;
   moduleKey?: string;
+  /** Ordem dos grupos dentro da seção */
+  groupOrder?: string[];
+  /** Legenda no rodapé do grupo (ex.: legenda ADVBox) */
+  footerNote?: string;
 }
+
 
 const navSections: NavSection[] = [
   {
@@ -60,9 +77,9 @@ const navSections: NavSection[] = [
     icon: LayoutDashboard,
     moduleKey: "dashboards",
     children: [
-      { label: "Principal", path: "/" },
-      { label: "Aniversariantes", path: "/juridico/aniversariantes", badge: "via ADVBox" },
-      { label: "Agenda", path: "/utilidades/agenda", badge: "Google" },
+      { label: "Principal", path: "/", icon: LayoutDashboard },
+      { label: "Aniversariantes", path: "/juridico/aniversariantes", icon: Users, advboxSync: true },
+      { label: "Agenda", path: "/utilidades/agenda", icon: CalendarClock },
     ],
   },
   {
@@ -85,31 +102,33 @@ const navSections: NavSection[] = [
     icon: Target,
     moduleKey: "comercial",
     children: [
-      { label: "WhatsApp", path: "/comercial/whatsapp" },
-      { label: "CRM & Pipeline", path: "/comercial/crm" },
-      { label: "Agenda", path: "/comercial/agenda" },
-      { label: "Automação & Agentes IA", path: "/automacao/agentes?sector=comercial" },
+      { label: "WhatsApp", path: "/comercial/whatsapp", icon: MessageCircle },
+      { label: "CRM & Pipeline", path: "/comercial/crm", icon: GitBranch },
+      { label: "Agenda", path: "/comercial/agenda", icon: CalendarClock },
+      { label: "Automação & Agentes IA", path: "/automacao/agentes?sector=comercial", icon: Brain },
     ],
   },
   {
     label: "Jurídico",
     icon: Scale,
     moduleKey: "juridico",
+    groupOrder: ["CADASTROS", "ACOMPANHAMENTO", "PRODUÇÃO", "PREVIDENCIÁRIO"],
+    footerNote: "● sincronizado com ADVBOX",
     children: [
-      { label: "Clientes", path: "/juridico/clientes", badge: "via ADVBox" },
-      { label: "Processos", path: "/juridico/processos", badge: "via ADVBox" },
-      { label: "Publicações (DJE/DJEN)", path: "/publicacoes-dje" },
-      { label: "Andamentos", path: "/juridico/andamentos" },
-      
-      { label: "Prazos", path: "/juridico/prazos" },
-      { label: "Tarefas", path: "/juridico/tarefas", badge: "via ADVBox" },
-      { label: "Movimentações", path: "/juridico/movimentacoes", badge: "via ADVBox" },
-      { label: "Business Intelligence", path: "/juridico/business-intelligence", badge: "via ADVBox" },
-      { label: "INSS Administrativo", path: "/juridico/inss-administrativo" },
-      { label: "Implantação de Benefício", path: "/juridico/implantacao-beneficio" },
-      { label: "Viabilidade Jurídica", path: "/viabilidade" },
+      { group: "CADASTROS", label: "Clientes", path: "/juridico/clientes", icon: Users, advboxSync: true, synonyms: ["cliente","pessoas","cadastro"] },
+      { group: "CADASTROS", label: "Processos", path: "/juridico/processos", icon: FileCheck, advboxSync: true, synonyms: ["processo","cnj","autos"] },
+      { group: "ACOMPANHAMENTO", label: "Publicações", path: "/publicacoes-dje", icon: Newspaper, synonyms: ["djen","dje","intimação","intimacao","diário","diario","publicacao"] },
+      { group: "ACOMPANHAMENTO", label: "Andamentos", path: "/juridico/andamentos", icon: Activity, synonyms: ["andamento","movimento"] },
+      { group: "ACOMPANHAMENTO", label: "Movimentações", path: "/juridico/movimentacoes", icon: Activity, advboxSync: true, synonyms: ["movimentacao","movimentacoes"] },
+      { group: "ACOMPANHAMENTO", label: "Prazos", path: "/juridico/prazos", icon: CalendarClock, synonyms: ["prazo","vencimento"] },
+      { group: "PRODUÇÃO", label: "Tarefas", path: "/juridico/tarefas", icon: CheckSquare, advboxSync: true, synonyms: ["tarefa","to-do"] },
+      { group: "PRODUÇÃO", label: "Indicadores (BI)", path: "/juridico/business-intelligence", icon: BarChart3, advboxSync: true, synonyms: ["bi","indicadores","business"] },
+      { group: "PREVIDENCIÁRIO", label: "INSS Administrativo", path: "/juridico/inss-administrativo", icon: Landmark, synonyms: ["inss","previdenciário","previdenciario","administrativo"] },
+      { group: "PREVIDENCIÁRIO", label: "Implantação de Benefício", path: "/juridico/implantacao-beneficio", icon: ClipboardList, synonyms: ["implantacao","beneficio","implantação","benefício"] },
+      { group: "PREVIDENCIÁRIO", label: "Viabilidade Jurídica", path: "/viabilidade", icon: ShieldCheck, synonyms: ["viabilidade","análise","analise"] },
     ],
   },
+
   {
     label: "Inteligência Artificial",
     icon: Brain,
@@ -288,10 +307,12 @@ export default function AppSidebar() {
     ? baseVisibleSections
         .map((s) => {
           const sectionMatch = normalizeStr(s.label).includes(q);
-          const filteredChildren = s.children?.filter((c) =>
-            normalizeStr(c.label).includes(q)
-          );
-          if (sectionMatch) return s; // mostra todas crianças se a própria seção bate
+          const filteredChildren = s.children?.filter((c) => {
+            if (normalizeStr(c.label).includes(q)) return true;
+            if (c.synonyms?.some((syn) => normalizeStr(syn).includes(q))) return true;
+            return false;
+          });
+          if (sectionMatch) return s;
           if (filteredChildren && filteredChildren.length > 0) {
             return { ...s, children: filteredChildren };
           }
@@ -299,6 +320,7 @@ export default function AppSidebar() {
         })
         .filter((s): s is NavSection => s !== null)
     : baseVisibleSections;
+
 
   const getActiveSection = () => {
     for (const section of visibleSections) {
@@ -347,7 +369,46 @@ export default function AppSidebar() {
     .join("")
     .toUpperCase();
 
+  const renderChild = (child: NavChild) => {
+    const isMensagens = child.path === "/comunicacao/mensagens";
+    const activeChild = isActive(child.path) || location.pathname.startsWith(child.path + "/");
+    const ChildIcon = child.icon;
+    // Publicações vive em /publicacoes-dje ou /juridico/publicacoes (redirect legado)
+    const isPublicacoes = child.path === "/publicacoes-dje" || child.path === "/juridico/publicacoes";
+    return (
+      <Link
+        key={child.path}
+        to={child.path}
+        className={`group relative flex items-center gap-2 pl-3 pr-2 py-2 rounded-md text-[12px] transition-all duration-150 ${
+          activeChild
+            ? "bg-primary/10 text-primary font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-primary"
+            : "text-sidebar-foreground/65 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
+        }`}
+      >
+        {ChildIcon && <ChildIcon size={14} className={activeChild ? "text-primary" : "text-sidebar-foreground/50"} />}
+        <span className="flex-1 min-w-0" title={child.label}>{child.label}</span>
+        {child.advboxSync && (
+          <span
+            title="Dados sincronizados com ADVBOX"
+            className="w-1.5 h-1.5 rounded-full bg-sidebar-primary/70 shrink-0"
+          />
+        )}
+        {isMensagens && unreadInternal > 0 && (
+          <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+            {unreadInternal > 99 ? "99+" : unreadInternal}
+          </span>
+        )}
+        {isPublicacoes && djenNovas > 0 && (
+          <span className="min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+            {djenNovas > 99 ? "99+" : djenNovas}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
   return (
+
     <aside
       data-tour="sidebar"
       className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${
@@ -458,48 +519,42 @@ export default function AppSidebar() {
               </button>
               {!collapsed && expanded && section.children && (
                 <div className="ml-5 pl-4 border-l border-sidebar-border/50 mt-1 space-y-0.5">
-                  {section.children.map((child) => {
-                    const isMensagens = child.path === "/comunicacao/mensagens";
+                  {(() => {
+                    // Agrupamento opcional (Jurídico usa groupOrder)
+                    const useGroups = !!section.groupOrder && section.children!.some((c) => c.group);
+                    if (!useGroups) {
+                      return section.children!.map((child) => renderChild(child));
+                    }
+                    const order = section.groupOrder!;
+                    const grouped = order
+                      .map((g) => ({ group: g, items: section.children!.filter((c) => c.group === g) }))
+                      .filter((x) => x.items.length > 0);
                     return (
-                      <Link
-                        key={child.path}
-                        to={child.path}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-md text-[12px] transition-all duration-150 ${
-                          isActive(child.path)
-                            ? "bg-sidebar-primary/15 text-sidebar-primary font-semibold"
-                            : "text-sidebar-foreground/55 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
-                        }`}
-                      >
-                        <span className="flex-1 truncate" title={child.label}>{child.label}</span>
-                        {/* Badge sutil "via ADVBox" para itens jurídicos/financeiros que consomem ADVBox (V16) */}
-                        {child.badge && (
-                          <span
-                            title="Dados oriundos da integração ADVBox"
-                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-sidebar-accent/40 text-sidebar-foreground/55 border border-sidebar-border/60"
-                          >
-                            <Database className="w-2.5 h-2.5" />
-                            {child.badge}
-                          </span>
+                      <>
+                        {grouped.map(({ group, items }, idx) => (
+                          <div key={group} className={idx > 0 ? "mt-2" : ""}>
+                            <div className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/40">
+                              {group}
+                            </div>
+                            {items.map((child) => renderChild(child))}
+                          </div>
+                        ))}
+                        {section.footerNote && (
+                          <div className="px-3 pt-2 mt-1 border-t border-sidebar-border/40 text-[10px] text-sidebar-foreground/45 flex items-center gap-1.5">
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-sidebar-primary/70" />
+                            <span>sincronizado com ADVBOX</span>
+                          </div>
                         )}
-                        {isMensagens && unreadInternal > 0 && (
-                          <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
-                            {unreadInternal > 99 ? "99+" : unreadInternal}
-                          </span>
-                        )}
-                        {child.path === "/juridico/publicacoes" && djenNovas > 0 && (
-                          <span className="min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
-                            {djenNovas > 99 ? "99+" : djenNovas}
-                          </span>
-                        )}
-                      </Link>
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
               )}
             </div>
           );
         })}
       </nav>
+
 
       {/* User + Logout */}
       <div data-tour="profile-area" className="border-t border-sidebar-border p-3">
