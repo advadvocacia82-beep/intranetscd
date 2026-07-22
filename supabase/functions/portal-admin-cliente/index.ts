@@ -177,7 +177,15 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-internal-key': SERVICE_KEY },
         body: JSON.stringify({ portal_cliente_id: pc.id }),
-      }).catch((err) => console.error('[portal-admin-cliente] auto-sync falhou', err));
+      })
+        .then(() =>
+          fetch(`${SUPABASE_URL}/functions/v1/gerar-explicacoes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
+            body: JSON.stringify({ portal_cliente_id: pc.id }),
+          }),
+        )
+        .catch((err) => console.error('[portal-admin-cliente] auto-sync falhou', err));
 
       return new Response(JSON.stringify({ ok: true, id: pc.id }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }

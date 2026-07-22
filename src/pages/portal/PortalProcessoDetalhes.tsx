@@ -1,25 +1,21 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Loader2, ArrowLeft, Sparkles, Volume2, AlertTriangle,
-  CheckCircle2, HelpCircle, Send, Info, Clock, ChevronDown,
+  Loader2, ArrowLeft, Sparkles, Volume2, HelpCircle, Send, Clock, ChevronDown, Info,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
 import { usePortalCliente } from "@/hooks/usePortalCliente";
 
-const TRANSLATION_TIMEOUT_MS = 8000;
-
 export default function PortalProcessoDetalhes() {
   const { id } = useParams<{ id: string }>();
-  const qc = useQueryClient();
   const { cliente } = usePortalCliente();
   const [duvida, setDuvida] = useState("");
   const [mostrarTudo, setMostrarTudo] = useState(false);
@@ -41,13 +37,14 @@ export default function PortalProcessoDetalhes() {
   const { data: movimentacoes = [], isLoading: loadingMov } = useQuery({
     queryKey: ["portal-movimentacoes", id],
     enabled: !!id,
+    // Se a explicação da última ainda estiver pendente, faz refresh leve a cada 15s
+    // (é só uma leitura de banco — o portal NUNCA chama IA).
     refetchInterval: (query) => {
       const rows = (query.state.data as any[] | undefined) || [];
       const latest = rows[0];
-      if (!latest || !latest.texto_original) return false;
-      if (latest.o_que_aconteceu) return false;
-      if (latest.status_traducao === "erro" || latest.status_traducao === "fallback") return false;
-      return 4000;
+      if (!latest) return false;
+      if (latest.explicacao_status === "ok" || latest.explicacao_status === "glossario") return false;
+      return 15000;
     },
     queryFn: async () => {
       const { data, error } = await supabase
@@ -59,66 +56,6 @@ export default function PortalProcessoDetalhes() {
       return (data || []) as any[];
     },
   });
-
-
-  const emAndamento = useRef<Set<string>>(new Set());
-  const jaTraduzidos = useRef<Set<string>>(new Set());
-  const [translationErrors, setTranslationErrors] = useState<Record<string, string>>({});
-  const [_, setTick] = useState(0);
-
-  const traduzirOne = async (movId: string) => {
-    if (emAndamento.current.has(movId)) return;
-    emAndamento.current.add(movId);
-    setTranslationErrors((prev) => {
-      const next = { ...prev };
-      delete next[movId];
-      return next;
-    });
-    setTick((t) => t + 1);
-    try {
-      const invokePromise = supabase.functions.invoke("portal-traduzir-movimentacao", {
-        body: { movimentacao_id: movId },
-      });
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        window.setTimeout(() => reject(new Error("tempo_esgotado_8s")), TRANSLATION_TIMEOUT_MS);
-      });
-      const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
-      if (error) throw error;
-      if ((data as any)?.ok === false) throw new Error((data as any)?.error || "falha_traducao");
-    } catch (e: any) {
-      const message = e?.message || "Não foi possível preparar a explicação agora.";
-      console.error("[portal] tradução da movimentação falhou", { movId, message });
-      setTranslationErrors((prev) => ({ ...prev, [movId]: message }));
-    } finally {
-      emAndamento.current.delete(movId);
-      qc.invalidateQueries({ queryKey: ["portal-movimentacoes", id] });
-      qc.invalidateQueries({ queryKey: ["portal-processo", id] });
-      setTick((t) => t + 1);
-    }
-  };
-
-  // Traduz automaticamente APENAS a movimentação mais recente.
-  // Anteriores permanecem apenas com data + título + origem.
-  useEffect(() => {
-    if (!movimentacoes.length) return;
-    const latest = movimentacoes[0]; // query DESC, [0] = mais recente
-    if (!latest?.texto_original) return;
-    if (latest.o_que_aconteceu) return;
-    if (latest.status_traducao === "erro" || latest.status_traducao === "fallback") return;
-    if (jaTraduzidos.current.has(latest.id)) return;
-    if (emAndamento.current.has(latest.id)) return;
-    jaTraduzidos.current.add(latest.id);
-    traduzirOne(latest.id);
-  }, [movimentacoes]);
-
-  const tentarNovamente = (movId: string) => {
-    jaTraduzidos.current.delete(movId);
-    traduzirOne(movId);
-  };
-
-  const traduzir = { isPending: emAndamento.current.size > 0 };
-
-
 
   const falar = (texto: string) => {
     try {
@@ -175,9 +112,7 @@ export default function PortalProcessoDetalhes() {
               <Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" aria-hidden />
               <div>
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Situação atual</p>
-                <p className="text-base font-medium">
-                  {processo.status_amigavel || processo.status}
-                </p>
+                <p className="text-base font-medium">{processo.status_amigavel || processo.status}</p>
               </div>
             </div>
           )}
@@ -195,12 +130,7 @@ export default function PortalProcessoDetalhes() {
         mostrarTudo={mostrarTudo}
         setMostrarTudo={setMostrarTudo}
         falar={falar}
-        tentarNovamente={tentarNovamente}
-        traduzindo={traduzir.isPending}
-        translationErrors={translationErrors}
       />
-
-
 
       <Card>
         <CardHeader>
@@ -227,23 +157,18 @@ export default function PortalProcessoDetalhes() {
 }
 
 function TimelineSection({
-  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar, tentarNovamente, traduzindo, translationErrors,
+  loadingMov, movimentacoes, mostrarTudo, setMostrarTudo, falar,
 }: {
   loadingMov: boolean;
   movimentacoes: any[];
   mostrarTudo: boolean;
   setMostrarTudo: (v: boolean) => void;
   falar: (texto: string) => void;
-  tentarNovamente: (movId: string) => void;
-  traduzindo: boolean;
-  translationErrors: Record<string, string>;
 }) {
-  // movimentacoes vem DESC (mais recente primeiro). Timeline usa ASC (mais antigo -> mais recente).
   const asc = useMemo(() => [...movimentacoes].reverse(), [movimentacoes]);
   const total = asc.length;
   const latest = total > 0 ? asc[total - 1] : null;
   const previous = total > 1 ? asc.slice(0, -1) : [];
-  // Por padrão histórico anterior fica oculto; abrir com "Ver histórico completo".
   const previousVisible = mostrarTudo ? previous : [];
   const hasHidden = previous.length > 0 && !mostrarTudo;
 
@@ -268,7 +193,6 @@ function TimelineSection({
             </div>
           )}
 
-          {/* Movimentações anteriores — apenas data + título + origem, sem IA */}
           {previousVisible.length > 0 && (
             <ol className="relative border-l-2 border-muted pl-6 space-y-3">
               {previousVisible.map((m: any) => (
@@ -298,129 +222,63 @@ function TimelineSection({
             </ol>
           )}
 
-
-          {/* Movimentação mais recente — cartão detalhado */}
           {latest && (() => {
-            const hasTranslationError = latest.status_traducao === "erro" || latest.status_traducao === "fallback" || Boolean(translationErrors[latest.id]);
+            const explicacaoPronta = latest.explicacao_status === "ok" || latest.explicacao_status === "glossario";
+            const textoExplicacao: string | null = latest.explicacao_cliente
+              || (latest.o_que_aconteceu
+                ? [latest.o_que_aconteceu, latest.o_que_significa, latest.o_que_acontece_agora].filter(Boolean).join("\n\n")
+                : null);
             return (
-            <Card className="border-primary border-2 shadow-md">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex flex-col gap-1">
-                    <Badge className="bg-primary w-fit"><Sparkles size={12} className="mr-1" /> Última atualização</Badge>
-                    <CardTitle className="text-base font-medium text-muted-foreground">
-                      {latest.data_movimentacao && format(new Date(latest.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                      <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
-                    </CardTitle>
-                    {latest.tipo_movimentacao && (
-                      <Badge variant="secondary" className="w-fit">{latest.tipo_movimentacao}</Badge>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    {latest.importante && <Badge className="bg-primary"><AlertTriangle size={12} className="mr-1" /> Importante</Badge>}
-                    {latest.precisa_acao && <Badge variant="destructive">Ação necessária</Badge>}
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {latest.o_que_aconteceu ? (
-                  <>
-                    <div>
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">O que aconteceu</p>
-                      <p className="text-base leading-relaxed whitespace-pre-line">{latest.o_que_aconteceu}</p>
-                    </div>
-                    {latest.o_que_significa && (
-                      <div>
-                        <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">O que isso significa</p>
-                        <p className="text-base leading-relaxed whitespace-pre-line">{latest.o_que_significa}</p>
-                      </div>
-                    )}
-                    {latest.o_que_acontece_agora && (
-                      <div>
-                        <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Qual pode ser a próxima etapa</p>
-                        <p className="text-base leading-relaxed whitespace-pre-line">{latest.o_que_acontece_agora}</p>
-                      </div>
-                    )}
-                    <div className={`p-3 rounded-lg flex gap-2 ${latest.precisa_acao ? "bg-destructive/10 border border-destructive/30" : "bg-accent/10"}`}>
-                      <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${latest.precisa_acao ? "text-destructive" : "text-accent"}`} aria-hidden />
-                      <p className="text-base">
-                        <strong>{latest.precisa_acao ? "Você precisa agir:" : "Você precisa fazer alguma coisa? Não."}</strong>{" "}
-                        {latest.proximo_passo || "Basta aguardar enquanto o escritório continua acompanhando."}
-                      </p>
-                    </div>
-                    {latest.observacao_importante && (
-                      <div className="p-3 rounded-lg bg-muted/50 flex gap-2">
-                        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden />
-                        <p className="text-sm text-muted-foreground leading-relaxed">{latest.observacao_importante}</p>
-                      </div>
-                    )}
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => falar(
-                          [latest.o_que_aconteceu, latest.o_que_significa, latest.o_que_acontece_agora, latest.proximo_passo].filter(Boolean).join(". ")
-                        )}
-                      >
-                        <Volume2 className="w-4 h-4 mr-2" /> Ouvir explicação
-                      </Button>
-                      <details className="text-sm">
-                        <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
-                          Ver texto original do tribunal
-                        </summary>
-                        <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
-                          {latest.texto_original}
-                        </p>
-                      </details>
-                    </div>
-                  </>
-                ) : (
-                  <div className={`p-4 rounded-lg border ${hasTranslationError ? "bg-destructive/5 border-destructive/30" : "bg-muted/40 border-dashed"} flex items-start gap-3`}>
-                    {hasTranslationError ? (
-                      <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden />
-                    ) : (
-                      <Loader2 className="w-5 h-5 text-primary shrink-0 mt-0.5 animate-spin" aria-hidden />
-                    )}
-                    <div className="space-y-2 flex-1">
-                      <p className="text-base font-medium">
-                        {hasTranslationError
-                          ? "Não foi possível preparar esta explicação agora. Tente novamente em instantes."
-                          : "Preparando explicação da última atualização..."}
-                      </p>
-                      {hasTranslationError && translationErrors[latest.id] && (
-                        <p className="text-xs text-destructive/80">Erro registrado: {translationErrors[latest.id]}</p>
+              <Card className="border-primary border-2 shadow-md">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex flex-col gap-1">
+                      <Badge className="bg-primary w-fit"><Sparkles size={12} className="mr-1" /> Última atualização</Badge>
+                      <CardTitle className="text-base font-medium text-muted-foreground">
+                        {latest.data_movimentacao && format(new Date(latest.data_movimentacao), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                        <span className="ml-2 text-xs font-normal italic">· Origem: Tribunal</span>
+                      </CardTitle>
+                      {latest.tipo_movimentacao && (
+                        <Badge variant="secondary" className="w-fit">{latest.tipo_movimentacao}</Badge>
                       )}
-                      {!hasTranslationError && (
-                        <>
-                          <p className="text-sm text-muted-foreground">
-                            Estamos analisando o que o tribunal publicou. Isso leva apenas alguns segundos.
-                          </p>
-                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden" role="progressbar" aria-label="Preparando explicação">
-                            <div className="h-full w-1/3 bg-primary rounded-full animate-[progress_1.4s_ease-in-out_infinite]" style={{ animation: "progress-slide 1.4s ease-in-out infinite" }} />
-                          </div>
-                          <style>{`@keyframes progress-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
-                        </>
-                      )}
-                      {hasTranslationError && (
-                        <Button size="sm" variant="outline" onClick={() => tentarNovamente(latest.id)} disabled={traduzindo}>
-                          Tentar novamente
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {explicacaoPronta && textoExplicacao ? (
+                    <>
+                      <p className="text-base leading-relaxed whitespace-pre-line">{textoExplicacao}</p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Button variant="ghost" size="sm" onClick={() => falar(textoExplicacao)}>
+                          <Volume2 className="w-4 h-4 mr-2" /> Ouvir explicação
                         </Button>
-                      )}
+                        {latest.texto_original && (
+                          <details className="text-sm">
+                            <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
+                              Ver texto original do tribunal
+                            </summary>
+                            <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
+                              {latest.texto_original}
+                            </p>
+                          </details>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="p-3 rounded-lg bg-muted/40 flex gap-2">
+                        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" aria-hidden />
+                        <p className="text-sm text-muted-foreground leading-relaxed">
+                          Atualização recebida do tribunal. A explicação em linguagem simples estará disponível em instantes.
+                        </p>
+                      </div>
                       {latest.texto_original && (
-                        <details className="text-sm">
-                          <summary className="cursor-pointer text-muted-foreground hover:text-foreground py-1">
-                            Ver texto original do tribunal
-                          </summary>
-                          <p className="mt-2 p-3 bg-muted/40 rounded text-sm text-muted-foreground italic whitespace-pre-line">
-                            {latest.texto_original}
-                          </p>
-                        </details>
+                        <p className="p-3 bg-muted/20 rounded text-sm whitespace-pre-line">{latest.texto_original}</p>
                       )}
                     </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                  )}
+                </CardContent>
+              </Card>
             );
           })()}
         </div>

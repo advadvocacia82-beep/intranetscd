@@ -4,7 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefreshCw, Stethoscope } from "lucide-react";
+import { RefreshCw, Stethoscope, Sparkles } from "lucide-react";
+import ExplicacoesPanel from "./ExplicacoesPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -176,9 +177,13 @@ export default function ConfiguracoesPortal() {
         <TabsTrigger value="diagnostico">
           <Stethoscope className="w-4 h-4 mr-1" /> Diagnóstico de vínculos
         </TabsTrigger>
+        <TabsTrigger value="explicacoes">
+          <Sparkles className="w-4 h-4 mr-1" /> Explicações
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="geral" className="mt-4"><GeralTab /></TabsContent>
       <TabsContent value="diagnostico" className="mt-4"><DiagnosticoTab /></TabsContent>
+      <TabsContent value="explicacoes" className="mt-4"><ExplicacoesPanel /></TabsContent>
     </Tabs>
   );
 }
