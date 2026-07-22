@@ -59,6 +59,41 @@ export default function PortalProcessoDetalhes() {
     },
   });
 
+  const { data: documentos = [], isLoading: loadingDocs } = useQuery({
+    queryKey: ["portal-processo-docs", id, cliente?.id],
+    enabled: !!id && !!cliente?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("portal_documentos" as any)
+        .select("*")
+        .eq("portal_cliente_id", cliente!.id)
+        .eq("processo_id", id!)
+        .eq("autorizado", true)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+  });
+
+  const baixarDoc = async (doc: any, download = true) => {
+    try {
+      const { data, error } = await supabase.storage
+        .from("portal-documentos")
+        .createSignedUrl(doc.storage_path, 60, download ? { download: doc.nome } : undefined);
+      if (error) throw error;
+      window.open(data.signedUrl, "_blank");
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao abrir o documento");
+    }
+  };
+
+  const iconeDoc = (mime: string | null) => {
+    if (!mime) return File;
+    if (mime.includes("pdf")) return FileText;
+    if (mime.includes("image")) return ImageIcon;
+    return File;
+  };
+
   const falar = (texto: string) => {
     try {
       window.speechSynthesis.cancel();
