@@ -369,7 +369,46 @@ export default function AppSidebar() {
     .join("")
     .toUpperCase();
 
+  const renderChild = (child: NavChild) => {
+    const isMensagens = child.path === "/comunicacao/mensagens";
+    const activeChild = isActive(child.path) || location.pathname.startsWith(child.path + "/");
+    const ChildIcon = child.icon;
+    // Publicações vive em /publicacoes-dje ou /juridico/publicacoes (redirect legado)
+    const isPublicacoes = child.path === "/publicacoes-dje" || child.path === "/juridico/publicacoes";
+    return (
+      <Link
+        key={child.path}
+        to={child.path}
+        className={`group relative flex items-center gap-2 pl-3 pr-2 py-2 rounded-md text-[12px] transition-all duration-150 ${
+          activeChild
+            ? "bg-primary/10 text-primary font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-primary"
+            : "text-sidebar-foreground/65 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
+        }`}
+      >
+        {ChildIcon && <ChildIcon size={14} className={activeChild ? "text-primary" : "text-sidebar-foreground/50"} />}
+        <span className="flex-1 min-w-0" title={child.label}>{child.label}</span>
+        {child.advboxSync && (
+          <span
+            title="Dados sincronizados com ADVBOX"
+            className="w-1.5 h-1.5 rounded-full bg-sidebar-primary/70 shrink-0"
+          />
+        )}
+        {isMensagens && unreadInternal > 0 && (
+          <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+            {unreadInternal > 99 ? "99+" : unreadInternal}
+          </span>
+        )}
+        {isPublicacoes && djenNovas > 0 && (
+          <span className="min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+            {djenNovas > 99 ? "99+" : djenNovas}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
   return (
+
     <aside
       data-tour="sidebar"
       className={`sidebar-gradient flex flex-col h-screen sticky top-0 transition-all duration-300 ${
