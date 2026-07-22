@@ -788,6 +788,7 @@ export default function TransacoesPage() {
       icon={Receipt}
       title="Transações"
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
+      headerAction={<ManualHelpButton section="fin-lancamentos" />}
     >
       {/* KPIs — ordem fintech fixa: Recebido, Pendente, Despesas pagas,
           Despesas pendentes. Recebido sempre à esquerda. */}
