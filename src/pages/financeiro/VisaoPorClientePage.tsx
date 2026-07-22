@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
