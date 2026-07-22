@@ -11983,6 +11983,7 @@ export type Database = {
           nome: string | null
           portal_cliente_id: string | null
           processos_advbox: number | null
+          processos_advbox_com_cnj: number | null
           processos_vinculados: number | null
           status: string | null
           status_sincronizacao: string | null
