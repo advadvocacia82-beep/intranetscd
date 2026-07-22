@@ -238,8 +238,8 @@ Deno.serve(async (req) => {
     // === 2. ComunicaPJe (por advogado monitorado) ===
     const { data: advs } = await supabase.from("dje_advogados_monitorados").select("nome").eq("ativo", true);
     const ADVOGADOS = (advs && advs.length > 0)
-      ? advs.map((a: any) => ({ nome: a.nome.toUpperCase(), display: a.nome }))
-      : [{ nome: "SUELI PEREIRA DIAS", display: "Sueli Pereira Dias" }];
+      ? advs.map((a: any) => ({ nome: a.nome, display: a.nome }))
+      : [{ nome: "Sueli Pereira Dias", display: "Sueli Pereira Dias" }];
 
     const hoje = new Date();
     const dInicio = new Date(hoje); dInicio.setDate(dInicio.getDate() - 7);
