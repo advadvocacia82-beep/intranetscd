@@ -255,6 +255,7 @@ export default function AppSidebar() {
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
   const { total: unreadInternal } = useUnreadMessages();
+  const djenNovas = useDjenNovasCount();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -483,6 +484,11 @@ export default function AppSidebar() {
                         {isMensagens && unreadInternal > 0 && (
                           <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
                             {unreadInternal > 99 ? "99+" : unreadInternal}
+                          </span>
+                        )}
+                        {child.path === "/juridico/publicacoes" && djenNovas > 0 && (
+                          <span className="min-w-[18px] h-[18px] rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+                            {djenNovas > 99 ? "99+" : djenNovas}
                           </span>
                         )}
                       </Link>
