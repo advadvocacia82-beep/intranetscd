@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner";
 
 import ModulePage from "@/components/layout/ModulePage";
+import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
