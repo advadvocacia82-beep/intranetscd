@@ -307,10 +307,12 @@ export default function AppSidebar() {
     ? baseVisibleSections
         .map((s) => {
           const sectionMatch = normalizeStr(s.label).includes(q);
-          const filteredChildren = s.children?.filter((c) =>
-            normalizeStr(c.label).includes(q)
-          );
-          if (sectionMatch) return s; // mostra todas crianças se a própria seção bate
+          const filteredChildren = s.children?.filter((c) => {
+            if (normalizeStr(c.label).includes(q)) return true;
+            if (c.synonyms?.some((syn) => normalizeStr(syn).includes(q))) return true;
+            return false;
+          });
+          if (sectionMatch) return s;
           if (filteredChildren && filteredChildren.length > 0) {
             return { ...s, children: filteredChildren };
           }
@@ -318,6 +320,7 @@ export default function AppSidebar() {
         })
         .filter((s): s is NavSection => s !== null)
     : baseVisibleSections;
+
 
   const getActiveSection = () => {
     for (const section of visibleSections) {
