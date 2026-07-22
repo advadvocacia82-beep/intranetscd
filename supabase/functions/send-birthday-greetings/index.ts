@@ -268,6 +268,49 @@ serve(async (req) => {
     const failedList: Array<{ name: string; phone: string; error: string }> = [];
     let sentCount = 0, failCount = 0, noPhoneCount = 0, skippedCount = 0;
 
+    // Invoca zapi-send-message com retry em 502/503/504 e erros de rede.
+    async function invokeWithRetry(payload: any, maxAttempts = 4) {
+      let lastErr = "";
+      let lastStatus = 0;
+      let lastData: any = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 45000);
+          const res = await fetch(`${SUPABASE_URL}/functions/v1/zapi-send-message`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${SERVICE_KEY}`,
+              "apikey": SERVICE_KEY,
+              "x-service-role-key": SERVICE_KEY,
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timer));
+          const data = await res.json().catch(() => ({}));
+          lastStatus = res.status;
+          lastData = data;
+          // 502/503/504 do gateway → retry
+          if ([502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+            const wait = 1500 * attempt;
+            console.log(`[birthday] HTTP ${res.status} tentativa ${attempt}, aguardando ${wait}ms`);
+            await new Promise((r) => setTimeout(r, wait));
+            continue;
+          }
+          return { ok: res.ok, status: res.status, data };
+        } catch (e: any) {
+          lastErr = String(e?.message || e);
+          console.error(`[birthday] fetch erro tentativa ${attempt}:`, lastErr);
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+        }
+      }
+      return { ok: false, status: lastStatus || 0, data: lastData || { error: lastErr || "network_error" } };
+    }
+
     for (const client of todayList) {
       const clientId = Number(client.advbox_id);
       const name = client.customer_name || "Cliente";
@@ -304,28 +347,16 @@ serve(async (req) => {
         .replace(/\{\{idade\}\}/g, String(age))
         .replace(/\{\{escritorio\}\}/g, "SCD Advocacia");
 
-      const invokeRes = await fetch(`${SUPABASE_URL}/functions/v1/zapi-send-message`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          // Authorization Bearer com service role satisfaz o verify_jwt do runtime
-          // e o x-service-role-key libera o guardião interno requireApprovedUser.
-          "Authorization": `Bearer ${SERVICE_KEY}`,
-          "apikey": SERVICE_KEY,
-          "x-service-role-key": SERVICE_KEY,
+      const invokeRes = await invokeWithRetry({
+        phone, content: msg,
+        messageType: videoUrl ? "video" : "text",
+        ...(videoUrl ? { fileUrl: videoUrl } : {}),
+        birthdayLog: {
+          clientId, clientName: name, clientPhone: phone,
+          sentBy: null, sentType: "automatic",
         },
-        body: JSON.stringify({
-          phone, content: msg,
-          messageType: videoUrl ? "video" : "text",
-          ...(videoUrl ? { fileUrl: videoUrl } : {}),
-          birthdayLog: {
-            clientId, clientName: name, clientPhone: phone,
-            sentBy: null, sentType: "automatic",
-          },
-        }),
       });
 
-      const invokeData = await invokeRes.json().catch(() => ({}));
       const nowTimeStr = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz });
       if (invokeRes.ok) {
         sentCount++;
@@ -334,7 +365,29 @@ serve(async (req) => {
         skippedCount++;
       } else {
         failCount++;
-        failedList.push({ name, phone, error: invokeData?.error || `HTTP ${invokeRes.status}` });
+        const errMsg = invokeRes.data?.error
+          || (invokeRes.status ? `HTTP ${invokeRes.status}` : "Erro de rede/gateway");
+        failedList.push({ name, phone, error: errMsg });
+        // Garante log mesmo quando o zapi-send-message caiu antes de logar (ex.: 502)
+        try {
+          const { data: existingLog } = await supabase
+            .from("birthday_greetings_log")
+            .select("id")
+            .eq("client_id", clientId)
+            .eq("sent_date", today)
+            .in("status", ["sent", "failed"])
+            .maybeSingle();
+          if (!existingLog) {
+            await supabase.from("birthday_greetings_log").insert({
+              client_name: name, client_phone: phone, client_id: clientId,
+              sent_date: today, status: "failed",
+              error_message: errMsg.slice(0, 1000),
+              sent_type: "automatic",
+            });
+          }
+        } catch (e) {
+          console.error("[birthday] fallback log insert falhou", e);
+        }
       }
       await new Promise((r) => setTimeout(r, 2500));
     }
