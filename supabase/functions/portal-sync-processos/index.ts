@@ -358,4 +358,36 @@ async function marcarSync(sb: any, portalClienteId: string, result: any) {
     acao: 'sync_processos',
     detalhes: result,
   });
+
+  // Registra/atualiza falha estruturada quando o cliente não terminou com processos
+  const falhou = result.status !== 'ok' || (result.processos ?? 0) === 0;
+  try {
+    if (falhou) {
+      const { data: pc } = await sb
+        .from('portal_clientes')
+        .select('nome, cpf_digits')
+        .eq('id', portalClienteId)
+        .maybeSingle();
+      await sb.from('portal_vinculo_falhas').insert({
+        portal_cliente_id: portalClienteId,
+        cliente_nome: pc?.nome ?? null,
+        cpf_digits: pc?.cpf_digits ?? null,
+        motivo: result.status || 'sem_processos',
+        detalhes: {
+          mensagem: result.mensagem,
+          advbox_client_id: result.advbox_client_id,
+          processos: result.processos,
+          andamentos: result.andamentos,
+        },
+      });
+    } else {
+      await sb
+        .from('portal_vinculo_falhas')
+        .update({ resolvido: true, resolvido_at: new Date().toISOString() })
+        .eq('portal_cliente_id', portalClienteId)
+        .eq('resolvido', false);
+    }
+  } catch (e) {
+    console.error('[portal-sync-processos] registrar falha', e);
+  }
 }
