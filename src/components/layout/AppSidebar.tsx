@@ -100,7 +100,7 @@ const navSections: NavSection[] = [
       { label: "Processos", path: "/juridico/processos", badge: "via ADVBox" },
       { label: "Publicações (DJEN)", path: "/juridico/publicacoes" },
       { label: "Andamentos", path: "/juridico/andamentos" },
-      { label: "Publicações DJE", path: "/publicacoes-dje" },
+      
       { label: "Prazos", path: "/juridico/prazos" },
       { label: "Tarefas", path: "/juridico/tarefas", badge: "via ADVBox" },
       { label: "Movimentações", path: "/juridico/movimentacoes", badge: "via ADVBox" },
