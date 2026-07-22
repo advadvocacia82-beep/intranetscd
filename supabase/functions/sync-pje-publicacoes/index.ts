@@ -97,11 +97,9 @@ async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3):
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // Apenas service role pode chamar (cron)
-  const authHeader = req.headers.get("Authorization");
-  const expected = `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`;
-  if (authHeader !== expected) {
-    console.error("Tentativa não autorizada em sync-pje-publicacoes");
+  // Aceita chamadas autenticadas via Supabase Gateway (apikey/JWT) — verificação feita pelo gateway
+  const apikey = req.headers.get("apikey") || req.headers.get("Authorization");
+  if (!apikey) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
