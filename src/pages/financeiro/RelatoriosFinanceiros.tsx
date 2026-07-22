@@ -355,7 +355,7 @@ export default function RelatoriosFinanceiros() {
   ] as const;
 
   return (
-    <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3}>
+    <ModulePage title="Relatórios Financeiros" description="Centro executivo de relatórios, indicadores e análises" icon={BarChart3} headerAction={<ManualHelpButton section="fin-relatorios" />}>
       <HowToUseCard
         title="Como usar — Relatórios Financeiros"
         bullets={[
