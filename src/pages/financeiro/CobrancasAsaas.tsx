@@ -427,6 +427,7 @@ export default function CobrancasAsaas() {
       title="Boletos & Cobranças"
       description="Gestão de cobranças e pagamentos integrados ao Asaas"
       icon={Banknote}
+      headerAction={<ManualHelpButton section="fin-asaas" />}
     >
       <Tabs defaultValue="cobrancas" className="w-full">
         <TabsList className="mb-4 flex-wrap h-auto bg-muted/50 p-1 rounded-xl">
