@@ -34,6 +34,7 @@ import { useSystemModules } from "@/hooks/useSystemModules";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useComercialAccess } from "@/hooks/useComercialAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
+import { useDjenNovasCount } from "@/hooks/useDjenNovasCount";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -97,6 +98,7 @@ const navSections: NavSection[] = [
     children: [
       { label: "Clientes", path: "/juridico/clientes", badge: "via ADVBox" },
       { label: "Processos", path: "/juridico/processos", badge: "via ADVBox" },
+      { label: "Publicações (DJEN)", path: "/juridico/publicacoes" },
       { label: "Andamentos", path: "/juridico/andamentos" },
       { label: "Publicações DJE", path: "/publicacoes-dje" },
       { label: "Prazos", path: "/juridico/prazos" },
