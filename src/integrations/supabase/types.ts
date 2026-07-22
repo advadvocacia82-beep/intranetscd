@@ -12215,6 +12215,18 @@ export type Database = {
         }
         Returns: number
       }
+      portal_explicacao_classe: {
+        Args: { p_tipo_acao: string }
+        Returns: string
+      }
+      portal_explicacao_fase_classe: {
+        Args: { p_status: string; p_tipo_acao: string }
+        Returns: string
+      }
+      portal_explicacao_situacao: {
+        Args: { p_status: string }
+        Returns: string
+      }
       portal_glossario_explicacao: {
         Args: { p_texto: string }
         Returns: string

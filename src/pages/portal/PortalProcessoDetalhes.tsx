@@ -43,7 +43,7 @@ export default function PortalProcessoDetalhes() {
       const rows = (query.state.data as any[] | undefined) || [];
       const latest = rows[0];
       if (!latest) return false;
-      const done = ["ok", "glossario", "sem_conteudo", "erro"];
+      const done = ["ok", "glossario", "sem_conteudo", "erro", "fase_classe"];
       if (done.includes(latest.explicacao_status)) return false;
       return 15000;
     },
@@ -199,12 +199,18 @@ function MovimentacaoConteudo({ mov, falar, destaque = false }: { mov: any; fala
             </button>
           )}
         </div>
+      ) : explicacao ? (
+        <p className="text-[11px] text-muted-foreground/80 italic flex items-start gap-1.5">
+          <Info className="w-3 h-3 shrink-0 mt-0.5" aria-hidden />
+          O tribunal não divulgou o detalhamento desta movimentação. Se quiser saber o conteúdo exato, envie sua dúvida abaixo que a equipe verifica.
+        </p>
       ) : (
         <p className="text-xs text-muted-foreground italic flex items-start gap-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden />
           O tribunal registrou este andamento sem publicar o texto detalhado. Se precisar de mais informações, envie sua dúvida abaixo.
         </p>
       )}
+
     </div>
   );
 }
