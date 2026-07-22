@@ -26,6 +26,7 @@ import DecisaoDetalhes from "@/pages/juridico/DecisaoDetalhes";
 import DecisaoForm from "@/pages/juridico/DecisaoForm";
 import Andamentos from "@/pages/juridico/Andamentos";
 import PublicacoesDJE from "@/pages/PublicacoesDJE";
+import PublicacoesDJEN from "@/pages/juridico/PublicacoesDJEN";
 import ResumoTecnico from "@/pages/juridico/ResumoTecnico";
 import InssAdministrativo from "@/pages/juridico/InssAdministrativo";
 import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
@@ -276,6 +277,7 @@ const App = () => (
                 <Route path="/publicacoes-dje" element={<PublicacoesDJE />} />
                 <Route path="/juridico/prazos" element={<Prazos />} />
                 <Route path="/juridico/tarefas" element={<Tarefas />} />
+                <Route path="/juridico/publicacoes" element={<PublicacoesDJEN />} />
                 <Route path="/juridico/movimentacoes" element={<AdvboxMovimentacoes />} />
                 <Route path="/juridico/aniversariantes" element={<AdvboxAniversariantes />} />
                 <Route path="/juridico/transacoes" element={<AdvboxTransacoes />} />
