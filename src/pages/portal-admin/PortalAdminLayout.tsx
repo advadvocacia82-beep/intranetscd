@@ -5,17 +5,44 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 
-const tabs = [
+type SubTab = { label: string; path: string };
+type Group = { label: string; path: string; children?: SubTab[] };
+
+const groups: Group[] = [
   { label: "Visão Geral", path: "/portal-admin" },
-  { label: "Clientes", path: "/portal-admin/clientes" },
-  { label: "Processos Vinculados", path: "/portal-admin/processos" },
-  { label: "Convites e Links", path: "/portal-admin/convites" },
-  { label: "Atualizações Enviadas", path: "/portal-admin/atualizacoes" },
-  { label: "Mensagens dos Clientes", path: "/portal-admin/mensagens" },
-  { label: "Documentos", path: "/portal-admin/documentos" },
-  { label: "Configurações", path: "/portal-admin/configuracoes" },
-  { label: "Logs", path: "/portal-admin/logs" },
+  {
+    label: "Clientes & Acesso",
+    path: "/portal-admin/clientes",
+    children: [
+      { label: "Clientes", path: "/portal-admin/clientes" },
+      { label: "Processos Vinculados", path: "/portal-admin/processos" },
+      { label: "Convites e Links", path: "/portal-admin/convites" },
+    ],
+  },
+  {
+    label: "Comunicação",
+    path: "/portal-admin/mensagens",
+    children: [
+      { label: "Mensagens", path: "/portal-admin/mensagens" },
+      { label: "Atualizações Enviadas", path: "/portal-admin/atualizacoes" },
+      { label: "Documentos", path: "/portal-admin/documentos" },
+    ],
+  },
+  {
+    label: "Sistema",
+    path: "/portal-admin/configuracoes",
+    children: [
+      { label: "Configurações", path: "/portal-admin/configuracoes" },
+      { label: "Logs", path: "/portal-admin/logs" },
+    ],
+  },
 ];
+
+function isGroupActive(g: Group, pathname: string) {
+  if (!g.children) return pathname === g.path;
+  return g.children.some((c) => pathname === c.path);
+}
+
 
 export default function PortalAdminLayout() {
   const loc = useLocation();
