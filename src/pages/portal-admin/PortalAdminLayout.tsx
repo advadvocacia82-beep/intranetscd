@@ -94,26 +94,54 @@ export default function PortalAdminLayout() {
         </CardContent>
       </Card>
 
-      {/* Tabs internas */}
+      {/* Tabs principais (4 grupos) */}
       <div className="flex gap-1 border-b overflow-x-auto -mx-1 px-1">
-        {tabs.map((t) => {
-          const active = loc.pathname === t.path;
+        {groups.map((g) => {
+          const active = isGroupActive(g, loc.pathname);
           return (
             <NavLink
-              key={t.path}
-              to={t.path}
-              end
-              className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors ${
+              key={g.path}
+              to={g.path}
+              end={!g.children}
+              className={`px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors ${
                 active ? "border-primary text-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              {t.label}
+              {g.label}
             </NavLink>
           );
         })}
       </div>
 
+      {/* Sub-tabs do grupo ativo */}
+      {(() => {
+        const active = groups.find((g) => isGroupActive(g, loc.pathname));
+        if (!active?.children) return null;
+        return (
+          <div className="flex gap-1 flex-wrap -mt-2">
+            {active.children.map((c) => {
+              const isActive = loc.pathname === c.path;
+              return (
+                <NavLink
+                  key={c.path}
+                  to={c.path}
+                  end
+                  className={`px-3 py-1.5 text-xs rounded-full transition-colors ${
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                  }`}
+                >
+                  {c.label}
+                </NavLink>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       <Outlet />
     </ModulePage>
   );
 }
+
