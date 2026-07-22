@@ -1,7 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import AppSidebar from "./AppSidebar";
 import TopBar from "./TopBar";
-import ChatWidget from "@/components/ia/ChatWidget";
 import HelpFab from "@/components/help/HelpFab";
 import RoutePageGuide from "@/components/help/RoutePageGuide";
 import OnboardingTour from "@/components/OnboardingTour";
@@ -15,9 +14,7 @@ import { useActivityTracker } from "@/hooks/useActivityTracker";
 export default function AppLayout() {
   const location = useLocation();
   const isWhatsappPage = location.pathname.startsWith("/whatsapp") || location.pathname.startsWith("/comercial/whatsapp");
-  // Esconder widget em páginas onde atrapalha (chat de agente em tela cheia)
-  const isAgentChatPage = /^\/ia\/agentes\/[^/]+/.test(location.pathname);
-  const hideChatWidget = isWhatsappPage || isAgentChatPage;
+
 
   // Hooks globais de mensagens internas
   const { total } = useUnreadMessages();
