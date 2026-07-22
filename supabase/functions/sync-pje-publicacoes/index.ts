@@ -256,16 +256,28 @@ Deno.serve(async (req) => {
         try {
           const result = await fetchJsonWithRetry(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params}`, {
             headers: { "User-Agent": BROWSER_UA },
-          }, 3);
+          }, 5);
           if (!result.ok) {
-            cpjeErrors++;
-            tribunaisResumo.push({
-              sigla: `ComunicaPJe:${adv.display}`,
-              status: "error",
-              erro: `HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 120)}`,
-              processos: 0,
-              novas: 0,
-            });
+            // CloudFront geo-block (403 vindo do WAF da AWS) — não é falha do sistema, é bloqueio geográfico
+            const isGeoBlock = result.status === 403 && /CloudFront|block access from your country/i.test(String(result.error || ""));
+            if (isGeoBlock) {
+              tribunaisResumo.push({
+                sigla: `ComunicaPJe:${adv.display}`,
+                status: "warning",
+                erro: "Geo-bloqueio CloudFront (API só aceita IPs do Brasil). Use a busca manual da tela para forçar via seu navegador.",
+                processos: 0,
+                novas: 0,
+              });
+            } else {
+              cpjeErrors++;
+              tribunaisResumo.push({
+                sigla: `ComunicaPJe:${adv.display}`,
+                status: "error",
+                erro: `HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 120)}`,
+                processos: 0,
+                novas: 0,
+              });
+            }
             break;
           }
 
