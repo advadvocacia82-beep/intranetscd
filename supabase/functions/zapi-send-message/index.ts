@@ -174,18 +174,48 @@ serve(async (req) => {
       }
     }
 
-    // ── Send helper (returns { ok, data, endpoint, body, latency, status }) ─
+    // ── Send helper com retry em 502/503/504 e erros de rede ────────────
     const sendOne = async (endpoint: string, body: any) => {
       const started = Date.now();
-      const res = await fetch(`${BASE_URL}${endpoint}`, {
-        method: "POST",
-        headers: ZAPI_HEADERS,
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      const succeeded =
-        res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
-      return { ok: succeeded, data, endpoint, body, latency: Date.now() - started, http: res.status };
+      const maxAttempts = 4;
+      let lastStatus = 0;
+      let lastData: any = { error: "network_error" };
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          const res = await fetch(`${BASE_URL}${endpoint}`, {
+            method: "POST",
+            headers: ZAPI_HEADERS,
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timer));
+          const data = await res.json().catch(() => ({}));
+          lastStatus = res.status;
+          lastData = data;
+          const succeeded =
+            res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
+          if (succeeded) {
+            return { ok: true, data, endpoint, body, latency: Date.now() - started, http: res.status };
+          }
+          // Retry apenas em 5xx/429
+          if ([429, 502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+            const wait = 1500 * attempt;
+            console.log(`[zapi] ${endpoint} HTTP ${res.status} tentativa ${attempt}, esperando ${wait}ms`);
+            await new Promise((r) => setTimeout(r, wait));
+            continue;
+          }
+          return { ok: false, data, endpoint, body, latency: Date.now() - started, http: res.status };
+        } catch (e: any) {
+          lastData = { error: String(e?.message || e) };
+          console.error(`[zapi] ${endpoint} erro rede tentativa ${attempt}:`, lastData.error);
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+        }
+      }
+      return { ok: false, data: lastData, endpoint, body, latency: Date.now() - started, http: lastStatus || 0 };
     };
 
     // ── Birthday two-step (video first, then text) ──────────────────────
