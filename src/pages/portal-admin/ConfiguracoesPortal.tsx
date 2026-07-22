@@ -17,14 +17,16 @@ function maskCPF(v?: string | null) {
   return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
 
-const MOTIVO_LABEL: Record<string, { label: string; color: string }> = {
+const MOTIVO_LABEL: Record<string, { label: string; color: string; neutro?: boolean }> = {
   ok: { label: "Vinculado", color: "bg-emerald-600" },
   cpf_invalido: { label: "CPF inválido", color: "bg-red-600" },
   cliente_nao_encontrado_advbox: { label: "Sem cadastro no ADVBox", color: "bg-red-600" },
-  sem_processos_no_advbox: { label: "Sem processos no ADVBox", color: "bg-amber-600" },
+  sem_processos_no_advbox: { label: "Sem processos no ADVBox", color: "bg-slate-500", neutro: true },
+  sem_cnj: { label: "Sem processo com CNJ", color: "bg-slate-500", neutro: true },
   sync_pendente: { label: "Sync pendente", color: "bg-amber-600" },
   duplicado: { label: "CPF duplicado no ADVBox", color: "bg-red-600" },
 };
+
 
 function DiagnosticoTab() {
   const qc = useQueryClient();
