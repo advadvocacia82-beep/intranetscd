@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
           }, 5);
           if (!result.ok) {
             // CloudFront geo-block (403 vindo do WAF da AWS) — não é falha do sistema, é bloqueio geográfico
-            const isGeoBlock = result.status === 403 && /CloudFront|block access from your country/i.test(String(result.error || ""));
+            const isGeoBlock = result.status === 403;
             if (isGeoBlock) {
               tribunaisResumo.push({
                 sigla: `ComunicaPJe:${adv.display}`,
