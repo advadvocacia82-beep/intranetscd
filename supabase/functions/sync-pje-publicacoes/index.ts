@@ -64,20 +64,30 @@ async function searchDataJud(url: string, query: any): Promise<any> {
   }
 }
 
-async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3): Promise<any> {
+async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 5): Promise<any> {
   let lastStatus: number | null = null;
   let lastText = "";
 
+  const baseHeaders = {
+    "User-Agent": BROWSER_UA,
+    "Accept": "application/json",
+  };
+  const mergedInit: RequestInit = {
+    ...init,
+    headers: { ...baseHeaders, ...(init.headers as Record<string, string> | undefined) },
+  };
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const response = await fetch(url, init);
+      const response = await fetch(url, mergedInit);
       if (response.ok) {
         return { ok: true, data: await response.json() };
       }
 
       lastStatus = response.status;
       lastText = (await response.text()).substring(0, 200);
-      const shouldRetry = [429, 502, 503, 504].includes(response.status) && attempt < attempts;
+      // ComunicaPJe WAF sometimes returns 403 intermitentemente — trate como transitório
+      const shouldRetry = [403, 429, 500, 502, 503, 504].includes(response.status) && attempt < attempts;
       if (!shouldRetry) {
         return { ok: false, status: response.status, error: lastText };
       }
@@ -88,7 +98,9 @@ async function fetchJsonWithRetry(url: string, init: RequestInit, attempts = 3):
       }
     }
 
-    await new Promise((resolve) => setTimeout(resolve, attempt * 800));
+    // backoff exponencial com jitter: 1s, 2s, 4s, 8s...
+    const delay = Math.min(8000, 1000 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 400);
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
 
   return { ok: false, status: lastStatus, error: lastText || "Falha ao consultar serviço externo" };
@@ -223,8 +235,8 @@ Deno.serve(async (req) => {
     // === 2. ComunicaPJe (por advogado monitorado) ===
     const { data: advs } = await supabase.from("dje_advogados_monitorados").select("nome").eq("ativo", true);
     const ADVOGADOS = (advs && advs.length > 0)
-      ? advs.map((a: any) => ({ nome: a.nome.toUpperCase(), display: a.nome }))
-      : [{ nome: "SUELI PEREIRA DIAS", display: "Sueli Pereira Dias" }];
+      ? advs.map((a: any) => ({ nome: a.nome, display: a.nome }))
+      : [{ nome: "Sueli Pereira Dias", display: "Sueli Pereira Dias" }];
 
     const hoje = new Date();
     const dInicio = new Date(hoje); dInicio.setDate(dInicio.getDate() - 7);
@@ -244,16 +256,28 @@ Deno.serve(async (req) => {
         try {
           const result = await fetchJsonWithRetry(`https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params}`, {
             headers: { "User-Agent": BROWSER_UA },
-          }, 3);
+          }, 5);
           if (!result.ok) {
-            cpjeErrors++;
-            tribunaisResumo.push({
-              sigla: `ComunicaPJe:${adv.display}`,
-              status: "error",
-              erro: `HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 120)}`,
-              processos: 0,
-              novas: 0,
-            });
+            // CloudFront geo-block (403 vindo do WAF da AWS) — não é falha do sistema, é bloqueio geográfico
+            const isGeoBlock = result.status === 403;
+            if (isGeoBlock) {
+              tribunaisResumo.push({
+                sigla: `ComunicaPJe:${adv.display}`,
+                status: "warning",
+                erro: "Geo-bloqueio CloudFront (API só aceita IPs do Brasil). Use a busca manual da tela para forçar via seu navegador.",
+                processos: 0,
+                novas: 0,
+              });
+            } else {
+              cpjeErrors++;
+              tribunaisResumo.push({
+                sigla: `ComunicaPJe:${adv.display}`,
+                status: "error",
+                erro: `HTTP ${result.status ?? "ERR"} - ${(result.error || "Falha externa").substring(0, 120)}`,
+                processos: 0,
+                novas: 0,
+              });
+            }
             break;
           }
 
