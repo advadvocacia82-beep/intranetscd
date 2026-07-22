@@ -98,7 +98,7 @@ const navSections: NavSection[] = [
     children: [
       { label: "Clientes", path: "/juridico/clientes", badge: "via ADVBox" },
       { label: "Processos", path: "/juridico/processos", badge: "via ADVBox" },
-      { label: "Publicações (DJEN)", path: "/juridico/publicacoes" },
+      { label: "Publicações (DJE/DJEN)", path: "/publicacoes-dje" },
       { label: "Andamentos", path: "/juridico/andamentos" },
       
       { label: "Prazos", path: "/juridico/prazos" },
