@@ -127,6 +127,7 @@ export default function FaturamentoPorCliente() {
       title="Faturamento por Cliente"
       description="Relatório executivo: valor contratado, recebido, a receber e projeção 6 meses"
       icon={Receipt}
+      headerAction={<ManualHelpButton section="fin-faturamento-cliente" />}
     >
       {/* Header / exports */}
       <Card className="rounded-2xl border-border/60 mb-4">
