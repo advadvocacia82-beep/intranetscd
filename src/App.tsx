@@ -71,6 +71,8 @@ import TransacoesPage from "@/pages/financeiro/TransacoesPage";
 import Inadimplencia from "@/pages/financeiro/Inadimplencia";
 import PrecatoriosRpv from "@/pages/financeiro/PrecatoriosRpv";
 import RelatorioGerencial from "@/pages/financeiro/RelatorioGerencial";
+import Manual from "@/pages/Manual";
+import ManualFinanceiroPage from "@/pages/financeiro/ManualFinanceiroPage";
 
 // CRM
 import Clientes from "@/pages/crm/Clientes";
