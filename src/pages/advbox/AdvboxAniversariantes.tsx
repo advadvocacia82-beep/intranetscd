@@ -738,7 +738,12 @@ export default function AdvboxAniversariantes() {
   }, [sentLogs]);
 
   const getDeliveryStatus = (responseOk: boolean, result: any) => {
-    return responseOk && !result?.error && Boolean(result?.messageId || result?.id || result?.zaapId)
+    const hasDirectMessageId = Boolean(result?.messageId || result?.id || result?.zaapId);
+    const hasVideoTextMessageIds = Boolean(
+      result?.video?.messageId || result?.video?.id || result?.video?.zaapId ||
+      result?.text?.messageId || result?.text?.id || result?.text?.zaapId,
+    );
+    return responseOk && !result?.error && (result?.success === true || hasDirectMessageId || hasVideoTextMessageIds)
       ? "sent"
       : "failed";
   };

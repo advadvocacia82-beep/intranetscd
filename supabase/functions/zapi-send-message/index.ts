@@ -400,7 +400,15 @@ serve(async (req) => {
         (e) => console.error("send log insert failed", e),
       );
 
-    return new Response(JSON.stringify(zapiData), {
+    const normalizedResponse = deliverySucceeded
+      ? {
+          success: true,
+          messageId: zapiData?.messageId || zapiData?.id || zapiData?.zaapId || zapiData?.text?.messageId || zapiData?.video?.messageId || null,
+          ...zapiData,
+        }
+      : zapiData;
+
+    return new Response(JSON.stringify(normalizedResponse), {
       status: deliverySucceeded ? 200 : 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
