@@ -258,9 +258,15 @@ serve(async (req) => {
       console.error("[birthday] sync-advbox-birthdays falhou (seguindo com cache atual):", e);
     }
 
-    const { data: birthdays } = await supabase
+    // Filtro server-side por DD/MM (evita default 1000-row cap do PostgREST).
+    const dd = String(nowTz.getDate()).padStart(2, "0");
+    const mm = String(nowTz.getMonth() + 1).padStart(2, "0");
+    const { data: birthdays, error: bdErr } = await supabase
       .from("advbox_birthdays")
-      .select("advbox_id, customer_name, whatsapp, phone, birth_date, birth_date_raw");
+      .select("advbox_id, customer_name, whatsapp, phone, birth_date, birth_date_raw")
+      .like("birth_date_raw", `${dd}/${mm}/%`)
+      .limit(2000);
+    if (bdErr) console.error("[birthday] select advbox_birthdays erro:", bdErr);
 
     const todayList = (birthdays || []).filter((c: any) => {
       const raw = c.birth_date_raw || (c.birth_date ? c.birth_date.split("-").reverse().join("/") : null);
