@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, User, ArrowRight, Phone, MapPin, Calendar, CreditCard } from "lucide-react";
+import { Mail, Lock, User, ArrowRight, Phone, MapPin, Calendar, CreditCard, Eye, EyeOff, ShieldCheck, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { maskCPF, maskPhone, maskCEP, unmask } from "@/lib/masks";
 import { fetchAddressByCEP } from "@/lib/cep";
 import { lovable } from "@/integrations/lovable/index";
 import logo from "@/assets/logo-scd.jpeg";
+import ForgotPasswordDialog from "@/components/auth/ForgotPasswordDialog";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -31,6 +32,8 @@ export default function AuthPage() {
   const [state, setState] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingCep, setLoadingCep] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const { signIn, signUp, user } = useAuth();
   const { toast } = useToast();
 
@@ -176,12 +179,23 @@ export default function AuthPage() {
               Sistema inteligente de gestão jurídica, administrativa e financeira.
               Centralize suas operações em uma única plataforma.
             </p>
-            <div className="flex gap-3 mt-8">
-              {["Previdenciário", "Trabalhista", "Bancário"].map((area) => (
-                <span key={area} className="text-xs px-3 py-1.5 rounded-full border border-primary-foreground/20 opacity-70">
+            <div className="flex flex-wrap gap-2 mt-8">
+              {["Previdenciário", "Trabalhista", "Bancário", "Autismo"].map((area) => (
+                <span key={area} className="text-xs px-3 py-1.5 rounded-full border border-primary-foreground/20 opacity-80 backdrop-blur-sm">
                   {area}
                 </span>
               ))}
+            </div>
+
+            <div className="mt-12 grid grid-cols-1 gap-3 max-w-sm">
+              <div className="flex items-center gap-3 text-sm opacity-80">
+                <ShieldCheck size={16} className="shrink-0" />
+                <span>Login seguro em vários dispositivos ao mesmo tempo</span>
+              </div>
+              <div className="flex items-center gap-3 text-sm opacity-80">
+                <Sparkles size={16} className="shrink-0" />
+                <span>Recuperação de senha pelo WhatsApp do escritório</span>
+              </div>
             </div>
           </motion.div>
         </div>
@@ -264,10 +278,36 @@ export default function AuthPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="password" className="text-sm font-medium">Senha</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="password" className="text-sm font-medium">Senha</Label>
+                      <button
+                        type="button"
+                        onClick={() => setForgotOpen(true)}
+                        className="text-xs font-medium text-accent hover:underline"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    </div>
                     <div className="relative">
                       <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                      <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10" minLength={6} required />
+                      <Input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="pl-10 pr-10"
+                        minLength={6}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
                     </div>
                   </div>
                 </motion.div>
@@ -425,6 +465,8 @@ export default function AuthPage() {
           </div>
         </motion.div>
       </div>
+
+      <ForgotPasswordDialog open={forgotOpen} onOpenChange={setForgotOpen} />
     </div>
   );
 }
