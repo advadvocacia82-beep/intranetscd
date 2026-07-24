@@ -240,7 +240,24 @@ serve(async (req) => {
     const messageTemplate = tpl?.message || FALLBACK_MESSAGE;
     const videoUrl = tpl?.video_url || null;
 
-    // 3) Aniversariantes do dia
+    // 3) Aniversariantes do dia — força refresh do cache advbox_birthdays antes de ler
+    //    (garante que qualquer cliente novo/atualizado no ADVBox seja considerado)
+    try {
+      const syncRes = await fetch(`${SUPABASE_URL}/functions/v1/sync-advbox-birthdays`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${SERVICE_KEY}`,
+          apikey: SERVICE_KEY,
+        },
+        body: "{}",
+      });
+      const syncData = await syncRes.json().catch(() => ({}));
+      console.log(`[birthday] sync-advbox-birthdays status=${syncRes.status} upserted=${syncData?.upserted ?? "?"}`);
+    } catch (e) {
+      console.error("[birthday] sync-advbox-birthdays falhou (seguindo com cache atual):", e);
+    }
+
     const { data: birthdays } = await supabase
       .from("advbox_birthdays")
       .select("advbox_id, customer_name, whatsapp, phone, birth_date, birth_date_raw");
