@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Lock, User, ArrowRight, Phone, MapPin, Calendar, CreditCard } from "lucide-react";
+import { Mail, Lock, User, ArrowRight, Phone, MapPin, Calendar, CreditCard, Eye, EyeOff, ShieldCheck, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { maskCPF, maskPhone, maskCEP, unmask } from "@/lib/masks";
 import { fetchAddressByCEP } from "@/lib/cep";
 import { lovable } from "@/integrations/lovable/index";
 import logo from "@/assets/logo-scd.jpeg";
+import ForgotPasswordDialog from "@/components/auth/ForgotPasswordDialog";
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);

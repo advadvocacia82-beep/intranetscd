@@ -10,6 +10,7 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import FinancialProtectedRoute from "@/components/auth/FinancialProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
+import ResetPassword from "@/pages/ResetPassword";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
 import Perfil from "@/pages/Perfil";
@@ -255,6 +256,7 @@ const App = () => (
             <Routes>
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/auth/reset-password" element={<ResetPassword />} />
               <Route path="/auth/google/callback" element={<GoogleCallback />} />
               <Route path="/auth/google/drive/callback" element={<GoogleDriveCallback />} />
 
