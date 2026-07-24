@@ -490,7 +490,7 @@ export default function HumanizadorTexto() {
               />
 
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -500,7 +500,7 @@ export default function HumanizadorTexto() {
                   }}
                   disabled={!resultado}
                 >
-                  <Copy className="w-4 h-4 mr-2" /> Copiar
+                  <Copy className="w-4 h-4 mr-1.5" /> Copiar
                 </Button>
 
                 <Button
@@ -509,8 +509,9 @@ export default function HumanizadorTexto() {
                   onClick={() => chamarHumanizador("humanizar")}
                   disabled={!texto || loading}
                 >
-                  <RefreshCw className="w-4 h-4 mr-2" /> Nova versão
+                  <RefreshCw className="w-4 h-4 mr-1.5" /> Nova versão
                 </Button>
+
 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
