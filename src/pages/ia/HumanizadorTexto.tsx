@@ -389,7 +389,7 @@ export default function HumanizadorTexto() {
             )}
           </Card>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {/* Coluna: original */}
             <Card className="p-4 space-y-3 shadow-sm border-border/60 rounded-2xl">
               <div className="flex items-center justify-between">
