@@ -14,6 +14,14 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { processFile } from "@/lib/fileExtract";
@@ -38,6 +46,10 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
+  ChevronDown,
+  Download,
+  MoreHorizontal,
+  Settings2,
 } from "lucide-react";
 
 type HistItem = {
@@ -89,7 +101,7 @@ const NIVEL_OPTIONS = [
   { v: "profundo", l: "Profundo" },
 ];
 const TAMANHO_OPTIONS = [
-  { v: "manter", l: "Manter o tamanho" },
+  { v: "manter", l: "Manter" },
   { v: "resumir", l: "Resumir" },
   { v: "expandir", l: "Expandir" },
 ];
@@ -116,6 +128,7 @@ export default function HumanizadorTexto() {
   const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
   const [detLoading, setDetLoading] = useState(false);
   const [reduzindo, setReduzindo] = useState(false);
+  const [showDetector, setShowDetector] = useState(false);
 
   const carregarHistorico = async () => {
     const { data, error } = await supabase
@@ -180,7 +193,6 @@ export default function HumanizadorTexto() {
     try {
       let { data, error } = await invoke();
       if (error || !(data as any)?.resultado) {
-        // 1 retry automática
         ({ data, error } = await invoke());
       }
       if (error) throw error;
@@ -190,7 +202,7 @@ export default function HumanizadorTexto() {
       if (!limpo) throw new Error("O resultado retornou incompleto. Tente novamente.");
       setResultado(limpo);
       setModelo((data as any)?.modelo ?? null);
-      setDeteccao(null); // limpa detecção antiga
+      setDeteccao(null);
       setProgresso(100);
     } catch (err: any) {
       toast({
@@ -269,10 +281,13 @@ export default function HumanizadorTexto() {
     );
   };
 
+  const labelFor = (opts: { v: string; l: string }[], v: string) =>
+    opts.find((o) => o.v === v)?.l ?? v;
+
   return (
     <ModulePage
       title="Humanizador de Texto"
-      description="Reescreva textos de forma natural, fluida e profissional, com detecção de IA e exportação em PDF/Word."
+      description="Reescreva textos com tom natural, detecte IA e exporte em PDF ou Word."
       icon={Sparkles}
     >
       <Tabs defaultValue="editor" className="w-full">
@@ -286,52 +301,64 @@ export default function HumanizadorTexto() {
         </TabsList>
 
         <TabsContent value="editor" className="space-y-4">
-          <Card className="p-4 space-y-4 border-primary/20">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">Tipo de texto</label>
-                <Select value={tipo} onValueChange={setTipo}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {TIPO_OPTIONS.map((o) => (
-                      <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">Tom da escrita</label>
-                <Select value={tom} onValueChange={setTom}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {TOM_OPTIONS.map((o) => (
-                      <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">Nível de humanização</label>
-                <Select value={nivel} onValueChange={setNivel}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {NIVEL_OPTIONS.map((o) => (
-                      <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">Tamanho</label>
-                <Select value={tamanho} onValueChange={setTamanho}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {TAMANHO_OPTIONS.map((o) => (
-                      <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          {/* Toolbar compacta: chips com dropdowns */}
+          <Card className="p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Settings2 className="w-4 h-4 text-muted-foreground shrink-0" />
+
+              <Select value={tipo} onValueChange={setTipo}>
+                <SelectTrigger className="h-9 w-auto min-w-[130px] gap-1 border-dashed">
+                  <span className="text-xs text-muted-foreground">Tipo:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIPO_OPTIONS.map((o) => (
+                    <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={tom} onValueChange={setTom}>
+                <SelectTrigger className="h-9 w-auto min-w-[130px] gap-1 border-dashed">
+                  <span className="text-xs text-muted-foreground">Tom:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TOM_OPTIONS.map((o) => (
+                    <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={nivel} onValueChange={setNivel}>
+                <SelectTrigger className="h-9 w-auto min-w-[150px] gap-1 border-dashed">
+                  <span className="text-xs text-muted-foreground">Nível:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {NIVEL_OPTIONS.map((o) => (
+                    <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select value={tamanho} onValueChange={setTamanho}>
+                <SelectTrigger className="h-9 w-auto min-w-[120px] gap-1 border-dashed">
+                  <span className="text-xs text-muted-foreground">Tamanho:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TAMANHO_OPTIONS.map((o) => (
+                    <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {modelo && (
+                <Badge variant="secondary" className="ml-auto text-[10px] font-normal">
+                  {modelo}
+                </Badge>
+              )}
             </div>
 
             {tipo === "personalizado" && (
@@ -340,57 +367,65 @@ export default function HumanizadorTexto() {
                 value={instrucoes}
                 onChange={(e) => setInstrucoes(e.target.value)}
                 maxLength={2000}
+                className="mt-3"
               />
             )}
 
             {progresso > 0 && (
-              <div className="space-y-1">
+              <div className="mt-3 space-y-1">
                 <Progress value={progresso} />
-                <p className="text-[11px] text-muted-foreground">
-                  Humanizando texto: {progresso}%
-                </p>
+                <p className="text-[11px] text-muted-foreground">Humanizando texto — {progresso}%</p>
               </div>
             )}
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <Card className="p-4 space-y-3">
+            {/* Coluna: original */}
+            <Card className="p-4 space-y-3 shadow-sm">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold">Texto original</h3>
-                <span className="text-xs text-muted-foreground">
-                  {texto.length}/{MAX_CHARS} caracteres
+                <div>
+                  <h3 className="font-semibold text-sm">Texto original</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Cole ou envie um arquivo (PDF, DOCX ou TXT).
+                  </p>
+                </div>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {texto.length.toLocaleString("pt-BR")} / {MAX_CHARS.toLocaleString("pt-BR")}
                 </span>
               </div>
+
               <Textarea
                 value={texto}
                 onChange={(e) => setTexto(e.target.value.slice(0, MAX_CHARS))}
                 placeholder="Cole ou digite o texto aqui..."
-                className="min-h-[380px] text-base"
+                className="min-h-[380px] text-base resize-none"
               />
-              <div className="flex flex-wrap gap-2">
-                <label className="inline-flex">
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,.txt"
-                    onChange={handleUpload}
-                    className="hidden"
-                    id="humanizador-upload"
-                  />
-                  <Button variant="outline" asChild size="sm">
-                    <span>
-                      <Upload className="w-4 h-4 mr-2" />
-                      <label htmlFor="humanizador-upload" className="cursor-pointer">
-                        Upload (PDF, DOCX, TXT)
-                      </label>
-                    </span>
-                  </Button>
-                </label>
-                <Button variant="outline" size="sm" onClick={() => setTexto("")}>
-                  <Trash2 className="w-4 h-4 mr-2" /> Limpar
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  onChange={handleUpload}
+                  className="hidden"
+                  id="humanizador-upload"
+                />
+                <Button variant="outline" size="sm" asChild>
+                  <label htmlFor="humanizador-upload" className="cursor-pointer">
+                    <Upload className="w-4 h-4 mr-2" /> Enviar arquivo
+                  </label>
                 </Button>
                 <Button
+                  variant="ghost"
                   size="sm"
-                  className="ml-auto bg-primary text-primary-foreground"
+                  onClick={() => setTexto("")}
+                  disabled={!texto}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" /> Limpar
+                </Button>
+
+                <Button
+                  size="sm"
+                  className="ml-auto"
                   onClick={() => chamarHumanizador("humanizar")}
                   disabled={loading || !texto.trim()}
                 >
@@ -399,32 +434,40 @@ export default function HumanizadorTexto() {
                   ) : (
                     <Wand2 className="w-4 h-4 mr-2" />
                   )}
-                  Humanizar texto
+                  Humanizar
                 </Button>
               </div>
             </Card>
 
-            <Card className="p-4 space-y-3 border-accent/40">
+            {/* Coluna: resultado */}
+            <Card className="p-4 space-y-3 shadow-sm border-primary/30">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold">Texto humanizado</h3>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    {resultado.length} caracteres
-                  </span>
-                  {modelo && (
-                    <Badge variant="outline" className="text-[10px]">
-                      {modelo}
-                    </Badge>
-                  )}
+                <div>
+                  <h3 className="font-semibold text-sm flex items-center gap-2">
+                    Texto humanizado
+                    {resultado && (
+                      <Badge variant="secondary" className="text-[10px] font-normal">
+                        pronto
+                      </Badge>
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Edite livremente antes de copiar ou exportar.
+                  </p>
                 </div>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {resultado.length.toLocaleString("pt-BR")} caracteres
+                </span>
               </div>
+
               <Textarea
                 value={resultado}
                 onChange={(e) => setResultado(e.target.value)}
                 placeholder={loading ? "Processando..." : "O resultado aparecerá aqui."}
-                className="min-h-[380px] text-base"
+                className="min-h-[380px] text-base resize-none"
               />
-              <div className="flex flex-wrap gap-2">
+
+              <div className="flex items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -436,6 +479,7 @@ export default function HumanizadorTexto() {
                 >
                   <Copy className="w-4 h-4 mr-2" /> Copiar
                 </Button>
+
                 <Button
                   variant="outline"
                   size="sm"
@@ -444,142 +488,183 @@ export default function HumanizadorTexto() {
                 >
                   <RefreshCw className="w-4 h-4 mr-2" /> Nova versão
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setTexto(resultado)}
-                  disabled={!resultado}
-                >
-                  <RotateCcw className="w-4 h-4 mr-2" /> Substituir original
-                </Button>
-                <Button variant="outline" size="sm" onClick={salvarHistorico} disabled={!resultado}>
-                  <Save className="w-4 h-4 mr-2" /> Salvar
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => exportHumanizadoPdf(resultado)}
-                  disabled={!resultado}
-                >
-                  <FileText className="w-4 h-4 mr-2" /> Baixar PDF
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => exportHumanizadoWord(resultado)}
-                  disabled={!resultado}
-                >
-                  <FileType2 className="w-4 h-4 mr-2" /> Baixar Word
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setResultado("");
-                    setDeteccao(null);
-                  }}
-                  disabled={!resultado}
-                >
-                  <Trash2 className="w-4 h-4 mr-2" /> Limpar
-                </Button>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" disabled={!resultado}>
+                      <Download className="w-4 h-4 mr-2" /> Exportar
+                      <ChevronDown className="w-3.5 h-3.5 ml-1" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => exportHumanizadoPdf(resultado)}>
+                      <FileText className="w-4 h-4 mr-2" /> Baixar PDF
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => exportHumanizadoWord(resultado)}>
+                      <FileType2 className="w-4 h-4 mr-2" /> Baixar Word
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={salvarHistorico}>
+                      <Save className="w-4 h-4 mr-2" /> Salvar no histórico
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="sm" disabled={!resultado} aria-label="Mais ações">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setTexto(resultado)}>
+                      <RotateCcw className="w-4 h-4 mr-2" /> Usar como original
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setResultado("");
+                        setDeteccao(null);
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4 mr-2" /> Limpar resultado
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </Card>
           </div>
 
-          {/* Detector de IA */}
-          <Card className="p-4 space-y-3 border-muted">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h3 className="font-semibold flex items-center gap-2">
-                  <ShieldQuestion className="w-4 h-4" /> Detector de IA
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Análise estimativa da aparência de IA no texto humanizado. Resultado indicativo, sem precisão absoluta.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={analisarIA}
-                  disabled={!resultado || detLoading}
+          {/* Detector de IA — colapsável */}
+          <Collapsible open={showDetector} onOpenChange={setShowDetector}>
+            <Card className="p-0 overflow-hidden">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 transition-colors text-left"
                 >
-                  {detLoading ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <ShieldQuestion className="w-4 h-4 mr-2" />
-                  )}
-                  Analisar texto
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => chamarHumanizador("reduzir_ia")}
-                  disabled={!resultado || reduzindo}
-                >
-                  {reduzindo ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 mr-2" />
-                  )}
-                  Reduzir aparência de IA
-                </Button>
-              </div>
-            </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <ShieldQuestion className="w-4 h-4 text-primary" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-sm">Detector de IA</h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Analise o quanto o texto humanizado ainda soa artificial.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {deteccao && badgeRisco(deteccao.nivel_risco)}
+                    <ChevronDown
+                      className={`w-4 h-4 text-muted-foreground transition-transform ${showDetector ? "rotate-180" : ""}`}
+                    />
+                  </div>
+                </button>
+              </CollapsibleTrigger>
 
-            {deteccao && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
-                <div className="rounded-lg border p-3 space-y-1">
-                  <p className="text-xs text-muted-foreground">Probabilidade de IA</p>
-                  <p className="text-2xl font-semibold">{deteccao.probabilidade_ia}%</p>
-                  <Progress value={deteccao.probabilidade_ia} className="h-1.5" />
-                </div>
-                <div className="rounded-lg border p-3 space-y-1">
-                  <p className="text-xs text-muted-foreground">Probabilidade humana</p>
-                  <p className="text-2xl font-semibold">{deteccao.probabilidade_humana}%</p>
-                  <Progress value={deteccao.probabilidade_humana} className="h-1.5" />
-                </div>
-                <div className="rounded-lg border p-3 space-y-2">
-                  <p className="text-xs text-muted-foreground">Nível de risco</p>
-                  <div>{badgeRisco(deteccao.nivel_risco)}</div>
-                </div>
-                {deteccao.trechos_artificiais.length > 0 && (
-                  <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
-                    <p className="text-xs font-medium">Trechos mais artificiais</p>
-                    <ul className="text-sm list-disc pl-4 space-y-1">
-                      {deteccao.trechos_artificiais.map((t, i) => (
-                        <li key={i} className="text-muted-foreground">{t}</li>
-                      ))}
-                    </ul>
+              <CollapsibleContent>
+                <div className="px-4 pb-4 space-y-3 border-t">
+                  <div className="flex flex-wrap gap-2 pt-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={analisarIA}
+                      disabled={!resultado || detLoading}
+                    >
+                      {detLoading ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <ShieldQuestion className="w-4 h-4 mr-2" />
+                      )}
+                      Analisar texto
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => chamarHumanizador("reduzir_ia")}
+                      disabled={!resultado || reduzindo}
+                    >
+                      {reduzindo ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4 mr-2" />
+                      )}
+                      Reduzir aparência de IA
+                    </Button>
                   </div>
-                )}
-                {deteccao.sugestoes.length > 0 && (
-                  <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
-                    <p className="text-xs font-medium">Sugestões de melhoria</p>
-                    <ul className="text-sm list-disc pl-4 space-y-1">
-                      {deteccao.sugestoes.map((t, i) => (
-                        <li key={i} className="text-muted-foreground">{t}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </Card>
+
+                  {deteccao && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="rounded-lg border p-3 space-y-1">
+                        <p className="text-xs text-muted-foreground">Probabilidade de IA</p>
+                        <p className="text-2xl font-semibold">{deteccao.probabilidade_ia}%</p>
+                        <Progress value={deteccao.probabilidade_ia} className="h-1.5" />
+                      </div>
+                      <div className="rounded-lg border p-3 space-y-1">
+                        <p className="text-xs text-muted-foreground">Probabilidade humana</p>
+                        <p className="text-2xl font-semibold">{deteccao.probabilidade_humana}%</p>
+                        <Progress value={deteccao.probabilidade_humana} className="h-1.5" />
+                      </div>
+                      <div className="rounded-lg border p-3 space-y-2">
+                        <p className="text-xs text-muted-foreground">Nível de risco</p>
+                        <div>{badgeRisco(deteccao.nivel_risco)}</div>
+                      </div>
+                      {deteccao.trechos_artificiais.length > 0 && (
+                        <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
+                          <p className="text-xs font-medium">Trechos mais artificiais</p>
+                          <ul className="text-sm list-disc pl-4 space-y-1">
+                            {deteccao.trechos_artificiais.map((t, i) => (
+                              <li key={i} className="text-muted-foreground">{t}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {deteccao.sugestoes.length > 0 && (
+                        <div className="md:col-span-3 rounded-lg border p-3 space-y-1">
+                          <p className="text-xs font-medium">Sugestões de melhoria</p>
+                          <ul className="text-sm list-disc pl-4 space-y-1">
+                            {deteccao.sugestoes.map((t, i) => (
+                              <li key={i} className="text-muted-foreground">{t}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
         </TabsContent>
 
         <TabsContent value="historico" className="space-y-3">
           {historico.length === 0 && (
-            <p className="text-muted-foreground text-sm">Nenhum registro salvo ainda.</p>
+            <Card className="p-8 text-center">
+              <History className="w-8 h-8 text-muted-foreground/50 mx-auto mb-2" />
+              <p className="text-muted-foreground text-sm">Nenhum registro salvo ainda.</p>
+              <p className="text-xs text-muted-foreground/70 mt-1">
+                Textos humanizados salvos aparecerão aqui.
+              </p>
+            </Card>
           )}
           {historico.map((h) => (
             <Card key={h.id} className="p-4 space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="text-xs text-muted-foreground">
-                  {new Date(h.created_at).toLocaleString("pt-BR")} · {h.tipo_texto} · {h.tom} ·{" "}
-                  {h.nivel_alteracao} · {h.modelo}
+                <div className="flex items-center gap-2 flex-wrap text-xs">
+                  <span className="font-medium">
+                    {new Date(h.created_at).toLocaleString("pt-BR")}
+                  </span>
+                  <Badge variant="outline" className="text-[10px]">
+                    {labelFor(TIPO_OPTIONS, h.tipo_texto ?? "")}
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px]">
+                    {labelFor(TOM_OPTIONS, h.tom ?? "")}
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px]">
+                    {labelFor(NIVEL_OPTIONS, h.nivel_alteracao ?? "")}
+                  </Badge>
                 </div>
-                <div className="flex gap-2 flex-wrap">
+                <div className="flex gap-1">
                   <Button
                     size="sm"
                     variant="outline"
@@ -593,31 +678,34 @@ export default function HumanizadorTexto() {
                   </Button>
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                     onClick={() => {
                       navigator.clipboard.writeText(h.texto_humanizado);
                       toast({ title: "Copiado" });
                     }}
+                    aria-label="Copiar"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </Button>
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                     onClick={() => exportHumanizadoPdf(h.texto_humanizado)}
                     title="Baixar PDF"
+                    aria-label="Baixar PDF"
                   >
                     <FileText className="w-3.5 h-3.5" />
                   </Button>
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                     onClick={() => exportHumanizadoWord(h.texto_humanizado)}
                     title="Baixar Word"
+                    aria-label="Baixar Word"
                   >
                     <FileType2 className="w-3.5 h-3.5" />
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => excluirHistorico(h.id)}>
+                  <Button size="sm" variant="ghost" onClick={() => excluirHistorico(h.id)} aria-label="Excluir">
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
                 </div>
