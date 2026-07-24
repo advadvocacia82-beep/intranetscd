@@ -240,10 +240,33 @@ serve(async (req) => {
     const messageTemplate = tpl?.message || FALLBACK_MESSAGE;
     const videoUrl = tpl?.video_url || null;
 
-    // 3) Aniversariantes do dia
-    const { data: birthdays } = await supabase
+    // 3) Aniversariantes do dia — força refresh do cache advbox_birthdays antes de ler
+    //    (garante que qualquer cliente novo/atualizado no ADVBox seja considerado)
+    try {
+      const syncRes = await fetch(`${SUPABASE_URL}/functions/v1/sync-advbox-birthdays`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${SERVICE_KEY}`,
+          apikey: SERVICE_KEY,
+        },
+        body: "{}",
+      });
+      const syncData = await syncRes.json().catch(() => ({}));
+      console.log(`[birthday] sync-advbox-birthdays status=${syncRes.status} upserted=${syncData?.upserted ?? "?"}`);
+    } catch (e) {
+      console.error("[birthday] sync-advbox-birthdays falhou (seguindo com cache atual):", e);
+    }
+
+    // Filtro server-side por DD/MM (evita default 1000-row cap do PostgREST).
+    const dd = String(nowTz.getDate()).padStart(2, "0");
+    const mm = String(nowTz.getMonth() + 1).padStart(2, "0");
+    const { data: birthdays, error: bdErr } = await supabase
       .from("advbox_birthdays")
-      .select("advbox_id, customer_name, whatsapp, phone, birth_date, birth_date_raw");
+      .select("advbox_id, customer_name, whatsapp, phone, birth_date, birth_date_raw")
+      .like("birth_date_raw", `${dd}/${mm}/%`)
+      .limit(2000);
+    if (bdErr) console.error("[birthday] select advbox_birthdays erro:", bdErr);
 
     const todayList = (birthdays || []).filter((c: any) => {
       const raw = c.birth_date_raw || (c.birth_date ? c.birth_date.split("-").reverse().join("/") : null);
