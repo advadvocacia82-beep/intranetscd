@@ -32,6 +32,8 @@ export default function AuthPage() {
   const [state, setState] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingCep, setLoadingCep] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const { signIn, signUp, user } = useAuth();
   const { toast } = useToast();
 
