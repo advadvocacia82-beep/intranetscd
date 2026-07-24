@@ -417,7 +417,7 @@ export default function HumanizadorTexto() {
               />
 
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="file"
                   accept=".pdf,.docx,.txt"
@@ -427,7 +427,7 @@ export default function HumanizadorTexto() {
                 />
                 <Button variant="outline" size="sm" asChild>
                   <label htmlFor="humanizador-upload" className="cursor-pointer">
-                    <Upload className="w-4 h-4 mr-2" /> Enviar arquivo
+                    <Upload className="w-4 h-4 mr-1.5" /> Enviar
                   </label>
                 </Button>
                 <Button
@@ -436,23 +436,24 @@ export default function HumanizadorTexto() {
                   onClick={() => setTexto("")}
                   disabled={!texto}
                 >
-                  <Trash2 className="w-4 h-4 mr-2" /> Limpar
+                  <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
 
                 <Button
                   size="sm"
-                  className="ml-auto"
+                  className="ml-auto shadow-sm"
                   onClick={() => chamarHumanizador("humanizar")}
                   disabled={loading || !texto.trim()}
                 >
                   {loading ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                   ) : (
-                    <Wand2 className="w-4 h-4 mr-2" />
+                    <Wand2 className="w-4 h-4 mr-1.5" />
                   )}
                   Humanizar
                 </Button>
               </div>
+
             </Card>
 
             {/* Coluna: resultado */}
