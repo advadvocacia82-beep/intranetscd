@@ -62,7 +62,7 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
   if (status === "no-cliente") {
     const completarCadastro = async () => {
       // Sign out first so OTP-based cadastro flow can recreate the account cleanly
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       navigate("/portal-cliente/cadastro?modo=completar", { replace: true });
     };
 
@@ -81,7 +81,7 @@ export default function ClientProtectedRoute({ children }: { children: React.Rea
             <Button
               variant="ghost"
               onClick={async () => {
-                await supabase.auth.signOut();
+                await supabase.auth.signOut({ scope: "local" });
                 window.location.href = "/portal-cliente/login";
               }}
             >
