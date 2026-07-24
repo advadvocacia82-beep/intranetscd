@@ -389,7 +389,7 @@ export default function HumanizadorTexto() {
             )}
           </Card>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {/* Coluna: original */}
             <Card className="p-4 space-y-3 shadow-sm border-border/60 rounded-2xl">
               <div className="flex items-center justify-between">
@@ -417,7 +417,7 @@ export default function HumanizadorTexto() {
               />
 
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="file"
                   accept=".pdf,.docx,.txt"
@@ -427,7 +427,7 @@ export default function HumanizadorTexto() {
                 />
                 <Button variant="outline" size="sm" asChild>
                   <label htmlFor="humanizador-upload" className="cursor-pointer">
-                    <Upload className="w-4 h-4 mr-2" /> Enviar arquivo
+                    <Upload className="w-4 h-4 mr-1.5" /> Enviar
                   </label>
                 </Button>
                 <Button
@@ -436,23 +436,24 @@ export default function HumanizadorTexto() {
                   onClick={() => setTexto("")}
                   disabled={!texto}
                 >
-                  <Trash2 className="w-4 h-4 mr-2" /> Limpar
+                  <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
 
                 <Button
                   size="sm"
-                  className="ml-auto"
+                  className="ml-auto shadow-sm"
                   onClick={() => chamarHumanizador("humanizar")}
                   disabled={loading || !texto.trim()}
                 >
                   {loading ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                   ) : (
-                    <Wand2 className="w-4 h-4 mr-2" />
+                    <Wand2 className="w-4 h-4 mr-1.5" />
                   )}
                   Humanizar
                 </Button>
               </div>
+
             </Card>
 
             {/* Coluna: resultado */}
@@ -489,7 +490,7 @@ export default function HumanizadorTexto() {
               />
 
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -499,7 +500,7 @@ export default function HumanizadorTexto() {
                   }}
                   disabled={!resultado}
                 >
-                  <Copy className="w-4 h-4 mr-2" /> Copiar
+                  <Copy className="w-4 h-4 mr-1.5" /> Copiar
                 </Button>
 
                 <Button
@@ -508,8 +509,9 @@ export default function HumanizadorTexto() {
                   onClick={() => chamarHumanizador("humanizar")}
                   disabled={!texto || loading}
                 >
-                  <RefreshCw className="w-4 h-4 mr-2" /> Nova versão
+                  <RefreshCw className="w-4 h-4 mr-1.5" /> Nova versão
                 </Button>
+
 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
