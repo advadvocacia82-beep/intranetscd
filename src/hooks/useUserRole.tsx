@@ -5,26 +5,41 @@ import { useAuth } from "@/hooks/useAuth";
 export function useUserRole() {
   const { user } = useAuth();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["user_role_approval", user?.id],
     queryFn: async () => {
       const [rolesResult, profileResult] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", user!.id),
-        supabase.from("profiles").select("approved").eq("user_id", user!.id).single(),
+        supabase
+          .from("profiles")
+          .select("approved")
+          .eq("user_id", user!.id)
+          .maybeSingle(),
       ]);
-      const isAdmin = rolesResult.data?.some((r: any) => r.role === "admin") ?? false;
+
+      // Se qualquer consulta falhar (rede/RLS transitório), NÃO travamos o
+      // usuário como "não aprovado". Lançamos o erro para o React Query tentar
+      // de novo — evita o falso "Cadastro Pendente" após login.
+      if (rolesResult.error) throw rolesResult.error;
+      if (profileResult.error) throw profileResult.error;
+
+      const isAdmin =
+        rolesResult.data?.some((r: any) => r.role === "admin") ?? false;
       const approved = profileResult.data?.approved ?? false;
       return { isAdmin, approved };
     },
     enabled: !!user,
-    staleTime: Infinity,
+    staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
+    retry: 3,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 4000),
   });
 
   return {
     isAdmin: data?.isAdmin ?? false,
     approved: data?.approved ?? false,
     loading: isLoading,
+    refetch,
   };
 }
