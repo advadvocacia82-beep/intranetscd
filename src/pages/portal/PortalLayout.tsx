@@ -12,6 +12,7 @@ import {
 import logo from "@/assets/logo-scd.jpeg";
 import AccessibilityBar from "@/components/portal/AccessibilityBar";
 import ChatFab from "@/components/portal/ChatFab";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 const navItems = [
   { label: "Início", path: "/portal-cliente", icon: Home, end: true },
@@ -138,7 +139,9 @@ export default function PortalLayout() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-5 pb-28">
-        <Outlet />
+        <ErrorBoundary key={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
 
       <ChatFab />
