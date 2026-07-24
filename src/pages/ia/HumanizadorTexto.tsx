@@ -456,22 +456,27 @@ export default function HumanizadorTexto() {
             </Card>
 
             {/* Coluna: resultado */}
-            <Card className="p-4 space-y-3 shadow-sm border-primary/30">
+            <Card className="p-4 space-y-3 shadow-sm rounded-2xl border-primary/30 bg-gradient-to-b from-primary/[0.03] to-background">
               <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-sm flex items-center gap-2">
-                    Texto humanizado
-                    {resultado && (
-                      <Badge variant="secondary" className="text-[10px] font-normal">
-                        pronto
-                      </Badge>
-                    )}
-                  </h3>
-                  <p className="text-[11px] text-muted-foreground">
-                    Edite livremente antes de copiar ou exportar.
-                  </p>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <Sparkles className="w-4 h-4 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-sm leading-tight flex items-center gap-2">
+                      Texto humanizado
+                      {resultado && (
+                        <Badge variant="outline" className="text-[10px] font-normal rounded-full border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                          pronto
+                        </Badge>
+                      )}
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Edite livremente antes de copiar ou exportar.
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-[11px] text-muted-foreground tabular-nums px-2 py-0.5 rounded-full bg-muted/60">
                   {resultado.length.toLocaleString("pt-BR")} caracteres
                 </span>
               </div>
@@ -480,8 +485,9 @@ export default function HumanizadorTexto() {
                 value={resultado}
                 onChange={(e) => setResultado(e.target.value)}
                 placeholder={loading ? "Processando..." : "O resultado aparecerá aqui."}
-                className="min-h-[380px] text-base resize-none"
+                className="min-h-[380px] text-[15px] leading-relaxed resize-none rounded-xl bg-background/70 border-border/60 focus-visible:ring-1 focus-visible:ring-primary/30"
               />
+
 
               <div className="flex items-center gap-2">
                 <Button
