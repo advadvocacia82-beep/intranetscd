@@ -454,6 +454,8 @@ export default function AuthPage() {
           </div>
         </motion.div>
       </div>
+
+      <ForgotPasswordDialog open={forgotOpen} onOpenChange={setForgotOpen} />
     </div>
   );
 }
