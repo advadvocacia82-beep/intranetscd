@@ -179,12 +179,23 @@ export default function AuthPage() {
               Sistema inteligente de gestão jurídica, administrativa e financeira.
               Centralize suas operações em uma única plataforma.
             </p>
-            <div className="flex gap-3 mt-8">
-              {["Previdenciário", "Trabalhista", "Bancário"].map((area) => (
-                <span key={area} className="text-xs px-3 py-1.5 rounded-full border border-primary-foreground/20 opacity-70">
+            <div className="flex flex-wrap gap-2 mt-8">
+              {["Previdenciário", "Trabalhista", "Bancário", "Autismo"].map((area) => (
+                <span key={area} className="text-xs px-3 py-1.5 rounded-full border border-primary-foreground/20 opacity-80 backdrop-blur-sm">
                   {area}
                 </span>
               ))}
+            </div>
+
+            <div className="mt-12 grid grid-cols-1 gap-3 max-w-sm">
+              <div className="flex items-center gap-3 text-sm opacity-80">
+                <ShieldCheck size={16} className="shrink-0" />
+                <span>Login seguro em vários dispositivos ao mesmo tempo</span>
+              </div>
+              <div className="flex items-center gap-3 text-sm opacity-80">
+                <Sparkles size={16} className="shrink-0" />
+                <span>Recuperação de senha pelo WhatsApp do escritório</span>
+              </div>
             </div>
           </motion.div>
         </div>
