@@ -56,7 +56,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // scope: 'local' → invalida apenas a sessão deste dispositivo.
+    // Sem isso, sair no celular derrubaria também a sessão do PC
+    // (default do Supabase é 'global', revogando todos os refresh tokens do usuário).
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   return (
