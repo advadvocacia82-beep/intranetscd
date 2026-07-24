@@ -284,6 +284,9 @@ export default function HumanizadorTexto() {
   const labelFor = (opts: { v: string; l: string }[], v: string) =>
     opts.find((o) => o.v === v)?.l ?? v;
 
+  const chipClass =
+    "h-9 w-auto min-w-[130px] gap-1.5 rounded-full border border-border/70 bg-background/60 backdrop-blur px-3 text-sm shadow-none hover:bg-background transition-colors data-[state=open]:border-primary/50 data-[state=open]:bg-background";
+
   return (
     <ModulePage
       title="Humanizador de Texto"
@@ -291,23 +294,25 @@ export default function HumanizadorTexto() {
       icon={Sparkles}
     >
       <Tabs defaultValue="editor" className="w-full">
-        <TabsList>
-          <TabsTrigger value="editor">
+        <TabsList className="bg-muted/60 backdrop-blur border border-border/60 p-1 rounded-full">
+          <TabsTrigger value="editor" className="rounded-full data-[state=active]:shadow-sm px-4">
             <Wand2 className="w-4 h-4 mr-2" /> Editor
           </TabsTrigger>
-          <TabsTrigger value="historico">
+          <TabsTrigger value="historico" className="rounded-full data-[state=active]:shadow-sm px-4">
             <History className="w-4 h-4 mr-2" /> Histórico
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="editor" className="space-y-4">
-          {/* Toolbar compacta: chips com dropdowns */}
-          <Card className="p-3">
+        <TabsContent value="editor" className="space-y-4 mt-4">
+          {/* Toolbar premium: chips em pílula sobre gradiente sutil */}
+          <Card className="p-3 border-border/60 bg-gradient-to-r from-primary/5 via-background to-background shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Settings2 className="w-4 h-4 text-muted-foreground shrink-0" />
+              <div className="flex items-center gap-1.5 pr-1 text-xs font-medium text-muted-foreground">
+                <Settings2 className="w-3.5 h-3.5" /> Configurações
+              </div>
 
               <Select value={tipo} onValueChange={setTipo}>
-                <SelectTrigger className="h-9 w-auto min-w-[130px] gap-1 border-dashed">
+                <SelectTrigger className={chipClass}>
                   <span className="text-xs text-muted-foreground">Tipo:</span>
                   <SelectValue />
                 </SelectTrigger>
@@ -319,7 +324,7 @@ export default function HumanizadorTexto() {
               </Select>
 
               <Select value={tom} onValueChange={setTom}>
-                <SelectTrigger className="h-9 w-auto min-w-[130px] gap-1 border-dashed">
+                <SelectTrigger className={chipClass}>
                   <span className="text-xs text-muted-foreground">Tom:</span>
                   <SelectValue />
                 </SelectTrigger>
@@ -331,7 +336,7 @@ export default function HumanizadorTexto() {
               </Select>
 
               <Select value={nivel} onValueChange={setNivel}>
-                <SelectTrigger className="h-9 w-auto min-w-[150px] gap-1 border-dashed">
+                <SelectTrigger className={`${chipClass} min-w-[160px]`}>
                   <span className="text-xs text-muted-foreground">Nível:</span>
                   <SelectValue />
                 </SelectTrigger>
@@ -343,7 +348,7 @@ export default function HumanizadorTexto() {
               </Select>
 
               <Select value={tamanho} onValueChange={setTamanho}>
-                <SelectTrigger className="h-9 w-auto min-w-[120px] gap-1 border-dashed">
+                <SelectTrigger className={`${chipClass} min-w-[130px]`}>
                   <span className="text-xs text-muted-foreground">Tamanho:</span>
                   <SelectValue />
                 </SelectTrigger>
@@ -355,8 +360,11 @@ export default function HumanizadorTexto() {
               </Select>
 
               {modelo && (
-                <Badge variant="secondary" className="ml-auto text-[10px] font-normal">
-                  {modelo}
+                <Badge
+                  variant="outline"
+                  className="ml-auto text-[10px] font-normal gap-1 rounded-full border-primary/30 bg-primary/5 text-primary"
+                >
+                  <Sparkles className="w-3 h-3" /> {modelo}
                 </Badge>
               )}
             </div>
@@ -367,29 +375,36 @@ export default function HumanizadorTexto() {
                 value={instrucoes}
                 onChange={(e) => setInstrucoes(e.target.value)}
                 maxLength={2000}
-                className="mt-3"
+                className="mt-3 rounded-lg"
               />
             )}
 
             {progresso > 0 && (
               <div className="mt-3 space-y-1">
-                <Progress value={progresso} />
-                <p className="text-[11px] text-muted-foreground">Humanizando texto — {progresso}%</p>
+                <Progress value={progresso} className="h-1.5" />
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                  <Loader2 className="w-3 h-3 animate-spin" /> Humanizando texto — {progresso}%
+                </p>
               </div>
             )}
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Coluna: original */}
-            <Card className="p-4 space-y-3 shadow-sm">
+            <Card className="p-4 space-y-3 shadow-sm border-border/60 rounded-2xl">
               <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-sm">Texto original</h3>
-                  <p className="text-[11px] text-muted-foreground">
-                    Cole ou envie um arquivo (PDF, DOCX ou TXT).
-                  </p>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
+                    <FileText className="w-4 h-4 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-sm leading-tight">Texto original</h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      Cole ou envie um arquivo (PDF, DOCX, TXT).
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-[11px] text-muted-foreground tabular-nums px-2 py-0.5 rounded-full bg-muted/60">
                   {texto.length.toLocaleString("pt-BR")} / {MAX_CHARS.toLocaleString("pt-BR")}
                 </span>
               </div>
@@ -398,8 +413,9 @@ export default function HumanizadorTexto() {
                 value={texto}
                 onChange={(e) => setTexto(e.target.value.slice(0, MAX_CHARS))}
                 placeholder="Cole ou digite o texto aqui..."
-                className="min-h-[380px] text-base resize-none"
+                className="min-h-[380px] text-[15px] leading-relaxed resize-none rounded-xl bg-muted/20 border-border/60 focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-primary/30"
               />
+
 
               <div className="flex items-center gap-2">
                 <input
