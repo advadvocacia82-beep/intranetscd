@@ -197,3 +197,6 @@ verify_jwt = false
 
 [functions.portal-lookup-email]
 verify_jwt = false
+
+[functions.send-password-reset-wa]
+verify_jwt = false
