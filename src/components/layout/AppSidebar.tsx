@@ -132,7 +132,7 @@ const navSections: NavSection[] = [
   {
     label: "Inteligência Artificial",
     icon: Brain,
-    moduleKey: "ia",
+    // Sem moduleKey: visível globalmente para todo usuário aprovado
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "Humanizador de Texto", path: "/ia/humanizador" },
