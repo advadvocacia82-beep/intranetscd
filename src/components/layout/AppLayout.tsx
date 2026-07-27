@@ -21,18 +21,25 @@ export default function AppLayout() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <AppSidebar />
+      {/* Sidebar isolada: um crash aqui (RLS, hook global) não pode derrubar todo o app. */}
+      <ErrorBoundary>
+        <AppSidebar />
+      </ErrorBoundary>
       <div className="flex-1 flex flex-col min-w-0">
-        <TopBar />
-        <BudgetBanner />
-      <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
-        {/* key={pathname}: reseta o ErrorBoundary a cada navegação, para que
-            uma tela quebrada não trave o restante do app. */}
-        <ErrorBoundary key={location.pathname}>
-          <Outlet />
+        <ErrorBoundary>
+          <TopBar />
         </ErrorBoundary>
-      </main>
+        <ErrorBoundary>
+          <BudgetBanner />
+        </ErrorBoundary>
+        <main className={`flex-1 overflow-auto ${isWhatsappPage ? "p-0" : "p-6"}`}>
+          {/* key={pathname}: reseta o ErrorBoundary a cada navegação, para que
+              uma tela quebrada não trave o restante do app. */}
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+      </div>
     </div>
-  </div>
-);
+  );
 }
