@@ -479,7 +479,10 @@ Deno.serve(async (req) => {
                 body: JSON.stringify({
                   model,
                   max_tokens: maxTokens,
-                  temperature,
+                  // Alguns modelos Anthropic mais novos (ex.: claude-opus-4-8)
+                  // não aceitam mais o parâmetro `temperature`. Só enviamos
+                  // quando o modelo suporta.
+                  ...(/opus-4-8|sonnet-4-5|haiku-4-5/i.test(model) ? {} : { temperature }),
                   stream: true,
                   system: [
                     { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
