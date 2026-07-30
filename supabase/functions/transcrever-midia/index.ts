@@ -4,12 +4,20 @@ import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
 
 const MAX_BYTES = 25 * 1024 * 1024; // limite do provedor
 const PRIMARY_MODEL = "openai/gpt-4o-transcribe";
+const SECONDARY_MODEL = "openai/gpt-4o-mini-transcribe";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function waitFromHeader(resp: Response, fallback: number) {
+  const ra = Number(resp.headers.get("retry-after"));
+  return Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 20000) : fallback;
 }
 
 Deno.serve(async (req) => {
@@ -34,22 +42,22 @@ Deno.serve(async (req) => {
     }
 
     const bytes = new Uint8Array(await (audio as Blob).arrayBuffer());
-    const file = new File([bytes], "parte.wav", { type: "audio/wav" });
+    const mk = () => new File([bytes], "parte.wav", { type: "audio/wav" });
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
 
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let ultimoStatus = 0;
+    let ultimaFonte = "";
 
-    // 1) Lovable AI Gateway (com retentativas em caso de limite de requisições)
-    if (LOVABLE_API_KEY) {
-      const delays = [2000, 5000, 10000, 20000];
-      let lastStatus = 0;
-      let lastErr = "";
-      for (let attempt = 0; attempt <= delays.length; attempt++) {
+    // Tentativa via Lovable AI Gateway (dois modelos, com backoff em 429)
+    async function viaGateway(model: string) {
+      if (!LOVABLE_API_KEY) return null;
+      const esperas = [1500, 4000, 8000];
+      for (let i = 0; i <= esperas.length; i++) {
         const fd = new FormData();
-        fd.append("model", PRIMARY_MODEL);
-        fd.append("file", file, "parte.wav");
+        fd.append("model", model);
+        fd.append("file", mk(), "parte.wav");
         fd.append("language", "pt");
         const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
           method: "POST",
@@ -58,48 +66,69 @@ Deno.serve(async (req) => {
         });
         if (resp.ok) {
           const data = await resp.json();
-          return json({ text: data?.text ?? "", modelo: PRIMARY_MODEL });
+          return { text: data?.text ?? "", modelo: model };
         }
-        lastStatus = resp.status;
-        lastErr = await resp.text();
-        console.error("[transcrever-midia] gateway", resp.status, lastErr, "tentativa", attempt + 1);
-        if (resp.status === 429 && attempt < delays.length && !OPENAI_API_KEY) {
-          const retryAfter = Number(resp.headers.get("retry-after"));
-          await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 20000) : delays[attempt]);
+        ultimoStatus = resp.status;
+        ultimaFonte = "gateway";
+        console.error("[transcrever-midia] gateway", model, resp.status, await resp.text());
+        if (resp.status === 429 && i < esperas.length) {
+          await sleep(waitFromHeader(resp, esperas[i]));
           continue;
         }
-        break;
+        return null;
       }
-      if (!OPENAI_API_KEY) {
-        if (lastStatus === 429) {
-          return json({ error: "Limite de requisições da IA atingido. Aguarde cerca de 1 minuto e tente novamente (arquivos longos consomem várias chamadas)." }, 429);
+      return null;
+    }
+
+    // Tentativa via OpenAI Whisper direto (com backoff em 429)
+    async function viaWhisper() {
+      if (!OPENAI_API_KEY) return null;
+      const esperas = [2000, 5000, 10000];
+      for (let i = 0; i <= esperas.length; i++) {
+        const fd = new FormData();
+        fd.append("file", mk(), "parte.wav");
+        fd.append("model", "whisper-1");
+        fd.append("language", "pt");
+        fd.append("response_format", "json");
+        const resp = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
+          body: fd,
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          return { text: data?.text ?? "", modelo: "whisper-1" };
         }
-        if (lastStatus === 402) return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
-        return json({ error: `Falha na transcrição (${lastStatus})` }, 500);
+        ultimoStatus = resp.status;
+        ultimaFonte = "openai";
+        console.error("[transcrever-midia] whisper", resp.status, await resp.text());
+        if (resp.status === 429 && i < esperas.length) {
+          await sleep(waitFromHeader(resp, esperas[i]));
+          continue;
+        }
+        return null;
       }
-      // Com chave OpenAI, seguimos para o fallback abaixo (inclusive em 402/429)
+      return null;
     }
 
+    const resultado =
+      (await viaGateway(PRIMARY_MODEL)) ??
+      (await viaWhisper()) ??
+      (await viaGateway(SECONDARY_MODEL));
 
-    // 2) Fallback: OpenAI Whisper direto
-    if (!OPENAI_API_KEY) return json({ error: "Nenhuma chave de transcrição configurada" }, 500);
-    const fd2 = new FormData();
-    fd2.append("file", file, "parte.wav");
-    fd2.append("model", "whisper-1");
-    fd2.append("language", "pt");
-    fd2.append("response_format", "json");
-    const resp2 = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
-      body: fd2,
-    });
-    if (!resp2.ok) {
-      const t = await resp2.text();
-      console.error("[transcrever-midia] whisper", resp2.status, t);
-      return json({ error: `Falha na transcrição (${resp2.status})` }, 500);
+    if (resultado) return json(resultado);
+
+    if (ultimoStatus === 402) {
+      return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
     }
-    const data2 = await resp2.json();
-    return json({ text: data2?.text ?? "", modelo: "whisper-1" });
+    if (ultimoStatus === 429) {
+      const detalhe =
+        ultimaFonte === "openai"
+          ? "A chave OpenAI do escritório também está sem cota no momento."
+          : "O serviço de IA está com muitas requisições agora.";
+      return json({ error: `Limite de requisições atingido. ${detalhe} Tente novamente em alguns minutos.` }, 429);
+    }
+    return json({ error: `Falha na transcrição (${ultimoStatus || 500})` }, 500);
   } catch (e) {
     console.error("[transcrever-midia]", e);
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
