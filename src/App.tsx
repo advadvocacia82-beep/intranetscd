@@ -37,6 +37,7 @@ import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 import AgentesIA from "@/pages/ia/AgentesIA";
 import HumanizadorTexto from "@/pages/ia/HumanizadorTexto";
+import TranscreverVideos from "@/pages/ia/TranscreverVideos";
 import AgenteChat from "@/pages/ia/AgenteChat";
 import AgentUsageHistoryPage from "@/pages/ia/AgentUsageHistoryPage";
 import RotaDoc from "@/pages/ia/RotaDoc";
