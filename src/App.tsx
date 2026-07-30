@@ -301,6 +301,7 @@ const App = () => (
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
                 <Route path="/ia/agentes" element={<AgentesIA />} />
                 <Route path="/ia/humanizador" element={<HumanizadorTexto />} />
+                <Route path="/ia/transcrever" element={<TranscreverVideos />} />
                 <Route path="/automacao/agentes" element={<AgentesAutomacao />} />
                 <Route path="/ia/agentes/historico" element={<AgentUsageHistoryPage />} />
                 <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
