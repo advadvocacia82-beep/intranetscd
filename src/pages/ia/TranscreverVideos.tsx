@@ -204,17 +204,38 @@ export default function TranscreverVideos() {
       const partes: string[] = [];
       let modeloUsado: string | null = null;
 
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
       for (let i = 0; i < chunks.length; i++) {
         if (cancelRef.current) throw new Error("__cancelado__");
         const c = chunks[i];
-        const fd = new FormData();
-        fd.append("audio", c.blob, `parte-${i}.wav`);
-        const { data, error } = await supabase.functions.invoke("transcrever-midia", { body: fd });
-        if (error) {
-          const msg = await getEdgeFunctionErrorMessage(error, "Falha ao transcrever parte do áudio");
+
+        let data: any = null;
+        const esperas = [5000, 15000, 30000, 45000];
+        for (let tentativa = 0; ; tentativa++) {
+          if (cancelRef.current) throw new Error("__cancelado__");
+          const fd = new FormData();
+          fd.append("audio", c.blob, `parte-${i}.wav`);
+          const res = await supabase.functions.invoke("transcrever-midia", { body: fd });
+          let msg = "";
+          if (res.error) {
+            msg = await getEdgeFunctionErrorMessage(res.error, "Falha ao transcrever parte do áudio");
+          } else if ((res.data as any)?.error) {
+            msg = (res.data as any).error;
+          } else {
+            data = res.data;
+            break;
+          }
+          const limite = /limite|429|rate/i.test(msg);
+          if (limite && tentativa < esperas.length) {
+            const espera = esperas[tentativa];
+            setFase(`Limite da IA atingido — aguardando ${Math.round(espera / 1000)}s para continuar (parte ${i + 1}/${chunks.length})...`);
+            await sleep(espera);
+            setFase(`Transcrevendo parte ${i + 1} de ${chunks.length}...`);
+            continue;
+          }
           throw new Error(msg);
         }
-        if ((data as any)?.error) throw new Error((data as any).error);
 
         let texto = ((data as any)?.text ?? "").trim();
         modeloUsado = (data as any)?.modelo ?? modeloUsado;
@@ -224,7 +245,9 @@ export default function TranscreverVideos() {
         partes.push(texto);
         setProgresso(Math.round(((i + 1) / chunks.length) * 100));
         setTranscricao(joinTranscripts(partes));
+        if (i < chunks.length - 1) await sleep(1500);
       }
+
 
       let final = joinTranscripts(partes);
       if (!final) throw new Error("Não foi possível reconhecer áudio neste arquivo.");
