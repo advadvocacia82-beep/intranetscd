@@ -39,28 +39,43 @@ Deno.serve(async (req) => {
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
 
-    // 1) Lovable AI Gateway (modelo de transcrição OpenAI mais recente)
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    // 1) Lovable AI Gateway (com retentativas em caso de limite de requisições)
     if (LOVABLE_API_KEY) {
-      const fd = new FormData();
-      fd.append("model", PRIMARY_MODEL);
-      fd.append("file", file, "parte.wav");
-      fd.append("language", "pt");
-      const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${LOVABLE_API_KEY}` },
-        body: fd,
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        return json({ text: data?.text ?? "", modelo: PRIMARY_MODEL });
+      const delays = [2000, 5000, 10000, 20000];
+      let lastStatus = 0;
+      let lastErr = "";
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        const fd = new FormData();
+        fd.append("model", PRIMARY_MODEL);
+        fd.append("file", file, "parte.wav");
+        fd.append("language", "pt");
+        const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${LOVABLE_API_KEY}` },
+          body: fd,
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          return json({ text: data?.text ?? "", modelo: PRIMARY_MODEL });
+        }
+        lastStatus = resp.status;
+        lastErr = await resp.text();
+        console.error("[transcrever-midia] gateway", resp.status, lastErr, "tentativa", attempt + 1);
+        if (resp.status === 429 && attempt < delays.length && !OPENAI_API_KEY) {
+          const retryAfter = Number(resp.headers.get("retry-after"));
+          await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 20000) : delays[attempt]);
+          continue;
+        }
+        break;
       }
-      const errText = await resp.text();
-      console.error("[transcrever-midia] gateway", resp.status, errText);
-      // Sem chave OpenAI não há como continuar → devolve erro claro
       if (!OPENAI_API_KEY) {
-        if (resp.status === 429) return json({ error: "Limite de requisições atingido. Tente novamente em instantes." }, 429);
-        if (resp.status === 402) return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
-        return json({ error: `Falha na transcrição (${resp.status})` }, 500);
+        if (lastStatus === 429) {
+          return json({ error: "Limite de requisições da IA atingido. Aguarde cerca de 1 minuto e tente novamente (arquivos longos consomem várias chamadas)." }, 429);
+        }
+        if (lastStatus === 402) return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
+        return json({ error: `Falha na transcrição (${lastStatus})` }, 500);
       }
       // Com chave OpenAI, seguimos para o fallback abaixo (inclusive em 402/429)
     }
