@@ -136,6 +136,7 @@ const navSections: NavSection[] = [
     children: [
       { label: "Agentes de IA", path: "/ia/agentes" },
       { label: "Humanizador de Texto", path: "/ia/humanizador" },
+      { label: "Transcrever Vídeos", path: "/ia/transcrever" },
       { label: "Histórico de Uso", path: "/ia/agentes/historico" },
     ],
   },

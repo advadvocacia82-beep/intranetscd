@@ -37,6 +37,7 @@ import PesquisaJurisprudencial from "@/pages/ia/PesquisaJurisprudencial";
 import AssistenteIA from "@/pages/ia/AssistenteIA";
 import AgentesIA from "@/pages/ia/AgentesIA";
 import HumanizadorTexto from "@/pages/ia/HumanizadorTexto";
+import TranscreverVideos from "@/pages/ia/TranscreverVideos";
 import AgenteChat from "@/pages/ia/AgenteChat";
 import AgentUsageHistoryPage from "@/pages/ia/AgentUsageHistoryPage";
 import RotaDoc from "@/pages/ia/RotaDoc";
@@ -300,6 +301,7 @@ const App = () => (
                 <Route path="/ia/assistente" element={<AssistenteIA />} />
                 <Route path="/ia/agentes" element={<AgentesIA />} />
                 <Route path="/ia/humanizador" element={<HumanizadorTexto />} />
+                <Route path="/ia/transcrever" element={<TranscreverVideos />} />
                 <Route path="/automacao/agentes" element={<AgentesAutomacao />} />
                 <Route path="/ia/agentes/historico" element={<AgentUsageHistoryPage />} />
                 <Route path="/ia/agentes/:agentId" element={<AgenteChat />} />
