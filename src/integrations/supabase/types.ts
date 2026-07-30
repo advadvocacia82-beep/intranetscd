@@ -9909,6 +9909,57 @@ export type Database = {
         }
         Relationships: []
       }
+      transcricoes_historico: {
+        Row: {
+          arquivo_nome: string
+          arquivo_tamanho: number | null
+          created_at: string
+          duracao_segundos: number | null
+          id: string
+          instrucoes: string | null
+          modelo: string | null
+          palavras: number | null
+          status: string
+          tempo_processamento_segundos: number | null
+          timestamps_modo: string | null
+          transcricao: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          arquivo_nome: string
+          arquivo_tamanho?: number | null
+          created_at?: string
+          duracao_segundos?: number | null
+          id?: string
+          instrucoes?: string | null
+          modelo?: string | null
+          palavras?: number | null
+          status?: string
+          tempo_processamento_segundos?: number | null
+          timestamps_modo?: string | null
+          transcricao?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          arquivo_nome?: string
+          arquivo_tamanho?: number | null
+          created_at?: string
+          duracao_segundos?: number | null
+          id?: string
+          instrucoes?: string | null
+          modelo?: string | null
+          palavras?: number | null
+          status?: string
+          tempo_processamento_segundos?: number | null
+          timestamps_modo?: string | null
+          transcricao?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       tribunal_processos: {
         Row: {
           comarca: string | null
