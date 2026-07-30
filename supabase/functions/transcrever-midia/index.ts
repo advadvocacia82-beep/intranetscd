@@ -56,10 +56,15 @@ Deno.serve(async (req) => {
       }
       const errText = await resp.text();
       console.error("[transcrever-midia] gateway", resp.status, errText);
-      if (resp.status === 429) return json({ error: "Limite de requisições atingido. Tente novamente em instantes." }, 429);
-      if (resp.status === 402) return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
-      if (!OPENAI_API_KEY) return json({ error: `Falha na transcrição (${resp.status})` }, 500);
+      // Sem chave OpenAI não há como continuar → devolve erro claro
+      if (!OPENAI_API_KEY) {
+        if (resp.status === 429) return json({ error: "Limite de requisições atingido. Tente novamente em instantes." }, 429);
+        if (resp.status === 402) return json({ error: "Créditos de IA esgotados. Adicione créditos para continuar." }, 402);
+        return json({ error: `Falha na transcrição (${resp.status})` }, 500);
+      }
+      // Com chave OpenAI, seguimos para o fallback abaixo (inclusive em 402/429)
     }
+
 
     // 2) Fallback: OpenAI Whisper direto
     if (!OPENAI_API_KEY) return json({ error: "Nenhuma chave de transcrição configurada" }, 500);
