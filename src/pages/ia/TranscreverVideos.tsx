@@ -208,8 +208,12 @@ export default function TranscreverVideos() {
         const fd = new FormData();
         fd.append("audio", c.blob, `parte-${i}.wav`);
         const { data, error } = await supabase.functions.invoke("transcrever-midia", { body: fd });
-        if (error) throw new Error((error as any)?.message ?? "Falha ao transcrever parte do áudio");
+        if (error) {
+          const msg = await getEdgeFunctionErrorMessage(error, "Falha ao transcrever parte do áudio");
+          throw new Error(msg);
+        }
         if ((data as any)?.error) throw new Error((data as any).error);
+
         let texto = ((data as any)?.text ?? "").trim();
         modeloUsado = (data as any)?.modelo ?? modeloUsado;
         if (texto && timestamps !== "nenhum" && chunks.length > 1) {
