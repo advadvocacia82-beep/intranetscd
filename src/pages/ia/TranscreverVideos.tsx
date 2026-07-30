@@ -211,7 +211,7 @@ export default function TranscreverVideos() {
         const c = chunks[i];
 
         let data: any = null;
-        const esperas = [5000, 15000, 30000, 45000];
+        const esperas = [4000, 10000, 20000, 40000];
         for (let tentativa = 0; ; tentativa++) {
           if (cancelRef.current) throw new Error("__cancelado__");
           const fd = new FormData();
@@ -229,7 +229,7 @@ export default function TranscreverVideos() {
           const limite = /limite|429|rate/i.test(msg);
           if (limite && tentativa < esperas.length) {
             const espera = esperas[tentativa];
-            setFase(`Limite da IA atingido — aguardando ${Math.round(espera / 1000)}s para continuar (parte ${i + 1}/${chunks.length})...`);
+            setFase(`Serviço de IA ocupado — nova tentativa automática em ${Math.round(espera / 1000)}s (parte ${i + 1}/${chunks.length})`);
             await sleep(espera);
             setFase(`Transcrevendo parte ${i + 1} de ${chunks.length}...`);
             continue;
