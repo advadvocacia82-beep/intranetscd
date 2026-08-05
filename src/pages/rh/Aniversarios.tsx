@@ -366,7 +366,6 @@ export default function Aniversarios() {
             )}
           </CardContent>
         </Card>
-      </div>
 
       <Dialog open={!!msgDialog} onOpenChange={() => { setMsgDialog(null); setMensagem(""); }}>
         <DialogContent>
