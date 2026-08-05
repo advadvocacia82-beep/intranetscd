@@ -70,7 +70,8 @@ export function useColaboradores() {
 export function useCreateColaborador() {
   const qc = useQueryClient(); const { user } = useAuth();
   return useMutation({ mutationFn: async (v: Partial<RhColaborador>) => {
-    const { error } = await supabase.from("rh_colaboradores").insert({ ...v, created_by: user!.id } as any);
+    if (!user?.id) throw new Error("Sessão expirada. Entre novamente para cadastrar.");
+    const { error } = await supabase.from("rh_colaboradores").insert({ ...v, created_by: user.id } as any);
     if (error) throw error;
   }, onSuccess: () => { qc.invalidateQueries({ queryKey: ["rh_colaboradores"] }); toast.success("Colaborador cadastrado!"); }, onError: (e: Error) => toast.error(e.message) });
 }

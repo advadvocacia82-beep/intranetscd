@@ -163,20 +163,19 @@ const navSections: NavSection[] = [
     icon: Users,
     moduleKey: "rh",
     adminOnly: true,
+    groupOrder: ["PESSOAS", "TALENTOS", "ROTINA"],
+    footerNote: "Dados de pessoas sincronizados com ADVBOX",
     children: [
-      { label: "Colaboradores", path: "/rh/colaboradores" },
-      { label: "Vagas", path: "/rh/vagas" },
-      { label: "Banco de Talentos", path: "/rh/banco-talentos" },
-      { label: "Onboarding", path: "/rh/onboarding" },
-      { label: "Organograma", path: "/rh/organograma" },
-      { label: "Diretório", path: "/rh/diretorio" },
-      { label: "Equipe", path: "/rh/equipe" },
-      { label: "Recrutamento", path: "/rh/recrutamento" },
-      { label: "Treinamentos", path: "/rh/treinamentos" },
-      { label: "Aniversários", path: "/rh/aniversarios" },
-      { label: "Avaliação de Desempenho", path: "/rh/avaliacao-desempenho" },
-      { label: "Férias e Ausências", path: "/rh/ferias-ausencias" },
-      { label: "Home Office e Híbrido", path: "/rh/home-office" },
+      { group: "PESSOAS", label: "Colaboradores", path: "/rh/colaboradores", advboxSync: true },
+      { group: "PESSOAS", label: "Equipe e Diretório", path: "/rh/equipe" },
+      { group: "PESSOAS", label: "Organograma", path: "/rh/organograma" },
+      { group: "TALENTOS", label: "Recrutamento e Vagas", path: "/rh/recrutamento" },
+      { group: "TALENTOS", label: "Banco de Talentos", path: "/rh/banco-talentos" },
+      { group: "TALENTOS", label: "Onboarding", path: "/rh/onboarding" },
+      { group: "TALENTOS", label: "Treinamentos e Avaliação", path: "/rh/treinamentos" },
+      { group: "ROTINA", label: "Aniversários", path: "/rh/aniversarios" },
+      { group: "ROTINA", label: "Férias e Ausências", path: "/rh/ferias-ausencias" },
+      { group: "ROTINA", label: "Home Office e Híbrido", path: "/rh/home-office" },
     ],
   },
   {
@@ -543,7 +542,7 @@ export default function AppSidebar() {
                         {section.footerNote && (
                           <div className="px-3 pt-2 mt-1 border-t border-sidebar-border/40 text-[10px] text-sidebar-foreground/45 flex items-center gap-1.5">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-sidebar-primary/70" />
-                            <span>sincronizado com ADVBOX</span>
+                            <span>{section.footerNote}</span>
                           </div>
                         )}
                       </>
