@@ -203,6 +203,33 @@ export default function RHRecrutamento() {
           </div>}
         </DialogContent>
       </Dialog>
+      {/* Histórico do processo seletivo */}
+      <Dialog open={!!historicoApp} onOpenChange={(o) => !o && setHistoricoApp(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Histórico — {historicoApp?.nome}</DialogTitle></DialogHeader>
+          <HistoricoAplicacao aplicacaoId={historicoApp?.id} />
+        </DialogContent>
+      </Dialog>
     </ModulePage>
+  );
+}
+
+function HistoricoAplicacao({ aplicacaoId }: { aplicacaoId?: string }) {
+  const { data: eventos, isLoading } = useAplicacaoEventos(aplicacaoId);
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  if (!eventos?.length) return <p className="text-sm text-muted-foreground">Nenhuma movimentação registrada ainda.</p>;
+  return (
+    <div className="space-y-3 max-h-72 overflow-y-auto">
+      {(eventos as any[]).map((ev) => (
+        <div key={ev.id} className="border-l-2 border-primary/40 pl-3 text-sm">
+          <p className="font-medium">
+            {ev.etapa_anterior ? `${ETAPA_LABELS[ev.etapa_anterior] ?? ev.etapa_anterior} → ` : ""}
+            {ETAPA_LABELS[ev.etapa_nova] ?? ev.etapa_nova}
+          </p>
+          <p className="text-xs text-muted-foreground">{new Date(ev.created_at).toLocaleString("pt-BR")}</p>
+          {ev.observacao && <p className="text-xs mt-1">{ev.observacao}</p>}
+        </div>
+      ))}
+    </div>
   );
 }
