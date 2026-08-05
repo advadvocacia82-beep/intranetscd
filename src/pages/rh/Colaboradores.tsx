@@ -185,7 +185,7 @@ export default function Colaboradores() {
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
                       {c.nome}
-                      {c.advbox_user_id && <Cloud size={13} className="text-primary shrink-0" title={`ADVBOX #${c.advbox_user_id}`} />}
+                      {c.advbox_user_id && <Cloud size={13} className="text-primary shrink-0" aria-label={`ADVBOX #${c.advbox_user_id}`} />}
                     </div>
                     {c.email_corporativo && <div className="text-xs text-muted-foreground">{c.email_corporativo}</div>}
                   </TableCell>
