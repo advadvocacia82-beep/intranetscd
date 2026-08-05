@@ -46,7 +46,7 @@ export function RHModuleNav() {
   const location = useLocation();
 
   return (
-    <aside className="hidden w-52 shrink-0 border-r border-border bg-foreground px-3 py-5 text-background xl:block">
+    <aside className="hidden w-52 shrink-0 border-r border-border bg-foreground px-3 py-5 text-background lg:block">
       <div className="mb-6 flex items-center gap-2 px-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">RH</div>
         <div>
