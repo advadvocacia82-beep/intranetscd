@@ -21,6 +21,17 @@ function pick(obj: Record<string, unknown>, keys: string[]): string | null {
   return null;
 }
 
+// Normaliza datas do ADVBOX (dd/mm/aaaa ou aaaa-mm-dd) para ISO
+function toISODate(v: string | null): string | null {
+  if (!v) return null;
+  const s = v.trim();
+  let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
