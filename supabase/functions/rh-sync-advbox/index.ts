@@ -93,6 +93,7 @@ Deno.serve(async (req) => {
       const cargo = pick(u, ["position", "role", "cargo", "office"]);
       const setor = pick(u, ["group", "sector", "department", "setor"]);
       const gestorAdvboxId = Number(u.manager_id ?? u.responsible_id ?? 0) || null;
+      const nascimento = toISODate(pick(u, ["birth_date", "birthday", "date_birth", "data_nascimento", "birthdate"]));
 
       try {
         const { data: existing } = await supabase
@@ -109,6 +110,7 @@ Deno.serve(async (req) => {
             ...(telefone ? { telefone } : {}),
             ...(cargo ? { cargo } : {}),
             ...(setor ? { setor } : {}),
+            ...(nascimento ? { data_nascimento: nascimento } : {}),
           };
           const { error } = await supabase
             .from("rh_colaboradores")
@@ -124,6 +126,7 @@ Deno.serve(async (req) => {
             setor,
             email_corporativo: email,
             telefone,
+            data_nascimento: nascimento,
             status: "ativo",
             origem: "advbox",
           });
@@ -147,6 +150,7 @@ Deno.serve(async (req) => {
               ...(cargo ? { cargo } : {}),
               ...(setor ? { setor } : {}),
               ...(telefone ? { telefone } : {}),
+              ...(nascimento ? { data_nascimento: nascimento } : {}),
             },
             { onConflict: "advbox_user_id" },
           );
@@ -173,8 +177,47 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Enriquecimento: completa datas de nascimento a partir dos aniversários do ADVBOX
+    let nascimentosPreenchidos = 0;
+    try {
+      const { data: colabs } = await supabase
+        .from("rh_colaboradores")
+        .select("id, nome, data_nascimento, telefone")
+        .is("data_nascimento", null);
+      const pendentes = colabs ?? [];
+      if (pendentes.length) {
+        const { data: bdays } = await supabase
+          .from("advbox_birthdays")
+          .select("customer_name, birth_date, phone")
+          .not("birth_date", "is", null);
+        const mapa = new Map<string, { birth_date: string; phone: string | null }>();
+        for (const b of bdays ?? []) {
+          const key = String(b.customer_name ?? "").trim().toUpperCase();
+          if (key && !mapa.has(key)) mapa.set(key, { birth_date: b.birth_date as string, phone: (b.phone as string) ?? null });
+        }
+        for (const c of pendentes) {
+          const hit = mapa.get(String(c.nome ?? "").trim().toUpperCase());
+          if (!hit) continue;
+          const { error } = await supabase
+            .from("rh_colaboradores")
+            .update({ data_nascimento: hit.birth_date, ...(c.telefone ? {} : { telefone: hit.phone }) })
+            .eq("id", c.id);
+          if (!error) {
+            nascimentosPreenchidos++;
+            await supabase
+              .from("rh_colaboradores_detalhes")
+              .update({ data_nascimento: hit.birth_date })
+              .eq("colaborador_id", c.id);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("[rh-sync-advbox] enriquecimento de aniversários falhou", e);
+    }
+
     const resultado = {
       ok: true,
+      nascimentos_preenchidos: nascimentosPreenchidos,
       total_advbox: users.length,
       importados,
       atualizados,
