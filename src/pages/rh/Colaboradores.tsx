@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { Users, Plus, Search, Pencil, Trash2, Building, RefreshCw, Cloud, CheckCircle2, AlertTriangle, Loader2, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { Users, Plus, Search, Pencil, Trash2, Building, RefreshCw, Cloud, CheckCircle2, AlertTriangle, Loader2, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
