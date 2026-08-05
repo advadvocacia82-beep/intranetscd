@@ -1,6 +1,9 @@
 import { useState, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { Cake, Send, Search, Filter } from "lucide-react";
+import { Cake, Send, Search, Filter, MessageCircle, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -22,9 +25,45 @@ export default function Aniversarios() {
   const { data: colaboradores = [], isLoading } = useColaboradores();
   const { data: departamentos = [] } = useDepartamentos();
   const enviarMsg = useEnviarMensagemAniversario();
+  const qc = useQueryClient();
+
+  const setores = useMemo(() => Array.from(new Set(colaboradores.map(c => c.setor).filter(Boolean) as string[])).sort(), [colaboradores]);
+  const unidades = useMemo(() => Array.from(new Set(colaboradores.map(c => c.unidade).filter(Boolean) as string[])).sort(), [colaboradores]);
+
+  const { data: logs = [] } = useQuery({
+    queryKey: ["rh-aniversarios-log"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("birthday_greetings_log")
+        .select("id, client_name, client_phone, sent_date, status, error_message")
+        .eq("sent_type", "colaborador")
+        .order("sent_date", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const enviarWhatsapp = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("rh-aniversarios-colaboradores", { body: {} });
+      if (error) throw error;
+      if (data?.ok === false) throw new Error(data.error || "Falha no envio");
+      return data as { enviados: number; falhas: number; aniversariantes: number };
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["rh-aniversarios-log"] });
+      toast.success(`${r.enviados} mensagem(ns) enviada(s) no WhatsApp${r.falhas ? ` · ${r.falhas} falha(s)` : ""}`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const enviadoHoje = (nome: string) => logs.some((l: any) => l.client_name === nome && l.sent_date === new Date().toISOString().slice(0, 10) && l.status === "enviado");
 
   const [mesFiltro, setMesFiltro] = useState<string>(String(new Date().getMonth()));
   const [depFiltro, setDepFiltro] = useState<string>("todos");
+  const [setorFiltro, setSetorFiltro] = useState<string>("todos");
+  const [unidadeFiltro, setUnidadeFiltro] = useState<string>("todas");
   const [busca, setBusca] = useState("");
   const [msgDialog, setMsgDialog] = useState<{ id: string; nome: string } | null>(null);
   const [mensagem, setMensagem] = useState("");
@@ -38,13 +77,15 @@ export default function Aniversarios() {
         return getMonth(d) === Number(mesFiltro);
       })
       .filter(c => depFiltro === "todos" || c.departamento_id === depFiltro)
+      .filter(c => setorFiltro === "todos" || c.setor === setorFiltro)
+      .filter(c => unidadeFiltro === "todas" || c.unidade === unidadeFiltro)
       .filter(c => !busca || c.nome.toLowerCase().includes(busca.toLowerCase()))
       .sort((a, b) => {
         const da = getDate(parseISO(a.data_nascimento!));
         const db = getDate(parseISO(b.data_nascimento!));
         return da - db;
       });
-  }, [colaboradores, mesFiltro, depFiltro, busca]);
+  }, [colaboradores, mesFiltro, depFiltro, setorFiltro, unidadeFiltro, busca]);
 
   const aniversariantesDates = useMemo(() => {
     return colaboradores
@@ -79,8 +120,17 @@ export default function Aniversarios() {
         <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-2">
           <Cake className="w-6 h-6 text-primary" /> Calendário de Aniversários
         </h1>
-        <p className="text-sm text-muted-foreground mt-1">Celebre os aniversariantes do escritório</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          Celebre os aniversariantes do escritório — envio automático no WhatsApp todos os dias às 9h
+        </p>
       </motion.div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => enviarWhatsapp.mutate()} disabled={enviarWhatsapp.isPending}>
+          {enviarWhatsapp.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <MessageCircle className="w-4 h-4 mr-2" />}
+          Enviar parabéns de hoje agora
+        </Button>
+      </div>
 
       {/* Aniversariantes de Hoje */}
       {aniversariantesHoje.length > 0 && (
@@ -149,6 +199,20 @@ export default function Aniversarios() {
                 {departamentos.map(d => <SelectItem key={d.id} value={d.id}>{d.nome}</SelectItem>)}
               </SelectContent>
             </Select>
+            <Select value={setorFiltro} onValueChange={setSetorFiltro}>
+              <SelectTrigger className="w-[160px]"><SelectValue placeholder="Setor" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os setores</SelectItem>
+                {setores.map(s2 => <SelectItem key={s2} value={s2}>{s2}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={unidadeFiltro} onValueChange={setUnidadeFiltro}>
+              <SelectTrigger className="w-[160px]"><SelectValue placeholder="Unidade" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas as unidades</SelectItem>
+                {unidades.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
 
           <Card>
@@ -176,6 +240,7 @@ export default function Aniversarios() {
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-medium truncate">{c.nome}</p>
                             {isToday && <Badge variant="default" className="text-[10px]">Hoje! 🎂</Badge>}
+                            {isToday && enviadoHoje(c.nome) && <Badge variant="secondary" className="text-[10px]">Enviado ✓</Badge>}
                           </div>
                           <p className="text-xs text-muted-foreground">{c.cargo} • {getDeptName(c.departamento_id)}</p>
                         </div>
@@ -194,6 +259,30 @@ export default function Aniversarios() {
           </Card>
         </div>
       </div>
+
+      {/* Log de envios */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-display">Últimos envios no WhatsApp</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {logs.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhum envio registrado ainda.</p>
+          ) : (
+            <div className="divide-y">
+              {logs.map((l: any) => (
+                <div key={l.id} className="py-2 flex items-center gap-3 text-sm">
+                  {l.status === "enviado" ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertTriangle className="w-4 h-4 text-amber-600" />}
+                  <span className="font-medium">{l.client_name}</span>
+                  <span className="text-muted-foreground">{l.client_phone || "sem telefone"}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{format(new Date(`${l.sent_date}T12:00:00`), "dd/MM/yyyy")}</span>
+                  {l.error_message && <span className="text-xs text-destructive max-w-48 truncate">{l.error_message}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Dialog de mensagem */}
       <Dialog open={!!msgDialog} onOpenChange={() => { setMsgDialog(null); setMensagem(""); }}>
