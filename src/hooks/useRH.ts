@@ -10,8 +10,11 @@ export interface RhColaborador {
   data_nascimento: string | null; telefone: string | null; email_corporativo: string | null;
   email_pessoal: string | null; endereco: string | null; cargo: string; departamento_id: string | null;
   gerente_id: string | null; data_admissao: string | null; tipo_contrato: string; salario: number | null;
-  status: string; dados_bancarios: string | null; created_by: string; created_at: string; updated_at: string;
+  status: string; dados_bancarios: string | null; created_by: string | null; created_at: string; updated_at: string;
+  advbox_user_id: number | null; setor: string | null; unidade: string | null;
+  foto_url: string | null; observacoes: string | null; origem: string;
 }
+
 export interface RhVaga {
   id: string; titulo: string; descricao: string | null; requisitos: string | null;
   responsabilidades: string | null; departamento_id: string | null; tipo_contrato: string;
