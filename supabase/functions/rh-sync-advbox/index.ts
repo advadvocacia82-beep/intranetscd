@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
           const { error } = await supabase.from("rh_colaboradores").insert({
             advbox_user_id: advboxId,
             nome,
-            cargo: cargo ?? "—",
+            cargo: cargo ?? "Não informado",
             setor,
             email_corporativo: email,
             telefone,
