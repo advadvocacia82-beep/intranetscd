@@ -23,7 +23,6 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { RHModuleNav } from "@/components/rh/RHModuleNav";
 import { useColaboradores, useDepartamentos } from "@/hooks/useRH";
 import { useEnviarMensagemAniversario } from "@/hooks/useTreinamento";
 import { format, parseISO, getMonth, getDate, differenceInYears } from "date-fns";
@@ -151,10 +150,8 @@ export default function Aniversarios() {
   ];
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)]">
-      <RHModuleNav />
+    <div className="space-y-5">
 
-      <div className="min-w-0 flex-1 space-y-5 px-4 py-5 sm:px-6">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-border bg-card p-5">
           <div>
@@ -366,7 +363,6 @@ export default function Aniversarios() {
             )}
           </CardContent>
         </Card>
-      </div>
 
       <Dialog open={!!msgDialog} onOpenChange={() => { setMsgDialog(null); setMensagem(""); }}>
         <DialogContent>
