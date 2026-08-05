@@ -161,22 +161,9 @@ const navSections: NavSection[] = [
   {
     label: "RH",
     icon: Users,
+    path: "/rh/colaboradores",
     moduleKey: "rh",
     adminOnly: true,
-    groupOrder: ["PESSOAS", "TALENTOS", "ROTINA"],
-    footerNote: "Dados de pessoas sincronizados com ADVBOX",
-    children: [
-      { group: "PESSOAS", label: "Colaboradores", path: "/rh/colaboradores", advboxSync: true },
-      { group: "PESSOAS", label: "Equipe e Diretório", path: "/rh/equipe" },
-      { group: "PESSOAS", label: "Organograma", path: "/rh/organograma" },
-      { group: "TALENTOS", label: "Recrutamento e Vagas", path: "/rh/recrutamento" },
-      { group: "TALENTOS", label: "Banco de Talentos", path: "/rh/banco-talentos" },
-      { group: "TALENTOS", label: "Onboarding", path: "/rh/onboarding" },
-      { group: "TALENTOS", label: "Treinamentos e Avaliação", path: "/rh/treinamentos" },
-      { group: "ROTINA", label: "Aniversários", path: "/rh/aniversarios" },
-      { group: "ROTINA", label: "Férias e Ausências", path: "/rh/ferias-ausencias" },
-      { group: "ROTINA", label: "Home Office e Híbrido", path: "/rh/home-office" },
-    ],
   },
   {
     label: "Comunicação",

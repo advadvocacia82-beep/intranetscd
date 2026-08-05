@@ -215,7 +215,7 @@ export default function Colaboradores() {
                     </div>
                   </TableCell>
                   <TableCell className="text-sm">
-                    <p className={c.cargo && c.cargo !== "Não informado" ? "font-medium" : "text-muted-foreground"}>{c.cargo || "Cargo pendente"}</p>
+                    <p className={c.cargo && c.cargo !== "Não informado" ? "font-medium" : "text-muted-foreground"}>{c.cargo && c.cargo !== "Não informado" ? c.cargo : "Cargo pendente"}</p>
                     <div className="text-xs text-muted-foreground">{c.setor || getDeptName(c.departamento_id) || "Departamento pendente"}</div>
                   </TableCell>
                   <TableCell className="text-sm">{c.telefone || <span className="text-muted-foreground">Não informado</span>}</TableCell>

@@ -36,6 +36,8 @@ const groups = [
       { label: "Aniversários", path: "/rh/aniversarios", icon: Cake },
       { label: "Férias e ausências", path: "/rh/ferias-ausencias", icon: CalendarDays },
       { label: "Treinamentos", path: "/rh/treinamentos", icon: GraduationCap },
+      { label: "Avaliação", path: "/rh/avaliacao-desempenho", icon: LayoutDashboard },
+      { label: "Home office", path: "/rh/home-office", icon: CalendarDays },
     ],
   },
 ];
