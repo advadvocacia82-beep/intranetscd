@@ -126,14 +126,26 @@ export default function RHRecrutamento() {
                       <div key={app.id} className="p-2 border rounded-lg text-sm space-y-1">
                         <p className="font-medium">{app.rh_candidatos?.nome || "Candidato"}</p>
                         <p className="text-xs text-muted-foreground">{app.rh_candidatos?.email}</p>
-                        {etapa !== "contratado" && (
-                          <div className="flex gap-1 pt-1">
-                            <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => handleAvancarEtapa(app.id, etapa)}>Avançar</Button>
-                            <Button size="sm" variant="ghost" className="h-6 text-xs text-destructive" onClick={() => updateAplicacao.mutate({ id: app.id, etapa: "reprovado" } as any)}>Reprovar</Button>
-                          </div>
-                        )}
+                        <div className="flex gap-1 pt-1 flex-wrap">
+                          {etapa !== "contratado" && (
+                            <>
+                              <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => handleAvancarEtapa(app.id, etapa)}>Avançar</Button>
+                              <Button
+                                size="sm" variant="ghost" className="h-6 text-xs text-destructive"
+                                onClick={() => {
+                                  updateAplicacao.mutate({ id: app.id, etapa: "reprovado" } as any);
+                                  registrarEtapa.mutate({ aplicacao_id: app.id, etapa_anterior: etapa, etapa_nova: "reprovado" });
+                                }}
+                              >Reprovar</Button>
+                            </>
+                          )}
+                          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setHistoricoApp({ id: app.id, nome: app.rh_candidatos?.nome || "Candidato" })}>
+                            <History size={12} className="mr-1" /> Histórico
+                          </Button>
+                        </div>
                       </div>
                     ))}
+
                     {!etapaApps.length && <p className="text-xs text-muted-foreground text-center py-2">Vazio</p>}
                   </CardContent>
                 </Card>
