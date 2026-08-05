@@ -13,7 +13,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { RHModuleNav } from "@/components/rh/RHModuleNav";
 import {
   useColaboradores, useCreateColaborador, useUpdateColaborador, useDeleteColaborador,
   useDepartamentos, useCreateDepartamento, useSyncRhAdvbox, useRhSyncRuns, type RhColaborador,
