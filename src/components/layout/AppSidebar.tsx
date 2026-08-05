@@ -161,10 +161,25 @@ const navSections: NavSection[] = [
   {
     label: "RH",
     icon: Users,
-    path: "/rh/colaboradores",
     moduleKey: "rh",
     adminOnly: true,
+    children: [
+      { label: "Colaboradores", path: "/rh/colaboradores" },
+      { label: "Equipe", path: "/rh/equipe" },
+      { label: "Diretório", path: "/rh/diretorio" },
+      { label: "Organograma", path: "/rh/organograma" },
+      { label: "Recrutamento", path: "/rh/recrutamento" },
+      { label: "Vagas", path: "/rh/vagas" },
+      { label: "Banco de Talentos", path: "/rh/banco-talentos" },
+      { label: "Onboarding", path: "/rh/onboarding" },
+      { label: "Aniversários", path: "/rh/aniversarios" },
+      { label: "Férias e Ausências", path: "/rh/ferias-ausencias" },
+      { label: "Treinamentos", path: "/rh/treinamentos" },
+      { label: "Avaliação de Desempenho", path: "/rh/avaliacao-desempenho" },
+      { label: "Home Office", path: "/rh/home-office" },
+    ],
   },
+
   {
     label: "Comunicação",
     icon: MessageSquare,
