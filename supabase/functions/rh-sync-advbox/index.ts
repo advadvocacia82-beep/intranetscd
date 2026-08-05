@@ -1,0 +1,203 @@
+// Sincroniza os usuários do ADVBOX -> public.rh_colaboradores (chave: advbox_user_id)
+// Nunca duplica: upsert por advbox_user_id. Registra auditoria em rh_sync_runs.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
+
+const SETTINGS_URL = "https://app.advbox.com.br/api/v1/settings";
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function pick(obj: Record<string, unknown>, keys: string[]): string | null {
+  for (const k of keys) {
+    const v = obj?.[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number") return String(v);
+  }
+  return null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const ctx = await requireApprovedUser(req);
+    if (!ctx.isServiceRole && !ctx.isAdmin) {
+      return json({ error: "Apenas administradores podem sincronizar" }, 403);
+    }
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+
+  const { data: run } = await supabase
+    .from("rh_sync_runs")
+    .insert({ fonte: "advbox", status: "running" })
+    .select("id")
+    .single();
+  const runId = run?.id as string | undefined;
+
+  let importados = 0, atualizados = 0, erros = 0;
+  const errorDetails: string[] = [];
+
+  try {
+    const token = Deno.env.get("ADVBOX_API_TOKEN");
+    if (!token) throw new Error("ADVBOX_API_TOKEN não configurado");
+
+    const resp = await fetch(SETTINGS_URL, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        "User-Agent": "Mozilla/5.0 LovableIntranet",
+      },
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`ADVBOX /settings ${resp.status}: ${text.slice(0, 200)}`);
+    }
+    const data = await resp.json();
+    const users: Record<string, unknown>[] = Array.isArray(data?.users) ? data.users : [];
+    console.log(`[rh-sync-advbox] usuários recebidos: ${users.length}`);
+
+    for (const u of users) {
+      const advboxId = Number(u.id ?? u.user_id);
+      const nome = pick(u, ["name", "user_name", "nome"]);
+      if (!advboxId || !nome) {
+        erros++;
+        errorDetails.push(`Registro sem id/nome: ${JSON.stringify(u).slice(0, 120)}`);
+        continue;
+      }
+
+      const email = pick(u, ["email", "email_corporativo"]);
+      const telefone = pick(u, ["cellphone", "phone", "telefone", "whatsapp"]);
+      const cargo = pick(u, ["position", "role", "cargo", "office"]);
+      const setor = pick(u, ["group", "sector", "department", "setor"]);
+      const gestorAdvboxId = Number(u.manager_id ?? u.responsible_id ?? 0) || null;
+
+      try {
+        const { data: existing } = await supabase
+          .from("rh_colaboradores")
+          .select("id, cargo, setor")
+          .eq("advbox_user_id", advboxId)
+          .maybeSingle();
+
+        if (existing) {
+          const patch: Record<string, unknown> = {
+            nome,
+            origem: "advbox",
+            ...(email ? { email_corporativo: email } : {}),
+            ...(telefone ? { telefone } : {}),
+            ...(cargo ? { cargo } : {}),
+            ...(setor ? { setor } : {}),
+          };
+          const { error } = await supabase
+            .from("rh_colaboradores")
+            .update(patch)
+            .eq("id", existing.id);
+          if (error) throw error;
+          atualizados++;
+        } else {
+          const { error } = await supabase.from("rh_colaboradores").insert({
+            advbox_user_id: advboxId,
+            nome,
+            cargo: cargo ?? "Não informado",
+            setor,
+            email_corporativo: email,
+            telefone,
+            status: "ativo",
+            origem: "advbox",
+          });
+          if (error) throw error;
+          importados++;
+        }
+
+        // Tabela complementar (dados que não existem no ADVBOX)
+        const { data: colab } = await supabase
+          .from("rh_colaboradores")
+          .select("id")
+          .eq("advbox_user_id", advboxId)
+          .maybeSingle();
+
+        await supabase
+          .from("rh_colaboradores_detalhes")
+          .upsert(
+            {
+              advbox_user_id: advboxId,
+              colaborador_id: colab?.id ?? null,
+              ...(cargo ? { cargo } : {}),
+              ...(setor ? { setor } : {}),
+              ...(telefone ? { telefone } : {}),
+            },
+            { onConflict: "advbox_user_id" },
+          );
+
+        // Gestor do ADVBOX quando existir (manual continua podendo sobrescrever depois)
+        if (gestorAdvboxId) {
+          const { data: gestor } = await supabase
+            .from("rh_colaboradores")
+            .select("id")
+            .eq("advbox_user_id", gestorAdvboxId)
+            .maybeSingle();
+          if (gestor?.id && colab?.id && gestor.id !== colab.id) {
+            await supabase
+              .from("rh_colaboradores")
+              .update({ gerente_id: gestor.id })
+              .eq("id", colab.id)
+              .is("gerente_id", null);
+          }
+        }
+      } catch (e) {
+        erros++;
+        errorDetails.push(`${nome} (${advboxId}): ${(e as Error).message}`);
+        console.error("[rh-sync-advbox] erro no usuário", advboxId, e);
+      }
+    }
+
+    const resultado = {
+      ok: true,
+      total_advbox: users.length,
+      importados,
+      atualizados,
+      erros,
+      detalhes_erros: errorDetails.slice(0, 20),
+    };
+
+    if (runId) {
+      await supabase.from("rh_sync_runs").update({
+        status: erros > 0 ? "partial" : "success",
+        importados,
+        atualizados,
+        erros,
+        total_advbox: users.length,
+        mensagem: `${importados} importados, ${atualizados} atualizados, ${erros} com erro`,
+        detalhes: { erros: errorDetails.slice(0, 50) },
+        finished_at: new Date().toISOString(),
+      }).eq("id", runId);
+    }
+
+    return json(resultado);
+  } catch (e) {
+    const msg = (e as Error).message;
+    console.error("[rh-sync-advbox] falha", msg);
+    if (runId) {
+      await supabase.from("rh_sync_runs").update({
+        status: "error",
+        importados,
+        atualizados,
+        erros,
+        mensagem: msg,
+        finished_at: new Date().toISOString(),
+      }).eq("id", runId);
+    }
+    return json({ ok: false, error: msg }, 500);
+  }
+});

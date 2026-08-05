@@ -8055,6 +8055,47 @@ export type Database = {
         }
         Relationships: []
       }
+      rh_aplicacao_eventos: {
+        Row: {
+          aplicacao_id: string
+          created_at: string
+          created_by: string | null
+          etapa_anterior: string | null
+          etapa_nova: string | null
+          id: string
+          nota: number | null
+          observacao: string | null
+        }
+        Insert: {
+          aplicacao_id: string
+          created_at?: string
+          created_by?: string | null
+          etapa_anterior?: string | null
+          etapa_nova?: string | null
+          id?: string
+          nota?: number | null
+          observacao?: string | null
+        }
+        Update: {
+          aplicacao_id?: string
+          created_at?: string
+          created_by?: string | null
+          etapa_anterior?: string | null
+          etapa_nova?: string | null
+          id?: string
+          nota?: number | null
+          observacao?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_aplicacao_eventos_aplicacao_id_fkey"
+            columns: ["aplicacao_id"]
+            isOneToOne: false
+            referencedRelation: "rh_aplicacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       rh_aplicacoes: {
         Row: {
           avaliacao: number | null
@@ -8108,44 +8149,65 @@ export type Database = {
       }
       rh_candidatos: {
         Row: {
+          area_interesse: string | null
           banco_talentos: boolean | null
+          cidade: string | null
           created_at: string
           curriculo_url: string | null
           email: string | null
+          estado: string | null
+          experiencia_anos: number | null
+          favorito: boolean
           foto_url: string | null
           habilidades: string[] | null
           id: string
           linkedin: string | null
           nome: string
+          notificar_vagas: boolean
           observacoes: string | null
+          profissao: string | null
           telefone: string | null
           updated_at: string
         }
         Insert: {
+          area_interesse?: string | null
           banco_talentos?: boolean | null
+          cidade?: string | null
           created_at?: string
           curriculo_url?: string | null
           email?: string | null
+          estado?: string | null
+          experiencia_anos?: number | null
+          favorito?: boolean
           foto_url?: string | null
           habilidades?: string[] | null
           id?: string
           linkedin?: string | null
           nome: string
+          notificar_vagas?: boolean
           observacoes?: string | null
+          profissao?: string | null
           telefone?: string | null
           updated_at?: string
         }
         Update: {
+          area_interesse?: string | null
           banco_talentos?: boolean | null
+          cidade?: string | null
           created_at?: string
           curriculo_url?: string | null
           email?: string | null
+          estado?: string | null
+          experiencia_anos?: number | null
+          favorito?: boolean
           foto_url?: string | null
           habilidades?: string[] | null
           id?: string
           linkedin?: string | null
           nome?: string
+          notificar_vagas?: boolean
           observacoes?: string | null
+          profissao?: string | null
           telefone?: string | null
           updated_at?: string
         }
@@ -8197,10 +8259,11 @@ export type Database = {
       }
       rh_colaboradores: {
         Row: {
+          advbox_user_id: number | null
           cargo: string
           cpf: string | null
           created_at: string
-          created_by: string
+          created_by: string | null
           dados_bancarios: string | null
           data_admissao: string | null
           data_nascimento: string | null
@@ -8208,22 +8271,28 @@ export type Database = {
           email_corporativo: string | null
           email_pessoal: string | null
           endereco: string | null
+          foto_url: string | null
           gerente_id: string | null
           id: string
           nome: string
+          observacoes: string | null
+          origem: string
           rg: string | null
           salario: number | null
+          setor: string | null
           status: string
           telefone: string | null
           tipo_contrato: string | null
+          unidade: string | null
           updated_at: string
           user_id: string | null
         }
         Insert: {
+          advbox_user_id?: number | null
           cargo: string
           cpf?: string | null
           created_at?: string
-          created_by: string
+          created_by?: string | null
           dados_bancarios?: string | null
           data_admissao?: string | null
           data_nascimento?: string | null
@@ -8231,22 +8300,28 @@ export type Database = {
           email_corporativo?: string | null
           email_pessoal?: string | null
           endereco?: string | null
+          foto_url?: string | null
           gerente_id?: string | null
           id?: string
           nome: string
+          observacoes?: string | null
+          origem?: string
           rg?: string | null
           salario?: number | null
+          setor?: string | null
           status?: string
           telefone?: string | null
           tipo_contrato?: string | null
+          unidade?: string | null
           updated_at?: string
           user_id?: string | null
         }
         Update: {
+          advbox_user_id?: number | null
           cargo?: string
           cpf?: string | null
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           dados_bancarios?: string | null
           data_admissao?: string | null
           data_nascimento?: string | null
@@ -8254,14 +8329,19 @@ export type Database = {
           email_corporativo?: string | null
           email_pessoal?: string | null
           endereco?: string | null
+          foto_url?: string | null
           gerente_id?: string | null
           id?: string
           nome?: string
+          observacoes?: string | null
+          origem?: string
           rg?: string | null
           salario?: number | null
+          setor?: string | null
           status?: string
           telefone?: string | null
           tipo_contrato?: string | null
+          unidade?: string | null
           updated_at?: string
           user_id?: string | null
         }
@@ -8276,6 +8356,94 @@ export type Database = {
           {
             foreignKeyName: "rh_colaboradores_gerente_id_fkey"
             columns: ["gerente_id"]
+            isOneToOne: false
+            referencedRelation: "rh_colaboradores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rh_colaboradores_detalhes: {
+        Row: {
+          advbox_user_id: number
+          cargo: string | null
+          colaborador_id: string | null
+          created_at: string
+          data_admissao: string | null
+          data_nascimento: string | null
+          departamento_id: string | null
+          documentos: Json
+          email_pessoal: string | null
+          endereco: string | null
+          foto_url: string | null
+          gestor_id: string | null
+          id: string
+          observacoes: string | null
+          setor: string | null
+          status: string
+          telefone: string | null
+          unidade: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_user_id: number
+          cargo?: string | null
+          colaborador_id?: string | null
+          created_at?: string
+          data_admissao?: string | null
+          data_nascimento?: string | null
+          departamento_id?: string | null
+          documentos?: Json
+          email_pessoal?: string | null
+          endereco?: string | null
+          foto_url?: string | null
+          gestor_id?: string | null
+          id?: string
+          observacoes?: string | null
+          setor?: string | null
+          status?: string
+          telefone?: string | null
+          unidade?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_user_id?: number
+          cargo?: string | null
+          colaborador_id?: string | null
+          created_at?: string
+          data_admissao?: string | null
+          data_nascimento?: string | null
+          departamento_id?: string | null
+          documentos?: Json
+          email_pessoal?: string | null
+          endereco?: string | null
+          foto_url?: string | null
+          gestor_id?: string | null
+          id?: string
+          observacoes?: string | null
+          setor?: string | null
+          status?: string
+          telefone?: string | null
+          unidade?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rh_colaboradores_detalhes_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "rh_colaboradores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_colaboradores_detalhes_departamento_id_fkey"
+            columns: ["departamento_id"]
+            isOneToOne: false
+            referencedRelation: "rh_departamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rh_colaboradores_detalhes_gestor_id_fkey"
+            columns: ["gestor_id"]
             isOneToOne: false
             referencedRelation: "rh_colaboradores"
             referencedColumns: ["id"]
@@ -8463,31 +8631,43 @@ export type Database = {
       }
       rh_inscricoes: {
         Row: {
+          certificado_emitido: boolean
           created_at: string
           curso_id: string
           data_conclusao: string | null
           id: string
+          leitura_confirmada: boolean
+          nota: number | null
           progresso: number
+          prova_respostas: Json | null
           status: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          certificado_emitido?: boolean
           created_at?: string
           curso_id: string
           data_conclusao?: string | null
           id?: string
+          leitura_confirmada?: boolean
+          nota?: number | null
           progresso?: number
+          prova_respostas?: Json | null
           status?: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          certificado_emitido?: boolean
           created_at?: string
           curso_id?: string
           data_conclusao?: string | null
           id?: string
+          leitura_confirmada?: boolean
+          nota?: number | null
           progresso?: number
+          prova_respostas?: Json | null
           status?: string
           updated_at?: string
           user_id?: string
@@ -8756,6 +8936,54 @@ export type Database = {
           id?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      rh_sync_runs: {
+        Row: {
+          atualizados: number
+          created_at: string
+          detalhes: Json | null
+          erros: number
+          finished_at: string | null
+          fonte: string
+          id: string
+          importados: number
+          mensagem: string | null
+          started_at: string
+          status: string
+          total_advbox: number
+          updated_at: string
+        }
+        Insert: {
+          atualizados?: number
+          created_at?: string
+          detalhes?: Json | null
+          erros?: number
+          finished_at?: string | null
+          fonte?: string
+          id?: string
+          importados?: number
+          mensagem?: string | null
+          started_at?: string
+          status?: string
+          total_advbox?: number
+          updated_at?: string
+        }
+        Update: {
+          atualizados?: number
+          created_at?: string
+          detalhes?: Json | null
+          erros?: number
+          finished_at?: string | null
+          fonte?: string
+          id?: string
+          importados?: number
+          mensagem?: string | null
+          started_at?: string
+          status?: string
+          total_advbox?: number
+          updated_at?: string
         }
         Relationships: []
       }

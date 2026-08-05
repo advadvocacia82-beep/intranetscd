@@ -1,6 +1,6 @@
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { Search, Plus, Users, Briefcase, ArrowRight } from "lucide-react";
+import { Search, Plus, Users, Briefcase, ArrowRight, History as HistoryIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useVagas, useCreateVaga, useUpdateVaga, useAplicacoes, useCreateAplicacao, useUpdateAplicacao, useCandidatos, type RhVaga } from "@/hooks/useRH";
+import { useVagas, useCreateVaga, useUpdateVaga, useAplicacoes, useCreateAplicacao, useUpdateAplicacao, useCandidatos, useRegistrarEtapaAplicacao, useAplicacaoEventos, type RhVaga } from "@/hooks/useRH";
 
 const ETAPAS = ["triagem", "entrevista_rh", "entrevista_tecnica", "proposta", "contratado", "reprovado"] as const;
 const ETAPA_LABELS: Record<string, string> = { triagem: "Triagem", entrevista_rh: "Entrevista RH", entrevista_tecnica: "Entrevista Técnica", proposta: "Proposta", contratado: "Contratado", reprovado: "Reprovado" };
@@ -24,11 +24,13 @@ export default function RHRecrutamento() {
   const updateVaga = useUpdateVaga();
   const createAplicacao = useCreateAplicacao();
   const updateAplicacao = useUpdateAplicacao();
+  const registrarEtapa = useRegistrarEtapaAplicacao();
 
   const [search, setSearch] = useState("");
   const [selectedVaga, setSelectedVaga] = useState<RhVaga | null>(null);
   const [vagaDialogOpen, setVagaDialogOpen] = useState(false);
   const [vincularDialogOpen, setVincularDialogOpen] = useState(false);
+  const [historicoApp, setHistoricoApp] = useState<{ id: string; nome: string } | null>(null);
   const [vagaForm, setVagaForm] = useState({ titulo: "", descricao: "", requisitos: "", tipo_contrato: "clt", faixa_salarial: "", status: "aberta" });
 
   const filteredVagas = vagas?.filter((v) => v.titulo.toLowerCase().includes(search.toLowerCase())) || [];
@@ -50,7 +52,9 @@ export default function RHRecrutamento() {
   const handleAvancarEtapa = (aplicacaoId: string, etapaAtual: string) => {
     const idx = ETAPAS.indexOf(etapaAtual as any);
     if (idx < ETAPAS.length - 2) {
-      updateAplicacao.mutate({ id: aplicacaoId, etapa: ETAPAS[idx + 1] } as any);
+      const proxima = ETAPAS[idx + 1];
+      updateAplicacao.mutate({ id: aplicacaoId, etapa: proxima } as any);
+      registrarEtapa.mutate({ aplicacao_id: aplicacaoId, etapa_anterior: etapaAtual, etapa_nova: proxima });
     }
   };
 
@@ -126,14 +130,26 @@ export default function RHRecrutamento() {
                       <div key={app.id} className="p-2 border rounded-lg text-sm space-y-1">
                         <p className="font-medium">{app.rh_candidatos?.nome || "Candidato"}</p>
                         <p className="text-xs text-muted-foreground">{app.rh_candidatos?.email}</p>
-                        {etapa !== "contratado" && (
-                          <div className="flex gap-1 pt-1">
-                            <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => handleAvancarEtapa(app.id, etapa)}>Avançar</Button>
-                            <Button size="sm" variant="ghost" className="h-6 text-xs text-destructive" onClick={() => updateAplicacao.mutate({ id: app.id, etapa: "reprovado" } as any)}>Reprovar</Button>
-                          </div>
-                        )}
+                        <div className="flex gap-1 pt-1 flex-wrap">
+                          {etapa !== "contratado" && (
+                            <>
+                              <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => handleAvancarEtapa(app.id, etapa)}>Avançar</Button>
+                              <Button
+                                size="sm" variant="ghost" className="h-6 text-xs text-destructive"
+                                onClick={() => {
+                                  updateAplicacao.mutate({ id: app.id, etapa: "reprovado" } as any);
+                                  registrarEtapa.mutate({ aplicacao_id: app.id, etapa_anterior: etapa, etapa_nova: "reprovado" });
+                                }}
+                              >Reprovar</Button>
+                            </>
+                          )}
+                          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setHistoricoApp({ id: app.id, nome: app.rh_candidatos?.nome || "Candidato" })}>
+                            <HistoryIcon size={12} className="mr-1" /> Histórico
+                          </Button>
+                        </div>
                       </div>
                     ))}
+
                     {!etapaApps.length && <p className="text-xs text-muted-foreground text-center py-2">Vazio</p>}
                   </CardContent>
                 </Card>
@@ -187,6 +203,33 @@ export default function RHRecrutamento() {
           </div>}
         </DialogContent>
       </Dialog>
+      {/* Histórico do processo seletivo */}
+      <Dialog open={!!historicoApp} onOpenChange={(o) => !o && setHistoricoApp(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Histórico — {historicoApp?.nome}</DialogTitle></DialogHeader>
+          <HistoricoAplicacao aplicacaoId={historicoApp?.id} />
+        </DialogContent>
+      </Dialog>
     </ModulePage>
+  );
+}
+
+function HistoricoAplicacao({ aplicacaoId }: { aplicacaoId?: string }) {
+  const { data: eventos, isLoading } = useAplicacaoEventos(aplicacaoId);
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  if (!eventos?.length) return <p className="text-sm text-muted-foreground">Nenhuma movimentação registrada ainda.</p>;
+  return (
+    <div className="space-y-3 max-h-72 overflow-y-auto">
+      {(eventos as any[]).map((ev) => (
+        <div key={ev.id} className="border-l-2 border-primary/40 pl-3 text-sm">
+          <p className="font-medium">
+            {ev.etapa_anterior ? `${ETAPA_LABELS[ev.etapa_anterior] ?? ev.etapa_anterior} → ` : ""}
+            {ETAPA_LABELS[ev.etapa_nova] ?? ev.etapa_nova}
+          </p>
+          <p className="text-xs text-muted-foreground">{new Date(ev.created_at).toLocaleString("pt-BR")}</p>
+          {ev.observacao && <p className="text-xs mt-1">{ev.observacao}</p>}
+        </div>
+      ))}
+    </div>
   );
 }
