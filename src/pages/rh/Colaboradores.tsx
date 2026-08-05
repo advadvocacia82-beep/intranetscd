@@ -105,9 +105,6 @@ export default function Colaboradores() {
     : <p className={`mt-1 text-2xl font-bold tabular-nums ${tone}`}>{value}</p>;
 
   return (
-    <div className="-m-4 flex min-h-[calc(100vh-5rem)] overflow-hidden rounded-lg border border-border bg-card shadow-sm sm:-m-6">
-      <RHModuleNav />
-      <div className="min-w-0 flex-1 overflow-auto bg-background p-4 sm:p-6">
       <ModulePage
         title="Colaboradores"
         description="Equipe real sincronizada com o ADVBOX e complementada pela intranet"
@@ -329,7 +326,5 @@ export default function Colaboradores() {
         </DialogContent>
       </Dialog>
       </ModulePage>
-      </div>
-    </div>
   );
 }
