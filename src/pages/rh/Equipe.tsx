@@ -138,7 +138,7 @@ export default function RHEquipe() {
         {[
           { icon: BookOpen, label: "Diretório interno", to: "/rh/diretorio" },
           { icon: GraduationCap, label: "Treinamentos", to: "/rh/treinamentos" },
-          { icon: Cake, label: "Férias e ausências", to: "/rh/ferias", extra: `${emFerias} em férias` },
+          { icon: Cake, label: "Férias e ausências", to: "/rh/ferias-ausencias", extra: `${emFerias} em férias` },
         ].map((l) => (
           <Link key={l.to} to={l.to}>
             <Card className="hover:shadow-md transition-shadow">
