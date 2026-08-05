@@ -1,6 +1,6 @@
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { Search, Plus, Users, Briefcase, ArrowRight } from "lucide-react";
+import { Search, Plus, Users, Briefcase, ArrowRight, History as HistoryIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useVagas, useCreateVaga, useUpdateVaga, useAplicacoes, useCreateAplicacao, useUpdateAplicacao, useCandidatos, type RhVaga } from "@/hooks/useRH";
+import { useVagas, useCreateVaga, useUpdateVaga, useAplicacoes, useCreateAplicacao, useUpdateAplicacao, useCandidatos, useRegistrarEtapaAplicacao, useAplicacaoEventos, type RhVaga } from "@/hooks/useRH";
 
 const ETAPAS = ["triagem", "entrevista_rh", "entrevista_tecnica", "proposta", "contratado", "reprovado"] as const;
 const ETAPA_LABELS: Record<string, string> = { triagem: "Triagem", entrevista_rh: "Entrevista RH", entrevista_tecnica: "Entrevista Técnica", proposta: "Proposta", contratado: "Contratado", reprovado: "Reprovado" };
@@ -24,11 +24,13 @@ export default function RHRecrutamento() {
   const updateVaga = useUpdateVaga();
   const createAplicacao = useCreateAplicacao();
   const updateAplicacao = useUpdateAplicacao();
+  const registrarEtapa = useRegistrarEtapaAplicacao();
 
   const [search, setSearch] = useState("");
   const [selectedVaga, setSelectedVaga] = useState<RhVaga | null>(null);
   const [vagaDialogOpen, setVagaDialogOpen] = useState(false);
   const [vincularDialogOpen, setVincularDialogOpen] = useState(false);
+  const [historicoApp, setHistoricoApp] = useState<{ id: string; nome: string } | null>(null);
   const [vagaForm, setVagaForm] = useState({ titulo: "", descricao: "", requisitos: "", tipo_contrato: "clt", faixa_salarial: "", status: "aberta" });
 
   const filteredVagas = vagas?.filter((v) => v.titulo.toLowerCase().includes(search.toLowerCase())) || [];
@@ -50,7 +52,9 @@ export default function RHRecrutamento() {
   const handleAvancarEtapa = (aplicacaoId: string, etapaAtual: string) => {
     const idx = ETAPAS.indexOf(etapaAtual as any);
     if (idx < ETAPAS.length - 2) {
-      updateAplicacao.mutate({ id: aplicacaoId, etapa: ETAPAS[idx + 1] } as any);
+      const proxima = ETAPAS[idx + 1];
+      updateAplicacao.mutate({ id: aplicacaoId, etapa: proxima } as any);
+      registrarEtapa.mutate({ aplicacao_id: aplicacaoId, etapa_anterior: etapaAtual, etapa_nova: proxima });
     }
   };
 
@@ -140,7 +144,7 @@ export default function RHRecrutamento() {
                             </>
                           )}
                           <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setHistoricoApp({ id: app.id, nome: app.rh_candidatos?.nome || "Candidato" })}>
-                            <History size={12} className="mr-1" /> Histórico
+                            <HistoryIcon size={12} className="mr-1" /> Histórico
                           </Button>
                         </div>
                       </div>
