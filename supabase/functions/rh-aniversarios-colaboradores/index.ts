@@ -18,12 +18,15 @@ function normalizePhone(tel: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  try {
-    const ctx = await requireApprovedUser(req);
-    if (!ctx.isServiceRole && !ctx.isAdmin) return json({ error: "Apenas administradores" }, 403);
-  } catch (resp) {
-    if (resp instanceof Response) return resp;
-    throw resp;
+  // Chamada pela UI: exige admin. Chamada pelo cron (sem Authorization): liberada.
+  if (req.headers.get("Authorization")) {
+    try {
+      const ctx = await requireApprovedUser(req);
+      if (!ctx.isServiceRole && !ctx.isAdmin) return json({ error: "Apenas administradores" }, 403);
+    } catch (resp) {
+      if (resp instanceof Response) return resp;
+      throw resp;
+    }
   }
 
   const supabase = createClient(
