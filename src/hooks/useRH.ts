@@ -205,3 +205,112 @@ export function useUpdateOnboardingTarefa() {
     if (error) throw error;
   }, onSuccess: () => { qc.invalidateQueries({ queryKey: ["rh_onboarding_tarefas"] }); }, onError: (e: Error) => toast.error(e.message) });
 }
+
+// ============================================================
+// Integração ADVBOX — chave única advbox_user_id
+// ============================================================
+export interface RhSyncRun {
+  id: string; fonte: string; status: string; importados: number; atualizados: number;
+  erros: number; total_advbox: number; mensagem: string | null; detalhes: any;
+  started_at: string; finished_at: string | null;
+}
+
+export function useRhSyncRuns(limit = 5) {
+  return useQuery({
+    queryKey: ["rh_sync_runs", limit],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("rh_sync_runs")
+        .select("*")
+        .order("started_at", { ascending: false })
+        .limit(limit);
+      if (error) throw error;
+      return (data ?? []) as unknown as RhSyncRun[];
+    },
+  });
+}
+
+export function useSyncRhAdvbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.functions.invoke("rh-sync-advbox", { body: {} });
+      if (error) throw error;
+      if (data && data.ok === false) throw new Error(data.error || "Falha na sincronização");
+      return data as { importados: number; atualizados: number; erros: number; total_advbox: number };
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["rh_colaboradores"] });
+      qc.invalidateQueries({ queryKey: ["rh_colaboradores_detalhes"] });
+      qc.invalidateQueries({ queryKey: ["rh_sync_runs"] });
+      toast.success(`ADVBOX sincronizado: ${r.importados} novos, ${r.atualizados} atualizados${r.erros ? `, ${r.erros} com erro` : ""}`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export interface RhColaboradorDetalhe {
+  id: string; advbox_user_id: number; colaborador_id: string | null;
+  data_nascimento: string | null; data_admissao: string | null; cargo: string | null;
+  setor: string | null; unidade: string | null; departamento_id: string | null;
+  gestor_id: string | null; telefone: string | null; email_pessoal: string | null;
+  foto_url: string | null; status: string; endereco: string | null;
+  documentos: any; observacoes: string | null;
+}
+
+export function useColaboradorDetalhes() {
+  return useQuery({
+    queryKey: ["rh_colaboradores_detalhes"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("rh_colaboradores_detalhes").select("*");
+      if (error) throw error;
+      return (data ?? []) as unknown as RhColaboradorDetalhe[];
+    },
+  });
+}
+
+export function useUpsertColaboradorDetalhe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: Partial<RhColaboradorDetalhe> & { advbox_user_id: number }) => {
+      const { error } = await supabase
+        .from("rh_colaboradores_detalhes")
+        .upsert(v as any, { onConflict: "advbox_user_id" });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["rh_colaboradores_detalhes"] });
+      toast.success("Dados complementares salvos!");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+// Histórico do processo seletivo
+export function useAplicacaoEventos(aplicacaoId?: string) {
+  return useQuery({
+    queryKey: ["rh_aplicacao_eventos", aplicacaoId],
+    enabled: !!aplicacaoId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("rh_aplicacao_eventos")
+        .select("*")
+        .eq("aplicacao_id", aplicacaoId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+}
+
+export function useRegistrarEtapaAplicacao() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async (v: { aplicacao_id: string; etapa_anterior?: string | null; etapa_nova: string; observacao?: string | null; nota?: number | null }) => {
+      const { error } = await supabase.from("rh_aplicacao_eventos").insert({ ...v, created_by: user?.id ?? null } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rh_aplicacao_eventos"] }),
+  });
+}
