@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useColaboradores } from "@/hooks/useRH";
 import { getMonth, getDate } from "date-fns";
 
-interface TarefaRow { responsible_name: string | null; done: boolean | null }
+interface TarefaRow { responsible_name: string | null; done: boolean | null; raw: any }
 
 export default function RHEquipe() {
   const { data: colaboradores, isLoading } = useColaboradores();
@@ -22,7 +22,7 @@ export default function RHEquipe() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("advbox_tasks")
-        .select("responsible_name, done")
+        .select("responsible_name, done, raw")
         .limit(5000);
       if (error) throw error;
       return (data ?? []) as TarefaRow[];
@@ -40,27 +40,47 @@ export default function RHEquipe() {
     return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
   }, [ativos]);
 
+  // Produtividade por pessoa: o ADVBOX entrega os responsáveis em raw.users[]
+  // (user_id + name). Usamos o advbox_user_id como chave principal e o nome como reserva.
   const produtividade = useMemo(() => {
-    const byPessoa = new Map<string, { total: number; done: number }>();
-    (tarefas ?? []).forEach((t) => {
-      const nome = (t.responsible_name || "").trim().toLowerCase();
-      if (!nome) return;
-      const cur = byPessoa.get(nome) ?? { total: 0, done: 0 };
+    const byId = new Map<number, { total: number; done: number }>();
+    const byNome = new Map<string, { total: number; done: number }>();
+    const bump = (map: Map<any, { total: number; done: number }>, key: any, done: boolean) => {
+      const cur = map.get(key) ?? { total: 0, done: 0 };
       cur.total++;
-      if (t.done) cur.done++;
-      byPessoa.set(nome, cur);
+      if (done) cur.done++;
+      map.set(key, cur);
+    };
+    (tarefas ?? []).forEach((t) => {
+      const users: any[] = Array.isArray(t.raw?.users) ? t.raw.users : [];
+      const doneTask = !!t.done;
+      if (users.length > 0) {
+        users.forEach((u) => {
+          const uid = Number(u?.user_id ?? u?.id);
+          const concluida = doneTask || !!u?.completed;
+          if (Number.isFinite(uid) && uid > 0) bump(byId, uid, concluida);
+          const nome = String(u?.name ?? "").trim().toLowerCase();
+          if (nome) bump(byNome, nome, concluida);
+        });
+        return;
+      }
+      const nome = (t.responsible_name || "").trim().toLowerCase();
+      if (nome) bump(byNome, nome, doneTask);
     });
-    return byPessoa;
+    return { byId, byNome };
   }, [tarefas]);
 
   const statsSetor = (membros: typeof ativos) => {
     let total = 0, done = 0;
     membros.forEach((m) => {
-      const s = produtividade.get(m.nome.trim().toLowerCase());
+      const s =
+        (m.advbox_user_id ? produtividade.byId.get(Number(m.advbox_user_id)) : undefined) ??
+        produtividade.byNome.get(m.nome.trim().toLowerCase());
       if (s) { total += s.total; done += s.done; }
     });
     return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
   };
+
 
   const hoje = new Date();
   const aniversariantesMes = ativos.filter((c) => c.data_nascimento && getMonth(new Date(c.data_nascimento)) === getMonth(hoje));
