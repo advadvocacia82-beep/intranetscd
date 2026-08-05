@@ -25,7 +25,11 @@ export interface RhCandidato {
   id: string; nome: string; email: string | null; telefone: string | null; linkedin: string | null;
   curriculo_url: string | null; foto_url: string | null; habilidades: string[] | null;
   observacoes: string | null; banco_talentos: boolean; created_at: string; updated_at: string;
+  cidade: string | null; estado: string | null; profissao: string | null;
+  experiencia_anos: number | null; area_interesse: string | null;
+  favorito: boolean; notificar_vagas: boolean;
 }
+
 export interface RhAplicacao {
   id: string; candidato_id: string; vaga_id: string; etapa: string; avaliacao: number | null;
   feedback: string | null; respostas_customizadas: any; created_at: string; updated_at: string;
