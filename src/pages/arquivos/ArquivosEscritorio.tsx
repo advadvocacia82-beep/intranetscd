@@ -623,6 +623,20 @@ function FileCard({
           )}
         </div>
         <div className="text-xs font-medium truncate" title={file.name}>{file.name}</div>
+        {!isFolder && (badge || classifying) && (
+          <div className="flex items-center gap-1 flex-wrap">
+            {classifying ? (
+              <Badge variant="outline" className="text-[10px] gap-1">
+                <Loader2 className="h-2.5 w-2.5 animate-spin" /> analisando
+              </Badge>
+            ) : badge ? (
+              <>
+                <Badge variant="secondary" className="text-[10px]">{categoryLabel(badge.category)}</Badge>
+                {badge.performed_by !== "manual" && <ConfidenceBadge value={badge.confidence} />}
+              </>
+            ) : null}
+          </div>
+        )}
         <div className="text-[10px] text-muted-foreground">
           {file.modifiedTime ? format(new Date(file.modifiedTime), "dd/MM/yy", { locale: ptBR }) : ""}
           {!isFolder && file.size && <> · {formatSize(file.size)}</>}
@@ -646,8 +660,20 @@ function FileCard({
                 <Download className="mr-2 h-4 w-4" /> Baixar
               </DropdownMenuItem>
             )}
+            {!inTrash && !isFolder && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onClassify} disabled={classifying}>
+                  <Sparkles className="mr-2 h-4 w-4 text-primary" /> Classificar com IA
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onMoveCategory}>
+                  <FolderInput className="mr-2 h-4 w-4" /> Mover para categoria
+                </DropdownMenuItem>
+              </>
+            )}
             {!inTrash && (
               <>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onRename}>
                   <Pencil className="mr-2 h-4 w-4" /> Renomear
                 </DropdownMenuItem>
@@ -660,6 +686,7 @@ function FileCard({
                 </DropdownMenuItem>
               </>
             )}
+
             {inTrash && (
               <>
                 <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
