@@ -10,7 +10,7 @@ const corsHeaders = {
 };
 
 const MAX_CHARS = 30000;
-const CHUNK_CHARS = 8000;
+const CHUNK_CHARS = 6000;
 
 const TIPO_INSTR: Record<string, string> = {
   juridico:
@@ -309,5 +309,4 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
 });
