@@ -625,9 +625,17 @@ export default function HumanizadorTexto() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(resultado);
-                    toast({ title: "Copiado" });
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(resultado);
+                      toast({ title: "Texto copiado." });
+                    } catch {
+                      toast({
+                        title: "Não foi possível copiar",
+                        description: "Selecione o texto e use Ctrl+C.",
+                        variant: "destructive",
+                      });
+                    }
                   }}
                   disabled={!resultado}
                 >
@@ -637,7 +645,7 @@ export default function HumanizadorTexto() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => chamarHumanizador("humanizar")}
+                  onClick={() => chamarHumanizador("humanizar", { variacao: true })}
                   disabled={!texto || loading}
                 >
                   <RefreshCw className="w-4 h-4 mr-1.5" /> Nova versão
@@ -659,9 +667,10 @@ export default function HumanizadorTexto() {
                       <FileType2 className="w-4 h-4 mr-2" /> Baixar Word
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={salvarHistorico}>
+                    <DropdownMenuItem onClick={() => salvarHistorico()}>
                       <Save className="w-4 h-4 mr-2" /> Salvar no histórico
                     </DropdownMenuItem>
+
                   </DropdownMenuContent>
                 </DropdownMenu>
 
