@@ -134,9 +134,16 @@ export default function HumanizadorTexto() {
 
   const carregarHistorico = async () => {
     try {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData.user?.id;
+      if (!uid) {
+        setHistorico([]);
+        return;
+      }
       const { data, error } = await supabase
         .from("humanizador_historico")
         .select("*")
+        .eq("user_id", uid)
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) {
@@ -153,6 +160,7 @@ export default function HumanizadorTexto() {
   useEffect(() => {
     carregarHistorico();
   }, []);
+
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -198,10 +206,23 @@ export default function HumanizadorTexto() {
     );
   };
 
-  const chamarHumanizador = async (modo: "humanizar" | "reduzir_ia" = "humanizar") => {
+  const chamarHumanizador = async (
+    modo: "humanizar" | "reduzir_ia" = "humanizar",
+    opts?: { variacao?: boolean },
+  ) => {
     const input = modo === "reduzir_ia" ? resultado : texto;
     if (!input.trim()) {
       toast({ title: "Insira um texto", variant: "destructive" });
+      return;
+    }
+    // Sessão expirada: avisa em vez de quebrar a tela
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) {
+      toast({
+        title: "Sessão expirada",
+        description: "Entre novamente para continuar.",
+        variant: "destructive",
+      });
       return;
     }
     if (modo === "humanizar") setLoading(true);
@@ -224,9 +245,11 @@ export default function HumanizadorTexto() {
           modo,
           parte,
           total: blocos.length,
+          variacao: !!opts?.variacao,
           instrucoes_personalizadas: tipo === "personalizado" ? instrucoes : undefined,
         },
       });
+
 
     const extrairErro = async (error: any): Promise<string> => {
       try {
@@ -274,9 +297,13 @@ export default function HumanizadorTexto() {
         setResultado(partes.join("\n\n"));
         setProgresso(Math.round(((i + 1) / blocos.length) * 100));
       }
-      if (!partes.join("").trim()) {
+      const final = partes.join("\n\n");
+      if (!final.trim()) {
         throw new Error("O resultado retornou incompleto. Tente novamente.");
       }
+      // registra automaticamente no histórico do próprio usuário
+      void salvarHistorico({ original: input, humanizado: final, silencioso: true });
+
     } catch (err: any) {
       toast({
         title: "Falha ao humanizar",
@@ -331,14 +358,20 @@ export default function HumanizadorTexto() {
     }
   };
 
-  const salvarHistorico = async () => {
-    if (!resultado) return;
+  const salvarHistorico = async (params?: {
+    original?: string;
+    humanizado?: string;
+    silencioso?: boolean;
+  }) => {
+    const original = params?.original ?? texto;
+    const humanizado = params?.humanizado ?? resultado;
+    if (!humanizado) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const { error } = await supabase.from("humanizador_historico").insert({
       user_id: userData.user.id,
-      texto_original: texto,
-      texto_humanizado: resultado,
+      texto_original: original,
+      texto_humanizado: humanizado,
       tipo_texto: tipo,
       tom,
       nivel_alteracao: nivel,
@@ -346,12 +379,16 @@ export default function HumanizadorTexto() {
       modelo,
     });
     if (error) {
-      toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Salvo no histórico" });
-      carregarHistorico();
+      console.error("[Humanizador] falha ao salvar histórico:", error);
+      if (!params?.silencioso) {
+        toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
+      }
+      return;
     }
+    if (!params?.silencioso) toast({ title: "Salvo no histórico" });
+    carregarHistorico();
   };
+
 
   const excluirHistorico = async (id: string) => {
     await supabase.from("humanizador_historico").delete().eq("id", id);
@@ -588,9 +625,17 @@ export default function HumanizadorTexto() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(resultado);
-                    toast({ title: "Copiado" });
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(resultado);
+                      toast({ title: "Texto copiado." });
+                    } catch {
+                      toast({
+                        title: "Não foi possível copiar",
+                        description: "Selecione o texto e use Ctrl+C.",
+                        variant: "destructive",
+                      });
+                    }
                   }}
                   disabled={!resultado}
                 >
@@ -600,7 +645,7 @@ export default function HumanizadorTexto() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => chamarHumanizador("humanizar")}
+                  onClick={() => chamarHumanizador("humanizar", { variacao: true })}
                   disabled={!texto || loading}
                 >
                   <RefreshCw className="w-4 h-4 mr-1.5" /> Nova versão
@@ -622,9 +667,10 @@ export default function HumanizadorTexto() {
                       <FileType2 className="w-4 h-4 mr-2" /> Baixar Word
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={salvarHistorico}>
+                    <DropdownMenuItem onClick={() => salvarHistorico()}>
                       <Save className="w-4 h-4 mr-2" /> Salvar no histórico
                     </DropdownMenuItem>
+
                   </DropdownMenuContent>
                 </DropdownMenu>
 
