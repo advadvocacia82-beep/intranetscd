@@ -256,6 +256,10 @@ Deno.serve(async (req) => {
       system +=
         "\n\nMODO ADICIONAL: o texto abaixo foi identificado como tendo aparência de gerado por IA. Reduza padrões artificiais: varie o comprimento das frases, evite conectivos previsíveis ('além disso', 'ademais', 'em suma', 'por fim'), evite paralelismos excessivos e estruturas simétricas, elimine expressões genéricas. Preserve 100% do conteúdo factual, jurídico, numérico e das partes.";
     }
+    if (body.variacao) {
+      system +=
+        "\n\nNOVA VERSÃO: produza uma redação SENSIVELMENTE DIFERENTE de qualquer versão anterior — outras escolhas lexicais, outra ordem de frases e outra articulação dos parágrafos. O conteúdo factual, jurídico, numérico e as partes devem permanecer idênticos.";
+    }
     if (instrucoesExtra) system += `\n\nInstruções adicionais do usuário: ${instrucoesExtra}`;
 
     const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -272,6 +276,12 @@ Deno.serve(async (req) => {
     // estourar o tempo limite da função (era a causa de "connection closed").
     const parte = Number(body.parte) || 0;
     const total = Number(body.total) || 0;
+    const userId = (claimsData.claims as Record<string, unknown>).sub ?? "unknown";
+    const t0 = Date.now();
+    console.log(
+      `[humanizar-texto] start user=${userId} model=${model} chars=${texto.length} tipo=${tipo} nivel=${nivel} tamanho=${tamanho} modo=${modo} variacao=${!!body.variacao}`,
+    );
+
     const chunks = splitIntoChunks(texto);
     const outParts: string[] = [];
     for (let i = 0; i < chunks.length; i++) {
@@ -288,6 +298,9 @@ Deno.serve(async (req) => {
     }
 
     const resultado = outParts.join("\n\n");
+    console.log(
+      `[humanizar-texto] ok user=${userId} blocos=${chunks.length} out=${resultado.length} ms=${Date.now() - t0}`,
+    );
     return new Response(
       JSON.stringify({ resultado, modelo: model, blocos: chunks.length, sujo: hasDirtyMarkers(resultado) }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
