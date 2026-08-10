@@ -362,6 +362,20 @@ export default function ArquivosEscritorio() {
             </Tabs>
 
             {view === "files" && !searchActive && (
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="w-[170px]">
+                  <SelectValue placeholder="Categoria IA" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas as categorias</SelectItem>
+                  {DOCUMENT_CATEGORIES.map((c) => (
+                    <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {view === "files" && !searchActive && (
               <>
                 <Button variant="outline" onClick={() => setOpenNewFolder(true)}>
                   <FolderPlus className="mr-2 h-4 w-4" /> Nova pasta
@@ -369,11 +383,21 @@ export default function ArquivosEscritorio() {
                 <Button variant="outline" onClick={() => setOpenNewClient(true)}>
                   <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
                 </Button>
+                <Button
+                  variant="outline"
+                  className="border-primary/40 text-primary hover:bg-primary/10"
+                  disabled={currentFolder.id === "root"}
+                  title={currentFolder.id === "root" ? "Abra a pasta do cliente para organizar" : undefined}
+                  onClick={() => setOrganizeOpen(true)}
+                >
+                  <Sparkles className="mr-2 h-4 w-4" /> Organizar com IA
+                </Button>
                 <Button onClick={() => setOpenUpload(true)}>
                   <Upload className="mr-2 h-4 w-4" /> Upload
                 </Button>
               </>
             )}
+
           </div>
 
           {/* Breadcrumbs */}
