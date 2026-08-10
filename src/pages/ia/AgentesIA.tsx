@@ -114,10 +114,16 @@ export default function AgentesIA() {
         .from("intranet_agents")
         .select("*")
         .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as Agent[];
+      if (error) {
+        // Erro de rede/RLS não deve derrubar a tela — lista vazia + log
+        console.error("[AgentesIA] falha ao carregar agentes:", error);
+        return [] as Agent[];
+      }
+      return (data ?? []) as Agent[];
     },
+    retry: 2,
   });
+
 
   const saveMutation = useMutation({
     mutationFn: async (payload: Partial<Agent>) => {
