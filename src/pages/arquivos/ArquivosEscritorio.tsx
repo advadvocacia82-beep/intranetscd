@@ -845,36 +845,94 @@ function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean
   );
 }
 
-function UploadDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
+type UploadItem = {
+  name: string;
+  status: "aguardando" | "enviando" | "classificando" | "movido" | "revisar" | "mantido" | "erro";
+  detail?: string;
+  file?: DriveFile;
+  result?: Classification;
+};
+
+function UploadDialog({ open, onOpenChange, parentId, parentName }: {
+  open: boolean; onOpenChange: (v: boolean) => void; parentId: string; parentName: string;
+}) {
   const [files, setFiles] = useState<File[]>([]);
   const upload = useUploadFile();
-  const [progress, setProgress] = useState(0);
+  const classify = useClassifyFile();
+  const [items, setItems] = useState<UploadItem[]>([]);
+  const [running, setRunning] = useState(false);
+  const [review, setReview] = useState<{ file: DriveFile; result: Classification } | null>(null);
+  const autoClassify = parentId !== "root";
+
+  function patch(i: number, p: Partial<UploadItem>) {
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...p } : it)));
+  }
 
   async function handleUpload() {
     if (!files.length) return;
-    setProgress(0);
+    setRunning(true);
+    setItems(files.map((f) => ({ name: f.name, status: "aguardando" as const })));
     for (let i = 0; i < files.length; i++) {
-      await upload.mutateAsync({ file: files[i], parentId });
-      setProgress(((i + 1) / files.length) * 100);
+      try {
+        patch(i, { status: "enviando" });
+        const uploaded = await upload.mutateAsync({ file: files[i], parentId });
+        if (!autoClassify || !uploaded?.id) {
+          patch(i, { status: "mantido", detail: "enviado" });
+          continue;
+        }
+        patch(i, { status: "classificando", file: uploaded });
+        const res = await classify.mutateAsync({
+          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName,
+        });
+        if (res.moved) patch(i, { status: "movido", detail: res.destinationFolderName, result: res });
+        else if (res.needsReview) patch(i, { status: "revisar", detail: categoryLabel(res.category || "outros"), result: res });
+        else patch(i, { status: "mantido", detail: "não identificado — permanece na pasta", result: res });
+      } catch (e) {
+        patch(i, { status: "erro", detail: (e as Error).message });
+      }
     }
-    setFiles([]); onOpenChange(false);
+    setRunning(false);
+    setFiles([]);
   }
 
+  function close() {
+    setItems([]); setFiles([]); onOpenChange(false);
+  }
+
+  const statusTone: Record<UploadItem["status"], string> = {
+    aguardando: "text-muted-foreground",
+    enviando: "text-muted-foreground",
+    classificando: "text-primary",
+    movido: "text-emerald-600",
+    revisar: "text-amber-600",
+    mantido: "text-muted-foreground",
+    erro: "text-destructive",
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => (v ? onOpenChange(true) : close())}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Enviar arquivos</DialogTitle></DialogHeader>
-        <label className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors block">
-          <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Clique para selecionar ou arraste os arquivos</p>
-          <input
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => setFiles(Array.from(e.target.files || []))}
-          />
-        </label>
-        {files.length > 0 && (
+        <DialogHeader>
+          <DialogTitle>Enviar arquivos</DialogTitle>
+          <DialogDescription>
+            {autoClassify
+              ? <>Os documentos enviados para <strong>{parentName}</strong> são analisados pela IA e movidos para a subpasta correta automaticamente.</>
+              : "Abra a pasta do cliente para que a IA organize os documentos automaticamente."}
+          </DialogDescription>
+        </DialogHeader>
+        {!items.length && (
+          <label className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors block">
+            <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Clique para selecionar ou arraste os arquivos</p>
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => setFiles(Array.from(e.target.files || []))}
+            />
+          </label>
+        )}
+        {!items.length && files.length > 0 && (
           <div className="text-xs text-muted-foreground space-y-1 max-h-40 overflow-auto">
             {files.map((f, i) => (
               <div key={i} className="flex items-center justify-between">
@@ -884,20 +942,57 @@ function UploadDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenC
             ))}
           </div>
         )}
-        {upload.isPending && (
-          <div className="text-xs text-muted-foreground">Enviando... {Math.round(progress)}%</div>
+        {items.length > 0 && (
+          <div className="space-y-1.5 max-h-64 overflow-auto text-xs">
+            {items.map((it, i) => (
+              <div key={i} className="flex items-center gap-2 border rounded-lg px-2.5 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{it.name}</div>
+                  <div className={cn("text-[11px]", statusTone[it.status])}>
+                    {it.status === "enviando" && "enviando..."}
+                    {it.status === "classificando" && "analisando com IA..."}
+                    {it.status === "movido" && `organizado em ${it.detail}`}
+                    {it.status === "revisar" && `sugestão: ${it.detail} — confirmação necessária`}
+                    {it.status === "mantido" && it.detail}
+                    {it.status === "erro" && it.detail}
+                    {it.status === "aguardando" && "na fila"}
+                  </div>
+                </div>
+                {(it.status === "enviando" || it.status === "classificando") && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                )}
+                {it.status === "revisar" && it.file && it.result && (
+                  <Button size="sm" variant="outline" onClick={() => setReview({ file: it.file!, result: it.result! })}>
+                    Revisar
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleUpload} disabled={!files.length || upload.isPending}>
-            {upload.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Enviar {files.length ? `(${files.length})` : ""}
-          </Button>
+          <Button variant="ghost" onClick={close}>{items.length ? "Fechar" : "Cancelar"}</Button>
+          {!items.length && (
+            <Button onClick={handleUpload} disabled={!files.length || running}>
+              {running && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Enviar {files.length ? `(${files.length})` : ""}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
+      {review && (
+        <ClassificationReviewDialog
+          file={review.file}
+          result={review.result}
+          clientFolderId={parentId}
+          clientFolderName={parentName}
+          onClose={() => setReview(null)}
+        />
+      )}
     </Dialog>
   );
 }
+
 
 function RenameDialog({ file, onClose }: { file: DriveFile; onClose: () => void }) {
   const [name, setName] = useState(file.name);
