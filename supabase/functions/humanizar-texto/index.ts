@@ -267,50 +267,50 @@ Deno.serve(async (req) => {
     }
     const model = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 
+    // O cliente já envia o texto em blocos pequenos (parte/total). Mesmo assim,
+    // dividimos aqui por segurança — mas SEM retentativas em cascata, para não
+    // estourar o tempo limite da função (era a causa de "connection closed").
+    const parte = Number(body.parte) || 0;
+    const total = Number(body.total) || 0;
     const chunks = splitIntoChunks(texto);
     const outParts: string[] = [];
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
-      const userMsg =
-        chunks.length > 1
-          ? `Parte ${i + 1} de ${chunks.length}. Reescreva apenas esta parte mantendo continuidade natural, sem repetir cabeçalhos ou introduções:\n\n${chunk}`
-          : chunk;
+      const rotulo = total > 1 ? `Parte ${parte || i + 1} de ${total || chunks.length}. ` : "";
+      const userMsg = rotulo
+        ? `${rotulo}Reescreva apenas esta parte mantendo continuidade natural, sem repetir cabeçalhos, introduções ou conclusões:\n\n${chunk}`
+        : chunk;
 
-      let raw = "";
-      try {
-        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
-      } catch (e) {
-        // uma retentativa
-        console.warn("[humanizar-texto] retry chunk", i, (e as Error).message);
-        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
-      }
-      let cleaned = sanitize(raw);
-      // se ainda sujo, retenta uma vez pedindo explicitamente limpeza
-      if (!cleaned || hasDirtyMarkers(cleaned)) {
-        try {
-          const retry = await callClaude(
-            system + "\n\nATENÇÃO: A resposta anterior violou as regras. Devolva APENAS o texto final, sem qualquer marcação, símbolo, título ou comentário.",
-            userMsg,
-            ANTHROPIC_API_KEY,
-            model,
-          );
-          cleaned = sanitize(retry);
-        } catch {/* ignore */}
-      }
+      const raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
+      const cleaned = sanitize(raw);
       if (!cleaned) throw new Error("Resposta vazia do modelo");
       outParts.push(cleaned);
     }
 
     const resultado = outParts.join("\n\n");
     return new Response(
-      JSON.stringify({ resultado, modelo: model, blocos: chunks.length }),
+      JSON.stringify({ resultado, modelo: model, blocos: chunks.length, sujo: hasDirtyMarkers(resultado) }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
-    console.error("[humanizar-texto] fatal", e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 500,
+    const msg = (e as Error).message || "Erro desconhecido";
+    console.error("[humanizar-texto] fatal", msg);
+    const status = msg === "RATE_LIMIT" ? 429 : msg === "OVERLOADED" ? 503 : 500;
+    const friendly =
+      msg === "RATE_LIMIT"
+        ? "Limite de requisições da IA atingido. Aguarde alguns segundos e tente novamente."
+        : msg === "OVERLOADED"
+        ? "A IA está sobrecarregada neste momento. Tente novamente em instantes."
+        : msg.includes("aborted") || msg.includes("Timeout")
+        ? "O bloco demorou demais para ser processado. Tente com um texto menor."
+        : msg;
+    return new Response(JSON.stringify({ error: friendly }), {
+      status,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
     });
   }
 });
