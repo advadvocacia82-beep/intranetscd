@@ -204,6 +204,48 @@ export default function ArquivosEscritorio() {
     <div className="flex h-[calc(100vh-4rem)]">
       {/* Sidebar interna */}
       <aside className="w-56 border-r bg-card/50 p-3 flex flex-col gap-1 shrink-0">
+        {/* ⭐ Pasta oficial do escritório */}
+        <Button
+          variant={view === "files" && currentFolder.id === official.data?.folderId ? "secondary" : "outline"}
+          className={cn(
+            "justify-start mb-1 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20",
+            "text-left h-auto py-2 whitespace-normal",
+          )}
+          disabled={official.isLoading}
+          onClick={() => {
+            const id = official.data?.folderId;
+            if (!id) {
+              refreshOfficial.mutate();
+              return;
+            }
+            setView("files");
+            setSearchActive("");
+            setSearch("");
+            setStack([{ id, name: official.data?.folderName || "ESCRITÓRIO SCD" }]);
+          }}
+        >
+          <Star className="mr-2 h-4 w-4 shrink-0 text-amber-500 fill-amber-500" />
+          <span className="text-xs font-semibold leading-tight">
+            Pasta Oficial do Escritório
+            <span className="block font-normal text-[10px] text-muted-foreground truncate">
+              {official.isLoading ? "verificando..." : official.data?.configured
+                ? official.data.folderName
+                : "clique para localizar"}
+            </span>
+          </span>
+        </Button>
+        {status.data?.is_admin && !official.data?.configured && !official.isLoading && (
+          <Button
+            variant="ghost" size="sm"
+            className="justify-start text-[11px] text-muted-foreground"
+            onClick={() => refreshOfficial.mutate()}
+            disabled={refreshOfficial.isPending}
+          >
+            <RefreshCw className={cn("mr-2 h-3 w-3", refreshOfficial.isPending && "animate-spin")} />
+            Revalidar pasta oficial
+          </Button>
+        )}
+
         <Button
           variant={view === "files" && !searchActive ? "secondary" : "ghost"}
           className="justify-start"
@@ -232,6 +274,14 @@ export default function ArquivosEscritorio() {
         >
           <Trash2 className="mr-2 h-4 w-4" /> Lixeira
         </Button>
+        <Button
+          variant="ghost"
+          className="justify-start"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History className="mr-2 h-4 w-4" /> Histórico IA
+        </Button>
+
 
         <div className="mt-auto pt-4 space-y-2">
           {view === "trash" && files.length > 0 && (
