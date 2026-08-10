@@ -123,6 +123,8 @@ export default function HumanizadorTexto() {
   const [instrucoes, setInstrucoes] = useState("");
   const [loading, setLoading] = useState(false);
   const [progresso, setProgresso] = useState(0);
+  const [blocoAtual, setBlocoAtual] = useState(0);
+  const [totalBlocos, setTotalBlocos] = useState(0);
   const [modelo, setModelo] = useState<string | null>(null);
   const [historico, setHistorico] = useState<HistItem[]>([]);
   const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
