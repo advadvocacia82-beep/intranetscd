@@ -3,7 +3,7 @@ import {
   FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
   Move, RotateCcw, X, ChevronRight, Home, Clock, FolderTree, Loader2, Plug, Unplug,
-  LayoutGrid, List as ListIcon,
+  LayoutGrid, List as ListIcon, Star, Sparkles, FolderInput, History, RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,17 +25,26 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 import {
   useDriveStatus, startDriveAuth, useDriveDisconnect,
   useDriveList, useDriveRecent, useDriveTrash, useDriveSearch, useDriveFolderTree,
   useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
   useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
+  useOfficialFolder, useRefreshOfficialFolder, useClassifyFile, useFileCategoryBadges,
   downloadDriveFile, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
+  type Classification,
 } from "@/hooks/useGoogleDrive";
+import {
+  ClassificationReviewDialog, MoveToCategoryDialog, OrganizeFolderDialog,
+  ClassificationHistoryDialog, ConfidenceBadge,
+} from "@/components/arquivos/DriveAiDialogs";
+import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
 import { maskCPF } from "@/lib/masks";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
+
 
 function fileIcon(mime: string) {
   if (mime === FOLDER_MIME) return Folder;
@@ -77,6 +86,16 @@ export default function ArquivosEscritorio() {
   const deleteMut = useDeleteForever();
   const emptyMut = useEmptyTrash();
 
+  // Pasta oficial + IA
+  const official = useOfficialFolder(connected);
+  const refreshOfficial = useRefreshOfficialFolder();
+  const classify = useClassifyFile();
+  const [categoryFilter, setCategoryFilter] = useState<string>("__all__");
+  const [reviewState, setReviewState] = useState<{ file: DriveFile; result: Classification } | null>(null);
+  const [moveCategoryTarget, setMoveCategoryTarget] = useState<DriveFile | null>(null);
+  const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   // Diálogos
   const [openNewFolder, setOpenNewFolder] = useState(false);
   const [openNewClient, setOpenNewClient] = useState(false);
@@ -86,6 +105,23 @@ export default function ArquivosEscritorio() {
   const [trashTarget, setTrashTarget] = useState<DriveFile | null>(null);
   const [deleteForeverTarget, setDeleteForeverTarget] = useState<DriveFile | null>(null);
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+
+  async function handleClassify(f: DriveFile) {
+    try {
+      const res = await classify.mutateAsync({
+        fileId: f.id,
+        clientFolderId: currentFolder.id,
+        clientFolderName: currentFolder.name,
+      });
+      if (res.moved) toast.success(`"${f.name}" organizado em ${res.destinationFolderName}`);
+      else if (res.needsReview) setReviewState({ file: f, result: res });
+      else if (res.pending) toast.info("A IA não conseguiu identificar este documento — ele permanece onde está.");
+      else if (res.busy) toast.info("Classificação em andamento para este arquivo.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
 
   // ─── Tela de conectar ─────────────────────────────────
   if (status.isLoading) {
@@ -168,6 +204,48 @@ export default function ArquivosEscritorio() {
     <div className="flex h-[calc(100vh-4rem)]">
       {/* Sidebar interna */}
       <aside className="w-56 border-r bg-card/50 p-3 flex flex-col gap-1 shrink-0">
+        {/* ⭐ Pasta oficial do escritório */}
+        <Button
+          variant={view === "files" && currentFolder.id === official.data?.folderId ? "secondary" : "outline"}
+          className={cn(
+            "justify-start mb-1 border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20",
+            "text-left h-auto py-2 whitespace-normal",
+          )}
+          disabled={official.isLoading}
+          onClick={() => {
+            const id = official.data?.folderId;
+            if (!id) {
+              refreshOfficial.mutate();
+              return;
+            }
+            setView("files");
+            setSearchActive("");
+            setSearch("");
+            setStack([{ id, name: official.data?.folderName || "ESCRITÓRIO SCD" }]);
+          }}
+        >
+          <Star className="mr-2 h-4 w-4 shrink-0 text-amber-500 fill-amber-500" />
+          <span className="text-xs font-semibold leading-tight">
+            Pasta Oficial do Escritório
+            <span className="block font-normal text-[10px] text-muted-foreground truncate">
+              {official.isLoading ? "verificando..." : official.data?.configured
+                ? official.data.folderName
+                : "clique para localizar"}
+            </span>
+          </span>
+        </Button>
+        {status.data?.is_admin && !official.data?.configured && !official.isLoading && (
+          <Button
+            variant="ghost" size="sm"
+            className="justify-start text-[11px] text-muted-foreground"
+            onClick={() => refreshOfficial.mutate()}
+            disabled={refreshOfficial.isPending}
+          >
+            <RefreshCw className={cn("mr-2 h-3 w-3", refreshOfficial.isPending && "animate-spin")} />
+            Revalidar pasta oficial
+          </Button>
+        )}
+
         <Button
           variant={view === "files" && !searchActive ? "secondary" : "ghost"}
           className="justify-start"
@@ -196,6 +274,14 @@ export default function ArquivosEscritorio() {
         >
           <Trash2 className="mr-2 h-4 w-4" /> Lixeira
         </Button>
+        <Button
+          variant="ghost"
+          className="justify-start"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History className="mr-2 h-4 w-4" /> Histórico IA
+        </Button>
+
 
         <div className="mt-auto pt-4 space-y-2">
           {view === "trash" && files.length > 0 && (
@@ -276,6 +362,20 @@ export default function ArquivosEscritorio() {
             </Tabs>
 
             {view === "files" && !searchActive && (
+              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                <SelectTrigger className="w-[170px]">
+                  <SelectValue placeholder="Categoria IA" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas as categorias</SelectItem>
+                  {DOCUMENT_CATEGORIES.map((c) => (
+                    <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {view === "files" && !searchActive && (
               <>
                 <Button variant="outline" onClick={() => setOpenNewFolder(true)}>
                   <FolderPlus className="mr-2 h-4 w-4" /> Nova pasta
@@ -283,11 +383,21 @@ export default function ArquivosEscritorio() {
                 <Button variant="outline" onClick={() => setOpenNewClient(true)}>
                   <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
                 </Button>
+                <Button
+                  variant="outline"
+                  className="border-primary/40 text-primary hover:bg-primary/10"
+                  disabled={currentFolder.id === "root"}
+                  title={currentFolder.id === "root" ? "Abra a pasta do cliente para organizar" : undefined}
+                  onClick={() => setOrganizeOpen(true)}
+                >
+                  <Sparkles className="mr-2 h-4 w-4" /> Organizar com IA
+                </Button>
                 <Button onClick={() => setOpenUpload(true)}>
                   <Upload className="mr-2 h-4 w-4" /> Upload
                 </Button>
               </>
             )}
+
           </div>
 
           {/* Breadcrumbs */}
@@ -328,36 +438,21 @@ export default function ArquivosEscritorio() {
               <div className="text-center text-muted-foreground py-20 text-sm">
                 {view === "trash" ? "Lixeira vazia." : "Nenhum arquivo encontrado nesta pasta."}
               </div>
-            ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                {files.map((f) => (
-                  <FileCard
-                    key={f.id}
-                    file={f}
-                    inTrash={view === "trash"}
-                    onOpen={() => openFile(f)}
-                    onRename={() => setRenameTarget(f)}
-                    onMove={() => setMoveTarget(f)}
-                    onTrash={() => setTrashTarget(f)}
-                    onDeleteForever={() => setDeleteForeverTarget(f)}
-                  />
-                ))}
-              </div>
             ) : (
-              <div className="border rounded-2xl divide-y">
-                {files.map((f) => (
-                  <FileRow
-                    key={f.id}
-                    file={f}
-                    inTrash={view === "trash"}
-                    onOpen={() => openFile(f)}
-                    onRename={() => setRenameTarget(f)}
-                    onMove={() => setMoveTarget(f)}
-                    onTrash={() => setTrashTarget(f)}
-                    onDeleteForever={() => setDeleteForeverTarget(f)}
-                  />
-                ))}
-              </div>
+              <FilesArea
+                files={files}
+                viewMode={viewMode}
+                inTrash={view === "trash"}
+                categoryFilter={view === "files" && !searchActive ? categoryFilter : "__all__"}
+                classifyingId={classify.isPending ? (classify.variables?.fileId ?? null) : null}
+                onOpen={openFile}
+                onRename={setRenameTarget}
+                onMove={setMoveTarget}
+                onTrash={setTrashTarget}
+                onDeleteForever={setDeleteForeverTarget}
+                onClassify={handleClassify}
+                onMoveCategory={setMoveCategoryTarget}
+              />
             )}
           </div>
         </ScrollArea>
@@ -366,7 +461,38 @@ export default function ArquivosEscritorio() {
       {/* Diálogos */}
       <NewFolderDialog open={openNewFolder} onOpenChange={setOpenNewFolder} parentId={currentFolder.id} />
       <NewClientFolderDialog open={openNewClient} onOpenChange={setOpenNewClient} parentId={currentFolder.id} />
-      <UploadDialog open={openUpload} onOpenChange={setOpenUpload} parentId={currentFolder.id} />
+      <UploadDialog
+        open={openUpload}
+        onOpenChange={setOpenUpload}
+        parentId={currentFolder.id}
+        parentName={currentFolder.name}
+      />
+      {reviewState && (
+        <ClassificationReviewDialog
+          file={reviewState.file}
+          result={reviewState.result}
+          clientFolderId={currentFolder.id}
+          clientFolderName={currentFolder.name}
+          onClose={() => setReviewState(null)}
+        />
+      )}
+      {moveCategoryTarget && (
+        <MoveToCategoryDialog
+          file={moveCategoryTarget}
+          clientFolderId={currentFolder.id}
+          clientFolderName={currentFolder.name}
+          onClose={() => setMoveCategoryTarget(null)}
+        />
+      )}
+      {organizeOpen && (
+        <OrganizeFolderDialog
+          folderId={currentFolder.id}
+          folderName={currentFolder.name}
+          onClose={() => setOrganizeOpen(false)}
+        />
+      )}
+      {historyOpen && <ClassificationHistoryDialog onClose={() => setHistoryOpen(false)} />}
+
       {renameTarget && <RenameDialog file={renameTarget} onClose={() => setRenameTarget(null)} />}
       {moveTarget && <MoveDialog file={moveTarget} onClose={() => setMoveTarget(null)} />}
       <ConfirmDialog
@@ -397,17 +523,91 @@ export default function ArquivosEscritorio() {
 }
 
 // ────────────────────────────────────────────────────────
+// Área de arquivos (com badges de categoria da IA)
+// ────────────────────────────────────────────────────────
+interface FilesAreaProps {
+  files: DriveFile[];
+  viewMode: ViewMode;
+  inTrash: boolean;
+  categoryFilter: string;
+  classifyingId: string | null;
+  onOpen: (f: DriveFile) => void;
+  onRename: (f: DriveFile) => void;
+  onMove: (f: DriveFile) => void;
+  onTrash: (f: DriveFile) => void;
+  onDeleteForever: (f: DriveFile) => void;
+  onClassify: (f: DriveFile) => void;
+  onMoveCategory: (f: DriveFile) => void;
+}
+
+function FilesArea(props: FilesAreaProps) {
+  const { files, viewMode, inTrash, categoryFilter, classifyingId } = props;
+  const ids = useMemo(() => files.filter((f) => f.mimeType !== FOLDER_MIME).map((f) => f.id), [files]);
+  const badges = useFileCategoryBadges(ids);
+
+  const visible = useMemo(() => {
+    if (categoryFilter === "__all__") return files;
+    return files.filter((f) => badges.data?.[f.id]?.category === categoryFilter);
+  }, [files, categoryFilter, badges.data]);
+
+  if (!visible.length) {
+    return (
+      <div className="text-center text-muted-foreground py-20 text-sm">
+        Nenhum documento nesta categoria.
+      </div>
+    );
+  }
+
+  const common = (f: DriveFile) => ({
+    file: f,
+    inTrash,
+    badge: badges.data?.[f.id],
+    classifying: classifyingId === f.id,
+    onOpen: () => props.onOpen(f),
+    onRename: () => props.onRename(f),
+    onMove: () => props.onMove(f),
+    onTrash: () => props.onTrash(f),
+    onDeleteForever: () => props.onDeleteForever(f),
+    onClassify: () => props.onClassify(f),
+    onMoveCategory: () => props.onMoveCategory(f),
+  });
+
+  if (viewMode === "grid") {
+    return (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+        {visible.map((f) => <FileCard key={f.id} {...common(f)} />)}
+      </div>
+    );
+  }
+  return (
+    <div className="border rounded-2xl divide-y">
+      {visible.map((f) => <FileRow key={f.id} {...common(f)} />)}
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────
 // Cards/linhas de arquivo
 // ────────────────────────────────────────────────────────
-function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: {
+interface FileItemProps {
   file: DriveFile;
   inTrash: boolean;
+  badge?: { category: string; confidence: number | null; performed_by: string };
+  classifying?: boolean;
   onOpen: () => void;
   onRename: () => void;
   onMove: () => void;
   onTrash: () => void;
   onDeleteForever: () => void;
-}) {
+  onClassify: () => void;
+  onMoveCategory: () => void;
+}
+
+function FileCard({
+  file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
+  onClassify, onMoveCategory,
+}: FileItemProps) {
+
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
   const restore = useRestoreFile();
@@ -423,6 +623,20 @@ function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFo
           )}
         </div>
         <div className="text-xs font-medium truncate" title={file.name}>{file.name}</div>
+        {!isFolder && (badge || classifying) && (
+          <div className="flex items-center gap-1 flex-wrap">
+            {classifying ? (
+              <Badge variant="outline" className="text-[10px] gap-1">
+                <Loader2 className="h-2.5 w-2.5 animate-spin" /> analisando
+              </Badge>
+            ) : badge ? (
+              <>
+                <Badge variant="secondary" className="text-[10px]">{categoryLabel(badge.category)}</Badge>
+                {badge.performed_by !== "manual" && <ConfidenceBadge value={badge.confidence} />}
+              </>
+            ) : null}
+          </div>
+        )}
         <div className="text-[10px] text-muted-foreground">
           {file.modifiedTime ? format(new Date(file.modifiedTime), "dd/MM/yy", { locale: ptBR }) : ""}
           {!isFolder && file.size && <> · {formatSize(file.size)}</>}
@@ -446,8 +660,20 @@ function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFo
                 <Download className="mr-2 h-4 w-4" /> Baixar
               </DropdownMenuItem>
             )}
+            {!inTrash && !isFolder && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onClassify} disabled={classifying}>
+                  <Sparkles className="mr-2 h-4 w-4 text-primary" /> Classificar com IA
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onMoveCategory}>
+                  <FolderInput className="mr-2 h-4 w-4" /> Mover para categoria
+                </DropdownMenuItem>
+              </>
+            )}
             {!inTrash && (
               <>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onRename}>
                   <Pencil className="mr-2 h-4 w-4" /> Renomear
                 </DropdownMenuItem>
@@ -460,6 +686,7 @@ function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFo
                 </DropdownMenuItem>
               </>
             )}
+
             {inTrash && (
               <>
                 <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
@@ -477,7 +704,10 @@ function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFo
   );
 }
 
-function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: any) {
+function FileRow({
+  file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
+  onClassify, onMoveCategory,
+}: FileItemProps) {
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
   const restore = useRestoreFile();
@@ -485,7 +715,16 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
     <div className="flex items-center gap-3 px-3 py-2 hover:bg-muted/50 cursor-pointer" onClick={onOpen}>
       <Icon className={cn("h-5 w-5 shrink-0", isFolder ? "text-primary" : "text-muted-foreground")} />
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{file.name}</div>
+        <div className="text-sm font-medium truncate flex items-center gap-1.5">
+          <span className="truncate">{file.name}</span>
+          {classifying && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground shrink-0" />}
+          {!isFolder && badge && !classifying && (
+            <>
+              <Badge variant="secondary" className="text-[10px] shrink-0">{categoryLabel(badge.category)}</Badge>
+              {badge.performed_by !== "manual" && <ConfidenceBadge value={badge.confidence} />}
+            </>
+          )}
+        </div>
         <div className="text-xs text-muted-foreground">
           {file.modifiedTime && format(new Date(file.modifiedTime), "dd/MM/yyyy HH:mm", { locale: ptBR })}
           {!isFolder && file.size && <> · {formatSize(file.size)}</>}
@@ -497,7 +736,7 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           {!inTrash && file.webViewLink && (
-            <DropdownMenuItem onClick={() => window.open(file.webViewLink, "_blank")}>
+            <DropdownMenuItem onClick={() => window.open(file.webViewLink!, "_blank")}>
               <ExternalLink className="mr-2 h-4 w-4" /> Abrir no Drive
             </DropdownMenuItem>
           )}
@@ -506,7 +745,17 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
               <Download className="mr-2 h-4 w-4" /> Baixar
             </DropdownMenuItem>
           )}
+          {!inTrash && !isFolder && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onClassify} disabled={classifying}>
+              <Sparkles className="mr-2 h-4 w-4 text-primary" /> Classificar com IA
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onMoveCategory}>
+              <FolderInput className="mr-2 h-4 w-4" /> Mover para categoria
+            </DropdownMenuItem>
+          </>}
           {!inTrash && <>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onRename}><Pencil className="mr-2 h-4 w-4" /> Renomear</DropdownMenuItem>
             <DropdownMenuItem onClick={onMove}><Move className="mr-2 h-4 w-4" /> Mover</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -514,6 +763,7 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
               <Trash2 className="mr-2 h-4 w-4" /> Mover p/ Lixeira
             </DropdownMenuItem>
           </>}
+
           {inTrash && <>
             <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
               <RotateCcw className="mr-2 h-4 w-4" /> Restaurar
@@ -595,36 +845,94 @@ function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean
   );
 }
 
-function UploadDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
+type UploadItem = {
+  name: string;
+  status: "aguardando" | "enviando" | "classificando" | "movido" | "revisar" | "mantido" | "erro";
+  detail?: string;
+  file?: DriveFile;
+  result?: Classification;
+};
+
+function UploadDialog({ open, onOpenChange, parentId, parentName }: {
+  open: boolean; onOpenChange: (v: boolean) => void; parentId: string; parentName: string;
+}) {
   const [files, setFiles] = useState<File[]>([]);
   const upload = useUploadFile();
-  const [progress, setProgress] = useState(0);
+  const classify = useClassifyFile();
+  const [items, setItems] = useState<UploadItem[]>([]);
+  const [running, setRunning] = useState(false);
+  const [review, setReview] = useState<{ file: DriveFile; result: Classification } | null>(null);
+  const autoClassify = parentId !== "root";
+
+  function patch(i: number, p: Partial<UploadItem>) {
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...p } : it)));
+  }
 
   async function handleUpload() {
     if (!files.length) return;
-    setProgress(0);
+    setRunning(true);
+    setItems(files.map((f) => ({ name: f.name, status: "aguardando" as const })));
     for (let i = 0; i < files.length; i++) {
-      await upload.mutateAsync({ file: files[i], parentId });
-      setProgress(((i + 1) / files.length) * 100);
+      try {
+        patch(i, { status: "enviando" });
+        const uploaded = await upload.mutateAsync({ file: files[i], parentId });
+        if (!autoClassify || !uploaded?.id) {
+          patch(i, { status: "mantido", detail: "enviado" });
+          continue;
+        }
+        patch(i, { status: "classificando", file: uploaded });
+        const res = await classify.mutateAsync({
+          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName,
+        });
+        if (res.moved) patch(i, { status: "movido", detail: res.destinationFolderName, result: res });
+        else if (res.needsReview) patch(i, { status: "revisar", detail: categoryLabel(res.category || "outros"), result: res });
+        else patch(i, { status: "mantido", detail: "não identificado — permanece na pasta", result: res });
+      } catch (e) {
+        patch(i, { status: "erro", detail: (e as Error).message });
+      }
     }
-    setFiles([]); onOpenChange(false);
+    setRunning(false);
+    setFiles([]);
   }
 
+  function close() {
+    setItems([]); setFiles([]); onOpenChange(false);
+  }
+
+  const statusTone: Record<UploadItem["status"], string> = {
+    aguardando: "text-muted-foreground",
+    enviando: "text-muted-foreground",
+    classificando: "text-primary",
+    movido: "text-emerald-600",
+    revisar: "text-amber-600",
+    mantido: "text-muted-foreground",
+    erro: "text-destructive",
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => (v ? onOpenChange(true) : close())}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Enviar arquivos</DialogTitle></DialogHeader>
-        <label className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors block">
-          <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Clique para selecionar ou arraste os arquivos</p>
-          <input
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => setFiles(Array.from(e.target.files || []))}
-          />
-        </label>
-        {files.length > 0 && (
+        <DialogHeader>
+          <DialogTitle>Enviar arquivos</DialogTitle>
+          <DialogDescription>
+            {autoClassify
+              ? <>Os documentos enviados para <strong>{parentName}</strong> são analisados pela IA e movidos para a subpasta correta automaticamente.</>
+              : "Abra a pasta do cliente para que a IA organize os documentos automaticamente."}
+          </DialogDescription>
+        </DialogHeader>
+        {!items.length && (
+          <label className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors block">
+            <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Clique para selecionar ou arraste os arquivos</p>
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => setFiles(Array.from(e.target.files || []))}
+            />
+          </label>
+        )}
+        {!items.length && files.length > 0 && (
           <div className="text-xs text-muted-foreground space-y-1 max-h-40 overflow-auto">
             {files.map((f, i) => (
               <div key={i} className="flex items-center justify-between">
@@ -634,20 +942,57 @@ function UploadDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenC
             ))}
           </div>
         )}
-        {upload.isPending && (
-          <div className="text-xs text-muted-foreground">Enviando... {Math.round(progress)}%</div>
+        {items.length > 0 && (
+          <div className="space-y-1.5 max-h-64 overflow-auto text-xs">
+            {items.map((it, i) => (
+              <div key={i} className="flex items-center gap-2 border rounded-lg px-2.5 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{it.name}</div>
+                  <div className={cn("text-[11px]", statusTone[it.status])}>
+                    {it.status === "enviando" && "enviando..."}
+                    {it.status === "classificando" && "analisando com IA..."}
+                    {it.status === "movido" && `organizado em ${it.detail}`}
+                    {it.status === "revisar" && `sugestão: ${it.detail} — confirmação necessária`}
+                    {it.status === "mantido" && it.detail}
+                    {it.status === "erro" && it.detail}
+                    {it.status === "aguardando" && "na fila"}
+                  </div>
+                </div>
+                {(it.status === "enviando" || it.status === "classificando") && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                )}
+                {it.status === "revisar" && it.file && it.result && (
+                  <Button size="sm" variant="outline" onClick={() => setReview({ file: it.file!, result: it.result! })}>
+                    Revisar
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleUpload} disabled={!files.length || upload.isPending}>
-            {upload.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Enviar {files.length ? `(${files.length})` : ""}
-          </Button>
+          <Button variant="ghost" onClick={close}>{items.length ? "Fechar" : "Cancelar"}</Button>
+          {!items.length && (
+            <Button onClick={handleUpload} disabled={!files.length || running}>
+              {running && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Enviar {files.length ? `(${files.length})` : ""}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
+      {review && (
+        <ClassificationReviewDialog
+          file={review.file}
+          result={review.result}
+          clientFolderId={parentId}
+          clientFolderName={parentName}
+          onClose={() => setReview(null)}
+        />
+      )}
     </Dialog>
   );
 }
+
 
 function RenameDialog({ file, onClose }: { file: DriveFile; onClose: () => void }) {
   const [name, setName] = useState(file.name);

@@ -4452,6 +4452,138 @@ export type Database = {
           },
         ]
       }
+      drive_category_folders: {
+        Row: {
+          category: string
+          client_folder_id: string
+          created_at: string
+          drive_folder_id: string
+          folder_name: string
+          id: string
+          managed_by_ai: boolean
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          client_folder_id: string
+          created_at?: string
+          drive_folder_id: string
+          folder_name: string
+          id?: string
+          managed_by_ai?: boolean
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          client_folder_id?: string
+          created_at?: string
+          drive_folder_id?: string
+          folder_name?: string
+          id?: string
+          managed_by_ai?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      drive_classification_log: {
+        Row: {
+          action: string
+          category: string | null
+          confidence: number | null
+          created_at: string
+          destination_folder_id: string | null
+          destination_folder_name: string | null
+          document_type: string | null
+          error: string | null
+          file_id: string
+          file_name: string | null
+          id: string
+          mime_type: string | null
+          moved: boolean
+          performed_by: string
+          reason: string | null
+          source_folder_id: string | null
+          source_folder_name: string | null
+          status: string
+          undone: boolean
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          action?: string
+          category?: string | null
+          confidence?: number | null
+          created_at?: string
+          destination_folder_id?: string | null
+          destination_folder_name?: string | null
+          document_type?: string | null
+          error?: string | null
+          file_id: string
+          file_name?: string | null
+          id?: string
+          mime_type?: string | null
+          moved?: boolean
+          performed_by?: string
+          reason?: string | null
+          source_folder_id?: string | null
+          source_folder_name?: string | null
+          status?: string
+          undone?: boolean
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          category?: string | null
+          confidence?: number | null
+          created_at?: string
+          destination_folder_id?: string | null
+          destination_folder_name?: string | null
+          document_type?: string | null
+          error?: string | null
+          file_id?: string
+          file_name?: string | null
+          id?: string
+          mime_type?: string | null
+          moved?: boolean
+          performed_by?: string
+          reason?: string | null
+          source_folder_id?: string | null
+          source_folder_name?: string | null
+          status?: string
+          undone?: boolean
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      drive_office_settings: {
+        Row: {
+          created_at: string
+          id: boolean
+          official_drive_folder_id: string | null
+          official_drive_folder_name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: boolean
+          official_drive_folder_id?: string | null
+          official_drive_folder_name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: boolean
+          official_drive_folder_id?: string | null
+          official_drive_folder_name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       email_campanhas: {
         Row: {
           assunto: string

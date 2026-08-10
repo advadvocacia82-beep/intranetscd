@@ -159,6 +159,9 @@ verify_jwt = true
 [functions.transcribe-audio]
 verify_jwt = true
 
+[functions.drive-classify]
+verify_jwt = true
+
 [functions.google-drive-proxy]
 verify_jwt = true
 

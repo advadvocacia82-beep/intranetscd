@@ -1,5 +1,6 @@
 import { requireApprovedUser } from "../_shared/auth.ts";
-import { getGlobalDriveAccessToken } from "../_shared/drive-global.ts";
+import { getGlobalDriveAccessToken, adminClient } from "../_shared/drive-global.ts";
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,6 +35,58 @@ const SUBPASTAS_CLIENTE = [
   "Contratos", "Procuração", "Documentos", "Processo",
   "Petições", "Sentenças", "Recursos", "Financeiro",
 ];
+
+/**
+ * Resolve a pasta OFICIAL do escritório.
+ * NUNCA cria pasta: apenas localiza a já existente pelo nome configurado e
+ * persiste o folderId. Depois disso usa sempre o ID salvo.
+ */
+async function resolveOfficialFolder(token: string, userId: string, force: boolean) {
+  const sb = adminClient();
+  const { data: cfg } = await sb
+    .from("drive_office_settings")
+    .select("official_drive_folder_id, official_drive_folder_name")
+    .eq("id", true)
+    .maybeSingle();
+
+  const wantedName = cfg?.official_drive_folder_name || "ESCRITÓRIO SCD";
+
+  // Já configurada → usa o ID (sem busca por nome a cada acesso)
+  if (!force && cfg?.official_drive_folder_id) {
+    try {
+      const meta = await gfetch(
+        token,
+        `/files/${cfg.official_drive_folder_id}?fields=${encodeURIComponent("id,name,mimeType,trashed")}`,
+      );
+      if (!meta.trashed && meta.mimeType === "application/vnd.google-apps.folder") {
+        return { folderId: meta.id, folderName: meta.name, configured: true };
+      }
+    } catch (e) {
+      console.warn("[drive-proxy] pasta oficial salva inacessível, refazendo busca:", (e as Error).message);
+    }
+  }
+
+  // Busca a pasta EXISTENTE pelo nome (não cria nada)
+  const safe = wantedName.replace(/'/g, "\\'");
+  const q = encodeURIComponent(
+    `mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${safe}'`,
+  );
+  const found = await gfetch(
+    token,
+    `/files?q=${q}&fields=${encodeURIComponent("files(id,name)")}&pageSize=10`,
+  );
+  const folder = found?.files?.[0];
+  if (!folder) {
+    return { folderId: null, folderName: wantedName, configured: false };
+  }
+  await sb.from("drive_office_settings").update({
+    official_drive_folder_id: folder.id,
+    official_drive_folder_name: folder.name,
+    updated_by: userId === "service-role" ? null : userId,
+  }).eq("id", true);
+  return { folderId: folder.id, folderName: folder.name, configured: true };
+}
+
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -180,8 +233,35 @@ Deno.serve(async (req) => {
         result = { folder: parent, subfolders };
         break;
       }
+      // ─── Pasta oficial do escritório (ESCRITÓRIO SCD) ───
+      case "getOfficialFolder": {
+        result = await resolveOfficialFolder(token, ctx.userId, false);
+        break;
+      }
+      case "refreshOfficialFolder": {
+        if (!ctx.isAdmin) throw new Error("Apenas administradores podem redefinir a pasta oficial");
+        result = await resolveOfficialFolder(token, ctx.userId, true);
+        break;
+      }
+      case "setOfficialFolder": {
+        if (!ctx.isAdmin) throw new Error("Apenas administradores podem definir a pasta oficial");
+        const folderId = String(params.folderId || "").trim();
+        if (!folderId) throw new Error("folderId é obrigatório");
+        const meta = await gfetch(token, `/files/${folderId}?fields=${encodeURIComponent("id,name,mimeType")}`);
+        if (meta.mimeType !== "application/vnd.google-apps.folder") {
+          throw new Error("O ID informado não é uma pasta");
+        }
+        await adminClient().from("drive_office_settings").update({
+          official_drive_folder_id: meta.id,
+          official_drive_folder_name: meta.name,
+          updated_by: ctx.userId,
+        }).eq("id", true);
+        result = { folderId: meta.id, folderName: meta.name, configured: true };
+        break;
+      }
       default:
         throw new Error(`Unknown op: ${op}`);
+
     }
 
     return new Response(JSON.stringify(result), {

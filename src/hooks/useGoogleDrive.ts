@@ -289,3 +289,197 @@ export async function downloadDriveFile(file: DriveFile) {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+// ══════════════════════════════════════════════════════════
+// Pasta OFICIAL do escritório (ESCRITÓRIO SCD)
+// Nunca é criada pelo sistema — apenas localizada e memorizada por ID.
+// ══════════════════════════════════════════════════════════
+export interface OfficialFolder {
+  folderId: string | null;
+  folderName: string;
+  configured: boolean;
+}
+
+export function useOfficialFolder(enabled = true) {
+  return useQuery<OfficialFolder>({
+    queryKey: ["drive", "official-folder"],
+    queryFn: () => callProxy("getOfficialFolder") as Promise<OfficialFolder>,
+    staleTime: 1000 * 60 * 30,
+    enabled,
+  });
+}
+
+export function useRefreshOfficialFolder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => callProxy("refreshOfficialFolder"),
+    onSuccess: (d: any) => {
+      if (d?.configured) toast.success(`Pasta oficial vinculada: ${d.folderName}`);
+      else toast.error("Pasta oficial não encontrada no Drive conectado");
+      qc.invalidateQueries({ queryKey: ["drive", "official-folder"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useSetOfficialFolder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (folderId: string) => callProxy("setOfficialFolder", { folderId }),
+    onSuccess: (d: any) => {
+      toast.success(`Pasta oficial definida: ${d.folderName}`);
+      qc.invalidateQueries({ queryKey: ["drive", "official-folder"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+// ══════════════════════════════════════════════════════════
+// Classificação documental com IA
+// ══════════════════════════════════════════════════════════
+async function callClassify(op: string, params: Record<string, any> = {}) {
+  const { data, error } = await supabase.functions.invoke("drive-classify", { body: { op, params } });
+  if (error) {
+    const ctx = (error as any)?.context;
+    let details = error.message;
+    try { if (ctx?.text) details = await ctx.text(); } catch { /* noop */ }
+    console.error("[drive-classify] falha:", details);
+    throw new Error(details || "Erro na classificação");
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export interface Classification {
+  ok: boolean;
+  moved?: boolean;
+  needsReview?: boolean;
+  pending?: boolean;
+  busy?: boolean;
+  logId?: string;
+  document_type?: string;
+  category?: string;
+  confidence?: number;
+  reason?: string;
+  destinationFolderId?: string;
+  destinationFolderName?: string;
+  error?: string;
+}
+
+export function useClassifyFile() {
+  const qc = useQueryClient();
+  return useMutation<Classification, Error, { fileId: string; clientFolderId?: string; clientFolderName?: string; apply?: boolean; manual?: boolean }>({
+    mutationFn: (params) => callClassify("classify", params) as Promise<Classification>,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["drive"] }); qc.invalidateQueries({ queryKey: ["drive-class-log"] }); },
+  });
+}
+
+export function useApplyCategory() {
+  const qc = useQueryClient();
+  return useMutation<any, Error, {
+    fileId: string; category: string; clientFolderId?: string; clientFolderName?: string;
+    confidence?: number; documentType?: string; reason?: string; source?: string; replaceLogId?: string;
+  }>({
+    mutationFn: (params) => callClassify("applyCategory", params),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["drive"] }); qc.invalidateQueries({ queryKey: ["drive-class-log"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useUndoMove() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (logId: string) => callClassify("undo", { logId }),
+    onSuccess: () => {
+      toast.success("Movimentação desfeita");
+      qc.invalidateQueries({ queryKey: ["drive"] });
+      qc.invalidateQueries({ queryKey: ["drive-class-log"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export interface OrganizeProposal {
+  fileId: string;
+  fileName: string;
+  mimeType: string;
+  category: string | null;
+  confidence: number;
+  document_type?: string | null;
+  folderName?: string;
+  error?: string;
+}
+
+export function useOrganizeFolder() {
+  return useMutation<{ total: number; proposals: OrganizeProposal[] }, Error, { folderId: string }>({
+    mutationFn: (params) => callClassify("organizeFolder", params),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export interface ClassificationLog {
+  id: string;
+  action: string;
+  file_id: string;
+  file_name: string | null;
+  document_type: string | null;
+  category: string | null;
+  confidence: number | null;
+  reason: string | null;
+  source_folder_id: string | null;
+  source_folder_name: string | null;
+  destination_folder_id: string | null;
+  destination_folder_name: string | null;
+  status: string;
+  moved: boolean;
+  undone: boolean;
+  performed_by: string;
+  error: string | null;
+  created_at: string;
+}
+
+export function useClassificationLog(fileId?: string) {
+  return useQuery<ClassificationLog[]>({
+    queryKey: ["drive-class-log", fileId ?? "all"],
+    queryFn: async () => {
+      let q = supabase
+        .from("drive_classification_log")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (fileId) q = q.eq("file_id", fileId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data ?? []) as ClassificationLog[];
+    },
+    staleTime: 1000 * 30,
+  });
+}
+
+/** Mapa fileId → categoria já classificada (para badges na listagem) */
+export function useFileCategoryBadges(fileIds: string[]) {
+  const key = [...fileIds].sort().join(",");
+  return useQuery<Record<string, { category: string; confidence: number | null; performed_by: string }>>({
+    queryKey: ["drive-class-log", "badges", key],
+    queryFn: async () => {
+      if (!fileIds.length) return {};
+      const { data, error } = await supabase
+        .from("drive_classification_log")
+        .select("file_id, category, confidence, performed_by, created_at, moved")
+        .in("file_id", fileIds)
+        .eq("moved", true)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const map: Record<string, any> = {};
+      for (const row of data ?? []) {
+        if (row.category && !map[row.file_id]) {
+          map[row.file_id] = { category: row.category, confidence: row.confidence, performed_by: row.performed_by };
+        }
+      }
+      return map;
+    },
+    enabled: fileIds.length > 0,
+    staleTime: 1000 * 30,
+  });
+}
+
