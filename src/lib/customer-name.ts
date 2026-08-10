@@ -65,7 +65,7 @@ export type ResolveSource =
   | "saved" | "processo" | "funcionario"
   | "asaas_customer" | "asaas_charge"
   | "advbox_client" | "advbox_transaction" | "advbox_lawsuit"
-  | "local_tables" | "contraparte"
+  | "local_tables" | "contraparte" | "pendente"
   | "fallback";
 
 export interface ResolveCustomerNameInput {
@@ -226,7 +226,10 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
   }
 
   // 9) último recurso — NUNCA traço, NUNCA vazio
-  return { name: fallback && !isPlaceholderName(fallback) ? fallback : INSTITUTIONAL_FALLBACK, source: "fallback" };
+  if (fallback && !isPlaceholderName(fallback) && !isOfficeName(fallback)) {
+    return { name: fallback, source: "fallback" };
+  }
+  return { name: PENDING_LABEL, source: "pendente" };
 }
 
 export function resolveCustomerName(input: ResolveCustomerNameInput): string {
