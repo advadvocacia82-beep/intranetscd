@@ -329,7 +329,6 @@ export function consolidarLancamentos(
   const semPais = out.filter((r) => {
     if (r.isParcela) return true;
     if (!["pendente", "vencido", "boleto_gerado"].includes(r.status)) return true;
-    if (r.asaas_charge_id) return true;
     if (!r.cliente_nome || !r.data_vencimento) return true;
     const descBase = descricaoSemParcela(r.descricao);
     const key = `${r.cliente_nome.toLowerCase()}|${descBase}`;

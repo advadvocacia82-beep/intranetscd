@@ -186,7 +186,9 @@ export function useSyncAdvboxTransactions() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("advbox-sync-transactions", { body: {} });
+      // Usa a rotina financeira canônica: ela bloqueia transferências internas,
+      // espelhos do Asaas e lançamentos-pai que equivalem à soma das parcelas.
+      const { data, error } = await supabase.functions.invoke("sync-advbox-financial", { body: {} });
       if (error) throw new Error(error.message);
       if ((data as any)?.error) throw new Error((data as any).error);
       return data;
