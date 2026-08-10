@@ -138,6 +138,10 @@ export default function AgenteChat() {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Guardas contra a corrida entre o stream e o recarregamento de mensagens
+  const streamingRef = useRef(false);
+  const skipLoadRef = useRef<string | null>(null);
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
