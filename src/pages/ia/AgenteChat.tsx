@@ -172,10 +172,16 @@ export default function AgenteChat() {
         .eq("agent_id", agentId)
         .eq("user_id", user?.id ?? "")
         .order("updated_at", { ascending: false });
-      if (error) throw error;
+      if (error) {
+        // Falha de rede/RLS não deve derrubar a tela do agente
+        console.error("[AgenteChat] falha ao listar conversas:", error);
+        return [];
+      }
       return data ?? [];
     },
+    retry: 2,
     enabled: !!agentId && !!user?.id,
+
   });
 
   // Carregar mensagens da conversa selecionada.
