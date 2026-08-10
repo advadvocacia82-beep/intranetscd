@@ -134,9 +134,27 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
     fallback,
   } = input;
 
+  // Cobranças do Asaas: o nome do escritório/conta NUNCA vale como cliente.
+  // Nesses casos a fonte de verdade é o customer do Asaas (blocos 7 abaixo).
+  const isAsaasLinked = !!(asaasChargeId || asaasCustomerId);
+
   // 1) próprio registro
   const direct = pickFirstValid(saved, cliente, customerName, personName, nomeCliente, pagadorNome, responsavelNome, contraparte);
-  if (direct) return { name: direct, source: "saved" };
+  if (direct && !(isAsaasLinked && isOfficeName(direct))) return { name: direct, source: "saved" };
+
+  if (isAsaasLinked) {
+    // 1b) prioridade absoluta: customer oficial do Asaas
+    const asaasName = pickFirstValid(
+      asaasCustomerId ? asaasCustomerNames?.get(asaasCustomerId) : null,
+      asaasChargeId ? asaasChargeNames?.get(asaasChargeId) : null,
+    );
+    if (asaasName && !isOfficeName(asaasName)) {
+      return { name: asaasName, source: asaasCustomerId ? "asaas_customer" : "asaas_charge" };
+    }
+    // não resolvido → pendência explícita, jamais o nome do escritório
+    return { name: UNSYNCED_LABEL, source: "pendente" };
+  }
+
 
   // 2) processo local (UUID) — antes de integrações para preservar vínculos internos
   if (processoId && processosLocaisNames && typeof processoId === "string"
