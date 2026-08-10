@@ -3,7 +3,7 @@ import {
   FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
   Move, RotateCcw, X, ChevronRight, Home, Clock, FolderTree, Loader2, Plug, Unplug,
-  LayoutGrid, List as ListIcon,
+  LayoutGrid, List as ListIcon, Star, Sparkles, FolderInput, History, RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,17 +25,26 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { toast } from "sonner";
 import {
   useDriveStatus, startDriveAuth, useDriveDisconnect,
   useDriveList, useDriveRecent, useDriveTrash, useDriveSearch, useDriveFolderTree,
   useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
   useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
+  useOfficialFolder, useRefreshOfficialFolder, useClassifyFile, useFileCategoryBadges,
   downloadDriveFile, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
+  type Classification,
 } from "@/hooks/useGoogleDrive";
+import {
+  ClassificationReviewDialog, MoveToCategoryDialog, OrganizeFolderDialog,
+  ClassificationHistoryDialog, ConfidenceBadge,
+} from "@/components/arquivos/DriveAiDialogs";
+import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
 import { maskCPF } from "@/lib/masks";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
+
 
 function fileIcon(mime: string) {
   if (mime === FOLDER_MIME) return Folder;
