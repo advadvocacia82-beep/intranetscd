@@ -10,7 +10,7 @@ const corsHeaders = {
 };
 
 const MAX_CHARS = 30000;
-const CHUNK_CHARS = 8000;
+const CHUNK_CHARS = 6000;
 
 const TIPO_INSTR: Record<string, string> = {
   juridico:
@@ -135,28 +135,55 @@ function hasDirtyMarkers(text: string): boolean {
 }
 
 async function callClaude(system: string, user: string, apiKey: string, model: string): Promise<string> {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8000,
-      system,
-      messages: [{ role: "user", content: user }],
-    }),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text();
-    console.error("[humanizar-texto] Claude error", resp.status, errText);
-    throw new Error(`Claude ${resp.status}: ${errText.slice(0, 300)}`);
+  let lastErr: Error | null = null;
+  // até 3 tentativas com backoff curto — cobre 429 / 529 (overloaded) / 5xx
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 100_000);
+    try {
+      const resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 8000,
+          system,
+          messages: [{ role: "user", content: user }],
+        }),
+        signal: ac.signal,
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const text = (data?.content?.[0]?.text ?? "").trim();
+        if (!text) throw new Error("EMPTY");
+        return text;
+      }
+      const errText = await resp.text();
+      console.error("[humanizar-texto] Claude error", resp.status, errText.slice(0, 300));
+      const retryable = resp.status === 429 || resp.status === 529 || resp.status >= 500;
+      lastErr = new Error(
+        resp.status === 429
+          ? "RATE_LIMIT"
+          : retryable
+          ? "OVERLOADED"
+          : `Claude ${resp.status}: ${errText.slice(0, 200)}`,
+      );
+      if (!retryable) throw lastErr;
+    } catch (e) {
+      lastErr = e as Error;
+      if (lastErr.message?.startsWith("Claude 4")) throw lastErr;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
-  const data = await resp.json();
-  return (data?.content?.[0]?.text ?? "").trim();
+  throw lastErr ?? new Error("Falha ao chamar o modelo");
 }
+
 
 // Divide texto em blocos por parágrafo, respeitando CHUNK_CHARS
 function splitIntoChunks(text: string, maxSize = CHUNK_CHARS): string[] {
@@ -240,49 +267,45 @@ Deno.serve(async (req) => {
     }
     const model = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 
+    // O cliente já envia o texto em blocos pequenos (parte/total). Mesmo assim,
+    // dividimos aqui por segurança — mas SEM retentativas em cascata, para não
+    // estourar o tempo limite da função (era a causa de "connection closed").
+    const parte = Number(body.parte) || 0;
+    const total = Number(body.total) || 0;
     const chunks = splitIntoChunks(texto);
     const outParts: string[] = [];
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
-      const userMsg =
-        chunks.length > 1
-          ? `Parte ${i + 1} de ${chunks.length}. Reescreva apenas esta parte mantendo continuidade natural, sem repetir cabeçalhos ou introduções:\n\n${chunk}`
-          : chunk;
+      const rotulo = total > 1 ? `Parte ${parte || i + 1} de ${total || chunks.length}. ` : "";
+      const userMsg = rotulo
+        ? `${rotulo}Reescreva apenas esta parte mantendo continuidade natural, sem repetir cabeçalhos, introduções ou conclusões:\n\n${chunk}`
+        : chunk;
 
-      let raw = "";
-      try {
-        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
-      } catch (e) {
-        // uma retentativa
-        console.warn("[humanizar-texto] retry chunk", i, (e as Error).message);
-        raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
-      }
-      let cleaned = sanitize(raw);
-      // se ainda sujo, retenta uma vez pedindo explicitamente limpeza
-      if (!cleaned || hasDirtyMarkers(cleaned)) {
-        try {
-          const retry = await callClaude(
-            system + "\n\nATENÇÃO: A resposta anterior violou as regras. Devolva APENAS o texto final, sem qualquer marcação, símbolo, título ou comentário.",
-            userMsg,
-            ANTHROPIC_API_KEY,
-            model,
-          );
-          cleaned = sanitize(retry);
-        } catch {/* ignore */}
-      }
+      const raw = await callClaude(system, userMsg, ANTHROPIC_API_KEY, model);
+      const cleaned = sanitize(raw);
       if (!cleaned) throw new Error("Resposta vazia do modelo");
       outParts.push(cleaned);
     }
 
     const resultado = outParts.join("\n\n");
     return new Response(
-      JSON.stringify({ resultado, modelo: model, blocos: chunks.length }),
+      JSON.stringify({ resultado, modelo: model, blocos: chunks.length, sujo: hasDirtyMarkers(resultado) }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
-    console.error("[humanizar-texto] fatal", e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 500,
+    const msg = (e as Error).message || "Erro desconhecido";
+    console.error("[humanizar-texto] fatal", msg);
+    const status = msg === "RATE_LIMIT" ? 429 : msg === "OVERLOADED" ? 503 : 500;
+    const friendly =
+      msg === "RATE_LIMIT"
+        ? "Limite de requisições da IA atingido. Aguarde alguns segundos e tente novamente."
+        : msg === "OVERLOADED"
+        ? "A IA está sobrecarregada neste momento. Tente novamente em instantes."
+        : msg.includes("aborted") || msg.includes("Timeout")
+        ? "O bloco demorou demais para ser processado. Tente com um texto menor."
+        : msg;
+    return new Response(JSON.stringify({ error: friendly }), {
+      status,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

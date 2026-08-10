@@ -134,10 +134,10 @@ const navSections: NavSection[] = [
     icon: Brain,
     // Sem moduleKey: visível globalmente para todo usuário aprovado
     children: [
-      { label: "Agentes de IA", path: "/ia/agentes" },
-      { label: "Humanizador de Texto", path: "/ia/humanizador" },
-      { label: "Transcrever Vídeos", path: "/ia/transcrever" },
-      { label: "Histórico de Uso", path: "/ia/agentes/historico" },
+      { label: "Agentes de IA", path: "/ia/agentes", synonyms: ["agente","ia","chat","assistente"] },
+      { label: "Humanizador de Texto", path: "/ia/humanizador", synonyms: ["humanizador","humanizar","texto","reescrever","revisar","detector"] },
+      { label: "Transcrever Vídeos", path: "/ia/transcrever", synonyms: ["transcrever","transcricao","transcrição","video","audio","áudio","whisper"] },
+      { label: "Histórico de Uso", path: "/ia/agentes/historico", synonyms: ["historico","histórico","uso","consumo"] },
     ],
   },
   {

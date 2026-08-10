@@ -123,6 +123,8 @@ export default function HumanizadorTexto() {
   const [instrucoes, setInstrucoes] = useState("");
   const [loading, setLoading] = useState(false);
   const [progresso, setProgresso] = useState(0);
+  const [blocoAtual, setBlocoAtual] = useState(0);
+  const [totalBlocos, setTotalBlocos] = useState(0);
   const [modelo, setModelo] = useState<string | null>(null);
   const [historico, setHistorico] = useState<HistItem[]>([]);
   const [deteccao, setDeteccao] = useState<Deteccao | null>(null);
@@ -164,6 +166,28 @@ export default function HumanizadorTexto() {
     }
   };
 
+  // Divide por parágrafos respeitando o limite — cada bloco vira uma chamada
+  // curta à edge function, evitando timeout em textos longos.
+  const splitBlocos = (t: string, max = 6000): string[] => {
+    if (t.length <= max) return [t];
+    const paras = t.split(/\n{2,}/);
+    const out: string[] = [];
+    let cur = "";
+    for (const p of paras) {
+      if (cur && (cur + "\n\n" + p).length > max) {
+        out.push(cur);
+        cur = p;
+      } else {
+        cur = cur ? cur + "\n\n" + p : p;
+      }
+    }
+    if (cur) out.push(cur);
+    // parágrafo gigante isolado: corta por tamanho
+    return out.flatMap((b) =>
+      b.length <= max ? [b] : (b.match(new RegExp(`[\\s\\S]{1,${max}}`, "g")) ?? [b]),
+    );
+  };
+
   const chamarHumanizador = async (modo: "humanizar" | "reduzir_ia" = "humanizar") => {
     const input = modo === "reduzir_ia" ? resultado : texto;
     if (!input.trim()) {
@@ -172,38 +196,77 @@ export default function HumanizadorTexto() {
     }
     if (modo === "humanizar") setLoading(true);
     else setReduzindo(true);
-    setProgresso(15);
     if (modo === "humanizar") setResultado("");
+    setDeteccao(null);
 
-    const bump = setInterval(() => setProgresso((p) => (p < 85 ? p + 5 : p)), 700);
+    const blocos = splitBlocos(input);
+    setTotalBlocos(blocos.length);
+    setProgresso(3);
 
-    const invoke = async () =>
+    const invoke = (bloco: string, parte: number) =>
       supabase.functions.invoke("humanizar-texto", {
         body: {
-          texto: input,
+          texto: bloco,
           tipo,
           tom,
           nivel,
           tamanho,
           modo,
+          parte,
+          total: blocos.length,
           instrucoes_personalizadas: tipo === "personalizado" ? instrucoes : undefined,
         },
       });
 
-    try {
-      let { data, error } = await invoke();
-      if (error || !(data as any)?.resultado) {
-        ({ data, error } = await invoke());
+    const extrairErro = async (error: any): Promise<string> => {
+      try {
+        const ctx = error?.context;
+        if (ctx && typeof ctx.json === "function") {
+          const body = await ctx.clone().json();
+          if (body?.error) return body.error as string;
+        }
+      } catch {
+        /* ignore */
       }
-      if (error) throw error;
-      const raw = (data as any)?.resultado as string;
-      if (!raw) throw new Error("Não foi possível humanizar o texto.");
-      const limpo = limparTextoHumanizado(raw);
-      if (!limpo) throw new Error("O resultado retornou incompleto. Tente novamente.");
-      setResultado(limpo);
-      setModelo((data as any)?.modelo ?? null);
-      setDeteccao(null);
-      setProgresso(100);
+      if (error?.message?.includes("Failed to send")) {
+        return "Não foi possível falar com o servidor. Verifique sua conexão e tente novamente.";
+      }
+      return error?.message ?? "Erro desconhecido";
+    };
+
+    try {
+      const partes: string[] = [];
+      for (let i = 0; i < blocos.length; i++) {
+        setBlocoAtual(i + 1);
+        let ultimoErro = "";
+        let ok = false;
+        for (let tentativa = 0; tentativa < 2 && !ok; tentativa++) {
+          const { data, error } = await invoke(blocos[i], i + 1);
+          if (!error && (data as any)?.resultado) {
+            partes.push(limparTextoHumanizado((data as any).resultado));
+            setModelo((data as any)?.modelo ?? null);
+            ok = true;
+            break;
+          }
+          ultimoErro = error
+            ? await extrairErro(error)
+            : "A IA devolveu uma resposta vazia.";
+          if (tentativa === 0) await new Promise((r) => setTimeout(r, 2500));
+        }
+        if (!ok) {
+          throw new Error(
+            blocos.length > 1
+              ? `Falha no bloco ${i + 1} de ${blocos.length}: ${ultimoErro}`
+              : ultimoErro,
+          );
+        }
+        // mostra o texto conforme os blocos vão ficando prontos
+        setResultado(partes.join("\n\n"));
+        setProgresso(Math.round(((i + 1) / blocos.length) * 100));
+      }
+      if (!partes.join("").trim()) {
+        throw new Error("O resultado retornou incompleto. Tente novamente.");
+      }
     } catch (err: any) {
       toast({
         title: "Falha ao humanizar",
@@ -211,12 +274,16 @@ export default function HumanizadorTexto() {
         variant: "destructive",
       });
     } finally {
-      clearInterval(bump);
-      setTimeout(() => setProgresso(0), 400);
+      setTimeout(() => {
+        setProgresso(0);
+        setBlocoAtual(0);
+        setTotalBlocos(0);
+      }, 600);
       setLoading(false);
       setReduzindo(false);
     }
   };
+
 
   const analisarIA = async () => {
     if (!resultado.trim()) return;
@@ -383,7 +450,8 @@ export default function HumanizadorTexto() {
               <div className="mt-3 space-y-1">
                 <Progress value={progresso} className="h-1.5" />
                 <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                  <Loader2 className="w-3 h-3 animate-spin" /> Humanizando texto — {progresso}%
+                  <Loader2 className="w-3 h-3 animate-spin" /> Humanizando texto
+                  {totalBlocos > 1 ? ` — bloco ${blocoAtual} de ${totalBlocos}` : ""} — {progresso}%
                 </p>
               </div>
             )}
