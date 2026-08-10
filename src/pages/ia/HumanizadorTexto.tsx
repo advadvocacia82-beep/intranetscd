@@ -106,8 +106,8 @@ const TAMANHO_OPTIONS = [
   { v: "expandir", l: "Expandir" },
 ];
 
-function riscoTone(nivel: string): "success" | "warning" | "danger" {
-  const n = nivel.toLowerCase();
+function riscoTone(nivel?: string | null): "success" | "warning" | "danger" {
+  const n = String(nivel ?? "").toLowerCase();
   if (n.includes("baix")) return "success";
   if (n.includes("moder")) return "warning";
   return "danger";
@@ -133,12 +133,22 @@ export default function HumanizadorTexto() {
   const [showDetector, setShowDetector] = useState(false);
 
   const carregarHistorico = async () => {
-    const { data, error } = await supabase
-      .from("humanizador_historico")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (!error && data) setHistorico(data as HistItem[]);
+    try {
+      const { data, error } = await supabase
+        .from("humanizador_historico")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        console.error("[Humanizador] falha ao carregar histórico:", error);
+        setHistorico([]);
+        return;
+      }
+      setHistorico((data ?? []) as HistItem[]);
+    } catch (err) {
+      console.error("[Humanizador] erro inesperado no histórico:", err);
+      setHistorico([]);
+    }
   };
   useEffect(() => {
     carregarHistorico();
@@ -293,7 +303,23 @@ export default function HumanizadorTexto() {
         body: { texto: resultado },
       });
       if (error) throw error;
-      setDeteccao(data as Deteccao);
+      // Normaliza a resposta: se a IA devolver campos faltando, a tela não pode quebrar.
+      const raw = (data ?? {}) as Partial<Deteccao>;
+      const num = (v: unknown) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+      };
+      const arr = (v: unknown) =>
+        Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : [];
+      setDeteccao({
+        probabilidade_ia: num(raw.probabilidade_ia),
+        probabilidade_humana: num(
+          raw.probabilidade_humana ?? 100 - num(raw.probabilidade_ia),
+        ),
+        nivel_risco: raw.nivel_risco ?? "indefinido",
+        trechos_artificiais: arr(raw.trechos_artificiais),
+        sugestoes: arr(raw.sugestoes),
+      });
     } catch (err: any) {
       toast({
         title: "Falha na análise",
