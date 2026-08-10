@@ -243,7 +243,7 @@ export default function AgentesIA() {
   const isChatGPT = (a: Agent) => (a.provider ?? deriveProvider(a.model)) === "openai";
   const filtered = agents.filter((a) => {
     const matchesSearch =
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
+      (a.name ?? "").toLowerCase().includes(search.toLowerCase()) ||
       (a.description ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesCat = activeCategory === "all" || a.category === activeCategory;
     const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a);
