@@ -138,6 +138,10 @@ export default function AgenteChat() {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Guardas contra a corrida entre o stream e o recarregamento de mensagens
+  const streamingRef = useRef(false);
+  const skipLoadRef = useRef<string | null>(null);
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -168,33 +172,53 @@ export default function AgenteChat() {
         .eq("agent_id", agentId)
         .eq("user_id", user?.id ?? "")
         .order("updated_at", { ascending: false });
-      if (error) throw error;
+      if (error) {
+        // Falha de rede/RLS não deve derrubar a tela do agente
+        console.error("[AgenteChat] falha ao listar conversas:", error);
+        return [];
+      }
       return data ?? [];
     },
+    retry: 2,
     enabled: !!agentId && !!user?.id,
+
   });
 
-  // Carregar mensagens da conversa selecionada
+  // Carregar mensagens da conversa selecionada.
+  // IMPORTANTE: nunca sobrescrever a tela enquanto a resposta está sendo
+  // transmitida — a conversa é criada durante o envio e este efeito disparava
+  // no meio do stream, apagando o texto (usuário só via após dar F5).
   useEffect(() => {
     if (!conversationId) {
-      setMessages([]);
+      if (!streamingRef.current) setMessages([]);
       return;
     }
+    if (streamingRef.current || skipLoadRef.current === conversationId) {
+      skipLoadRef.current = null;
+      return;
+    }
+    let cancelled = false;
     (async () => {
       const { data, error } = await supabase
         .from("intranet_agent_messages")
         .select("*")
         .eq("conversation_id", conversationId)
         .order("created_at");
+      if (cancelled || streamingRef.current) return;
       if (error) {
-        toast.error(error.message);
+        console.error("[AgenteChat] falha ao carregar mensagens:", error);
+        toast.error("Não foi possível carregar as mensagens desta conversa.");
         return;
       }
       setMessages(
         (data ?? []).map((m: any) => ({ id: m.id, role: m.role, content: m.content }))
       );
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [conversationId]);
+
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -220,8 +244,11 @@ export default function AgenteChat() {
       .select()
       .single();
     if (error) throw error;
+    // marca para o efeito não recarregar (e apagar) o stream em andamento
+    skipLoadRef.current = data.id;
     setConversationId(data.id);
     queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+
     return data.id;
   };
 
@@ -330,6 +357,7 @@ export default function AgenteChat() {
     setInput("");
     const sentAttachments = attachments;
     setAttachments([]);
+    streamingRef.current = true;
     setIsStreaming(true);
 
     try {
@@ -477,11 +505,29 @@ export default function AgenteChat() {
         }
       }
 
-      await supabase.from("intranet_agent_messages").insert({
+      if (!assistantText.trim()) {
+        // Stream terminou sem conteúdo: remove a bolha vazia e avisa,
+        // em vez de gravar mensagem em branco no histórico.
+        setMessages((prev) => {
+          const copy = [...prev];
+          if (copy.length && copy[copy.length - 1].role === "assistant" && !copy[copy.length - 1].content) {
+            copy.pop();
+          }
+          return copy;
+        });
+        toast.error("A resposta não foi recebida. Tente enviar novamente.");
+        return;
+      }
+
+      const { error: insErr } = await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "assistant",
         content: assistantText,
       });
+      if (insErr) {
+        console.error("[AgenteChat] falha ao salvar resposta:", insErr);
+        toast.error("Resposta exibida, mas não foi salva no histórico.");
+      }
       await supabase
         .from("intranet_agent_conversations")
         .update({ updated_at: new Date().toISOString() })
@@ -491,9 +537,11 @@ export default function AgenteChat() {
       });
     } catch (e: any) {
       if (e.name !== "AbortError") {
-        toast.error(e.message || "Erro");
+        console.error("[AgenteChat] erro no envio:", e);
+        toast.error(e?.message || "Erro ao enviar mensagem");
       }
     } finally {
+      streamingRef.current = false;
       setIsStreaming(false);
       setProgressLabel(null);
       abortRef.current = null;
