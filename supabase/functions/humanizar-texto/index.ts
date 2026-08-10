@@ -135,28 +135,55 @@ function hasDirtyMarkers(text: string): boolean {
 }
 
 async function callClaude(system: string, user: string, apiKey: string, model: string): Promise<string> {
-  const resp = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8000,
-      system,
-      messages: [{ role: "user", content: user }],
-    }),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text();
-    console.error("[humanizar-texto] Claude error", resp.status, errText);
-    throw new Error(`Claude ${resp.status}: ${errText.slice(0, 300)}`);
+  let lastErr: Error | null = null;
+  // até 3 tentativas com backoff curto — cobre 429 / 529 (overloaded) / 5xx
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 100_000);
+    try {
+      const resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 8000,
+          system,
+          messages: [{ role: "user", content: user }],
+        }),
+        signal: ac.signal,
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const text = (data?.content?.[0]?.text ?? "").trim();
+        if (!text) throw new Error("EMPTY");
+        return text;
+      }
+      const errText = await resp.text();
+      console.error("[humanizar-texto] Claude error", resp.status, errText.slice(0, 300));
+      const retryable = resp.status === 429 || resp.status === 529 || resp.status >= 500;
+      lastErr = new Error(
+        resp.status === 429
+          ? "RATE_LIMIT"
+          : retryable
+          ? "OVERLOADED"
+          : `Claude ${resp.status}: ${errText.slice(0, 200)}`,
+      );
+      if (!retryable) throw lastErr;
+    } catch (e) {
+      lastErr = e as Error;
+      if (lastErr.message?.startsWith("Claude 4")) throw lastErr;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
   }
-  const data = await resp.json();
-  return (data?.content?.[0]?.text ?? "").trim();
+  throw lastErr ?? new Error("Falha ao chamar o modelo");
 }
+
 
 // Divide texto em blocos por parágrafo, respeitando CHUNK_CHARS
 function splitIntoChunks(text: string, maxSize = CHUNK_CHARS): string[] {
