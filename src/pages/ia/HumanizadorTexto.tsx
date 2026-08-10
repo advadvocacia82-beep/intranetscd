@@ -358,14 +358,20 @@ export default function HumanizadorTexto() {
     }
   };
 
-  const salvarHistorico = async () => {
-    if (!resultado) return;
+  const salvarHistorico = async (params?: {
+    original?: string;
+    humanizado?: string;
+    silencioso?: boolean;
+  }) => {
+    const original = params?.original ?? texto;
+    const humanizado = params?.humanizado ?? resultado;
+    if (!humanizado) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) return;
     const { error } = await supabase.from("humanizador_historico").insert({
       user_id: userData.user.id,
-      texto_original: texto,
-      texto_humanizado: resultado,
+      texto_original: original,
+      texto_humanizado: humanizado,
       tipo_texto: tipo,
       tom,
       nivel_alteracao: nivel,
@@ -373,12 +379,16 @@ export default function HumanizadorTexto() {
       modelo,
     });
     if (error) {
-      toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Salvo no histórico" });
-      carregarHistorico();
+      console.error("[Humanizador] falha ao salvar histórico:", error);
+      if (!params?.silencioso) {
+        toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
+      }
+      return;
     }
+    if (!params?.silencioso) toast({ title: "Salvo no histórico" });
+    carregarHistorico();
   };
+
 
   const excluirHistorico = async (id: string) => {
     await supabase.from("humanizador_historico").delete().eq("id", id);
