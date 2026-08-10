@@ -86,6 +86,16 @@ export default function ArquivosEscritorio() {
   const deleteMut = useDeleteForever();
   const emptyMut = useEmptyTrash();
 
+  // Pasta oficial + IA
+  const official = useOfficialFolder(connected);
+  const refreshOfficial = useRefreshOfficialFolder();
+  const classify = useClassifyFile();
+  const [categoryFilter, setCategoryFilter] = useState<string>("__all__");
+  const [reviewState, setReviewState] = useState<{ file: DriveFile; result: Classification } | null>(null);
+  const [moveCategoryTarget, setMoveCategoryTarget] = useState<DriveFile | null>(null);
+  const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   // Diálogos
   const [openNewFolder, setOpenNewFolder] = useState(false);
   const [openNewClient, setOpenNewClient] = useState(false);
@@ -95,6 +105,23 @@ export default function ArquivosEscritorio() {
   const [trashTarget, setTrashTarget] = useState<DriveFile | null>(null);
   const [deleteForeverTarget, setDeleteForeverTarget] = useState<DriveFile | null>(null);
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+
+  async function handleClassify(f: DriveFile) {
+    try {
+      const res = await classify.mutateAsync({
+        fileId: f.id,
+        clientFolderId: currentFolder.id,
+        clientFolderName: currentFolder.name,
+      });
+      if (res.moved) toast.success(`"${f.name}" organizado em ${res.destinationFolderName}`);
+      else if (res.needsReview) setReviewState({ file: f, result: res });
+      else if (res.pending) toast.info("A IA não conseguiu identificar este documento — ele permanece onde está.");
+      else if (res.busy) toast.info("Classificação em andamento para este arquivo.");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
 
   // ─── Tela de conectar ─────────────────────────────────
   if (status.isLoading) {
