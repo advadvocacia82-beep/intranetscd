@@ -985,31 +985,48 @@ export default function TransacoesPage() {
             variant="outline"
             className="h-9 gap-1.5 text-xs"
             disabled={reparando}
-            title="Consulta o Asaas e corrige os nomes reais dos clientes/pagadores"
+            title="Confere clientes no Asaas e no ADVBox, corrige nomes e status de boletos pagos"
             onClick={async () => {
               setReparando(true);
-              const t = toast.loading("Reparando nomes dos clientes...");
+              const t = toast.loading("Conferindo clientes (Asaas + ADVBox)...");
               try {
+                // 1) Asaas: busca nomes reais direto na API (cobranças sem nome)
                 const { data, error } = await supabase.functions.invoke("fin-reparar-nomes-clientes", {
                   body: { limit: 300 },
                 });
                 if (error) throw error;
                 if (data?.error) throw new Error(data.error);
+
+                // 2) Conferência completa no banco (Asaas → ADVBox → processo → descrição)
+                const { data: conf, error: confErr } = await supabase.rpc("fin_conferencia_clientes" as any);
+                if (confErr) throw confErr;
+                const c: any = conf ?? {};
+                const corrigidos =
+                  (c.resolvidos_asaas ?? 0) +
+                  (c.resolvidos_advbox_cliente ?? 0) +
+                  (c.resolvidos_advbox_movimentacao ?? 0) +
+                  (c.resolvidos_advbox_processo ?? 0) +
+                  (c.resolvidos_contraparte ?? 0) +
+                  (c.resolvidos_descricao ?? 0) +
+                  (c.resolvidos_nome_parcial ?? 0) +
+                  (data.corrigidas ?? 0);
+
                 toast.success(
-                  `${data.analisadas} transações analisadas · ${data.corrigidas} clientes corrigidos · ${data.pendentes} pendentes de identificação`,
+                  `${corrigidos} clientes identificados · ${c.status_corrigidos ?? 0} boletos pagos atualizados · ${c.pendentes ?? 0} sem vínculo`,
                   { id: t, duration: 8000 },
                 );
                 await Promise.all([internalQuery.refetch(), asaasQuery.refetch()]);
               } catch (e: any) {
-                toast.error(e?.message || "Falha ao reparar nomes", { id: t });
+                toast.error(e?.message || "Falha ao conferir clientes", { id: t });
               } finally {
                 setReparando(false);
               }
             }}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reparando ? "animate-spin" : ""}`} />
-            Reparar nomes
+            Conferir clientes
           </Button>
+
 
 
           <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={() => setNovoOpen(true)}>
