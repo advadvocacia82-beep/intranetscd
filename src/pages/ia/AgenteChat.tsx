@@ -499,11 +499,29 @@ export default function AgenteChat() {
         }
       }
 
-      await supabase.from("intranet_agent_messages").insert({
+      if (!assistantText.trim()) {
+        // Stream terminou sem conteúdo: remove a bolha vazia e avisa,
+        // em vez de gravar mensagem em branco no histórico.
+        setMessages((prev) => {
+          const copy = [...prev];
+          if (copy.length && copy[copy.length - 1].role === "assistant" && !copy[copy.length - 1].content) {
+            copy.pop();
+          }
+          return copy;
+        });
+        toast.error("A resposta não foi recebida. Tente enviar novamente.");
+        return;
+      }
+
+      const { error: insErr } = await supabase.from("intranet_agent_messages").insert({
         conversation_id: convId,
         role: "assistant",
         content: assistantText,
       });
+      if (insErr) {
+        console.error("[AgenteChat] falha ao salvar resposta:", insErr);
+        toast.error("Resposta exibida, mas não foi salva no histórico.");
+      }
       await supabase
         .from("intranet_agent_conversations")
         .update({ updated_at: new Date().toISOString() })
@@ -513,9 +531,11 @@ export default function AgenteChat() {
       });
     } catch (e: any) {
       if (e.name !== "AbortError") {
-        toast.error(e.message || "Erro");
+        console.error("[AgenteChat] erro no envio:", e);
+        toast.error(e?.message || "Erro ao enviar mensagem");
       }
     } finally {
+      streamingRef.current = false;
       setIsStreaming(false);
       setProgressLabel(null);
       abortRef.current = null;
