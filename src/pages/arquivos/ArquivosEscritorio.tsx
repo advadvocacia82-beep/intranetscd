@@ -704,7 +704,10 @@ function FileCard({
   );
 }
 
-function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: any) {
+function FileRow({
+  file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
+  onClassify, onMoveCategory,
+}: FileItemProps) {
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
   const restore = useRestoreFile();
@@ -712,7 +715,16 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
     <div className="flex items-center gap-3 px-3 py-2 hover:bg-muted/50 cursor-pointer" onClick={onOpen}>
       <Icon className={cn("h-5 w-5 shrink-0", isFolder ? "text-primary" : "text-muted-foreground")} />
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{file.name}</div>
+        <div className="text-sm font-medium truncate flex items-center gap-1.5">
+          <span className="truncate">{file.name}</span>
+          {classifying && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground shrink-0" />}
+          {!isFolder && badge && !classifying && (
+            <>
+              <Badge variant="secondary" className="text-[10px] shrink-0">{categoryLabel(badge.category)}</Badge>
+              {badge.performed_by !== "manual" && <ConfidenceBadge value={badge.confidence} />}
+            </>
+          )}
+        </div>
         <div className="text-xs text-muted-foreground">
           {file.modifiedTime && format(new Date(file.modifiedTime), "dd/MM/yyyy HH:mm", { locale: ptBR })}
           {!isFolder && file.size && <> · {formatSize(file.size)}</>}
@@ -724,7 +736,7 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
           {!inTrash && file.webViewLink && (
-            <DropdownMenuItem onClick={() => window.open(file.webViewLink, "_blank")}>
+            <DropdownMenuItem onClick={() => window.open(file.webViewLink!, "_blank")}>
               <ExternalLink className="mr-2 h-4 w-4" /> Abrir no Drive
             </DropdownMenuItem>
           )}
@@ -733,7 +745,17 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
               <Download className="mr-2 h-4 w-4" /> Baixar
             </DropdownMenuItem>
           )}
+          {!inTrash && !isFolder && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onClassify} disabled={classifying}>
+              <Sparkles className="mr-2 h-4 w-4 text-primary" /> Classificar com IA
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onMoveCategory}>
+              <FolderInput className="mr-2 h-4 w-4" /> Mover para categoria
+            </DropdownMenuItem>
+          </>}
           {!inTrash && <>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onRename}><Pencil className="mr-2 h-4 w-4" /> Renomear</DropdownMenuItem>
             <DropdownMenuItem onClick={onMove}><Move className="mr-2 h-4 w-4" /> Mover</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -741,6 +763,7 @@ function FileRow({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteFor
               <Trash2 className="mr-2 h-4 w-4" /> Mover p/ Lixeira
             </DropdownMenuItem>
           </>}
+
           {inTrash && <>
             <DropdownMenuItem onClick={() => restore.mutate(file.id)}>
               <RotateCcw className="mr-2 h-4 w-4" /> Restaurar
