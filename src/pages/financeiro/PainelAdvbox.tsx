@@ -481,7 +481,7 @@ function LancamentosTable({
       asaas_customer: 0, asaas_charge: 0,
       advbox_client: 0, advbox_transaction: 0, advbox_lawsuit: 0,
       local_tables: 0, contraparte: 0,
-      fallback: 0,
+      fallback: 0, pendente: 0,
     };
     for (const r of enriched) c[r._resolveSource] = (c[r._resolveSource] || 0) + 1;
     return c;
