@@ -351,6 +351,7 @@ export default function AgenteChat() {
     setInput("");
     const sentAttachments = attachments;
     setAttachments([]);
+    streamingRef.current = true;
     setIsStreaming(true);
 
     try {
