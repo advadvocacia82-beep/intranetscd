@@ -297,9 +297,13 @@ export default function HumanizadorTexto() {
         setResultado(partes.join("\n\n"));
         setProgresso(Math.round(((i + 1) / blocos.length) * 100));
       }
-      if (!partes.join("").trim()) {
+      const final = partes.join("\n\n");
+      if (!final.trim()) {
         throw new Error("O resultado retornou incompleto. Tente novamente.");
       }
+      // registra automaticamente no histórico do próprio usuário
+      void salvarHistorico({ original: input, humanizado: final, silencioso: true });
+
     } catch (err: any) {
       toast({
         title: "Falha ao humanizar",
