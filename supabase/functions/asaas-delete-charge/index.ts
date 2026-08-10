@@ -63,7 +63,32 @@ Deno.serve(async (req) => {
   if (dbErr) return json({ error: dbErr.message }, 500);
 
   // Desvincula de fin_lancamentos se existir
-  await service.from("fin_lancamentos").update({ asaas_charge_id: null }).eq("asaas_charge_id", asaas_id);
+  // Espelho interno: marca como EXCLUÍDO (soft delete) em vez de apenas
+  // desvincular — desvincular deixava lançamentos-fantasma duplicados na tela.
+  const { data: espelhos } = await service
+    .from("fin_lancamentos")
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_reason: "cobrança Asaas excluída",
+    })
+    .eq("asaas_charge_id", asaas_id)
+    .is("deleted_at", null)
+    .select("id, cliente_nome, valor, data_vencimento");
+
+  // Registra a exclusão para que nenhuma sincronização futura recrie o registro.
+  await service.from("fin_sync_exclusions").upsert(
+    {
+      source: "asaas",
+      external_id: asaas_id,
+      reason: "cobrança Asaas excluída",
+      cliente_nome: espelhos?.[0]?.cliente_nome ?? null,
+      valor: espelhos?.[0]?.valor ?? null,
+      data_referencia: espelhos?.[0]?.data_vencimento ?? null,
+      lancamento_id: espelhos?.[0]?.id ?? null,
+    },
+    { onConflict: "source,external_id" },
+  );
+
 
   return json({ ok: true, asaas: asaasResult });
 });

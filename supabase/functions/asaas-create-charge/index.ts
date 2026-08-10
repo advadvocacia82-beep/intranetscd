@@ -191,8 +191,54 @@ Deno.serve(async (req) => {
     console.error("[asaas-create-charge] db error", dbErr);
   }
 
+  // 5. Parcelamento (carnê): grava TODAS as parcelas reais do Asaas.
+  //    Cada boleto entra com o SEU valor e o SEU vencimento — nunca o total.
+  const installmentCharges: Array<{ asaas_id: string; due_date: string; value: number; installment_number: number | null; status: string }> = [];
+  if (installmentId) {
+    try {
+      const list = await asaasFetch(`/payments?installment=${encodeURIComponent(installmentId)}&limit=100`);
+      const items: any[] = Array.isArray(list.data?.data) ? list.data.data : [];
+      const sorted = items.slice().sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+      for (let i = 0; i < sorted.length; i++) {
+        const ip = sorted[i];
+        const parcelaRow = {
+          ...row,
+          asaas_id: ip.id,
+          billing_type: ip.billingType,
+          value: ip.value,
+          net_value: ip.netValue ?? null,
+          due_date: ip.dueDate,
+          description: ip.description ?? null,
+          status: ip.status ?? "PENDING",
+          last_synced_status: ip.status ?? "PENDING",
+          payment_date: ip.paymentDate ?? ip.confirmedDate ?? null,
+          invoice_url: ip.invoiceUrl ?? null,
+          bank_slip_url: ip.bankSlipUrl ?? null,
+          pix_qr_code: null,
+          pix_qr_image: null,
+          raw_payload: ip,
+        };
+        const { error: pErr } = await service
+          .from("asaas_charges")
+          .upsert(parcelaRow, { onConflict: "asaas_id" });
+        if (pErr) console.error("[asaas-create-charge] parcela db error", ip.id, pErr);
+        installmentCharges.push({
+          asaas_id: ip.id,
+          due_date: ip.dueDate,
+          value: ip.value,
+          installment_number: ip.installmentNumber ?? i + 1,
+          status: ip.status ?? "PENDING",
+        });
+      }
+      console.log("[asaas-create-charge] installment parcels saved", installmentCharges.length);
+    } catch (e) {
+      console.warn("[asaas-create-charge] falha ao listar parcelas do installment", e);
+    }
+  }
+
   return json({
     ok: true,
+    installment_charges: installmentCharges,
     charge: {
       ...row,
       invoice_url: p.invoiceUrl,
@@ -203,6 +249,7 @@ Deno.serve(async (req) => {
       payment_book_url: paymentBookUrl,
     },
   });
+
   } catch (e) {
     if (e instanceof AsaasRateLimitError) {
       return json({ error: e.message }, 429);
