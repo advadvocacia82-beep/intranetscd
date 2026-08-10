@@ -12584,6 +12584,13 @@ export type Database = {
         Args: { _external_id: string; _source: string }
         Returns: boolean
       }
+      fin_neutralizar_totais_parcelamento: {
+        Args: never
+        Returns: {
+          fantasmas_marcados: number
+          totais_marcados: number
+        }[]
+      }
       fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       fin_parcela_total: { Args: { p_text: string }; Returns: number }
