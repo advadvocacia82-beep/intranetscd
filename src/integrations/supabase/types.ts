@@ -12596,6 +12596,7 @@ export type Database = {
       fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       fin_parcela_total: { Args: { p_text: string }; Returns: number }
+      fin_resolver_por_nome_parcial: { Args: never; Returns: number }
       fin_texto_hash_movimentacao: {
         Args: { p_texto: string }
         Returns: string
