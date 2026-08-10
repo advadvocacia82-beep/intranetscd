@@ -354,15 +354,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   type SaveMode = "only" | "charge" | "carne";
 
   /**
-   * Insere o(s) lançamento(s) no banco interno conforme o modo.
-   * Retorna o id "raiz" (primeiro lançamento) e todos os ids inseridos.
-   *
-   * - mode "only" ou "charge": mantém comportamento de parcelar local (rows irmãs).
-   * - mode "carne": insere SOMENTE a linha-pai (sem parcelas locais). As parcelas
-   *   são criadas depois pelo `useGerarCobrancaParaLancamento` como filhas
-   *   (parent_lancamento_id), permitindo agrupar boletos do carnê para impressão.
+   * Monta a linha-base do lançamento (já com valor POR PARCELA quando parcelado).
+   * Retorna null quando a validação falha (toast já exibido).
    */
-  async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
+  async function buildBaseRow(): Promise<{ baseRow: any; valorBase: number; totalParcelas: number } | null> {
     if (!user) return null;
     const valorNum = parseBRL(valor);
     if (!valor || !Number.isFinite(valorNum) || valorNum <= 0) {
@@ -374,7 +369,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       return null;
     }
     if (!descricao.trim()) {
-      toast.error("Informe uma descrição"); return null;
+      toast.error("Informe uma descrição");
+      return null;
     }
 
     const centroId = await ensureCentroCustoId(
@@ -383,7 +379,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     const contaOrigemId = await resolveContaOrigemId();
 
     const totalParcelas = numParcelas;
-    const valorBase = parseBRL(valor);
+    const valorBase = valorNum;
+    // REGRA CRÍTICA: nunca gravar o valor total do parcelamento em um lançamento.
+    // Cada linha carrega apenas o valor da sua própria parcela.
     const valorBasePorParcela = totalParcelas > 1
       ? Number((valorBase / totalParcelas).toFixed(2))
       : valorBase;
@@ -424,11 +422,24 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       created_by: user.id,
     };
 
+    return { baseRow, valorBase, totalParcelas };
+  }
+
+  /**
+   * Insere o(s) lançamento(s) no banco interno conforme o modo.
+   * Retorna o id "raiz" (primeiro lançamento) e todos os ids inseridos.
+   *
+   * - "only"/"charge": uma linha por parcela, cada uma com o valor da parcela.
+   * - "carne": NÃO insere nada aqui. As parcelas são criadas a partir das
+   *   cobranças reais do Asaas (uma por boleto), evitando gravar o valor cheio.
+   */
+  async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
+    const built = await buildBaseRow();
+    if (!built) return null;
+    const { baseRow, totalParcelas } = built;
+
     const rows: any[] = [];
-    if (mode === "carne") {
-      // Carnê: insere SOMENTE o lançamento-pai. Parcelas vêm depois (com parent_lancamento_id).
-      rows.push({ ...baseRow, valor: valorBase, repetir_meses: totalParcelas });
-    } else if (totalParcelas > 1) {
+    if (totalParcelas > 1) {
       const venc = new Date(vencimento);
       const comp = new Date(competencia);
       for (let i = 0; i < totalParcelas; i++) {
@@ -444,6 +455,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     } else {
       rows.push(baseRow);
     }
+
 
     const { data: inserted, error: insErr } = await supabase
       .from("fin_lancamentos")
