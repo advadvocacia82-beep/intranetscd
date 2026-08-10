@@ -134,9 +134,16 @@ export default function HumanizadorTexto() {
 
   const carregarHistorico = async () => {
     try {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData.user?.id;
+      if (!uid) {
+        setHistorico([]);
+        return;
+      }
       const { data, error } = await supabase
         .from("humanizador_historico")
         .select("*")
+        .eq("user_id", uid)
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) {
@@ -153,6 +160,7 @@ export default function HumanizadorTexto() {
   useEffect(() => {
     carregarHistorico();
   }, []);
+
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
