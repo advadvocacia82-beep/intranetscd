@@ -523,17 +523,91 @@ export default function ArquivosEscritorio() {
 }
 
 // ────────────────────────────────────────────────────────
+// Área de arquivos (com badges de categoria da IA)
+// ────────────────────────────────────────────────────────
+interface FilesAreaProps {
+  files: DriveFile[];
+  viewMode: ViewMode;
+  inTrash: boolean;
+  categoryFilter: string;
+  classifyingId: string | null;
+  onOpen: (f: DriveFile) => void;
+  onRename: (f: DriveFile) => void;
+  onMove: (f: DriveFile) => void;
+  onTrash: (f: DriveFile) => void;
+  onDeleteForever: (f: DriveFile) => void;
+  onClassify: (f: DriveFile) => void;
+  onMoveCategory: (f: DriveFile) => void;
+}
+
+function FilesArea(props: FilesAreaProps) {
+  const { files, viewMode, inTrash, categoryFilter, classifyingId } = props;
+  const ids = useMemo(() => files.filter((f) => f.mimeType !== FOLDER_MIME).map((f) => f.id), [files]);
+  const badges = useFileCategoryBadges(ids);
+
+  const visible = useMemo(() => {
+    if (categoryFilter === "__all__") return files;
+    return files.filter((f) => badges.data?.[f.id]?.category === categoryFilter);
+  }, [files, categoryFilter, badges.data]);
+
+  if (!visible.length) {
+    return (
+      <div className="text-center text-muted-foreground py-20 text-sm">
+        Nenhum documento nesta categoria.
+      </div>
+    );
+  }
+
+  const common = (f: DriveFile) => ({
+    file: f,
+    inTrash,
+    badge: badges.data?.[f.id],
+    classifying: classifyingId === f.id,
+    onOpen: () => props.onOpen(f),
+    onRename: () => props.onRename(f),
+    onMove: () => props.onMove(f),
+    onTrash: () => props.onTrash(f),
+    onDeleteForever: () => props.onDeleteForever(f),
+    onClassify: () => props.onClassify(f),
+    onMoveCategory: () => props.onMoveCategory(f),
+  });
+
+  if (viewMode === "grid") {
+    return (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+        {visible.map((f) => <FileCard key={f.id} {...common(f)} />)}
+      </div>
+    );
+  }
+  return (
+    <div className="border rounded-2xl divide-y">
+      {visible.map((f) => <FileRow key={f.id} {...common(f)} />)}
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────
 // Cards/linhas de arquivo
 // ────────────────────────────────────────────────────────
-function FileCard({ file, inTrash, onOpen, onRename, onMove, onTrash, onDeleteForever }: {
+interface FileItemProps {
   file: DriveFile;
   inTrash: boolean;
+  badge?: { category: string; confidence: number | null; performed_by: string };
+  classifying?: boolean;
   onOpen: () => void;
   onRename: () => void;
   onMove: () => void;
   onTrash: () => void;
   onDeleteForever: () => void;
-}) {
+  onClassify: () => void;
+  onMoveCategory: () => void;
+}
+
+function FileCard({
+  file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
+  onClassify, onMoveCategory,
+}: FileItemProps) {
+
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
   const restore = useRestoreFile();
