@@ -740,6 +740,8 @@ export default function TransacoesPage() {
   const [editar, setEditar] = useState<any | null>(null);
   const [novoOpen, setNovoOpen] = useState(false);
   const [filtrosOpen, setFiltrosOpen] = useState(false);
+  const [reparando, setReparando] = useState(false);
+
 
 
   // Para rows oriundas só do Asaas (sem fin_lancamentos espelho), buscamos a linha
