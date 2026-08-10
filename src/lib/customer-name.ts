@@ -24,7 +24,27 @@ const PLACEHOLDER_VALUES = new Set([
   "sem cliente", "sem vínculo", "sem vinculo", "não encontrado", "nao encontrado",
 ]);
 
-const INSTITUTIONAL_FALLBACK = "Escritório Sueli Pereira Dias";
+/**
+ * RODADA 38 — o nome do escritório NUNCA pode ser usado como cliente/pagador.
+ * Quando não é possível resolver o cliente, exibimos um estado explícito de
+ * pendência (e o reparo automático cuida de completar o vínculo).
+ */
+const PENDING_LABEL = "Cliente em identificação";
+const UNSYNCED_LABEL = "⚠️ Cliente não sincronizado";
+
+const OFFICE_NAME_PATTERNS = [
+  /escrit[oó]rio\s+sueli/i,
+  /^matriz\b.*sueli/i,
+  /^sueli\s+pereira\s+dias$/i,
+];
+
+/** Nome do próprio escritório/conta — inválido como cliente de uma cobrança. */
+export function isOfficeName(value?: string | null): boolean {
+  if (!value) return false;
+  const v = value.trim();
+  return OFFICE_NAME_PATTERNS.some((re) => re.test(v));
+}
+
 
 export function isCustomerIdLike(value?: string | null): boolean {
   if (!value) return false;
