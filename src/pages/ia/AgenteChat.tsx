@@ -174,27 +174,41 @@ export default function AgenteChat() {
     enabled: !!agentId && !!user?.id,
   });
 
-  // Carregar mensagens da conversa selecionada
+  // Carregar mensagens da conversa selecionada.
+  // IMPORTANTE: nunca sobrescrever a tela enquanto a resposta está sendo
+  // transmitida — a conversa é criada durante o envio e este efeito disparava
+  // no meio do stream, apagando o texto (usuário só via após dar F5).
   useEffect(() => {
     if (!conversationId) {
-      setMessages([]);
+      if (!streamingRef.current) setMessages([]);
       return;
     }
+    if (streamingRef.current || skipLoadRef.current === conversationId) {
+      skipLoadRef.current = null;
+      return;
+    }
+    let cancelled = false;
     (async () => {
       const { data, error } = await supabase
         .from("intranet_agent_messages")
         .select("*")
         .eq("conversation_id", conversationId)
         .order("created_at");
+      if (cancelled || streamingRef.current) return;
       if (error) {
-        toast.error(error.message);
+        console.error("[AgenteChat] falha ao carregar mensagens:", error);
+        toast.error("Não foi possível carregar as mensagens desta conversa.");
         return;
       }
       setMessages(
         (data ?? []).map((m: any) => ({ id: m.id, role: m.role, content: m.content }))
       );
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [conversationId]);
+
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
