@@ -133,12 +133,22 @@ export default function HumanizadorTexto() {
   const [showDetector, setShowDetector] = useState(false);
 
   const carregarHistorico = async () => {
-    const { data, error } = await supabase
-      .from("humanizador_historico")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (!error && data) setHistorico(data as HistItem[]);
+    try {
+      const { data, error } = await supabase
+        .from("humanizador_historico")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        console.error("[Humanizador] falha ao carregar histórico:", error);
+        setHistorico([]);
+        return;
+      }
+      setHistorico((data ?? []) as HistItem[]);
+    } catch (err) {
+      console.error("[Humanizador] erro inesperado no histórico:", err);
+      setHistorico([]);
+    }
   };
   useEffect(() => {
     carregarHistorico();
