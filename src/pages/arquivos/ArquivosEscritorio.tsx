@@ -438,36 +438,21 @@ export default function ArquivosEscritorio() {
               <div className="text-center text-muted-foreground py-20 text-sm">
                 {view === "trash" ? "Lixeira vazia." : "Nenhum arquivo encontrado nesta pasta."}
               </div>
-            ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                {files.map((f) => (
-                  <FileCard
-                    key={f.id}
-                    file={f}
-                    inTrash={view === "trash"}
-                    onOpen={() => openFile(f)}
-                    onRename={() => setRenameTarget(f)}
-                    onMove={() => setMoveTarget(f)}
-                    onTrash={() => setTrashTarget(f)}
-                    onDeleteForever={() => setDeleteForeverTarget(f)}
-                  />
-                ))}
-              </div>
             ) : (
-              <div className="border rounded-2xl divide-y">
-                {files.map((f) => (
-                  <FileRow
-                    key={f.id}
-                    file={f}
-                    inTrash={view === "trash"}
-                    onOpen={() => openFile(f)}
-                    onRename={() => setRenameTarget(f)}
-                    onMove={() => setMoveTarget(f)}
-                    onTrash={() => setTrashTarget(f)}
-                    onDeleteForever={() => setDeleteForeverTarget(f)}
-                  />
-                ))}
-              </div>
+              <FilesArea
+                files={files}
+                viewMode={viewMode}
+                inTrash={view === "trash"}
+                categoryFilter={view === "files" && !searchActive ? categoryFilter : "__all__"}
+                classifyingId={classify.isPending ? (classify.variables?.fileId ?? null) : null}
+                onOpen={openFile}
+                onRename={setRenameTarget}
+                onMove={setMoveTarget}
+                onTrash={setTrashTarget}
+                onDeleteForever={setDeleteForeverTarget}
+                onClassify={handleClassify}
+                onMoveCategory={setMoveCategoryTarget}
+              />
             )}
           </div>
         </ScrollArea>
@@ -476,7 +461,38 @@ export default function ArquivosEscritorio() {
       {/* Diálogos */}
       <NewFolderDialog open={openNewFolder} onOpenChange={setOpenNewFolder} parentId={currentFolder.id} />
       <NewClientFolderDialog open={openNewClient} onOpenChange={setOpenNewClient} parentId={currentFolder.id} />
-      <UploadDialog open={openUpload} onOpenChange={setOpenUpload} parentId={currentFolder.id} />
+      <UploadDialog
+        open={openUpload}
+        onOpenChange={setOpenUpload}
+        parentId={currentFolder.id}
+        parentName={currentFolder.name}
+      />
+      {reviewState && (
+        <ClassificationReviewDialog
+          file={reviewState.file}
+          result={reviewState.result}
+          clientFolderId={currentFolder.id}
+          clientFolderName={currentFolder.name}
+          onClose={() => setReviewState(null)}
+        />
+      )}
+      {moveCategoryTarget && (
+        <MoveToCategoryDialog
+          file={moveCategoryTarget}
+          clientFolderId={currentFolder.id}
+          clientFolderName={currentFolder.name}
+          onClose={() => setMoveCategoryTarget(null)}
+        />
+      )}
+      {organizeOpen && (
+        <OrganizeFolderDialog
+          folderId={currentFolder.id}
+          folderName={currentFolder.name}
+          onClose={() => setOrganizeOpen(false)}
+        />
+      )}
+      {historyOpen && <ClassificationHistoryDialog onClose={() => setHistoryOpen(false)} />}
+
       {renameTarget && <RenameDialog file={renameTarget} onClose={() => setRenameTarget(null)} />}
       {moveTarget && <MoveDialog file={moveTarget} onClose={() => setMoveTarget(null)} />}
       <ConfirmDialog
