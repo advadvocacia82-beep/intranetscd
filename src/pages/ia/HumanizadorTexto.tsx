@@ -293,7 +293,23 @@ export default function HumanizadorTexto() {
         body: { texto: resultado },
       });
       if (error) throw error;
-      setDeteccao(data as Deteccao);
+      // Normaliza a resposta: se a IA devolver campos faltando, a tela não pode quebrar.
+      const raw = (data ?? {}) as Partial<Deteccao>;
+      const num = (v: unknown) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+      };
+      const arr = (v: unknown) =>
+        Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : [];
+      setDeteccao({
+        probabilidade_ia: num(raw.probabilidade_ia),
+        probabilidade_humana: num(
+          raw.probabilidade_humana ?? 100 - num(raw.probabilidade_ia),
+        ),
+        nivel_risco: raw.nivel_risco ?? "indefinido",
+        trechos_artificiais: arr(raw.trechos_artificiais),
+        sugestoes: arr(raw.sugestoes),
+      });
     } catch (err: any) {
       toast({
         title: "Falha na análise",
