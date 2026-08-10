@@ -206,10 +206,23 @@ export default function HumanizadorTexto() {
     );
   };
 
-  const chamarHumanizador = async (modo: "humanizar" | "reduzir_ia" = "humanizar") => {
+  const chamarHumanizador = async (
+    modo: "humanizar" | "reduzir_ia" = "humanizar",
+    opts?: { variacao?: boolean },
+  ) => {
     const input = modo === "reduzir_ia" ? resultado : texto;
     if (!input.trim()) {
       toast({ title: "Insira um texto", variant: "destructive" });
+      return;
+    }
+    // Sessão expirada: avisa em vez de quebrar a tela
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) {
+      toast({
+        title: "Sessão expirada",
+        description: "Entre novamente para continuar.",
+        variant: "destructive",
+      });
       return;
     }
     if (modo === "humanizar") setLoading(true);
@@ -232,9 +245,11 @@ export default function HumanizadorTexto() {
           modo,
           parte,
           total: blocos.length,
+          variacao: !!opts?.variacao,
           instrucoes_personalizadas: tipo === "personalizado" ? instrucoes : undefined,
         },
       });
+
 
     const extrairErro = async (error: any): Promise<string> => {
       try {
