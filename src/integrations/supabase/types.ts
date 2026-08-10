@@ -12569,6 +12569,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["tipo_recebimento_enum"]
       }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
+      fin_conferencia_clientes: { Args: never; Returns: Json }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
       fin_desc_equivalente: {
         Args: { p_parcela: string; p_parent: string }
@@ -12591,6 +12592,7 @@ export type Database = {
           totais_marcados: number
         }[]
       }
+      fin_nome_cliente_invalido: { Args: { p: string }; Returns: boolean }
       fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       fin_parcela_total: { Args: { p_text: string }; Returns: number }
