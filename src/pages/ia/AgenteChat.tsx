@@ -238,8 +238,11 @@ export default function AgenteChat() {
       .select()
       .single();
     if (error) throw error;
+    // marca para o efeito não recarregar (e apagar) o stream em andamento
+    skipLoadRef.current = data.id;
     setConversationId(data.id);
     queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
+
     return data.id;
   };
 
