@@ -196,8 +196,16 @@ Deno.serve(async (req) => {
   const installmentCharges: Array<{ asaas_id: string; due_date: string; value: number; installment_number: number | null; status: string }> = [];
   if (installmentId) {
     try {
-      const list = await asaasFetch(`/payments?installment=${encodeURIComponent(installmentId)}&limit=100`);
-      const items: any[] = Array.isArray(list.data?.data) ? list.data.data : [];
+      // A API pode levar alguns instantes para materializar todas as parcelas.
+      // Nunca devolvemos um carnê parcial ao frontend: aguardamos a quantidade real.
+      const expectedCount = Math.max(1, Number(installment_count) || 1);
+      let items: any[] = [];
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const list = await asaasFetch(`/payments?installment=${encodeURIComponent(installmentId)}&limit=100`);
+        items = Array.isArray(list.data?.data) ? list.data.data : [];
+        if (items.length >= expectedCount) break;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+      }
       const sorted = items.slice().sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
       for (let i = 0; i < sorted.length; i++) {
         const ip = sorted[i];
@@ -231,8 +239,22 @@ Deno.serve(async (req) => {
         });
       }
       console.log("[asaas-create-charge] installment parcels saved", installmentCharges.length);
+      if (installmentCharges.length !== expectedCount) {
+        console.error("[asaas-create-charge] incomplete installment", {
+          installmentId,
+          expectedCount,
+          received: installmentCharges.length,
+        });
+        return json({
+          error: "O Asaas ainda não disponibilizou todas as parcelas do carnê. Tente sincronizar novamente.",
+          installment_id: installmentId,
+          expected: expectedCount,
+          received: installmentCharges.length,
+        }, 409);
+      }
     } catch (e) {
       console.warn("[asaas-create-charge] falha ao listar parcelas do installment", e);
+      return json({ error: "Falha ao confirmar as parcelas reais do carnê", detail: String(e) }, 502);
     }
   }
 

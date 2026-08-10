@@ -8,6 +8,13 @@ export interface AsaasCreateChargeResult {
     asaas_id?: string | null;
     installment_id?: string | null;
   };
+  installment_charges?: Array<{
+    asaas_id: string;
+    due_date: string;
+    value: number;
+    installment_number: number | null;
+    status: string;
+  }>;
 }
 
 export interface AsaasChargeRow {
@@ -61,23 +68,6 @@ interface GerarCobrancaInput {
   juros_percent?: number; // % juros ao mês
 }
 
-function addMonths(dateStr: string, monthsToAdd: number) {
-  const date = new Date(`${dateStr}T00:00:00`);
-  date.setMonth(date.getMonth() + monthsToAdd);
-  return date.toISOString().slice(0, 10);
-}
-
-function splitInstallments(total: number, count: number) {
-  const totalCents = Math.round(total * 100);
-  const baseCents = Math.floor(totalCents / count);
-  const remainder = totalCents % count;
-
-  return Array.from({ length: count }, (_, index) => {
-    const cents = baseCents + (index < remainder ? 1 : 0);
-    return Number((cents / 100).toFixed(2));
-  });
-}
-
 // Gera cobrança Asaas a partir de um lançamento existente e vincula
 export function useGerarCobrancaParaLancamento() {
   const qc = useQueryClient();
@@ -86,8 +76,7 @@ export function useGerarCobrancaParaLancamento() {
       if (input.forma_pagamento === "carne" && (input.parcelas ?? 1) > 1) {
         const quantidadeParcelas = Math.max(2, input.parcelas ?? 2);
         const valorTotal = Number((input.valor_total ?? input.valor * quantidadeParcelas).toFixed(2));
-        const valoresParcelas = splitInstallments(valorTotal, quantidadeParcelas);
-        const valorParcelaBase = valoresParcelas[0];
+        const valorParcelaBase = Number((valorTotal / quantidadeParcelas).toFixed(2));
 
         const { data: baseLancamento, error: baseError } = await supabase
           .from("fin_lancamentos")
@@ -95,77 +84,6 @@ export function useGerarCobrancaParaLancamento() {
           .eq("id", input.lancamento_id)
           .single();
         if (baseError) throw baseError;
-
-        const { data: parcelasExistentes, error: parcelasError } = await supabase
-          .from("fin_lancamentos")
-          .select("id, asaas_charge_id")
-          .eq("parent_lancamento_id", input.lancamento_id)
-          .order("data_vencimento", { ascending: true });
-        if (parcelasError) throw parcelasError;
-
-        const existingRows = parcelasExistentes ?? [];
-        if (existingRows.some((item) => item.asaas_charge_id)) {
-          throw new Error("Este carnê já possui cobranças geradas.");
-        }
-
-        let parcelasDb = existingRows;
-        if (existingRows.length === 0) {
-          const payloadParcelas = valoresParcelas.map((valorParcela, index) => ({
-            tipo: "receita" as const,
-            valor: valorParcela,
-            valor_juros: 0,
-            juros_percent: input.juros_percent ?? baseLancamento.juros_percent ?? 0,
-            multa_percent: input.multa_percent ?? baseLancamento.multa_percent ?? 0,
-            data_vencimento: addMonths(input.vencimento, index),
-            data_pagamento: null,
-            competencia: addMonths(input.vencimento, index),
-            status: "pendente" as const,
-            categoria: baseLancamento.categoria,
-            advbox_category_id: baseLancamento.advbox_category_id,
-            subtipo_receita: baseLancamento.subtipo_receita,
-            subtipo_despesa: null,
-            reembolsavel: false,
-            funcionario_nome: null,
-            sigilo: false,
-            cliente_advbox_id: baseLancamento.cliente_advbox_id,
-            cliente_nome: baseLancamento.cliente_nome,
-            advbox_customer_id: baseLancamento.advbox_customer_id,
-            processo_id: baseLancamento.processo_id,
-            lawsuit_advbox_id: baseLancamento.lawsuit_advbox_id,
-            centro_custo_id: baseLancamento.centro_custo_id,
-            advbox_cost_center_id: baseLancamento.advbox_cost_center_id,
-            conta_origem_id: baseLancamento.conta_origem_id,
-            descricao: `${input.descricao} (${index + 1}/${quantidadeParcelas})`,
-            observacoes: baseLancamento.observacoes,
-            forma_pagamento: "carne",
-            origem: "manual" as const,
-            pendente_sync_advbox: false,
-            repetir_meses: quantidadeParcelas,
-            parent_lancamento_id: input.lancamento_id,
-            created_by: baseLancamento.created_by,
-          }));
-
-          const { data: insertedRows, error: insertError } = await supabase
-            .from("fin_lancamentos")
-            .insert(payloadParcelas as any)
-            .select("id, asaas_charge_id");
-          if (insertError) throw insertError;
-          parcelasDb = insertedRows ?? [];
-
-          const { error: rootUpdateError } = await supabase
-            .from("fin_lancamentos")
-            .update({
-              forma_pagamento: "carne",
-              repetir_meses: quantidadeParcelas,
-              pendente_sync_advbox: false,
-            })
-            .eq("id", input.lancamento_id);
-          if (rootUpdateError) throw rootUpdateError;
-        }
-
-        if (parcelasDb.length !== quantidadeParcelas) {
-          throw new Error("A quantidade de parcelas internas não corresponde ao carnê informado.");
-        }
 
         const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
@@ -191,40 +109,39 @@ export function useGerarCobrancaParaLancamento() {
         const chargeData = data as AsaasCreateChargeResult | null;
         const asaasId = chargeData?.charge?.asaas_id;
         const installmentId = chargeData?.charge?.installment_id;
-        if (!asaasId) throw new Error("O Asaas não retornou o ID do carnê.");
+        const parcelasReais = chargeData?.installment_charges ?? [];
+        if (!asaasId || parcelasReais.length !== quantidadeParcelas) {
+          throw new Error("O Asaas não retornou todas as parcelas reais do carnê.");
+        }
 
-        const { error: updateRootError } = await supabase
-          .from("fin_lancamentos")
-          .update({
-            asaas_charge_id: asaasId,
-            origem: "asaas",
-            forma_pagamento: "carne",
-            repetir_meses: quantidadeParcelas,
-            pendente_sync_advbox: false,
-            valor: valorTotal,
-          })
-          .eq("id", input.lancamento_id);
-        if (updateRootError) throw updateRootError;
-
-        for (let index = 0; index < parcelasDb.length; index += 1) {
-          const parcela = parcelasDb[index];
-          const valorParcela = valoresParcelas[index];
-          const descricaoParcela = `${input.descricao} (${index + 1}/${quantidadeParcelas})`;
-
+        // Os espelhos são criados pelo gatilho de asaas_charges. Apenas enriquecemos
+        // cada parcela real; o lançamento original com o total é neutralizado abaixo.
+        for (const parcela of parcelasReais) {
           const { error: updateParcelaError } = await supabase
             .from("fin_lancamentos")
             .update({
+              categoria: baseLancamento.categoria,
+              advbox_category_id: baseLancamento.advbox_category_id,
+              subtipo_receita: baseLancamento.subtipo_receita,
+              cliente_advbox_id: baseLancamento.cliente_advbox_id,
+              advbox_customer_id: baseLancamento.advbox_customer_id,
+              processo_id: baseLancamento.processo_id,
+              lawsuit_advbox_id: baseLancamento.lawsuit_advbox_id,
+              centro_custo_id: baseLancamento.centro_custo_id,
+              advbox_cost_center_id: baseLancamento.advbox_cost_center_id,
+              conta_origem_id: baseLancamento.conta_origem_id,
               origem: "asaas",
-              descricao: descricaoParcela,
-              valor: valorParcela,
-              data_vencimento: addMonths(input.vencimento, index),
               forma_pagamento: "carne",
               repetir_meses: quantidadeParcelas,
               pendente_sync_advbox: false,
+              observacoes: baseLancamento.observacoes,
             })
-            .eq("id", parcela.id);
+            .eq("asaas_charge_id", parcela.asaas_id);
           if (updateParcelaError) throw updateParcelaError;
         }
+
+        const { error: neutralizeError } = await supabase.rpc("fin_neutralizar_totais_parcelamento");
+        if (neutralizeError) throw neutralizeError;
 
         return { carne: true, parcelas: quantidadeParcelas, asaasId, installmentId };
       }
