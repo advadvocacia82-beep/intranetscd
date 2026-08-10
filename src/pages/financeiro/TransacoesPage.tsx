@@ -740,6 +740,8 @@ export default function TransacoesPage() {
   const [editar, setEditar] = useState<any | null>(null);
   const [novoOpen, setNovoOpen] = useState(false);
   const [filtrosOpen, setFiltrosOpen] = useState(false);
+  const [reparando, setReparando] = useState(false);
+
 
 
   // Para rows oriundas só do Asaas (sem fin_lancamentos espelho), buscamos a linha
@@ -761,27 +763,37 @@ export default function TransacoesPage() {
   }
 
   async function handleDelete(t: UnifiedTx) {
-    // Para rows asaas-only, removeLancamento precisa de id de fin_lancamentos.
-    // Se não houver espelho local, deletamos via asaas-delete-charge e pronto.
+    const raw: any = (t as any).raw ?? {};
+    const base = {
+      asaas_charge_id: t.asaas_charge_id ?? null,
+      advbox_transaction_id: raw.advbox_transaction_id ?? null,
+      cliente_nome: (t as any).cliente_nome ?? raw.cliente_nome ?? null,
+      valor: (t as any).valor ?? raw.valor ?? null,
+      data_vencimento: (t as any).data_vencimento ?? raw.data_vencimento ?? null,
+      data_pagamento: (t as any).data_pagamento ?? raw.data_pagamento ?? null,
+    };
+
+    // Linha vinda só do Asaas: se houver espelho local usamos o id dele,
+    // senão registramos a supressão pela própria cobrança.
     if (t.id.startsWith("a_") && t.asaas_charge_id) {
       const { data: mirror } = await supabase
         .from("fin_lancamentos")
-        .select("id, asaas_charge_id")
+        .select("id, advbox_transaction_id")
         .eq("asaas_charge_id", t.asaas_charge_id)
         .maybeSingle();
-      if (mirror) await removeLancamento(mirror);
-      else {
-        const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
-          body: { asaas_id: t.asaas_charge_id },
-        });
-        if (error || data?.error) toast.error(error?.message || data?.error || "Falha ao excluir no Asaas");
-        else toast.success("Cobrança excluída no Asaas.");
-      }
+      await removeLancamento({
+        ...base,
+        id: mirror?.id ?? t.id,
+        advbox_transaction_id: mirror?.advbox_transaction_id ?? base.advbox_transaction_id,
+        asaas_only: !mirror,
+      });
       return;
     }
+
     const realId = t.id.replace(/^i_/, "");
-    await removeLancamento({ id: realId, asaas_charge_id: t.asaas_charge_id });
+    await removeLancamento({ ...base, id: realId });
   }
+
 
   return (
     <ModulePage
@@ -967,6 +979,38 @@ export default function TransacoesPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${internalQuery.isFetching || asaasQuery.isFetching ? "animate-spin" : ""}`} />
             Atualizar
           </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5 text-xs"
+            disabled={reparando}
+            title="Consulta o Asaas e corrige os nomes reais dos clientes/pagadores"
+            onClick={async () => {
+              setReparando(true);
+              const t = toast.loading("Reparando nomes dos clientes...");
+              try {
+                const { data, error } = await supabase.functions.invoke("fin-reparar-nomes-clientes", {
+                  body: { limit: 300 },
+                });
+                if (error) throw error;
+                if (data?.error) throw new Error(data.error);
+                toast.success(
+                  `${data.analisadas} transações analisadas · ${data.corrigidas} clientes corrigidos · ${data.pendentes} pendentes de identificação`,
+                  { id: t, duration: 8000 },
+                );
+                await Promise.all([internalQuery.refetch(), asaasQuery.refetch()]);
+              } catch (e: any) {
+                toast.error(e?.message || "Falha ao reparar nomes", { id: t });
+              } finally {
+                setReparando(false);
+              }
+            }}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reparando ? "animate-spin" : ""}`} />
+            Reparar nomes
+          </Button>
+
 
           <Button size="sm" className="h-9 gap-1.5 text-xs" onClick={() => setNovoOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> Nova transação

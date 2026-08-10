@@ -5213,6 +5213,7 @@ export type Database = {
           centro_custo_id: string | null
           cliente_advbox_id: number | null
           cliente_nome: string | null
+          cliente_nome_manual: boolean
           competencia: string | null
           conta_origem_id: string | null
           created_at: string
@@ -5221,6 +5222,7 @@ export type Database = {
           data_vencimento: string | null
           deleted_at: string | null
           deleted_by: string | null
+          deleted_reason: string | null
           descricao: string | null
           ente_devedor: string | null
           forma_pagamento: string | null
@@ -5270,6 +5272,7 @@ export type Database = {
           centro_custo_id?: string | null
           cliente_advbox_id?: number | null
           cliente_nome?: string | null
+          cliente_nome_manual?: boolean
           competencia?: string | null
           conta_origem_id?: string | null
           created_at?: string
@@ -5278,6 +5281,7 @@ export type Database = {
           data_vencimento?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          deleted_reason?: string | null
           descricao?: string | null
           ente_devedor?: string | null
           forma_pagamento?: string | null
@@ -5327,6 +5331,7 @@ export type Database = {
           centro_custo_id?: string | null
           cliente_advbox_id?: number | null
           cliente_nome?: string | null
+          cliente_nome_manual?: boolean
           competencia?: string | null
           conta_origem_id?: string | null
           created_at?: string
@@ -5335,6 +5340,7 @@ export type Database = {
           data_vencimento?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          deleted_reason?: string | null
           descricao?: string | null
           ente_devedor?: string | null
           forma_pagamento?: string | null
@@ -5415,6 +5421,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      fin_sync_exclusions: {
+        Row: {
+          cliente_nome: string | null
+          created_at: string
+          data_referencia: string | null
+          deleted_at: string
+          deleted_by: string | null
+          external_id: string
+          id: string
+          lancamento_id: string | null
+          reason: string | null
+          source: string
+          valor: number | null
+        }
+        Insert: {
+          cliente_nome?: string | null
+          created_at?: string
+          data_referencia?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          external_id: string
+          id?: string
+          lancamento_id?: string | null
+          reason?: string | null
+          source: string
+          valor?: number | null
+        }
+        Update: {
+          cliente_nome?: string | null
+          created_at?: string
+          data_referencia?: string | null
+          deleted_at?: string
+          deleted_by?: string | null
+          external_id?: string
+          id?: string
+          lancamento_id?: string | null
+          reason?: string | null
+          source?: string
+          valor?: number | null
+        }
+        Relationships: []
       }
       financial_permissions: {
         Row: {
@@ -12532,6 +12580,10 @@ export type Database = {
         Returns: string
       }
       fin_is_parcela: { Args: { p_text: string }; Returns: boolean }
+      fin_is_suppressed: {
+        Args: { _external_id: string; _source: string }
+        Returns: boolean
+      }
       fin_norm_text: { Args: { p_text: string }; Returns: string }
       fin_normalize_bank_name: { Args: { p_name: string }; Returns: string }
       fin_parcela_total: { Args: { p_text: string }; Returns: number }

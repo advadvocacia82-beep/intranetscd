@@ -24,7 +24,27 @@ const PLACEHOLDER_VALUES = new Set([
   "sem cliente", "sem vínculo", "sem vinculo", "não encontrado", "nao encontrado",
 ]);
 
-const INSTITUTIONAL_FALLBACK = "Escritório Sueli Pereira Dias";
+/**
+ * RODADA 38 — o nome do escritório NUNCA pode ser usado como cliente/pagador.
+ * Quando não é possível resolver o cliente, exibimos um estado explícito de
+ * pendência (e o reparo automático cuida de completar o vínculo).
+ */
+const PENDING_LABEL = "Cliente em identificação";
+const UNSYNCED_LABEL = "⚠️ Cliente não sincronizado";
+
+const OFFICE_NAME_PATTERNS = [
+  /escrit[oó]rio\s+sueli/i,
+  /^matriz\b.*sueli/i,
+  /^sueli\s+pereira\s+dias$/i,
+];
+
+/** Nome do próprio escritório/conta — inválido como cliente de uma cobrança. */
+export function isOfficeName(value?: string | null): boolean {
+  if (!value) return false;
+  const v = value.trim();
+  return OFFICE_NAME_PATTERNS.some((re) => re.test(v));
+}
+
 
 export function isCustomerIdLike(value?: string | null): boolean {
   if (!value) return false;
@@ -45,7 +65,7 @@ export type ResolveSource =
   | "saved" | "processo" | "funcionario"
   | "asaas_customer" | "asaas_charge"
   | "advbox_client" | "advbox_transaction" | "advbox_lawsuit"
-  | "local_tables" | "contraparte"
+  | "local_tables" | "contraparte" | "pendente"
   | "fallback";
 
 export interface ResolveCustomerNameInput {
@@ -114,9 +134,27 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
     fallback,
   } = input;
 
+  // Cobranças do Asaas: o nome do escritório/conta NUNCA vale como cliente.
+  // Nesses casos a fonte de verdade é o customer do Asaas (blocos 7 abaixo).
+  const isAsaasLinked = !!(asaasChargeId || asaasCustomerId);
+
   // 1) próprio registro
   const direct = pickFirstValid(saved, cliente, customerName, personName, nomeCliente, pagadorNome, responsavelNome, contraparte);
-  if (direct) return { name: direct, source: "saved" };
+  if (direct && !(isAsaasLinked && isOfficeName(direct))) return { name: direct, source: "saved" };
+
+  if (isAsaasLinked) {
+    // 1b) prioridade absoluta: customer oficial do Asaas
+    const asaasName = pickFirstValid(
+      asaasCustomerId ? asaasCustomerNames?.get(asaasCustomerId) : null,
+      asaasChargeId ? asaasChargeNames?.get(asaasChargeId) : null,
+    );
+    if (asaasName && !isOfficeName(asaasName)) {
+      return { name: asaasName, source: asaasCustomerId ? "asaas_customer" : "asaas_charge" };
+    }
+    // não resolvido → pendência explícita, jamais o nome do escritório
+    return { name: UNSYNCED_LABEL, source: "pendente" };
+  }
+
 
   // 2) processo local (UUID) — antes de integrações para preservar vínculos internos
   if (processoId && processosLocaisNames && typeof processoId === "string"
@@ -188,7 +226,10 @@ export function resolveCustomerNameDetailed(input: ResolveCustomerNameInput): Re
   }
 
   // 9) último recurso — NUNCA traço, NUNCA vazio
-  return { name: fallback && !isPlaceholderName(fallback) ? fallback : INSTITUTIONAL_FALLBACK, source: "fallback" };
+  if (fallback && !isPlaceholderName(fallback) && !isOfficeName(fallback)) {
+    return { name: fallback, source: "fallback" };
+  }
+  return { name: PENDING_LABEL, source: "pendente" };
 }
 
 export function resolveCustomerName(input: ResolveCustomerNameInput): string {

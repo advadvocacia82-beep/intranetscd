@@ -48,19 +48,16 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir este lançamento?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir esta transação da Intranet?</AlertDialogTitle>
             <AlertDialogDescription>
+              Esta transação <strong>não aparecerá novamente</strong> após as próximas sincronizações
+              (nem ao trocar de mês, atualizar ou entrar novamente).
               {hasAsaas ? (
                 <>
-                  Este lançamento veio do <strong>Asaas</strong>. A exclusão vai{" "}
-                  <strong>apagar a cobrança no Asaas</strong> (ela some do app do cliente) e remover o registro
-                  aqui da intranet. Esta ação não pode ser desfeita.
+                  {" "}A <strong>cobrança original no Asaas não será excluída</strong> — ela continua
+                  ativa para o cliente.
                 </>
-              ) : (
-                <>
-                  O lançamento será removido apenas aqui da intranet. Esta ação não pode ser desfeita.
-                </>
-              )}
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -69,7 +66,7 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => onDelete(row)}
             >
-              {hasAsaas ? "Excluir no Asaas e aqui" : "Excluir"}
+              Excluir
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
