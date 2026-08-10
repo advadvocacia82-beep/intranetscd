@@ -106,8 +106,8 @@ const TAMANHO_OPTIONS = [
   { v: "expandir", l: "Expandir" },
 ];
 
-function riscoTone(nivel: string): "success" | "warning" | "danger" {
-  const n = nivel.toLowerCase();
+function riscoTone(nivel?: string | null): "success" | "warning" | "danger" {
+  const n = String(nivel ?? "").toLowerCase();
   if (n.includes("baix")) return "success";
   if (n.includes("moder")) return "warning";
   return "danger";
