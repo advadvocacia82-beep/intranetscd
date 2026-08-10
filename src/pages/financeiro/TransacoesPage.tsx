@@ -761,27 +761,37 @@ export default function TransacoesPage() {
   }
 
   async function handleDelete(t: UnifiedTx) {
-    // Para rows asaas-only, removeLancamento precisa de id de fin_lancamentos.
-    // Se não houver espelho local, deletamos via asaas-delete-charge e pronto.
+    const raw: any = (t as any).raw ?? {};
+    const base = {
+      asaas_charge_id: t.asaas_charge_id ?? null,
+      advbox_transaction_id: raw.advbox_transaction_id ?? null,
+      cliente_nome: (t as any).cliente_nome ?? raw.cliente_nome ?? null,
+      valor: (t as any).valor ?? raw.valor ?? null,
+      data_vencimento: (t as any).data_vencimento ?? raw.data_vencimento ?? null,
+      data_pagamento: (t as any).data_pagamento ?? raw.data_pagamento ?? null,
+    };
+
+    // Linha vinda só do Asaas: se houver espelho local usamos o id dele,
+    // senão registramos a supressão pela própria cobrança.
     if (t.id.startsWith("a_") && t.asaas_charge_id) {
       const { data: mirror } = await supabase
         .from("fin_lancamentos")
-        .select("id, asaas_charge_id")
+        .select("id, advbox_transaction_id")
         .eq("asaas_charge_id", t.asaas_charge_id)
         .maybeSingle();
-      if (mirror) await removeLancamento(mirror);
-      else {
-        const { data, error } = await supabase.functions.invoke("asaas-delete-charge", {
-          body: { asaas_id: t.asaas_charge_id },
-        });
-        if (error || data?.error) toast.error(error?.message || data?.error || "Falha ao excluir no Asaas");
-        else toast.success("Cobrança excluída no Asaas.");
-      }
+      await removeLancamento({
+        ...base,
+        id: mirror?.id ?? t.id,
+        advbox_transaction_id: mirror?.advbox_transaction_id ?? base.advbox_transaction_id,
+        asaas_only: !mirror,
+      });
       return;
     }
+
     const realId = t.id.replace(/^i_/, "");
-    await removeLancamento({ id: realId, asaas_charge_id: t.asaas_charge_id });
+    await removeLancamento({ ...base, id: realId });
   }
+
 
   return (
     <ModulePage
