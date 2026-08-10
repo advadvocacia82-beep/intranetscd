@@ -415,7 +415,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       conta_origem_id: contaOrigemId,
       descricao,
       observacoes: observacoes || null,
-      forma_pagamento: mode === "carne" ? "carne" : formaPagamento,
+      forma_pagamento: formaPagamento,
       origem: "manual" as const,
       pendente_sync_advbox: true,
       repetir_meses: totalParcelas,
