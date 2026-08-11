@@ -352,6 +352,7 @@ export default function TransacoesPage() {
       if (data_pagamento && status !== "cancelado") {
         status = tipo === "receita" ? "recebido" : "pago";
       }
+      const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
