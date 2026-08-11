@@ -729,6 +729,7 @@ export default function TransacoesPage() {
       if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
       try {
         await openAsaasBankSlipPdf(cobranca.asaas_id, `boleto-${t.cliente_nome || "cliente"}.pdf`);
+        toast.success("Boleto baixado — abra o PDF para imprimir.");
       } catch (pdfErr: any) {
         // Fallback: abre o documento oficial do Asaas (boleto ou fatura online).
         const fallback = cobranca.bank_slip_url || cobranca.invoice_url;
