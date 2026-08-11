@@ -314,11 +314,41 @@ export default function TransacoesPage() {
     refetchOnWindowFocus: false,
   });
 
+
+  // Cobranças Asaas excluídas na Intranet: o cache local pode continuar
+  // existindo (ou ser recriado pelo sync), então filtramos pela lista de
+  // supressões para a transação nunca reaparecer.
+  const exclusoesQuery = useQuery({
+    queryKey: ["fin_exclusoes_ativas"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("fin_sync_exclusions")
+        .select("source, external_id");
+      if (error) throw error;
+      return (data ?? []) as { source: string; external_id: string }[];
+    },
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const asaasExcluidos = useMemo(
+    () =>
+      new Set(
+        (exclusoesQuery.data ?? [])
+          .filter((e) => e.source === "asaas")
+          .map((e) => String(e.external_id)),
+      ),
+    [exclusoesQuery.data],
+  );
+
   const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps({ extended: false });
 
   const unified: UnifiedTx[] = useMemo(() => {
     const internals = internalQuery.data ?? [];
-    const asaas = asaasQuery.data ?? [];
+    const asaas = (asaasQuery.data ?? []).filter(
+      (c: any) => !asaasExcluidos.has(String(c.asaas_id)),
+    );
+
     const linked = new Set(
       internals.map((i: any) => i.asaas_charge_id).filter(Boolean),
     );
