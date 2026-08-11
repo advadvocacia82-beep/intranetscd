@@ -43,17 +43,17 @@ export async function openPdfFromEdgeFunction(functionName: string, body: Record
 
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
-  const tab = window.open(url, "_blank", "noopener,noreferrer");
 
-  if (!tab) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.rel = "noopener noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }
+  // Abrir aba com `blob:` é frequentemente barrado por extensões/bloqueadores
+  // (ERR_BLOCKED_BY_CLIENT). Por isso baixamos o arquivo direto — o download
+  // não é bloqueado — e o usuário abre/imprime pelo próprio PDF.
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename.endsWith(".pdf") ? filename : `${filename}.pdf`;
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
