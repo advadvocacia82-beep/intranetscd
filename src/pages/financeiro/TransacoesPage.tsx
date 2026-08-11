@@ -29,6 +29,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { dedupeCrossSource } from "@/lib/unified-transacoes";
 
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
