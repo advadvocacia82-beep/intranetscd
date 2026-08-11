@@ -1,0 +1,165 @@
+// Recupera o vínculo de um lançamento com a cobrança real do Asaas.
+// Usado quando o boleto aparece "sem ID Asaas" ou quando o link/PDF não abre.
+// Estratégia:
+//  1) Se já existe asaas_charge_id → reconsulta /payments/{id} e atualiza URLs/status.
+//  2) Senão, procura a cobrança por CPF/CNPJ do cliente (customer) + valor + vencimento.
+//  3) Como último recurso, procura por valor + vencimento entre as cobranças do período.
+// Sempre grava/atualiza asaas_charges e vincula fin_lancamentos.asaas_charge_id.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
+import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+const onlyDigits = (v: unknown) => String(v ?? "").replace(/\D+/g, "");
+const money = (v: unknown) => Number(Number(v ?? 0).toFixed(2));
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  let userId: string;
+  try {
+    const ctx = await requireApprovedUser(req);
+    userId = ctx.userId;
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "JSON inválido" }, 400);
+  }
+
+  const lancamentoId: string | null = body?.lancamento_id ?? null;
+  let chargeId: string | null = body?.asaas_charge_id ?? null;
+  const cpf = onlyDigits(body?.cliente_cpf_cnpj);
+  const valor = money(body?.valor);
+  const vencimento: string | null = body?.data_vencimento ?? null;
+
+  const service = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } },
+  );
+
+  try {
+    // Se veio somente o lançamento, tenta enriquecer os dados a partir do banco.
+    let clienteNome: string | null = body?.cliente_nome ?? null;
+    let cpfFinal = cpf;
+    if (lancamentoId) {
+      const { data: lanc } = await service
+        .from("fin_lancamentos")
+        .select("asaas_charge_id, cliente_nome, valor, data_vencimento, cliente_advbox_id")
+        .eq("id", lancamentoId)
+        .maybeSingle();
+      if (lanc) {
+        chargeId = chargeId || lanc.asaas_charge_id;
+        clienteNome = clienteNome || lanc.cliente_nome;
+        if (!cpfFinal && lanc.cliente_advbox_id) {
+          const { data: cli } = await service
+            .from("advbox_clients")
+            .select("cpf_cnpj")
+            .eq("advbox_id", lanc.cliente_advbox_id)
+            .maybeSingle();
+          cpfFinal = onlyDigits(cli?.cpf_cnpj);
+        }
+      }
+    }
+
+    let payment: any = null;
+
+    // 1) Reconsulta direta
+    if (chargeId) {
+      const r = await asaasFetch(`/payments/${encodeURIComponent(chargeId)}`);
+      if (r.ok && r.data?.id) payment = r.data;
+    }
+
+    // 2) Busca por cliente (CPF/CNPJ) + valor + vencimento
+    if (!payment && cpfFinal) {
+      const cust = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(cpfFinal)}`);
+      const customers = Array.isArray(cust.data?.data) ? cust.data.data : [];
+      for (const c of customers) {
+        const list = await asaasFetch(`/payments?customer=${encodeURIComponent(c.id)}&limit=100`);
+        const items = Array.isArray(list.data?.data) ? list.data.data : [];
+        payment =
+          items.find((p: any) => money(p.value) === valor && (!vencimento || p.dueDate === vencimento)) ||
+          items.find((p: any) => money(p.value) === valor) ||
+          null;
+        if (payment) break;
+      }
+    }
+
+    // 3) Busca por vencimento + valor (sem cliente identificado)
+    if (!payment && vencimento) {
+      const list = await asaasFetch(
+        `/payments?dueDate[ge]=${vencimento}&dueDate[le]=${vencimento}&limit=100`,
+      );
+      const items = Array.isArray(list.data?.data) ? list.data.data : [];
+      payment = items.find((p: any) => money(p.value) === valor) || null;
+    }
+
+    if (!payment) {
+      return json({
+        linked: false,
+        reason:
+          "Não encontramos esta cobrança no Asaas. Gere o boleto pelo botão de cobrança para criar o vínculo.",
+      });
+    }
+
+    // Grava/atualiza a cobrança e vincula o lançamento
+    const row = {
+      asaas_id: payment.id,
+      asaas_customer_id: payment.customer ?? null,
+      customer_name: clienteNome || payment.customerName || "Cliente",
+      customer_cpf_cnpj: cpfFinal || null,
+      billing_type: payment.billingType ?? null,
+      value: payment.value,
+      net_value: payment.netValue ?? null,
+      due_date: payment.dueDate,
+      description: payment.description ?? null,
+      status: payment.status ?? "PENDING",
+      last_synced_status: payment.status ?? "PENDING",
+      last_sync_at: new Date().toISOString(),
+      payment_date: payment.paymentDate ?? payment.confirmedDate ?? null,
+      invoice_url: payment.invoiceUrl ?? null,
+      bank_slip_url: payment.bankSlipUrl ?? null,
+      raw_payload: payment,
+      created_by: userId,
+    };
+    const { error: upErr } = await service
+      .from("asaas_charges")
+      .upsert(row, { onConflict: "asaas_id" });
+    if (upErr) console.error("[asaas-recover-charge] upsert asaas_charges", upErr);
+
+    if (lancamentoId) {
+      const { error: linkErr } = await service
+        .from("fin_lancamentos")
+        .update({ asaas_charge_id: payment.id, origem: "asaas" })
+        .eq("id", lancamentoId);
+      if (linkErr) console.error("[asaas-recover-charge] link fin_lancamentos", linkErr);
+    }
+
+    return json({
+      linked: true,
+      asaas_id: payment.id,
+      status: payment.status,
+      invoice_url: payment.invoiceUrl ?? null,
+      bank_slip_url: payment.bankSlipUrl ?? null,
+      due_date: payment.dueDate,
+      value: payment.value,
+    });
+  } catch (e) {
+    if (e instanceof AsaasRateLimitError) return json({ error: e.message }, 429);
+    console.error("[asaas-recover-charge] fatal", e);
+    return json({ error: "Erro inesperado", detail: String(e) }, 500);
+  }
+});

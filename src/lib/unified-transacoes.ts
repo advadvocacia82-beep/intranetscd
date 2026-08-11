@@ -138,10 +138,18 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
   const linked = new Set(internals.map((i: any) => i.asaas_charge_id).filter(Boolean));
 
   const asaasPayDateById = new Map<string, string>();
+  const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
   for (const c of asaas as any[]) {
     const rp = c.raw_payload || {};
     const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
     if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+    if (c.asaas_id) {
+      asaasLinksById.set(String(c.asaas_id), {
+        invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
+        bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
+        email: c.customer_email ?? rp.customerEmail ?? null,
+      });
+    }
   }
 
   const fromInternal: UnifiedTx[] = internals.map((l: any) => {
@@ -154,6 +162,7 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
     if (data_pagamento && status !== "cancelado") {
       status = tipo === "receita" ? "recebido" : "pago";
     }
+    const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
     const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
     const cliente_nome = resolveCustomerName({
       saved: l.cliente_nome,
@@ -178,9 +187,9 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       data_lancamento,
       competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
       asaas_charge_id: l.asaas_charge_id ?? null,
-      invoice_url: null,
-      bank_slip_url: null,
-      customer_email: null,
+      invoice_url: links?.invoice_url ?? null,
+      bank_slip_url: links?.bank_slip_url ?? null,
+      customer_email: links?.email ?? null,
       raw: l,
     };
   });
@@ -223,23 +232,59 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       };
     });
 
-  const merged = [...fromInternal, ...fromAsaas];
+  return dedupeCrossSource([...fromInternal, ...fromAsaas]);
+}
+
+/** Normaliza nome de cliente para comparação (sem acento/pontuação/caixa). */
+export function normalizeClienteKey(name?: string | null): string {
+  return String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Dedupe cross-source (Asaas × ADVBox × manual × importações).
+ * Prioridade: linha vinculada ao Asaas (tem asaas_charge_id) > demais.
+ * Identidade lógica: tipo + cliente normalizado + valor + vencimento (+ parcela).
+ * Quando o cliente não é identificado, a descrição entra na chave para não
+ * fundir registros de clientes diferentes.
+ */
+export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
+  const prioritized = [...merged].sort((a, b) => {
+    const pa = a.asaas_charge_id ? 0 : a.source === "asaas" ? 1 : 2;
+    const pb = b.asaas_charge_id ? 0 : b.source === "asaas" ? 1 : 2;
+    return pa - pb;
+  });
+
   const seen = new Set<string>();
   const out: UnifiedTx[] = [];
-  for (const t of merged) {
-    const desc = (t.descricao || "").slice(0, 60).toLowerCase();
-    const cli = (t.cliente_nome || "").toLowerCase();
-    const cat = (t.categoria || "").toLowerCase();
+  for (const t of prioritized) {
+    const cli = normalizeClienteKey(t.cliente_nome);
+    const valor = Number(t.valor || 0).toFixed(2);
     const parc = extractParcela(t.descricao).label || "";
+    const desc = (t.descricao || "").slice(0, 60).toLowerCase();
     const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
-    const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${parc}|${cat}|${desc}`;
+    const tail = cli ? "" : `|${desc}`;
+    const identityVenc = `${t.tipo}|${cli}|${valor}|v:${t.data_vencimento || ""}|${parc}${tail}`;
+    const identityPago = t.data_pagamento
+      ? `${t.tipo}|${cli}|${valor}|p:${t.data_pagamento}|${parc}${tail}`
+      : "";
+
     if (chargeKey && seen.has(chargeKey)) continue;
-    if (seen.has(logicKey)) continue;
+    if (seen.has(identityVenc)) continue;
+    if (identityPago && seen.has(identityPago)) continue;
+
     if (chargeKey) seen.add(chargeKey);
-    seen.add(logicKey);
+    seen.add(identityVenc);
+    if (identityPago) seen.add(identityPago);
     out.push(t);
   }
-  return out;
+  // Mantém a ordem original de entrada para não afetar quem depende dela.
+  const rank = new Map(merged.map((t, i) => [t.id, i]));
+  return out.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
 }
 
 // ------- Agrupamento por período (mesma lógica do Transações) -------

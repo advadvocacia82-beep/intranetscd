@@ -29,6 +29,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { dedupeCrossSource } from "@/lib/unified-transacoes";
 
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
@@ -327,10 +328,18 @@ export default function TransacoesPage() {
     // ainda não tiveram o campo replicado (senão a ordenação por pagamento
     // fica furada no fromInternal).
     const asaasPayDateById = new Map<string, string>();
+    const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
     for (const c of asaas as any[]) {
       const rp = c.raw_payload || {};
       const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
       if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+      if (c.asaas_id) {
+        asaasLinksById.set(String(c.asaas_id), {
+          invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
+          bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
+          email: c.customer_email ?? rp.customerEmail ?? null,
+        });
+      }
     }
 
     const fromInternal: UnifiedTx[] = internals.map((l: any) => {
@@ -344,6 +353,7 @@ export default function TransacoesPage() {
       if (data_pagamento && status !== "cancelado") {
         status = tipo === "receita" ? "recebido" : "pago";
       }
+      const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
       const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
       const cliente_nome = resolveCustomerName({
         saved: l.cliente_nome,
@@ -368,9 +378,9 @@ export default function TransacoesPage() {
         data_lancamento,
         competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
         asaas_charge_id: l.asaas_charge_id ?? null,
-        invoice_url: null,
-        bank_slip_url: null,
-        customer_email: null,
+        invoice_url: links?.invoice_url ?? null,
+        bank_slip_url: links?.bank_slip_url ?? null,
+        customer_email: links?.email ?? null,
         raw: l,
       };
     });
@@ -417,25 +427,9 @@ export default function TransacoesPage() {
         };
       });
 
-    // Dedupe defensivo: prioridade origem+id_transacao (asaas_charge_id).
-    // Fallback: tipo|cliente|valor|vencimento|parcela|categoria|desc.
-    const merged = [...fromInternal, ...fromAsaas];
-    const seen = new Set<string>();
-    const out: UnifiedTx[] = [];
-    for (const t of merged) {
-      const desc = (t.descricao || "").slice(0, 60).toLowerCase();
-      const cli = (t.cliente_nome || "").toLowerCase();
-      const cat = (t.categoria || "").toLowerCase();
-      const parc = extractParcela(t.descricao).label || "";
-      const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
-      const logicKey = `${t.tipo}|${cli}|${t.valor}|${t.data_vencimento || ""}|${parc}|${cat}|${desc}`;
-      if (chargeKey && seen.has(chargeKey)) continue;
-      if (seen.has(logicKey)) continue;
-      if (chargeKey) seen.add(chargeKey);
-      seen.add(logicKey);
-      out.push(t);
-    }
-    return out;
+    // Dedupe cross-source compartilhado (Asaas > ADVBox > manual/importação),
+    // usando cliente normalizado + valor + vencimento/pagamento + parcela.
+    return dedupeCrossSource([...fromInternal, ...fromAsaas]);
   }, [internalQuery.data, asaasQuery.data, asaasMap, asaasChargeMap, advboxMap]);
 
 
@@ -692,34 +686,99 @@ export default function TransacoesPage() {
 
   // Ações por boleto
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  /**
+   * Garante que a transação tenha vínculo real com o Asaas.
+   * Se não houver asaas_charge_id (ou faltarem os links oficiais), consulta a API
+   * do Asaas e atualiza o registro antes de qualquer impressão/envio.
+   */
+  const garantirCobrancaAsaas = async (
+    t: UnifiedTx,
+  ): Promise<{ asaas_id: string | null; invoice_url: string | null; bank_slip_url: string | null }> => {
+    if (t.asaas_charge_id && t.invoice_url) {
+      return { asaas_id: t.asaas_charge_id, invoice_url: t.invoice_url, bank_slip_url: t.bank_slip_url };
+    }
+    const { data, error } = await supabase.functions.invoke("asaas-recover-charge", {
+      body: {
+        lancamento_id: t.id.startsWith("i_") ? t.id.slice(2) : null,
+        asaas_charge_id: t.asaas_charge_id,
+        cliente_nome: t.cliente_nome,
+        valor: t.valor,
+        data_vencimento: t.data_vencimento,
+        descricao: t.descricao,
+      },
+    });
+    if (error) throw new Error("Não foi possível consultar o Asaas agora. Tente novamente.");
+    if (!data?.linked) {
+      throw new Error(
+        data?.reason || "Boleto ainda não emitido no Asaas. Gere a cobrança para liberar impressão e link.",
+      );
+    }
+    await Promise.all([internalQuery.refetch(), asaasQuery.refetch()]);
+    return {
+      asaas_id: data.asaas_id ?? null,
+      invoice_url: data.invoice_url ?? null,
+      bank_slip_url: data.bank_slip_url ?? null,
+    };
+  };
+
   const imprimirBoleto = async (t: UnifiedTx) => {
-    if (!t.asaas_charge_id) return toast.error("Boleto sem ID Asaas.");
     setBusyId(t.id);
     try {
-      await openAsaasBankSlipPdf(
-        t.asaas_charge_id,
-        `boleto-${t.cliente_nome || "cliente"}.pdf`,
-      );
+      const cobranca = await garantirCobrancaAsaas(t);
+      if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
+      try {
+        await openAsaasBankSlipPdf(cobranca.asaas_id, `boleto-${t.cliente_nome || "cliente"}.pdf`);
+      } catch (pdfErr: any) {
+        // Fallback: abre o documento oficial do Asaas (boleto ou fatura online).
+        const fallback = cobranca.bank_slip_url || cobranca.invoice_url;
+        if (!fallback) throw pdfErr;
+        window.open(fallback, "_blank", "noopener,noreferrer");
+        toast.info("Abrimos o boleto oficial do Asaas em nova aba.");
+      }
     } catch (e: any) {
       toast.error(e?.message || "Falha ao abrir boleto.");
     } finally {
       setBusyId(null);
     }
   };
-  const copiarLink = async (t: UnifiedTx) => {
-    const url = t.invoice_url || t.bank_slip_url;
-    if (!url) return toast.error("Sem link disponível.");
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copiado!");
+
+  // Somente o link oficial de pagamento do Asaas (invoiceUrl) é enviado ao cliente.
+  const obterLinkPagamento = async (t: UnifiedTx) => {
+    const cobranca = await garantirCobrancaAsaas(t);
+    const url = cobranca.invoice_url || t.invoice_url;
+    if (!url) throw new Error("Esta cobrança não possui link de pagamento no Asaas.");
+    return url;
   };
-  const reenviarEmail = (t: UnifiedTx) => {
-    const url = t.invoice_url || t.bank_slip_url || "";
-    const subject = encodeURIComponent(`Boleto/Cobrança — ${t.descricao}`);
-    const body = encodeURIComponent(
-      `Olá ${t.cliente_nome || ""},\n\nSegue o link do seu boleto:\n${url}\n\nVencimento: ${fmtDate(t.data_vencimento)}\nValor: ${fmt(t.valor)}\n\nQualquer dúvida, estamos à disposição.`,
-    );
-    const to = t.customer_email || "";
-    window.open(`mailto:${to}?subject=${subject}&body=${body}`, "_blank");
+
+  const copiarLink = async (t: UnifiedTx) => {
+    setBusyId(t.id);
+    try {
+      const url = await obterLinkPagamento(t);
+      await navigator.clipboard.writeText(url);
+      toast.success("Link oficial de pagamento copiado!");
+    } catch (e: any) {
+      toast.error(e?.message || "Sem link disponível.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reenviarEmail = async (t: UnifiedTx) => {
+    setBusyId(t.id);
+    try {
+      const url = await obterLinkPagamento(t);
+      const subject = encodeURIComponent(`Boleto/Cobrança — ${t.descricao}`);
+      const body = encodeURIComponent(
+        `Olá ${t.cliente_nome || ""},\n\nSegue o link oficial para pagamento:\n${url}\n\nVencimento: ${fmtDate(t.data_vencimento)}\nValor: ${fmt(t.valor)}\n\nQualquer dúvida, estamos à disposição.`,
+      );
+      const to = t.customer_email || "";
+      window.open(`mailto:${to}?subject=${subject}&body=${body}`, "_blank");
+    } catch (e: any) {
+      toast.error(e?.message || "Sem link disponível.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   // Opções de categoria reais

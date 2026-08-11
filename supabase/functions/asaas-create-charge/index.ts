@@ -66,14 +66,39 @@ Deno.serve(async (req) => {
 
   console.log("[asaas-create-charge] start", { customer_name, value, due_date, billing_type });
 
-  // 1. Buscar/criar cliente
+  // 1. Buscar/criar cliente — evita duplicar cadastro no Asaas.
+  //    Prioridade de identidade: CPF/CNPJ → e-mail → nome exato.
   let asaasCustomerId: string | null = null;
   try {
-    if (customer_cpf_cnpj) {
-      const search = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(customer_cpf_cnpj)}`);
+    const cpfDigits = String(customer_cpf_cnpj ?? "").replace(/\D+/g, "");
+    if (cpfDigits) {
+      const search = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(cpfDigits)}`);
       if (search.ok && search.data?.data?.length > 0) {
         asaasCustomerId = search.data.data[0].id;
-        console.log("[asaas-create-charge] existing customer", asaasCustomerId);
+        console.log("[asaas-create-charge] existing customer by cpf", asaasCustomerId);
+      }
+    }
+    if (!asaasCustomerId && customer_email) {
+      const byEmail = await asaasFetch(`/customers?email=${encodeURIComponent(customer_email)}`);
+      if (byEmail.ok && byEmail.data?.data?.length > 0) {
+        asaasCustomerId = byEmail.data.data[0].id;
+        console.log("[asaas-create-charge] existing customer by email", asaasCustomerId);
+      }
+    }
+    if (!asaasCustomerId && customer_name) {
+      const byName = await asaasFetch(`/customers?name=${encodeURIComponent(customer_name)}`);
+      const candidates = Array.isArray(byName.data?.data) ? byName.data.data : [];
+      const norm = (v: unknown) =>
+        String(v ?? "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-zA-Z0-9]+/g, " ")
+          .trim()
+          .toUpperCase();
+      const exact = candidates.find((c: any) => norm(c.name) === norm(customer_name));
+      if (exact) {
+        asaasCustomerId = exact.id;
+        console.log("[asaas-create-charge] existing customer by name", asaasCustomerId);
       }
     }
     if (!asaasCustomerId) {
@@ -81,7 +106,7 @@ Deno.serve(async (req) => {
         method: "POST",
         body: JSON.stringify({
           name: customer_name,
-          cpfCnpj: customer_cpf_cnpj || undefined,
+          cpfCnpj: cpfDigits || undefined,
           email: customer_email || undefined,
           mobilePhone: customer_phone || undefined,
         }),
