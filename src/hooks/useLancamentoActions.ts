@@ -79,64 +79,92 @@ export function useLancamentoActions() {
           const { error: exErr } = await supabase
             .from("fin_sync_exclusions" as any)
             .upsert(exclusions, { onConflict: "source,external_id" });
-          if (exErr) throw exErr;
+          // A supressão é uma trava anti-ressurreição: se falhar não abortamos a
+          // exclusão (o registro precisa sair da lista), apenas avisamos.
+          if (exErr) console.warn("[excluir] falha ao registrar supressão", exErr);
         }
 
-        // 2) Soft delete do lançamento local (se existir)
+        // 2) Soft delete do lançamento local (se existir).
+        //    Confirmamos por `.select()` — sem isso, um bloqueio de permissão
+        //    (0 linhas afetadas) passava como sucesso e a transação "voltava".
+        let afetados = 0;
         if (!row.asaas_only) {
-          const { error } = await supabase
+          const { data: upd, error } = await supabase
             .from("fin_lancamentos")
             .update({
               deleted_at: now,
               deleted_by: userId,
               deleted_reason: row.motivo ?? "excluido_na_intranet",
             } as any)
-            .eq("id", row.id);
+            .eq("id", row.id)
+            .is("deleted_at", null)
+            .select("id");
           if (error) throw error;
-        } else if (row.asaas_charge_id) {
-          // espelho local eventualmente criado depois
-          await supabase
+          afetados += upd?.length ?? 0;
+        }
+        if (row.asaas_charge_id) {
+          // espelho(s) local(is) do boleto — inclusive criados depois pelo trigger
+          const { data: updM, error: errM } = await supabase
             .from("fin_lancamentos")
             .update({
               deleted_at: now,
               deleted_by: userId,
               deleted_reason: row.motivo ?? "excluido_na_intranet",
             } as any)
-            .eq("asaas_charge_id", row.asaas_charge_id);
+            .eq("asaas_charge_id", row.asaas_charge_id)
+            .is("deleted_at", null)
+            .select("id");
+          if (errM) throw errM;
+          afetados += updM?.length ?? 0;
         }
 
-        // 3) Linha vinda só do Asaas: remove o cache local da cobrança.
-        //    A cobrança no Asaas continua existindo; o trigger de supressão
-        //    impede que a próxima sincronização traga a linha de volta.
+        // 3) Linha vinda do Asaas: remove o cache local da cobrança.
+        //    A cobrança no Asaas continua existindo; a supressão impede que a
+        //    próxima sincronização traga a linha de volta.
         if (row.asaas_charge_id) {
-          await supabase.from("asaas_charges").delete().eq("asaas_id", row.asaas_charge_id);
+          const { data: delC, error: errC } = await supabase
+            .from("asaas_charges")
+            .delete()
+            .eq("asaas_id", row.asaas_charge_id)
+            .select("id");
+          if (errC) throw errC;
+          afetados += delC?.length ?? 0;
+        }
+
+        if (afetados === 0) {
+          throw new Error(
+            "Não foi possível excluir: você não tem permissão para excluir esta transação (ou ela já foi excluída). Fale com um administrador.",
+          );
         }
 
         toast.success("Transação excluída da Intranet. Ela não voltará nas próximas sincronizações.");
 
+        // Atualização otimista + refetch real (os totais/KPIs vêm das mesmas queries).
+        qc.setQueryData<any[]>(["transacoes_v_unif"], (old) =>
+          Array.isArray(old)
+            ? old.filter((item: any) =>
+                item.id !== row.id && (!row.asaas_charge_id || item.asaas_charge_id !== row.asaas_charge_id),
+              )
+            : old,
+        );
+        qc.setQueryData<any[]>(["transacoes_v_asaas"], (old) =>
+          Array.isArray(old)
+            ? old.filter((item: any) =>
+                item.id !== row.id && (!row.asaas_charge_id || item.asaas_id !== row.asaas_charge_id),
+              )
+            : old,
+        );
         await Promise.all([
-          qc.setQueryData<any[]>(["transacoes_v_unif"], (old) =>
-            Array.isArray(old)
-              ? old.filter((item: any) =>
-                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_charge_id !== row.asaas_charge_id),
-                )
-              : old,
-          ),
-          qc.setQueryData<any[]>(["transacoes_v_asaas"], (old) =>
-            Array.isArray(old)
-              ? old.filter((item: any) =>
-                  item.id !== row.id && (!row.asaas_charge_id || item.asaas_id !== row.asaas_charge_id),
-                )
-              : old,
-          ),
           qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),
           qc.invalidateQueries({ queryKey: ["visao_cliente_movs"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_internal"] }),
           qc.invalidateQueries({ queryKey: ["transacoes_asaas"] }),
-          qc.invalidateQueries({ queryKey: ["transacoes_v_unif"], refetchType: "none" }),
-          qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"], refetchType: "none" }),
+          qc.invalidateQueries({ queryKey: ["fin_exclusoes_ativas"] }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] }),
+          qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] }),
           qc.invalidateQueries({ queryKey: ["painel_advbox_data"] }),
         ]);
+
         return true;
       } catch (e: any) {
         toast.error(e?.message || "Erro ao excluir");
