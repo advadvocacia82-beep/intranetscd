@@ -138,10 +138,18 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
   const linked = new Set(internals.map((i: any) => i.asaas_charge_id).filter(Boolean));
 
   const asaasPayDateById = new Map<string, string>();
+  const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
   for (const c of asaas as any[]) {
     const rp = c.raw_payload || {};
     const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
     if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
+    if (c.asaas_id) {
+      asaasLinksById.set(String(c.asaas_id), {
+        invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
+        bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
+        email: c.customer_email ?? rp.customerEmail ?? null,
+      });
+    }
   }
 
   const fromInternal: UnifiedTx[] = internals.map((l: any) => {
