@@ -460,7 +460,7 @@ export default function TransacoesPage() {
     // Dedupe cross-source compartilhado (Asaas > ADVBox > manual/importação),
     // usando cliente normalizado + valor + vencimento/pagamento + parcela.
     return dedupeCrossSource([...fromInternal, ...fromAsaas]);
-  }, [internalQuery.data, asaasQuery.data, asaasMap, asaasChargeMap, advboxMap]);
+  }, [internalQuery.data, asaasQuery.data, asaasExcluidos, asaasMap, asaasChargeMap, advboxMap]);
 
 
 
