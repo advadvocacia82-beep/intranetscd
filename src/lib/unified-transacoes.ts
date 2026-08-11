@@ -186,9 +186,9 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       data_lancamento,
       competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
       asaas_charge_id: l.asaas_charge_id ?? null,
-      invoice_url: null,
-      bank_slip_url: null,
-      customer_email: null,
+      invoice_url: links?.invoice_url ?? null,
+      bank_slip_url: links?.bank_slip_url ?? null,
+      customer_email: links?.email ?? null,
       raw: l,
     };
   });
