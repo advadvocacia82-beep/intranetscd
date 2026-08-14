@@ -7340,6 +7340,7 @@ export type Database = {
           advbox_client_id: string | null
           advbox_process_id: string
           advogado_responsavel: string | null
+          arquivado: boolean
           comarca: string | null
           created_at: string
           dados: Json | null
@@ -7360,6 +7361,7 @@ export type Database = {
           advbox_client_id?: string | null
           advbox_process_id: string
           advogado_responsavel?: string | null
+          arquivado?: boolean
           comarca?: string | null
           created_at?: string
           dados?: Json | null
@@ -7380,6 +7382,7 @@ export type Database = {
           advbox_client_id?: string | null
           advbox_process_id?: string
           advogado_responsavel?: string | null
+          arquivado?: boolean
           comarca?: string | null
           created_at?: string
           dados?: Json | null
