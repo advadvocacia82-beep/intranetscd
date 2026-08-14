@@ -61,17 +61,21 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
     const isInternal = internalKey && internalKey === SERVICE_KEY;
+
+    let callerUserId: string | null = null;
+    let isStaff = false;
     if (!isInternal) {
-      if (!token) throw new Error('Sessão obrigatória');
+      if (!token) return fail(401, 'Sessão obrigatória', 'auth_missing');
       const { data: userData, error: userErr } = await sb.auth.getUser(token);
-      const userId = userData?.user?.id;
-      if (userErr || !userId) throw new Error('Sessão inválida');
-      const { data: allowed, error: allowedErr } = await sb.rpc('is_approved', { _user_id: userId });
-      if (allowedErr || allowed !== true) throw new Error('Sem permissão para sincronizar processos');
+      callerUserId = userData?.user?.id ?? null;
+      if (userErr || !callerUserId) return fail(401, 'Sessão inválida', 'auth_invalid');
+      const { data: allowed } = await sb.rpc('is_approved', { _user_id: callerUserId });
+      isStaff = allowed === true;
     }
 
-    // Modo global
+    // Modo global (somente interno/cron ou equipe interna aprovada)
     if (body?.all === true) {
+      if (!isInternal && !isStaff) return fail(403, 'Sem permissão', 'forbidden_all');
       const { data: clientes, error } = await sb
         .from('portal_clientes')
         .select('id, nome, cpf');
@@ -109,9 +113,28 @@ Deno.serve(async (req) => {
 
     // Modo individual
     const { portal_cliente_id } = body;
-    if (!portal_cliente_id) throw new Error('portal_cliente_id obrigatório');
+    if (!portal_cliente_id) return fail(400, 'portal_cliente_id obrigatório', 'missing_param');
+
+    // O próprio cliente do Portal pode sincronizar SOMENTE o seu cadastro.
+    if (!isInternal && !isStaff) {
+      const { data: owner } = await sb
+        .from('portal_clientes')
+        .select('id, user_id')
+        .eq('id', portal_cliente_id)
+        .maybeSingle();
+      if (!owner || owner.user_id !== callerUserId) {
+        console.error('[portal-sync-processos] acesso negado', {
+          etapa: 'autorizacao',
+          user_id: callerUserId,
+          portal_cliente_id,
+          quando: new Date().toISOString(),
+        });
+        return fail(403, 'Sem permissão para sincronizar estes processos', 'forbidden_owner');
+      }
+    }
 
     const r = await syncCliente(sb, portal_cliente_id);
+
     return new Response(JSON.stringify({ ok: true, ...r }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
