@@ -15,11 +15,33 @@ type Stage =
   | "encaminhado_humano" | "em_atendimento" | "agendamento_marcado"
   | "proposta_enviada" | "cliente_fechado" | "perdido";
 
+/** Ordem padrão (fallback). A ordem real vem de crm_pipeline_stages.position. */
 const STAGE_ORDER: Stage[] = [
   "novo_lead", "primeiro_contato", "em_qualificacao", "qualificado",
   "encaminhado_humano", "em_atendimento", "agendamento_marcado",
   "proposta_enviada", "cliente_fechado", "perdido",
 ];
+
+/** Ordem dinâmica carregada do banco (slug → posição). */
+let STAGE_POSITIONS: Record<string, number> = {};
+
+async function loadStageOrder(supabase: any) {
+  const { data } = await supabase
+    .from("crm_pipeline_stages")
+    .select("slug,position")
+    .eq("is_active", true)
+    .order("position", { ascending: true });
+  if (data?.length) {
+    STAGE_POSITIONS = Object.fromEntries(data.map((s: any, i: number) => [s.slug, s.position ?? i]));
+  }
+}
+
+/** Índice de ordenação da etapa, respeitando a ordem configurada pelo usuário. */
+function ordIdx(stage: string) {
+  if (stage in STAGE_POSITIONS) return STAGE_POSITIONS[stage];
+  const i = STAGE_ORDER.indexOf(stage as Stage);
+  return i >= 0 ? i : 0;
+}
 
 // === Gatilhos refinados (humanizados, contexto autismo/previdenciário/bancário) ===
 
@@ -261,11 +283,13 @@ serve(async (req) => {
 
   let leadId: string | null = null;
   let previousStage: Stage = "novo_lead";
-  let manualOverrideAt: string | null = null;
+  let manualLock = false;
+
+  await loadStageOrder(supabase);
 
   const { data: leadByConversation } = await supabase
     .from("crm_leads")
-    .select("id, nome, etapa, manual_override_at, profile_picture_url")
+    .select("id, nome, etapa, manual_stage_override, profile_picture_url")
     .eq("whatsapp_conversation_id", conv.id)
     .order("updated_at", { ascending: false })
     .limit(1)
@@ -275,7 +299,7 @@ serve(async (req) => {
   if (!existingLead && phone) {
     const { data: leadByPhone } = await supabase
       .from("crm_leads")
-      .select("id, nome, etapa, manual_override_at, profile_picture_url, whatsapp_conversation_id, updated_at")
+      .select("id, nome, etapa, manual_stage_override, profile_picture_url, whatsapp_conversation_id, updated_at")
       .eq("telefone", phone)
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -286,7 +310,8 @@ serve(async (req) => {
   if (existingLead) {
     leadId = existingLead.id;
     previousStage = (existingLead.etapa as Stage) || "novo_lead";
-    manualOverrideAt = existingLead.manual_override_at;
+    // Movimentação manual é definitiva: automação nunca reverte o card.
+    manualLock = !!existingLead.manual_stage_override;
   } else {
     const { data: admin } = await supabase
       .from("user_roles")
@@ -325,10 +350,8 @@ serve(async (req) => {
     });
   }
 
-  const overrideRecent = manualOverrideAt
-    && (Date.now() - new Date(manualOverrideAt).getTime() < 10 * 60 * 1000)
-    && !interestTrigger
-    && !scheduleConfirmed;
+  // Trava permanente: nenhum gatilho de automação sobrepõe uma movimentação manual.
+  const overrideRecent = manualLock;
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
@@ -350,7 +373,7 @@ serve(async (req) => {
     // Após handoff: humano responde → em_atendimento
     // (agendamento_marcado NUNCA é setado aqui — só em crm-analyze-lead quando
     // o atendente HUMANO confirmar data + hora específicas)
-    if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
+    if (hasHumanReply && (handoffSent || ordIdx(previousStage) >= ordIdx("encaminhado_humano"))) {
       nextStage = "em_atendimento";
       stageReason = "human_reply_after_handoff";
     }
@@ -374,7 +397,7 @@ serve(async (req) => {
     // Pedido de proposta/valores → proposta_enviada APENAS se já qualificado
     // (não escala mais para humano se não-qualificado; agente continua qualificando)
     else if (proposalTrigger
-      && STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
+      && ordIdx(previousStage) >= ordIdx("qualificado")) {
       nextStage = "proposta_enviada";
       stageReason = `proposal_requested:${proposalTrigger}`;
     }
@@ -420,28 +443,36 @@ serve(async (req) => {
       stageReason = "first_inbound";
     }
 
-    if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
+    if (ordIdx(nextStage) < ordIdx(previousStage)
         && !["perdido", "cliente_fechado"].includes(previousStage)) {
       nextStage = previousStage;
       stageReason = `no_regression:${stageReason}`;
     }
   } else {
-    stageReason = "manual_override_recent";
+    stageReason = "manual_stage_override";
   }
 
   // Proteção contra race condition: outra função pode ter movido o card enquanto
-  // este sync calculava a etapa. Releia a etapa atual e nunca sobrescreva avanço.
+  // este sync calculava a etapa. Releia a etapa atual e nunca sobrescreva avanço
+  // nem uma movimentação manual feita durante o processamento.
   const { data: currentLead } = await supabase
     .from("crm_leads")
-    .select("etapa")
+    .select("etapa, manual_stage_override")
     .eq("id", leadId)
     .maybeSingle();
   const currentDbStage = (currentLead?.etapa as Stage) || previousStage;
-  if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(currentDbStage)
+  if (currentLead?.manual_stage_override) {
+    manualLock = true;
+    nextStage = currentDbStage;
+    stageReason = "manual_stage_override";
+  } else if (ordIdx(nextStage) < ordIdx(currentDbStage)
       && !["perdido", "cliente_fechado"].includes(currentDbStage)) {
     stageReason = `race_no_regression:${stageReason}`;
     nextStage = currentDbStage;
   }
+
+  // Etapa precisa existir no funil configurado
+  const stageKnown = Object.keys(STAGE_POSITIONS).length === 0 || nextStage in STAGE_POSITIONS;
 
   const patch: any = {
     last_message_at: lastInbound.created_at || conv.last_message_at,
@@ -451,7 +482,12 @@ serve(async (req) => {
   };
   if (finalName && (!existingLead?.nome || existingLead.nome === "Lead sem nome")) patch.nome = finalName;
   if (conv.profile_picture_url && !existingLead?.profile_picture_url) patch.profile_picture_url = conv.profile_picture_url;
-  if (nextStage !== previousStage) patch.etapa = nextStage;
+  if (!manualLock && stageKnown && nextStage !== previousStage) {
+    patch.etapa = nextStage;
+    patch.stage_change_source = "automation";
+  } else {
+    nextStage = previousStage;
+  }
   if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) patch.status = "qualificado";
 
   await supabase.from("crm_leads").update(patch).eq("id", leadId);

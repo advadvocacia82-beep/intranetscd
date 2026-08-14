@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X, CalendarClock } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X, CalendarClock, Columns3, History } from "lucide-react";
+import { useCrmStages, CrmStage } from "@/hooks/useCrmStages";
+import CrmStagesManagerDialog from "@/components/crm/CrmStagesManagerDialog";
+import LeadStageHistoryDialog from "@/components/crm/LeadStageHistoryDialog";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
 import {
@@ -29,30 +32,35 @@ import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
+/**
+ * Etapas do funil são DINÂMICAS: vêm da tabela `crm_pipeline_stages`.
+ * Nada de lista fixa aqui — o usuário cria/edita/reordena/exclui pelo painel.
+ */
 type Stage = {
   id: string;
   label: string;
   emoji: string;
-  /** classes Tailwind para a faixa superior da coluna */
-  bar: string;
-  /** background do card */
-  cardBg: string;
-  /** cor do badge */
-  badge: string;
+  /** cor base (hex) definida pelo usuário */
+  color: string;
 };
 
-const STAGES: Stage[] = [
-  { id: "novo_lead",            label: "Novo Lead",                    emoji: "🟡", bar: "bg-yellow-400",  cardBg: "bg-yellow-50 dark:bg-yellow-950/30",   badge: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200" },
-  { id: "primeiro_contato",     label: "Primeiro Contato",             emoji: "🟠", bar: "bg-orange-400",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200" },
-  { id: "em_qualificacao",      label: "Em Qualificação",              emoji: "🟠", bar: "bg-orange-600",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-200 text-orange-900 dark:bg-orange-900/50 dark:text-orange-200" },
-  { id: "qualificado",          label: "Qualificado",                  emoji: "🔵", bar: "bg-blue-500",    cardBg: "bg-blue-50 dark:bg-blue-950/30",       badge: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" },
-  { id: "encaminhado_humano",   label: "Encaminhado p/ Humano",        emoji: "🟣", bar: "bg-purple-500",  cardBg: "bg-purple-50 dark:bg-purple-950/30",   badge: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200" },
-  { id: "em_atendimento",       label: "Em Atendimento",               emoji: "🟢", bar: "bg-green-500",   cardBg: "bg-green-50 dark:bg-green-950/30",     badge: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
-  { id: "agendamento_marcado",  label: "Agendamento Marcado",          emoji: "📅", bar: "bg-sky-400",     cardBg: "bg-sky-50 dark:bg-sky-950/30",         badge: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" },
-  { id: "proposta_enviada",     label: "Proposta Enviada",             emoji: "🧾", bar: "bg-amber-500",   cardBg: "bg-amber-50 dark:bg-amber-950/30",     badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
-  { id: "cliente_fechado",      label: "Cliente Fechado",              emoji: "🟢", bar: "bg-emerald-600", cardBg: "bg-emerald-50 dark:bg-emerald-950/30", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" },
-  { id: "perdido",              label: "Perdido / Sem Resposta",       emoji: "⚫", bar: "bg-zinc-600",    cardBg: "bg-zinc-50 dark:bg-zinc-900/40",       badge: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
-];
+function toStage(s: CrmStage): Stage {
+  return { id: s.slug, label: s.name, emoji: s.emoji || "•", color: s.color || "#3b82f6" };
+}
+
+/** hex + alpha → rgba (para faixas/badges/cards sem hardcodar Tailwind) */
+function tint(hex: string, alpha: number) {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(full || "3b82f6", 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Abre o histórico de movimentações do lead (injetado pela página). */
+const LeadHistoryContext = createContext<((l: Lead) => void) | null>(null);
 
 type AiSuggestion = {
   to_stage: string;
@@ -80,18 +88,8 @@ type Lead = {
   manual_override_at?: string | null;
 };
 
-const STAGE_LABEL: Record<string, string> = {
-  novo_lead: "Novo Lead",
-  primeiro_contato: "Primeiro Contato",
-  em_qualificacao: "Em Qualificação",
-  qualificado: "Qualificado",
-  encaminhado_humano: "Encaminhado p/ Humano",
-  em_atendimento: "Em Atendimento",
-  agendamento_marcado: "Agendamento Marcado",
-  proposta_enviada: "Proposta Enviada",
-  cliente_fechado: "Cliente Fechado",
-  perdido: "Perdido",
-};
+/** Preenchido a partir de `crm_pipeline_stages` (slug → nome). */
+const STAGE_LABEL: Record<string, string> = {};
 
 function initials(name?: string | null) {
   if (!name) return "?";
@@ -116,6 +114,7 @@ function LeadCard({
   onDismissAi?: (l: Lead) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
+  const openHistory = useContext(LeadHistoryContext);
   return (
     <div
       ref={setNodeRef}
@@ -123,7 +122,7 @@ function LeadCard({
       className="relative group"
     >
       {/* Action menu (sits above drag handle, doesn't trigger drag) */}
-      {(onEdit || onNote || onDelete) && (
+      {(onEdit || onNote || onDelete || openHistory) && (
         <div
           className="absolute top-1.5 right-1.5 z-10"
           onPointerDown={(e) => e.stopPropagation()}
@@ -149,6 +148,11 @@ function LeadCard({
                   <StickyNote size={14} className="mr-2" /> Observação
                 </DropdownMenuItem>
               )}
+              {openHistory && (
+                <DropdownMenuItem onSelect={() => openHistory(lead)}>
+                  <History size={14} className="mr-2" /> Histórico
+                </DropdownMenuItem>
+              )}
               {onDelete && (
                 <DropdownMenuItem
                   onSelect={() => onDelete(lead)}
@@ -164,7 +168,8 @@ function LeadCard({
 
       <div {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
         <Card
-          className={`p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
+          className="p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+          style={{ backgroundColor: tint(stage.color, 0.07) }}
         >
           <div className="flex items-start gap-2.5">
             <Avatar className="h-9 w-9 shrink-0">
@@ -296,13 +301,19 @@ function StageColumn({
       aria-label={`Etapa ${stage.label}${positionLabel} — ${leads.length} ${leads.length === 1 ? "lead" : "leads"}`}
       className="min-w-[280px] w-[280px] flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
     >
-      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} aria-hidden="true" />
+      <div className="h-1.5 rounded-t-xl" style={{ backgroundColor: stage.color }} aria-hidden="true" />
       <div className="px-3 py-2 bg-card border-x border-b border-border/60 rounded-b-xl flex items-center gap-2">
         <span className="text-base leading-none" aria-hidden="true">{stage.emoji}</span>
         <span className="text-xs font-semibold uppercase tracking-wide text-foreground truncate">
           {stage.label}
         </span>
-        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`} aria-label={`${leads.length} leads`}>{leads.length}</Badge>
+        <Badge
+          className="ml-auto text-[10px] border-0 text-foreground"
+          style={{ backgroundColor: tint(stage.color, 0.22) }}
+          aria-label={`${leads.length} leads`}
+        >
+          {leads.length}
+        </Badge>
       </div>
       <div
         ref={setNodeRef}
@@ -559,6 +570,21 @@ export default function CrmPipelinePage() {
   const [overId, setOverId] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("funil");
   const [reportConfigOpen, setReportConfigOpen] = useState(false);
+  const [stagesManagerOpen, setStagesManagerOpen] = useState(false);
+  const [historyLead, setHistoryLead] = useState<Lead | null>(null);
+
+  // Etapas dinâmicas (fonte da verdade: crm_pipeline_stages)
+  const { stages: dbStages } = useCrmStages();
+  const stages = useMemo(() => dbStages.map(toStage), [dbStages]);
+  const stageLabels = useMemo(
+    () => Object.fromEntries(stages.map((s) => [s.id, s.label])) as Record<string, string>,
+    [stages],
+  );
+  useEffect(() => {
+    for (const k of Object.keys(STAGE_LABEL)) delete STAGE_LABEL[k];
+    Object.assign(STAGE_LABEL, stageLabels);
+  }, [stageLabels]);
+  const firstStageId = stages[0]?.id ?? "novo_lead";
 
   // Action dialogs state
   const [editLead, setEditLead] = useState<Lead | null>(null);
@@ -634,7 +660,8 @@ export default function CrmPipelinePage() {
     setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
     const { error } = await supabase
       .from("crm_leads")
-      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, updated_at: new Date().toISOString() })
+      // aceite da sugestão é ação humana → conta como movimentação manual
+      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, stage_change_source: "manual", manual_stage_override: true, manual_override_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", l.id);
     if (error) {
       toast.error("Falha ao aplicar sugestão");
@@ -695,16 +722,20 @@ export default function CrmPipelinePage() {
   }, []);
 
   const byStage = useMemo(() => {
-    const map: Record<string, Lead[]> = Object.fromEntries(STAGES.map((s) => [s.id, []]));
+    const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
     for (const l of leads) {
-      const key = l.etapa && map[l.etapa] ? l.etapa : "novo_lead";
+      const key = l.etapa && map[l.etapa] ? l.etapa : firstStageId;
+      if (!map[key]) map[key] = [];
       map[key].push(l);
     }
     return map;
-  }, [leads]);
+  }, [leads, stages, firstStageId]);
 
   const activeLead = useMemo(() => leads.find((l) => l.id === activeId) || null, [activeId, leads]);
-  const activeStage = useMemo(() => STAGES.find((s) => s.id === activeLead?.etapa) || STAGES[0], [activeLead]);
+  const activeStage = useMemo(
+    () => stages.find((s) => s.id === activeLead?.etapa) || stages[0],
+    [activeLead, stages],
+  );
 
   const total = leads.length;
   const ativos = leads.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
@@ -723,7 +754,7 @@ export default function CrmPipelinePage() {
     const newStage = e.over ? String(e.over.id) : null;
     setActiveId(null);
     setOverId(null);
-    if (!newStage || !STAGES.find((s) => s.id === newStage)) return;
+    if (!newStage || !stages.find((s) => s.id === newStage)) return;
 
     const current = leads.find((l) => l.id === leadId);
     if (!current || current.etapa === newStage) return;
@@ -735,11 +766,18 @@ export default function CrmPipelinePage() {
       arr.map((l) => (l.id === leadId ? { ...l, etapa: newStage, updated_at: new Date().toISOString() } : l)),
     );
 
+    const { data: auth } = await supabase.auth.getUser();
+
+    // Movimentação manual tem prioridade absoluta: trava o lead contra IA/automação.
     const { error } = await supabase
       .from("crm_leads")
       .update({
         etapa: newStage,
+        stage_change_source: "manual",
+        manual_stage_override: true,
+        stage_updated_by: auth?.user?.id ?? null,
         manual_override_at: new Date().toISOString(),
+        ai_suggestion: null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", leadId);
@@ -756,10 +794,11 @@ export default function CrmPipelinePage() {
       tipo: "stage_updated_manual",
       from_stage: prev ?? null,
       to_stage: newStage,
+      is_manual: true,
       payload: { source: "kanban_drag" },
     });
 
-    toast.success("Lead movido com sucesso");
+    toast.success(`Movido para ${stageLabels[newStage] || newStage}`);
   }
 
   return (
@@ -832,6 +871,15 @@ export default function CrmPipelinePage() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setStagesManagerOpen(true)}
+            className="rounded-xl"
+          >
+            <Columns3 size={14} className="mr-1.5" />
+            Gerenciar Etapas
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setReportConfigOpen(true)}
             className="rounded-xl"
           >
@@ -839,6 +887,13 @@ export default function CrmPipelinePage() {
             Configurar Relatórios
           </Button>
           <CrmReportConfigDialog open={reportConfigOpen} onOpenChange={setReportConfigOpen} />
+          <CrmStagesManagerDialog open={stagesManagerOpen} onOpenChange={setStagesManagerOpen} />
+          <LeadStageHistoryDialog
+            leadId={historyLead?.id ?? null}
+            leadName={historyLead?.nome ?? null}
+            stageLabels={stageLabels}
+            onClose={() => setHistoryLead(null)}
+          />
         </div>
       </motion.div>
 
@@ -883,12 +938,22 @@ export default function CrmPipelinePage() {
               </Card>
             </motion.div>
 
-            <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
-              <PipelineScroller stages={STAGES} byStage={byStage} overId={overId} openEdit={openEdit} openNote={openNote} setDeleteLead={setDeleteLead} acceptAiSuggestion={acceptAiSuggestion} dismissAiSuggestion={dismissAiSuggestion} />
-              <DragOverlay>
-                {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
-              </DragOverlay>
-            </DndContext>
+            <LeadHistoryContext.Provider value={setHistoryLead}>
+              <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+                {stages.length === 0 ? (
+                  <Card className="p-10 text-center rounded-2xl border-dashed">
+                    <p className="text-sm text-muted-foreground">
+                      Nenhuma etapa configurada. Use <b>Gerenciar Etapas</b> para criar as colunas do funil.
+                    </p>
+                  </Card>
+                ) : (
+                  <PipelineScroller stages={stages} byStage={byStage} overId={overId} openEdit={openEdit} openNote={openNote} setDeleteLead={setDeleteLead} acceptAiSuggestion={acceptAiSuggestion} dismissAiSuggestion={dismissAiSuggestion} />
+                )}
+                <DragOverlay>
+                  {activeLead && activeStage ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
+                </DragOverlay>
+              </DndContext>
+            </LeadHistoryContext.Provider>
           </motion.div>
         )}
       </AnimatePresence>
