@@ -3896,9 +3896,12 @@ export type Database = {
           group_id: string | null
           group_name: string | null
           id: string
+          leads_novos: number | null
           manual: boolean
           message: string | null
+          nao_respondidos: number | null
           period_key: string
+          respondidos: number | null
           sent_at: string
           status: string
         }
@@ -3908,9 +3911,12 @@ export type Database = {
           group_id?: string | null
           group_name?: string | null
           id?: string
+          leads_novos?: number | null
           manual?: boolean
           message?: string | null
+          nao_respondidos?: number | null
           period_key: string
+          respondidos?: number | null
           sent_at?: string
           status?: string
         }
@@ -3920,9 +3926,12 @@ export type Database = {
           group_id?: string | null
           group_name?: string | null
           id?: string
+          leads_novos?: number | null
           manual?: boolean
           message?: string | null
+          nao_respondidos?: number | null
           period_key?: string
+          respondidos?: number | null
           sent_at?: string
           status?: string
         }
