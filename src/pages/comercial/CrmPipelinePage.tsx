@@ -765,11 +765,18 @@ export default function CrmPipelinePage() {
       arr.map((l) => (l.id === leadId ? { ...l, etapa: newStage, updated_at: new Date().toISOString() } : l)),
     );
 
+    const { data: auth } = await supabase.auth.getUser();
+
+    // Movimentação manual tem prioridade absoluta: trava o lead contra IA/automação.
     const { error } = await supabase
       .from("crm_leads")
       .update({
         etapa: newStage,
+        stage_change_source: "manual",
+        manual_stage_override: true,
+        stage_updated_by: auth?.user?.id ?? null,
         manual_override_at: new Date().toISOString(),
+        ai_suggestion: null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", leadId);
@@ -786,10 +793,11 @@ export default function CrmPipelinePage() {
       tipo: "stage_updated_manual",
       from_stage: prev ?? null,
       to_stage: newStage,
+      is_manual: true,
       payload: { source: "kanban_drag" },
     });
 
-    toast.success("Lead movido com sucesso");
+    toast.success(`Movido para ${stageLabels[newStage] || newStage}`);
   }
 
   return (
