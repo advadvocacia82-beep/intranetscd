@@ -1,0 +1,2 @@
+ALTER TABLE public.crm_report_config DROP CONSTRAINT IF EXISTS crm_report_config_frequency_check;
+ALTER TABLE public.crm_report_config ADD CONSTRAINT crm_report_config_frequency_check CHECK (frequency = ANY (ARRAY['diario'::text,'diario_leads'::text,'semanal'::text,'mensal'::text]));
