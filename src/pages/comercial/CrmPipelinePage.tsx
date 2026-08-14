@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X, CalendarClock } from "lucide-react";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
+import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
 import {
   DndContext,
   DragEndEvent,
@@ -827,6 +828,16 @@ export default function CrmPipelinePage() {
             <LineChartIcon size={14} className="mr-1.5" />
             Analytics
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setReportConfigOpen(true)}
+            className="rounded-xl"
+          >
+            <CalendarClock size={14} className="mr-1.5" />
+            Configurar Relatórios
+          </Button>
+          <CrmReportConfigDialog open={reportConfigOpen} onOpenChange={setReportConfigOpen} />
         </div>
       </motion.div>
 
