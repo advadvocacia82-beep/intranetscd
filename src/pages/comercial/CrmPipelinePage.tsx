@@ -121,7 +121,7 @@ function LeadCard({
       className="relative group"
     >
       {/* Action menu (sits above drag handle, doesn't trigger drag) */}
-      {(onEdit || onNote || onDelete) && (
+      {(onEdit || onNote || onDelete || openHistory) && (
         <div
           className="absolute top-1.5 right-1.5 z-10"
           onPointerDown={(e) => e.stopPropagation()}
@@ -720,16 +720,20 @@ export default function CrmPipelinePage() {
   }, []);
 
   const byStage = useMemo(() => {
-    const map: Record<string, Lead[]> = Object.fromEntries(STAGES.map((s) => [s.id, []]));
+    const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
     for (const l of leads) {
-      const key = l.etapa && map[l.etapa] ? l.etapa : "novo_lead";
+      const key = l.etapa && map[l.etapa] ? l.etapa : firstStageId;
+      if (!map[key]) map[key] = [];
       map[key].push(l);
     }
     return map;
-  }, [leads]);
+  }, [leads, stages, firstStageId]);
 
   const activeLead = useMemo(() => leads.find((l) => l.id === activeId) || null, [activeId, leads]);
-  const activeStage = useMemo(() => STAGES.find((s) => s.id === activeLead?.etapa) || STAGES[0], [activeLead]);
+  const activeStage = useMemo(
+    () => stages.find((s) => s.id === activeLead?.etapa) || stages[0],
+    [activeLead, stages],
+  );
 
   const total = leads.length;
   const ativos = leads.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
@@ -748,7 +752,7 @@ export default function CrmPipelinePage() {
     const newStage = e.over ? String(e.over.id) : null;
     setActiveId(null);
     setOverId(null);
-    if (!newStage || !STAGES.find((s) => s.id === newStage)) return;
+    if (!newStage || !stages.find((s) => s.id === newStage)) return;
 
     const current = leads.find((l) => l.id === leadId);
     if (!current || current.etapa === newStage) return;
@@ -857,6 +861,15 @@ export default function CrmPipelinePage() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setStagesManagerOpen(true)}
+            className="rounded-xl"
+          >
+            <Columns3 size={14} className="mr-1.5" />
+            Gerenciar Etapas
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setReportConfigOpen(true)}
             className="rounded-xl"
           >
@@ -864,6 +877,13 @@ export default function CrmPipelinePage() {
             Configurar Relatórios
           </Button>
           <CrmReportConfigDialog open={reportConfigOpen} onOpenChange={setReportConfigOpen} />
+          <CrmStagesManagerDialog open={stagesManagerOpen} onOpenChange={setStagesManagerOpen} />
+          <LeadStageHistoryDialog
+            leadId={historyLead?.id ?? null}
+            leadName={historyLead?.nome ?? null}
+            stageLabels={stageLabels}
+            onClose={() => setHistoryLead(null)}
+          />
         </div>
       </motion.div>
 
