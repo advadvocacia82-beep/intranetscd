@@ -89,7 +89,9 @@ Deno.serve(async (req) => {
     const internalKey = req.headers.get('x-internal-key');
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const isInternal = internalKey && internalKey === SERVICE_KEY;
+    // Interno = x-internal-key OU Authorization com a service role (cron / funções internas).
+    const isInternal = (internalKey && internalKey === SERVICE_KEY) || (!!token && token === SERVICE_KEY);
+
 
     let callerUserId: string | null = null;
     let isStaff = false;
