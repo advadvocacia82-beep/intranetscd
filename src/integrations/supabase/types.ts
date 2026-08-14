@@ -3847,6 +3847,87 @@ export type Database = {
           },
         ]
       }
+      crm_report_config: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          frequency: string
+          group_id: string | null
+          group_name: string | null
+          id: string
+          month_day: number
+          send_time: string
+          timezone: string
+          updated_at: string
+          weekday: number
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          frequency?: string
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          month_day?: number
+          send_time?: string
+          timezone?: string
+          updated_at?: string
+          weekday?: number
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          frequency?: string
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          month_day?: number
+          send_time?: string
+          timezone?: string
+          updated_at?: string
+          weekday?: number
+        }
+        Relationships: []
+      }
+      crm_report_log: {
+        Row: {
+          error_message: string | null
+          frequency: string
+          group_id: string | null
+          group_name: string | null
+          id: string
+          manual: boolean
+          message: string | null
+          period_key: string
+          sent_at: string
+          status: string
+        }
+        Insert: {
+          error_message?: string | null
+          frequency: string
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          manual?: boolean
+          message?: string | null
+          period_key: string
+          sent_at?: string
+          status?: string
+        }
+        Update: {
+          error_message?: string | null
+          frequency?: string
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          manual?: boolean
+          message?: string | null
+          period_key?: string
+          sent_at?: string
+          status?: string
+        }
+        Relationships: []
+      }
       custas_despesas: {
         Row: {
           cliente_id: string | null
