@@ -660,7 +660,8 @@ export default function CrmPipelinePage() {
     setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
     const { error } = await supabase
       .from("crm_leads")
-      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, updated_at: new Date().toISOString() })
+      // aceite da sugestão é ação humana → conta como movimentação manual
+      .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, stage_change_source: "manual", manual_stage_override: true, manual_override_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", l.id);
     if (error) {
       toast.error("Falha ao aplicar sugestão");
