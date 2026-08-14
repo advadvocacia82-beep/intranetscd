@@ -13,6 +13,35 @@ function isCnjValido(numero?: string | null): boolean {
   return norm(numero).length === 20;
 }
 
+function fail(status: number, mensagem: string, codigo: string) {
+  return new Response(JSON.stringify({ error: mensagem, code: codigo }), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+// Detecta processos arquivados/encerrados a partir das nomenclaturas reais do ADVBox
+// (phase, stage, step, status). Ex.: "ARQUIVADO/ENCERRADO", "ARQUIVADO POR DESINTERESSE
+// CLIENTE", "ARQUIVADO POR DETERMINAÇÃO JUDICIAL", step "ARQUIVAMENTO", "BAIXADO",
+// "EXTINTO", "CANCELADO", "ANALISADO E NÃO DISTRIBUÍDO".
+const RE_ARQUIVADO =
+  /(arquiv|encerrad|baixa\b|baixad|extint|cancelad|desist|improced.*arquiv|nao distribuid|não distribuíd|nao distribuído)/i;
+
+function semAcento(v: unknown) {
+  return asText(v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export function isArquivado(lawsuit: any): boolean {
+  const raw: any = lawsuit?.raw ?? {};
+  const campos = [lawsuit?.status, lawsuit?.phase, raw?.stage, raw?.step, raw?.status, raw?.situation];
+  return campos.some((c) => c && RE_ARQUIVADO.test(semAcento(c)));
+}
+
+
+
 function uniqueByAdvboxId(rows: any[]) {
   const map = new Map<string, any>();
   for (const row of rows ?? []) {
