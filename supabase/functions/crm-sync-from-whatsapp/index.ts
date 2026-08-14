@@ -350,10 +350,8 @@ serve(async (req) => {
     });
   }
 
-  const overrideRecent = manualOverrideAt
-    && (Date.now() - new Date(manualOverrideAt).getTime() < 10 * 60 * 1000)
-    && !interestTrigger
-    && !scheduleConfirmed;
+  // Trava permanente: nenhum gatilho de automação sobrepõe uma movimentação manual.
+  const overrideRecent = manualLock;
 
   let nextStage: Stage = previousStage;
   let stageReason = "no_change";
