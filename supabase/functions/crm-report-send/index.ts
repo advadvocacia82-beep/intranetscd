@@ -300,7 +300,7 @@ serve(async (req) => {
 
     const periodoNome = frequency === "semanal" ? "Semanal" : frequency === "mensal" ? "Mensal" : "Diário";
 
-    const msg = [
+    const fullMsg = [
       `📊 *RELATÓRIO COMERCIAL — SCD ADVOCACIA*`,
       `_${periodoNome}_`,
       ``,
@@ -330,6 +330,10 @@ serve(async (req) => {
       ``,
       `_Gerado automaticamente pelo CRM SCD._`,
     ].join("\n");
+
+    const msg = dailyMsg ?? fullMsg;
+
+
 
     // ── envio via Z-API (mesma integração dos aniversariantes) ────────────────
     const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
@@ -369,6 +373,9 @@ serve(async (req) => {
       error_message: errorMessage,
       message: msg,
       manual,
+      leads_novos: stats.leads_novos,
+      respondidos: stats.respondidos,
+      nao_respondidos: stats.nao_respondidos,
     });
 
     return new Response(
