@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X, CalendarClock } from "lucide-react";
+import { Kanban, TrendingUp, Users, MessageCircle, RefreshCw, MoreVertical, Pencil, StickyNote, Trash2, BarChart3, LayoutGrid, LineChart as LineChartIcon, Sparkles, Bot, Check, X, CalendarClock, Columns3, History } from "lucide-react";
+import { useCrmStages, CrmStage } from "@/hooks/useCrmStages";
+import CrmStagesManagerDialog from "@/components/crm/CrmStagesManagerDialog";
+import LeadStageHistoryDialog from "@/components/crm/LeadStageHistoryDialog";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
 import {
@@ -29,30 +32,35 @@ import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
+/**
+ * Etapas do funil são DINÂMICAS: vêm da tabela `crm_pipeline_stages`.
+ * Nada de lista fixa aqui — o usuário cria/edita/reordena/exclui pelo painel.
+ */
 type Stage = {
   id: string;
   label: string;
   emoji: string;
-  /** classes Tailwind para a faixa superior da coluna */
-  bar: string;
-  /** background do card */
-  cardBg: string;
-  /** cor do badge */
-  badge: string;
+  /** cor base (hex) definida pelo usuário */
+  color: string;
 };
 
-const STAGES: Stage[] = [
-  { id: "novo_lead",            label: "Novo Lead",                    emoji: "🟡", bar: "bg-yellow-400",  cardBg: "bg-yellow-50 dark:bg-yellow-950/30",   badge: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200" },
-  { id: "primeiro_contato",     label: "Primeiro Contato",             emoji: "🟠", bar: "bg-orange-400",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200" },
-  { id: "em_qualificacao",      label: "Em Qualificação",              emoji: "🟠", bar: "bg-orange-600",  cardBg: "bg-orange-50 dark:bg-orange-950/30",   badge: "bg-orange-200 text-orange-900 dark:bg-orange-900/50 dark:text-orange-200" },
-  { id: "qualificado",          label: "Qualificado",                  emoji: "🔵", bar: "bg-blue-500",    cardBg: "bg-blue-50 dark:bg-blue-950/30",       badge: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200" },
-  { id: "encaminhado_humano",   label: "Encaminhado p/ Humano",        emoji: "🟣", bar: "bg-purple-500",  cardBg: "bg-purple-50 dark:bg-purple-950/30",   badge: "bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200" },
-  { id: "em_atendimento",       label: "Em Atendimento",               emoji: "🟢", bar: "bg-green-500",   cardBg: "bg-green-50 dark:bg-green-950/30",     badge: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
-  { id: "agendamento_marcado",  label: "Agendamento Marcado",          emoji: "📅", bar: "bg-sky-400",     cardBg: "bg-sky-50 dark:bg-sky-950/30",         badge: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" },
-  { id: "proposta_enviada",     label: "Proposta Enviada",             emoji: "🧾", bar: "bg-amber-500",   cardBg: "bg-amber-50 dark:bg-amber-950/30",     badge: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
-  { id: "cliente_fechado",      label: "Cliente Fechado",              emoji: "🟢", bar: "bg-emerald-600", cardBg: "bg-emerald-50 dark:bg-emerald-950/30", badge: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" },
-  { id: "perdido",              label: "Perdido / Sem Resposta",       emoji: "⚫", bar: "bg-zinc-600",    cardBg: "bg-zinc-50 dark:bg-zinc-900/40",       badge: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
-];
+function toStage(s: CrmStage): Stage {
+  return { id: s.slug, label: s.name, emoji: s.emoji || "•", color: s.color || "#3b82f6" };
+}
+
+/** hex + alpha → rgba (para faixas/badges/cards sem hardcodar Tailwind) */
+function tint(hex: string, alpha: number) {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(full || "3b82f6", 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Abre o histórico de movimentações do lead (injetado pela página). */
+const LeadHistoryContext = createContext<((l: Lead) => void) | null>(null);
 
 type AiSuggestion = {
   to_stage: string;
