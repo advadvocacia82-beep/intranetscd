@@ -319,7 +319,9 @@ async function syncCliente(sb: any, portalClienteId: string) {
     );
     const upsertRow = {
       portal_cliente_id: pc.id,
+      arquivado: false,
       advbox_process_id: advboxProcessId,
+
       advbox_client_id: advboxClientId,
       numero_processo: numeroProcesso,
       nome_simples: nomeSimples,
