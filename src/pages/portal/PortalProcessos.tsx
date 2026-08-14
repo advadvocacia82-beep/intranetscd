@@ -99,12 +99,16 @@ export default function PortalProcessos() {
         <div className="flex-1 min-w-0 text-xs">
           {mostrarSincronizando ? (
             <p className="text-foreground">Sincronizando seus processos…</p>
+          ) : houveErro ? (
+            <p className="text-destructive">
+              Não foi possível atualizar seus processos agora. Tente novamente em alguns instantes.
+            </p>
           ) : ultimaSync ? (
             <p className="text-muted-foreground">
               Última atualização: {formatDistanceToNow(ultimaSync, { locale: ptBR, addSuffix: true })}
             </p>
           ) : (
-            <p className="text-muted-foreground">Aguardando primeira sincronização…</p>
+            <p className="text-muted-foreground">Toque em “Atualizar” para buscar seus processos.</p>
           )}
         </div>
       </Card>
@@ -116,14 +120,21 @@ export default function PortalProcessos() {
           </div>
           <div className="space-y-1.5">
             <p className="text-base font-semibold">
-              {mostrarSincronizando ? "Sincronizando seus processos…" : "Estamos verificando seus processos no sistema do escritório."}
+              {mostrarSincronizando
+                ? "Sincronizando seus processos…"
+                : houveErro
+                  ? "Não foi possível carregar seus processos agora."
+                  : "Nenhum processo ativo encontrado."}
             </p>
             <p className="text-xs text-muted-foreground">
               {mostrarSincronizando
                 ? "Isso pode levar alguns instantes na primeira vez."
-                : "Se você acredita que já deveria ter processos aqui, fale com o escritório."}
+                : houveErro
+                  ? "Tente novamente em alguns instantes."
+                  : "Processos arquivados ou encerrados não aparecem aqui. Se acredita que deveria ter processos ativos, fale com o escritório."}
             </p>
           </div>
+
           <Button asChild size="sm" className="h-10 bg-[#25D366] hover:bg-[#20bd5a] text-white">
             <a href={WA_LINK} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="w-4 h-4 mr-1.5" /> Falar com o Escritório
