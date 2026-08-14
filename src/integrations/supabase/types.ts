@@ -3656,6 +3656,44 @@ export type Database = {
           },
         ]
       }
+      crm_lead_stage_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          from_stage: string | null
+          id: string
+          lead_id: string
+          source: string
+          to_stage: string | null
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          from_stage?: string | null
+          id?: string
+          lead_id: string
+          source?: string
+          to_stage?: string | null
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          from_stage?: string | null
+          id?: string
+          lead_id?: string
+          source?: string
+          to_stage?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_lead_stage_history_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "crm_leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_leads: {
         Row: {
           ai_last_reason: string | null
@@ -3670,6 +3708,7 @@ export type Database = {
           last_message_at: string | null
           last_message_preview: string | null
           manual_override_at: string | null
+          manual_stage_override: boolean
           meta_ads_campaign: string | null
           nome: string
           observacoes: string | null
@@ -3677,6 +3716,9 @@ export type Database = {
           pontuacao: number
           profile_picture_url: string | null
           responsavel_id: string | null
+          stage_change_source: string
+          stage_updated_at: string | null
+          stage_updated_by: string | null
           status: string
           telefone: string | null
           updated_at: string
@@ -3695,6 +3737,7 @@ export type Database = {
           last_message_at?: string | null
           last_message_preview?: string | null
           manual_override_at?: string | null
+          manual_stage_override?: boolean
           meta_ads_campaign?: string | null
           nome: string
           observacoes?: string | null
@@ -3702,6 +3745,9 @@ export type Database = {
           pontuacao?: number
           profile_picture_url?: string | null
           responsavel_id?: string | null
+          stage_change_source?: string
+          stage_updated_at?: string | null
+          stage_updated_by?: string | null
           status?: string
           telefone?: string | null
           updated_at?: string
@@ -3720,6 +3766,7 @@ export type Database = {
           last_message_at?: string | null
           last_message_preview?: string | null
           manual_override_at?: string | null
+          manual_stage_override?: boolean
           meta_ads_campaign?: string | null
           nome?: string
           observacoes?: string | null
@@ -3727,6 +3774,9 @@ export type Database = {
           pontuacao?: number
           profile_picture_url?: string | null
           responsavel_id?: string | null
+          stage_change_source?: string
+          stage_updated_at?: string | null
+          stage_updated_by?: string | null
           status?: string
           telefone?: string | null
           updated_at?: string
@@ -3846,6 +3896,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      crm_pipeline_stages: {
+        Row: {
+          color: string
+          created_at: string
+          emoji: string | null
+          id: string
+          is_active: boolean
+          name: string
+          position: number
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          emoji?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          position?: number
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          emoji?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          position?: number
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       crm_report_config: {
         Row: {
