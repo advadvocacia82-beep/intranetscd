@@ -114,6 +114,7 @@ function LeadCard({
   onDismissAi?: (l: Lead) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
+  const openHistory = useContext(LeadHistoryContext);
   return (
     <div
       ref={setNodeRef}
@@ -928,12 +929,22 @@ export default function CrmPipelinePage() {
               </Card>
             </motion.div>
 
-            <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
-              <PipelineScroller stages={STAGES} byStage={byStage} overId={overId} openEdit={openEdit} openNote={openNote} setDeleteLead={setDeleteLead} acceptAiSuggestion={acceptAiSuggestion} dismissAiSuggestion={dismissAiSuggestion} />
-              <DragOverlay>
-                {activeLead ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
-              </DragOverlay>
-            </DndContext>
+            <LeadHistoryContext.Provider value={setHistoryLead}>
+              <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+                {stages.length === 0 ? (
+                  <Card className="p-10 text-center rounded-2xl border-dashed">
+                    <p className="text-sm text-muted-foreground">
+                      Nenhuma etapa configurada. Use <b>Gerenciar Etapas</b> para criar as colunas do funil.
+                    </p>
+                  </Card>
+                ) : (
+                  <PipelineScroller stages={stages} byStage={byStage} overId={overId} openEdit={openEdit} openNote={openNote} setDeleteLead={setDeleteLead} acceptAiSuggestion={acceptAiSuggestion} dismissAiSuggestion={dismissAiSuggestion} />
+                )}
+                <DragOverlay>
+                  {activeLead && activeStage ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
+                </DragOverlay>
+              </DndContext>
+            </LeadHistoryContext.Provider>
           </motion.div>
         )}
       </AnimatePresence>
