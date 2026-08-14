@@ -148,10 +148,9 @@ serve(async (req) => {
     const byStage: Record<string, number> = {};
     for (const s of STAGES) byStage[s.id] = 0;
     for (const l of all) {
-      const key = l.etapa && key0(l.etapa) in byStage ? l.etapa : "novo_lead";
+      const key = l.etapa && l.etapa in byStage ? l.etapa : "novo_lead";
       byStage[key] = (byStage[key] || 0) + 1;
     }
-    function key0(k: string) { return k; }
 
     const total = all.length;
     const ativos = all.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
