@@ -88,18 +88,8 @@ type Lead = {
   manual_override_at?: string | null;
 };
 
-const STAGE_LABEL: Record<string, string> = {
-  novo_lead: "Novo Lead",
-  primeiro_contato: "Primeiro Contato",
-  em_qualificacao: "Em Qualificação",
-  qualificado: "Qualificado",
-  encaminhado_humano: "Encaminhado p/ Humano",
-  em_atendimento: "Em Atendimento",
-  agendamento_marcado: "Agendamento Marcado",
-  proposta_enviada: "Proposta Enviada",
-  cliente_fechado: "Cliente Fechado",
-  perdido: "Perdido",
-};
+/** Preenchido a partir de `crm_pipeline_stages` (slug → nome). */
+const STAGE_LABEL: Record<string, string> = {};
 
 function initials(name?: string | null) {
   if (!name) return "?";
@@ -157,6 +147,11 @@ function LeadCard({
                   <StickyNote size={14} className="mr-2" /> Observação
                 </DropdownMenuItem>
               )}
+              {openHistory && (
+                <DropdownMenuItem onSelect={() => openHistory(lead)}>
+                  <History size={14} className="mr-2" /> Histórico
+                </DropdownMenuItem>
+              )}
               {onDelete && (
                 <DropdownMenuItem
                   onSelect={() => onDelete(lead)}
@@ -172,7 +167,8 @@ function LeadCard({
 
       <div {...listeners} {...attributes} className="cursor-grab active:cursor-grabbing">
         <Card
-          className={`p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${stage.cardBg}`}
+          className="p-3 pr-8 rounded-xl border border-border/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
+          style={{ backgroundColor: tint(stage.color, 0.07) }}
         >
           <div className="flex items-start gap-2.5">
             <Avatar className="h-9 w-9 shrink-0">
@@ -304,13 +300,19 @@ function StageColumn({
       aria-label={`Etapa ${stage.label}${positionLabel} — ${leads.length} ${leads.length === 1 ? "lead" : "leads"}`}
       className="min-w-[280px] w-[280px] flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-xl"
     >
-      <div className={`h-1.5 rounded-t-xl ${stage.bar}`} aria-hidden="true" />
+      <div className="h-1.5 rounded-t-xl" style={{ backgroundColor: stage.color }} aria-hidden="true" />
       <div className="px-3 py-2 bg-card border-x border-b border-border/60 rounded-b-xl flex items-center gap-2">
         <span className="text-base leading-none" aria-hidden="true">{stage.emoji}</span>
         <span className="text-xs font-semibold uppercase tracking-wide text-foreground truncate">
           {stage.label}
         </span>
-        <Badge className={`ml-auto text-[10px] ${stage.badge} border-0`} aria-label={`${leads.length} leads`}>{leads.length}</Badge>
+        <Badge
+          className="ml-auto text-[10px] border-0 text-foreground"
+          style={{ backgroundColor: tint(stage.color, 0.22) }}
+          aria-label={`${leads.length} leads`}
+        >
+          {leads.length}
+        </Badge>
       </div>
       <div
         ref={setNodeRef}
@@ -567,6 +569,21 @@ export default function CrmPipelinePage() {
   const [overId, setOverId] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("funil");
   const [reportConfigOpen, setReportConfigOpen] = useState(false);
+  const [stagesManagerOpen, setStagesManagerOpen] = useState(false);
+  const [historyLead, setHistoryLead] = useState<Lead | null>(null);
+
+  // Etapas dinâmicas (fonte da verdade: crm_pipeline_stages)
+  const { stages: dbStages } = useCrmStages();
+  const stages = useMemo(() => dbStages.map(toStage), [dbStages]);
+  const stageLabels = useMemo(
+    () => Object.fromEntries(stages.map((s) => [s.id, s.label])) as Record<string, string>,
+    [stages],
+  );
+  useEffect(() => {
+    for (const k of Object.keys(STAGE_LABEL)) delete STAGE_LABEL[k];
+    Object.assign(STAGE_LABEL, stageLabels);
+  }, [stageLabels]);
+  const firstStageId = stages[0]?.id ?? "novo_lead";
 
   // Action dialogs state
   const [editLead, setEditLead] = useState<Lead | null>(null);
