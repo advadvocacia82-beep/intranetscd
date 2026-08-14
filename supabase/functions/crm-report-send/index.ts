@@ -93,6 +93,10 @@ serve(async (req) => {
       periodStart = new Date(now.getTime() - 30 * 86400000);
       periodKey = `${z.year}-${z.month}-mensal`;
       periodLabel = `${fmtDate(periodStart.toISOString())} a ${z.dmy}`;
+    } else if (frequency === "diario_leads") {
+      periodStart = new Date(`${z.ymd}T00:00:00-03:00`);
+      periodKey = `${z.ymd}-leads`;
+      periodLabel = z.dmy;
     } else {
       periodStart = new Date(`${z.ymd}T00:00:00-03:00`);
       periodKey = z.ymd;
