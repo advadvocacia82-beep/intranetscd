@@ -141,6 +141,123 @@ serve(async (req) => {
       }
     }
 
+    // ── RELATÓRIO DIÁRIO DE LEADS ─────────────────────────────────────────────
+    let dailyMsg: string | null = null;
+    const stats: { leads_novos: number | null; respondidos: number | null; nao_respondidos: number | null } =
+      { leads_novos: null, respondidos: null, nao_respondidos: null };
+
+    if (frequency === "diario_leads") {
+      const dayStartIso = new Date(`${z.ymd}T00:00:00-03:00`).toISOString();
+      const dayEndIso = new Date(`${z.ymd}T23:59:59-03:00`).toISOString();
+
+      const { data: todayLeads, error: tlErr } = await supabase
+        .from("crm_leads")
+        .select("id, nome, telefone, created_at, whatsapp_conversation_id")
+        .gte("created_at", dayStartIso)
+        .lte("created_at", dayEndIso)
+        .order("created_at", { ascending: true })
+        .limit(5000);
+      if (tlErr) throw tlErr;
+      const novos = todayLeads || [];
+
+      // conversas vinculadas ao lead (campo direto + vínculo reverso)
+      const convByLead = new Map<string, Set<string>>();
+      const addConv = (leadId: string, convId?: string | null) => {
+        if (!convId) return;
+        if (!convByLead.has(leadId)) convByLead.set(leadId, new Set());
+        convByLead.get(leadId)!.add(convId);
+      };
+      for (const l of novos) addConv(l.id, l.whatsapp_conversation_id as string | null);
+      if (novos.length) {
+        const ids = novos.map((l) => l.id);
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data: convs } = await supabase
+            .from("whatsapp_conversations")
+            .select("id, lead_id")
+            .in("lead_id", ids.slice(i, i + 200));
+          for (const c of convs || []) addConv(c.lead_id as string, c.id as string);
+        }
+      }
+
+      // mensagens reais das conversas (do dia)
+      const allConvIds = [...new Set([...convByLead.values()].flatMap((s) => [...s]))];
+      const msgsByConv = new Map<string, { from_contact: boolean; at: number }[]>();
+      for (let i = 0; i < allConvIds.length; i += 150) {
+        const { data: msgs } = await supabase
+          .from("whatsapp_messages")
+          .select("conversation_id, is_from_contact, created_at")
+          .in("conversation_id", allConvIds.slice(i, i + 150))
+          .gte("created_at", dayStartIso)
+          .order("created_at", { ascending: true })
+          .limit(20000);
+        for (const m of msgs || []) {
+          const arr = msgsByConv.get(m.conversation_id as string) || [];
+          arr.push({ from_contact: !!m.is_from_contact, at: new Date(m.created_at as string).getTime() });
+          msgsByConv.set(m.conversation_id as string, arr);
+        }
+      }
+
+      const pendentes: { label: string; hora: string }[] = [];
+      const tempos: number[] = [];
+      let respondidos = 0;
+
+      const hhmm = (iso: string) => {
+        const p = new Intl.DateTimeFormat("pt-BR", {
+          timeZone: cfg?.timezone || TZ, hour: "2-digit", minute: "2-digit", hour12: false,
+        }).format(new Date(iso));
+        return p;
+      };
+
+      for (const l of novos) {
+        const events = [...(convByLead.get(l.id) || [])]
+          .flatMap((cid) => msgsByConv.get(cid) || [])
+          .sort((a, b) => a.at - b.at);
+        const firstInbound = events.find((e) => e.from_contact)?.at ?? new Date(l.created_at as string).getTime();
+        const firstReply = events.find((e) => !e.from_contact && e.at >= firstInbound)?.at;
+        if (firstReply) {
+          respondidos++;
+          tempos.push(Math.max(0, Math.round((firstReply - firstInbound) / 60000)));
+        } else {
+          const nome = (l.nome || "").trim();
+          const label = nome && !/^cliente|^lead|^sem nome/i.test(nome) ? nome : (l.telefone || "Sem identificação");
+          pendentes.push({ label, hora: hhmm(l.created_at as string) });
+        }
+      }
+
+      const total = novos.length;
+      const naoRespondidos = total - respondidos;
+      const taxa = total ? Math.round((respondidos / total) * 100) : 0;
+      const tempoMedio = tempos.length ? Math.round(tempos.reduce((a, b) => a + b, 0) / tempos.length) : null;
+
+      stats.leads_novos = total;
+      stats.respondidos = respondidos;
+      stats.nao_respondidos = naoRespondidos;
+
+      dailyMsg = [
+        `📊 *RELATÓRIO DIÁRIO DE LEADS — SCD ADVOCACIA*`,
+        ``,
+        `📅 Data: ${periodLabel}`,
+        ``,
+        `👥 Novos leads recebidos hoje: ${total}`,
+        `✅ Leads respondidos: ${respondidos}`,
+        `❌ Leads ainda não respondidos: ${naoRespondidos}`,
+        `📈 Taxa de resposta: ${taxa}%`,
+        `⏱️ Tempo médio para primeira resposta: ${tempoMedio === null ? "—" : `${tempoMedio} minutos`}`,
+        ``,
+        ...(pendentes.length
+          ? [
+              `❌ *LEADS NÃO RESPONDIDOS*`,
+              ``,
+              ...pendentes.slice(0, 40).map((p) => `• ${p.label} — ${p.hora}`),
+              ...(pendentes.length > 40 ? [`• ... e mais ${pendentes.length - 40}`] : []),
+            ]
+          : [`✅ Todos os novos leads de hoje foram respondidos.`]),
+        ``,
+        `_Gerado automaticamente pelo CRM SCD._`,
+      ].join("\n");
+    }
+
+
     // ── dados reais do CRM ────────────────────────────────────────────────────
     const { data: leads, error: leadsErr } = await supabase
       .from("crm_leads")
