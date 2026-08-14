@@ -16,7 +16,7 @@ type Config = {
   enabled: boolean;
   group_id: string | null;
   group_name: string | null;
-  frequency: "diario" | "semanal" | "mensal";
+  frequency: "diario" | "diario_leads" | "semanal" | "mensal";
   send_time: string;
   weekday: number;
   month_day: number;
@@ -47,7 +47,7 @@ function nextRun(cfg: Config | null) {
   const d = new Date();
   d.setSeconds(0, 0);
   d.setHours(h || 0, m || 0);
-  if (cfg.frequency === "diario") {
+  if (cfg.frequency === "diario" || cfg.frequency === "diario_leads") {
     if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
   } else if (cfg.frequency === "semanal") {
     let guard = 0;
@@ -92,7 +92,7 @@ export default function CrmReportConfigDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_report_log" as any)
-        .select("id, sent_at, status, group_name, frequency, error_message")
+        .select("id, sent_at, status, group_name, frequency, error_message, leads_novos, respondidos, nao_respondidos")
         .order("sent_at", { ascending: false })
         .limit(8);
       if (error) throw error;
@@ -247,7 +247,8 @@ export default function CrmReportConfigDialog({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="diario">Diário</SelectItem>
+                    <SelectItem value="diario_leads">Diário — Novos leads do dia</SelectItem>
+                    <SelectItem value="diario">Diário — Funil completo</SelectItem>
                     <SelectItem value="semanal">Semanal</SelectItem>
                     <SelectItem value="mensal">Mensal</SelectItem>
                   </SelectContent>
@@ -339,6 +340,11 @@ export default function CrmReportConfigDialog({
                       )}
                       <span className="truncate">{l.group_name || "—"}</span>
                       <span className="text-muted-foreground">· {l.frequency}</span>
+                      {l.leads_novos !== null && l.leads_novos !== undefined && (
+                        <span className="text-muted-foreground shrink-0">
+                          · {l.leads_novos} novos / {l.respondidos ?? 0} resp. / {l.nao_respondidos ?? 0} pend.
+                        </span>
+                      )}
                       <span className="ml-auto text-muted-foreground shrink-0">{fmtDT(l.sent_at)}</span>
                     </div>
                   ))}
