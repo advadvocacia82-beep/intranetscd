@@ -350,7 +350,7 @@ serve(async (req) => {
     // Após handoff: humano responde → em_atendimento
     // (agendamento_marcado NUNCA é setado aqui — só em crm-analyze-lead quando
     // o atendente HUMANO confirmar data + hora específicas)
-    if (hasHumanReply && (handoffSent || STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("encaminhado_humano"))) {
+    if (hasHumanReply && (handoffSent || ordIdx(previousStage) >= ordIdx("encaminhado_humano"))) {
       nextStage = "em_atendimento";
       stageReason = "human_reply_after_handoff";
     }
@@ -374,7 +374,7 @@ serve(async (req) => {
     // Pedido de proposta/valores → proposta_enviada APENAS se já qualificado
     // (não escala mais para humano se não-qualificado; agente continua qualificando)
     else if (proposalTrigger
-      && STAGE_ORDER.indexOf(previousStage) >= STAGE_ORDER.indexOf("qualificado")) {
+      && ordIdx(previousStage) >= ordIdx("qualificado")) {
       nextStage = "proposta_enviada";
       stageReason = `proposal_requested:${proposalTrigger}`;
     }
@@ -420,7 +420,7 @@ serve(async (req) => {
       stageReason = "first_inbound";
     }
 
-    if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(previousStage)
+    if (ordIdx(nextStage) < ordIdx(previousStage)
         && !["perdido", "cliente_fechado"].includes(previousStage)) {
       nextStage = previousStage;
       stageReason = `no_regression:${stageReason}`;
@@ -437,7 +437,7 @@ serve(async (req) => {
     .eq("id", leadId)
     .maybeSingle();
   const currentDbStage = (currentLead?.etapa as Stage) || previousStage;
-  if (STAGE_ORDER.indexOf(nextStage) < STAGE_ORDER.indexOf(currentDbStage)
+  if (ordIdx(nextStage) < ordIdx(currentDbStage)
       && !["perdido", "cliente_fechado"].includes(currentDbStage)) {
     stageReason = `race_no_regression:${stageReason}`;
     nextStage = currentDbStage;
