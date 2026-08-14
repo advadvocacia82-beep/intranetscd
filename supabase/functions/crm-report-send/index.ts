@@ -116,7 +116,7 @@ serve(async (req) => {
       // janela de 59 min após o horário alvo (cron de 30 em 30 min)
       const dueTime = nowMin >= targetMin && nowMin - targetMin <= 59;
       const dueDay =
-        frequency === "diario" ? true :
+        frequency === "diario" || frequency === "diario_leads" ? true :
         frequency === "semanal" ? z.weekday === (cfg.weekday ?? 1) :
         z.day === (cfg.month_day ?? 1);
       if (!dueTime || !dueDay) {
