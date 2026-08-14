@@ -197,16 +197,19 @@ serve(async (req) => {
         }
       }
 
-      const pendentes: { label: string; hora: string }[] = [];
+      type LeadRow = { label: string; tel: string; chegada: string; resposta: string | null; mins: number | null };
+      const respondidosList: LeadRow[] = [];
+      const pendentes: LeadRow[] = [];
       const tempos: number[] = [];
-      let respondidos = 0;
 
-      const hhmm = (iso: string) => {
-        const p = new Intl.DateTimeFormat("pt-BR", {
-          timeZone: cfg?.timezone || TZ, hour: "2-digit", minute: "2-digit", hour12: false,
-        }).format(new Date(iso));
-        return p;
-      };
+      const fmt = (ms: number, withDate = false) =>
+        new Intl.DateTimeFormat("pt-BR", {
+          timeZone: cfg?.timezone || TZ,
+          ...(withDate ? { day: "2-digit", month: "2-digit" } : {}),
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(ms));
 
       for (const l of novos) {
         const events = [...(convByLead.get(l.id) || [])]
@@ -214,16 +217,20 @@ serve(async (req) => {
           .sort((a, b) => a.at - b.at);
         const firstInbound = events.find((e) => e.from_contact)?.at ?? new Date(l.created_at as string).getTime();
         const firstReply = events.find((e) => !e.from_contact && e.at >= firstInbound)?.at;
+        const nome = (l.nome || "").trim();
+        const label = nome && !/^cliente|^lead|^sem nome/i.test(nome) ? nome : (l.telefone || "Sem identificação");
+        const tel = (l.telefone || "").trim();
+        const chegada = fmt(new Date(l.created_at as string).getTime(), true);
         if (firstReply) {
-          respondidos++;
-          tempos.push(Math.max(0, Math.round((firstReply - firstInbound) / 60000)));
+          const mins = Math.max(0, Math.round((firstReply - firstInbound) / 60000));
+          tempos.push(mins);
+          respondidosList.push({ label, tel, chegada, resposta: fmt(firstReply, true), mins });
         } else {
-          const nome = (l.nome || "").trim();
-          const label = nome && !/^cliente|^lead|^sem nome/i.test(nome) ? nome : (l.telefone || "Sem identificação");
-          pendentes.push({ label, hora: hhmm(l.created_at as string) });
+          pendentes.push({ label, tel, chegada, resposta: null, mins: null });
         }
       }
 
+      const respondidos = respondidosList.length;
       const total = novos.length;
       const naoRespondidos = total - respondidos;
       const taxa = total ? Math.round((respondidos / total) * 100) : 0;
@@ -232,6 +239,10 @@ serve(async (req) => {
       stats.leads_novos = total;
       stats.respondidos = respondidos;
       stats.nao_respondidos = naoRespondidos;
+
+      const line = (r: LeadRow) =>
+        `• *${r.label}*${r.tel ? ` (${r.tel})` : ""}\n   🕐 Chegou: ${r.chegada}` +
+        (r.resposta ? `\n   ✅ Respondido: ${r.resposta} (${r.mins} min)` : `\n   ❌ Sem resposta`);
 
       dailyMsg = [
         `📊 *RELATÓRIO DIÁRIO DE LEADS — SCD ADVOCACIA*`,
@@ -244,11 +255,20 @@ serve(async (req) => {
         `📈 Taxa de resposta: ${taxa}%`,
         `⏱️ Tempo médio para primeira resposta: ${tempoMedio === null ? "—" : `${tempoMedio} minutos`}`,
         ``,
+        ...(respondidosList.length
+          ? [
+              `✅ *LEADS RESPONDIDOS*`,
+              ``,
+              ...respondidosList.slice(0, 40).map(line),
+              ...(respondidosList.length > 40 ? [`• ... e mais ${respondidosList.length - 40}`] : []),
+              ``,
+            ]
+          : []),
         ...(pendentes.length
           ? [
               `❌ *LEADS NÃO RESPONDIDOS*`,
               ``,
-              ...pendentes.slice(0, 40).map((p) => `• ${p.label} — ${p.hora}`),
+              ...pendentes.slice(0, 40).map(line),
               ...(pendentes.length > 40 ? [`• ... e mais ${pendentes.length - 40}`] : []),
             ]
           : [`✅ Todos os novos leads de hoje foram respondidos.`]),
@@ -256,6 +276,7 @@ serve(async (req) => {
         `_Gerado automaticamente pelo CRM SCD._`,
       ].join("\n");
     }
+
 
 
     // ── dados reais do CRM ────────────────────────────────────────────────────
