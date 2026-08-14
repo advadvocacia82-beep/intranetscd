@@ -25,7 +25,7 @@ function fail(status: number, mensagem: string, codigo: string) {
 // CLIENTE", "ARQUIVADO POR DETERMINAÇÃO JUDICIAL", step "ARQUIVAMENTO", "BAIXADO",
 // "EXTINTO", "CANCELADO", "ANALISADO E NÃO DISTRIBUÍDO".
 const RE_ARQUIVADO =
-  /(arquiv|encerrad|baixa\b|baixad|extint|cancelad|desist|improced.*arquiv|nao distribuid|não distribuíd|nao distribuído)/i;
+  /(arquiv|encerrad|baixa\b|baixad|extint|cancelad|desist|desinteresse|improced.*arquiv|nao distribuid|não distribuíd|nao distribuído)/i;
 
 function semAcento(v: unknown) {
   return asText(v)
