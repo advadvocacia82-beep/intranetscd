@@ -449,22 +449,30 @@ serve(async (req) => {
       stageReason = `no_regression:${stageReason}`;
     }
   } else {
-    stageReason = "manual_override_recent";
+    stageReason = "manual_stage_override";
   }
 
   // Proteção contra race condition: outra função pode ter movido o card enquanto
-  // este sync calculava a etapa. Releia a etapa atual e nunca sobrescreva avanço.
+  // este sync calculava a etapa. Releia a etapa atual e nunca sobrescreva avanço
+  // nem uma movimentação manual feita durante o processamento.
   const { data: currentLead } = await supabase
     .from("crm_leads")
-    .select("etapa")
+    .select("etapa, manual_stage_override")
     .eq("id", leadId)
     .maybeSingle();
   const currentDbStage = (currentLead?.etapa as Stage) || previousStage;
-  if (ordIdx(nextStage) < ordIdx(currentDbStage)
+  if (currentLead?.manual_stage_override) {
+    manualLock = true;
+    nextStage = currentDbStage;
+    stageReason = "manual_stage_override";
+  } else if (ordIdx(nextStage) < ordIdx(currentDbStage)
       && !["perdido", "cliente_fechado"].includes(currentDbStage)) {
     stageReason = `race_no_regression:${stageReason}`;
     nextStage = currentDbStage;
   }
+
+  // Etapa precisa existir no funil configurado
+  const stageKnown = Object.keys(STAGE_POSITIONS).length === 0 || nextStage in STAGE_POSITIONS;
 
   const patch: any = {
     last_message_at: lastInbound.created_at || conv.last_message_at,
@@ -474,7 +482,12 @@ serve(async (req) => {
   };
   if (finalName && (!existingLead?.nome || existingLead.nome === "Lead sem nome")) patch.nome = finalName;
   if (conv.profile_picture_url && !existingLead?.profile_picture_url) patch.profile_picture_url = conv.profile_picture_url;
-  if (nextStage !== previousStage) patch.etapa = nextStage;
+  if (!manualLock && stageKnown && nextStage !== previousStage) {
+    patch.etapa = nextStage;
+    patch.stage_change_source = "automation";
+  } else {
+    nextStage = previousStage;
+  }
   if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) patch.status = "qualificado";
 
   await supabase.from("crm_leads").update(patch).eq("id", leadId);
