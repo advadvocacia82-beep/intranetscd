@@ -15,11 +15,33 @@ type Stage =
   | "encaminhado_humano" | "em_atendimento" | "agendamento_marcado"
   | "proposta_enviada" | "cliente_fechado" | "perdido";
 
+/** Ordem padrão (fallback). A ordem real vem de crm_pipeline_stages.position. */
 const STAGE_ORDER: Stage[] = [
   "novo_lead", "primeiro_contato", "em_qualificacao", "qualificado",
   "encaminhado_humano", "em_atendimento", "agendamento_marcado",
   "proposta_enviada", "cliente_fechado", "perdido",
 ];
+
+/** Ordem dinâmica carregada do banco (slug → posição). */
+let STAGE_POSITIONS: Record<string, number> = {};
+
+async function loadStageOrder(supabase: any) {
+  const { data } = await supabase
+    .from("crm_pipeline_stages")
+    .select("slug,position")
+    .eq("is_active", true)
+    .order("position", { ascending: true });
+  if (data?.length) {
+    STAGE_POSITIONS = Object.fromEntries(data.map((s: any, i: number) => [s.slug, s.position ?? i]));
+  }
+}
+
+/** Índice de ordenação da etapa, respeitando a ordem configurada pelo usuário. */
+function ordIdx(stage: string) {
+  if (stage in STAGE_POSITIONS) return STAGE_POSITIONS[stage];
+  const i = STAGE_ORDER.indexOf(stage as Stage);
+  return i >= 0 ? i : 0;
+}
 
 // === Gatilhos refinados (humanizados, contexto autismo/previdenciário/bancário) ===
 
