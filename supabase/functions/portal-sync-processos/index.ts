@@ -275,17 +275,36 @@ async function syncCliente(sb: any, portalClienteId: string) {
       .range(from, to),
   );
   const lawsuitsComMov = new Set(movsCount.map((m: any) => Number(m.lawsuit_id)));
-  const processosComMov = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
+  const comMovimento = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
+
+  // Regra obrigatória: processos arquivados/encerrados NÃO vão para o Portal do Cliente.
+  const arquivados = comMovimento.filter((l: any) => isArquivado(l));
+  const processosComMov = comMovimento.filter((l: any) => !isArquivado(l));
+  result.arquivados_ocultos = arquivados.length;
+
+  // Marca como arquivado o que já estava vinculado e hoje está encerrado.
+  if (arquivados.length) {
+    const ids = arquivados.map((l: any) => asText(l.advbox_id)).filter(Boolean);
+    const { error: arqErr } = await sb
+      .from('portal_processos_vinculados')
+      .update({ arquivado: true })
+      .eq('portal_cliente_id', pc.id)
+      .in('advbox_process_id', ids);
+    if (arqErr) console.error('[portal-sync-processos] marcar arquivados', arqErr);
+  }
 
   if (!processosComMov.length) {
     result.status = 'sem_andamentos';
-    result.mensagem = 'Nenhum processo com andamentos encontrado no ADVBox';
+    result.mensagem = arquivados.length
+      ? 'Cliente possui apenas processos arquivados/encerrados'
+      : 'Nenhum processo com andamentos encontrado no ADVBox';
     await marcarSync(sb, pc.id, result);
     return result;
   }
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
+
   for (const l of processosComMov) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
