@@ -283,11 +283,13 @@ serve(async (req) => {
 
   let leadId: string | null = null;
   let previousStage: Stage = "novo_lead";
-  let manualOverrideAt: string | null = null;
+  let manualLock = false;
+
+  await loadStageOrder(supabase);
 
   const { data: leadByConversation } = await supabase
     .from("crm_leads")
-    .select("id, nome, etapa, manual_override_at, profile_picture_url")
+    .select("id, nome, etapa, manual_stage_override, profile_picture_url")
     .eq("whatsapp_conversation_id", conv.id)
     .order("updated_at", { ascending: false })
     .limit(1)
@@ -297,7 +299,7 @@ serve(async (req) => {
   if (!existingLead && phone) {
     const { data: leadByPhone } = await supabase
       .from("crm_leads")
-      .select("id, nome, etapa, manual_override_at, profile_picture_url, whatsapp_conversation_id, updated_at")
+      .select("id, nome, etapa, manual_stage_override, profile_picture_url, whatsapp_conversation_id, updated_at")
       .eq("telefone", phone)
       .order("updated_at", { ascending: false })
       .limit(1)
@@ -308,7 +310,8 @@ serve(async (req) => {
   if (existingLead) {
     leadId = existingLead.id;
     previousStage = (existingLead.etapa as Stage) || "novo_lead";
-    manualOverrideAt = existingLead.manual_override_at;
+    // Movimentação manual é definitiva: automação nunca reverte o card.
+    manualLock = !!existingLead.manual_stage_override;
   } else {
     const { data: admin } = await supabase
       .from("user_roles")
