@@ -18,8 +18,9 @@ export default function PortalProcessos() {
   const { cliente, loading: clienteLoading, refetch: refetchCliente } = usePortalCliente();
   const qc = useQueryClient();
   const [syncing, setSyncing] = useState(false);
+  const [erroSync, setErroSync] = useState(false);
 
-  const { data: processos = [], isLoading, refetch: refetchProcessos } = useQuery({
+  const { data: processos = [], isLoading, isError, refetch: refetchProcessos } = useQuery({
     queryKey: ["portal-processos-v", cliente?.id],
     enabled: !!cliente?.id,
     queryFn: async () => {
@@ -27,6 +28,7 @@ export default function PortalProcessos() {
         .from("portal_processos_vinculados" as any)
         .select("*, portal_movimentacoes(count)")
         .eq("portal_cliente_id", cliente!.id)
+        .eq("arquivado", false)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       return ((data || []) as any[]).filter((p) => {
@@ -40,28 +42,36 @@ export default function PortalProcessos() {
   const sincronizar = async () => {
     if (!cliente?.id || syncing) return;
     setSyncing(true);
+    setErroSync(false);
     try {
       const { data, error } = await supabase.functions.invoke("portal-sync-processos", {
         body: { portal_cliente_id: cliente.id },
       });
-      if (error || (data as any)?.error) throw new Error((data as any)?.error || error!.message);
+      if (error || (data as any)?.error) {
+        // Erro técnico fica apenas no log; o cliente vê mensagem simples.
+        console.error("[portal] sync processos", {
+          portal_cliente_id: cliente.id,
+          erro: (data as any)?.error || error?.message,
+          quando: new Date().toISOString(),
+        });
+        throw new Error("tecnico");
+      }
       toast.success("Processos atualizados");
       await Promise.all([refetchCliente(), refetchProcessos()]);
       qc.invalidateQueries({ queryKey: ["portal-home-count"] });
-    } catch (e: any) {
-      toast.error(e?.message || "Não foi possível atualizar agora");
+    } catch {
+      setErroSync(true);
+      toast.error("Não foi possível atualizar seus processos agora. Tente novamente em alguns instantes.");
     } finally {
       setSyncing(false);
     }
   };
 
   const ultimaSync = cliente?.ultima_sincronizacao_advbox ? new Date(cliente.ultima_sincronizacao_advbox) : null;
-  const status = cliente?.status_sincronizacao as string | undefined;
-  const nuncaSincronizou = !ultimaSync;
-  const recemSincronizou = ultimaSync && Date.now() - ultimaSync.getTime() < 2 * 60 * 1000;
-  // Mostra "sincronizando" enquanto não temos processos e a sync é recente OU nunca rodou
-  const mostrarSincronizando =
-    processos.length === 0 && (nuncaSincronizou || (recemSincronizou && (status === "nao_encontrado" || status === "pendente"))) || syncing;
+  const houveErro = erroSync || isError;
+  // Só mostra "Sincronizando" durante uma sincronização em andamento — nunca de forma infinita.
+  const mostrarSincronizando = syncing;
+
 
   if (clienteLoading || isLoading) {
     return <div className="flex items-center justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>;
@@ -89,12 +99,16 @@ export default function PortalProcessos() {
         <div className="flex-1 min-w-0 text-xs">
           {mostrarSincronizando ? (
             <p className="text-foreground">Sincronizando seus processos…</p>
+          ) : houveErro ? (
+            <p className="text-destructive">
+              Não foi possível atualizar seus processos agora. Tente novamente em alguns instantes.
+            </p>
           ) : ultimaSync ? (
             <p className="text-muted-foreground">
               Última atualização: {formatDistanceToNow(ultimaSync, { locale: ptBR, addSuffix: true })}
             </p>
           ) : (
-            <p className="text-muted-foreground">Aguardando primeira sincronização…</p>
+            <p className="text-muted-foreground">Toque em “Atualizar” para buscar seus processos.</p>
           )}
         </div>
       </Card>
@@ -106,14 +120,21 @@ export default function PortalProcessos() {
           </div>
           <div className="space-y-1.5">
             <p className="text-base font-semibold">
-              {mostrarSincronizando ? "Sincronizando seus processos…" : "Estamos verificando seus processos no sistema do escritório."}
+              {mostrarSincronizando
+                ? "Sincronizando seus processos…"
+                : houveErro
+                  ? "Não foi possível carregar seus processos agora."
+                  : "Nenhum processo ativo encontrado."}
             </p>
             <p className="text-xs text-muted-foreground">
               {mostrarSincronizando
                 ? "Isso pode levar alguns instantes na primeira vez."
-                : "Se você acredita que já deveria ter processos aqui, fale com o escritório."}
+                : houveErro
+                  ? "Tente novamente em alguns instantes."
+                  : "Processos arquivados ou encerrados não aparecem aqui. Se acredita que deveria ter processos ativos, fale com o escritório."}
             </p>
           </div>
+
           <Button asChild size="sm" className="h-10 bg-[#25D366] hover:bg-[#20bd5a] text-white">
             <a href={WA_LINK} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="w-4 h-4 mr-1.5" /> Falar com o Escritório

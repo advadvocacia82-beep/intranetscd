@@ -13,6 +13,35 @@ function isCnjValido(numero?: string | null): boolean {
   return norm(numero).length === 20;
 }
 
+function fail(status: number, mensagem: string, codigo: string) {
+  return new Response(JSON.stringify({ error: mensagem, code: codigo }), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+// Detecta processos arquivados/encerrados a partir das nomenclaturas reais do ADVBox
+// (phase, stage, step, status). Ex.: "ARQUIVADO/ENCERRADO", "ARQUIVADO POR DESINTERESSE
+// CLIENTE", "ARQUIVADO POR DETERMINAÇÃO JUDICIAL", step "ARQUIVAMENTO", "BAIXADO",
+// "EXTINTO", "CANCELADO", "ANALISADO E NÃO DISTRIBUÍDO".
+const RE_ARQUIVADO =
+  /(arquiv|encerrad|baixa\b|baixad|extint|cancelad|desist|desinteresse|improced.*arquiv|nao distribuid|não distribuíd|nao distribuído)/i;
+
+function semAcento(v: unknown) {
+  return asText(v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export function isArquivado(lawsuit: any): boolean {
+  const raw: any = lawsuit?.raw ?? {};
+  const campos = [lawsuit?.status, lawsuit?.phase, raw?.stage, raw?.step, raw?.status, raw?.situation];
+  return campos.some((c) => c && RE_ARQUIVADO.test(semAcento(c)));
+}
+
+
+
 function uniqueByAdvboxId(rows: any[]) {
   const map = new Map<string, any>();
   for (const row of rows ?? []) {
@@ -60,18 +89,24 @@ Deno.serve(async (req) => {
     const internalKey = req.headers.get('x-internal-key');
     const authHeader = req.headers.get('authorization') || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const isInternal = internalKey && internalKey === SERVICE_KEY;
+    // Interno = x-internal-key OU Authorization com a service role (cron / funções internas).
+    const isInternal = (internalKey && internalKey === SERVICE_KEY) || (!!token && token === SERVICE_KEY);
+
+
+    let callerUserId: string | null = null;
+    let isStaff = false;
     if (!isInternal) {
-      if (!token) throw new Error('Sessão obrigatória');
+      if (!token) return fail(401, 'Sessão obrigatória', 'auth_missing');
       const { data: userData, error: userErr } = await sb.auth.getUser(token);
-      const userId = userData?.user?.id;
-      if (userErr || !userId) throw new Error('Sessão inválida');
-      const { data: allowed, error: allowedErr } = await sb.rpc('is_approved', { _user_id: userId });
-      if (allowedErr || allowed !== true) throw new Error('Sem permissão para sincronizar processos');
+      callerUserId = userData?.user?.id ?? null;
+      if (userErr || !callerUserId) return fail(401, 'Sessão inválida', 'auth_invalid');
+      const { data: allowed } = await sb.rpc('is_approved', { _user_id: callerUserId });
+      isStaff = allowed === true;
     }
 
-    // Modo global
+    // Modo global (somente interno/cron ou equipe interna aprovada)
     if (body?.all === true) {
+      if (!isInternal && !isStaff) return fail(403, 'Sem permissão', 'forbidden_all');
       const { data: clientes, error } = await sb
         .from('portal_clientes')
         .select('id, nome, cpf');
@@ -109,19 +144,40 @@ Deno.serve(async (req) => {
 
     // Modo individual
     const { portal_cliente_id } = body;
-    if (!portal_cliente_id) throw new Error('portal_cliente_id obrigatório');
+    if (!portal_cliente_id) return fail(400, 'portal_cliente_id obrigatório', 'missing_param');
+
+    // O próprio cliente do Portal pode sincronizar SOMENTE o seu cadastro.
+    if (!isInternal && !isStaff) {
+      const { data: owner } = await sb
+        .from('portal_clientes')
+        .select('id, user_id')
+        .eq('id', portal_cliente_id)
+        .maybeSingle();
+      if (!owner || owner.user_id !== callerUserId) {
+        console.error('[portal-sync-processos] acesso negado', {
+          etapa: 'autorizacao',
+          user_id: callerUserId,
+          portal_cliente_id,
+          quando: new Date().toISOString(),
+        });
+        return fail(403, 'Sem permissão para sincronizar estes processos', 'forbidden_owner');
+      }
+    }
 
     const r = await syncCliente(sb, portal_cliente_id);
+
     return new Response(JSON.stringify({ ok: true, ...r }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    console.error('[portal-sync-processos]', e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    console.error('[portal-sync-processos] falha inesperada', {
+      etapa: 'sync',
+      erro: (e as Error)?.message,
+      quando: new Date().toISOString(),
     });
+    return fail(500, 'Não foi possível atualizar seus processos agora. Tente novamente em alguns instantes.', 'sync_error');
   }
+
 });
 
 async function syncCliente(sb: any, portalClienteId: string) {
@@ -223,17 +279,36 @@ async function syncCliente(sb: any, portalClienteId: string) {
       .range(from, to),
   );
   const lawsuitsComMov = new Set(movsCount.map((m: any) => Number(m.lawsuit_id)));
-  const processosComMov = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
+  const comMovimento = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
+
+  // Regra obrigatória: processos arquivados/encerrados NÃO vão para o Portal do Cliente.
+  const arquivados = comMovimento.filter((l: any) => isArquivado(l));
+  const processosComMov = comMovimento.filter((l: any) => !isArquivado(l));
+  result.arquivados_ocultos = arquivados.length;
+
+  // Marca como arquivado o que já estava vinculado e hoje está encerrado.
+  if (arquivados.length) {
+    const ids = arquivados.map((l: any) => asText(l.advbox_id)).filter(Boolean);
+    const { error: arqErr } = await sb
+      .from('portal_processos_vinculados')
+      .update({ arquivado: true })
+      .eq('portal_cliente_id', pc.id)
+      .in('advbox_process_id', ids);
+    if (arqErr) console.error('[portal-sync-processos] marcar arquivados', arqErr);
+  }
 
   if (!processosComMov.length) {
     result.status = 'sem_andamentos';
-    result.mensagem = 'Nenhum processo com andamentos encontrado no ADVBox';
+    result.mensagem = arquivados.length
+      ? 'Cliente possui apenas processos arquivados/encerrados'
+      : 'Nenhum processo com andamentos encontrado no ADVBox';
     await marcarSync(sb, pc.id, result);
     return result;
   }
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
+
   for (const l of processosComMov) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
@@ -248,7 +323,9 @@ async function syncCliente(sb: any, portalClienteId: string) {
     );
     const upsertRow = {
       portal_cliente_id: pc.id,
+      arquivado: false,
       advbox_process_id: advboxProcessId,
+
       advbox_client_id: advboxClientId,
       numero_processo: numeroProcesso,
       nome_simples: nomeSimples,
