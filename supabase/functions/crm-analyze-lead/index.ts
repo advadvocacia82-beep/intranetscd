@@ -240,7 +240,7 @@ Deno.serve(async (req) => {
 
     const { data: lead, error: le } = await supabase
       .from("crm_leads")
-      .select("id, etapa, telefone, whatsapp_conversation_id, manual_override_at")
+      .select("id, etapa, telefone, whatsapp_conversation_id, manual_override_at, manual_stage_override")
       .eq("id", leadId)
       .maybeSingle();
     if (le || !lead) {
@@ -252,15 +252,13 @@ Deno.serve(async (req) => {
 
     const currentStage = (lead.etapa as Stage) || "novo_lead";
 
-    // Respeita override manual recente
-    if (lead.manual_override_at) {
-      const ageMin = (Date.now() - new Date(lead.manual_override_at).getTime()) / 60000;
-      if (ageMin < 10) {
-        return new Response(
-          JSON.stringify({ skipped: "manual_override_recent", age_minutes: ageMin }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
+    // A movimentação manual tem prioridade ABSOLUTA e permanente:
+    // se um humano moveu o lead, a IA nunca mais muda a etapa dele.
+    if (lead.manual_stage_override) {
+      return new Response(
+        JSON.stringify({ skipped: "manual_stage_override", stage: currentStage }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // Pega conversa do lead
@@ -633,16 +631,19 @@ async function applyMove(
   decision: { new_stage: Stage; confidence: number; reason: string },
   trigger: string,
 ) {
+  // stage_change_source = 'ai' → o guard do banco bloqueia se houver override manual
   await supabase
     .from("crm_leads")
     .update({
       etapa: decision.new_stage,
+      stage_change_source: "ai",
       ai_moved_at: new Date().toISOString(),
       ai_last_reason: decision.reason,
       ai_suggestion: null,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", leadId);
+    .eq("id", leadId)
+    .eq("manual_stage_override", false);
 
   await supabase.from("crm_pipeline_events").insert({
     lead_id: leadId,
