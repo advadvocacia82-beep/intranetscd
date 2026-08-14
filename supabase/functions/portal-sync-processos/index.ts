@@ -168,12 +168,14 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {
-    console.error('[portal-sync-processos]', e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    console.error('[portal-sync-processos] falha inesperada', {
+      etapa: 'sync',
+      erro: (e as Error)?.message,
+      quando: new Date().toISOString(),
     });
+    return fail(500, 'Não foi possível atualizar seus processos agora. Tente novamente em alguns instantes.', 'sync_error');
   }
+
 });
 
 async function syncCliente(sb: any, portalClienteId: string) {
