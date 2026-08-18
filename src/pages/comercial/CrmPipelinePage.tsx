@@ -798,6 +798,7 @@ export default function CrmPipelinePage() {
     const prev = current.etapa;
 
     // Optimistic update
+    lastManualWriteRef.current = Date.now();
     setLeads((arr) =>
       arr.map((l) => (l.id === leadId ? { ...l, etapa: newStage, updated_at: new Date().toISOString() } : l)),
     );
