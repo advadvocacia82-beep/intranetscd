@@ -659,8 +659,12 @@ export default function CrmPipelinePage() {
     lastManualWriteRef.current = Date.now();
     const { data, error } = await supabase.from("crm_leads").delete().eq("id", id).select("id");
     setSaving(false);
-    if (error) return toast.error("Falha ao excluir: " + error.message);
+    if (error) {
+      console.error("[CRM] DELETE lead falhou", { id, error });
+      return toast.error("Falha ao excluir: " + error.message);
+    }
     if (!data || data.length === 0) {
+      console.error("[CRM] DELETE lead retornou 0 linhas (RLS?)", { id });
       await load();
       return toast.error("O banco não confirmou a exclusão (sem permissão). O lead continua ativo.");
     }
