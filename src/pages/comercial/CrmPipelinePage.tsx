@@ -611,7 +611,7 @@ export default function CrmPipelinePage() {
   async function saveEdit() {
     if (!editLead) return;
     setSaving(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("crm_leads")
       .update({
         nome: editForm.nome.trim() || editLead.nome,
@@ -620,9 +620,14 @@ export default function CrmPipelinePage() {
         origem: editForm.origem.trim() || "manual",
         updated_at: new Date().toISOString(),
       })
-      .eq("id", editLead.id);
+      .eq("id", editLead.id)
+      .select("id");
     setSaving(false);
     if (error) return toast.error("Falha ao salvar: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a alteração (sem permissão). Nada foi salvo.");
+    }
     toast.success("Lead atualizado");
     setEditLead(null);
     load();
@@ -631,12 +636,17 @@ export default function CrmPipelinePage() {
   async function saveNote() {
     if (!noteLead) return;
     setSaving(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("crm_leads")
       .update({ observacoes: noteText, updated_at: new Date().toISOString() })
-      .eq("id", noteLead.id);
+      .eq("id", noteLead.id)
+      .select("id");
     setSaving(false);
-    if (error) return toast.error("Falha ao salvar observação");
+    if (error) return toast.error("Falha ao salvar observação: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a observação. Nada foi salvo.");
+    }
     toast.success("Observação salva");
     setNoteLead(null);
     load();
@@ -644,10 +654,22 @@ export default function CrmPipelinePage() {
 
   async function confirmDelete() {
     if (!deleteLead) return;
+    const id = deleteLead.id;
     setSaving(true);
-    const { error } = await supabase.from("crm_leads").delete().eq("id", deleteLead.id);
+    const { data, error } = await supabase.from("crm_leads").delete().eq("id", id).select("id");
     setSaving(false);
     if (error) return toast.error("Falha ao excluir: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a exclusão (sem permissão). O lead continua ativo.");
+    }
+    // Confirma que a linha realmente não existe mais antes de dizer que excluiu
+    const { data: check } = await supabase.from("crm_leads").select("id").eq("id", id).maybeSingle();
+    if (check) {
+      await load();
+      return toast.error("O lead ainda existe no banco. Exclusão não concluída.");
+    }
+    setLeads((arr) => arr.filter((l) => l.id !== id));
     toast.success("Lead excluído");
     setDeleteLead(null);
     load();
