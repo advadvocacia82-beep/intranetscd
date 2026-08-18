@@ -37,6 +37,7 @@ interface UserProfile {
   city: string | null;
   state: string | null;
   approved: boolean;
+  user_kind?: string | null;
   created_at: string;
 }
 
