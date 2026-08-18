@@ -556,13 +556,38 @@ export default function AgenteChat() {
 
   const handleDeleteConversation = async (id: string, title: string) => {
     if (!window.confirm(`Excluir conversa "${title}"? Mensagens, memória e contexto serão removidos.`)) return;
-    const { error } = await supabase
+    if (!user?.id) return toast.error("Sessão expirada. Faça login novamente.");
+
+    // Se a conversa aberta é a que está sendo excluída, encerra qualquer stream
+    if (conversationId === id) handleNewConversation();
+
+    // 1) apaga mensagens (o cascade cobre, mas garante em bancos antigos)
+    await supabase.from("intranet_agent_messages").delete().eq("conversation_id", id);
+
+    // 2) apaga a conversa escopada ao usuário e CONFIRMA que a linha saiu —
+    // sem .select() o Supabase retorna sucesso mesmo quando o RLS filtra tudo,
+    // e a conversa voltava a aparecer depois do F5.
+    const { data, error } = await supabase
       .from("intranet_agent_conversations")
       .delete()
-      .eq("id", id);
-    if (error) return toast.error(error.message);
-    queryClient.invalidateQueries({ queryKey: ["agent-conversations", agentId, user?.id] });
-    if (conversationId === id) handleNewConversation();
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select("id");
+
+    if (error) {
+      console.error("[AgenteChat] falha ao excluir conversa:", error);
+      return toast.error(error.message || "Não foi possível excluir a conversa");
+    }
+    if (!data || data.length === 0) {
+      return toast.error("Não foi possível excluir a conversa (sem permissão).");
+    }
+
+    // remove do cache imediatamente e refaz a busca no servidor
+    queryClient.setQueryData(
+      ["agent-conversations", agentId, user.id],
+      (old: any) => (Array.isArray(old) ? old.filter((c: any) => c.id !== id) : old)
+    );
+    await queryClient.refetchQueries({ queryKey: ["agent-conversations", agentId, user.id] });
     toast.success("Conversa excluída");
   };
 
