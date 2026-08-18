@@ -791,7 +791,7 @@ export default function CrmPipelinePage() {
     const { data: auth } = await supabase.auth.getUser();
 
     // Movimentação manual tem prioridade absoluta: trava o lead contra IA/automação.
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("crm_leads")
       .update({
         etapa: newStage,
@@ -802,12 +802,23 @@ export default function CrmPipelinePage() {
         ai_suggestion: null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", leadId);
+      .eq("id", leadId)
+      .select("id, etapa");
 
-    if (error) {
-      toast.error("Falha ao mover lead");
-      // rollback
+    const rollback = (msg: string) => {
+      toast.error(msg);
       setLeads((arr) => arr.map((l) => (l.id === leadId ? { ...l, etapa: prev ?? null } : l)));
+    };
+
+    if (error) return rollback("Falha ao mover lead: " + error.message);
+    if (!updated || updated.length === 0) {
+      rollback("O banco não confirmou a movimentação (sem permissão). Lead não foi movido.");
+      await load();
+      return;
+    }
+    if (updated[0].etapa !== newStage) {
+      rollback("A etapa não foi salva no banco. Lead permanece na etapa anterior.");
+      await load();
       return;
     }
 
