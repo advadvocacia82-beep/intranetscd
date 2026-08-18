@@ -680,13 +680,14 @@ export default function CrmPipelinePage() {
     const toStage = l.ai_suggestion.to_stage;
     const reason = l.ai_suggestion.reason;
     setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("crm_leads")
       // aceite da sugestão é ação humana → conta como movimentação manual
       .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, stage_change_source: "manual", manual_stage_override: true, manual_override_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq("id", l.id);
-    if (error) {
-      toast.error("Falha ao aplicar sugestão");
+      .eq("id", l.id)
+      .select("id, etapa");
+    if (error || !updated || updated.length === 0 || updated[0].etapa !== toStage) {
+      toast.error(error ? "Falha ao aplicar sugestão: " + error.message : "O banco não confirmou a alteração.");
       load();
       return;
     }
