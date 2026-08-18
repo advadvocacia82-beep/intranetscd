@@ -14,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
-import { MarkdownRenderer } from "@/components/ia/MarkdownRenderer";
+import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import { toast } from "sonner";
 import {
   FileSignature, Plus, Upload, Sparkles, Loader2, FileDown, FileType,
@@ -180,7 +180,7 @@ export default function AtasReuniao() {
       title="Atas de Reunião"
       description="Gere a ata a partir da transcrição da reunião e baixe já com o papel timbrado do escritório."
       icon={FileSignature}
-      actions={
+      headerAction={
         <Dialog open={novaAberta} onOpenChange={setNovaAberta}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" /> Nova ata</Button>
