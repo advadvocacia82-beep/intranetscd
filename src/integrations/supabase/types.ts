@@ -2284,36 +2284,51 @@ export type Database = {
       }
       atas_reuniao: {
         Row: {
+          audio_url: string | null
           conteudo_html: string | null
           conteudo_markdown: string
           created_at: string
           created_by: string | null
           data_reuniao: string | null
+          duracao_segundos: number | null
+          google_drive_file_id: string | null
+          google_drive_file_name: string | null
           id: string
+          origem: string
           participantes: Json
           titulo: string
           transcricao_original: string | null
           updated_at: string
         }
         Insert: {
+          audio_url?: string | null
           conteudo_html?: string | null
           conteudo_markdown?: string
           created_at?: string
           created_by?: string | null
           data_reuniao?: string | null
+          duracao_segundos?: number | null
+          google_drive_file_id?: string | null
+          google_drive_file_name?: string | null
           id?: string
+          origem?: string
           participantes?: Json
           titulo: string
           transcricao_original?: string | null
           updated_at?: string
         }
         Update: {
+          audio_url?: string | null
           conteudo_html?: string | null
           conteudo_markdown?: string
           created_at?: string
           created_by?: string | null
           data_reuniao?: string | null
+          duracao_segundos?: number | null
+          google_drive_file_id?: string | null
+          google_drive_file_name?: string | null
           id?: string
+          origem?: string
           participantes?: Json
           titulo?: string
           transcricao_original?: string | null
