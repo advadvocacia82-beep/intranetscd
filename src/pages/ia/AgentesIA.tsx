@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import AgentFilesSection from "@/components/ia/AgentFilesSection";
 import { TagsInput } from "@/components/ui/tags-input";
 import { deriveProvider } from "@/lib/aiProvider";
+import AgentTimbradoSection from "@/components/ia/AgentTimbradoSection";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
@@ -91,6 +92,9 @@ interface Agent {
   provider: string | null;
   avatar_url: string | null;
   tags: string[];
+  usar_papel_timbrado?: boolean;
+  modelo_peticao_url?: string | null;
+  modelo_peticao_nome?: string | null;
 }
 
 export default function AgentesIA() {
@@ -356,6 +360,9 @@ export default function AgentesIA() {
       provider: deriveProvider(model),
       avatar_url: null,
       tags: [],
+      usar_papel_timbrado: true,
+      modelo_peticao_url: null,
+      modelo_peticao_nome: null,
     } as Agent);
     setOpen(true);
   };
@@ -418,6 +425,9 @@ export default function AgentesIA() {
       provider: editing.provider ?? deriveProvider(editing.model),
       avatar_url: editing.avatar_url,
       tags: editing.tags ?? [],
+      usar_papel_timbrado: editing.usar_papel_timbrado ?? true,
+      modelo_peticao_url: editing.modelo_peticao_url ?? null,
+      modelo_peticao_nome: editing.modelo_peticao_nome ?? null,
     } as any);
   };
 
@@ -833,6 +843,12 @@ export default function AgentesIA() {
                   />
                 </div>
                 <AgentFilesSection agentId={editing?.id ?? null} />
+                <AgentTimbradoSection
+                  agentId={editing?.id || null}
+                  usarTimbrado={editing.usar_papel_timbrado ?? true}
+                  modeloNome={editing.modelo_peticao_nome ?? null}
+                  onChange={(patch) => setEditing({ ...editing, ...patch } as Agent)}
+                />
                 <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
                   <div>
                     <Label>Ativo</Label>
