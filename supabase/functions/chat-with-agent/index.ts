@@ -397,6 +397,16 @@ Deno.serve(async (req) => {
       console.error("[chat-with-agent] erro ao carregar arquivos:", e);
     }
 
+    // Modelo de petição base do agente: entra como ESTRUTURA A SEGUIR (não como conteúdo a copiar).
+    if ((agent as any).modelo_peticao_nome) {
+      systemPrompt +=
+        "\n\nMODELO DE PETIÇÃO BASE DESTE AGENTE (" + (agent as any).modelo_peticao_nome + "):\n" +
+        "Use o documento marcado como [MODELO PRINCIPAL] acima como MODELO DE ESTRUTURA E FORMATAÇÃO. " +
+        "Siga a mesma ordem de seções, o mesmo tom e a mesma diagramação, mas com o conteúdo do caso atual. " +
+        "Não copie fatos, nomes, números ou valores do modelo.\n";
+      console.log("[chat-with-agent] modelo de petição aplicado ao prompt");
+    }
+
     // Helper: convert OpenAI-style content parts to Anthropic format
     const toAnthropicContent = (content: any) => {
       if (typeof content === "string") return content;

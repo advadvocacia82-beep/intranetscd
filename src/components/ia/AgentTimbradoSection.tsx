@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
+import { extractPdfText, extractDocxText } from "@/lib/fileExtract";
 import { FileUp, Loader2, X, Stamp } from "lucide-react";
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
 /** Seção "Papel timbrado e modelo" do formulário de agentes. */
 export default function AgentTimbradoSection({ agentId, usarTimbrado, modeloNome, onChange }: Props) {
   const { data: identidade } = useIdentidadeVisual();
+  const { user } = useAuth();
   const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -43,6 +46,34 @@ export default function AgentTimbradoSection({ agentId, usarTimbrado, modeloNome
         .update({ modelo_peticao_url: path, modelo_peticao_nome: file.name } as any)
         .eq("id", agentId);
       onChange({ modelo_peticao_url: path, modelo_peticao_nome: file.name });
+
+      // Extrai o texto do modelo e registra como MODELO PRINCIPAL do agente,
+      // para que a estrutura entre no contexto do prompt em toda geração.
+      try {
+        const texto = /\.pdf$/i.test(file.name) ? await extractPdfText(file) : await extractDocxText(file);
+        if (texto?.trim() && user?.id) {
+          await supabase
+            .from("ai_training_documents")
+            .update({ is_primary: false })
+            .eq("agent_id", agentId)
+            .eq("is_primary", true);
+          await supabase.from("ai_training_documents").insert({
+            agent_id: agentId,
+            user_id: user.id,
+            title: `MODELO DE PETIÇÃO — ${file.name}`,
+            file_name: file.name,
+            file_url: path,
+            content_type: file.type || null,
+            file_size_bytes: file.size,
+            status: "ready",
+            content: texto.slice(0, 200000),
+            is_primary: true,
+          } as any);
+        }
+      } catch (err) {
+        console.error("[AgentTimbrado] extração do modelo", err);
+      }
+
       toast.success("Modelo de petição enviado");
     } catch (e: any) {
       console.error("[AgentTimbrado] upload", e);
