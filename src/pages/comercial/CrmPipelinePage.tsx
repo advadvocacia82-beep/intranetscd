@@ -656,6 +656,7 @@ export default function CrmPipelinePage() {
     if (!deleteLead) return;
     const id = deleteLead.id;
     setSaving(true);
+    lastManualWriteRef.current = Date.now();
     const { data, error } = await supabase.from("crm_leads").delete().eq("id", id).select("id");
     setSaving(false);
     if (error) return toast.error("Falha ao excluir: " + error.message);
