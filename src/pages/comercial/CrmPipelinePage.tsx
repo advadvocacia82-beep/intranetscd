@@ -825,14 +825,32 @@ export default function CrmPipelinePage() {
       setLeads((arr) => arr.map((l) => (l.id === leadId ? { ...l, etapa: prev ?? null } : l)));
     };
 
-    if (error) return rollback("Falha ao mover lead: " + error.message);
+    if (error) {
+      console.error("[CRM] UPDATE etapa falhou", { leadId, newStage, error });
+      return rollback("Falha ao mover lead: " + error.message);
+    }
     if (!updated || updated.length === 0) {
+      console.error("[CRM] UPDATE etapa retornou 0 linhas (RLS?)", { leadId, newStage });
       rollback("O banco não confirmou a movimentação (sem permissão). Lead não foi movido.");
       await load();
       return;
     }
     if (updated[0].etapa !== newStage) {
+      console.error("[CRM] etapa gravada difere da solicitada", { leadId, newStage, gravada: updated[0].etapa });
       rollback("A etapa não foi salva no banco. Lead permanece na etapa anterior.");
+      await load();
+      return;
+    }
+
+    // Releitura independente: garante persistência real (não só o retorno do UPDATE)
+    const { data: verify } = await supabase
+      .from("crm_leads")
+      .select("etapa")
+      .eq("id", leadId)
+      .maybeSingle();
+    if (verify && verify.etapa !== newStage) {
+      console.error("[CRM] persistência falhou na releitura", { leadId, newStage, lida: verify.etapa });
+      rollback("A etapa não persistiu no banco. Lead permanece na etapa anterior.");
       await load();
       return;
     }
