@@ -354,7 +354,7 @@ export default function AgentesIA() {
       temperature: 0.7,
       max_tokens: 4096,
       is_active: true,
-      is_public: false,
+      is_public: true, // padrão: agente global (visível para toda a intranet)
       owner_id: user?.id ?? null,
       category: "geral",
       provider: deriveProvider(model),
