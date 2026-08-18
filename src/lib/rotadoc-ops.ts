@@ -22,6 +22,9 @@ export interface ResultFile {
 
 const buf = (f: File | Blob) => f.arrayBuffer();
 
+const pdfBlob = (bytes: Uint8Array) =>
+  new Blob([bytes as unknown as BlobPart], { type: "application/pdf" });
+
 export function baseName(name: string) {
   return name.replace(/\.[^.]+$/, "");
 }
@@ -63,7 +66,7 @@ export async function mergePdfs(files: File[], onProgress?: Progress): Promise<R
     pages.forEach((p) => out.addPage(p));
     onProgress?.(((i + 1) / files.length) * 100, `Juntando ${i + 1}/${files.length}`);
   }
-  return { name: "documentos-juntos.pdf", blob: new Blob([await out.save()], { type: "application/pdf" }) };
+  return { name: "documentos-juntos.pdf", blob: pdfBlob(await out.save()) };
 }
 
 /* ------------------------------- 2. Dividir ------------------------------ */
@@ -84,7 +87,7 @@ export async function splitPdf(
     return [
       {
         name: `${baseName(file.name)}-paginas.pdf`,
-        blob: new Blob([await out.save()], { type: "application/pdf" }),
+        blob: pdfBlob(await out.save()),
       },
     ];
   }
@@ -96,7 +99,7 @@ export async function splitPdf(
     out.addPage(page);
     results.push({
       name: `${baseName(file.name)}-pagina-${idx + 1}.pdf`,
-      blob: new Blob([await out.save()], { type: "application/pdf" }),
+      blob: pdfBlob(await out.save()),
     });
   }
   return results;
@@ -129,7 +132,7 @@ export async function compressPdf(
   }
   return {
     name: `${baseName(file.name)}-comprimido.pdf`,
-    blob: new Blob([await out.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await out.save()),
   };
 }
 
@@ -238,7 +241,7 @@ export async function imagesToPdf(files: File[], onProgress?: Progress): Promise
     page.drawImage(img, { x: (page.getWidth() - w) / 2, y: (page.getHeight() - h) / 2, width: w, height: h });
     onProgress?.(((i + 1) / files.length) * 100, `Imagem ${i + 1}/${files.length}`);
   }
-  return { name: "imagens.pdf", blob: new Blob([await out.save()], { type: "application/pdf" }) };
+  return { name: "imagens.pdf", blob: pdfBlob(await out.save()) };
 }
 
 /* --------------------------- 7. PDF → Imagem ----------------------------- */
@@ -280,7 +283,7 @@ export async function rotatePdf(file: File, angle: number, ranges: string): Prom
   });
   return {
     name: `${baseName(file.name)}-girado.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
 
@@ -294,7 +297,7 @@ export async function removePages(file: File, ranges: string): Promise<ResultFil
   [...targets].sort((a, b) => b - a).forEach((i) => doc.removePage(i));
   return {
     name: `${baseName(file.name)}-sem-paginas.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
 
@@ -306,7 +309,7 @@ export async function reorderPages(file: File, order: number[]): Promise<ResultF
   pages.forEach((p) => out.addPage(p));
   return {
     name: `${baseName(file.name)}-reordenado.pdf`,
-    blob: new Blob([await out.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await out.save()),
   };
 }
 
@@ -359,7 +362,7 @@ export async function numberPages(file: File, pos: Posicao): Promise<ResultFile>
   });
   return {
     name: `${baseName(file.name)}-numerado.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
 
@@ -403,7 +406,7 @@ export async function watermarkPdf(
   }
   return {
     name: `${baseName(file.name)}-marca-dagua.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
 
@@ -413,7 +416,7 @@ export async function protectPdf(file: File, password: string): Promise<ResultFi
   doc.encrypt({ userPassword: password, ownerPassword: password });
   return {
     name: `${baseName(file.name)}-protegido.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
 
@@ -424,7 +427,7 @@ export async function unlockPdf(file: File, password: string): Promise<ResultFil
   pages.forEach((p) => out.addPage(p));
   return {
     name: `${baseName(file.name)}-sem-senha.pdf`,
-    blob: new Blob([await out.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await out.save()),
   };
 }
 
@@ -469,7 +472,7 @@ export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultF
     if (merged.getPageCount() === 0) throw new Error("Não foi possível reconhecer texto no arquivo");
     return {
       name: `${baseName(file.name)}-pesquisavel.pdf`,
-      blob: new Blob([await merged.save()], { type: "application/pdf" }),
+      blob: pdfBlob(await merged.save()),
     };
   } finally {
     await worker.terminate();
@@ -496,6 +499,6 @@ export async function signPdf(
   target.drawImage(img, { x: rel.x * pw, y: ph - rel.y * ph - h, width: w, height: h });
   return {
     name: `${baseName(file.name)}-assinado.pdf`,
-    blob: new Blob([await doc.save()], { type: "application/pdf" }),
+    blob: pdfBlob(await doc.save()),
   };
 }
