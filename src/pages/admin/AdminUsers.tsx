@@ -97,7 +97,14 @@ export default function AdminUsers() {
       supabase.from("financial_permissions").select("user_id, financial_access, financial_role"),
     ]);
 
-    if (profilesRes.data) setProfiles(profilesRes.data as unknown as UserProfile[]);
+    if (profilesRes.data) {
+      // Somente colaboradores/equipe interna. Clientes do Portal do Cliente
+      // são gerenciados exclusivamente em Portal do Cliente > Administração.
+      const onlyStaff = (profilesRes.data as unknown as UserProfile[]).filter(
+        (p) => (p.user_kind ?? "colaborador") === "colaborador",
+      );
+      setProfiles(onlyStaff);
+    }
     if (rolesRes.data) setRoles(rolesRes.data as unknown as UserRole[]);
     if (logsRes.data) setLogs(logsRes.data as unknown as ActivityLog[]);
     if (finRes.data) {
