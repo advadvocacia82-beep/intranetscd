@@ -41,6 +41,9 @@ import TranscreverVideos from "@/pages/ia/TranscreverVideos";
 import AgenteChat from "@/pages/ia/AgenteChat";
 import AgentUsageHistoryPage from "@/pages/ia/AgentUsageHistoryPage";
 import RotaDoc from "@/pages/ia/RotaDoc";
+import RotaDocFerramentas from "@/pages/documentos/RotaDocFerramentas";
+import AtasReuniao from "@/pages/documentos/AtasReuniao";
+import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -398,6 +401,10 @@ const App = () => (
                 <Route path="/comunicacao/portal" element={<Portal />} />
 
                 {/* Documentos */}
+                <Route path="/documentos/rotadoc" element={<RotaDocFerramentas />} />
+                <Route path="/rotadoc" element={<RotaDocFerramentas />} />
+                <Route path="/documentos/atas-reuniao" element={<AtasReuniao />} />
+                <Route path="/configuracoes/identidade-visual" element={<IdentidadeVisual />} />
                 <Route path="/documentos/templates" element={<Templates />} />
                 <Route path="/documentos/biblioteca" element={<Biblioteca />} />
                 <Route path="/documentos/contratos" element={<ContratosHonorarios />} />

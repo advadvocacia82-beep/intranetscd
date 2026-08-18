@@ -33,6 +33,8 @@ import {
   Landmark,
   FileCheck,
   ClipboardList,
+  FileSignature,
+  FileStack,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -141,6 +143,14 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: "Documentos",
+    icon: FileStack,
+    children: [
+      { label: "RotaDoc", path: "/documentos/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
+      { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
+    ],
+  },
+  {
     label: "Financeiro",
     icon: DollarSign,
     moduleKey: "financeiro",
@@ -244,6 +254,7 @@ const navSections: NavSection[] = [
     moduleKey: "configuracoes",
     children: [
       { label: "Geral", path: "/configuracoes" },
+      { label: "Identidade Visual / Papel Timbrado", path: "/configuracoes/identidade-visual" },
       { label: "API", path: "/configuracoes/api" },
     ],
   },

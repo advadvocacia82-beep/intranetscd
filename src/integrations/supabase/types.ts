@@ -2282,6 +2282,45 @@ export type Database = {
         }
         Relationships: []
       }
+      atas_reuniao: {
+        Row: {
+          conteudo_html: string | null
+          conteudo_markdown: string
+          created_at: string
+          created_by: string | null
+          data_reuniao: string | null
+          id: string
+          participantes: Json
+          titulo: string
+          transcricao_original: string | null
+          updated_at: string
+        }
+        Insert: {
+          conteudo_html?: string | null
+          conteudo_markdown?: string
+          created_at?: string
+          created_by?: string | null
+          data_reuniao?: string | null
+          id?: string
+          participantes?: Json
+          titulo: string
+          transcricao_original?: string | null
+          updated_at?: string
+        }
+        Update: {
+          conteudo_html?: string | null
+          conteudo_markdown?: string
+          created_at?: string
+          created_by?: string | null
+          data_reuniao?: string | null
+          id?: string
+          participantes?: Json
+          titulo?: string
+          transcricao_original?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       avaliacao_ciclos: {
         Row: {
           created_at: string
@@ -4918,6 +4957,54 @@ export type Database = {
         }
         Relationships: []
       }
+      escritorio_identidade_visual: {
+        Row: {
+          ativo: boolean
+          cabecalho_html: string
+          cidade_uf: string | null
+          created_at: string
+          email: string | null
+          endereco: string | null
+          id: string
+          logo_url: string | null
+          nome_escritorio: string
+          oab_responsavel: string | null
+          rodape_html: string
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          cabecalho_html?: string
+          cidade_uf?: string | null
+          created_at?: string
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          logo_url?: string | null
+          nome_escritorio?: string
+          oab_responsavel?: string | null
+          rodape_html?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cabecalho_html?: string
+          cidade_uf?: string | null
+          created_at?: string
+          email?: string | null
+          endereco?: string | null
+          id?: string
+          logo_url?: string | null
+          nome_escritorio?: string
+          oab_responsavel?: string | null
+          rodape_html?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       escritorio_premios: {
         Row: {
           ano: number | null
@@ -6216,6 +6303,8 @@ export type Database = {
           is_public: boolean
           max_tokens: number
           model: string
+          modelo_peticao_nome: string | null
+          modelo_peticao_url: string | null
           name: string
           owner_id: string | null
           provider: string | null
@@ -6223,6 +6312,7 @@ export type Database = {
           tags: string[]
           temperature: number | null
           updated_at: string
+          usar_papel_timbrado: boolean
           visibility: string
         }
         Insert: {
@@ -6237,6 +6327,8 @@ export type Database = {
           is_public?: boolean
           max_tokens?: number
           model?: string
+          modelo_peticao_nome?: string | null
+          modelo_peticao_url?: string | null
           name: string
           owner_id?: string | null
           provider?: string | null
@@ -6244,6 +6336,7 @@ export type Database = {
           tags?: string[]
           temperature?: number | null
           updated_at?: string
+          usar_papel_timbrado?: boolean
           visibility?: string
         }
         Update: {
@@ -6258,6 +6351,8 @@ export type Database = {
           is_public?: boolean
           max_tokens?: number
           model?: string
+          modelo_peticao_nome?: string | null
+          modelo_peticao_url?: string | null
           name?: string
           owner_id?: string | null
           provider?: string | null
@@ -6265,6 +6360,7 @@ export type Database = {
           tags?: string[]
           temperature?: number | null
           updated_at?: string
+          usar_papel_timbrado?: boolean
           visibility?: string
         }
         Relationships: []

@@ -814,7 +814,7 @@ export default function AgenteChat() {
                       </div>
                     )}
                     {showActions && (
-                      <AgentMessageActions agentName={agent.name} content={m.content} />
+                      <AgentMessageActions agentName={agent.name} content={m.content} usarTimbrado={(agent as any).usar_papel_timbrado ?? true} />
                     )}
                   </div>
                 </div>

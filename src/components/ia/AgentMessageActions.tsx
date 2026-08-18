@@ -13,10 +13,13 @@ import {
 import { saveAs } from "file-saver";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
 
 interface Props {
   agentName: string;
   content: string;
+  /** Aplica cabeçalho/rodapé do escritório nos downloads (padrão: true). */
+  usarTimbrado?: boolean;
 }
 
 const FIRM_NAME = "ScD Advocacia & Consultoria Jurídica";
@@ -28,9 +31,24 @@ const slug = (s: string) =>
  * Global actions bar reused by every agent chat (Copy / PDF / Word).
  * Always visible (no hover required). Any new agent inherits this automatically.
  */
-export function AgentMessageActions({ agentName, content }: Props) {
+export function AgentMessageActions({ agentName, content, usarTimbrado = true }: Props) {
   const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState<"pdf" | "docx" | null>(null);
+  const [busy, setBusy] = useState<"pdf" | "docx" | "pdf-timbrado" | "docx-timbrado" | null>(null);
+
+  const baixarTimbrado = async (kind: "docx" | "pdf") => {
+    setBusy(kind === "docx" ? "docx-timbrado" : "pdf-timbrado");
+    try {
+      const payload = { title: agentName, content, usarTimbrado };
+      if (kind === "docx") await exportarDocxTimbrado(payload);
+      else await exportarPdfTimbrado(payload);
+      toast.success(`Arquivo ${kind.toUpperCase()} gerado`);
+    } catch (e: any) {
+      console.error("[AgentMessageActions] timbrado", e);
+      toast.error(e?.message || "Falha ao gerar o arquivo");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleCopy = async () => {
     try {
@@ -273,6 +291,9 @@ export function AgentMessageActions({ agentName, content }: Props) {
     }
   };
 
+  const primaryBtn =
+    "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 transition-colors disabled:opacity-50";
+
   const baseBtn =
     "inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] border border-border bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50";
 
@@ -285,13 +306,21 @@ export function AgentMessageActions({ agentName, content }: Props) {
         {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         {copied ? "Copiado" : "Copiar"}
       </button>
+      <button onClick={() => baixarTimbrado("docx")} disabled={busy === "docx-timbrado"} className={primaryBtn}>
+        {busy === "docx-timbrado" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileType className="h-3 w-3" />}
+        Baixar Word
+      </button>
+      <button onClick={() => baixarTimbrado("pdf")} disabled={busy === "pdf-timbrado"} className={primaryBtn}>
+        {busy === "pdf-timbrado" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+        Baixar PDF
+      </button>
       <button onClick={handleExportPDF} disabled={busy === "pdf"} className={baseBtn}>
         {busy === "pdf" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
-        Exportar PDF
+        PDF simples
       </button>
       <button onClick={handleExportWord} disabled={busy === "docx"} className={baseBtn}>
         {busy === "docx" ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileType className="h-3 w-3" />}
-        Exportar Word
+        Word simples
       </button>
     </div>
   );
