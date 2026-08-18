@@ -670,6 +670,7 @@ export default function CrmPipelinePage() {
       await load();
       return toast.error("O lead ainda existe no banco. Exclusão não concluída.");
     }
+    removedIdsRef.current.add(id);
     setLeads((arr) => arr.filter((l) => l.id !== id));
     toast.success("Lead excluído");
     setDeleteLead(null);
