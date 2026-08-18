@@ -611,7 +611,7 @@ export default function CrmPipelinePage() {
   async function saveEdit() {
     if (!editLead) return;
     setSaving(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("crm_leads")
       .update({
         nome: editForm.nome.trim() || editLead.nome,
@@ -620,9 +620,14 @@ export default function CrmPipelinePage() {
         origem: editForm.origem.trim() || "manual",
         updated_at: new Date().toISOString(),
       })
-      .eq("id", editLead.id);
+      .eq("id", editLead.id)
+      .select("id");
     setSaving(false);
     if (error) return toast.error("Falha ao salvar: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a alteração (sem permissão). Nada foi salvo.");
+    }
     toast.success("Lead atualizado");
     setEditLead(null);
     load();
@@ -631,12 +636,17 @@ export default function CrmPipelinePage() {
   async function saveNote() {
     if (!noteLead) return;
     setSaving(true);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("crm_leads")
       .update({ observacoes: noteText, updated_at: new Date().toISOString() })
-      .eq("id", noteLead.id);
+      .eq("id", noteLead.id)
+      .select("id");
     setSaving(false);
-    if (error) return toast.error("Falha ao salvar observação");
+    if (error) return toast.error("Falha ao salvar observação: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a observação. Nada foi salvo.");
+    }
     toast.success("Observação salva");
     setNoteLead(null);
     load();
@@ -644,10 +654,24 @@ export default function CrmPipelinePage() {
 
   async function confirmDelete() {
     if (!deleteLead) return;
+    const id = deleteLead.id;
     setSaving(true);
-    const { error } = await supabase.from("crm_leads").delete().eq("id", deleteLead.id);
+    lastManualWriteRef.current = Date.now();
+    const { data, error } = await supabase.from("crm_leads").delete().eq("id", id).select("id");
     setSaving(false);
     if (error) return toast.error("Falha ao excluir: " + error.message);
+    if (!data || data.length === 0) {
+      await load();
+      return toast.error("O banco não confirmou a exclusão (sem permissão). O lead continua ativo.");
+    }
+    // Confirma que a linha realmente não existe mais antes de dizer que excluiu
+    const { data: check } = await supabase.from("crm_leads").select("id").eq("id", id).maybeSingle();
+    if (check) {
+      await load();
+      return toast.error("O lead ainda existe no banco. Exclusão não concluída.");
+    }
+    removedIdsRef.current.add(id);
+    setLeads((arr) => arr.filter((l) => l.id !== id));
     toast.success("Lead excluído");
     setDeleteLead(null);
     load();
@@ -658,13 +682,14 @@ export default function CrmPipelinePage() {
     const toStage = l.ai_suggestion.to_stage;
     const reason = l.ai_suggestion.reason;
     setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("crm_leads")
       // aceite da sugestão é ação humana → conta como movimentação manual
       .update({ etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason, stage_change_source: "manual", manual_stage_override: true, manual_override_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-      .eq("id", l.id);
-    if (error) {
-      toast.error("Falha ao aplicar sugestão");
+      .eq("id", l.id)
+      .select("id, etapa");
+    if (error || !updated || updated.length === 0 || updated[0].etapa !== toStage) {
+      toast.error(error ? "Falha ao aplicar sugestão: " + error.message : "O banco não confirmou a alteração.");
       load();
       return;
     }
@@ -694,6 +719,11 @@ export default function CrmPipelinePage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
+  /** ids excluídos localmente: nunca podem reaparecer por sync/realtime */
+  const removedIdsRef = useRef<Set<string>>(new Set());
+  /** timestamp da última escrita manual — evita que realtime sobrescreva a ação recente */
+  const lastManualWriteRef = useRef(0);
+
   async function load() {
     setLoading(true);
     const { data, error } = await supabase
@@ -704,7 +734,8 @@ export default function CrmPipelinePage() {
       toast.error("Erro ao carregar leads");
       console.error(error);
     } else {
-      setLeads((data ?? []) as Lead[]);
+      const rows = (data ?? []) as Lead[];
+      setLeads(rows.filter((l) => !removedIdsRef.current.has(l.id)));
     }
     setLoading(false);
   }
@@ -713,13 +744,18 @@ export default function CrmPipelinePage() {
     load();
     const channel = supabase
       .channel("crm-pipeline")
-      .on("postgres_changes", { event: "*", schema: "public", table: "crm_leads" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "crm_leads" }, () => {
+        // Não recarrega em cima de uma alteração manual acabada de aplicar
+        if (Date.now() - lastManualWriteRef.current < 2500) return;
+        load();
+      })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   const byStage = useMemo(() => {
     const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
@@ -762,6 +798,7 @@ export default function CrmPipelinePage() {
     const prev = current.etapa;
 
     // Optimistic update
+    lastManualWriteRef.current = Date.now();
     setLeads((arr) =>
       arr.map((l) => (l.id === leadId ? { ...l, etapa: newStage, updated_at: new Date().toISOString() } : l)),
     );
@@ -769,7 +806,7 @@ export default function CrmPipelinePage() {
     const { data: auth } = await supabase.auth.getUser();
 
     // Movimentação manual tem prioridade absoluta: trava o lead contra IA/automação.
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("crm_leads")
       .update({
         etapa: newStage,
@@ -780,12 +817,23 @@ export default function CrmPipelinePage() {
         ai_suggestion: null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", leadId);
+      .eq("id", leadId)
+      .select("id, etapa");
 
-    if (error) {
-      toast.error("Falha ao mover lead");
-      // rollback
+    const rollback = (msg: string) => {
+      toast.error(msg);
       setLeads((arr) => arr.map((l) => (l.id === leadId ? { ...l, etapa: prev ?? null } : l)));
+    };
+
+    if (error) return rollback("Falha ao mover lead: " + error.message);
+    if (!updated || updated.length === 0) {
+      rollback("O banco não confirmou a movimentação (sem permissão). Lead não foi movido.");
+      await load();
+      return;
+    }
+    if (updated[0].etapa !== newStage) {
+      rollback("A etapa não foi salva no banco. Lead permanece na etapa anterior.");
+      await load();
       return;
     }
 
