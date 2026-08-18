@@ -8146,6 +8146,7 @@ export type Database = {
           theme_preference: string | null
           updated_at: string
           user_id: string
+          user_kind: string
         }
         Insert: {
           address?: string | null
@@ -8172,6 +8173,7 @@ export type Database = {
           theme_preference?: string | null
           updated_at?: string
           user_id: string
+          user_kind?: string
         }
         Update: {
           address?: string | null
@@ -8198,6 +8200,7 @@ export type Database = {
           theme_preference?: string | null
           updated_at?: string
           user_id?: string
+          user_kind?: string
         }
         Relationships: []
       }
@@ -12922,6 +12925,7 @@ export type Database = {
           theme_preference: string | null
           updated_at: string
           user_id: string
+          user_kind: string
         }[]
         SetofOptions: {
           from: "*"
