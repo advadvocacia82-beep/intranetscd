@@ -3675,6 +3675,36 @@ export type Database = {
           },
         ]
       }
+      crm_lead_exclusions: {
+        Row: {
+          created_at: string
+          deleted_by: string | null
+          id: string
+          lead_id: string | null
+          nome: string | null
+          telefone: string | null
+          whatsapp_conversation_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          deleted_by?: string | null
+          id?: string
+          lead_id?: string | null
+          nome?: string | null
+          telefone?: string | null
+          whatsapp_conversation_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          deleted_by?: string | null
+          id?: string
+          lead_id?: string | null
+          nome?: string | null
+          telefone?: string | null
+          whatsapp_conversation_id?: string | null
+        }
+        Relationships: []
+      }
       crm_lead_interacoes: {
         Row: {
           created_at: string
