@@ -717,6 +717,11 @@ export default function CrmPipelinePage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
+  /** ids excluídos localmente: nunca podem reaparecer por sync/realtime */
+  const removedIdsRef = useRef<Set<string>>(new Set());
+  /** timestamp da última escrita manual — evita que realtime sobrescreva a ação recente */
+  const lastManualWriteRef = useRef(0);
+
   async function load() {
     setLoading(true);
     const { data, error } = await supabase
@@ -727,7 +732,8 @@ export default function CrmPipelinePage() {
       toast.error("Erro ao carregar leads");
       console.error(error);
     } else {
-      setLeads((data ?? []) as Lead[]);
+      const rows = (data ?? []) as Lead[];
+      setLeads(rows.filter((l) => !removedIdsRef.current.has(l.id)));
     }
     setLoading(false);
   }
@@ -736,13 +742,18 @@ export default function CrmPipelinePage() {
     load();
     const channel = supabase
       .channel("crm-pipeline")
-      .on("postgres_changes", { event: "*", schema: "public", table: "crm_leads" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "crm_leads" }, () => {
+        // Não recarrega em cima de uma alteração manual acabada de aplicar
+        if (Date.now() - lastManualWriteRef.current < 2500) return;
+        load();
+      })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   const byStage = useMemo(() => {
     const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
