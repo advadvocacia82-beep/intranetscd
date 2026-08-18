@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { GripVertical, X, Wand2, Loader2, RotateCw, Crop, FileText, Sparkles, ZoomIn, ArrowUp, ArrowDown } from 'lucide-react';
+import { GripVertical, X, Wand2, Loader2, RotateCw, Crop, FileText, Sparkles, ZoomIn, ArrowUp, ArrowDown, Scissors, FileType } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ImageCropEditor } from './ImageCropEditor';
-import { RotaDocLightbox } from './RotaDocLightbox';
+import { PDFSplitDialog } from './PDFSplitDialog';
+import { pdfToWord, wordToPdf } from '@/lib/rotadoc-ops';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -21,12 +22,15 @@ export interface AutoCropResult {
 
 interface Props {
   file: File;
+  originalFile?: File;
   index: number;
   total: number;
   isDragging: boolean;
   isBatchProcessing: boolean;
   onRemove: () => void;
   onFileChange: (file: File) => void;
+  onAddFile?: (file: File) => void;
+  onPreview?: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onDragStart: () => void;
@@ -122,19 +126,21 @@ function rotate90(file: File): Promise<File> {
 }
 
 export const RotaDocFileCard = ({
-  file, index, total, isDragging, isBatchProcessing,
-  onRemove, onFileChange, onMoveUp, onMoveDown, onDragStart, onDragOver, onDragEnd,
+  file, originalFile, index, total, isDragging, isBatchProcessing,
+  onRemove, onFileChange, onAddFile, onPreview, onMoveUp, onMoveDown, onDragStart, onDragOver, onDragEnd,
 }: Props) => {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
   const [aiCropping, setAiCropping] = useState(false);
   const [aiRotating, setAiRotating] = useState(false);
   const [manualRot, setManualRot] = useState(false);
   const [showCrop, setShowCrop] = useState(false);
-  const [showLightbox, setShowLightbox] = useState(false);
+  const [showSplit, setShowSplit] = useState(false);
+  const [converting, setConverting] = useState(false);
 
   const isPdf = file.type === 'application/pdf';
   const isImage = file.type.startsWith('image/');
-  const busy = aiCropping || aiRotating || manualRot || isBatchProcessing;
+  const isDocx = /\.docx?$/i.test(file.name);
+  const busy = aiCropping || aiRotating || manualRot || converting || isBatchProcessing;
 
   useEffect(() => {
     if (!isImage) { setThumbUrl(null); return; }
@@ -197,6 +203,35 @@ export const RotaDocFileCard = ({
     finally { setManualRot(false); }
   };
 
+  const handlePdfToWord = async () => {
+    setConverting(true);
+    try {
+      const res = await pdfToWord(file);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(res.blob);
+      a.download = res.name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+      toast.success('Word gerado e baixado.');
+    } catch (e) {
+      console.error('[RotaDoc] pdf->word', e);
+      toast.error('Não foi possível converter este PDF para Word.');
+    } finally { setConverting(false); }
+  };
+
+  const handleWordToPdf = async () => {
+    setConverting(true);
+    try {
+      const res = await wordToPdf(file);
+      const pdfFile = new File([res.blob], res.name, { type: 'application/pdf' });
+      if (onAddFile) { onAddFile(pdfFile); toast.success('PDF gerado e adicionado à lista.'); }
+      else { onFileChange(pdfFile); toast.success('Arquivo convertido para PDF.'); }
+    } catch (e) {
+      console.error('[RotaDoc] word->pdf', e);
+      toast.error('Não foi possível converter este Word para PDF.');
+    } finally { setConverting(false); }
+  };
+
   return (
     <>
       <div
@@ -221,7 +256,7 @@ export const RotaDocFileCard = ({
 
           <div
             className="shrink-0 w-28 h-28 rounded-lg overflow-hidden bg-muted border border-border flex items-center justify-center cursor-pointer group relative"
-            onClick={() => setShowLightbox(true)}
+            onClick={() => onPreview?.()}
           >
             {isPdf ? (
               <div className="flex flex-col items-center gap-1 text-muted-foreground">
@@ -278,7 +313,23 @@ export const RotaDocFileCard = ({
                     </Button>
                   </>
                 )}
-                {isPdf && <Badge variant="secondary" className="text-xs">PDF — IA não disponível</Badge>}
+                {isPdf && (
+                  <>
+                    <Button variant="secondary" size="sm" className="h-7 text-xs gap-1" onClick={() => setShowSplit(true)} disabled={busy}>
+                      <Scissors className="w-3 h-3" /> Desmembrar PDF
+                    </Button>
+                    <Button variant="secondary" size="sm" className="h-7 text-xs gap-1" onClick={handlePdfToWord} disabled={busy}>
+                      {converting ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileType className="w-3 h-3" />}
+                      Converter p/ Word
+                    </Button>
+                  </>
+                )}
+                {isDocx && (
+                  <Button variant="secondary" size="sm" className="h-7 text-xs gap-1" onClick={handleWordToPdf} disabled={busy}>
+                    {converting ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileType className="w-3 h-3" />}
+                    Converter p/ PDF
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -297,14 +348,22 @@ export const RotaDocFileCard = ({
 
       {isImage && (
         <ImageCropEditor
-          file={file}
+          file={originalFile ?? file}
           isOpen={showCrop}
           onClose={() => setShowCrop(false)}
           onSave={(edited) => { onFileChange(edited); setShowCrop(false); }}
         />
       )}
 
-      <RotaDocLightbox file={file} imageUrl={thumbUrl} isOpen={showLightbox} onClose={() => setShowLightbox(false)} />
+      {isPdf && (
+        <PDFSplitDialog
+          file={file}
+          isOpen={showSplit}
+          onClose={() => setShowSplit(false)}
+          onReplace={(f) => onFileChange(f)}
+          onNewFile={(f) => (onAddFile ? onAddFile(f) : onFileChange(f))}
+        />
+      )}
     </>
   );
 };
