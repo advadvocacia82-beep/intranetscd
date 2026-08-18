@@ -15,11 +15,23 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
+import DriveMeetTab from "@/components/atas/DriveMeetTab";
+import GravarReuniaoTab from "@/components/atas/GravarReuniaoTab";
+import { limparLegenda } from "@/lib/transcreverAudio";
 import { toast } from "sonner";
 import {
   FileSignature, Plus, Upload, Sparkles, Loader2, FileDown, FileType,
-  Save, Search, Users, CalendarDays, Trash2, Eye,
+  Save, Search, Users, CalendarDays, Trash2, Eye, CloudDownload, Mic, ClipboardType,
 } from "lucide-react";
+
+type Origem = "upload" | "colado" | "google_drive" | "gravacao";
+
+const ORIGEM_META: Record<Origem, { label: string; icon: typeof Upload }> = {
+  upload: { label: "Upload", icon: Upload },
+  colado: { label: "Texto colado", icon: ClipboardType },
+  google_drive: { label: "Google Drive", icon: CloudDownload },
+  gravacao: { label: "Gravação ao vivo", icon: Mic },
+};
 
 interface Ata {
   id: string;
@@ -29,6 +41,11 @@ interface Ata {
   conteudo_markdown: string;
   transcricao_original: string | null;
   created_at: string;
+  origem: Origem | null;
+  google_drive_file_id: string | null;
+  google_drive_file_name: string | null;
+  audio_url: string | null;
+  duracao_segundos: number | null;
 }
 
 export default function AtasReuniao() {
@@ -46,6 +63,10 @@ export default function AtasReuniao() {
   const [busca, setBusca] = useState("");
   const [visualizando, setVisualizando] = useState<Ata | null>(null);
   const [exportando, setExportando] = useState<string | null>(null);
+  const [origem, setOrigem] = useState<Origem>("upload");
+  const [driveFile, setDriveFile] = useState<{ id: string; name: string } | null>(null);
+  const [audioPath, setAudioPath] = useState<string | null>(null);
+  const [duracao, setDuracao] = useState<number | null>(null);
 
   const { data: atas, isLoading } = useQuery({
     queryKey: ["atas_reuniao"],
@@ -88,6 +109,9 @@ export default function AtasReuniao() {
           .trim();
         setTranscricao(limpo);
       }
+      setOrigem("upload");
+      setDriveFile(null);
+      setAudioPath(null);
       if (!titulo) setTitulo(file.name.replace(/\.[^.]+$/, ""));
       toast.success("Transcrição carregada");
     } catch (e: any) {
@@ -126,6 +150,11 @@ export default function AtasReuniao() {
         participantes: participantes as any,
         conteudo_markdown: rascunho ?? "",
         transcricao_original: transcricao,
+        origem,
+        google_drive_file_id: driveFile?.id ?? null,
+        google_drive_file_name: driveFile?.name ?? null,
+        audio_url: audioPath,
+        duracao_segundos: duracao,
         created_by: user?.id ?? null,
       } as any);
       if (error) throw error;
@@ -138,6 +167,10 @@ export default function AtasReuniao() {
       setTranscricao("");
       setTitulo("");
       setParticipantes([]);
+      setOrigem("upload");
+      setDriveFile(null);
+      setAudioPath(null);
+      setDuracao(null);
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -201,9 +234,11 @@ export default function AtasReuniao() {
               </div>
 
               <Tabs defaultValue="arquivo">
-                <TabsList>
+                <TabsList className="flex-wrap h-auto">
                   <TabsTrigger value="arquivo">Enviar transcrição</TabsTrigger>
                   <TabsTrigger value="texto">Colar texto</TabsTrigger>
+                  <TabsTrigger value="drive">Google Drive</TabsTrigger>
+                  <TabsTrigger value="gravar">Gravar agora</TabsTrigger>
                 </TabsList>
                 <TabsContent value="arquivo" className="pt-3">
                   <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-8 cursor-pointer hover:border-primary/50">
@@ -224,14 +259,55 @@ export default function AtasReuniao() {
                     value={transcricao}
                     onChange={(e) => setTranscricao(e.target.value)}
                     placeholder="Cole aqui a transcrição da reunião..."
+                    onFocus={() => setOrigem("colado")}
+                  />
+                </TabsContent>
+                <TabsContent value="drive" className="pt-3">
+                  <DriveMeetTab
+                    onTranscricao={({ texto, fileId, fileName, duracaoSegundos }) => {
+                      setTranscricao(texto);
+                      setOrigem("google_drive");
+                      setDriveFile({ id: fileId, name: fileName });
+                      setAudioPath(null);
+                      setDuracao(duracaoSegundos);
+                      if (!titulo) setTitulo(fileName.replace(/\.[^.]+$/, ""));
+                    }}
+                  />
+                </TabsContent>
+                <TabsContent value="gravar" className="pt-3">
+                  <GravarReuniaoTab
+                    onTranscricao={({ texto, audioUrl, duracaoSegundos }) => {
+                      setTranscricao(texto);
+                      setOrigem("gravacao");
+                      setDriveFile(null);
+                      setAudioPath(audioUrl);
+                      setDuracao(duracaoSegundos);
+                    }}
                   />
                 </TabsContent>
               </Tabs>
 
               {transcricao && (
-                <p className="text-xs text-muted-foreground">
-                  Transcrição carregada: {transcricao.length.toLocaleString("pt-BR")} caracteres
-                </p>
+                <div className="space-y-2">
+                  <Label>Transcrição (revise nomes próprios antes de gerar)</Label>
+                  <Textarea
+                    rows={8}
+                    value={transcricao}
+                    onChange={(e) => setTranscricao(e.target.value)}
+                    className="font-mono text-xs"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Origem: {ORIGEM_META[origem].label} · {transcricao.length.toLocaleString("pt-BR")} caracteres
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 ml-2"
+                      onClick={() => setTranscricao(limparLegenda(transcricao))}
+                    >
+                      limpar marcações de tempo
+                    </Button>
+                  </p>
+                </div>
               )}
 
               <Button onClick={gerar} disabled={gerando}>
@@ -299,6 +375,15 @@ export default function AtasReuniao() {
                       <Users className="h-3.5 w-3.5" /> {(a.participantes ?? []).length}
                     </span>
                   </div>
+                  {(() => {
+                    const meta = ORIGEM_META[(a.origem as Origem) || "upload"] ?? ORIGEM_META.upload;
+                    const Icon = meta.icon;
+                    return (
+                      <Badge variant="secondary" className="gap-1">
+                        <Icon className="h-3 w-3" /> {meta.label}
+                      </Badge>
+                    );
+                  })()}
                   <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="outline" onClick={() => setVisualizando(a)}>
                       <Eye className="h-3.5 w-3.5 mr-1" /> Abrir

@@ -233,6 +233,74 @@ Deno.serve(async (req) => {
         result = { folder: parent, subfolders };
         break;
       }
+      // ─── Gravações do Google Meet ───
+      case "meetRecordings": {
+        const folderName = String(params.folderName || "Meet Recordings").replace(/'/g, "\\'");
+        const found = await gfetch(
+          token,
+          `/files?q=${encodeURIComponent(`mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${folderName}'`)}&fields=${encodeURIComponent("files(id,name)")}&pageSize=5`,
+        );
+        const folder = found?.files?.[0];
+        if (!folder) { result = { folderFound: false, files: [] }; break; }
+        const listed = await gfetch(
+          token,
+          `/files?q=${encodeURIComponent(`'${folder.id}' in parents and trashed = false`)}&fields=${encodeURIComponent("files(id,name,mimeType,size,modifiedTime,createdTime,webViewLink,videoMediaMetadata(durationMillis))")}&pageSize=200&orderBy=modifiedTime desc`,
+        );
+        result = { folderFound: true, folderId: folder.id, folderName: folder.name, files: listed?.files ?? [] };
+        break;
+      }
+      // Busca o texto da transcrição/legenda associada a uma gravação.
+      case "meetTranscript": {
+        const fileId = String(params.fileId || "");
+        if (!fileId) throw new Error("fileId é obrigatório");
+        const meta = await gfetch(token, `/files/${fileId}?fields=${encodeURIComponent("id,name,mimeType,parents,size,videoMediaMetadata(durationMillis)")}`);
+        const baseName = String(meta.name || "").replace(/\.[^.]+$/, "");
+        const isText = /^text\//.test(meta.mimeType) || meta.mimeType === "application/vnd.google-apps.document";
+
+        async function readText(id: string, mime: string) {
+          const path = mime === "application/vnd.google-apps.document"
+            ? `/files/${id}/export?mimeType=text/plain`
+            : `/files/${id}?alt=media`;
+          const res = await fetch(`${DRIVE_API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!res.ok) throw new Error(`Falha ao baixar arquivo do Drive (${res.status})`);
+          return await res.text();
+        }
+
+        if (isText) {
+          result = { hasTranscript: true, text: await readText(meta.id, meta.mimeType), fileName: meta.name, fileId: meta.id };
+          break;
+        }
+
+        // procura irmãos com nome parecido que sejam texto/legenda/doc
+        const parent = meta.parents?.[0];
+        let candidato: any = null;
+        if (parent) {
+          const nome = baseName.slice(0, 40).replace(/'/g, "\\'");
+          const irmaos = await gfetch(
+            token,
+            `/files?q=${encodeURIComponent(`'${parent}' in parents and trashed = false and name contains '${nome}'`)}&fields=${encodeURIComponent("files(id,name,mimeType)")}&pageSize=50`,
+          );
+          candidato = (irmaos?.files ?? []).find((f: any) =>
+            f.id !== meta.id && (
+              /^text\//.test(f.mimeType) ||
+              f.mimeType === "application/vnd.google-apps.document" ||
+              /\.(txt|sbv|vtt|srt)$/i.test(f.name)
+            ));
+        }
+        if (candidato) {
+          result = { hasTranscript: true, text: await readText(candidato.id, candidato.mimeType), fileName: candidato.name, fileId: candidato.id };
+        } else {
+          result = {
+            hasTranscript: false,
+            fileId: meta.id,
+            fileName: meta.name,
+            mimeType: meta.mimeType,
+            size: Number(meta.size || 0),
+            durationMillis: Number(meta.videoMediaMetadata?.durationMillis || 0),
+          };
+        }
+        break;
+      }
       // ─── Pasta oficial do escritório (ESCRITÓRIO SCD) ───
       case "getOfficialFolder": {
         result = await resolveOfficialFolder(token, ctx.userId, false);
