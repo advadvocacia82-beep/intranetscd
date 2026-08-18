@@ -39,13 +39,13 @@ export const FileUpload = ({ onFilesSelected, files }: FileUploadProps) => {
       <input
         type="file"
         multiple
-        accept="image/*,application/pdf,.heic,.heif"
+        accept="image/*,application/pdf,.heic,.heif,.doc,.docx"
         onChange={handleInput}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
       />
       <Upload className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
       <p className="text-lg font-medium text-foreground mb-2">Arraste seus arquivos aqui</p>
-      <p className="text-sm text-muted-foreground">ou clique para selecionar (JPG, PNG, HEIC, PDF)</p>
+      <p className="text-sm text-muted-foreground">ou clique para selecionar (JPG, PNG, WEBP, HEIC, PDF, DOCX) — até 100 MB por arquivo</p>
     </div>
   );
 };

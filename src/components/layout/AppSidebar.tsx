@@ -146,7 +146,7 @@ const navSections: NavSection[] = [
     label: "Documentos",
     icon: FileStack,
     children: [
-      { label: "RotaDoc", path: "/documentos/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
+      { label: "RotaDoc", path: "/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
       { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
     ],
   },
