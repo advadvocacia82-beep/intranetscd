@@ -315,24 +315,25 @@ export default function AgentTimbradoSection({
               const utilPct = Math.max(10, 100 - pctEsq - pctDir);
               const razao = (f: typeof visual.header) =>
                 f.razao ?? (f.larguraMm && f.alturaMm ? f.alturaMm / f.larguraMm : null);
-              const faixa = (f: typeof visual.header, alt: string) => {
+              const faixa = (f: typeof visual.header, alt: string, tipo: "header" | "footer") => {
                 const r = razao(f);
                 return (
-                  <div style={{ marginLeft: `${pctEsq}%`, width: `${utilPct}%` }}>
+                  <div className="shrink-0" style={{ marginLeft: `${pctEsq}%`, width: `${utilPct}%` }}>
                     <img
                       src={f.imagemDataUrl!}
                       alt={alt}
-                      style={r ? { aspectRatio: String(1 / r) } : undefined}
-                      className="block w-full h-auto"
+                      data-timbre-faixa={tipo}
+                      style={{ aspectRatio: r ? String(1 / r) : undefined, height: "auto", width: "100%" }}
+                      className="block shrink-0"
                     />
                   </div>
                 );
               };
               return (
                 <div className="mx-auto w-full max-w-[380px] aspect-[210/297] bg-white text-black rounded-md border shadow-sm flex flex-col overflow-hidden">
-                  <div style={{ paddingTop: `${(m.header / 297) * 100}%` }}>
+                  <div className="shrink-0" style={{ paddingTop: `${(m.header / 297) * 100}%` }}>
                     {visual.header.imagemDataUrl ? (
-                      faixa(visual.header, "Cabeçalho do papel timbrado")
+                      faixa(visual.header, "Cabeçalho do papel timbrado", "header")
                     ) : visual.header.linhas.length ? (
                       <div className="px-6 text-center text-[7px] text-gray-600 space-y-0.5">
                         {visual.header.linhas.map((l, i) => (
@@ -343,7 +344,7 @@ export default function AgentTimbradoSection({
                       <p className="text-center text-[9px] text-gray-400">(sem cabeçalho no arquivo)</p>
                     )}
                   </div>
-                  <div className="flex-1 px-6 py-4 text-[8px] leading-relaxed text-justify text-gray-700 space-y-2 overflow-hidden">
+                  <div className="flex-1 basis-auto min-h-0 px-6 py-4 text-[8px] leading-relaxed text-justify text-gray-700 space-y-2 overflow-hidden">
                     {exibirTitulo && tituloDocumento?.trim() && (
                       <p className="text-center font-bold uppercase">{tituloDocumento}</p>
                     )}
@@ -353,9 +354,9 @@ export default function AgentTimbradoSection({
                       do papel timbrado real do escritório.
                     </p>
                   </div>
-                  <div style={{ paddingBottom: `${(m.footer / 297) * 100}%` }}>
+                  <div className="shrink-0" style={{ paddingBottom: `${(m.footer / 297) * 100}%` }}>
                     {visual.footer.imagemDataUrl ? (
-                      faixa(visual.footer, "Rodapé do papel timbrado")
+                      faixa(visual.footer, "Rodapé do papel timbrado", "footer")
                     ) : visual.footer.linhas.length ? (
                       <div className="px-4 text-center text-[7px] text-gray-500 space-y-0.5">
                         {visual.footer.linhas.map((l, i) => (
