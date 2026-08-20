@@ -13,7 +13,7 @@ const cm = (v: number) => Math.round(v * CM_TWIP);
 /** 17 cm de largura, em pixels (96 dpi) usados pelo docx/ImageRun. */
 const LARGURA_PX = Math.round((17 / 2.54) * 96); // ≈ 643
 
-const alturaProporcional = (w: number, h: number) => Math.round((LARGURA_PX * h) / w);
+const alturaProporcional = (w: number, h: number) => (LARGURA_PX * h) / w;
 
 export function base64ToUint8Array(b64: string): Uint8Array {
   const limpo = b64.replace(/^data:[^,]+,/, "").replace(/\s+/g, "");
