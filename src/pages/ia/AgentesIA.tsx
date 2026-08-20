@@ -850,6 +850,9 @@ export default function AgentesIA() {
                   agentId={editing?.id || null}
                   usarTimbrado={editing.usar_papel_timbrado ?? true}
                   modeloNome={editing.modelo_peticao_nome ?? null}
+                  timbrePath={editing.peticao_timbre_path ?? null}
+                  tituloDocumento={editing.peticao_titulo ?? null}
+                  exibirTitulo={editing.peticao_exibir_titulo ?? false}
                   onChange={(patch) => setEditing({ ...editing, ...patch } as Agent)}
                 />
                 <div className="flex items-center justify-between col-span-2 border rounded-lg p-3">
