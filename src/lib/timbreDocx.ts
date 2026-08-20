@@ -391,6 +391,38 @@ export async function extrairTimbreVisual(bytes: ArrayBuffer): Promise<TimbreVis
 
 /* --------------------------------------------------- 4. exportar em PDF */
 
+/**
+ * Normaliza imagens do DOCX pelo decodificador nativo do navegador.
+ * O jsPDF não suporta de forma confiável alguns PNGs de paleta/zlib; JPEG é
+ * embutido diretamente. O fundo branco evita áreas pretas onde havia alpha.
+ */
+async function normalizarFaixaParaJpeg(dataUrl: string | null): Promise<string | null> {
+  if (!dataUrl) return null;
+  return new Promise((resolve, reject) => {
+    const imagem = new Image();
+    imagem.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = imagem.naturalWidth;
+        canvas.height = imagem.naturalHeight;
+        const contexto = canvas.getContext("2d");
+        if (!contexto || !canvas.width || !canvas.height) {
+          reject(new Error("Não foi possível preparar a faixa do timbre para o PDF"));
+          return;
+        }
+        contexto.fillStyle = "#ffffff";
+        contexto.fillRect(0, 0, canvas.width, canvas.height);
+        contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.92));
+      } catch (erro) {
+        reject(erro);
+      }
+    };
+    imagem.onerror = () => reject(new Error("O navegador não conseguiu decodificar a faixa do timbre"));
+    imagem.src = dataUrl;
+  });
+}
+
 export async function exportarPdfComTimbre({
   timbrePath,
   titulo,
@@ -400,6 +432,11 @@ export async function exportarPdfComTimbre({
 }: ExportPayload) {
   const bytes = await baixarTimbre(timbrePath);
   const visual = await extrairTimbreVisual(bytes);
+  // Converte cada faixa uma única vez e reutiliza o JPEG em todas as páginas.
+  const [headerJpeg, footerJpeg] = await Promise.all([
+    normalizarFaixaParaJpeg(visual.header.imagemDataUrl),
+    normalizarFaixaParaJpeg(visual.footer.imagemDataUrl),
+  ]);
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -423,14 +460,10 @@ export async function exportarPdfComTimbre({
   // Área de texto reserva as faixas para o corpo nunca invadi-las.
   const limiteInferior = pageH - Math.max(base, baseFooter + Math.max(footerImgH, alturaRodapeTexto) + 4);
 
-  const formatoImagem = (dataUrl: string): "PNG" | "JPEG" =>
-    /^data:image\/jpe?g/i.test(dataUrl) ? "JPEG" : "PNG";
-
-  const desenharFaixa = (f: TimbreFaixa, y: number, h: number, rotulo: string) => {
-    if (!f.imagemDataUrl || !h) return false;
+  const desenharFaixa = (jpegDataUrl: string | null, y: number, h: number, rotulo: string) => {
+    if (!jpegDataUrl || !h) return false;
     try {
-      // jsPDF exige o FORMATO como 2º argumento; sem ele a imagem é rejeitada.
-      doc.addImage(f.imagemDataUrl, formatoImagem(f.imagemDataUrl), esquerda, y, usableW, h);
+      doc.addImage(jpegDataUrl, "JPEG", esquerda, y, usableW, h);
       return true;
     } catch (e) {
       console.error(`[timbreDocx] falha ao desenhar a faixa do ${rotulo}`, e);
@@ -439,9 +472,9 @@ export async function exportarPdfComTimbre({
   };
 
   const desenharTimbre = () => {
-    const okHeader = desenharFaixa(visual.header, topoHeader, headerImgH, "cabeçalho");
+    const okHeader = desenharFaixa(headerJpeg, topoHeader, headerImgH, "cabeçalho");
     const okFooter = desenharFaixa(
-      visual.footer,
+      footerJpeg,
       pageH - baseFooter - footerImgH,
       footerImgH,
       "rodapé",
