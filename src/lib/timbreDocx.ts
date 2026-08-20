@@ -239,15 +239,37 @@ export async function exportarDocxComTimbre({
 
 /* --------------------------------- 4. extração visual do timbre p/ PDF */
 
+/** Faixa de timbre (cabeçalho ou rodapé): imagem OU linhas de texto. */
+export interface TimbreFaixa {
+  imagemDataUrl: string | null;
+  larguraMm: number | null;
+  alturaMm: number | null;
+  /** razão altura/largura real da imagem (cy/cx do <wp:extent>) */
+  razao: number | null;
+  linhas: string[];
+}
+
 export interface TimbreVisual {
+  header: TimbreFaixa;
+  footer: TimbreFaixa;
+  /** @deprecated use header.imagemDataUrl */
   logoDataUrl: string | null;
   logoLarguraMm: number | null;
   logoAlturaMm: number | null;
+  /** @deprecated use footer.linhas */
   rodapeLinhas: string[];
   margens: { topo: number; base: number; esquerda: number; direita: number; header: number; footer: number };
 }
 
 const MARGENS_PADRAO = { topo: 30, base: 20, esquerda: 30, direita: 20, header: 10, footer: 10 };
+
+const faixaVazia = (): TimbreFaixa => ({
+  imagemDataUrl: null,
+  larguraMm: null,
+  alturaMm: null,
+  razao: null,
+  linhas: [],
+});
 
 const mimePorExt = (p: string) => {
   const ext = (p.split(".").pop() || "").toLowerCase();
@@ -284,10 +306,54 @@ const textoDosParagrafos = (xml: string): string[] => {
   return out;
 };
 
-/** Lê logomarca, rodapé e margens do .docx timbrado para desenhar no PDF/prévia. */
+/**
+ * Lê uma faixa (header* ou footer*) do .docx: primeiro tenta a IMAGEM
+ * (`r:embed` → rels → word/media), e só cai no texto quando não há imagem.
+ */
+async function extrairFaixa(zip: JSZip, prefixo: "header" | "footer"): Promise<TimbreFaixa> {
+  const faixa = faixaVazia();
+  const partes = Object.keys(zip.files)
+    .filter((n) => new RegExp(`^word/${prefixo}\\d*\\.xml$`).test(n))
+    .sort();
+
+  for (const parte of partes) {
+    const xml = await zip.file(parte)?.async("string");
+    if (!xml) continue;
+
+    if (!faixa.imagemDataUrl) {
+      const embed = xml.match(/r:(?:embed|link)="([^"]+)"/)?.[1];
+      const relsPath = parte.replace(/^word\//, "word/_rels/") + ".rels";
+      const rels = embed ? await zip.file(relsPath)?.async("string") : undefined;
+      const rel = rels ? rels.match(new RegExp(`Id="${embed}"[^>]*Target="([^"]+)"`))?.[1] : undefined;
+      const media = rel ? `word/${rel.replace(/^\.\.\//, "")}` : null;
+      const mime = media ? mimePorExt(media) : "";
+      const arquivo = media ? zip.file(media) : null;
+      if (arquivo && mime) {
+        faixa.imagemDataUrl = `data:${mime};base64,${await arquivo.async("base64")}`;
+        const ext = xml.match(/<wp:extent[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
+        if (ext) {
+          const cx = Number(ext[1]);
+          const cy = Number(ext[2]);
+          faixa.larguraMm = cx / EMU_POR_MM;
+          faixa.alturaMm = cy / EMU_POR_MM;
+          faixa.razao = cx > 0 ? cy / cx : null;
+        }
+      }
+    }
+
+    for (const l of textoDosParagrafos(xml)) {
+      if (!faixa.linhas.some((x) => x.toLowerCase() === l.toLowerCase())) faixa.linhas.push(l);
+    }
+  }
+
+  // precedência: imagem vence o texto
+  if (faixa.imagemDataUrl) faixa.linhas = [];
+  return faixa;
+}
+
+/** Lê cabeçalho, rodapé e margens do .docx timbrado para desenhar no PDF/prévia. */
 export async function extrairTimbreVisual(bytes: ArrayBuffer): Promise<TimbreVisual> {
   const zip = await JSZip.loadAsync(bytes);
-  const nomes = Object.keys(zip.files);
 
   // --- margens
   let margens = { ...MARGENS_PADRAO };
@@ -308,48 +374,20 @@ export async function extrairTimbreVisual(bytes: ArrayBuffer): Promise<TimbreVis
     };
   }
 
-  // --- logomarca (primeira imagem do header)
-  let logoDataUrl: string | null = null;
-  let logoLarguraMm: number | null = null;
-  let logoAlturaMm: number | null = null;
-  const headers = nomes.filter((n) => /^word\/header\d*\.xml$/.test(n)).sort();
-  for (const h of headers) {
-    const hx = await zip.file(h)?.async("string");
-    if (!hx) continue;
-    const embed = hx.match(/r:(?:embed|link)="([^"]+)"/)?.[1];
-    if (!embed) continue;
-    const relsPath = h.replace(/^word\//, "word/_rels/") + ".rels";
-    const rels = await zip.file(relsPath)?.async("string");
-    if (!rels) continue;
-    const rel = rels.match(new RegExp(`Id="${embed}"[^>]*Target="([^"]+)"`))?.[1];
-    if (!rel) continue;
-    const media = `word/${rel.replace(/^\.\.\//, "")}`;
-    const mime = mimePorExt(media);
-    const arquivo = zip.file(media);
-    if (!arquivo || !mime) continue;
-    const b64 = await arquivo.async("base64");
-    logoDataUrl = `data:${mime};base64,${b64}`;
-    const ext = hx.match(/<wp:extent[^>]*cx="(\d+)"[^>]*cy="(\d+)"/);
-    if (ext) {
-      logoLarguraMm = Number(ext[1]) / EMU_POR_MM;
-      logoAlturaMm = Number(ext[2]) / EMU_POR_MM;
-    }
-    break;
-  }
+  const header = await extrairFaixa(zip, "header");
+  const footer = await extrairFaixa(zip, "footer");
 
-  // --- rodapé
-  const rodapeLinhas: string[] = [];
-  const footers = nomes.filter((n) => /^word\/footer\d*\.xml$/.test(n)).sort();
-  for (const f of footers) {
-    const fx = await zip.file(f)?.async("string");
-    if (!fx) continue;
-    for (const l of textoDosParagrafos(fx)) {
-      if (!rodapeLinhas.some((x) => x.toLowerCase() === l.toLowerCase())) rodapeLinhas.push(l);
-    }
-  }
-
-  return { logoDataUrl, logoLarguraMm, logoAlturaMm, rodapeLinhas, margens };
+  return {
+    header,
+    footer,
+    logoDataUrl: header.imagemDataUrl,
+    logoLarguraMm: header.larguraMm,
+    logoAlturaMm: header.alturaMm,
+    rodapeLinhas: footer.linhas,
+    margens,
+  };
 }
+
 
 /* --------------------------------------------------- 4. exportar em PDF */
 
@@ -368,35 +406,50 @@ export async function exportarPdfComTimbre({
   const { topo, base, esquerda, direita, header, footer } = visual.margens;
   const usableW = pageW - esquerda - direita;
 
-  let logoW = visual.logoLarguraMm ?? 0;
-  let logoH = visual.logoAlturaMm ?? 0;
-  if (visual.logoDataUrl && (!logoW || !logoH)) {
-    logoW = usableW;
-    logoH = usableW * 0.18;
-  }
-  if (logoW > pageW) {
-    const escala = pageW / logoW;
-    logoW *= escala;
-    logoH *= escala;
-  }
+  // Faixas gráficas: largura útil inteira, altura pela proporção real da imagem.
+  const alturaFaixa = (f: TimbreFaixa) => {
+    if (!f.imagemDataUrl) return 0;
+    const razao = f.razao ?? (f.larguraMm && f.alturaMm ? f.alturaMm / f.larguraMm : 0.18);
+    return usableW * (razao || 0.18);
+  };
+  const headerImgH = alturaFaixa(visual.header);
+  const footerImgH = alturaFaixa(visual.footer);
 
-  const rodapeLinhas = visual.rodapeLinhas;
-  const alturaRodape = rodapeLinhas.length ? rodapeLinhas.length * 4 + 2 : 0;
-  const limiteInferior = pageH - Math.max(base, footer + alturaRodape + 4);
+  const rodapeLinhas = visual.footer.linhas;
+  const alturaRodapeTexto = rodapeLinhas.length ? rodapeLinhas.length * 4 + 2 : 0;
+  const topoHeader = Math.max(header, 4);
+  const baseFooter = Math.max(footer, 4);
+
+  // Área de texto reserva as faixas para o corpo nunca invadi-las.
+  const limiteInferior = pageH - Math.max(base, baseFooter + Math.max(footerImgH, alturaRodapeTexto) + 4);
 
   const desenharTimbre = () => {
-    if (visual.logoDataUrl && logoW && logoH) {
+    if (visual.header.imagemDataUrl && headerImgH) {
       try {
-        doc.addImage(visual.logoDataUrl, pageW / 2 - logoW / 2, Math.max(header, 4), logoW, logoH, undefined, "FAST");
+        doc.addImage(visual.header.imagemDataUrl, esquerda, topoHeader, usableW, headerImgH, undefined, "FAST");
       } catch (e) {
-        console.warn("[timbreDocx] logomarca não pôde ser desenhada", e);
+        console.warn("[timbreDocx] faixa do cabeçalho não pôde ser desenhada", e);
       }
     }
-    if (rodapeLinhas.length) {
+    if (visual.footer.imagemDataUrl && footerImgH) {
+      try {
+        doc.addImage(
+          visual.footer.imagemDataUrl,
+          esquerda,
+          pageH - baseFooter - footerImgH,
+          usableW,
+          footerImgH,
+          undefined,
+          "FAST",
+        );
+      } catch (e) {
+        console.warn("[timbreDocx] faixa do rodapé não pôde ser desenhada", e);
+      }
+    } else if (rodapeLinhas.length) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(90);
-      let y = pageH - footer - alturaRodape + 4;
+      let y = pageH - baseFooter - alturaRodapeTexto + 4;
       for (const l of rodapeLinhas) {
         doc.text(l, pageW / 2, y, { align: "center" });
         y += 4;
@@ -404,8 +457,9 @@ export async function exportarPdfComTimbre({
     }
   };
 
-  const inicioCorpo = Math.max(topo, (visual.logoDataUrl ? Math.max(header, 4) + logoH + 6 : 0));
+  const inicioCorpo = Math.max(topo, visual.header.imagemDataUrl ? topoHeader + headerImgH + 6 : 0);
   desenharTimbre();
+
 
   let y = inicioCorpo;
   const escreverBloco = (texto: string, opts: { bold?: boolean; center?: boolean; size?: number }) => {

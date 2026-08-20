@@ -308,32 +308,67 @@ export default function AgentTimbradoSection({
           {previa.isLoading ? (
             <Skeleton className="h-64 w-full" />
           ) : visual ? (
-            <div className="mx-auto w-full max-w-[380px] aspect-[210/297] bg-white text-black rounded-md border shadow-sm flex flex-col overflow-hidden">
-              <div className="pt-2">
-                {visual.logoDataUrl ? (
-                  <img src={visual.logoDataUrl} alt="Papel timbrado do escritório" className="w-full object-contain" />
-                ) : (
-                  <p className="text-center text-[9px] text-gray-400">(sem logomarca no cabeçalho)</p>
-                )}
-              </div>
-              <div className="flex-1 px-6 py-4 text-[8px] leading-relaxed text-justify text-gray-700 space-y-2">
-                {exibirTitulo && tituloDocumento?.trim() && (
-                  <p className="text-center font-bold uppercase">{tituloDocumento}</p>
-                )}
-                <p className="font-semibold">EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A)…</p>
-                <p>
-                  Corpo de exemplo para conferir como o texto da peça fica posicionado entre o cabeçalho e o rodapé do
-                  papel timbrado real do escritório.
-                </p>
-              </div>
-              <div className="pb-2 px-4 text-center text-[7px] text-gray-500 space-y-0.5">
-                {visual.rodapeLinhas.length ? (
-                  visual.rodapeLinhas.map((l, i) => <p key={i}>{l}</p>)
-                ) : (
-                  <p>(sem rodapé no arquivo)</p>
-                )}
-              </div>
-            </div>
+            (() => {
+              const m = visual.margens;
+              const pctEsq = (m.esquerda / 210) * 100;
+              const pctDir = (m.direita / 210) * 100;
+              const utilPct = Math.max(10, 100 - pctEsq - pctDir);
+              const razao = (f: typeof visual.header) =>
+                f.razao ?? (f.larguraMm && f.alturaMm ? f.alturaMm / f.larguraMm : null);
+              const faixa = (f: typeof visual.header, alt: string) => {
+                const r = razao(f);
+                return (
+                  <div style={{ marginLeft: `${pctEsq}%`, width: `${utilPct}%` }}>
+                    <img
+                      src={f.imagemDataUrl!}
+                      alt={alt}
+                      style={r ? { aspectRatio: String(1 / r) } : undefined}
+                      className="block w-full h-auto"
+                    />
+                  </div>
+                );
+              };
+              return (
+                <div className="mx-auto w-full max-w-[380px] aspect-[210/297] bg-white text-black rounded-md border shadow-sm flex flex-col overflow-hidden">
+                  <div style={{ paddingTop: `${(m.header / 297) * 100}%` }}>
+                    {visual.header.imagemDataUrl ? (
+                      faixa(visual.header, "Cabeçalho do papel timbrado")
+                    ) : visual.header.linhas.length ? (
+                      <div className="px-6 text-center text-[7px] text-gray-600 space-y-0.5">
+                        {visual.header.linhas.map((l, i) => (
+                          <p key={i}>{l}</p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-center text-[9px] text-gray-400">(sem cabeçalho no arquivo)</p>
+                    )}
+                  </div>
+                  <div className="flex-1 px-6 py-4 text-[8px] leading-relaxed text-justify text-gray-700 space-y-2 overflow-hidden">
+                    {exibirTitulo && tituloDocumento?.trim() && (
+                      <p className="text-center font-bold uppercase">{tituloDocumento}</p>
+                    )}
+                    <p className="font-semibold">EXCELENTÍSSIMO(A) SENHOR(A) DOUTOR(A) JUIZ(A)…</p>
+                    <p>
+                      Corpo de exemplo para conferir como o texto da peça fica posicionado entre o cabeçalho e o rodapé
+                      do papel timbrado real do escritório.
+                    </p>
+                  </div>
+                  <div style={{ paddingBottom: `${(m.footer / 297) * 100}%` }}>
+                    {visual.footer.imagemDataUrl ? (
+                      faixa(visual.footer, "Rodapé do papel timbrado")
+                    ) : visual.footer.linhas.length ? (
+                      <div className="px-4 text-center text-[7px] text-gray-500 space-y-0.5">
+                        {visual.footer.linhas.map((l, i) => (
+                          <p key={i}>{l}</p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-center text-[7px] text-gray-400">(sem rodapé no arquivo)</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           ) : (
             <p className="text-xs text-muted-foreground">
               Nenhum papel timbrado .docx configurado. Envie um acima ou defina o timbre padrão em Configurações →
@@ -342,6 +377,7 @@ export default function AgentTimbradoSection({
           )}
         </div>
       )}
+
     </div>
   );
 }
