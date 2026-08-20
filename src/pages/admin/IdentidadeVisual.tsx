@@ -30,6 +30,7 @@ import {
   urlAssinadaTimbre,
   TIMBRE_PADRAO_PATH,
 } from "@/lib/timbreDocx";
+import { montarTimbrePadraoScD } from "@/lib/timbreScdPadrao";
 
 export default function IdentidadeVisualPage() {
   const qc = useQueryClient();
