@@ -21,6 +21,7 @@ import AgentFilesSection from "@/components/ia/AgentFilesSection";
 import { TagsInput } from "@/components/ui/tags-input";
 import { deriveProvider } from "@/lib/aiProvider";
 import AgentTimbradoSection from "@/components/ia/AgentTimbradoSection";
+import { copiarTimbre, removerTimbre, timbrePathDoAgente } from "@/lib/timbreDocx";
 
 const ICONS: Record<string, any> = { Bot, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles };
 
