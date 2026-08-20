@@ -1,28 +1,107 @@
 import { useEffect, useRef, useState } from "react";
-import { Stamp, Upload, Loader2, Eye } from "lucide-react";
+import { Stamp, Upload, Loader2, Eye, FileUp, Download, Users } from "lucide-react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import RichTextEditor from "@/components/ui/rich-text-editor";
+import {
+  enviarTimbre,
+  copiarTimbre,
+  timbrePathDoAgente,
+  urlAssinadaTimbre,
+  TIMBRE_PADRAO_PATH,
+} from "@/lib/timbreDocx";
 
 export default function IdentidadeVisualPage() {
   const qc = useQueryClient();
   const { identidade, isLoading } = useIdentidadeVisual();
   const [form, setForm] = useState<any>({});
   const [uploading, setUploading] = useState(false);
+  const [enviandoTimbre, setEnviandoTimbre] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const timbreRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (identidade) setForm(identidade);
   }, [identidade]);
+
+  const timbrePadrao = (form as any).timbre_docx_path as string | null | undefined;
+
+  /** Envia o .docx timbrado padrão do escritório (timbres/_padrao.docx). */
+  const enviarTimbrePadrao = async (file: File) => {
+    if (!/\.docx$/i.test(file.name)) {
+      toast.error("Envie o papel timbrado em .docx");
+      return;
+    }
+    setEnviandoTimbre(true);
+    try {
+      await enviarTimbre(TIMBRE_PADRAO_PATH, file);
+      if (identidade?.id) {
+        const { error } = await supabase
+          .from("escritorio_identidade_visual")
+          .update({ timbre_docx_path: TIMBRE_PADRAO_PATH } as any)
+          .eq("id", identidade.id);
+        if (error) throw error;
+      }
+      setForm((f: any) => ({ ...f, timbre_docx_path: TIMBRE_PADRAO_PATH }));
+      qc.invalidateQueries({ queryKey: ["escritorio-identidade-visual"] });
+      toast.success("Timbre padrão do escritório atualizado");
+    } catch (e: any) {
+      toast.error(e?.message || "Falha ao enviar o timbre");
+    } finally {
+      setEnviandoTimbre(false);
+    }
+  };
+
+  /** Copia o timbre padrão para todos os agentes (arquivo físico por agente). */
+  const aplicarATodos = useMutation({
+    mutationFn: async () => {
+      if (!timbrePadrao) throw new Error("Envie o timbre padrão antes de aplicar");
+      const { data: agentes, error } = await supabase.from("intranet_agents").select("id");
+      if (error) throw error;
+      let ok = 0;
+      const falhas: string[] = [];
+      for (const a of agentes ?? []) {
+        try {
+          const destino = timbrePathDoAgente(a.id as string);
+          await copiarTimbre(timbrePadrao, destino);
+          const { error: upErr } = await supabase
+            .from("intranet_agents")
+            .update({ peticao_timbre_path: destino } as any)
+            .eq("id", a.id);
+          if (upErr) throw upErr;
+          ok++;
+        } catch (e: any) {
+          console.error("[IdentidadeVisual] aplicar timbre", a.id, e);
+          falhas.push(a.id as string);
+        }
+      }
+      return { ok, falhas: falhas.length };
+    },
+    onSuccess: (r) =>
+      toast.success(`Timbre aplicado a ${r.ok} agente(s)${r.falhas ? ` — ${r.falhas} falha(s)` : ""}`),
+    onError: (e: any) => toast.error(e?.message || "Falha ao aplicar o timbre"),
+  });
+
 
   const save = useMutation({
     mutationFn: async () => {
@@ -184,6 +263,84 @@ export default function IdentidadeVisualPage() {
                 />
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileUp className="h-4 w-4 text-primary" /> Papel timbrado padrão (.docx)
+                </CardTitle>
+                <CardDescription>
+                  Envie o papel timbrado real do escritório em .docx. Ele é usado como molde: o texto da peça é injetado
+                  dentro do arquivo, preservando faixa, logomarca, rodapé e margens originais.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <input
+                  ref={timbreRef}
+                  type="file"
+                  accept=".docx"
+                  className="hidden"
+                  onChange={(e) => e.target.files?.[0] && enviarTimbrePadrao(e.target.files[0])}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" disabled={enviandoTimbre} onClick={() => timbreRef.current?.click()}>
+                    {enviandoTimbre ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <FileUp className="h-4 w-4 mr-2" />
+                    )}
+                    {timbrePadrao ? "Substituir timbre padrão" : "Enviar timbre padrão"}
+                  </Button>
+                  {timbrePadrao && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          window.open(await urlAssinadaTimbre(timbrePadrao), "_blank");
+                        } catch (e: any) {
+                          toast.error(e?.message || "Falha ao gerar o link");
+                        }
+                      }}
+                    >
+                      <Download className="h-4 w-4 mr-2" /> Baixar para conferência
+                    </Button>
+                  )}
+                </div>
+                {timbrePadrao ? (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button type="button" variant="secondary" disabled={aplicarATodos.isPending}>
+                        {aplicarATodos.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Users className="h-4 w-4 mr-2" />
+                        )}
+                        Aplicar este timbre a todos os agentes
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Aplicar o timbre padrão a todos os agentes?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Cada agente receberá uma cópia própria deste arquivo. Timbres específicos já configurados serão
+                          substituídos.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => aplicarATodos.mutate()}>Aplicar a todos</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Sem timbre padrão: os agentes sem timbre próprio exportam sem cabeçalho/rodapé.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
 
             <Button onClick={() => save.mutate()} disabled={save.isPending} size="lg">
               {save.isPending ? "Salvando..." : "Salvar papel timbrado"}
