@@ -608,14 +608,16 @@ export default function AgentesIA() {
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
-                      <button
-                        onClick={() => duplicateMutation.mutate(agent)}
-                        disabled={duplicateMutation.isPending}
-                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors disabled:opacity-50"
-                        title="Duplicar agente (com arquivos)"
-                      >
-                        {duplicateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
-                      </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => duplicateMutation.mutate(agent)}
+                          disabled={duplicateMutation.isPending}
+                          className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors disabled:opacity-50"
+                          title="Duplicar agente (com timbre e arquivos)"
+                        >
+                          {duplicateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
+                        </button>
+                      )}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <button
