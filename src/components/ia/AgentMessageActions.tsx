@@ -14,12 +14,23 @@ import { saveAs } from "file-saver";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
+import {
+  exportarDocxComTimbre,
+  exportarPdfComTimbre,
+  resolverTimbrePath,
+} from "@/lib/timbreDocx";
 
 interface Props {
   agentName: string;
   content: string;
   /** Aplica cabeçalho/rodapé do escritório nos downloads (padrão: true). */
   usarTimbrado?: boolean;
+  /** Caminho do .docx timbrado do agente (bucket report-templates). */
+  timbrePath?: string | null;
+  /** Título do documento exportado. */
+  tituloDocumento?: string | null;
+  /** Exibir o título no topo do documento. */
+  exibirTitulo?: boolean;
 }
 
 const FIRM_NAME = "ScD Advocacia & Consultoria Jurídica";
@@ -31,16 +42,32 @@ const slug = (s: string) =>
  * Global actions bar reused by every agent chat (Copy / PDF / Word).
  * Always visible (no hover required). Any new agent inherits this automatically.
  */
-export function AgentMessageActions({ agentName, content, usarTimbrado = true }: Props) {
+export function AgentMessageActions({
+  agentName,
+  content,
+  usarTimbrado = true,
+  timbrePath,
+  tituloDocumento,
+  exibirTitulo = false,
+}: Props) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<"pdf" | "docx" | "pdf-timbrado" | "docx-timbrado" | null>(null);
 
   const baixarTimbrado = async (kind: "docx" | "pdf") => {
     setBusy(kind === "docx" ? "docx-timbrado" : "pdf-timbrado");
     try {
-      const payload = { title: agentName, content, usarTimbrado };
-      if (kind === "docx") await exportarDocxTimbrado(payload);
-      else await exportarPdfTimbrado(payload);
+      const titulo = tituloDocumento?.trim() || agentName;
+      // Timbre por ARQUIVO .docx: agente → padrão do escritório → sem timbre.
+      const { path } = usarTimbrado ? await resolverTimbrePath(timbrePath) : { path: null };
+      if (path) {
+        const payload = { timbrePath: path, titulo, content, exibirTitulo };
+        if (kind === "docx") await exportarDocxComTimbre(payload);
+        else await exportarPdfComTimbre(payload);
+      } else {
+        const payload = { title: titulo, content, usarTimbrado: false };
+        if (kind === "docx") await exportarDocxTimbrado(payload);
+        else await exportarPdfTimbrado(payload);
+      }
       toast.success(`Arquivo ${kind.toUpperCase()} gerado`);
     } catch (e: any) {
       console.error("[AgentMessageActions] timbrado", e);
