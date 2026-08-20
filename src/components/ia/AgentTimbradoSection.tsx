@@ -356,7 +356,7 @@ export default function AgentTimbradoSection({
                   </div>
                   <div className="shrink-0" style={{ paddingBottom: `${(m.footer / 297) * 100}%` }}>
                     {visual.footer.imagemDataUrl ? (
-                      faixa(visual.footer, "Rodapé do papel timbrado")
+                      faixa(visual.footer, "Rodapé do papel timbrado", "footer")
                     ) : visual.footer.linhas.length ? (
                       <div className="px-4 text-center text-[7px] text-gray-500 space-y-0.5">
                         {visual.footer.linhas.map((l, i) => (
