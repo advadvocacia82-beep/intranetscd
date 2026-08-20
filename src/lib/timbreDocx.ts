@@ -423,29 +423,30 @@ export async function exportarPdfComTimbre({
   // Área de texto reserva as faixas para o corpo nunca invadi-las.
   const limiteInferior = pageH - Math.max(base, baseFooter + Math.max(footerImgH, alturaRodapeTexto) + 4);
 
-  const desenharTimbre = () => {
-    if (visual.header.imagemDataUrl && headerImgH) {
-      try {
-        doc.addImage(visual.header.imagemDataUrl, esquerda, topoHeader, usableW, headerImgH, undefined, "FAST");
-      } catch (e) {
-        console.warn("[timbreDocx] faixa do cabeçalho não pôde ser desenhada", e);
-      }
+  const formatoImagem = (dataUrl: string): "PNG" | "JPEG" =>
+    /^data:image\/jpe?g/i.test(dataUrl) ? "JPEG" : "PNG";
+
+  const desenharFaixa = (f: TimbreFaixa, y: number, h: number, rotulo: string) => {
+    if (!f.imagemDataUrl || !h) return false;
+    try {
+      // jsPDF exige o FORMATO como 2º argumento; sem ele a imagem é rejeitada.
+      doc.addImage(f.imagemDataUrl, formatoImagem(f.imagemDataUrl), esquerda, y, usableW, h);
+      return true;
+    } catch (e) {
+      console.error(`[timbreDocx] falha ao desenhar a faixa do ${rotulo}`, e);
+      return false;
     }
-    if (visual.footer.imagemDataUrl && footerImgH) {
-      try {
-        doc.addImage(
-          visual.footer.imagemDataUrl,
-          esquerda,
-          pageH - baseFooter - footerImgH,
-          usableW,
-          footerImgH,
-          undefined,
-          "FAST",
-        );
-      } catch (e) {
-        console.warn("[timbreDocx] faixa do rodapé não pôde ser desenhada", e);
-      }
-    } else if (rodapeLinhas.length) {
+  };
+
+  const desenharTimbre = () => {
+    const okHeader = desenharFaixa(visual.header, topoHeader, headerImgH, "cabeçalho");
+    const okFooter = desenharFaixa(
+      visual.footer,
+      pageH - baseFooter - footerImgH,
+      footerImgH,
+      "rodapé",
+    );
+    if (!okFooter && rodapeLinhas.length) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(90);
@@ -455,10 +456,16 @@ export async function exportarPdfComTimbre({
         y += 4;
       }
     }
+    console.info(
+      `[timbreDocx] página ${doc.getNumberOfPages()} — cabeçalho: ${okHeader ? "desenhado" : "não"} / rodapé: ${
+        okFooter ? "imagem" : rodapeLinhas.length ? "texto" : "não"
+      }`,
+    );
   };
 
   const inicioCorpo = Math.max(topo, visual.header.imagemDataUrl ? topoHeader + headerImgH + 6 : 0);
   desenharTimbre();
+
 
 
   let y = inicioCorpo;
