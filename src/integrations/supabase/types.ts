@@ -5016,6 +5016,7 @@ export type Database = {
           oab_responsavel: string | null
           rodape_html: string
           telefone: string | null
+          timbre_docx_path: string | null
           updated_at: string
         }
         Insert: {
@@ -5031,6 +5032,7 @@ export type Database = {
           oab_responsavel?: string | null
           rodape_html?: string
           telefone?: string | null
+          timbre_docx_path?: string | null
           updated_at?: string
         }
         Update: {
@@ -5046,6 +5048,7 @@ export type Database = {
           oab_responsavel?: string | null
           rodape_html?: string
           telefone?: string | null
+          timbre_docx_path?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -6352,6 +6355,7 @@ export type Database = {
           modelo_peticao_url: string | null
           name: string
           owner_id: string | null
+          peticao_timbre_path: string | null
           provider: string | null
           system_prompt: string
           tags: string[]
@@ -6376,6 +6380,7 @@ export type Database = {
           modelo_peticao_url?: string | null
           name: string
           owner_id?: string | null
+          peticao_timbre_path?: string | null
           provider?: string | null
           system_prompt: string
           tags?: string[]
@@ -6400,6 +6405,7 @@ export type Database = {
           modelo_peticao_url?: string | null
           name?: string
           owner_id?: string | null
+          peticao_timbre_path?: string | null
           provider?: string | null
           system_prompt?: string
           tags?: string[]
