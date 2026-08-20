@@ -183,71 +183,100 @@ export default function AgentesIA() {
   const duplicateMutation = useMutation({
     mutationFn: async (orig: Agent) => {
       if (!user) throw new Error("Sessão expirada");
-      // 1) Clona o agente (sem id/owner)
+
+      // 1) Lê TODAS as colunas do original (resiliente a colunas novas)
+      const { data: full, error: readErr } = await supabase
+        .from("intranet_agents")
+        .select("*")
+        .eq("id", orig.id)
+        .single();
+      if (readErr) throw readErr;
+
+      const IGNORAR = new Set(["id", "created_at", "updated_at", "created_by", "owner_id", "name"]);
+      const payload: Record<string, any> = {};
+      for (const [k, v] of Object.entries(full as any)) if (!IGNORAR.has(k)) payload[k] = v;
+      payload.name = `${orig.name} (cópia)`;
+      payload.owner_id = user.id;
+      payload.is_public = false; // cópia começa privada
+      payload.peticao_timbre_path = null; // será a cópia física, não o mesmo arquivo
+
       const { data: created, error: insErr } = await supabase
         .from("intranet_agents")
-        .insert({
-          name: `${orig.name} (cópia)`,
-          description: orig.description,
-          icon: orig.icon,
-          color: orig.color,
-          system_prompt: orig.system_prompt,
-          model: orig.model,
-          temperature: orig.temperature,
-          max_tokens: orig.max_tokens,
-          is_active: orig.is_active,
-          is_public: false, // cópia começa privada
-          owner_id: user.id,
-          category: orig.category,
-          provider: orig.provider,
-          avatar_url: orig.avatar_url,
-          tags: orig.tags ?? [],
-        } as any)
+        .insert(payload as any)
         .select("id")
         .single();
       if (insErr) throw insErr;
       const newId = created.id as string;
 
-      // 2) Copia ai_training_documents (metadados + Storage)
-      const { data: docs } = await supabase
-        .from("ai_training_documents")
-        .select("title,file_name,file_url,content_type,file_size_bytes,status,content,is_primary,ocr_status,ocr_text")
-        .eq("agent_id", orig.id);
-      for (const d of docs ?? []) {
-        let newPath: string | null = null;
-        if (d.file_url) {
-          try {
-            const { data: blob } = await supabase.storage.from("ai-training-files").download(d.file_url);
-            if (blob) {
-              const ext = (d.file_name?.split(".").pop() || "bin");
-              newPath = `${newId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-              await supabase.storage
-                .from("ai-training-files")
-                .upload(newPath, blob, { contentType: d.content_type || undefined, upsert: false });
-            }
-          } catch (e) {
-            console.warn("[duplicate] falha ao copiar arquivo", d.file_name, e);
-          }
+      let timbreCopiado: string | null = null;
+      let arquivos = 0;
+
+      try {
+        // 2) Cópia FÍSICA do timbre (nunca compartilhar o mesmo arquivo)
+        const timbreOrig = (full as any).peticao_timbre_path as string | null;
+        if (timbreOrig) {
+          const destino = timbrePathDoAgente(newId);
+          await copiarTimbre(timbreOrig, destino);
+          timbreCopiado = destino;
+          const { error } = await supabase
+            .from("intranet_agents")
+            .update({ peticao_timbre_path: destino } as any)
+            .eq("id", newId);
+          if (error) throw error;
         }
-        await supabase.from("ai_training_documents").insert({
-          agent_id: newId,
-          user_id: user.id,
-          title: d.title,
-          file_name: d.file_name,
-          file_url: newPath,
-          content_type: d.content_type,
-          file_size_bytes: d.file_size_bytes,
-          status: d.status,
-          content: d.content,
-          is_primary: d.is_primary,
-          ocr_status: d.ocr_status,
-          ocr_text: d.ocr_text,
-        } as any);
+
+        // 3) Copia ai_training_documents (metadados + Storage)
+        const { data: docs } = await supabase
+          .from("ai_training_documents")
+          .select("title,file_name,file_url,content_type,file_size_bytes,status,content,is_primary,ocr_status,ocr_text")
+          .eq("agent_id", orig.id);
+        for (const d of docs ?? []) {
+          let newPath: string | null = null;
+          if (d.file_url) {
+            try {
+              const { data: blob } = await supabase.storage.from("ai-training-files").download(d.file_url);
+              if (blob) {
+                const ext = d.file_name?.split(".").pop() || "bin";
+                newPath = `${newId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+                await supabase.storage
+                  .from("ai-training-files")
+                  .upload(newPath, blob, { contentType: d.content_type || undefined, upsert: false });
+              }
+            } catch (e) {
+              console.warn("[duplicate] falha ao copiar arquivo", d.file_name, e);
+            }
+          }
+          const { error } = await supabase.from("ai_training_documents").insert({
+            agent_id: newId,
+            user_id: user.id,
+            title: d.title,
+            file_name: d.file_name,
+            file_url: newPath,
+            content_type: d.content_type,
+            file_size_bytes: d.file_size_bytes,
+            status: d.status,
+            content: d.content,
+            is_primary: d.is_primary,
+            ocr_status: d.ocr_status,
+            ocr_text: d.ocr_text,
+          } as any);
+          if (error) throw error;
+          arquivos++;
+        }
+      } catch (e) {
+        // Rollback: remove agente novo e o timbre já enviado
+        console.error("[duplicate] rollback", e);
+        if (timbreCopiado) await removerTimbre(timbreCopiado).catch(() => {});
+        await supabase.from("intranet_agents").delete().eq("id", newId);
+        throw e;
       }
-      return newId;
+
+      return { newId, comTimbre: !!timbreCopiado, arquivos };
     },
-    onSuccess: () => {
-      toast.success("Agente duplicado");
+    onSuccess: (res) => {
+      toast.success(
+        `Agente duplicado — ${res.comTimbre ? "com papel timbrado" : "sem timbre próprio"}, ${res.arquivos} arquivo(s) copiado(s)`,
+      );
       queryClient.invalidateQueries({ queryKey: ["intranet-agents"] });
     },
     onError: (e: any) => toast.error(e?.message || "Falha ao duplicar"),
