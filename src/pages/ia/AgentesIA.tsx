@@ -366,6 +366,9 @@ export default function AgentesIA() {
       usar_papel_timbrado: true,
       modelo_peticao_url: null,
       modelo_peticao_nome: null,
+      peticao_timbre_path: null,
+      peticao_titulo: null,
+      peticao_exibir_titulo: false,
     } as Agent);
     setOpen(true);
   };
