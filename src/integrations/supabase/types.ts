@@ -6355,7 +6355,9 @@ export type Database = {
           modelo_peticao_url: string | null
           name: string
           owner_id: string | null
+          peticao_exibir_titulo: boolean
           peticao_timbre_path: string | null
+          peticao_titulo: string | null
           provider: string | null
           system_prompt: string
           tags: string[]
@@ -6380,7 +6382,9 @@ export type Database = {
           modelo_peticao_url?: string | null
           name: string
           owner_id?: string | null
+          peticao_exibir_titulo?: boolean
           peticao_timbre_path?: string | null
+          peticao_titulo?: string | null
           provider?: string | null
           system_prompt: string
           tags?: string[]
@@ -6405,7 +6409,9 @@ export type Database = {
           modelo_peticao_url?: string | null
           name?: string
           owner_id?: string | null
+          peticao_exibir_titulo?: boolean
           peticao_timbre_path?: string | null
+          peticao_titulo?: string | null
           provider?: string | null
           system_prompt?: string
           tags?: string[]
