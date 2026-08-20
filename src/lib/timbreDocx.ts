@@ -406,35 +406,50 @@ export async function exportarPdfComTimbre({
   const { topo, base, esquerda, direita, header, footer } = visual.margens;
   const usableW = pageW - esquerda - direita;
 
-  let logoW = visual.logoLarguraMm ?? 0;
-  let logoH = visual.logoAlturaMm ?? 0;
-  if (visual.logoDataUrl && (!logoW || !logoH)) {
-    logoW = usableW;
-    logoH = usableW * 0.18;
-  }
-  if (logoW > pageW) {
-    const escala = pageW / logoW;
-    logoW *= escala;
-    logoH *= escala;
-  }
+  // Faixas gráficas: largura útil inteira, altura pela proporção real da imagem.
+  const alturaFaixa = (f: TimbreFaixa) => {
+    if (!f.imagemDataUrl) return 0;
+    const razao = f.razao ?? (f.larguraMm && f.alturaMm ? f.alturaMm / f.larguraMm : 0.18);
+    return usableW * (razao || 0.18);
+  };
+  const headerImgH = alturaFaixa(visual.header);
+  const footerImgH = alturaFaixa(visual.footer);
 
-  const rodapeLinhas = visual.rodapeLinhas;
-  const alturaRodape = rodapeLinhas.length ? rodapeLinhas.length * 4 + 2 : 0;
-  const limiteInferior = pageH - Math.max(base, footer + alturaRodape + 4);
+  const rodapeLinhas = visual.footer.linhas;
+  const alturaRodapeTexto = rodapeLinhas.length ? rodapeLinhas.length * 4 + 2 : 0;
+  const topoHeader = Math.max(header, 4);
+  const baseFooter = Math.max(footer, 4);
+
+  // Área de texto reserva as faixas para o corpo nunca invadi-las.
+  const limiteInferior = pageH - Math.max(base, baseFooter + Math.max(footerImgH, alturaRodapeTexto) + 4);
 
   const desenharTimbre = () => {
-    if (visual.logoDataUrl && logoW && logoH) {
+    if (visual.header.imagemDataUrl && headerImgH) {
       try {
-        doc.addImage(visual.logoDataUrl, pageW / 2 - logoW / 2, Math.max(header, 4), logoW, logoH, undefined, "FAST");
+        doc.addImage(visual.header.imagemDataUrl, esquerda, topoHeader, usableW, headerImgH, undefined, "FAST");
       } catch (e) {
-        console.warn("[timbreDocx] logomarca não pôde ser desenhada", e);
+        console.warn("[timbreDocx] faixa do cabeçalho não pôde ser desenhada", e);
       }
     }
-    if (rodapeLinhas.length) {
+    if (visual.footer.imagemDataUrl && footerImgH) {
+      try {
+        doc.addImage(
+          visual.footer.imagemDataUrl,
+          esquerda,
+          pageH - baseFooter - footerImgH,
+          usableW,
+          footerImgH,
+          undefined,
+          "FAST",
+        );
+      } catch (e) {
+        console.warn("[timbreDocx] faixa do rodapé não pôde ser desenhada", e);
+      }
+    } else if (rodapeLinhas.length) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(90);
-      let y = pageH - footer - alturaRodape + 4;
+      let y = pageH - baseFooter - alturaRodapeTexto + 4;
       for (const l of rodapeLinhas) {
         doc.text(l, pageW / 2, y, { align: "center" });
         y += 4;
@@ -442,8 +457,9 @@ export async function exportarPdfComTimbre({
     }
   };
 
-  const inicioCorpo = Math.max(topo, (visual.logoDataUrl ? Math.max(header, 4) + logoH + 6 : 0));
+  const inicioCorpo = Math.max(topo, visual.header.imagemDataUrl ? topoHeader + headerImgH + 6 : 0);
   desenharTimbre();
+
 
   let y = inicioCorpo;
   const escreverBloco = (texto: string, opts: { bold?: boolean; center?: boolean; size?: number }) => {
