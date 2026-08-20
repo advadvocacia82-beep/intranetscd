@@ -264,6 +264,84 @@ export default function IdentidadeVisualPage() {
               </CardContent>
             </Card>
 
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <FileUp className="h-4 w-4 text-primary" /> Papel timbrado padrão (.docx)
+                </CardTitle>
+                <CardDescription>
+                  Envie o papel timbrado real do escritório em .docx. Ele é usado como molde: o texto da peça é injetado
+                  dentro do arquivo, preservando faixa, logomarca, rodapé e margens originais.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <input
+                  ref={timbreRef}
+                  type="file"
+                  accept=".docx"
+                  className="hidden"
+                  onChange={(e) => e.target.files?.[0] && enviarTimbrePadrao(e.target.files[0])}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" disabled={enviandoTimbre} onClick={() => timbreRef.current?.click()}>
+                    {enviandoTimbre ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <FileUp className="h-4 w-4 mr-2" />
+                    )}
+                    {timbrePadrao ? "Substituir timbre padrão" : "Enviar timbre padrão"}
+                  </Button>
+                  {timbrePadrao && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          window.open(await urlAssinadaTimbre(timbrePadrao), "_blank");
+                        } catch (e: any) {
+                          toast.error(e?.message || "Falha ao gerar o link");
+                        }
+                      }}
+                    >
+                      <Download className="h-4 w-4 mr-2" /> Baixar para conferência
+                    </Button>
+                  )}
+                </div>
+                {timbrePadrao ? (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button type="button" variant="secondary" disabled={aplicarATodos.isPending}>
+                        {aplicarATodos.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Users className="h-4 w-4 mr-2" />
+                        )}
+                        Aplicar este timbre a todos os agentes
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Aplicar o timbre padrão a todos os agentes?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Cada agente receberá uma cópia própria deste arquivo. Timbres específicos já configurados serão
+                          substituídos.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => aplicarATodos.mutate()}>Aplicar a todos</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Sem timbre padrão: os agentes sem timbre próprio exportam sem cabeçalho/rodapé.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+
             <Button onClick={() => save.mutate()} disabled={save.isPending} size="lg">
               {save.isPending ? "Salvando..." : "Salvar papel timbrado"}
             </Button>
