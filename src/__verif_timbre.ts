@@ -1,3 +1,4 @@
+(globalThis as any).localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { montarTimbrePadraoScD } from "./lib/timbreScdPadrao";
 import { extrairTimbreVisual } from "./lib/timbreDocx";
 
