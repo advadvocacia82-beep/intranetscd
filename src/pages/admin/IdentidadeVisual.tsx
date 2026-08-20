@@ -340,6 +340,19 @@ export default function IdentidadeVisualPage() {
                   onChange={(e) => e.target.files?.[0] && enviarTimbrePadrao(e.target.files[0])}
                 />
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    disabled={instalarOficial.isPending}
+                    onClick={() => instalarOficial.mutate()}
+                  >
+                    {instalarOficial.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Stamp className="h-4 w-4 mr-2" />
+                    )}
+                    Instalar timbrado oficial ScD
+                  </Button>
+
                   <Button type="button" variant="outline" disabled={enviandoTimbre} onClick={() => timbreRef.current?.click()}>
                     {enviandoTimbre ? (
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
