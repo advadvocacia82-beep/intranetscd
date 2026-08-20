@@ -2,6 +2,8 @@
  * Faixas gráficas do papel timbrado (PNG em base64), embutidas no código
  * para que o timbrado padrão seja instalável sem upload manual.
  * Substituíveis: mantenha as proporções 945x105 (cabeçalho) e 945x61 (rodapé).
+ * Atenção: estas constantes podem estar desatualizadas em relação aos arquivos
+ * oficiais já instalados no storage; a exportação usa o .docx armazenado.
  */
 
 /** Faixa superior — 945x105 px. */
