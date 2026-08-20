@@ -95,6 +95,9 @@ interface Agent {
   usar_papel_timbrado?: boolean;
   modelo_peticao_url?: string | null;
   modelo_peticao_nome?: string | null;
+  peticao_timbre_path?: string | null;
+  peticao_titulo?: string | null;
+  peticao_exibir_titulo?: boolean;
 }
 
 export default function AgentesIA() {
