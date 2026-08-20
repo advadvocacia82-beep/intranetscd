@@ -102,6 +102,62 @@ export default function IdentidadeVisualPage() {
     onError: (e: any) => toast.error(e?.message || "Falha ao aplicar o timbre"),
   });
 
+  /**
+   * Instala o timbrado oficial embutido no código (idempotente): gera o .docx,
+   * grava como padrão e replica para todos os agentes.
+   */
+  const instalarOficial = useMutation({
+    mutationFn: async () => {
+      const blob = await montarTimbrePadraoScD();
+      await enviarTimbre(TIMBRE_PADRAO_PATH, blob);
+      if (identidade?.id) {
+        const { error } = await supabase
+          .from("escritorio_identidade_visual")
+          .update({ timbre_docx_path: TIMBRE_PADRAO_PATH } as any)
+          .eq("id", identidade.id);
+        if (error) throw error;
+      }
+      const { data: agentes, error: agErr } = await supabase.from("intranet_agents").select("id");
+      if (agErr) throw agErr;
+      let ok = 0;
+      for (const a of agentes ?? []) {
+        try {
+          const destino = timbrePathDoAgente(a.id as string);
+          await copiarTimbre(TIMBRE_PADRAO_PATH, destino);
+          const { error: upErr } = await supabase
+            .from("intranet_agents")
+            .update({ peticao_timbre_path: destino } as any)
+            .eq("id", a.id);
+          if (upErr) throw upErr;
+          ok++;
+        } catch (e) {
+          console.error("[IdentidadeVisual] timbre oficial no agente", a.id, e);
+        }
+      }
+      return { ok, total: agentes?.length ?? 0 };
+    },
+    onSuccess: (r, _v, ctx: any) => {
+      setForm((f: any) => ({ ...f, timbre_docx_path: TIMBRE_PADRAO_PATH }));
+      qc.invalidateQueries({ queryKey: ["escritorio-identidade-visual"] });
+      toast.success(
+        `Timbrado oficial instalado — aplicado a ${r.ok} de ${r.total} agente(s)`,
+      );
+    },
+    onError: (e: any) => toast.error(e?.message || "Falha ao instalar o timbrado oficial"),
+  });
+
+  // Instalação automática única quando não há timbre padrão configurado
+  const autoInstalado = useRef(false);
+  useEffect(() => {
+    if (isLoading || autoInstalado.current) return;
+    if (identidade?.id && !(identidade as any).timbre_docx_path) {
+      autoInstalado.current = true;
+      instalarOficial.mutate();
+    }
+  }, [isLoading, identidade]);
+
+
+
 
   const save = useMutation({
     mutationFn: async () => {
