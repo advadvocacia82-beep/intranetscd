@@ -301,6 +301,15 @@ Deno.serve(async (req) => {
       ? "openai"
       : "lovable";
 
+    // ===== BUSCA NA WEB (ferramenta nativa do provedor) =====
+    // Anthropic: tool "web_search_20250305" (docs.claude.com — web search tool).
+    // Perplexity: os modelos sonar já pesquisam nativamente e devolvem search_results.
+    const webSearchEnabled = !!(agent as any).web_search_enabled;
+    const webSearchMaxUses = Math.min(20, Math.max(1, Number((agent as any).web_search_max_uses ?? 5)));
+    const webSearchSupported = provider === "anthropic" || provider === "perplexity";
+    const webSearchActive = webSearchEnabled && webSearchSupported;
+    console.log("[chat-with-agent] web_search:", { webSearchEnabled, webSearchSupported, webSearchMaxUses, provider });
+
     const usageBase = {
       agent_id: agentId as string,
       user_id: userId,
@@ -353,7 +362,17 @@ Deno.serve(async (req) => {
       "",
     ].join("\n") : "";
 
-    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK;
+    const WEB_SEARCH_BLOCK = webSearchActive ? [
+      "",
+      "BUSCA NA WEB HABILITADA:",
+      "Você pode pesquisar na internet antes de responder (limite de " + webSearchMaxUses + " buscas por resposta).",
+      "Pesquise SEMPRE que a resposta depender de informação atual: jurisprudência, súmulas, teses, valores, índices, prazos, alterações legislativas.",
+      "Nunca invente julgado, número de processo ou ementa: cite apenas o que encontrar na busca, informando tribunal, número, relator, data do julgamento e o link da fonte.",
+      "Ao citar material obtido na web, registre o link e a data de acesso (hoje: " + new Date().toISOString().slice(0, 10) + ").",
+      "",
+    ].join("\n") : "";
+
+    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK + WEB_SEARCH_BLOCK;
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
@@ -471,6 +490,13 @@ Deno.serve(async (req) => {
             controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
 
           let accumulatedText = "";
+          const fontes: { title: string; url: string; page_age?: string | null }[] = [];
+          const fontesVistas = new Set<string>();
+          const registrarFonte = (url?: string, title?: string, pageAge?: string | null) => {
+            if (!url || fontesVistas.has(url)) return;
+            fontesVistas.add(url);
+            fontes.push({ title: title || url, url, page_age: pageAge ?? null });
+          };
 
           try {
             if (isLegalDraft) {
@@ -498,6 +524,17 @@ Deno.serve(async (req) => {
                     { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
                   ],
                   messages: workingMessages,
+                  ...(webSearchActive
+                    ? {
+                        tools: [
+                          {
+                            type: "web_search_20250305",
+                            name: "web_search",
+                            max_uses: webSearchMaxUses,
+                          },
+                        ],
+                      }
+                    : {}),
                 }),
               });
 
@@ -537,6 +574,15 @@ Deno.serve(async (req) => {
                     } else if (evt.type === "message_delta") {
                       if (typeof evt.usage?.output_tokens === "number") totalOut += evt.usage.output_tokens;
                       if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+                    } else if (evt.type === "content_block_start" && evt.content_block?.type === "web_search_tool_result") {
+                      const resultados = Array.isArray(evt.content_block.content) ? evt.content_block.content : [];
+                      for (const r of resultados) {
+                        if (r?.type === "web_search_result") registrarFonte(r.url, r.title, r.page_age);
+                      }
+                      emitObj({ progress: "searching", label: "Pesquisando na web…" });
+                    } else if (evt.type === "content_block_delta" && evt.delta?.type === "citations_delta") {
+                      const cit = evt.delta.citation;
+                      if (cit?.url) registrarFonte(cit.url, cit.title, null);
                     } else if (evt.type === "content_block_delta" && evt.delta?.type === "text_delta") {
                       const chunk = { choices: [{ delta: { content: evt.delta.text } }] };
                       emitObj(chunk);
@@ -575,6 +621,10 @@ Deno.serve(async (req) => {
               break;
             }
 
+            if (fontes.length > 0) {
+              console.log("[chat-with-agent] fontes web encontradas:", fontes.length);
+              emitObj({ sources: fontes });
+            }
             emitRaw("[DONE]");
             controller.close();
           } catch (e) {
