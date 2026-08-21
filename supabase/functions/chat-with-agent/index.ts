@@ -124,12 +124,15 @@ function anthropicToOpenAIStream(
 function openAIPassthroughWithUsage(
   body: ReadableStream<Uint8Array>,
   onDone?: (tokensIn: number, tokensOut: number) => void,
+  coletarFontes = false,
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "";
   let tokensIn = 0;
   let tokensOut = 0;
+  const fontes: { title: string; url: string; page_age?: string | null }[] = [];
+  const vistas = new Set<string>();
 
   return new ReadableStream({
     async start(controller) {
@@ -158,8 +161,31 @@ function openAIPassthroughWithUsage(
                 if (typeof evt.usage.input_tokens === "number") tokensIn = evt.usage.input_tokens;
                 if (typeof evt.usage.output_tokens === "number") tokensOut = evt.usage.output_tokens;
               }
+              if (coletarFontes) {
+                // Perplexity devolve search_results (título/url/data) e/ou citations (urls).
+                const results = Array.isArray(evt.search_results) ? evt.search_results : [];
+                for (const r of results) {
+                  const url = r?.url;
+                  if (url && !vistas.has(url)) {
+                    vistas.add(url);
+                    fontes.push({ title: r.title || url, url, page_age: r.date ?? null });
+                  }
+                }
+                const cits = Array.isArray(evt.citations) ? evt.citations : [];
+                for (const c of cits) {
+                  const url = typeof c === "string" ? c : c?.url;
+                  if (url && !vistas.has(url)) {
+                    vistas.add(url);
+                    fontes.push({ title: (typeof c === "object" && c?.title) || url, url, page_age: null });
+                  }
+                }
+              }
             } catch { /* ignore */ }
           }
+        }
+        if (coletarFontes && fontes.length > 0) {
+          console.log("[chat-with-agent] fontes web (perplexity):", fontes.length);
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ sources: fontes })}\n\n`));
         }
         controller.close();
       } catch (e) {
@@ -167,8 +193,6 @@ function openAIPassthroughWithUsage(
       } finally {
         try { onDone?.(tokensIn, tokensOut); } catch (_) { /* noop */ }
       }
-      // Unused param hint
-      void encoder;
     },
   });
 }
@@ -711,7 +735,7 @@ Deno.serve(async (req) => {
           prompt_preview: lastUserText.slice(0, 300),
           request_ms: Date.now() - tP,
         });
-      });
+      }, webSearchActive);
       return new Response(stream, {
         headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
       });
@@ -724,6 +748,14 @@ Deno.serve(async (req) => {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (webSearchEnabled && !webSearchSupported) {
+      console.warn(
+        "[chat-with-agent] busca na web ignorada: o modelo",
+        model,
+        "não oferece ferramenta nativa de busca pelo gateway.",
+      );
     }
 
     const MAX_CONT_LOVABLE = isLegalDraft ? 12 : 2;
