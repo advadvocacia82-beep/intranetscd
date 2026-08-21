@@ -94,8 +94,10 @@ export default function RotaDocPage() {
   const [processing, setProcessing] = useState(false);
   const [processed, setProcessed] = useState<ProcessedDocument[]>([]);
   const [progress, setProgress] = useState({ current: 0, total: 0, startTime: 0, estimatedTimeRemaining: 0 });
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [lightbox, setLightbox] = useState<number | null>(null);
+
 
   const files = useMemo(() => items.map((i) => i.file), [items]);
 
