@@ -523,10 +523,14 @@ export default function RotaDocFerramentas() {
           {results.length > 0 && (
             <Card>
               <CardContent className="p-5 space-y-4">
-                <div className="flex items-center gap-2 text-emerald-600">
+                <div className="flex items-center gap-2 flex-wrap text-emerald-600">
                   <CheckCircle2 className="h-5 w-5" />
                   <p className="font-semibold">Operação concluída</p>
+                  {duracaoMs > 0 && (
+                    <span className="text-xs text-muted-foreground">{textoConcluidoEm(duracaoMs)}</span>
+                  )}
                 </div>
+
                 <div className="space-y-2">
                   {results.map((r, i) => (
                     <div key={i} className="flex items-center justify-between gap-3 rounded-xl border p-3">
