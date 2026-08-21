@@ -167,6 +167,7 @@ export default function RotaDocPage() {
     if (items.length === 0) return;
     setProcessing(true);
     setProcessed([]);
+    setElapsedMs(0);
     const startTime = Date.now();
     setProgress({ current: 0, total: items.length, startTime, estimatedTimeRemaining: 0 });
     const errs: string[] = [];
@@ -244,6 +245,7 @@ export default function RotaDocPage() {
       console.error('[RotaDoc] processar', e);
       toast.error(e instanceof Error ? e.message : 'Erro no processamento');
     } finally {
+      setElapsedMs(Date.now() - startTime);
       setProcessing(false);
     }
   };
@@ -253,6 +255,7 @@ export default function RotaDocPage() {
     setProcessed([]);
     setWarnings([]);
     setProgress({ current: 0, total: 0, startTime: 0, estimatedTimeRemaining: 0 });
+    setElapsedMs(0);
   };
 
   return (
@@ -386,6 +389,7 @@ export default function RotaDocPage() {
         isProcessing={processing}
         processedDocuments={processed}
         processingProgress={progress}
+        elapsedMs={elapsedMs}
         onDownload={saveBlob}
         onDownloadAll={() => processed.forEach((d) => saveBlob(d.url, d.name))}
         onReset={reset}
