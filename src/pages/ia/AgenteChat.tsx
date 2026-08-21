@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
+import MessageSources, { type AgentSource } from "@/components/ia/MessageSources";
 import { processFile, type Attachment } from "@/lib/fileExtract";
 import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
 import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
@@ -67,6 +68,8 @@ interface Msg {
   id?: string;
   role: "user" | "assistant" | "system";
   content: string;
+  /** Fontes da busca na web — apoio de conferência na tela; não vai para Word/PDF. */
+  sources?: AgentSource[];
 }
 
 const titleFromMessage = (s: string) => {
@@ -211,7 +214,12 @@ export default function AgenteChat() {
         return;
       }
       setMessages(
-        (data ?? []).map((m: any) => ({ id: m.id, role: m.role, content: m.content }))
+        (data ?? []).map((m: any) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          sources: Array.isArray(m.sources) ? (m.sources as AgentSource[]) : undefined,
+        }))
       );
     })();
     return () => {
@@ -457,6 +465,7 @@ export default function AgenteChat() {
       }
 
       let assistantText = "";
+      let sourcesRecebidas: AgentSource[] = [];
       setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
       const reader = resp.body!.getReader();
@@ -480,6 +489,18 @@ export default function AgenteChat() {
           }
           try {
             const parsed = JSON.parse(json);
+            if (Array.isArray(parsed.sources)) {
+              sourcesRecebidas = parsed.sources as AgentSource[];
+              setMessages((prev) => {
+                const copy = [...prev];
+                const last = copy[copy.length - 1];
+                if (last?.role === "assistant") {
+                  copy[copy.length - 1] = { ...last, sources: sourcesRecebidas };
+                }
+                return copy;
+              });
+              continue;
+            }
             if (parsed.progress) {
               setProgressLabel(parsed.label || parsed.progress);
               continue;
@@ -523,7 +544,8 @@ export default function AgenteChat() {
         conversation_id: convId,
         role: "assistant",
         content: assistantText,
-      });
+        sources: sourcesRecebidas.length ? sourcesRecebidas : null,
+      } as any);
       if (insErr) {
         console.error("[AgenteChat] falha ao salvar resposta:", insErr);
         toast.error("Resposta exibida, mas não foi salva no histórico.");
@@ -838,6 +860,7 @@ export default function AgenteChat() {
                         <span>{progressLabel}</span>
                       </div>
                     )}
+                    {!!m.sources?.length && <MessageSources sources={m.sources} />}
                     {showActions && (
                       <AgentMessageActions
                         agentName={agent.name}
