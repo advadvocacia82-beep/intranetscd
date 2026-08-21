@@ -67,10 +67,16 @@ export const ProcessingStatus = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <CheckCircle2 className="w-6 h-6 text-primary" />
           <h3 className="text-lg font-semibold text-foreground">Processamento concluído</h3>
+          {elapsedMs !== undefined && elapsedMs > 0 && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Clock className="w-3 h-3" />{textoConcluidoEm(elapsedMs)}
+            </span>
+          )}
         </div>
+
         <div className="flex gap-2">
           <Button onClick={onReset} variant="outline">Nova tarefa</Button>
           {processedDocuments.length > 1 && (
