@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon, Copy } from "lucide-react";
+import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon, Copy, Globe } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import AgentFilesSection from "@/components/ia/AgentFilesSection";
@@ -35,6 +35,11 @@ const MODELS = [
   { value: "perplexity/sonar", label: "Perplexity Sonar", badge: "Busca web rápida" },
   { value: "openai/gpt-5", label: "GPT-5", badge: "OpenAI" },
 ];
+
+// Busca na web: só provedores com ferramenta nativa.
+// Anthropic → tool "web_search_20250305"; Perplexity (sonar) → busca nativa embutida.
+const modeloSuportaBuscaWeb = (model: string) =>
+  model.startsWith("claude-") || model.startsWith("perplexity/");
 
 const CATEGORY_CIRCLE: Record<string, string> = {
   geral: "bg-slate-100 dark:bg-slate-800",
@@ -99,6 +104,8 @@ interface Agent {
   peticao_timbre_path?: string | null;
   peticao_titulo?: string | null;
   peticao_exibir_titulo?: boolean;
+  web_search_enabled?: boolean;
+  web_search_max_uses?: number;
 }
 
 export default function AgentesIA() {
@@ -399,13 +406,21 @@ export default function AgentesIA() {
       peticao_timbre_path: null,
       peticao_titulo: null,
       peticao_exibir_titulo: false,
+      web_search_enabled: modeloSuportaBuscaWeb(model),
+      web_search_max_uses: 5,
     } as Agent);
     setOpen(true);
   };
 
   const handleModelChange = (v: string) => {
     if (!editing) return;
-    setEditing({ ...editing, model: v, provider: deriveProvider(v) });
+    const suporta = modeloSuportaBuscaWeb(v);
+    setEditing({
+      ...editing,
+      model: v,
+      provider: deriveProvider(v),
+      web_search_enabled: suporta ? editing.web_search_enabled : false,
+    });
   };
 
   const handleAvatarUpload = async (file: File) => {
@@ -467,6 +482,10 @@ export default function AgentesIA() {
       peticao_timbre_path: editing.peticao_timbre_path ?? null,
       peticao_titulo: editing.peticao_titulo ?? null,
       peticao_exibir_titulo: editing.peticao_exibir_titulo ?? false,
+      web_search_enabled: modeloSuportaBuscaWeb(editing.model)
+        ? !!editing.web_search_enabled
+        : false,
+      web_search_max_uses: Math.max(1, Math.min(20, Number(editing.web_search_max_uses) || 5)),
     } as any);
   };
 
@@ -794,6 +813,47 @@ export default function AgentesIA() {
                     value={editing.max_tokens ?? 4096}
                     onChange={(e) => setEditing({ ...editing, max_tokens: Number(e.target.value) })}
                   />
+                </div>
+
+                {/* Busca na web */}
+                <div className="col-span-2 rounded-xl border border-border p-3 space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <Label className="flex items-center gap-2">
+                        <Globe className="h-4 w-4 text-muted-foreground" />
+                        Permitir busca na web
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        O agente pesquisa na internet antes de responder e cita a fonte. Essencial para
+                        jurisprudência atualizada.
+                      </p>
+                      {!modeloSuportaBuscaWeb(editing.model) && (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">
+                          O modelo selecionado ({editing.model}) não oferece ferramenta nativa de busca na
+                          web. Escolha um modelo Claude ou Perplexity Sonar para habilitar.
+                        </p>
+                      )}
+                    </div>
+                    <Switch
+                      checked={!!editing.web_search_enabled && modeloSuportaBuscaWeb(editing.model)}
+                      disabled={!modeloSuportaBuscaWeb(editing.model)}
+                      onCheckedChange={(v) => setEditing({ ...editing, web_search_enabled: v })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Máximo de buscas por resposta</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={20}
+                      step={1}
+                      disabled={!editing.web_search_enabled || !modeloSuportaBuscaWeb(editing.model)}
+                      value={editing.web_search_max_uses ?? 5}
+                      onChange={(e) =>
+                        setEditing({ ...editing, web_search_max_uses: Number(e.target.value) })
+                      }
+                    />
+                  </div>
                 </div>
 
                 {/* Avatar customizado */}
