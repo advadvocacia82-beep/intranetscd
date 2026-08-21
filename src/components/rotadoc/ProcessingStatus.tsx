@@ -1,6 +1,8 @@
-import { Loader2, CheckCircle2, FileText } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Loader2, CheckCircle2, FileText, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { ETA_TICK_MS, textoConcluidoEm, textoTempoRestante } from '@/lib/eta';
 
 interface ProcessedDocument { name: string; url: string; pageCount: number; }
 
@@ -8,19 +10,31 @@ interface Props {
   isProcessing: boolean;
   processedDocuments: ProcessedDocument[];
   processingProgress: { current: number; total: number; startTime: number; estimatedTimeRemaining: number };
+  /** Duração total do último processamento, em ms. */
+  elapsedMs?: number;
   onDownload: (url: string, name: string) => void;
   onDownloadAll: () => void;
   onReset: () => void;
 }
 
 export const ProcessingStatus = ({
-  isProcessing, processedDocuments, processingProgress, onDownload, onDownloadAll, onReset,
+  isProcessing, processedDocuments, processingProgress, elapsedMs, onDownload, onDownloadAll, onReset,
 }: Props) => {
+  const [agora, setAgora] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isProcessing) return;
+    setAgora(Date.now());
+    const id = setInterval(() => setAgora(Date.now()), ETA_TICK_MS);
+    return () => clearInterval(id);
+  }, [isProcessing]);
+
   if (isProcessing) {
-    const pct = processingProgress.total > 0
-      ? Math.min((processingProgress.current / processingProgress.total) * 100, 100)
+    const fracao = processingProgress.total > 0
+      ? Math.min(processingProgress.current / processingProgress.total, 1)
       : 0;
-    const fmt = (s: number) => s < 60 ? `${s}s` : `${Math.floor(s / 60)}min ${s % 60}s`;
+    const pct = fracao * 100;
+    const decorrido = processingProgress.startTime > 0 ? agora - processingProgress.startTime : 0;
 
     return (
       <div className="flex flex-col items-center justify-center py-12 space-y-6">
@@ -36,9 +50,10 @@ export const ProcessingStatus = ({
             <Progress value={pct} className="h-2" />
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>{Math.round(pct)}% concluído</span>
-              {processingProgress.estimatedTimeRemaining > 0 && (
-                <span className="font-medium">~{fmt(processingProgress.estimatedTimeRemaining)} restante</span>
-              )}
+              <span className="font-medium flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {textoTempoRestante(decorrido, fracao)}
+              </span>
             </div>
           </div>
         </div>
@@ -46,15 +61,22 @@ export const ProcessingStatus = ({
     );
   }
 
+
   if (processedDocuments.length === 0) return null;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <CheckCircle2 className="w-6 h-6 text-primary" />
           <h3 className="text-lg font-semibold text-foreground">Processamento concluído</h3>
+          {elapsedMs !== undefined && elapsedMs > 0 && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
+              <Clock className="w-3 h-3" />{textoConcluidoEm(elapsedMs)}
+            </span>
+          )}
         </div>
+
         <div className="flex gap-2">
           <Button onClick={onReset} variant="outline">Nova tarefa</Button>
           {processedDocuments.length > 1 && (

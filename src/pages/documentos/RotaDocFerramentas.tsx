@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { ETA_TICK_MS, textoConcluidoEm, textoTempoRestante } from "@/lib/eta";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -121,11 +122,25 @@ export default function RotaDocFerramentas() {
 
   const onProgress: ops.Progress = (p, label) => { setPct(p); setEtapa(label ?? ""); };
 
+  // Estimativa de tempo restante
+  const [inicioMs, setInicioMs] = useState(0);
+  const [agora, setAgora] = useState(0);
+  const [duracaoMs, setDuracaoMs] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    setAgora(Date.now());
+    const id = setInterval(() => setAgora(Date.now()), ETA_TICK_MS);
+    return () => clearInterval(id);
+  }, [busy]);
+
   const executar = async () => {
     if (!tool || !files.length) return;
     setBusy(true);
     setPct(1);
     setResults([]);
+    const inicio = Date.now();
+    setInicioMs(inicio);
+    setDuracaoMs(0);
     try {
       let out: ResultFile[] = [];
       switch (tool.id) {
@@ -187,6 +202,7 @@ export default function RotaDocFerramentas() {
       console.error("[RotaDoc]", e);
       toast.error(e?.message || "Não foi possível concluir a operação");
     } finally {
+      setDuracaoMs(Date.now() - inicio);
       setBusy(false);
       setEtapa("");
     }
@@ -488,7 +504,12 @@ export default function RotaDocFerramentas() {
               {busy && (
                 <div className="space-y-2">
                   <Progress value={pct} className="h-2" />
-                  <p className="text-xs text-muted-foreground">{etapa || `${Math.round(pct)}% concluído`}</p>
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{etapa || `${Math.round(pct)}% concluído`}</span>
+                    <span className="font-medium shrink-0">
+                      {textoTempoRestante(inicioMs > 0 ? agora - inicioMs : 0, Math.min(pct / 100, 1))}
+                    </span>
+                  </div>
                 </div>
               )}
 
@@ -502,10 +523,14 @@ export default function RotaDocFerramentas() {
           {results.length > 0 && (
             <Card>
               <CardContent className="p-5 space-y-4">
-                <div className="flex items-center gap-2 text-emerald-600">
+                <div className="flex items-center gap-2 flex-wrap text-emerald-600">
                   <CheckCircle2 className="h-5 w-5" />
                   <p className="font-semibold">Operação concluída</p>
+                  {duracaoMs > 0 && (
+                    <span className="text-xs text-muted-foreground">{textoConcluidoEm(duracaoMs)}</span>
+                  )}
                 </div>
+
                 <div className="space-y-2">
                   {results.map((r, i) => (
                     <div key={i} className="flex items-center justify-between gap-3 rounded-xl border p-3">
