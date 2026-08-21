@@ -6311,6 +6311,7 @@ export type Database = {
           created_at: string
           id: string
           role: string
+          sources: Json | null
         }
         Insert: {
           attachments?: Json | null
@@ -6319,6 +6320,7 @@ export type Database = {
           created_at?: string
           id?: string
           role: string
+          sources?: Json | null
         }
         Update: {
           attachments?: Json | null
@@ -6327,6 +6329,7 @@ export type Database = {
           created_at?: string
           id?: string
           role?: string
+          sources?: Json | null
         }
         Relationships: [
           {
@@ -6365,6 +6368,8 @@ export type Database = {
           updated_at: string
           usar_papel_timbrado: boolean
           visibility: string
+          web_search_enabled: boolean
+          web_search_max_uses: number
         }
         Insert: {
           avatar_url?: string | null
@@ -6392,6 +6397,8 @@ export type Database = {
           updated_at?: string
           usar_papel_timbrado?: boolean
           visibility?: string
+          web_search_enabled?: boolean
+          web_search_max_uses?: number
         }
         Update: {
           avatar_url?: string | null
@@ -6419,6 +6426,8 @@ export type Database = {
           updated_at?: string
           usar_papel_timbrado?: boolean
           visibility?: string
+          web_search_enabled?: boolean
+          web_search_max_uses?: number
         }
         Relationships: []
       }
