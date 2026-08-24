@@ -1,30 +1,35 @@
 /**
  * Tipos do módulo "Automação de Fluxos ADVBOX".
  *
- * Etapa 1 (fundação): apenas tipos. Nenhuma tela ou função consome isto ainda.
+ * Etapa 1 mapeou a API e criou as tabelas `flow_*`. Este arquivo espelha:
+ *  (a) os formatos REAIS da API ADVBox (somente leitura);
+ *  (b) as linhas das tabelas `flow_*` exatamente como estão na migration;
+ *  (c) o formato do grafo salvo em `flow_versions.graph`.
  *
- * Regras refletidas aqui e documentadas em docs/automacao-fluxos-advbox/:
- * - A API ADVBox tem UM único campo de prazo (`date_deadline`). O prazo enviado é o INTERNO;
- *   o prazo FINAL/FATAL existe apenas na Intranet (`prazo_final`). Ver 03-limitacoes-e-decisoes.md (L1).
- * - Conclusão de tarefa vem de `posts[].users[].completed` (timestamp), não de um campo `status`.
- * - Os desfechos de uma etapa são fechados (`FlowStepOutcome`): a IA escolhe entre eles, nunca cria.
+ * Regras da Etapa 1 refletidas aqui (ver docs/automacao-fluxos-advbox/):
+ * - A API tem UM único campo de prazo (`date_deadline`). Vai para o ADVBOX o prazo INTERNO;
+ *   o prazo FINAL/FATAL existe apenas na Intranet. (03-limitacoes-e-decisoes.md — L1)
+ * - Conclusão de tarefa vem de `posts[].users[].completed`; não existe campo `status`.
+ * - `GET /users` NÃO existe: a fonte de usuários é `GET /settings` → `users[]`.
+ * - Setor NÃO existe na API. Prioridade não é enum: são `urgent`/`important`.
+ * - Os desfechos de uma etapa são fechados (`FlowOutcome`): a IA escolhe entre eles, nunca cria.
  */
 
 // ─────────────────────────────────────────────────────────────
-// Espelho dos formatos REAIS da API ADVBox (somente leitura)
+// (a) Espelho dos formatos REAIS da API ADVBox (somente leitura)
 // ─────────────────────────────────────────────────────────────
 
 /** Envelope de listagem: GET /<recurso>?limit=&offset= */
 export interface AdvboxListEnvelope<T> {
   offset: number;
   limit: number;
-  /** ATENÇÃO: observado inflado em relação aos itens realmente entregues. Não usar como condição de parada. */
+  /** Observado inflado em relação aos itens entregues. Não usar como condição de parada. */
   totalCount: number;
   data: T[];
   query?: Record<string, unknown>;
 }
 
-/** settings.users[] — única fonte de usuários (GET /users não existe). Sem cargo, setor ou flag de ativo. */
+/** settings.users[] — única fonte de usuários. Sem cargo, setor ou flag de ativo. */
 export interface AdvboxSettingsUser {
   id: number;
   name: string;
@@ -54,11 +59,11 @@ export interface AdvboxSettingsLawsuitType {
 }
 
 export interface AdvboxSettings {
-  users: AdvboxSettingsUser[];
-  origins: Array<{ id: number; origin: string }>;
-  tasks: AdvboxSettingsTask[];
-  stages: AdvboxSettingsStage[];
-  lawsuit_types: AdvboxSettingsLawsuitType[];
+  users?: AdvboxSettingsUser[];
+  origins?: Array<{ id: number; origin: string }>;
+  tasks?: AdvboxSettingsTask[];
+  stages?: AdvboxSettingsStage[];
+  lawsuit_types?: AdvboxSettingsLawsuitType[];
   financial?: {
     banks?: Array<{ id: number; bank?: string; name?: string }>;
     categories?: Array<{ id: number; category?: string; name?: string }>;
@@ -75,7 +80,7 @@ export interface AdvboxLawsuitCustomer {
   origin?: string | null;
 }
 
-/** GET /lawsuits — não possui `updated_at`, então sync incremental usa `created_at`. */
+/** GET /lawsuits — não possui `updated_at`; sync incremental usa `created_at`. */
 export interface AdvboxLawsuit {
   id: number;
   process_number?: string | null;
@@ -83,7 +88,6 @@ export interface AdvboxLawsuit {
   folder?: string | null;
   process_date?: string | null;
   created_at?: string | null;
-  /** Casa com settings.lawsuit_types[].id */
   type_lawsuit_id?: number | null;
   type?: string | null;
   /** Grupo de ação — é o que o motor trata como "área" (não existe campo `area`). */
@@ -97,8 +101,6 @@ export interface AdvboxLawsuit {
   responsible?: string | null;
   /** Preenchido = processo encerrado. */
   status_closure?: string | null;
-  exit_production?: string | null;
-  exit_execution?: string | null;
   fees_expec?: number | null;
   fees_money?: number | null;
   contingency?: string | null;
@@ -110,16 +112,12 @@ export interface AdvboxLawsuit {
 export interface AdvboxPostUser {
   user_id: number;
   name?: string | null;
-  /** null = aberta para esse responsável; "YYYY-MM-DD HH:mm:ss" = concluída. */
   completed: string | null;
   urgent?: 0 | 1 | boolean;
   important?: 0 | 1 | boolean;
 }
 
-/**
- * GET /posts — tarefa. Exatamente 11 campos; `status` NÃO EXISTE e GET /posts/{id} NÃO EXISTE.
- * `local` e `notes` são os únicos campos de texto livre.
- */
+/** GET /posts — 11 campos. `status` NÃO existe e GET /posts/{id} NÃO existe. */
 export interface AdvboxPost {
   id: number;
   task?: string | null;
@@ -141,250 +139,215 @@ export interface AdvboxPost {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Definição de fluxo (grafo)
+// (b) Enums do banco (migration flow_engine_foundation)
 // ─────────────────────────────────────────────────────────────
 
+/** public.flow_status */
 export type FlowStatus = "rascunho" | "ativo" | "pausado" | "arquivado";
 
+/** public.flow_step_type */
 export type FlowStepTipo =
+  | "gatilho"
   | "criar_tarefa"
   | "aguardar_conclusao"
-  | "decisao"
-  | "espera"
+  | "condicao"
+  | "ramificacao"
   | "encerrar";
 
-export type FlowTriggerTipo = "grupo_acao" | "tipo_processo" | "fase" | "manual";
+/** public.flow_trigger_kind */
+export type FlowTriggerKind = "grupo_acao" | "tipo_processo" | "area" | "fase" | "manual";
 
+/** public.flow_run_status */
+export type FlowRunStatus = "ativo" | "concluido" | "pausado" | "em_excecao" | "cancelado";
+
+/** public.flow_classification_source */
+export type FlowClassificationSource = "ia" | "regra" | "manual";
+
+/** public.flow_exception_status */
+export type FlowExceptionStatus = "aberta" | "resolvida" | "ignorada";
+
+// ─────────────────────────────────────────────────────────────
+// (c) Formato do grafo salvo em flow_versions.graph
+// ─────────────────────────────────────────────────────────────
+
+/** Eventos de gatilho suportados nesta fase. */
+export type FlowGatilhoEvento = "processo_criado" | "tarefa_concluida";
+
+/** Traduzida no envio para os booleanos `urgent`/`important` da API. */
 export type FlowPrioridade = "normal" | "importante" | "urgente";
 
-/** Como o motor resolve o responsável da tarefa. Setor/cargo não existem na API: resolvidos na Intranet. */
-export type FlowResponsavelConfig =
-  | { modo: "user_id"; advbox_user_id: number; nome?: string }
-  | { modo: "papel"; papel: string; setor?: string }
-  | { modo: "responsavel_do_processo" };
+/** Setor não existe na API → só há colaborador específico ou o responsável do processo. */
+export type FlowResponsavelModo = "colaborador" | "responsavel_do_processo";
 
-export interface FlowStepConfig {
-  responsavel?: FlowResponsavelConfig;
-  prioridade?: FlowPrioridade;
-  /** Texto enviado no campo livre `local` do ADVBox. */
-  instrucao?: string;
-  /** Texto enviado no campo livre `notes` do ADVBox. */
-  observacoes?: string;
-  /** Se true, só considera a tarefa concluída quando TODOS os responsáveis concluírem. */
-  exigir_todos?: boolean;
-  /** Para etapas do tipo `espera`. */
-  espera_dias?: number;
-  [key: string]: unknown;
-}
+/** O que fazer quando o prazo de alerta de uma espera estoura. */
+export type FlowAcaoPrazo = "abrir_excecao" | "notificar_responsavel" | "seguir";
 
-export interface FlowStepOutcome {
-  id: string;
-  flow_step_id: string;
-  chave: string;
+export type FlowOperador =
+  | "igual"
+  | "diferente"
+  | "contem"
+  | "nao_contem"
+  | "preenchido"
+  | "vazio";
+
+/**
+ * Resultado esperado de uma etapa — a "gaiola" da IA (Etapa 4).
+ * Persistido também em `flow_step_outcomes`.
+ */
+export interface FlowOutcome {
+  outcome_key: string;
   rotulo: string;
-  descricao?: string | null;
-  proximo_step_key?: string | null;
-  encerra_fluxo: boolean;
+  /** Palavras equivalentes ao rótulo. */
+  sinonimos: string[];
+  /** Frases de exemplo que representam este resultado — alimentam a IA na Etapa 4. */
+  exemplos: string[];
+  proximo_step_key: string | null;
   ordem: number;
 }
 
-export interface FlowStep {
-  id: string;
-  flow_version_id: string;
+/**
+ * Configuração de um bloco. Campos são opcionais porque variam por tipo;
+ * o painel de configuração só mostra os que pertencem ao tipo do bloco.
+ */
+export interface FlowNodeConfig {
+  // ---- gatilho
+  evento?: FlowGatilhoEvento;
+
+  // ---- criar_tarefa
+  /** Id do tipo de tarefa em settings.tasks[]. */
+  advbox_task_type_id?: number | null;
+  advbox_task_nome?: string | null;
+  responsavel_modo?: FlowResponsavelModo;
+  /** ID REAL do usuário ADVBox (settings.users[].id) — nunca o nome. */
+  responsavel_advbox_user_id?: number | null;
+  /** Apenas para exibição na tela. */
+  responsavel_nome?: string | null;
+  /** Prazo ENVIADO ao ADVBOX (decisão L1). */
+  prazo_interno_dias?: number | null;
+  /** Prazo fatal — permanece SÓ na Intranet (decisão L1). */
+  prazo_final_dias?: number | null;
+  prioridade?: FlowPrioridade;
+  /** Aceita variáveis: {{cliente.nome}}, {{processo.numero}}, etc. */
+  descricao?: string;
+
+  // ---- aguardar_conclusao
+  dias_alerta?: number | null;
+  acao_se_estourar?: FlowAcaoPrazo;
+
+  // ---- condicao
+  campo?: string;
+  operador?: FlowOperador;
+  valor?: string;
+  caminho_verdadeiro?: string | null;
+  caminho_falso?: string | null;
+
+  // ---- encerrar
+  motivo?: string;
+}
+
+export interface FlowNode {
   step_key: string;
-  ordem: number;
   tipo: FlowStepTipo;
   titulo: string;
-  /** Tipo de tarefa do catálogo settings.tasks[]. */
-  advbox_task_id?: number | null;
-  advbox_task_nome?: string | null;
-  /** Prazo ENVIADO ao ADVBox. */
-  prazo_interno_dias?: number | null;
-  /** Prazo fatal — permanece SÓ na Intranet. */
-  prazo_final_dias?: number | null;
-  config: FlowStepConfig;
-  proximo_step_key?: string | null;
-  outcomes?: FlowStepOutcome[];
+  ordem: number;
+  /** Próxima etapa no caminho principal (quando o bloco não ramifica). */
+  proximo_step_key: string | null;
+  config: FlowNodeConfig;
+  /** Presente em criar_tarefa, aguardar_conclusao e ramificacao. */
+  outcomes: FlowOutcome[];
 }
 
-export interface FlowTrigger {
-  id: string;
-  flow_definition_id: string;
-  tipo: FlowTriggerTipo;
-  /** Id numérico do ADVBox — chave de casamento (resistente a renomeação). */
-  valor_id?: number | null;
-  /** Apenas exibição. */
-  valor_texto?: string | null;
-  condicoes: Record<string, unknown>;
-  prioridade: number;
-  ativo: boolean;
+export type FlowEdgeTipo = "sequencia" | "resultado" | "verdadeiro" | "falso";
+
+/** Aresta DERIVADA dos nós (proximo_step_key, outcomes, caminhos da condição). */
+export interface FlowEdge {
+  de: string;
+  para: string;
+  rotulo?: string;
+  tipo: FlowEdgeTipo;
 }
 
-/** Grafo publicado — imutável. Editar gera nova versão. */
-export interface FlowGrafo {
-  steps: Array<
-    Pick<
-      FlowStep,
-      | "step_key"
-      | "ordem"
-      | "tipo"
-      | "titulo"
-      | "advbox_task_id"
-      | "advbox_task_nome"
-      | "prazo_interno_dias"
-      | "prazo_final_dias"
-      | "proximo_step_key"
-    > & {
-      config: FlowStepConfig;
-      outcomes?: Array<Pick<FlowStepOutcome, "chave" | "rotulo" | "proximo_step_key" | "encerra_fluxo" | "ordem">>;
-    }
-  >;
-  step_inicial: string;
-  meta?: Record<string, unknown>;
+export interface FlowGraph {
+  versao_formato: 1;
+  step_inicial: string | null;
+  nodes: FlowNode[];
+  /** Espelho derivado de `nodes`, gravado para conveniência do motor (Etapa 3). */
+  edges: FlowEdge[];
 }
 
-export interface FlowVersion {
-  id: string;
-  flow_definition_id: string;
-  versao: number;
-  grafo: FlowGrafo;
-  publicada_em?: string | null;
-  publicada_por?: string | null;
-  notas?: string | null;
-  created_at: string;
-}
+// ─────────────────────────────────────────────────────────────
+// (d) Linhas das tabelas
+// ─────────────────────────────────────────────────────────────
 
-export interface FlowDefinition {
+export interface FlowDefinitionRow {
   id: string;
   nome: string;
-  slug: string;
-  descricao?: string | null;
-  /** Descritivo. O casamento real é por flow_triggers.valor_id. */
-  area?: string | null;
+  area: string | null;
+  descricao: string | null;
   status: FlowStatus;
-  versao_atual: number;
-  criado_por?: string | null;
-  created_at: string;
-  updated_at: string;
-  triggers?: FlowTrigger[];
-  versoes?: FlowVersion[];
-}
-
-// ─────────────────────────────────────────────────────────────
-// Execução
-// ─────────────────────────────────────────────────────────────
-
-export type FlowRunStatus =
-  | "ativo"
-  | "aguardando"
-  | "pausado"
-  | "concluido"
-  | "cancelado"
-  | "erro";
-
-export type FlowRunTaskStatus =
-  | "pendente_envio"
-  | "criada"
-  | "concluida"
-  | "cancelada"
-  | "erro";
-
-export type FlowOutcomeOrigem = "manual" | "regra" | "ia";
-
-export interface FlowRun {
-  id: string;
-  flow_definition_id: string;
-  flow_version_id: string;
-  /** Liga por valor a advbox_lawsuits.advbox_id (sem FK: espelho recriável por sync). */
-  advbox_lawsuit_id: number;
-  advbox_process_number?: string | null;
-  step_atual?: string | null;
-  status: FlowRunStatus;
-  iniciado_em: string;
-  concluido_em?: string | null;
-  iniciado_por?: string | null;
-  origem: "automatico" | "manual";
-  contexto: Record<string, unknown>;
+  current_version_id: string | null;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface FlowRunTask {
+export interface FlowVersionRow {
   id: string;
-  flow_run_id: string;
-  flow_step_id?: string | null;
+  flow_id: string;
+  numero_versao: number;
+  graph: FlowGraph;
+  publicado_em: string | null;
+  publicado_por: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlowTriggerRow {
+  id: string;
+  flow_id: string;
+  kind: FlowTriggerKind;
+  valor_texto: string | null;
+  valor_id: number | null;
+  prioridade: number;
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FlowStepRow {
+  id: string;
+  version_id: string;
   step_key: string;
-  /** UNIQUE — gravada ANTES do POST no ADVBox. Formato: `<run_id>:<step_key>:<tentativa>`. */
-  idempotency_key: string;
-  /** Id da tarefa no ADVBox (advbox_tasks.advbox_id). */
-  advbox_post_id?: number | null;
-  advbox_task_nome?: string | null;
-  responsavel_advbox_user_id?: number | null;
-  responsavel_nome?: string | null;
-  /** Prazo que VAI para o ADVBox. */
-  prazo_interno?: string | null;
-  /** Prazo fatal — SÓ na Intranet. Base dos alertas de risco. */
-  prazo_final?: string | null;
-  status: FlowRunTaskStatus;
-  criada_em_advbox_em?: string | null;
-  concluido_em?: string | null;
-  concluido_por_advbox_user_id?: number | null;
-  /** Texto de conclusão, quando disponível (ver L2: pode não existir na API). */
-  texto_conclusao_bruto?: string | null;
-  outcome_chave?: string | null;
-  outcome_origem?: FlowOutcomeOrigem | null;
-  outcome_confianca?: number | null;
-  tentativas: number;
-  ultimo_erro?: string | null;
-  payload_enviado?: Record<string, unknown> | null;
-  resposta_advbox?: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
+  tipo: FlowStepTipo;
+  config: FlowNodeConfig;
+  ordem: number;
 }
 
-export type FlowEventoAtor = "motor" | "usuario" | "advbox" | "ia";
-
-/** Linha do tempo append-only: UPDATE/DELETE são bloqueados por trigger no banco. */
-export interface FlowRunEvent {
+export interface FlowStepOutcomeRow {
   id: string;
-  flow_run_id: string;
-  flow_run_task_id?: string | null;
-  tipo: string;
-  descricao?: string | null;
-  dados: Record<string, unknown>;
-  ator: FlowEventoAtor;
-  ator_user_id?: string | null;
-  criado_em: string;
+  step_id: string;
+  outcome_key: string;
+  rotulo: string;
+  sinonimos: string[];
+  exemplos: string[];
+  proximo_step_key: string | null;
+  ordem: number;
 }
 
-export type FlowExcecaoSeveridade = "baixa" | "media" | "alta" | "critica";
-
-export interface FlowException {
-  id: string;
-  flow_run_id?: string | null;
-  flow_run_task_id?: string | null;
-  tipo: string;
-  severidade: FlowExcecaoSeveridade;
-  mensagem: string;
-  dados: Record<string, unknown>;
-  resolvido_em?: string | null;
-  resolvido_por?: string | null;
-  resolucao?: string | null;
-  created_at: string;
+/** Item da lista de fluxos (definição + agregados). */
+export interface FluxoListItem extends FlowDefinitionRow {
+  triggers: FlowTriggerRow[];
+  numero_versao: number | null;
+  execucoes_ativas: number;
 }
 
-/** Estado do motor: cursores de polling, lease do tick e contador da janela de rate limit (30 req/min). */
-export interface FlowSyncState {
-  id: string;
-  escopo: string;
-  last_run_at?: string | null;
-  last_seen_advbox_id?: number | null;
-  last_seen_created_at?: string | null;
-  cursor: Record<string, unknown>;
-  lock_until?: string | null;
-  lock_owner?: string | null;
-  chamadas_janela: number;
-  janela_inicio?: string | null;
-  ultimo_erro?: string | null;
-  updated_at: string;
+/** Fluxo completo carregado no construtor. */
+export interface FluxoCompleto {
+  definicao: FlowDefinitionRow;
+  /** Versão que está sendo editada (rascunho quando existe, senão a publicada). */
+  versao: FlowVersionRow;
+  /** Versão publicada em vigor, quando houver. */
+  versaoPublicada: FlowVersionRow | null;
+  triggers: FlowTriggerRow[];
 }
