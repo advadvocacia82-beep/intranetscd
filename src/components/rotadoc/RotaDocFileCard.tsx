@@ -137,9 +137,9 @@ export const RotaDocFileCard = ({
   const [showSplit, setShowSplit] = useState(false);
   const [converting, setConverting] = useState(false);
 
-  const isPdf = file.type === 'application/pdf';
-  const isImage = file.type.startsWith('image/');
   const isDocx = /\.docx?$/i.test(file.name);
+  const isPdf = !isDocx && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
+  const isImage = !isDocx && !isPdf && (file.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name));
   const busy = aiCropping || aiRotating || manualRot || converting || isBatchProcessing;
 
   useEffect(() => {
