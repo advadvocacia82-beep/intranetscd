@@ -63,7 +63,7 @@ import {
   type ExecucaoFiltros,
   type ExecucaoLinha,
 } from "@/hooks/useAutomacaoExecucoes";
-import { useUserRole } from "@/hooks/useUserRole";
+import { useAutomacaoPerfil } from "@/hooks/useAutomacaoPerfil";
 
 const TODOS = "__all__";
 
