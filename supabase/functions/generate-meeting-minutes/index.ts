@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     }
 
     const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) throw new Error("LOVABLE_API_KEY não configurada");
+    const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
 
     const contexto = [
       titulo ? `Título sugerido: ${titulo}` : null,
@@ -67,33 +67,63 @@ Deno.serve(async (req) => {
       String(transcricao).slice(0, 180000),
     ].filter(Boolean).join("\n");
 
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-pro",
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: contexto },
-        ],
-      }),
-    });
+    // Fallback: se os créditos do gateway acabarem (402) ou houver limite (429),
+    // gera a ata com Claude usando a chave própria do escritório.
+    async function viaAnthropic(): Promise<string> {
+      if (!anthropicKey) throw new Error("Créditos de IA esgotados e nenhuma chave alternativa configurada.");
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": anthropicKey,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 8000,
+          system: SYSTEM,
+          messages: [{ role: "user", content: contexto }],
+        }),
+      });
+      if (!r.ok) {
+        const t = await r.text();
+        console.error("[atas] erro anthropic", r.status, t);
+        throw new Error(`Falha ao gerar a ata (Claude ${r.status})`);
+      }
+      const j = await r.json();
+      return (j?.content ?? []).map((b: any) => b?.text ?? "").join("\n");
+    }
 
-    if (resp.status === 429) {
-      return new Response(JSON.stringify({ error: "Limite de uso da IA atingido. Tente novamente em instantes." }), {
-        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    let markdown = "";
+
+    if (!apiKey) {
+      markdown = await viaAnthropic();
+    } else {
+      const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-pro",
+          messages: [
+            { role: "system", content: SYSTEM },
+            { role: "user", content: contexto },
+          ],
+        }),
       });
+
+      if (resp.status === 402 || resp.status === 429) {
+        console.warn("[atas] gateway indisponível:", resp.status, "— usando Claude");
+        markdown = await viaAnthropic();
+      } else if (!resp.ok) {
+        const t = await resp.text();
+        console.error("[atas] erro gateway", resp.status, t);
+        markdown = await viaAnthropic();
+      } else {
+        const json = await resp.json();
+        markdown = json?.choices?.[0]?.message?.content ?? "";
+      }
     }
-    if (resp.status === 402) {
-      return new Response(JSON.stringify({ error: "Créditos de IA esgotados." }), {
-        status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!resp.ok) {
-      const t = await resp.text();
-      console.error("[atas] erro gateway", resp.status, t);
-      throw new Error("Falha ao gerar a ata");
-    }
+
 
     const json = await resp.json();
     const markdown: string = json?.choices?.[0]?.message?.content ?? "";
