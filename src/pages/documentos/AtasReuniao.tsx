@@ -16,6 +16,8 @@ import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import DriveMeetTab from "@/components/atas/DriveMeetTab";
+import CentralReunioes from "@/components/atas/CentralReunioes";
+
 import GravarReuniaoTab from "@/components/atas/GravarReuniaoTab";
 import { limparLegenda } from "@/lib/transcreverAudio";
 import { toast } from "sonner";
