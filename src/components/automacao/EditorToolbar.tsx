@@ -1,4 +1,4 @@
-import { Copy, FlaskConisl, Loader2, Save, Upload } from "lucide-react";
+import { Copy, FlaskConical, Loader2, Save, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,7 +96,7 @@ export function EditorToolbar({
 
       <div className="ml-auto flex flex-wrap gap-2">
         <Button size="sm" variant="outline" className="gap-1" onClick={onTestar}>
-          <FlaskConisl className="h-4 w-4" />
+          <FlaskConical className="h-4 w-4" />
           Testar
         </Button>
         <Button size="sm" variant="outline" className="gap-1" onClick={onDuplicar}>
