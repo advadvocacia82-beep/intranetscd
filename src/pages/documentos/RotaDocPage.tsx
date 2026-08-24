@@ -26,7 +26,8 @@ interface ProcessedDocument { name: string; url: string; pageCount: number }
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const isImage = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
+const isDocx = (f: File) => /\.docx?$/i.test(f.name);
+const isImage = (f: File) => !isDocx(f) && (f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
 function computeImageWarnings(name: string, w: number, h: number): string[] {
@@ -187,21 +188,28 @@ export default function RotaDocPage() {
         });
 
         try {
-          if (isPdf(file)) {
-            const bytes = new Uint8Array(await file.arrayBuffer());
+          // Word entra como PDF automaticamente (nada de "formato não suportado").
+          let atual = file;
+          if (isDocx(file)) {
+            const { wordToPdf } = await import('@/lib/rotadoc-ops');
+            const conv = await wordToPdf(file);
+            atual = new File([conv.blob], conv.name, { type: 'application/pdf' });
+          }
+          if (isPdf(atual)) {
+            const bytes = new Uint8Array(await atual.arrayBuffer());
             const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
             if (mode === 'merge') {
               const pages = await merged.copyPages(src, src.getPageIndices());
               pages.forEach((p) => merged.addPage(p));
             } else {
               singles.push({
-                name: file.name,
+                name: atual.name,
                 url: `data:application/pdf;base64,${bytesToBase64(bytes)}`,
                 pageCount: src.getPageCount(),
               });
             }
-          } else if (isImage(file)) {
-            const { bytes, width, height } = await imageToJpeg(file);
+          } else if (isImage(atual)) {
+            const { bytes, width, height } = await imageToJpeg(atual);
             const target = mode === 'merge' ? merged : await PDFDocument.create();
             const jpg = await target.embedJpg(bytes);
             const page = target.addPage([width, height]);
@@ -209,14 +217,15 @@ export default function RotaDocPage() {
             if (mode === 'separate') {
               const out = await target.save();
               singles.push({
-                name: file.name.replace(/\.[^.]+$/, '') + '.pdf',
+                name: atual.name.replace(/\.[^.]+$/, '') + '.pdf',
                 url: `data:application/pdf;base64,${bytesToBase64(new Uint8Array(out))}`,
                 pageCount: 1,
               });
             }
           } else {
-            errs.push(`${file.name}: formato não suportado (envie imagem ou PDF).`);
+            errs.push(`${file.name}: formato não suportado (envie imagem, PDF ou Word).`);
           }
+
         } catch (e) {
           console.error('[RotaDoc] item', file.name, e);
           errs.push(`${file.name}: falha ao processar.`);
