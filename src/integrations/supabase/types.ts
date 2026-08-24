@@ -5805,6 +5805,518 @@ export type Database = {
         }
         Relationships: []
       }
+      flow_definitions: {
+        Row: {
+          area: string | null
+          created_at: string
+          created_by: string | null
+          current_version_id: string | null
+          descricao: string | null
+          id: string
+          nome: string
+          status: Database["public"]["Enums"]["flow_status"]
+          updated_at: string
+        }
+        Insert: {
+          area?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_version_id?: string | null
+          descricao?: string | null
+          id?: string
+          nome: string
+          status?: Database["public"]["Enums"]["flow_status"]
+          updated_at?: string
+        }
+        Update: {
+          area?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_version_id?: string | null
+          descricao?: string | null
+          id?: string
+          nome?: string
+          status?: Database["public"]["Enums"]["flow_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_definitions_current_version_fk"
+            columns: ["current_version_id"]
+            isOneToOne: false
+            referencedRelation: "flow_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_exceptions: {
+        Row: {
+          created_at: string
+          id: string
+          mensagem: string
+          payload: Json
+          resolvido_em: string | null
+          resolvido_por: string | null
+          run_id: string | null
+          run_task_id: string | null
+          severidade: string
+          status: Database["public"]["Enums"]["flow_exception_status"]
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          mensagem: string
+          payload?: Json
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          run_id?: string | null
+          run_task_id?: string | null
+          severidade?: string
+          status?: Database["public"]["Enums"]["flow_exception_status"]
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          mensagem?: string
+          payload?: Json
+          resolvido_em?: string | null
+          resolvido_por?: string | null
+          run_id?: string | null
+          run_task_id?: string | null
+          severidade?: string
+          status?: Database["public"]["Enums"]["flow_exception_status"]
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_exceptions_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "flow_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flow_exceptions_run_task_id_fkey"
+            columns: ["run_task_id"]
+            isOneToOne: false
+            referencedRelation: "flow_run_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_run_events: {
+        Row: {
+          created_at: string
+          id: string
+          ocorrido_em: string
+          payload: Json
+          run_id: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          ocorrido_em?: string
+          payload?: Json
+          run_id: string
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          ocorrido_em?: string
+          payload?: Json
+          run_id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_run_events_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "flow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_run_tasks: {
+        Row: {
+          advbox_post_id: number | null
+          advbox_task_type_id: number | null
+          concluido_em: string | null
+          concluido_por_advbox_user_id: number | null
+          created_at: string
+          criado_em: string | null
+          id: string
+          idempotency_key: string
+          outcome_confianca: number | null
+          outcome_key: string | null
+          outcome_origem:
+            | Database["public"]["Enums"]["flow_classification_source"]
+            | null
+          payload_enviado: Json | null
+          prazo_final: string | null
+          prazo_interno: string | null
+          responsavel_advbox_user_id: number | null
+          resposta_advbox: Json | null
+          run_id: string
+          step_key: string
+          tentativas: number
+          texto_conclusao_bruto: string | null
+          ultimo_erro: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_post_id?: number | null
+          advbox_task_type_id?: number | null
+          concluido_em?: string | null
+          concluido_por_advbox_user_id?: number | null
+          created_at?: string
+          criado_em?: string | null
+          id?: string
+          idempotency_key: string
+          outcome_confianca?: number | null
+          outcome_key?: string | null
+          outcome_origem?:
+            | Database["public"]["Enums"]["flow_classification_source"]
+            | null
+          payload_enviado?: Json | null
+          prazo_final?: string | null
+          prazo_interno?: string | null
+          responsavel_advbox_user_id?: number | null
+          resposta_advbox?: Json | null
+          run_id: string
+          step_key: string
+          tentativas?: number
+          texto_conclusao_bruto?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_post_id?: number | null
+          advbox_task_type_id?: number | null
+          concluido_em?: string | null
+          concluido_por_advbox_user_id?: number | null
+          created_at?: string
+          criado_em?: string | null
+          id?: string
+          idempotency_key?: string
+          outcome_confianca?: number | null
+          outcome_key?: string | null
+          outcome_origem?:
+            | Database["public"]["Enums"]["flow_classification_source"]
+            | null
+          payload_enviado?: Json | null
+          prazo_final?: string | null
+          prazo_interno?: string | null
+          responsavel_advbox_user_id?: number | null
+          resposta_advbox?: Json | null
+          run_id?: string
+          step_key?: string
+          tentativas?: number
+          texto_conclusao_bruto?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_run_tasks_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "flow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_runs: {
+        Row: {
+          advbox_customer_id: number | null
+          advbox_lawsuit_id: number
+          cliente_nome: string | null
+          concluido_em: string | null
+          created_at: string
+          current_step_key: string | null
+          flow_id: string
+          id: string
+          iniciado_em: string
+          processo_numero: string | null
+          status: Database["public"]["Enums"]["flow_run_status"]
+          updated_at: string
+          version_id: string
+        }
+        Insert: {
+          advbox_customer_id?: number | null
+          advbox_lawsuit_id: number
+          cliente_nome?: string | null
+          concluido_em?: string | null
+          created_at?: string
+          current_step_key?: string | null
+          flow_id: string
+          id?: string
+          iniciado_em?: string
+          processo_numero?: string | null
+          status?: Database["public"]["Enums"]["flow_run_status"]
+          updated_at?: string
+          version_id: string
+        }
+        Update: {
+          advbox_customer_id?: number | null
+          advbox_lawsuit_id?: number
+          cliente_nome?: string | null
+          concluido_em?: string | null
+          created_at?: string
+          current_step_key?: string | null
+          flow_id?: string
+          id?: string
+          iniciado_em?: string
+          processo_numero?: string | null
+          status?: Database["public"]["Enums"]["flow_run_status"]
+          updated_at?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_runs_flow_id_fkey"
+            columns: ["flow_id"]
+            isOneToOne: false
+            referencedRelation: "flow_definitions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flow_runs_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "flow_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_step_outcomes: {
+        Row: {
+          created_at: string
+          exemplos: string[]
+          id: string
+          ordem: number
+          outcome_key: string
+          proximo_step_key: string | null
+          rotulo: string
+          sinonimos: string[]
+          step_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          exemplos?: string[]
+          id?: string
+          ordem?: number
+          outcome_key: string
+          proximo_step_key?: string | null
+          rotulo: string
+          sinonimos?: string[]
+          step_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          exemplos?: string[]
+          id?: string
+          ordem?: number
+          outcome_key?: string
+          proximo_step_key?: string | null
+          rotulo?: string
+          sinonimos?: string[]
+          step_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_step_outcomes_step_id_fkey"
+            columns: ["step_id"]
+            isOneToOne: false
+            referencedRelation: "flow_steps"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_steps: {
+        Row: {
+          config: Json
+          created_at: string
+          id: string
+          ordem: number
+          step_key: string
+          tipo: Database["public"]["Enums"]["flow_step_type"]
+          updated_at: string
+          version_id: string
+        }
+        Insert: {
+          config?: Json
+          created_at?: string
+          id?: string
+          ordem?: number
+          step_key: string
+          tipo: Database["public"]["Enums"]["flow_step_type"]
+          updated_at?: string
+          version_id: string
+        }
+        Update: {
+          config?: Json
+          created_at?: string
+          id?: string
+          ordem?: number
+          step_key?: string
+          tipo?: Database["public"]["Enums"]["flow_step_type"]
+          updated_at?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_steps_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "flow_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_sync_state: {
+        Row: {
+          created_at: string
+          cursor_extra: Json
+          id: string
+          last_offset: number
+          last_processed_at: string | null
+          last_run_at: string | null
+          last_run_message: string | null
+          last_run_status: string | null
+          last_seen_advbox_id: number | null
+          lock_expires_at: string | null
+          lock_holder: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          cursor_extra?: Json
+          id: string
+          last_offset?: number
+          last_processed_at?: string | null
+          last_run_at?: string | null
+          last_run_message?: string | null
+          last_run_status?: string | null
+          last_seen_advbox_id?: number | null
+          lock_expires_at?: string | null
+          lock_holder?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          cursor_extra?: Json
+          id?: string
+          last_offset?: number
+          last_processed_at?: string | null
+          last_run_at?: string | null
+          last_run_message?: string | null
+          last_run_status?: string | null
+          last_seen_advbox_id?: number | null
+          lock_expires_at?: string | null
+          lock_holder?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      flow_triggers: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          flow_id: string
+          id: string
+          kind: Database["public"]["Enums"]["flow_trigger_kind"]
+          prioridade: number
+          updated_at: string
+          valor_id: number | null
+          valor_texto: string | null
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          flow_id: string
+          id?: string
+          kind: Database["public"]["Enums"]["flow_trigger_kind"]
+          prioridade?: number
+          updated_at?: string
+          valor_id?: number | null
+          valor_texto?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          flow_id?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["flow_trigger_kind"]
+          prioridade?: number
+          updated_at?: string
+          valor_id?: number | null
+          valor_texto?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_triggers_flow_id_fkey"
+            columns: ["flow_id"]
+            isOneToOne: false
+            referencedRelation: "flow_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      flow_versions: {
+        Row: {
+          created_at: string
+          flow_id: string
+          graph: Json
+          id: string
+          notas: string | null
+          numero_versao: number
+          publicado_em: string | null
+          publicado_por: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          flow_id: string
+          graph?: Json
+          id?: string
+          notas?: string | null
+          numero_versao: number
+          publicado_em?: string | null
+          publicado_por?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          flow_id?: string
+          graph?: Json
+          id?: string
+          notas?: string | null
+          numero_versao?: number
+          publicado_em?: string | null
+          publicado_por?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_versions_flow_id_fkey"
+            columns: ["flow_id"]
+            isOneToOne: false
+            referencedRelation: "flow_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       google_calendar_tokens: {
         Row: {
           access_token: string
@@ -13619,6 +14131,28 @@ export type Database = {
         | "recurso"
         | "execucao"
         | "encerrado"
+      flow_classification_source: "ia" | "regra" | "manual"
+      flow_exception_status: "aberta" | "resolvida" | "ignorada"
+      flow_run_status:
+        | "ativo"
+        | "concluido"
+        | "pausado"
+        | "em_excecao"
+        | "cancelado"
+      flow_status: "rascunho" | "ativo" | "pausado" | "arquivado"
+      flow_step_type:
+        | "gatilho"
+        | "criar_tarefa"
+        | "aguardar_conclusao"
+        | "condicao"
+        | "ramificacao"
+        | "encerrar"
+      flow_trigger_kind:
+        | "grupo_acao"
+        | "tipo_processo"
+        | "area"
+        | "fase"
+        | "manual"
       prioridade_tarefa: "baixa" | "normal" | "alta" | "urgente"
       resultado_processo:
         | "favoravel"
@@ -13781,6 +14315,31 @@ export const Constants = {
         "recurso",
         "execucao",
         "encerrado",
+      ],
+      flow_classification_source: ["ia", "regra", "manual"],
+      flow_exception_status: ["aberta", "resolvida", "ignorada"],
+      flow_run_status: [
+        "ativo",
+        "concluido",
+        "pausado",
+        "em_excecao",
+        "cancelado",
+      ],
+      flow_status: ["rascunho", "ativo", "pausado", "arquivado"],
+      flow_step_type: [
+        "gatilho",
+        "criar_tarefa",
+        "aguardar_conclusao",
+        "condicao",
+        "ramificacao",
+        "encerrar",
+      ],
+      flow_trigger_kind: [
+        "grupo_acao",
+        "tipo_processo",
+        "area",
+        "fase",
+        "manual",
       ],
       prioridade_tarefa: ["baixa", "normal", "alta", "urgente"],
       resultado_processo: [
