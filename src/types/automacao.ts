@@ -243,6 +243,12 @@ export interface FlowNodeConfig {
 
   // ---- encerrar
   motivo?: string;
+
+  // ---- classificação por IA (Etapa 4)
+  /** Limiar de confiança só desta etapa; vazio usa o limiar global do motor. */
+  limiar_confianca?: number | null;
+  /** Resultado usado quando a IA não decide, em vez de abrir exceção. Vazio = abrir exceção. */
+  caminho_padrao?: string | null;
 }
 
 export interface FlowNode {

@@ -9,7 +9,17 @@ export type TipoExcecao =
   | 'CONFIG_INVALIDA'
   | 'DESTINO_INEXISTENTE'
   | 'PRAZO_ESTOURADO'
-  | 'FALHA_API_ADVBOX';
+  | 'FALHA_API_ADVBOX'
+  // Etapa 4 — classificação e nomes consolidados na tela de Exceções
+  | 'ERRO_API'
+  | 'USUARIO_NAO_ENCONTRADO'
+  | 'PROCESSO_SEM_FLUXO'
+  | 'BAIXA_CONFIANCA'
+  | 'NAO_CLASSIFICADO'
+  | 'CONCLUSAO_SEM_TEXTO'
+  | 'IA_INDISPONIVEL'
+  | 'FLUXO_QUEBRADO'
+  | 'DADOS_INCONSISTENTES';
 
 export async function logEvent(
   supabase: any,

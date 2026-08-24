@@ -96,6 +96,12 @@ Deno.serve(async (req) => {
       supabase,
       { supabase, client, cfg },
       cfg.max_tarefas_criadas_por_tick,
+      {
+        limiteClassificacoes: cfg.max_classificacoes_por_tick,
+        limiarGlobal: Number(cfg.limiar_confianca ?? 0.75),
+        modelo: cfg.modelo_ia,
+        timeoutMs: cfg.ia_timeout_ms,
+      },
     );
 
     await client?.flushLogs();

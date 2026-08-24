@@ -50,6 +50,7 @@ import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
 import AutomacaoDashboard from "@/pages/automacao/AutomacaoDashboard";
 import FluxosLista from "@/pages/automacao/FluxosLista";
 import FlowEditor from "@/pages/automacao/FlowEditor";
+import ExcecoesAutomacao from "@/pages/automacao/ExcecoesAutomacao";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -364,6 +365,7 @@ const App = () => (
                 <Route path="/automacao" element={<AutomacaoDashboard />} />
                 <Route path="/automacao/fluxos" element={<FluxosLista />} />
                 <Route path="/automacao/fluxos/:id" element={<FlowEditor />} />
+                <Route path="/automacao/excecoes" element={<ExcecoesAutomacao />} />
 
 
 
