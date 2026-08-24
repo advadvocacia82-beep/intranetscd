@@ -5844,6 +5844,42 @@ export type Database = {
         }
         Relationships: []
       }
+      flow_audit_log: {
+        Row: {
+          acao: string
+          actor_id: string | null
+          created_at: string
+          detalhes: Json
+          entidade: string
+          entidade_id: string | null
+          entidade_nome: string | null
+          id: string
+          justificativa: string | null
+        }
+        Insert: {
+          acao: string
+          actor_id?: string | null
+          created_at?: string
+          detalhes?: Json
+          entidade: string
+          entidade_id?: string | null
+          entidade_nome?: string | null
+          id?: string
+          justificativa?: string | null
+        }
+        Update: {
+          acao?: string
+          actor_id?: string | null
+          created_at?: string
+          detalhes?: Json
+          entidade?: string
+          entidade_id?: string | null
+          entidade_nome?: string | null
+          id?: string
+          justificativa?: string | null
+        }
+        Relationships: []
+      }
       flow_classifications: {
         Row: {
           cache_hit: boolean
@@ -5980,6 +6016,7 @@ export type Database = {
       }
       flow_engine_config: {
         Row: {
+          alerta_ultimo_em: string | null
           created_at: string
           delay_between_requests_ms: number
           ia_timeout_ms: number
@@ -5989,6 +6026,7 @@ export type Database = {
           max_classificacoes_por_tick: number
           max_novos_processos_por_tick: number
           max_tarefas_criadas_por_tick: number
+          max_tarefas_por_hora: number
           modelo_ia: string | null
           modo: string
           orcamento_chamadas_por_janela: number
@@ -5997,6 +6035,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          alerta_ultimo_em?: string | null
           created_at?: string
           delay_between_requests_ms?: number
           ia_timeout_ms?: number
@@ -6006,6 +6045,7 @@ export type Database = {
           max_classificacoes_por_tick?: number
           max_novos_processos_por_tick?: number
           max_tarefas_criadas_por_tick?: number
+          max_tarefas_por_hora?: number
           modelo_ia?: string | null
           modo?: string
           orcamento_chamadas_por_janela?: number
@@ -6014,6 +6054,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          alerta_ultimo_em?: string | null
           created_at?: string
           delay_between_requests_ms?: number
           ia_timeout_ms?: number
@@ -6023,6 +6064,7 @@ export type Database = {
           max_classificacoes_por_tick?: number
           max_novos_processos_por_tick?: number
           max_tarefas_criadas_por_tick?: number
+          max_tarefas_por_hora?: number
           modelo_ia?: string | null
           modo?: string
           orcamento_chamadas_por_janela?: number
@@ -14434,6 +14476,31 @@ export type Database = {
         Args: { p_texto: string }
         Returns: string
       }
+      flow_advbox_ids: { Args: { _user_id: string }; Returns: number[] }
+      flow_dashboard_resumo: { Args: never; Returns: Json }
+      flow_execucoes_listar: {
+        Args: {
+          p_area?: string
+          p_ate?: string
+          p_atrasadas?: boolean
+          p_busca?: string
+          p_de?: string
+          p_direcao?: string
+          p_em_excecao?: boolean
+          p_flow_id?: string
+          p_ordenar?: string
+          p_pagina?: number
+          p_paradas_dias?: number
+          p_responsavel?: number
+          p_status?: string
+          p_tamanho?: number
+        }
+        Returns: Json
+      }
+      flow_execucoes_pausar: {
+        Args: { p_ids: string[]; p_justificativa: string; p_pausar: boolean }
+        Returns: number
+      }
       flow_ia_registrar_uso: {
         Args: {
           p_cache_hits: number
@@ -14443,6 +14510,11 @@ export type Database = {
           p_tokens_saida: number
         }
         Returns: undefined
+      }
+      flow_pode_operar: { Args: { _user_id: string }; Returns: boolean }
+      flow_run_visivel: {
+        Args: { _run_id: string; _user_id: string }
+        Returns: boolean
       }
       get_agent_effective_config: {
         Args: { p_agent_id: string }
