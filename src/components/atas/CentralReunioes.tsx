@@ -146,7 +146,8 @@ export default function CentralReunioes({
       toast.success("Ata gerada e vinculada à gravação");
     } catch (e: any) {
       console.error("[atas][central] gerarAta", e);
-      toast.error(e?.message || "Falha ao gerar a ata desta reunião");
+      toast.error(await getEdgeFunctionErrorMessage(e, "Falha ao gerar a ata desta reunião"));
+
     } finally {
       setProcessando(null);
       setFase("");
