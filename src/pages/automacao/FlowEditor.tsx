@@ -11,7 +11,9 @@ import { BlocosPalette } from "@/components/automacao/BlocosPalette";
 import { ConfigPanel } from "@/components/automacao/ConfigPanel";
 import { EditorToolbar } from "@/components/automacao/EditorToolbar";
 import { FlowCanvas } from "@/components/automacao/FlowCanvas";
+import { SimularFluxoDialog } from "@/components/automacao/SimularFluxoDialog";
 import { ValidacaoDialog } from "@/components/automacao/ValidacaoDialog";
+import { VersoesDialog } from "@/components/automacao/VersoesDialog";
 import { useAdvboxApoio } from "@/hooks/useAdvboxApoio";
 import {
   useDuplicarFluxo,
@@ -48,6 +50,8 @@ export default function FlowEditor() {
   const [sujo, setSujo] = useState(false);
   const [validacaoAberta, setValidacaoAberta] = useState(false);
   const [caminhoSimulado, setCaminhoSimulado] = useState<string[]>([]);
+  const [simularAberto, setSimularAberto] = useState(false);
+  const [versoesAberto, setVersoesAberto] = useState(false);
   const autosave = useRef<ReturnType<typeof setTimeout>>();
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -203,6 +207,8 @@ export default function FlowEditor() {
               publicando={publicar.isPending}
               onSalvar={() => void gravar()}
               onTestar={testar}
+              onTestarProcesso={() => setSimularAberto(true)}
+              onVersoes={() => setVersoesAberto(true)}
               onPublicar={() => setValidacaoAberta(true)}
               onDuplicar={async () => {
                 const novoId = await duplicar.mutateAsync({
