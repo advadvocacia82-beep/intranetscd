@@ -271,6 +271,21 @@ export default function FlowEditor() {
         </DndContext>
       </div>
 
+      <SimularFluxoDialog
+        graph={graph}
+        nomeFluxo={nome}
+        open={simularAberto}
+        onOpenChange={setSimularAberto}
+      />
+
+      <VersoesDialog
+        flowId={data.definicao.id}
+        nomeFluxo={nome}
+        podeConfigurar={podeConfigurar}
+        open={versoesAberto}
+        onOpenChange={setVersoesAberto}
+      />
+
       <ValidacaoDialog
         open={validacaoAberta}
         onOpenChange={setValidacaoAberta}
