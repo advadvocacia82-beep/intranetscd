@@ -18,6 +18,8 @@ export interface EngineConfig {
   max_classificacoes_por_tick: number;
   modelo_ia: string | null;
   ia_timeout_ms: number;
+  /** Proteção: máximo de tarefas que o motor pode criar por hora antes de se pausar. */
+  max_tarefas_por_hora: number;
 }
 
 const PADRAO: EngineConfig = {
@@ -33,6 +35,7 @@ const PADRAO: EngineConfig = {
   max_classificacoes_por_tick: 20,
   modelo_ia: null,
   ia_timeout_ms: 20000,
+  max_tarefas_por_hora: 50,
 };
 
 export async function getEngineConfig(supabase: any): Promise<EngineConfig> {

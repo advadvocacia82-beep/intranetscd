@@ -23,6 +23,7 @@ import {
   releaseLease,
   resolverJanela,
 } from '../_shared/flow-engine/state.ts';
+import { pausarMotor, verificarLimitePorHora } from '../_shared/flow-engine/guard.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
