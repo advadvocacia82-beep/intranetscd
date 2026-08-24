@@ -342,11 +342,15 @@ export default function AtasReuniao() {
         </Dialog>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-6">
+        <CentralReunioes atas={(atas ?? []) as any} onVerAta={(a) => setVisualizando(a as any)} />
+
+        <div className="space-y-4">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="Buscar por título, data ou participante" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
+
 
         {isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
