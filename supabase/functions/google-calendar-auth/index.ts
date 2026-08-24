@@ -142,13 +142,17 @@ Deno.serve(async (req) => {
         });
       }
 
-      const { data } = await supabase
+      // Agenda global: considera conectado se existir qualquer conexão Google do escritório
+      const adminClient = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      );
+      const { data } = await adminClient
         .from("google_calendar_tokens")
-        .select("id, expires_at")
-        .eq("user_id", claimsData.claims.sub)
-        .maybeSingle();
+        .select("id")
+        .limit(1);
 
-      return new Response(JSON.stringify({ connected: !!data }), {
+      return new Response(JSON.stringify({ connected: (data?.length ?? 0) > 0 }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

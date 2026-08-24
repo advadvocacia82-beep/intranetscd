@@ -9,12 +9,28 @@ const corsHeaders = {
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
 
+// Agenda GLOBAL do escritório: usa o token do próprio usuário quando existir;
+// caso contrário cai para qualquer conexão Google do escritório (token compartilhado),
+// para que todos vejam a mesma agenda sem precisar conectar individualmente.
 async function getValidToken(userId: string, adminClient: any) {
-  const { data: tokenRow } = await adminClient
+  let tokenRow: any = null;
+
+  const { data: own } = await adminClient
     .from("google_calendar_tokens")
     .select("*")
     .eq("user_id", userId)
-    .single();
+    .maybeSingle();
+  tokenRow = own;
+
+  if (!tokenRow) {
+    const { data: shared } = await adminClient
+      .from("google_calendar_tokens")
+      .select("*")
+      .not("refresh_token", "is", null)
+      .order("updated_at", { ascending: false, nullsFirst: false })
+      .limit(1);
+    tokenRow = shared?.[0] || null;
+  }
 
   if (!tokenRow) return null;
 
@@ -41,13 +57,14 @@ async function getValidToken(userId: string, adminClient: any) {
     await adminClient
       .from("google_calendar_tokens")
       .update({ access_token: data.access_token, expires_at: expiresAt })
-      .eq("user_id", userId);
+      .eq("user_id", tokenRow.user_id);
 
     return data.access_token;
   }
 
   return tokenRow.access_token;
 }
+
 
 async function gcalFetch(accessToken: string, path: string, options: any = {}) {
   const res = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
@@ -152,7 +169,8 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
     const { timeMin, timeMax } = body;
     const accessToken = await getValidToken(userId, adminClient);
 
-    let query = supabase.from("agendamentos").select("*").eq("user_id", userId);
+    // Agenda global: mostra os agendamentos de todo o escritório
+    let query = adminClient.from("agendamentos").select("*");
     if (timeMin) query = query.gte("data_hora", timeMin);
     if (timeMax) query = query.lte("data_hora", timeMax);
     const { data: localEvents } = await query.order("data_hora", { ascending: true });
@@ -257,7 +275,7 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
   if (action === "update") {
     const { id, cliente_nome, cliente_telefone, tipo_atendimento, data_hora, data_hora_fim, observacoes, status } = body;
 
-    const { data: existing } = await supabase.from("agendamentos").select("*").eq("id", id).single();
+    const { data: existing } = await adminClient.from("agendamentos").select("*").eq("id", id).maybeSingle();
     if (!existing) {
       return new Response(JSON.stringify({ error: "Not found" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -293,7 +311,7 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
     if (observacoes !== undefined) updateData.observacoes = observacoes;
     if (status) updateData.status = status;
 
-    const { data, error } = await supabase.from("agendamentos").update(updateData).eq("id", id).select().single();
+    const { data, error } = await adminClient.from("agendamentos").update(updateData).eq("id", id).select().single();
     if (error) throw error;
 
     return new Response(JSON.stringify(data), {
@@ -304,7 +322,7 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
   // ─── DELETE: Cancel event ───
   if (action === "delete") {
     const { id } = body;
-    const { data: existing } = await supabase.from("agendamentos").select("*").eq("id", id).single();
+    const { data: existing } = await adminClient.from("agendamentos").select("*").eq("id", id).maybeSingle();
 
     if (existing?.google_event_id) {
       const accessToken = await getValidToken(userId, adminClient);
@@ -315,7 +333,7 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
       }
     }
 
-    const { error } = await supabase.from("agendamentos").update({ status: "cancelado" }).eq("id", id);
+    const { error } = await adminClient.from("agendamentos").update({ status: "cancelado" }).eq("id", id);
     if (error) throw error;
 
     return new Response(JSON.stringify({ success: true }), {
@@ -339,7 +357,6 @@ async function handleAction(body: any, userId: string, supabase: any, adminClien
     const { data: localEvents } = await adminClient
       .from("agendamentos")
       .select("data_hora, data_hora_fim")
-      .eq("user_id", userId)
       .neq("status", "cancelado")
       .gte("data_hora", dayStart)
       .lte("data_hora", dayEnd);
