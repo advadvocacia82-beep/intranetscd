@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MotorStatusCard } from "@/components/automacao/MotorStatusCard";
 import { useAutomacaoDashboard } from "@/hooks/useAutomacaoDashboard";
 import { useFluxosLista } from "@/hooks/useAutomacaoFluxos";
 
