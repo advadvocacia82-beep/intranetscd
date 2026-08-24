@@ -94,6 +94,9 @@ export default function AutomacaoDashboard() {
         </Alert>
       )}
 
+      <MotorStatusCard />
+
+
       {semNada && (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-start gap-3 p-6">
