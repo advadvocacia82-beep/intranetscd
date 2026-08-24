@@ -132,7 +132,7 @@ describe("limiar de confiança", () => {
       LIMIAR_PADRAO,
       "indeferido",
     );
-    expect(r.acao).toBe("seguir");
+    expect(r.acao).toBe("caminho_padrao");
     expect(r.proximo_step_key).toBe("avaliar_recurso");
   });
 });
