@@ -16,6 +16,8 @@ import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import DriveMeetTab from "@/components/atas/DriveMeetTab";
+import CentralReunioes from "@/components/atas/CentralReunioes";
+
 import GravarReuniaoTab from "@/components/atas/GravarReuniaoTab";
 import { limparLegenda } from "@/lib/transcreverAudio";
 import { toast } from "sonner";
@@ -342,11 +344,15 @@ export default function AtasReuniao() {
         </Dialog>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-6">
+        <CentralReunioes atas={(atas ?? []) as any} onVerAta={(a) => setVisualizando(a as any)} />
+
+        <div className="space-y-4">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="Buscar por título, data ou participante" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
+
 
         {isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -400,7 +406,9 @@ export default function AtasReuniao() {
             ))}
           </div>
         )}
+        </div>
       </div>
+
 
       <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
