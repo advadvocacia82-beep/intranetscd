@@ -31,11 +31,14 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
       const total = doc.getPageCount();
       setSelected(Array.from({ length: total }, () => false));
 
-      // pdfjs em import dinâmico para não pesar o bundle inicial
-      const pdfjs: any = await import(/* @vite-ignore */ 'pdfjs-dist');
-      pdfjs.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.4.149/pdf.worker.min.mjs';
+      // pdfjs em import dinâmico para não pesar o bundle inicial.
+      // Worker vem do próprio pacote instalado — CDN fixo causava
+      // "API version does not match the Worker version".
+      const pdfjs: any = await import('pdfjs-dist');
+      const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+      pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
       const pdf = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
+
       const out: string[] = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
