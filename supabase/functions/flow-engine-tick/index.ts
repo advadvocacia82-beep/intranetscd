@@ -51,6 +51,16 @@ Deno.serve(async (req) => {
       return json({ ok: true, tick_id: tickId, modo: cfg.modo, pulado: `motor pausado: ${cfg.pausa_motivo ?? ''}` });
     }
 
+    // Proteção: volume anormal de tarefas na última hora → o motor pausa a si mesmo e avisa a administração.
+    const limiteHora = await verificarLimitePorHora(supabase, Number(cfg.max_tarefas_por_hora ?? 50));
+    if (limiteHora.excedeu) {
+      const motivo = `Limite de segurança atingido: ${limiteHora.criadasUltimaHora} tarefas na última hora (máximo ${limiteHora.limite}).`;
+      await pausarMotor(supabase, motivo, limiteHora as unknown as Record<string, unknown>);
+      console.log(JSON.stringify({ fonte: 'flow-engine', evento: 'pausa_automatica', tick_id: tickId, ...limiteHora }));
+      return json({ ok: true, tick_id: tickId, pausado: motivo, ...limiteHora });
+    }
+
+
     // Lease: impede dois ticks simultâneos
     const state = await acquireLease(supabase, tickId, cfg.lease_seconds);
     if (!state) {
