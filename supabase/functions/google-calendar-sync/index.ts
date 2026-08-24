@@ -9,12 +9,28 @@ const corsHeaders = {
 const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
 
+// Agenda GLOBAL do escritório: usa o token do próprio usuário quando existir;
+// caso contrário cai para qualquer conexão Google do escritório (token compartilhado),
+// para que todos vejam a mesma agenda sem precisar conectar individualmente.
 async function getValidToken(userId: string, adminClient: any) {
-  const { data: tokenRow } = await adminClient
+  let tokenRow: any = null;
+
+  const { data: own } = await adminClient
     .from("google_calendar_tokens")
     .select("*")
     .eq("user_id", userId)
-    .single();
+    .maybeSingle();
+  tokenRow = own;
+
+  if (!tokenRow) {
+    const { data: shared } = await adminClient
+      .from("google_calendar_tokens")
+      .select("*")
+      .not("refresh_token", "is", null)
+      .order("updated_at", { ascending: false, nullsFirst: false })
+      .limit(1);
+    tokenRow = shared?.[0] || null;
+  }
 
   if (!tokenRow) return null;
 
@@ -41,13 +57,14 @@ async function getValidToken(userId: string, adminClient: any) {
     await adminClient
       .from("google_calendar_tokens")
       .update({ access_token: data.access_token, expires_at: expiresAt })
-      .eq("user_id", userId);
+      .eq("user_id", tokenRow.user_id);
 
     return data.access_token;
   }
 
   return tokenRow.access_token;
 }
+
 
 async function gcalFetch(accessToken: string, path: string, options: any = {}) {
   const res = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
