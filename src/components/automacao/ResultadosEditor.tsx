@@ -1,4 +1,7 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { GraduationCap, Plus, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +29,38 @@ interface Props {
 
 export function ResultadosEditor({ node, destinos, onChange, mostrarExemplos = true }: Props) {
   const outcomes = node.outcomes;
+  const [usados, setUsados] = useState<string[]>([]);
+
+  /**
+   * Correções feitas por humanos em Exceções desta etapa: viram sugestões de frase de exemplo,
+   * nunca alteram o fluxo sozinhas.
+   */
+  const { data: aprendizado } = useQuery({
+    queryKey: ["flow_learning_examples", node.step_key],
+    enabled: mostrarExemplos && !!node.step_key,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("flow_learning_examples")
+        .select("id, outcome_key, texto")
+        .eq("step_key", node.step_key)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      return (data ?? []) as { id: string; outcome_key: string; texto: string }[];
+    },
+  });
+
+  const sugestoesPorOutcome = useMemo(() => {
+    const mapa: Record<string, { id: string; texto: string }[]> = {};
+    (aprendizado ?? [])
+      .filter((a) => !usados.includes(a.id))
+      .forEach((a) => {
+        if (!mapa[a.outcome_key]) mapa[a.outcome_key] = [];
+        mapa[a.outcome_key].push({ id: a.id, texto: a.texto });
+      });
+    return mapa;
+  }, [aprendizado, usados]);
 
   const atualizar = (i: number, patch: Partial<FlowOutcome>) =>
     onChange(outcomes.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
@@ -127,6 +162,28 @@ export function ResultadosEditor({ node, destinos, onChange, mostrarExemplos = t
                 Estas frases ensinam o sistema a reconhecer o resultado pelo texto que o
                 colaborador escreve ao concluir a tarefa no ADVBOX.
               </p>
+              {(sugestoesPorOutcome[o.outcome_key] ?? []).length > 0 && (
+                <div className="space-y-1 rounded-md border border-primary/30 bg-primary/5 p-2">
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-primary">
+                    <GraduationCap className="h-3 w-3" />
+                    Aprendido com correções da equipe — clique para usar como exemplo
+                  </p>
+                  {(sugestoesPorOutcome[o.outcome_key] ?? []).slice(0, 3).map((sug) => (
+                    <button
+                      key={sug.id}
+                      type="button"
+                      className="block w-full truncate rounded px-1 text-left text-[11px] hover:bg-primary/10"
+                      onClick={() => {
+                        const atuais = o.exemplos ?? [];
+                        if (!atuais.includes(sug.texto)) atualizar(i, { exemplos: [...atuais, sug.texto] });
+                        setUsados((u) => [...u, sug.id]);
+                      }}
+                    >
+                      “{sug.texto}”
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
