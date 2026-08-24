@@ -92,8 +92,8 @@ function atrasado(linha: ExecucaoLinha): boolean {
 }
 
 export default function ExecucoesAutomacao() {
-  const { isAdmin, role } = useUserRole();
-  const podeOperar = isAdmin || role === "advogado";
+  const { podeOperar } = useAutomacaoPerfil();
+
 
   const [filtros, setFiltros] = useState<ExecucaoFiltros>({
     pagina: 1,
