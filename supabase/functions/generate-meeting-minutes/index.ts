@@ -124,10 +124,8 @@ Deno.serve(async (req) => {
       }
     }
 
-
-    const json = await resp.json();
-    const markdown: string = json?.choices?.[0]?.message?.content ?? "";
     if (!markdown.trim()) throw new Error("A IA não retornou conteúdo");
+
 
     // participantes extraídos da seção 1
     const participantes: string[] = [];
