@@ -162,7 +162,7 @@ async function carregar(status: string): Promise<Dados> {
       ? supabase.from("flow_definitions").select("id, nome").in("id", flowIds)
       : Promise.resolve({ data: [] as any[] }),
     versionIds.length
-      ? supabase.from("flow_steps").select("id, step_key, titulo, version_id").in("version_id", versionIds)
+      ? supabase.from("flow_steps").select("id, step_key, config, version_id").in("version_id", versionIds)
       : Promise.resolve({ data: [] as any[] }),
   ]);
 
@@ -171,7 +171,7 @@ async function carregar(status: string): Promise<Dados> {
 
   const steps = (stepsRes.data ?? []) as any[];
   const stepRotulos: Record<string, string> = {};
-  steps.forEach((s) => (stepRotulos[s.step_key] = s.titulo ?? s.step_key));
+  steps.forEach((s) => (stepRotulos[s.step_key] = s.config?.titulo ?? s.step_key));
 
   const outcomes: Record<string, OutcomeInfo[]> = {};
   if (steps.length) {
