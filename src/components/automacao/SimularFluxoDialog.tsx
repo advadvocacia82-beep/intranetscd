@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
-import { resolverVariaveis } from "@/lib/automacao/graph";
+import { VARIAVEIS_DISPONIVEIS } from "@/lib/automacao/variaveis";
 import type { FlowGraph, FlowNode } from "@/types/automacao";
 
 const db = supabase as any;
@@ -60,15 +60,22 @@ function simular(graph: FlowGraph, processo: Processo | null): PassoSimulado[] {
   const nodes = new Map<string, FlowNode>();
   graph.nodes.forEach((n) => nodes.set(n.step_key, n));
 
-  const contexto = {
-    cliente: { nome: processo?.customer_name ?? "(cliente do processo)" },
-    processo: {
-      numero: processo?.number ?? "(número do processo)",
-      area: processo?.area ?? "",
-      fase: processo?.phase ?? "",
-    },
-    responsavel: { nome: processo?.responsible_name ?? "" },
-  };
+  // Substitui as variáveis pelos dados REAIS do processo escolhido; o que não vem do
+  // espelho local mostra o exemplo do catálogo, deixando claro que é prévia.
+  const valores = new Map<string, string>([
+    ["cliente.nome", processo?.customer_name ?? ""],
+    ["processo.numero", processo?.number ?? ""],
+    ["processo.area", processo?.area ?? ""],
+    ["processo.fase", processo?.phase ?? ""],
+    ["responsavel.nome", processo?.responsible_name ?? ""],
+  ]);
+  const exemplos = new Map(VARIAVEIS_DISPONIVEIS.map((v) => [v.chave, `(${v.rotulo.toLowerCase()})`]));
+  const aplicar = (texto: string) =>
+    (texto ?? "").replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (inteiro, chave: string) => {
+      const real = valores.get(chave);
+      if (real) return real;
+      return exemplos.get(chave) ?? inteiro;
+    });
 
   const passos: PassoSimulado[] = [];
   const visitados = new Set<string>();
@@ -95,7 +102,7 @@ function simular(graph: FlowGraph, processo: Processo | null): PassoSimulado[] {
             : "⚠ sem responsável configurado"),
         prazoInterno: somarDias(interno == null ? null : dias + interno),
         prazoFinal: somarDias(final == null ? null : dias + final),
-        descricao: resolverVariaveis(node.config.descricao ?? "", contexto as any),
+        descricao: aplicar(node.config.descricao ?? ""),
         opcoes: node.outcomes.length > 1 ? node.outcomes.map((o) => o.rotulo) : undefined,
         observacao:
           node.outcomes.length > 1
