@@ -40,7 +40,7 @@ export function useVersoesFluxo(flowId?: string) {
       });
 
       const criadores = Array.from(
-        new Set((versoes.data ?? []).map((v: FlowVersionRow) => v.created_by).filter(Boolean)),
+        new Set((versoes.data ?? []).map((v: FlowVersionRow) => v.publicado_por).filter(Boolean)),
       ) as string[];
 
       const nomes = new Map<string, string>();
@@ -57,7 +57,7 @@ export function useVersoesFluxo(flowId?: string) {
       return (versoes.data ?? []).map((v: FlowVersionRow) => ({
         ...v,
         graph: normalizarGraph(v.graph),
-        autor_nome: v.created_by ? (nomes.get(v.created_by) ?? null) : null,
+        autor_nome: v.publicado_por ? (nomes.get(v.publicado_por) ?? null) : null,
         execucoes: contagem.get(v.id) ?? 0,
       }));
     },
@@ -91,7 +91,6 @@ export function useRestaurarVersao(flowId?: string) {
           flow_id: flowId,
           numero_versao: proximo,
           graph: args.versao.graph,
-          created_by: uid,
         });
         if (error) throw error;
       }
