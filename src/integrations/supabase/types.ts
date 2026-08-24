@@ -12908,6 +12908,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      dashboard_principal: { Args: { p_days?: number }; Returns: Json }
       detectar_tipo_recebimento: {
         Args: { _categoria: string; _descricao: string }
         Returns: Database["public"]["Enums"]["tipo_recebimento_enum"]
