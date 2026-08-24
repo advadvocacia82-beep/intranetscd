@@ -33,8 +33,6 @@ const OPERADORES: { valor: FlowOperador; rotulo: string }[] = [
   { valor: "diferente", rotulo: "é diferente de" },
   { valor: "contem", rotulo: "contém" },
   { valor: "nao_contem", rotulo: "não contém" },
-  { valor: "maior_que", rotulo: "é maior que" },
-  { valor: "menor_que", rotulo: "é menor que" },
   { valor: "preenchido", rotulo: "está preenchido" },
   { valor: "vazio", rotulo: "está vazio" },
 ];

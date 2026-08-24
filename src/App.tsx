@@ -46,6 +46,11 @@ import RotaDocPage from "@/pages/documentos/RotaDocPage";
 import AtasReuniao from "@/pages/documentos/AtasReuniao";
 import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
 
+// Automação de Fluxos
+import AutomacaoDashboard from "@/pages/automacao/AutomacaoDashboard";
+import FluxosLista from "@/pages/automacao/FluxosLista";
+import FlowEditor from "@/pages/automacao/FlowEditor";
+
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
 import FinanceiroLegado from "@/pages/financeiro/FinanceiroLegado";
@@ -354,6 +359,13 @@ const App = () => (
                 <Route path="/onboarding/aula/:slug" element={<AulaView />} />
                 <Route path="/onboarding/fluxos" element={<FluxosEscritorio />} />
                 <Route path="/onboarding/gerenciar" element={<GerenciarOnboarding />} />
+
+                {/* Automação de Fluxos */}
+                <Route path="/automacao" element={<AutomacaoDashboard />} />
+                <Route path="/automacao/fluxos" element={<FluxosLista />} />
+                <Route path="/automacao/fluxos/:id" element={<FlowEditor />} />
+
+
 
                 <Route path="/financeiro/auditoria" element={<FinancialProtectedRoute><AuditoriaAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/importar" element={<FinancialProtectedRoute><ImportarFinanceiro /></FinancialProtectedRoute>} />
