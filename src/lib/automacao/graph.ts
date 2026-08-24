@@ -371,6 +371,8 @@ const PAD = 40;
 
 export interface LayoutResultado {
   posicoes: Record<string, { x: number; y: number }>;
+  /** Arestas já resolvidas, para o canvas desenhar as setas sem recalcular. */
+  edges: FlowEdge[];
   largura: number;
   altura: number;
 }
