@@ -498,6 +498,58 @@ export function ConfigPanel({
             mostrarExemplos={node.tipo !== "ramificacao"}
           />
         )}
+
+        {/* ───────── Quando a IA precisa decidir (Etapa 4) ───────── */}
+        {aceitaResultados(node.tipo) && node.outcomes.length > 1 && (
+          <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Quando a IA precisa decidir
+            </Label>
+            <div className="space-y-1">
+              <Label className="text-xs">Exigência de certeza desta etapa</Label>
+              <Select
+                value={cfg.limiar_confianca == null ? SEM_TIPO : String(cfg.limiar_confianca)}
+                onValueChange={(v) =>
+                  onPatchConfig({ limiar_confianca: v === SEM_TIPO ? null : Number(v) })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SEM_TIPO}>Usar o padrão do motor</SelectItem>
+                  <SelectItem value="0.6">Mais flexível (60%)</SelectItem>
+                  <SelectItem value="0.75">Equilibrado (75%)</SelectItem>
+                  <SelectItem value="0.9">Mais rigoroso (90%)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Abaixo dessa certeza, a etapa vira uma pendência em Exceções para alguém confirmar.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Se a IA não decidir</Label>
+              <Select
+                value={cfg.caminho_padrao ?? SEM_DESTINO}
+                onValueChange={(v) => onPatchConfig({ caminho_padrao: v === SEM_DESTINO ? null : v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SEM_DESTINO}>Abrir pendência em Exceções (recomendado)</SelectItem>
+                  {node.outcomes
+                    .filter((o) => o.outcome_key)
+                    .map((o) => (
+                      <SelectItem key={o.outcome_key} value={o.outcome_key}>
+                        Seguir “{o.rotulo || o.outcome_key}”
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
