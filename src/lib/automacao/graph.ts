@@ -382,10 +382,9 @@ export function layoutVertical(graph: FlowGraph): LayoutResultado {
   // profundidade = caminho mais longo, com trava contra ciclo
   const depth = new Map<string, number>();
   const inicio =
-    (graph.step_inicial && nodes.some((n) => n.step_key === graph.step_inicial)
+    graph.step_inicial && nodes.some((n) => n.step_key === graph.step_inicial)
       ? [graph.step_inicial]
-      : []) ||
-    [];
+      : [];
   const raizes = [
     ...inicio,
     ...nodes.filter((n) => (grauEntrada.get(n.step_key) ?? 0) === 0).map((n) => n.step_key),
