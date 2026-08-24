@@ -26,6 +26,8 @@ export interface BlocoMeta {
   grupo: "Gatilhos" | "Tarefas" | "Decisões" | "Controle";
   rotulo: string;
   descricao: string;
+  /** Nome do ícone em lucide-react. */
+  icone: string;
 }
 
 export const BLOCOS_DISPONIVEIS: BlocoMeta[] = [
@@ -35,6 +37,7 @@ export const BLOCOS_DISPONIVEIS: BlocoMeta[] = [
     grupo: "Gatilhos",
     rotulo: "Processo ADVBOX criado",
     descricao: "O fluxo começa quando um processo novo aparece no ADVBOX.",
+    icone: "FolderPlus",
   },
   {
     tipo: "gatilho",
@@ -42,38 +45,52 @@ export const BLOCOS_DISPONIVEIS: BlocoMeta[] = [
     grupo: "Gatilhos",
     rotulo: "Tarefa ADVBOX concluída",
     descricao: "O fluxo começa quando uma tarefa é concluída no ADVBOX.",
+    icone: "CheckCheck",
   },
   {
     tipo: "criar_tarefa",
     grupo: "Tarefas",
     rotulo: "Criar tarefa ADVBOX",
     descricao: "Cria uma tarefa para um colaborador, com prazo e descrição.",
+    icone: "ListPlus",
   },
   {
     tipo: "condicao",
     grupo: "Decisões",
     rotulo: "Condição",
     descricao: "Segue por um caminho quando a regra é verdadeira e por outro quando é falsa.",
+    icone: "GitCompare",
   },
   {
     tipo: "ramificacao",
     grupo: "Decisões",
     rotulo: "Ramificação",
     descricao: "Abre vários caminhos com nomes, um para cada situação prevista.",
+    icone: "GitBranch",
   },
   {
     tipo: "aguardar_conclusao",
     grupo: "Controle",
     rotulo: "Aguardar conclusão",
     descricao: "Espera a tarefa anterior ser concluída antes de seguir.",
+    icone: "Hourglass",
   },
   {
     tipo: "encerrar",
     grupo: "Controle",
     rotulo: "Encerrar fluxo",
     descricao: "Finaliza a automação deste processo.",
+    icone: "CircleStop",
   },
 ];
+
+/** Ícone do bloco a partir do tipo (e do evento, no caso dos gatilhos). */
+export function iconeDoTipo(tipo: FlowStepTipo, evento?: string): string {
+  const achado = BLOCOS_DISPONIVEIS.find(
+    (b) => b.tipo === tipo && (!b.evento || !evento || b.evento === evento),
+  );
+  return achado?.icone ?? "Square";
+}
 
 export const GRUPOS_BLOCOS: BlocoMeta["grupo"][] = ["Gatilhos", "Tarefas", "Decisões", "Controle"];
 
