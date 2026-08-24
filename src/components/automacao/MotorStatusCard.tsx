@@ -132,7 +132,7 @@ export function MotorStatusCard() {
         .eq("id", "default");
       if (error) throw error;
       await registrarAuditoria({
-        acao: modo === "desligado" ? "motor_pausado_automaticamente" : "motor_modo_alterado",
+        acao: "motor_modo_alterado",
         entidade: "motor",
         entidade_nome: `Motor de automação (${ROTULOS[modo].texto})`,
         detalhes: { modo },
