@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
 import { toast } from "sonner";
 import {
   useObSetores, useObModulos, useObAulas, useObDecisoes, useObTrilhas,
@@ -21,11 +22,11 @@ function useColaboradoresProfiles() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("user_id, nome_completo, email, cargo")
+        .select("user_id, full_name")
         .eq("user_kind", "colaborador")
-        .order("nome_completo");
+        .order("full_name");
       if (error) throw error;
-      return (data || []) as unknown as { user_id: string; nome_completo: string | null; email: string | null; cargo: string | null }[];
+      return (data || []) as unknown as { user_id: string; full_name: string | null }[];
     },
   });
 }
@@ -43,6 +44,7 @@ function useAtribuicoes() {
 
 export default function GerenciarOnboarding() {
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
   const qc = useQueryClient();
   const { data: setores } = useObSetores();
   const { data: modulos } = useObModulos();
@@ -97,8 +99,22 @@ export default function GerenciarOnboarding() {
 
   const nomeUsuario = (id: string) => {
     const p = profiles?.find((x) => x.user_id === id);
-    return p?.nome_completo || p?.email || id.slice(0, 8);
+    return p?.full_name || id.slice(0, 8);
   };
+
+  if (!isAdmin) {
+    return (
+      <ModulePage
+        title="Gerenciar Onboarding"
+        description="Área restrita à administração"
+        icon={ClipboardList}
+      >
+        <p className="text-sm text-muted-foreground">
+          Somente a administração pode validar conteúdo e atribuir trilhas.
+        </p>
+      </ModulePage>
+    );
+  }
 
   return (
     <ModulePage
@@ -144,7 +160,7 @@ export default function GerenciarOnboarding() {
                   <SelectContent>
                     {profiles?.map((p) => (
                       <SelectItem key={p.user_id} value={p.user_id}>
-                        {p.nome_completo || p.email}{p.cargo ? ` — ${p.cargo}` : ""}
+                        {p.full_name || p.user_id.slice(0, 8)}
                       </SelectItem>
                     ))}
                   </SelectContent>
