@@ -5805,6 +5805,45 @@ export type Database = {
         }
         Relationships: []
       }
+      flow_api_calls: {
+        Row: {
+          created_at: string
+          duracao_ms: number | null
+          endpoint: string
+          erro: string | null
+          id: number
+          metodo: string
+          ok: boolean
+          status: number | null
+          tentativa: number
+          tick_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          duracao_ms?: number | null
+          endpoint: string
+          erro?: string | null
+          id?: number
+          metodo?: string
+          ok?: boolean
+          status?: number | null
+          tentativa?: number
+          tick_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          duracao_ms?: number | null
+          endpoint?: string
+          erro?: string | null
+          id?: number
+          metodo?: string
+          ok?: boolean
+          status?: number | null
+          tentativa?: number
+          tick_id?: string | null
+        }
+        Relationships: []
+      }
       flow_definitions: {
         Row: {
           area: string | null
@@ -5848,6 +5887,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      flow_engine_config: {
+        Row: {
+          created_at: string
+          delay_between_requests_ms: number
+          id: string
+          lease_seconds: number
+          max_novos_processos_por_tick: number
+          max_tarefas_criadas_por_tick: number
+          modo: string
+          orcamento_chamadas_por_janela: number
+          pausa_motivo: string | null
+          pausado_em: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          delay_between_requests_ms?: number
+          id?: string
+          lease_seconds?: number
+          max_novos_processos_por_tick?: number
+          max_tarefas_criadas_por_tick?: number
+          modo?: string
+          orcamento_chamadas_por_janela?: number
+          pausa_motivo?: string | null
+          pausado_em?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          delay_between_requests_ms?: number
+          id?: string
+          lease_seconds?: number
+          max_novos_processos_por_tick?: number
+          max_tarefas_criadas_por_tick?: number
+          modo?: string
+          orcamento_chamadas_por_janela?: number
+          pausa_motivo?: string | null
+          pausado_em?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       flow_exceptions: {
         Row: {
@@ -5909,6 +5990,45 @@ export type Database = {
           },
         ]
       }
+      flow_lawsuits_sem_fluxo: {
+        Row: {
+          advbox_lawsuit_id: number
+          area: string | null
+          cliente_nome: string | null
+          created_at: string
+          grupo_texto: string | null
+          processo_numero: string | null
+          tipo_texto: string | null
+          updated_at: string
+          vezes: number
+          visto_em: string
+        }
+        Insert: {
+          advbox_lawsuit_id: number
+          area?: string | null
+          cliente_nome?: string | null
+          created_at?: string
+          grupo_texto?: string | null
+          processo_numero?: string | null
+          tipo_texto?: string | null
+          updated_at?: string
+          vezes?: number
+          visto_em?: string
+        }
+        Update: {
+          advbox_lawsuit_id?: number
+          area?: string | null
+          cliente_nome?: string | null
+          created_at?: string
+          grupo_texto?: string | null
+          processo_numero?: string | null
+          tipo_texto?: string | null
+          updated_at?: string
+          vezes?: number
+          visto_em?: string
+        }
+        Relationships: []
+      }
       flow_run_events: {
         Row: {
           created_at: string
@@ -5948,6 +6068,7 @@ export type Database = {
         Row: {
           advbox_post_id: number | null
           advbox_task_type_id: number | null
+          ausente_ciclos: number
           concluido_em: string | null
           concluido_por_advbox_user_id: number | null
           created_at: string
@@ -5965,6 +6086,8 @@ export type Database = {
           responsavel_advbox_user_id: number | null
           resposta_advbox: Json | null
           run_id: string
+          simulado: boolean
+          status: string
           step_key: string
           tentativas: number
           texto_conclusao_bruto: string | null
@@ -5974,6 +6097,7 @@ export type Database = {
         Insert: {
           advbox_post_id?: number | null
           advbox_task_type_id?: number | null
+          ausente_ciclos?: number
           concluido_em?: string | null
           concluido_por_advbox_user_id?: number | null
           created_at?: string
@@ -5991,6 +6115,8 @@ export type Database = {
           responsavel_advbox_user_id?: number | null
           resposta_advbox?: Json | null
           run_id: string
+          simulado?: boolean
+          status?: string
           step_key: string
           tentativas?: number
           texto_conclusao_bruto?: string | null
@@ -6000,6 +6126,7 @@ export type Database = {
         Update: {
           advbox_post_id?: number | null
           advbox_task_type_id?: number | null
+          ausente_ciclos?: number
           concluido_em?: string | null
           concluido_por_advbox_user_id?: number | null
           created_at?: string
@@ -6017,6 +6144,8 @@ export type Database = {
           responsavel_advbox_user_id?: number | null
           resposta_advbox?: Json | null
           run_id?: string
+          simulado?: boolean
+          status?: string
           step_key?: string
           tentativas?: number
           texto_conclusao_bruto?: string | null
@@ -6186,9 +6315,13 @@ export type Database = {
       }
       flow_sync_state: {
         Row: {
+          chamadas_janela: number
           created_at: string
           cursor_extra: Json
+          duracao_ms: number | null
           id: string
+          itens_processados: number
+          janela_inicio: string | null
           last_offset: number
           last_processed_at: string | null
           last_run_at: string | null
@@ -6200,9 +6333,13 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          chamadas_janela?: number
           created_at?: string
           cursor_extra?: Json
+          duracao_ms?: number | null
           id: string
+          itens_processados?: number
+          janela_inicio?: string | null
           last_offset?: number
           last_processed_at?: string | null
           last_run_at?: string | null
@@ -6214,9 +6351,13 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          chamadas_janela?: number
           created_at?: string
           cursor_extra?: Json
+          duracao_ms?: number | null
           id?: string
+          itens_processados?: number
+          janela_inicio?: string | null
           last_offset?: number
           last_processed_at?: string | null
           last_run_at?: string | null
@@ -13796,6 +13937,75 @@ export type Database = {
           origens: string[] | null
           tipo: string | null
           valor: number | null
+        }
+        Relationships: []
+      }
+      v_flow_api_calls_hora: {
+        Row: {
+          chamadas: number | null
+          duracao_media_ms: number | null
+          falhas: number | null
+          hora: string | null
+        }
+        Relationships: []
+      }
+      v_flow_engine_health: {
+        Row: {
+          chamadas_janela: number | null
+          chamadas_ultima_hora: number | null
+          duracao_ms: number | null
+          escopo: string | null
+          excecoes_abertas: number | null
+          itens_processados: number | null
+          janela_inicio: string | null
+          last_run_at: string | null
+          last_run_message: string | null
+          last_run_status: string | null
+          lock_expires_at: string | null
+          lock_holder: string | null
+          modo: string | null
+          processos_sem_fluxo: number | null
+          runs_ativas: number | null
+          runs_em_excecao: number | null
+          tarefas_na_fila: number | null
+        }
+        Insert: {
+          chamadas_janela?: number | null
+          chamadas_ultima_hora?: never
+          duracao_ms?: number | null
+          escopo?: string | null
+          excecoes_abertas?: never
+          itens_processados?: number | null
+          janela_inicio?: string | null
+          last_run_at?: string | null
+          last_run_message?: string | null
+          last_run_status?: string | null
+          lock_expires_at?: string | null
+          lock_holder?: string | null
+          modo?: never
+          processos_sem_fluxo?: never
+          runs_ativas?: never
+          runs_em_excecao?: never
+          tarefas_na_fila?: never
+        }
+        Update: {
+          chamadas_janela?: number | null
+          chamadas_ultima_hora?: never
+          duracao_ms?: number | null
+          escopo?: string | null
+          excecoes_abertas?: never
+          itens_processados?: number | null
+          janela_inicio?: string | null
+          last_run_at?: string | null
+          last_run_message?: string | null
+          last_run_status?: string | null
+          lock_expires_at?: string | null
+          lock_holder?: string | null
+          modo?: never
+          processos_sem_fluxo?: never
+          runs_ativas?: never
+          runs_em_excecao?: never
+          tarefas_na_fila?: never
         }
         Relationships: []
       }
