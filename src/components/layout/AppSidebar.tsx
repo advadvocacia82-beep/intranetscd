@@ -11,6 +11,7 @@ import {
   Shield,
   Plug,
   Wrench,
+  Workflow,
   ShieldCheck,
   ChevronDown,
   ChevronRight,
