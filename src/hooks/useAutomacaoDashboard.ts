@@ -34,7 +34,7 @@ export function useAutomacaoDashboard() {
       const hoje = new Date();
       hoje.setHours(0, 0, 0, 0);
       const inicioHoje = hoje.toISOString();
-      const agora = new Date().toISOString();
+      const hojeISO = hoje.toISOString().slice(0, 10);
 
       const [
         fluxosAtivos,
@@ -48,16 +48,17 @@ export function useAutomacaoDashboard() {
       ] = await Promise.all([
         contar("flow_definitions", (q) => q.eq("status", "ativo")),
         contar("flow_runs", (q) => q.eq("status", "ativo")),
-        contar("flow_run_tasks", (q) => q.gte("created_at", inicioHoje)),
-        contar("flow_run_tasks", (q) => q.eq("status", "aguardando")),
+        contar("flow_run_tasks", (q) => q.gte("criado_em", inicioHoje)),
+        // "aguardando conclusão" = tarefa criada no ADVBOX e ainda sem conclusão
+        contar("flow_run_tasks", (q) => q.is("concluido_em", null)),
         contar("flow_run_tasks", (q) =>
-          q.eq("status", "aguardando").not("prazo_final", "is", null).lt("prazo_final", agora),
+          q.is("concluido_em", null).not("prazo_final", "is", null).lt("prazo_final", hojeISO),
         ),
         contar("flow_exceptions", (q) => q.eq("status", "aberta")),
         db
           .from("flow_sync_state")
-          .select("ultima_execucao_em")
-          .order("ultima_execucao_em", { ascending: false, nullsFirst: false })
+          .select("last_run_at")
+          .order("last_run_at", { ascending: false, nullsFirst: false })
           .limit(1)
           .maybeSingle(),
         contar("advbox_lawsuits", (q) => q),
@@ -74,7 +75,7 @@ export function useAutomacaoDashboard() {
         tarefasAtrasadas,
         processosSemFluxo: semFluxo,
         excecoesAbertas,
-        ultimaSincronizacao: sync?.data?.ultima_execucao_em ?? null,
+        ultimaSincronizacao: sync?.data?.last_run_at ?? null,
       };
     },
     staleTime: 1000 * 60,
