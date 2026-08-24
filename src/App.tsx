@@ -77,6 +77,11 @@ import AuditoriaAdvbox from "@/pages/financeiro/AuditoriaAdvbox";
 import TransacoesPage from "@/pages/financeiro/TransacoesPage";
 import Inadimplencia from "@/pages/financeiro/Inadimplencia";
 import PrecatoriosRpv from "@/pages/financeiro/PrecatoriosRpv";
+import OnboardingHome from "@/pages/onboarding/OnboardingHome";
+import AulaView from "@/pages/onboarding/AulaView";
+import FluxosEscritorio from "@/pages/onboarding/FluxosEscritorio";
+import GerenciarOnboarding from "@/pages/onboarding/GerenciarOnboarding";
+
 import RelatorioGerencial from "@/pages/financeiro/RelatorioGerencial";
 import Manual from "@/pages/Manual";
 import ManualFinanceiroPage from "@/pages/financeiro/ManualFinanceiroPage";
