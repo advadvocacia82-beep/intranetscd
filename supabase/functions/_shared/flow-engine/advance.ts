@@ -222,12 +222,20 @@ export async function avancarRuns(
         continue;
       }
 
-      // Em simulação a tarefa nunca é concluída de fato: registra e aguarda decisão humana
-      if (tarefa.status === 'simulada') {
-        res.aguardando++;
-        pare = true;
-        break;
+      // Em SIMULAÇÃO nada é enviado ao ADVBOX, então a conclusão também é simulada:
+      // o motor marca a tarefa como concluída (simulado=true) para que o percurso do fluxo
+      // seja exercitado ponta a ponta e todos os eventos fiquem registrados na linha do tempo.
+      if (tarefa.status === 'simulada' && !tarefa.concluido_em) {
+        const agora = new Date().toISOString();
+        await supabase
+          .from('flow_run_tasks')
+          .update({ concluido_em: agora, texto_conclusao_bruto: tarefa.texto_conclusao_bruto ?? '[SIMULACAO] conclusão simulada' })
+          .eq('id', tarefa.id);
+        tarefa.concluido_em = agora;
+        tarefa.texto_conclusao_bruto = tarefa.texto_conclusao_bruto ?? '[SIMULACAO] conclusão simulada';
+        await logEvent(supabase, run.id, 'tarefa_concluida_simulada', { step_key: step.step_key });
       }
+
 
       if (!tarefa.concluido_em) {
         res.aguardando++;
