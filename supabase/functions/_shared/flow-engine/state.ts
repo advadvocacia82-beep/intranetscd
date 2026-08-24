@@ -71,20 +71,28 @@ export async function acquireLease(
   const agora = new Date();
   const expira = new Date(agora.getTime() + leaseSeconds * 1000).toISOString();
 
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('flow_sync_state')
     .update({ lock_holder: tickId, lock_expires_at: expira, updated_at: agora.toISOString() })
     .eq('id', ESCOPO_MOTOR)
-    .or(`lock_expires_at.is.null,lock_expires_at.lt.${agora.toISOString()}`)
-    .select('*')
-    .maybeSingle();
+    .or(`lock_expires_at.is.null,lock_expires_at.lt.${agora.toISOString()}`);
 
   if (error) {
     console.error('[flow-engine] acquireLease', error.message);
     return null;
   }
-  return (data as SyncState) ?? null;
+
+  // Confere quem realmente ficou com o lease (o UPDATE condicional é atômico)
+  const { data: atual } = await supabase
+    .from('flow_sync_state')
+    .select('*')
+    .eq('id', ESCOPO_MOTOR)
+    .maybeSingle();
+
+  if (!atual || atual.lock_holder !== tickId) return null;
+  return atual as SyncState;
 }
+
 
 export async function releaseLease(
   supabase: any,
