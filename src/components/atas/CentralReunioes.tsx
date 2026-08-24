@@ -12,6 +12,8 @@ import { transcreverArquivo, limparLegenda } from "@/lib/transcreverAudio";
 import { formatDuration } from "@/lib/mediaAudio";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+
 import {
   CloudDownload, Loader2, RefreshCw, Video, Link2, Sparkles, Eye, FileText, CalendarDays, Clock,
 } from "lucide-react";
