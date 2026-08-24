@@ -51,6 +51,8 @@ import AutomacaoDashboard from "@/pages/automacao/AutomacaoDashboard";
 import FluxosLista from "@/pages/automacao/FluxosLista";
 import FlowEditor from "@/pages/automacao/FlowEditor";
 import ExcecoesAutomacao from "@/pages/automacao/ExcecoesAutomacao";
+import ExecucoesAutomacao from "@/pages/automacao/ExecucoesAutomacao";
+import AuditoriaAutomacao from "@/pages/automacao/AuditoriaAutomacao";
 
 // Financeiro
 import Financeiro from "@/pages/financeiro/Financeiro";
@@ -366,6 +368,8 @@ const App = () => (
                 <Route path="/automacao/fluxos" element={<FluxosLista />} />
                 <Route path="/automacao/fluxos/:id" element={<FlowEditor />} />
                 <Route path="/automacao/excecoes" element={<ExcecoesAutomacao />} />
+                <Route path="/automacao/execucoes" element={<ExecucoesAutomacao />} />
+                <Route path="/automacao/auditoria" element={<AuditoriaAutomacao />} />
 
 
 

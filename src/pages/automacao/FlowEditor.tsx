@@ -11,8 +11,11 @@ import { BlocosPalette } from "@/components/automacao/BlocosPalette";
 import { ConfigPanel } from "@/components/automacao/ConfigPanel";
 import { EditorToolbar } from "@/components/automacao/EditorToolbar";
 import { FlowCanvas } from "@/components/automacao/FlowCanvas";
+import { SimularFluxoDialog } from "@/components/automacao/SimularFluxoDialog";
 import { ValidacaoDialog } from "@/components/automacao/ValidacaoDialog";
+import { VersoesDialog } from "@/components/automacao/VersoesDialog";
 import { useAdvboxApoio } from "@/hooks/useAdvboxApoio";
+import { useAutomacaoPerfil } from "@/hooks/useAutomacaoPerfil";
 import {
   useDuplicarFluxo,
   useFluxo,
@@ -48,6 +51,9 @@ export default function FlowEditor() {
   const [sujo, setSujo] = useState(false);
   const [validacaoAberta, setValidacaoAberta] = useState(false);
   const [caminhoSimulado, setCaminhoSimulado] = useState<string[]>([]);
+  const [simularAberto, setSimularAberto] = useState(false);
+  const [versoesAberto, setVersoesAberto] = useState(false);
+  const { podeConfigurar } = useAutomacaoPerfil();
   const autosave = useRef<ReturnType<typeof setTimeout>>();
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -203,6 +209,8 @@ export default function FlowEditor() {
               publicando={publicar.isPending}
               onSalvar={() => void gravar()}
               onTestar={testar}
+              onTestarProcesso={() => setSimularAberto(true)}
+              onVersoes={() => setVersoesAberto(true)}
               onPublicar={() => setValidacaoAberta(true)}
               onDuplicar={async () => {
                 const novoId = await duplicar.mutateAsync({
@@ -264,6 +272,21 @@ export default function FlowEditor() {
           </div>
         </DndContext>
       </div>
+
+      <SimularFluxoDialog
+        graph={graph}
+        nomeFluxo={nome}
+        open={simularAberto}
+        onOpenChange={setSimularAberto}
+      />
+
+      <VersoesDialog
+        flowId={data.definicao.id}
+        nomeFluxo={nome}
+        podeConfigurar={podeConfigurar}
+        open={versoesAberto}
+        onOpenChange={setVersoesAberto}
+      />
 
       <ValidacaoDialog
         open={validacaoAberta}

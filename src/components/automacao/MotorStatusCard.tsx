@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
+import { registrarAuditoria } from "@/hooks/useAutomacaoVersoes";
 import { toast } from "sonner";
 
 const db = supabase as any;
@@ -43,6 +44,8 @@ interface MotorEstado {
   limiarConfianca: number;
   modeloIa: string | null;
   maxClassificacoes: number;
+  maxTarefasPorHora: number;
+  pausadoEm: string | null;
   excecoesAbertas: number;
 }
 
@@ -73,7 +76,7 @@ function useMotorEstado() {
         db
           .from("flow_engine_config")
           .select(
-            "modo, pausa_motivo, orcamento_chamadas_por_janela, limiar_confianca, modelo_ia, max_classificacoes_por_tick",
+            "modo, pausa_motivo, pausado_em, orcamento_chamadas_por_janela, limiar_confianca, modelo_ia, max_classificacoes_por_tick, max_tarefas_por_hora",
           )
           .eq("id", "default")
           .maybeSingle(),
@@ -99,6 +102,8 @@ function useMotorEstado() {
         limiarConfianca: Number(cfg.data?.limiar_confianca ?? 0.75),
         modeloIa: cfg.data?.modelo_ia ?? null,
         maxClassificacoes: Number(cfg.data?.max_classificacoes_por_tick ?? 20),
+        maxTarefasPorHora: Number(cfg.data?.max_tarefas_por_hora ?? 50),
+        pausadoEm: cfg.data?.pausado_em ?? null,
         excecoesAbertas: excecoes.count ?? 0,
       };
     },
@@ -117,9 +122,21 @@ export function MotorStatusCard() {
     mutationFn: async (modo: Modo) => {
       const { error } = await db
         .from("flow_engine_config")
-        .update({ modo, updated_at: new Date().toISOString() })
+        .update({
+          modo,
+          // Sair do estado pausado limpa o aviso: quem religou assumiu a decisão.
+          pausado_em: null,
+          pausa_motivo: null,
+          updated_at: new Date().toISOString(),
+        })
         .eq("id", "default");
       if (error) throw error;
+      await registrarAuditoria({
+        acao: "motor_modo_alterado",
+        entidade: "motor",
+        entidade_nome: `Motor de automação (${ROTULOS[modo].texto})`,
+        detalhes: { modo },
+      });
       return modo;
     },
     onSuccess: (modo) => {
@@ -128,6 +145,27 @@ export function MotorStatusCard() {
     },
     onError: () =>
       toast.error("Não foi possível mudar o modo do motor. Só administradores podem fazer isso."),
+  });
+
+  const salvarLimite = useMutation({
+    mutationFn: async (limite: number) => {
+      const { error } = await db
+        .from("flow_engine_config")
+        .update({ max_tarefas_por_hora: limite, updated_at: new Date().toISOString() })
+        .eq("id", "default");
+      if (error) throw error;
+      await registrarAuditoria({
+        acao: "motor_limite_alterado",
+        entidade: "motor",
+        entidade_nome: "Limite de tarefas por hora",
+        detalhes: { max_tarefas_por_hora: limite },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["automacao"] });
+      toast.success("Limite de segurança atualizado.");
+    },
+    onError: () => toast.error("Não foi possível salvar. Só administradores podem alterar."),
   });
 
   const salvarIa = useMutation({
@@ -168,6 +206,12 @@ export function MotorStatusCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">{rotulo.explica}</p>
+
+        {data?.pausadoEm && (
+          <p className="text-xs text-muted-foreground">
+            Pausado em {new Date(data.pausadoEm).toLocaleString("pt-BR")}.
+          </p>
+        )}
 
         {data?.pausaMotivo && (
           <p className="flex items-start gap-2 text-sm text-destructive">
@@ -210,8 +254,11 @@ export function MotorStatusCard() {
             A IA interpreta a conclusão e escolhe entre os resultados já cadastrados no fluxo — nunca
             cria caminho novo.
           </span>
+          <Button size="sm" variant="ghost" className="ml-auto" asChild>
+            <Link to="/automacao/auditoria">Ver auditoria</Link>
+          </Button>
           {(data?.excecoesAbertas ?? 0) > 0 && (
-            <Button size="sm" variant="outline" className="ml-auto" asChild>
+            <Button size="sm" variant="outline" asChild>
               <Link to="/automacao/excecoes">
                 {data?.excecoesAbertas} pendência{(data?.excecoesAbertas ?? 0) > 1 ? "s" : ""} para decidir
               </Link>
@@ -253,6 +300,27 @@ export function MotorStatusCard() {
               </Select>
             </div>
             <div className="space-y-1">
+              <Label className="text-xs">Limite de tarefas por hora (segurança)</Label>
+              <Select
+                value={String(data?.maxTarefasPorHora ?? 50)}
+                onValueChange={(v) => salvarLimite.mutate(Number(v))}
+              >
+                <SelectTrigger className="h-8">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="20">20 tarefas</SelectItem>
+                  <SelectItem value="50">50 tarefas (recomendado)</SelectItem>
+                  <SelectItem value="100">100 tarefas</SelectItem>
+                  <SelectItem value="200">200 tarefas</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Se o motor passar desse número em uma hora, ele se desliga sozinho e avisa a
+                administração.
+              </p>
+            </div>
+            <div className="space-y-1">
               <Label className="text-xs">Máximo de classificações por ciclo</Label>
               <Select
                 value={String(data?.maxClassificacoes ?? 20)}
@@ -273,6 +341,26 @@ export function MotorStatusCard() {
 
         {isAdmin && (
           <div className="flex flex-wrap gap-2 pt-1">
+            {modo !== "desligado" && (
+              <Button
+                size="sm"
+                variant="destructive"
+                className="gap-1"
+                disabled={trocar.isPending}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Desligar o motor agora? Nenhuma tarefa nova será criada até você ligar de novo. As tarefas já criadas no ADVBOX continuam lá.",
+                    )
+                  ) {
+                    trocar.mutate("desligado");
+                  }
+                }}
+              >
+                <PauseCircle className="h-4 w-4" />
+                Desligar agora
+              </Button>
+            )}
             {(["desligado", "simulacao", "ativo"] as Modo[]).map((m) => (
               <Button
                 key={m}

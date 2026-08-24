@@ -178,7 +178,10 @@ const navSections: NavSection[] = [
     children: [
       { label: "Visão Geral", path: "/automacao", synonyms: ["automacao","automação","fluxo","fluxos","painel"] },
       { label: "Fluxos", path: "/automacao/fluxos", synonyms: ["fluxo","construtor","etapas","tarefas","advbox"] },
+      { label: "Execuções", path: "/automacao/execucoes", synonyms: ["execucao","execução","processos","andamento","linha do tempo","historico"] },
       { label: "Exceções", path: "/automacao/excecoes", synonyms: ["excecao","exceção","erro","pendencia","pendência","classificacao","ia"] },
+      { label: "Auditoria", path: "/automacao/auditoria", synonyms: ["auditoria","log","registro","quem mudou","historico"] },
+
     ],
   },
   {

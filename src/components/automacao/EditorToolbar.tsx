@@ -1,4 +1,4 @@
-import { Copy, FlaskConical, Loader2, Save, Upload } from "lucide-react";
+import { Copy, FlaskConical, History, Loader2, Save, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,10 @@ interface Props {
   publicando: boolean;
   onSalvar: () => void;
   onTestar: () => void;
+  /** Testar com um processo real do ADVBOX, sem criar nada lá. */
+  onTestarProcesso: () => void;
+  /** Histórico de versões publicadas. */
+  onVersoes: () => void;
   onPublicar: () => void;
   onDuplicar: () => void;
 }
@@ -51,6 +55,8 @@ export function EditorToolbar({
   publicando,
   onSalvar,
   onTestar,
+  onTestarProcesso,
+  onVersoes,
   onPublicar,
   onDuplicar,
 }: Props) {
@@ -98,6 +104,14 @@ export function EditorToolbar({
         <Button size="sm" variant="outline" className="gap-1" onClick={onTestar}>
           <FlaskConical className="h-4 w-4" />
           Testar
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1" onClick={onTestarProcesso}>
+          <FlaskConical className="h-4 w-4" />
+          Testar com processo real
+        </Button>
+        <Button size="sm" variant="outline" className="gap-1" onClick={onVersoes}>
+          <History className="h-4 w-4" />
+          Versões
         </Button>
         <Button size="sm" variant="outline" className="gap-1" onClick={onDuplicar}>
           <Copy className="h-4 w-4" />
