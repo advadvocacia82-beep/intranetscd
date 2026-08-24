@@ -384,7 +384,7 @@ export interface LayoutResultado {
 export function layoutVertical(graph: FlowGraph): LayoutResultado {
   const nodes = graph.nodes;
   const posicoes: Record<string, { x: number; y: number }> = {};
-  if (nodes.length === 0) return { posicoes, largura: PAD * 2, altura: PAD * 2 };
+  if (nodes.length === 0) return { posicoes, edges: [], largura: PAD * 2, altura: PAD * 2 };
 
   const edges = graph.edges.length ? graph.edges : derivarEdges(nodes);
   const filhos = new Map<string, string[]>();
@@ -453,7 +453,7 @@ export function layoutVertical(graph: FlowGraph): LayoutResultado {
   });
 
   const altura = PAD * 2 + (maxDepth + 1) * NODE_H + maxDepth * GAP_Y;
-  return { posicoes, largura, altura };
+  return { posicoes, edges, largura, altura };
 }
 
 /** Blocos alcançáveis a partir do gatilho. */
