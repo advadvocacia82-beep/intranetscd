@@ -404,7 +404,9 @@ export default function AtasReuniao() {
             ))}
           </div>
         )}
+        </div>
       </div>
+
 
       <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
