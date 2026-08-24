@@ -1,640 +1,671 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { useAuth } from "@/hooks/useAuth";
+import { Link } from "react-router-dom";
 import {
   Scale,
   Users,
   Clock,
   CheckSquare,
-  TrendingUp,
-  Briefcase,
+  FileText,
+  Gavel,
   RefreshCw,
   AlertTriangle,
-  FileText,
   Calendar,
-  Activity,
-  Gavel,
   CalendarClock,
+  Activity,
+  Briefcase,
+  TrendingUp,
+  ChevronRight,
+  Info,
 } from "lucide-react";
-import KpiCard from "@/components/dashboard/KpiCard";
-import RecentProcesses from "@/components/dashboard/RecentProcesses";
-
-import QuickActions from "@/components/dashboard/QuickActions";
-import ActivityFeed from "@/components/dashboard/ActivityFeed";
-import { useAdvboxAllLawsuits, useAdvboxCustomers } from "@/hooks/useAdvbox";
-import { useAgendamentos } from "@/hooks/useAgendamentos";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import {
-  differenceInDays,
-  parseISO,
-  startOfMonth,
-  endOfMonth,
-  startOfDay,
-  endOfDay,
-  endOfWeek,
-  startOfWeek,
-  format,
-  isToday,
-} from "date-fns";
+import { format, parseISO, startOfDay, endOfDay, endOfWeek, isSameDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { parseLawsuit } from "@/lib/prazo-utils";
+import { useAuth } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAgendamentos, useGoogleCalendarStatus } from "@/hooks/useAgendamentos";
+import { useDashboardPrincipal } from "@/hooks/useDashboardPrincipal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import QuickActions from "@/components/dashboard/QuickActions";
 
+const PERIODOS = [
+  { label: "Hoje", dias: 1 },
+  { label: "7 dias", dias: 7 },
+  { label: "30 dias", dias: 30 },
+];
+
+const INDISPONIVEL = "Dados indisponíveis";
+
+/* ─────────────── Card de indicador ─────────────── */
+function MetricCard({
+  title,
+  value,
+  hint,
+  icon: Icon,
+  to,
+  tone = "neutral",
+  loading,
+  unavailable,
+  delay = 0,
+  info,
+}: {
+  title: string;
+  value: number | null;
+  hint?: string;
+  icon: any;
+  to?: string;
+  tone?: "neutral" | "primary" | "alert";
+  loading?: boolean;
+  unavailable?: boolean;
+  delay?: number;
+  info?: string;
+}) {
+  const body = (
+    <div className="h-full rounded-2xl border bg-card p-5 transition-all duration-200 hover:border-primary/30 hover:shadow-md">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{title}</p>
+        <span
+          className={`shrink-0 rounded-xl p-2 ${
+            tone === "alert"
+              ? "bg-destructive/10 text-destructive"
+              : tone === "primary"
+                ? "bg-primary/10 text-primary"
+                : "bg-muted text-muted-foreground"
+          }`}
+        >
+          <Icon size={16} />
+        </span>
+      </div>
+
+      {loading ? (
+        <Skeleton className="mt-4 h-9 w-24" />
+      ) : unavailable ? (
+        <p className="mt-4 text-sm font-medium text-muted-foreground">{INDISPONIVEL}</p>
+      ) : (
+        <p className="mt-3 font-display text-[32px] font-bold leading-none tracking-tight text-foreground">
+          {value?.toLocaleString("pt-BR")}
+        </p>
+      )}
+
+      <div className="mt-2 flex items-center gap-1.5">
+        {loading ? (
+          <Skeleton className="h-3 w-32" />
+        ) : (
+          <p className="text-xs text-muted-foreground">{unavailable ? "Integração sem resposta" : hint}</p>
+        )}
+        {info && !loading && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Info size={12} className="shrink-0 text-muted-foreground/60" />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-[260px] text-xs">{info}</TooltipContent>
+          </Tooltip>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay }}
+      className="h-full"
+    >
+      {to ? (
+        <Link to={to} className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-2xl">
+          {body}
+        </Link>
+      ) : (
+        body
+      )}
+    </motion.div>
+  );
+}
+
+function SectionCard({
+  title,
+  icon: Icon,
+  action,
+  children,
+  className = "",
+}: {
+  title: string;
+  icon: any;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <Card className={`h-full rounded-2xl ${className}`}>
+      <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
+        <CardTitle className="flex items-center gap-2 font-display text-sm">
+          <Icon className="h-4 w-4 text-primary" /> {title}
+        </CardTitle>
+        {action}
+      </CardHeader>
+      <CardContent className="pt-0">{children}</CardContent>
+    </Card>
+  );
+}
+
+const Empty = ({ children }: { children: React.ReactNode }) => (
+  <p className="py-8 text-center text-sm text-muted-foreground">{children}</p>
+);
+
+/* ─────────────── Página ─────────────── */
 export default function Dashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const [periodo, setPeriodo] = useState(30);
+  const [verTodasAreas, setVerTodasAreas] = useState(false);
+  const [ultimaAtualizacao, setUltimaAtualizacao] = useState<Date | null>(null);
+
   const firstName = user?.user_metadata?.full_name?.split(" ")[0] || "Usuário";
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
 
   const now = new Date();
-  const monthStart = startOfMonth(now);
-  const monthEnd = endOfMonth(now);
   const dayStart = startOfDay(now);
   const dayEnd = endOfDay(now);
-  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
 
-  const { data: advboxAllLawsuitsData, isLoading: lawsuitsLoading } = useAdvboxAllLawsuits();
-  const { data: advboxCustomersData } = useAdvboxCustomers();
-  const { data: agendaEvents = [] } = useAgendamentos(weekStart.toISOString(), weekEnd.toISOString());
+  const { data, isLoading, isError, isFetching, dataUpdatedAt } = useDashboardPrincipal(periodo);
 
-  const { data: cachedTasks = [] } = useQuery({
-    queryKey: ["advbox_tarefas_cache_dashboard"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("advbox_tarefas_cache")
-        .select("*")
-        .order("created_at_advbox", { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user,
-    staleTime: 60_000,
-  });
+  const { data: calendarStatus } = useGoogleCalendarStatus();
+  const {
+    data: eventos = [],
+    isLoading: eventosLoading,
+    isError: eventosError,
+  } = useAgendamentos(dayStart.toISOString(), weekEnd.toISOString());
 
-  const { data: publicacoes = [] } = useQuery({
-    queryKey: ["dashboard_publicacoes_dje"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("publicacoes_dje")
-        .select("id, data_disponibilizacao, data_publicacao, created_at, numero_processo, tribunal")
-        .order("created_at", { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user,
-    staleTime: 60_000,
-  });
-
-  const allLawsuits = advboxAllLawsuitsData?.data || [];
-  const allCustomers = advboxCustomersData?.data || [];
-
-  const processosAtivos = allLawsuits.filter((l: any) => !l.status_closure).length;
-  const processosArquivados = allLawsuits.filter((l: any) => !!l.status_closure).length;
-  const totalProcessos = advboxAllLawsuitsData?.totalCount || allLawsuits.length;
-  const totalClientes = advboxCustomersData?.totalCount || allCustomers.length;
-
-  const novosProcessosMes = useMemo(
+  const agendaHoje = useMemo(
     () =>
-      allLawsuits.filter((l: any) => {
-        const d = l.created_at || l.created_at_advbox;
-        if (!d) return false;
-        const date = parseISO(d);
-        return date >= monthStart && date <= monthEnd;
-      }).length,
-    [allLawsuits, monthStart, monthEnd]
+      (eventos || [])
+        .filter((e: any) => {
+          const d = parseISO(e.data_hora);
+          return d >= dayStart && d <= dayEnd;
+        })
+        .sort((a: any, b: any) => parseISO(a.data_hora).getTime() - parseISO(b.data_hora).getTime()),
+    [eventos, dayStart.getTime()],
   );
 
-  const novosClientesMes = useMemo(
-    () =>
-      allCustomers.filter((c: any) => {
-        const d = c.created_at || c.created_at_advbox;
-        if (!d) return false;
-        const date = parseISO(d);
-        return date >= monthStart && date <= monthEnd;
-      }).length,
-    [allCustomers, monthStart, monthEnd]
-  );
-
-  const prazosStats = useMemo(() => {
-    const active = allLawsuits.filter((l: any) => !l.status_closure);
-    let pendentes = 0,
-      atrasados = 0,
-      aCumprir = 0,
-      hoje = 0,
-      urgentes = 0;
-    active.forEach((l: any) => {
-      const parsed = parseLawsuit(l);
-      if (parsed.statusPrazo === "pendente") pendentes++;
-      else if (parsed.statusPrazo === "atrasado") atrasados++;
-      else if (parsed.statusPrazo === "a_cumprir") aCumprir++;
-      if (parsed.process_date) {
-        const d = parseISO(parsed.process_date);
-        if (isToday(d)) hoje++;
-        const diff = differenceInDays(d, now);
-        if (diff >= 0 && diff <= 3) urgentes++;
-      }
-    });
-    return { pendentes, atrasados, aCumprir, hoje, urgentes };
-  }, [allLawsuits]);
-
-  const tarefasStats = useMemo(() => {
-    const pendentes = cachedTasks.filter((t: any) => !t.date_completed).length;
-    const concluidas = cachedTasks.filter((t: any) => !!t.date_completed).length;
-    const atrasadas = cachedTasks.filter((t: any) => {
-      if (t.date_completed) return false;
-      if (!t.date_deadline) return false;
-      return differenceInDays(parseISO(t.date_deadline), now) < 0;
-    }).length;
-    const total = cachedTasks.length;
-    const produtividade = total > 0 ? Math.round((concluidas / total) * 100) : 0;
-    return { pendentes, concluidas, atrasadas, produtividade };
-  }, [cachedTasks]);
-
-  const tarefasUrgentes = useMemo(() => {
-    return cachedTasks.filter((t: any) => {
-      if (t.date_completed) return false;
-      if (!t.date_deadline) return false;
-      const diff = differenceInDays(parseISO(t.date_deadline), now);
-      return diff >= -1 && diff <= 3;
-    });
-  }, [cachedTasks]);
-
-  const publicacoesStats = useMemo(() => {
-    const total = publicacoes.length;
-    const novasHoje = publicacoes.filter((p: any) => {
-      const d = p.created_at;
-      return d && isToday(parseISO(d));
-    }).length;
-    const semana = publicacoes.filter((p: any) => {
-      const d = p.created_at;
-      if (!d) return false;
-      const dt = parseISO(d);
-      return dt >= weekStart && dt <= weekEnd;
-    }).length;
-    return { total, novasHoje, semana };
-  }, [publicacoes]);
-
-  const audienciasStats = useMemo(() => {
-    const list = (agendaEvents || []).filter((e: any) => {
-      const tipo = (e.tipo_atendimento || "").toLowerCase();
-      const obs = (e.observacoes || "").toLowerCase();
-      return tipo.includes("audi") || obs.includes("audi");
-    });
-    const dia = list.filter((e: any) => {
+  /** Audiências = compromissos FUTUROS da agenda cujo tipo/observação menciona audiência. */
+  const audiencias = useMemo(() => {
+    const list = (eventos || []).filter((e: any) => {
+      const txt = `${e.tipo_atendimento || ""} ${e.observacoes || ""} ${e.cliente_nome || ""}`.toLowerCase();
       const d = parseISO(e.data_hora);
-      return d >= dayStart && d <= dayEnd;
-    }).length;
-    const semana = list.length;
-    const online = list.filter((e: any) => {
-      const l = (e.local || "").toLowerCase();
-      return l.includes("online") || l.includes("virtual") || l.includes("vídeo") || l.includes("video") || l.includes("teams") || l.includes("meet") || l.includes("zoom");
-    }).length;
-    const presenciais = semana - online;
-    return { dia, semana, online, presenciais };
-  }, [agendaEvents]);
-
-  const agendaHoje = useMemo(() => {
-    return (agendaEvents || [])
-      .filter((e: any) => {
-        const d = parseISO(e.data_hora);
-        return d >= dayStart && d <= dayEnd;
-      })
-      .sort((a: any, b: any) => parseISO(a.data_hora).getTime() - parseISO(b.data_hora).getTime());
-  }, [agendaEvents]);
-
-  const byResponsible = useMemo(() => {
-    const map: Record<string, number> = {};
-    allLawsuits.forEach((l: any) => {
-      const r = l.responsible || "Sem responsável";
-      map[r] = (map[r] || 0) + 1;
+      return txt.includes("audi") && d >= now;
     });
-    const arr = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const max = arr[0]?.[1] || 1;
-    return arr.map(([name, count]) => ({ name, count, pct: Math.round((count / max) * 100) }));
-  }, [allLawsuits]);
+    const online = list.filter((e: any) =>
+      /online|virtual|v[ií]deo|teams|meet|zoom/.test(`${e.local || ""} ${e.observacoes || ""}`.toLowerCase()),
+    ).length;
+    const hoje = list.filter((e: any) => isSameDay(parseISO(e.data_hora), now)).length;
+    return { total: list.length, hoje, semana: list.length, online, list };
+  }, [eventos]);
 
-  const byArea = useMemo(() => {
-    const map: Record<string, number> = {};
-    allLawsuits.forEach((l: any) => {
-      const t = l.type || "Não definido";
-      map[t] = (map[t] || 0) + 1;
-    });
-    const arr = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    const totalActive = allLawsuits.length || 1;
-    return arr.map(([name, count]) => ({
-      name,
-      count,
-      pct: Math.round((count / totalActive) * 100),
-    }));
-  }, [allLawsuits]);
+  const produtividade = useMemo(() => {
+    if (!data) return null;
+    const { concluidas_periodo, pendentes, atrasadas } = data.tarefas;
+    const base = concluidas_periodo + pendentes + atrasadas;
+    return {
+      concluidas: concluidas_periodo,
+      pendentes,
+      atrasadas,
+      pct: base > 0 ? Math.round((concluidas_periodo / base) * 100) : null,
+    };
+  }, [data]);
 
-  const prazosUrgentesList = useMemo(() => {
-    const items: any[] = [];
-    allLawsuits.forEach((l: any) => {
-      if (l.status_closure) return;
-      const parsed = parseLawsuit(l);
-      if (!parsed.process_date) return;
-      const d = parseISO(parsed.process_date);
-      const diff = differenceInDays(d, now);
-      if (diff >= -2 && diff <= 5) {
-        items.push({ ...l, _diff: diff, _date: d, _parsed: parsed });
-      }
-    });
-    return items.sort((a, b) => a._diff - b._diff).slice(0, 6);
-  }, [allLawsuits]);
+  const areas = useMemo(() => {
+    if (!data) return [];
+    const total = data.processos.ativos || 1;
+    return data.areas.map((a) => ({ ...a, pct: Math.round((a.qtd / total) * 1000) / 10 }));
+  }, [data]);
 
-  const handleRefresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["advbox"] });
-    queryClient.invalidateQueries({ queryKey: ["advbox_tarefas_cache_dashboard"] });
-    queryClient.invalidateQueries({ queryKey: ["dashboard_publicacoes_dje"] });
-    queryClient.invalidateQueries({ queryKey: ["agendamentos"] });
+  const topResponsaveis = data?.top_responsaveis_concluidas ?? [];
+  const maxResp = topResponsaveis[0]?.qtd || 1;
+
+  const atencao = useMemo(() => {
+    if (!data) return [];
+    const items: { label: string; qtd: number; to: string }[] = [];
+    if (data.prazos.atrasados) items.push({ label: "Prazos atrasados", qtd: data.prazos.atrasados, to: "/juridico/prazos" });
+    if (data.tarefas.atrasadas) items.push({ label: "Tarefas atrasadas", qtd: data.tarefas.atrasadas, to: "/juridico/tarefas" });
+    if (data.publicacoes.novas) items.push({ label: "Publicações não analisadas", qtd: data.publicacoes.novas, to: "/publicacoes-dje" });
+    if (audiencias.hoje) items.push({ label: "Audiências hoje", qtd: audiencias.hoje, to: "/utilidades/agenda" });
+    if (data.atencao.sem_responsavel) items.push({ label: "Processos sem responsável", qtd: data.atencao.sem_responsavel, to: "/juridico/processos" });
+    if (data.atencao.sem_numero) items.push({ label: "Processos sem número (dados inconsistentes)", qtd: data.atencao.sem_numero, to: "/juridico/processos" });
+    const sync = data.fontes.tarefas_atualizado_em ? new Date(data.fontes.tarefas_atualizado_em) : null;
+    if (!sync || Date.now() - sync.getTime() > 48 * 3600 * 1000) {
+      items.push({ label: "Tarefas do ADVBOX sem sincronizar há mais de 48h", qtd: 0, to: "/juridico/tarefas" });
+    }
+    return items;
+  }, [data, audiencias.hoje]);
+
+  const handleRefresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["dashboard-principal"] }),
+      queryClient.invalidateQueries({ queryKey: ["agendamentos"] }),
+      queryClient.invalidateQueries({ queryKey: ["google-calendar-status"] }),
+    ]);
+    setUltimaAtualizacao(new Date());
   };
 
-  const isLoading = lawsuitsLoading;
+  const atualizadoEm = ultimaAtualizacao || (dataUpdatedAt ? new Date(dataUpdatedAt) : null);
 
   return (
-    <div className="space-y-4 max-w-[1400px]">
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="flex items-center justify-between flex-wrap gap-3"
-      >
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-display font-bold text-foreground">
+          <h1 className="font-display text-2xl font-bold text-foreground">
             {greeting}, {firstName}
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Painel operacional do escritório • {format(now, "EEEE, dd 'de' MMMM", { locale: ptBR })}
+          <p className="mt-1 text-xs text-muted-foreground">
+            Painel operacional • {format(now, "EEEE, dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2 h-8">
-          <RefreshCw size={12} /> Atualizar
-        </Button>
-      </motion.div>
-
-      {/* KPI principal — 6 cards operacionais */}
-      <div data-tour="dashboard-cards" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        {isLoading ? (
-          Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}>
-              <CardContent className="p-5 flex items-center gap-4">
-                <Skeleton className="h-10 w-10 rounded-xl" />
-                <div className="space-y-2">
-                  <Skeleton className="h-3 w-24" />
-                  <Skeleton className="h-7 w-16" />
-                </div>
-              </CardContent>
-            </Card>
-          ))
-        ) : (
-          <>
-            <KpiCard
-              title="Processos Ativos"
-              value={String(processosAtivos)}
-              subtitle={`+${novosProcessosMes} no mês • ${processosArquivados} arquivados`}
-              icon={Scale}
-              delay={0.05}
-              variant="navy"
-            />
-            <KpiCard
-              title="Clientes Ativos"
-              value={String(totalClientes)}
-              subtitle={`+${novosClientesMes} novos no mês`}
-              icon={Users}
-              delay={0.1}
-            />
-            <KpiCard
-              title="Prazos do Dia"
-              value={String(prazosStats.hoje)}
-              subtitle={`${prazosStats.urgentes} urgentes • ${prazosStats.atrasados} atrasados`}
-              icon={Clock}
-              delay={0.15}
-              variant={prazosStats.atrasados > 0 ? "gold" : undefined}
-            />
-            <KpiCard
-              title="Tarefas da Equipe"
-              value={String(tarefasStats.pendentes)}
-              subtitle={`${tarefasStats.concluidas} concluídas • ${tarefasStats.atrasadas} atrasadas`}
-              icon={CheckSquare}
-              delay={0.2}
-            />
-            <KpiCard
-              title="Publicações DJE"
-              value={String(publicacoesStats.total)}
-              subtitle={`${publicacoesStats.novasHoje} hoje • ${publicacoesStats.semana} na semana`}
-              icon={FileText}
-              delay={0.25}
-            />
-            <KpiCard
-              title="Audiências"
-              value={String(audienciasStats.dia)}
-              subtitle={`${audienciasStats.semana} na semana • ${audienciasStats.online} online`}
-              icon={Gavel}
-              delay={0.3}
-              variant="navy"
-            />
-          </>
-        )}
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">
+            {isFetching
+              ? "Atualizando…"
+              : atualizadoEm
+                ? `Última atualização: ${format(atualizadoEm, "HH:mm")}`
+                : "—"}
+          </span>
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isFetching} className="h-9 gap-2">
+            <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} /> Atualizar
+          </Button>
+        </div>
       </div>
 
-      {/* Produtividade + Ranking + Áreas — 3 colunas compactas */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-        >
-          <Card className="h-full">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-display flex items-center gap-2">
-                <Activity className="w-3.5 h-3.5 text-accent" /> Produtividade da Equipe
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-2xl font-bold font-display">{tarefasStats.produtividade}%</span>
-                <Badge variant="secondary" className="text-[10px]">concluído</Badge>
-              </div>
-              <Progress value={tarefasStats.produtividade} className="h-1.5" />
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div>
-                  <p className="text-[10px] text-muted-foreground">Pendentes</p>
-                  <p className="text-sm font-semibold">{tarefasStats.pendentes}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-muted-foreground">Concluídas</p>
-                  <p className="text-sm font-semibold text-emerald-600">{tarefasStats.concluidas}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-muted-foreground">Atrasadas</p>
-                  <p className="text-sm font-semibold text-destructive">{tarefasStats.atrasadas}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.25 }}
-        >
-          <Card className="h-full">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-display flex items-center gap-2">
-                <Briefcase className="w-3.5 h-3.5 text-primary" /> Top 5 Responsáveis
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {byResponsible.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">Sem dados</p>
-              ) : (
-                byResponsible.map((r, i) => (
-                  <div key={r.name} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
-                        {r.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .slice(0, 2)
-                          .join("")
-                          .toUpperCase() || "?"}
-                      </div>
-                      <p className="text-xs font-medium truncate flex-1">{r.name}</p>
-                      <Badge variant={i === 0 ? "default" : "secondary"} className="text-[10px] shrink-0 h-4 px-1.5">
-                        {r.count}
-                      </Badge>
-                    </div>
-                    <Progress value={r.pct} className="h-1" />
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.3 }}
-        >
-          <Card className="h-full">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-display flex items-center gap-2">
-                <TrendingUp className="w-3.5 h-3.5 text-accent" /> Distribuição por Área
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {byArea.length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-4">Sem dados</p>
-              ) : (
-                byArea.slice(0, 6).map((a) => (
-                  <div key={a.name} className="space-y-0.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="truncate max-w-[65%]">{a.name}</span>
-                      <span className="text-muted-foreground text-[10px]">
-                        {a.count} • {a.pct}%
-                      </span>
-                    </div>
-                    <Progress value={a.pct} className="h-1" />
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-
-      {/* Agenda + Prazos Urgentes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.35 }}
-        >
-          <Card className="h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-display flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-primary" /> Agenda do Dia
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {agendaHoje.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">
-                  Nenhum compromisso hoje.
-                </p>
-              ) : (
-                agendaHoje.slice(0, 6).map((e: any) => (
-                  <div
-                    key={e.id}
-                    className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="text-xs font-mono text-primary font-semibold shrink-0 w-12">
-                      {format(parseISO(e.data_hora), "HH:mm")}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {e.cliente_nome || e.tipo_atendimento || "Compromisso"}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {e.tipo_atendimento || e.local || e.origem}
-                      </p>
-                    </div>
-                    {e.origem && (
-                      <Badge variant="outline" className="text-[10px] shrink-0">
-                        {e.origem}
-                      </Badge>
-                    )}
-                  </div>
-                ))
-              )}
-              <Link
-                to="/utilidades/agenda"
-                className="text-xs text-accent font-medium hover:underline block text-center pt-1"
-              >
-                Ver agenda completa →
-              </Link>
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.4 }}
-        >
-          <Card className="h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-display flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-destructive" /> Prazos Urgentes
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1.5">
-              {prazosUrgentesList.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">
-                  Nenhum prazo urgente.
-                </p>
-              ) : (
-                prazosUrgentesList.map((l: any) => {
-                  const diff = l._diff;
-                  const parsed = l._parsed;
-                  const isAtrasado = diff < 0;
-                  const isHoje = diff === 0;
-                  const badgeClass = isAtrasado
-                    ? "bg-destructive/10 text-destructive border-destructive/30"
-                    : isHoje
-                    ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
-                    : "bg-primary/10 text-primary border-primary/30";
-                  const label = isAtrasado
-                    ? `${Math.abs(diff)}d atraso`
-                    : isHoje
-                    ? "Hoje"
-                    : `Em ${diff}d`;
-                  return (
-                    <Link
-                      key={l.id}
-                      to="/juridico/prazos"
-                      className="flex items-start gap-2 p-2 rounded-lg hover:bg-muted/50 transition-colors border border-transparent hover:border-border"
-                    >
-                      <Badge variant="outline" className={`text-[10px] shrink-0 w-16 justify-center ${badgeClass}`}>
-                        {label}
-                      </Badge>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate leading-tight">
-                          {parsed.customers || l.folder || "Cliente não informado"}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground truncate">
-                          {parsed.process_number || l.lawsuit_number || `#${l.id}`}
-                          {parsed.step && ` • ${parsed.step}`}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground truncate">
-                          {parsed.responsible || "Sem responsável"} • {format(l._date, "dd/MM/yyyy")}
-                        </p>
-                      </div>
-                    </Link>
-                  );
-                })
-              )}
-              <Link
-                to="/juridico/prazos"
-                className="text-xs text-accent font-medium hover:underline block text-center pt-1"
-              >
-                Ver todos os prazos →
-              </Link>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-
-      {tarefasUrgentes.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.45 }}
-        >
-          <Card className="border-destructive/30 bg-destructive/5">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-display flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-destructive" />
-                Tarefas Urgentes ({tarefasUrgentes.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {tarefasUrgentes.slice(0, 3).map((t: any) => (
-                <Link
-                  key={t.id}
-                  to="/juridico/tarefas"
-                  className="flex items-center gap-3 p-2 rounded-lg hover:bg-destructive/10 transition-colors"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{t.task || "Tarefa"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t.date_deadline &&
-                        `Prazo: ${format(parseISO(t.date_deadline), "dd/MM/yyyy")}`}
-                      {t.customers_display && ` • ${t.customers_display}`}
-                    </p>
-                  </div>
-                  {t.responsible && (
-                    <Badge variant="secondary" className="text-[10px] shrink-0">
-                      {t.responsible}
-                    </Badge>
-                  )}
-                </Link>
-              ))}
-              {tarefasUrgentes.length > 3 && (
-                <Link
-                  to="/juridico/tarefas"
-                  className="text-xs text-accent font-medium hover:underline block text-center pt-1"
-                >
-                  Ver todas as {tarefasUrgentes.length} tarefas urgentes →
-                </Link>
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
+      {isError && (
+        <Card className="rounded-2xl border-destructive/30 bg-destructive/5">
+          <CardContent className="flex items-center gap-3 p-4 text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />
+            <span>
+              Não foi possível carregar os indicadores do banco de dados. Nenhum número é exibido para evitar
+              informação incorreta — clique em <strong>Atualizar</strong> para tentar novamente.
+            </span>
+          </CardContent>
+        </Card>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <div className="lg:col-span-2">
-          <RecentProcesses lawsuits={allLawsuits} isLoading={lawsuitsLoading} />
-        </div>
-        <div>
-          <QuickActions />
-        </div>
+      {/* Indicadores principais */}
+      <div data-tour="dashboard-cards" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <MetricCard
+          title="Processos ativos"
+          value={data?.processos.ativos ?? null}
+          hint={
+            data
+              ? `+${data.processos.novos_mes} novos neste mês • ${data.processos.arquivados.toLocaleString("pt-BR")} arquivados`
+              : ""
+          }
+          icon={Scale}
+          to="/juridico/processos"
+          tone="primary"
+          loading={isLoading}
+          unavailable={isError}
+          delay={0.02}
+          info="Processos do ADVBOX sem data de encerramento/arquivamento."
+        />
+        <MetricCard
+          title="Clientes ativos"
+          value={data?.clientes.ativos ?? null}
+          hint={data ? `+${data.clientes.novos_mes} novos neste mês • ${data.clientes.cadastrados.toLocaleString("pt-BR")} cadastrados` : ""}
+          icon={Users}
+          to="/juridico/clientes"
+          loading={isLoading}
+          unavailable={isError}
+          delay={0.04}
+          info="Clientes distintos que possuem ao menos um processo ativo (sem duplicidade)."
+        />
+        <MetricCard
+          title="Prazos do dia"
+          value={data?.prazos.hoje ?? null}
+          hint={data ? `${data.prazos.hoje} hoje • ${data.prazos.urgentes} urgentes • ${data.prazos.atrasados} atrasados` : ""}
+          icon={Clock}
+          to="/juridico/prazos"
+          tone={data && data.prazos.atrasados > 0 ? "alert" : "neutral"}
+          loading={isLoading}
+          unavailable={isError}
+          delay={0.06}
+          info="Prazos com vencimento HOJE no fuso America/São_Paulo. Urgentes = vencem nos próximos 3 dias."
+        />
+        <MetricCard
+          title="Tarefas da equipe"
+          value={data ? data.tarefas.pendentes + data.tarefas.atrasadas : null}
+          hint={
+            data
+              ? `${data.tarefas.pendentes} pendentes • ${data.tarefas.concluidas_hoje} concluídas hoje • ${data.tarefas.atrasadas} atrasadas`
+              : ""
+          }
+          icon={CheckSquare}
+          to="/juridico/tarefas"
+          tone={data && data.tarefas.atrasadas > 0 ? "alert" : "neutral"}
+          loading={isLoading}
+          unavailable={isError}
+          delay={0.08}
+          info="Pendentes + atrasadas. Tarefas antigas já concluídas não entram no total."
+        />
+        <MetricCard
+          title="Publicações DJE"
+          value={data?.publicacoes.novas ?? null}
+          hint={data ? `${data.publicacoes.hoje} hoje • ${data.publicacoes.semana} nesta semana` : ""}
+          icon={FileText}
+          to="/publicacoes-dje"
+          tone={data && data.publicacoes.novas > 0 ? "primary" : "neutral"}
+          loading={isLoading}
+          unavailable={isError}
+          delay={0.1}
+          info="Publicações ainda não analisadas (sem leitura registrada), não o total histórico."
+        />
+        <MetricCard
+          title="Próximas audiências"
+          value={audiencias.total}
+          hint={`${audiencias.hoje} hoje • ${audiencias.semana} nesta semana • ${audiencias.online} online`}
+          icon={Gavel}
+          to="/utilidades/agenda"
+          loading={eventosLoading}
+          unavailable={eventosError || calendarStatus?.connected === false}
+          delay={0.12}
+          info="Compromissos futuros da agenda cujo tipo/descrição indica audiência. Depende da agenda Google conectada."
+        />
       </div>
 
-      <ActivityFeed tasks={cachedTasks.slice(0, 6)} />
+      {/* Produtividade / Top 5 / Áreas */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SectionCard
+          title="Produtividade da equipe"
+          icon={Activity}
+          action={
+            <div className="flex rounded-lg border p-0.5">
+              {PERIODOS.map((p) => (
+                <button
+                  key={p.dias}
+                  onClick={() => setPeriodo(p.dias)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    periodo === p.dias ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {isLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-9 w-24" />
+              <Skeleton className="h-2 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : !produtividade ? (
+            <Empty>{INDISPONIVEL}</Empty>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-end justify-between">
+                <span className="font-display text-[32px] font-bold leading-none">
+                  {produtividade.pct === null ? "—" : `${produtividade.pct}%`}
+                </span>
+                <Badge variant="secondary" className="text-[10px]">
+                  concluído • {PERIODOS.find((p) => p.dias === periodo)?.label}
+                </Badge>
+              </div>
+              <Progress value={produtividade.pct ?? 0} className="h-2" />
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-muted/40 p-2">
+                  <p className="text-[10px] text-muted-foreground">Concluídas</p>
+                  <p className="text-base font-semibold text-emerald-600">{produtividade.concluidas}</p>
+                </div>
+                <div className="rounded-xl bg-muted/40 p-2">
+                  <p className="text-[10px] text-muted-foreground">Pendentes</p>
+                  <p className="text-base font-semibold">{produtividade.pendentes}</p>
+                </div>
+                <div className="rounded-xl bg-muted/40 p-2">
+                  <p className="text-[10px] text-muted-foreground">Atrasadas</p>
+                  <p className="text-base font-semibold text-destructive">{produtividade.atrasadas}</p>
+                </div>
+              </div>
+              {produtividade.pct === null && (
+                <p className="text-[11px] text-muted-foreground">
+                  Sem tarefas no período — percentual não calculado.
+                </p>
+              )}
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title={`Top 5 responsáveis — ${PERIODOS.find((p) => p.dias === periodo)?.label}`}
+          icon={Briefcase}
+        >
+          {isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-6 w-full" />
+              ))}
+            </div>
+          ) : topResponsaveis.length === 0 ? (
+            <Empty>
+              Nenhuma tarefa concluída registrada no período.
+              <br />
+              <span className="text-xs">A conclusão de tarefas vem da sincronização do ADVBOX.</span>
+            </Empty>
+          ) : (
+            <div className="space-y-3">
+              {topResponsaveis.map((r, i) => (
+                <div key={r.nome} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                      {i + 1}
+                    </span>
+                    <p className="flex-1 truncate text-sm">{r.nome}</p>
+                    <span className="shrink-0 text-xs font-semibold">{r.qtd} concluídas</span>
+                  </div>
+                  <Progress value={Math.round((r.qtd / maxResp) * 100)} className="h-1.5" />
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title="Distribuição por área"
+          icon={TrendingUp}
+          action={
+            areas.length > 5 ? (
+              <button
+                onClick={() => setVerTodasAreas((v) => !v)}
+                className="text-[11px] font-medium text-primary hover:underline"
+              >
+                {verTodasAreas ? "Ver menos" : "Ver todas"}
+              </button>
+            ) : null
+          }
+        >
+          {isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-6 w-full" />
+              ))}
+            </div>
+          ) : areas.length === 0 ? (
+            <Empty>{INDISPONIVEL}</Empty>
+          ) : (
+            <div className={`space-y-2.5 ${verTodasAreas ? "max-h-[320px] overflow-y-auto pr-1" : ""}`}>
+              {(verTodasAreas ? areas : areas.slice(0, 5)).map((a) => (
+                <div key={a.nome} className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="truncate">{a.nome}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {a.qtd} • {a.pct}%
+                    </span>
+                  </div>
+                  <Progress value={a.pct} className="h-1.5" />
+                </div>
+              ))}
+              <p className="pt-1 text-[10px] text-muted-foreground">
+                Percentual sobre {data?.processos.ativos.toLocaleString("pt-BR")} processos ativos.
+              </p>
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* Agenda de hoje + Prazos urgentes */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SectionCard
+          title="Agenda de hoje"
+          icon={Calendar}
+          action={
+            <Link to="/utilidades/agenda" className="flex items-center text-[11px] font-medium text-primary hover:underline">
+              Ver agenda <ChevronRight size={12} />
+            </Link>
+          }
+        >
+          {eventosLoading ? (
+            <div className="space-y-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : eventosError || calendarStatus?.connected === false ? (
+            <Empty>{INDISPONIVEL} — agenda não conectada.</Empty>
+          ) : agendaHoje.length === 0 ? (
+            <Empty>Nenhum compromisso agendado para hoje.</Empty>
+          ) : (
+            <div className="space-y-1.5">
+              {agendaHoje.map((e: any) => (
+                <div key={e.id} className="flex items-center gap-3 rounded-xl p-2.5 transition-colors hover:bg-muted/50">
+                  <span className="w-14 shrink-0 font-mono text-sm font-semibold text-primary">
+                    {format(parseISO(e.data_hora), "HH:mm")}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {e.tipo_atendimento || "Compromisso"}
+                      {e.cliente_nome ? ` — ${e.cliente_nome}` : ""}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {e.local || e.observacoes || e.origem || "—"}
+                    </p>
+                  </div>
+                  {e.origem && (
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      {e.origem}
+                    </Badge>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title="Prazos urgentes"
+          icon={CalendarClock}
+          action={
+            <Link to="/juridico/prazos" className="flex items-center text-[11px] font-medium text-primary hover:underline">
+              Ver prazos <ChevronRight size={12} />
+            </Link>
+          }
+        >
+          {isLoading ? (
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-14 w-full" />
+              ))}
+            </div>
+          ) : isError ? (
+            <Empty>{INDISPONIVEL}</Empty>
+          ) : (data?.prazos_urgentes.length ?? 0) === 0 ? (
+            <Empty>Nenhum prazo urgente nos próximos dias.</Empty>
+          ) : (
+            <div className="space-y-1.5">
+              {data!.prazos_urgentes.map((p) => {
+                const hoje = data!.hoje;
+                const dias = Math.round(
+                  (new Date(`${p.prazo}T12:00:00`).getTime() - new Date(`${hoje}T12:00:00`).getTime()) / 86400000,
+                );
+                const cfg =
+                  dias < 0
+                    ? { dot: "bg-destructive", label: `${Math.abs(dias)}d atraso`, cls: "text-destructive" }
+                    : dias === 0
+                      ? { dot: "bg-orange-500", label: "Hoje", cls: "text-orange-600" }
+                      : dias === 1
+                        ? { dot: "bg-amber-400", label: "Amanhã", cls: "text-amber-600" }
+                        : { dot: "bg-muted-foreground/40", label: `Em ${dias}d`, cls: "text-muted-foreground" };
+                return (
+                  <Link
+                    key={p.advbox_id}
+                    to={`/juridico/processos/${p.advbox_id}`}
+                    className="flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-muted/50"
+                  >
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cfg.dot}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{p.customer_name || "Cliente não informado"}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {p.number || `#${p.advbox_id}`}
+                        {p.phase ? ` • ${p.phase}` : ""}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {p.responsible_name || "Sem responsável"} • {format(parseISO(p.prazo), "dd/MM/yyyy")}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 text-[11px] font-semibold ${cfg.cls}`}>{cfg.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* Atenção necessária + Ações rápidas */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <SectionCard title="Atenção necessária" icon={AlertTriangle} className={atencao.length ? "border-destructive/25" : ""}>
+            {isLoading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
+              </div>
+            ) : isError ? (
+              <Empty>{INDISPONIVEL}</Empty>
+            ) : atencao.length === 0 ? (
+              <Empty>Nada pendente de intervenção. Tudo em ordem.</Empty>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {atencao.map((a) => (
+                  <Link
+                    key={a.label}
+                    to={a.to}
+                    className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3 transition-colors hover:border-destructive/30 hover:bg-destructive/5"
+                  >
+                    <span className="text-sm">{a.label}</span>
+                    {a.qtd > 0 && (
+                      <span className="shrink-0 font-display text-lg font-bold text-destructive">{a.qtd}</span>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        </div>
+        <QuickActions />
+      </div>
+
+      <p className="pb-2 text-center text-[10px] text-muted-foreground">
+        Números calculados no banco de dados a partir do cache oficial do ADVBOX
+        {data?.fontes.processos_atualizado_em
+          ? ` (processos sincronizados em ${format(new Date(data.fontes.processos_atualizado_em), "dd/MM 'às' HH:mm")})`
+          : ""}
+        .
+      </p>
     </div>
   );
 }
