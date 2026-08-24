@@ -355,6 +355,13 @@ const App = () => (
                 <Route path="/onboarding/fluxos" element={<FluxosEscritorio />} />
                 <Route path="/onboarding/gerenciar" element={<GerenciarOnboarding />} />
 
+                {/* Automação de Fluxos */}
+                <Route path="/automacao" element={<AutomacaoDashboard />} />
+                <Route path="/automacao/fluxos" element={<FluxosLista />} />
+                <Route path="/automacao/fluxos/:id" element={<FlowEditor />} />
+
+
+
                 <Route path="/financeiro/auditoria" element={<FinancialProtectedRoute><AuditoriaAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/importar" element={<FinancialProtectedRoute><ImportarFinanceiro /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorio-clientes" element={<FinancialProtectedRoute><RelatorioPorCliente /></FinancialProtectedRoute>} />
