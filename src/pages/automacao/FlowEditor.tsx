@@ -15,6 +15,7 @@ import { SimularFluxoDialog } from "@/components/automacao/SimularFluxoDialog";
 import { ValidacaoDialog } from "@/components/automacao/ValidacaoDialog";
 import { VersoesDialog } from "@/components/automacao/VersoesDialog";
 import { useAdvboxApoio } from "@/hooks/useAdvboxApoio";
+import { useAutomacaoPerfil } from "@/hooks/useAutomacaoPerfil";
 import {
   useDuplicarFluxo,
   useFluxo,
@@ -52,6 +53,7 @@ export default function FlowEditor() {
   const [caminhoSimulado, setCaminhoSimulado] = useState<string[]>([]);
   const [simularAberto, setSimularAberto] = useState(false);
   const [versoesAberto, setVersoesAberto] = useState(false);
+  const { podeConfigurar } = useAutomacaoPerfil();
   const autosave = useRef<ReturnType<typeof setTimeout>>();
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
