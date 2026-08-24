@@ -6796,6 +6796,547 @@ export type Database = {
         }
         Relationships: []
       }
+      ob_atribuicoes: {
+        Row: {
+          atribuido_por: string | null
+          created_at: string
+          id: string
+          trilha_id: string
+          user_id: string
+        }
+        Insert: {
+          atribuido_por?: string | null
+          created_at?: string
+          id?: string
+          trilha_id: string
+          user_id: string
+        }
+        Update: {
+          atribuido_por?: string | null
+          created_at?: string
+          id?: string
+          trilha_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_atribuicoes_trilha_id_fkey"
+            columns: ["trilha_id"]
+            isOneToOne: false
+            referencedRelation: "ob_trilhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_aula_blocos: {
+        Row: {
+          aula_id: string
+          conteudo: string | null
+          created_at: string
+          id: string
+          itens: Json
+          ordem: number
+          status: string
+          tipo: string
+          titulo: string | null
+          updated_at: string
+        }
+        Insert: {
+          aula_id: string
+          conteudo?: string | null
+          created_at?: string
+          id?: string
+          itens?: Json
+          ordem?: number
+          status?: string
+          tipo: string
+          titulo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          aula_id?: string
+          conteudo?: string | null
+          created_at?: string
+          id?: string
+          itens?: Json
+          ordem?: number
+          status?: string
+          tipo?: string
+          titulo?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_aula_blocos_aula_id_fkey"
+            columns: ["aula_id"]
+            isOneToOne: false
+            referencedRelation: "ob_aulas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_aulas: {
+        Row: {
+          created_at: string
+          fluxo_anterior_label: string | null
+          fluxo_anterior_slug: string | null
+          fluxo_proxima_label: string | null
+          fluxo_proxima_slug: string | null
+          id: string
+          modulo_id: string
+          ordem: number
+          pendencias: string | null
+          publicado: boolean
+          resumo: string | null
+          slug: string
+          status: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          fluxo_anterior_label?: string | null
+          fluxo_anterior_slug?: string | null
+          fluxo_proxima_label?: string | null
+          fluxo_proxima_slug?: string | null
+          id?: string
+          modulo_id: string
+          ordem?: number
+          pendencias?: string | null
+          publicado?: boolean
+          resumo?: string | null
+          slug: string
+          status?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          fluxo_anterior_label?: string | null
+          fluxo_anterior_slug?: string | null
+          fluxo_proxima_label?: string | null
+          fluxo_proxima_slug?: string | null
+          id?: string
+          modulo_id?: string
+          ordem?: number
+          pendencias?: string | null
+          publicado?: boolean
+          resumo?: string | null
+          slug?: string
+          status?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_aulas_modulo_id_fkey"
+            columns: ["modulo_id"]
+            isOneToOne: false
+            referencedRelation: "ob_modulos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_decisoes: {
+        Row: {
+          aula_id: string | null
+          caminhos: Json
+          created_at: string
+          id: string
+          ordem: number
+          pendencias: string | null
+          pergunta: string
+          setor_id: string | null
+          status: string
+        }
+        Insert: {
+          aula_id?: string | null
+          caminhos?: Json
+          created_at?: string
+          id?: string
+          ordem?: number
+          pendencias?: string | null
+          pergunta: string
+          setor_id?: string | null
+          status?: string
+        }
+        Update: {
+          aula_id?: string | null
+          caminhos?: Json
+          created_at?: string
+          id?: string
+          ordem?: number
+          pendencias?: string | null
+          pergunta?: string
+          setor_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_decisoes_aula_id_fkey"
+            columns: ["aula_id"]
+            isOneToOne: false
+            referencedRelation: "ob_aulas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ob_decisoes_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "ob_setores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_exercicios: {
+        Row: {
+          aula_id: string
+          correta: number
+          created_at: string
+          enunciado: string
+          explicacao: string | null
+          id: string
+          opcoes: Json
+          ordem: number
+        }
+        Insert: {
+          aula_id: string
+          correta?: number
+          created_at?: string
+          enunciado: string
+          explicacao?: string | null
+          id?: string
+          opcoes?: Json
+          ordem?: number
+        }
+        Update: {
+          aula_id?: string
+          correta?: number
+          created_at?: string
+          enunciado?: string
+          explicacao?: string | null
+          id?: string
+          opcoes?: Json
+          ordem?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_exercicios_aula_id_fkey"
+            columns: ["aula_id"]
+            isOneToOne: false
+            referencedRelation: "ob_aulas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_modulos: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          id: string
+          ordem: number
+          pendencias: string | null
+          publicado: boolean
+          setor_id: string | null
+          slug: string
+          status: string
+          titulo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          ordem?: number
+          pendencias?: string | null
+          publicado?: boolean
+          setor_id?: string | null
+          slug: string
+          status?: string
+          titulo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          ordem?: number
+          pendencias?: string | null
+          publicado?: boolean
+          setor_id?: string | null
+          slug?: string
+          status?: string
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_modulos_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "ob_setores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_passagens: {
+        Row: {
+          created_at: string
+          de_setor: string
+          entrega: string
+          id: string
+          ordem: number
+          para_setor: string
+        }
+        Insert: {
+          created_at?: string
+          de_setor: string
+          entrega: string
+          id?: string
+          ordem?: number
+          para_setor: string
+        }
+        Update: {
+          created_at?: string
+          de_setor?: string
+          entrega?: string
+          id?: string
+          ordem?: number
+          para_setor?: string
+        }
+        Relationships: []
+      }
+      ob_progresso: {
+        Row: {
+          aula_id: string
+          checklist: Json
+          concluida: boolean
+          concluida_em: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aula_id: string
+          checklist?: Json
+          concluida?: boolean
+          concluida_em?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aula_id?: string
+          checklist?: Json
+          concluida?: boolean
+          concluida_em?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_progresso_aula_id_fkey"
+            columns: ["aula_id"]
+            isOneToOne: false
+            referencedRelation: "ob_aulas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_quiz_perguntas: {
+        Row: {
+          correta: number
+          created_at: string
+          explicacao: string | null
+          id: string
+          modulo_id: string
+          opcoes: Json
+          ordem: number
+          pergunta: string
+        }
+        Insert: {
+          correta?: number
+          created_at?: string
+          explicacao?: string | null
+          id?: string
+          modulo_id: string
+          opcoes?: Json
+          ordem?: number
+          pergunta: string
+        }
+        Update: {
+          correta?: number
+          created_at?: string
+          explicacao?: string | null
+          id?: string
+          modulo_id?: string
+          opcoes?: Json
+          ordem?: number
+          pergunta?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_quiz_perguntas_modulo_id_fkey"
+            columns: ["modulo_id"]
+            isOneToOne: false
+            referencedRelation: "ob_modulos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_quiz_tentativas: {
+        Row: {
+          aprovado: boolean
+          created_at: string
+          id: string
+          modulo_id: string
+          nota: number
+          respostas: Json
+          user_id: string
+        }
+        Insert: {
+          aprovado?: boolean
+          created_at?: string
+          id?: string
+          modulo_id: string
+          nota?: number
+          respostas?: Json
+          user_id: string
+        }
+        Update: {
+          aprovado?: boolean
+          created_at?: string
+          id?: string
+          modulo_id?: string
+          nota?: number
+          respostas?: Json
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_quiz_tentativas_modulo_id_fkey"
+            columns: ["modulo_id"]
+            isOneToOne: false
+            referencedRelation: "ob_modulos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_setores: {
+        Row: {
+          cor_hex: string
+          created_at: string
+          descricao: string | null
+          id: string
+          nome: string
+          ordem: number
+          pendencias: string | null
+          sistemas: string[]
+          slug: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          cor_hex?: string
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          ordem?: number
+          pendencias?: string | null
+          sistemas?: string[]
+          slug: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          cor_hex?: string
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          ordem?: number
+          pendencias?: string | null
+          sistemas?: string[]
+          slug?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ob_trilha_modulos: {
+        Row: {
+          id: string
+          modulo_id: string
+          ordem: number
+          trilha_id: string
+        }
+        Insert: {
+          id?: string
+          modulo_id: string
+          ordem?: number
+          trilha_id: string
+        }
+        Update: {
+          id?: string
+          modulo_id?: string
+          ordem?: number
+          trilha_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ob_trilha_modulos_modulo_id_fkey"
+            columns: ["modulo_id"]
+            isOneToOne: false
+            referencedRelation: "ob_modulos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ob_trilha_modulos_trilha_id_fkey"
+            columns: ["trilha_id"]
+            isOneToOne: false
+            referencedRelation: "ob_trilhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ob_trilhas: {
+        Row: {
+          cargo: string | null
+          created_at: string
+          descricao: string | null
+          id: string
+          nome: string
+          nucleo_comum: boolean
+          ordem: number
+          slug: string
+          status: string
+        }
+        Insert: {
+          cargo?: string | null
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome: string
+          nucleo_comum?: boolean
+          ordem?: number
+          slug: string
+          status?: string
+        }
+        Update: {
+          cargo?: string | null
+          created_at?: string
+          descricao?: string | null
+          id?: string
+          nome?: string
+          nucleo_comum?: boolean
+          ordem?: number
+          slug?: string
+          status?: string
+        }
+        Relationships: []
+      }
       okr_key_results: {
         Row: {
           created_at: string

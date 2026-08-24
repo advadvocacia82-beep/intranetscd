@@ -35,6 +35,8 @@ import {
   ClipboardList,
   FileSignature,
   FileStack,
+  GraduationCap,
+
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -168,6 +170,17 @@ const navSections: NavSection[] = [
       { label: "Configurações", path: "/financeiro/centros-custo" },
     ],
   },
+  {
+    label: "Onboarding",
+    icon: GraduationCap,
+    moduleKey: "onboarding",
+    children: [
+      { label: "Minha trilha", path: "/onboarding", synonyms: ["onboarding","treinamento","integracao","integração","trilha","aulas"] },
+      { label: "Fluxos do Escritório", path: "/onboarding/fluxos", synonyms: ["fluxo","setores","manual","processo","passagem"] },
+      { label: "Gerenciar Conteúdo", path: "/onboarding/gerenciar", synonyms: ["pendentes","validar","atribuir","trilha"] },
+    ],
+  },
+
   {
     label: "RH",
     icon: Users,

@@ -77,6 +77,11 @@ import AuditoriaAdvbox from "@/pages/financeiro/AuditoriaAdvbox";
 import TransacoesPage from "@/pages/financeiro/TransacoesPage";
 import Inadimplencia from "@/pages/financeiro/Inadimplencia";
 import PrecatoriosRpv from "@/pages/financeiro/PrecatoriosRpv";
+import OnboardingHome from "@/pages/onboarding/OnboardingHome";
+import AulaView from "@/pages/onboarding/AulaView";
+import FluxosEscritorio from "@/pages/onboarding/FluxosEscritorio";
+import GerenciarOnboarding from "@/pages/onboarding/GerenciarOnboarding";
+
 import RelatorioGerencial from "@/pages/financeiro/RelatorioGerencial";
 import Manual from "@/pages/Manual";
 import ManualFinanceiroPage from "@/pages/financeiro/ManualFinanceiroPage";
@@ -343,6 +348,13 @@ const App = () => (
                 <Route path="/financeiro/asaas" element={<FinancialProtectedRoute><CobrancasAsaas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/sync-advbox" element={<FinancialProtectedRoute><SyncAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/lancamentos" element={<FinancialProtectedRoute><Lancamentos /></FinancialProtectedRoute>} />
+
+                {/* Onboarding */}
+                <Route path="/onboarding" element={<OnboardingHome />} />
+                <Route path="/onboarding/aula/:slug" element={<AulaView />} />
+                <Route path="/onboarding/fluxos" element={<FluxosEscritorio />} />
+                <Route path="/onboarding/gerenciar" element={<GerenciarOnboarding />} />
+
                 <Route path="/financeiro/auditoria" element={<FinancialProtectedRoute><AuditoriaAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/importar" element={<FinancialProtectedRoute><ImportarFinanceiro /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorio-clientes" element={<FinancialProtectedRoute><RelatorioPorCliente /></FinancialProtectedRoute>} />
