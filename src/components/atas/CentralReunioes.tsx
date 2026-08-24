@@ -12,6 +12,8 @@ import { transcreverArquivo, limparLegenda } from "@/lib/transcreverAudio";
 import { formatDuration } from "@/lib/mediaAudio";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+
 import {
   CloudDownload, Loader2, RefreshCw, Video, Link2, Sparkles, Eye, FileText, CalendarDays, Clock,
 } from "lucide-react";
@@ -146,7 +148,8 @@ export default function CentralReunioes({
       toast.success("Ata gerada e vinculada à gravação");
     } catch (e: any) {
       console.error("[atas][central] gerarAta", e);
-      toast.error(e?.message || "Falha ao gerar a ata desta reunião");
+      toast.error(await getEdgeFunctionErrorMessage(e, "Falha ao gerar a ata desta reunião"));
+
     } finally {
       setProcessando(null);
       setFase("");
