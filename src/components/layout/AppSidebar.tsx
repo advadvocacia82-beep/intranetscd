@@ -171,6 +171,16 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: "Automação de Fluxos",
+    icon: Workflow,
+    moduleKey: "automacao",
+    children: [
+      { label: "Visão Geral", path: "/automacao", synonyms: ["automacao","automação","fluxo","fluxos","painel"] },
+      { label: "Fluxos", path: "/automacao/fluxos", synonyms: ["fluxo","construtor","etapas","tarefas","advbox"] },
+    ],
+  },
+  {
+
     label: "Onboarding",
     icon: GraduationCap,
     moduleKey: "onboarding",
