@@ -26,7 +26,8 @@ interface ProcessedDocument { name: string; url: string; pageCount: number }
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const isImage = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
+const isDocx = (f: File) => /\.docx?$/i.test(f.name);
+const isImage = (f: File) => !isDocx(f) && (f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
 function computeImageWarnings(name: string, w: number, h: number): string[] {
