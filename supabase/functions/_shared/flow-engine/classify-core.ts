@@ -287,8 +287,15 @@ export function decidirComLimiar(
   caminhoPadrao?: string | null,
 ): DecisaoFinal {
   if (saida.outcome_key === NAO_CLASSIFICADO) {
-    if (caminhoPadrao) {
-      return { acao: 'caminho_padrao', outcome_key: null, proximo_step_key: caminhoPadrao, confianca: saida.confianca };
+    // `caminhoPadrao` é a CHAVE DE RESULTADO escolhida na etapa — nunca uma etapa solta.
+    const padrao = caminhoPadrao ? outcomes.find((o) => o.outcome_key === caminhoPadrao) : null;
+    if (padrao) {
+      return {
+        acao: 'caminho_padrao',
+        outcome_key: padrao.outcome_key,
+        proximo_step_key: padrao.proximo_step_key ?? null,
+        confianca: saida.confianca,
+      };
     }
     return { acao: 'NAO_CLASSIFICADO', outcome_key: null, proximo_step_key: null, confianca: saida.confianca };
   }
