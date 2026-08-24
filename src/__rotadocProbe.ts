@@ -11,7 +11,7 @@ function makePdf(pages = 3): File {
   return new File([doc.output("blob")], "teste.pdf", { type: "application/pdf" });
 }
 
-async function makeJpg(): File | Promise<File> {
+async function makeJpg(): Promise<File> {
   const c = document.createElement("canvas");
   c.width = 600; c.height = 800;
   const ctx = c.getContext("2d")!;
