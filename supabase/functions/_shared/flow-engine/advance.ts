@@ -1,8 +1,16 @@
-// Decisão do caminho (apenas regras determinísticas nesta etapa) e avanço da execução.
+// Decisão do caminho (regra → IA → exceção) e avanço da execução.
+//
+// Pipeline de decisão (do mais barato/confiável para o mais caro), Etapa 4:
+//   1. saída única        → segue, sem IA
+//   2. regra determinística (rótulo, sinônimo, palavra-chave) → segue, sem IA
+//   3. classificação por IA (flow-classify) entre os resultados CADASTRADOS
+//   4. exceção (CONCLUSAO_SEM_TEXTO / BAIXA_CONFIANCA / NAO_CLASSIFICADO / IA_INDISPONIVEL)
 
 import { logEvent, raiseException } from './events.ts';
 import { carregarGrafo, normalizar, proximoStepKey, type Step, type VersionGraph } from './graph.ts';
 import { criarTarefa, type CriarTarefaCtx } from './tasks.ts';
+import { classificarDesfecho } from './classify.ts';
+import { decidirComLimiar, decidirPorRegra, LIMIAR_PADRAO, type OutcomePermitido } from './classify-core.ts';
 
 export interface AvancoResult {
   runsProcessadas: number;
@@ -12,31 +20,52 @@ export interface AvancoResult {
   aguardando: number;
   excecoes: number;
   naFila: number;
+  classificacoesIa: number;
+  classificacoesCache: number;
 }
 
 const MAX_SALTOS = 12;
 
-/** Decide o outcome de uma tarefa concluída. Só regras — a IA entra na Etapa 4. */
+/** Marcador de conclusão simulada — não é texto de colaborador, não vai para a IA. */
+const TEXTO_SIMULADO = '[SIMULACAO]';
+
+function outcomesDoStep(step: Step): OutcomePermitido[] {
+  return (step.outcomes ?? []).map((o) => ({
+    outcome_key: o.outcome_key,
+    rotulo: o.rotulo,
+    sinonimos: o.sinonimos ?? [],
+    exemplos: (o as any).exemplos ?? [],
+    descricao: (o as any).descricao ?? null,
+    proximo_step_key: o.proximo_step_key,
+  }));
+}
+
+/** Pipeline 1 + 2: só regras determinísticas. `null` = precisa de IA. */
 function decidirOutcome(step: Step, textoConclusao: string | null): { key: string | null; proximo: string | null } | null {
-  const outcomes = step.outcomes ?? [];
+  const outcomes = outcomesDoStep(step);
+  if (!outcomes.length) return { key: null, proximo: proximoStepKey(step) };
+  const r = decidirPorRegra(outcomes, textoConclusao);
+  if (!r) return null;
+  return { key: r.outcome_key, proximo: r.proximo_step_key ?? proximoStepKey(step) };
+}
 
-  // 1. caminho único
-  if (outcomes.length === 0) return { key: null, proximo: proximoStepKey(step) };
-  if (outcomes.length === 1) return { key: outcomes[0].outcome_key, proximo: outcomes[0].proximo_step_key };
+function destinoDoOutcome(step: Step, key: string | null): string | null {
+  if (!key) return proximoStepKey(step);
+  const alvo = (step.outcomes ?? []).find((o) => o.outcome_key === key);
+  return alvo?.proximo_step_key ?? proximoStepKey(step);
+}
 
-  // 2. regra determinística: correspondência exata com rótulo ou sinônimo
-  const texto = normalizar(textoConclusao);
-  if (texto) {
-    for (const o of outcomes) {
-      const alvos = [o.rotulo, o.outcome_key, ...(o.sinonimos ?? [])].map(normalizar).filter(Boolean);
-      if (alvos.some((a) => texto === a || texto.includes(a))) {
-        return { key: o.outcome_key, proximo: o.proximo_step_key };
-      }
-    }
-  }
 
-  // 3. ambíguo → Etapa 4
-  return null;
+/** Evita duplicar exceção aberta do mesmo tipo para a mesma tarefa. */
+async function abrirSeInedita(supabase: any, runTaskId: string, tipo: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('flow_exceptions')
+    .select('id')
+    .eq('run_task_id', runTaskId)
+    .eq('tipo', tipo)
+    .eq('status', 'aberta')
+    .maybeSingle();
+  return !data;
 }
 
 function avaliarCondicao(step: Step, ctx: Record<string, string>): boolean {
@@ -65,6 +94,7 @@ export async function avancarRuns(
   supabase: any,
   ctxBase: Omit<CriarTarefaCtx, 'lawsuitRaw'>,
   limiteCriacoes: number,
+  opcoesIa: { limiteClassificacoes?: number; limiarGlobal?: number; modelo?: string | null; timeoutMs?: number } = {},
 ): Promise<AvancoResult> {
   const res: AvancoResult = {
     runsProcessadas: 0,
@@ -74,7 +104,12 @@ export async function avancarRuns(
     aguardando: 0,
     excecoes: 0,
     naFila: 0,
+    classificacoesIa: 0,
+    classificacoesCache: 0,
   };
+  const limiteIa = opcoesIa.limiteClassificacoes ?? 20;
+  const limiarGlobal = opcoesIa.limiarGlobal ?? LIMIAR_PADRAO;
+
 
   const { data: runs } = await supabase
     .from('flow_runs')
@@ -264,39 +299,163 @@ export async function avancarRuns(
       }
 
       // tarefa concluída → decidir caminho
-      const decisao = decidirOutcome(step, tarefa.texto_conclusao_bruto);
-      if (!decisao) {
-        const { data: jaTem } = await supabase
-          .from('flow_exceptions')
-          .select('id')
-          .eq('run_task_id', tarefa.id)
-          .eq('tipo', 'AGUARDANDO_CLASSIFICACAO')
-          .eq('status', 'aberta')
-          .maybeSingle();
-        if (!jaTem) {
-          res.excecoes++;
-          await raiseException(supabase, {
-            runId: run.id,
-            runTaskId: tarefa.id,
-            tipo: 'AGUARDANDO_CLASSIFICACAO',
-            severidade: 'media',
-            mensagem: `Desfecho da etapa ${step.step_key} não resolvido por regra — aguarda classificação (Etapa 4)`,
-            payload: {
-              step_key: step.step_key,
-              texto_conclusao: (tarefa.texto_conclusao_bruto ?? '').slice(0, 500),
-              outcomes: step.outcomes.map((o) => o.outcome_key),
-            },
-          });
-        }
-        pare = true;
-        break;
-      }
+      const outcomesStep = outcomesDoStep(step);
+      const limiarEtapa = Number(step.config?.limiar_confianca ?? limiarGlobal) || limiarGlobal;
+      const caminhoPadrao: string | null = step.config?.caminho_padrao ?? null;
 
-      if (decisao.key && tarefa.outcome_key !== decisao.key) {
+      // 0. decisão MANUAL (resolução de exceção) tem precedência sobre tudo
+      let decisao: { key: string | null; proximo: string | null } | null =
+        tarefa.outcome_origem === 'manual' && tarefa.outcome_key
+          ? { key: tarefa.outcome_key, proximo: destinoDoOutcome(step, tarefa.outcome_key) }
+          : null;
+
+      // 1 e 2. saída única + regra determinística
+      if (!decisao) decisao = decidirOutcome(step, tarefa.texto_conclusao_bruto);
+
+      // 3. classificação por IA
+      if (!decisao) {
+        const textoBruto = String(tarefa.texto_conclusao_bruto ?? '').trim();
+        const semTexto = !textoBruto || textoBruto.startsWith(TEXTO_SIMULADO);
+
+        if (semTexto) {
+          // sem texto NÃO chama a IA
+          if (await abrirSeInedita(supabase, tarefa.id, 'CONCLUSAO_SEM_TEXTO')) {
+            res.excecoes++;
+            await raiseException(supabase, {
+              runId: run.id,
+              runTaskId: tarefa.id,
+              tipo: 'CONCLUSAO_SEM_TEXTO',
+              severidade: 'media',
+              mensagem: `Tarefa da etapa ${step.step_key} foi concluída sem nenhum texto — escolha o resultado correto`,
+              payload: { step_key: step.step_key, outcomes: outcomesStep.map((o) => o.outcome_key) },
+            });
+          }
+          pare = true;
+          break;
+        }
+
+        if (res.classificacoesIa >= limiteIa) {
+          res.naFila++;
+          pare = true;
+          break;
+        }
+
+        const r = await classificarDesfecho({
+          supabase,
+          runId: run.id,
+          runTaskId: tarefa.id,
+          stepId: step.id,
+          stepKey: step.step_key,
+          texto: textoBruto,
+          outcomes: outcomesStep,
+          contexto: {
+            tarefaTitulo: step.config?.advbox_task_nome ?? step.config?.titulo ?? step.step_key,
+            tarefaDescricao: step.config?.descricao ?? null,
+            processoArea: contextoVars['processo.area'] ?? null,
+            processoGrupoAcao: lawsuitRaw?.group ?? null,
+          },
+          modelo: opcoesIa.modelo ?? null,
+          timeoutMs: opcoesIa.timeoutMs,
+        });
+
+        if (r.cacheHit) res.classificacoesCache++;
+        else res.classificacoesIa++;
+
+        if (r.status === 'indisponivel' || !r.saida) {
+          if (await abrirSeInedita(supabase, tarefa.id, 'IA_INDISPONIVEL')) {
+            res.excecoes++;
+            await raiseException(supabase, {
+              runId: run.id,
+              runTaskId: tarefa.id,
+              tipo: 'IA_INDISPONIVEL',
+              severidade: 'alta',
+              mensagem: `Não foi possível classificar o desfecho da etapa ${step.step_key}: ${r.erro ?? 'IA indisponível'}`,
+              payload: { step_key: step.step_key, erro: (r.erro ?? '').slice(0, 300), modelo: r.modelo },
+            });
+          }
+          pare = true;
+          break;
+        }
+
+        const final = decidirComLimiar(r.saida, outcomesStep, limiarEtapa, caminhoPadrao);
+        await logEvent(supabase, run.id, 'classificacao_ia', {
+          step_key: step.step_key,
+          outcome_key: r.saida.outcome_key,
+          confianca: r.saida.confianca,
+          limiar: limiarEtapa,
+          acao: final.acao,
+          modelo: r.modelo,
+          cache: r.cacheHit,
+        });
+
+        if (final.acao === 'BAIXA_CONFIANCA' || final.acao === 'NAO_CLASSIFICADO') {
+          await supabase
+            .from('flow_run_tasks')
+            .update({
+              outcome_confianca: r.saida.confianca,
+              outcome_origem: 'ia',
+              outcome_justificativa: r.saida.justificativa,
+              outcome_modelo: r.modelo,
+            })
+            .eq('id', tarefa.id);
+
+          if (await abrirSeInedita(supabase, tarefa.id, final.acao)) {
+            res.excecoes++;
+            await raiseException(supabase, {
+              runId: run.id,
+              runTaskId: tarefa.id,
+              tipo: final.acao,
+              severidade: 'media',
+              mensagem:
+                final.acao === 'BAIXA_CONFIANCA'
+                  ? `A IA sugeriu "${r.saida.outcome_key}" com ${Math.round(r.saida.confianca * 100)}% de certeza (limiar ${Math.round(limiarEtapa * 100)}%) — confirme o resultado`
+                  : `A IA não conseguiu classificar o desfecho da etapa ${step.step_key} — escolha o resultado correto`,
+              payload: {
+                step_key: step.step_key,
+                texto_conclusao: textoBruto.slice(0, 1000),
+                sugestoes:
+                  final.acao === 'BAIXA_CONFIANCA'
+                    ? [{ outcome_key: r.saida.outcome_key, confianca: r.saida.confianca, justificativa: r.saida.justificativa }]
+                    : [],
+                ia: { outcome_key: r.saida.outcome_key, confianca: r.saida.confianca, justificativa: r.saida.justificativa, modelo: r.modelo },
+                limiar: limiarEtapa,
+                outcomes: outcomesStep.map((o) => ({ outcome_key: o.outcome_key, rotulo: o.rotulo })),
+              },
+            });
+          }
+          pare = true;
+          break;
+        }
+
+        decisao = { key: final.outcome_key, proximo: final.proximo_step_key };
         await supabase
           .from('flow_run_tasks')
-          .update({ outcome_key: decisao.key, outcome_confianca: 1, outcome_origem: 'regra' })
+          .update({
+            outcome_key: final.outcome_key,
+            outcome_confianca: r.saida.confianca,
+            outcome_origem: 'ia',
+            outcome_justificativa: r.saida.justificativa,
+            outcome_modelo: r.modelo,
+            outcome_decidido_em: new Date().toISOString(),
+          })
           .eq('id', tarefa.id);
+      } else if (decisao.key && tarefa.outcome_key !== decisao.key) {
+        await supabase
+          .from('flow_run_tasks')
+          .update({
+            outcome_key: decisao.key,
+            outcome_confianca: 1,
+            outcome_origem: 'regra',
+            outcome_decidido_em: new Date().toISOString(),
+          })
+          .eq('id', tarefa.id);
+      }
+
+
+      if (!decisao) {
+        res.aguardando++;
+        pare = true;
+        break;
       }
 
       // o destino tem que existir no grafo — nunca inventar
@@ -305,11 +464,12 @@ export async function avancarRuns(
         await raiseException(supabase, {
           runId: run.id,
           runTaskId: tarefa.id,
-          tipo: 'DESTINO_INEXISTENTE',
+          tipo: 'FLUXO_QUEBRADO',
           severidade: 'alta',
           mensagem: `Destino "${decisao.proximo}" do resultado "${decisao.key}" não existe na versão publicada`,
           payload: { step_key: step.step_key, destino: decisao.proximo },
         });
+
         pare = true;
         break;
       }

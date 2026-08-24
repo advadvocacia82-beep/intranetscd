@@ -5844,6 +5844,96 @@ export type Database = {
         }
         Relationships: []
       }
+      flow_classifications: {
+        Row: {
+          cache_hit: boolean
+          confianca: number | null
+          created_at: string
+          custo_estimado: number | null
+          entrada_resumo: string | null
+          erro: string | null
+          id: string
+          justificativa: string | null
+          latencia_ms: number | null
+          modelo: string | null
+          origem: string
+          outcome_key: string | null
+          outcomes_permitidos: string[]
+          provedor: string | null
+          run_id: string | null
+          run_task_id: string | null
+          step_id: string | null
+          step_key: string | null
+          tentativas: number
+          texto_hash: string | null
+          tokens_entrada: number | null
+          tokens_saida: number | null
+        }
+        Insert: {
+          cache_hit?: boolean
+          confianca?: number | null
+          created_at?: string
+          custo_estimado?: number | null
+          entrada_resumo?: string | null
+          erro?: string | null
+          id?: string
+          justificativa?: string | null
+          latencia_ms?: number | null
+          modelo?: string | null
+          origem?: string
+          outcome_key?: string | null
+          outcomes_permitidos?: string[]
+          provedor?: string | null
+          run_id?: string | null
+          run_task_id?: string | null
+          step_id?: string | null
+          step_key?: string | null
+          tentativas?: number
+          texto_hash?: string | null
+          tokens_entrada?: number | null
+          tokens_saida?: number | null
+        }
+        Update: {
+          cache_hit?: boolean
+          confianca?: number | null
+          created_at?: string
+          custo_estimado?: number | null
+          entrada_resumo?: string | null
+          erro?: string | null
+          id?: string
+          justificativa?: string | null
+          latencia_ms?: number | null
+          modelo?: string | null
+          origem?: string
+          outcome_key?: string | null
+          outcomes_permitidos?: string[]
+          provedor?: string | null
+          run_id?: string | null
+          run_task_id?: string | null
+          step_id?: string | null
+          step_key?: string | null
+          tentativas?: number
+          texto_hash?: string | null
+          tokens_entrada?: number | null
+          tokens_saida?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flow_classifications_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "flow_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "flow_classifications_run_task_id_fkey"
+            columns: ["run_task_id"]
+            isOneToOne: false
+            referencedRelation: "flow_run_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       flow_definitions: {
         Row: {
           area: string | null
@@ -5892,10 +5982,14 @@ export type Database = {
         Row: {
           created_at: string
           delay_between_requests_ms: number
+          ia_timeout_ms: number
           id: string
           lease_seconds: number
+          limiar_confianca: number
+          max_classificacoes_por_tick: number
           max_novos_processos_por_tick: number
           max_tarefas_criadas_por_tick: number
+          modelo_ia: string | null
           modo: string
           orcamento_chamadas_por_janela: number
           pausa_motivo: string | null
@@ -5905,10 +5999,14 @@ export type Database = {
         Insert: {
           created_at?: string
           delay_between_requests_ms?: number
+          ia_timeout_ms?: number
           id?: string
           lease_seconds?: number
+          limiar_confianca?: number
+          max_classificacoes_por_tick?: number
           max_novos_processos_por_tick?: number
           max_tarefas_criadas_por_tick?: number
+          modelo_ia?: string | null
           modo?: string
           orcamento_chamadas_por_janela?: number
           pausa_motivo?: string | null
@@ -5918,10 +6016,14 @@ export type Database = {
         Update: {
           created_at?: string
           delay_between_requests_ms?: number
+          ia_timeout_ms?: number
           id?: string
           lease_seconds?: number
+          limiar_confianca?: number
+          max_classificacoes_por_tick?: number
           max_novos_processos_por_tick?: number
           max_tarefas_criadas_por_tick?: number
+          modelo_ia?: string | null
           modo?: string
           orcamento_chamadas_por_janela?: number
           pausa_motivo?: string | null
@@ -5990,6 +6092,81 @@ export type Database = {
           },
         ]
       }
+      flow_ia_cache: {
+        Row: {
+          chave: string
+          confianca: number
+          created_at: string
+          hits: number
+          id: string
+          justificativa: string | null
+          modelo: string | null
+          outcome_key: string
+          outcomes_hash: string | null
+          step_key: string | null
+          texto_hash: string
+          updated_at: string
+        }
+        Insert: {
+          chave: string
+          confianca?: number
+          created_at?: string
+          hits?: number
+          id?: string
+          justificativa?: string | null
+          modelo?: string | null
+          outcome_key: string
+          outcomes_hash?: string | null
+          step_key?: string | null
+          texto_hash: string
+          updated_at?: string
+        }
+        Update: {
+          chave?: string
+          confianca?: number
+          created_at?: string
+          hits?: number
+          id?: string
+          justificativa?: string | null
+          modelo?: string | null
+          outcome_key?: string
+          outcomes_hash?: string | null
+          step_key?: string | null
+          texto_hash?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      flow_ia_usage: {
+        Row: {
+          cache_hits: number
+          chamadas: number
+          custo_estimado: number
+          dia: string
+          tokens_entrada: number
+          tokens_saida: number
+          updated_at: string
+        }
+        Insert: {
+          cache_hits?: number
+          chamadas?: number
+          custo_estimado?: number
+          dia?: string
+          tokens_entrada?: number
+          tokens_saida?: number
+          updated_at?: string
+        }
+        Update: {
+          cache_hits?: number
+          chamadas?: number
+          custo_estimado?: number
+          dia?: string
+          tokens_entrada?: number
+          tokens_saida?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       flow_lawsuits_sem_fluxo: {
         Row: {
           advbox_lawsuit_id: number
@@ -6026,6 +6203,45 @@ export type Database = {
           updated_at?: string
           vezes?: number
           visto_em?: string
+        }
+        Relationships: []
+      }
+      flow_learning_examples: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          origem: string
+          outcome_key: string
+          run_task_id: string | null
+          step_id: string | null
+          step_key: string | null
+          texto: string
+          version_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          origem?: string
+          outcome_key: string
+          run_task_id?: string | null
+          step_id?: string | null
+          step_key?: string | null
+          texto: string
+          version_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          origem?: string
+          outcome_key?: string
+          run_task_id?: string | null
+          step_id?: string | null
+          step_key?: string | null
+          texto?: string
+          version_id?: string | null
         }
         Relationships: []
       }
@@ -6076,7 +6292,10 @@ export type Database = {
           id: string
           idempotency_key: string
           outcome_confianca: number | null
+          outcome_decidido_em: string | null
+          outcome_justificativa: string | null
           outcome_key: string | null
+          outcome_modelo: string | null
           outcome_origem:
             | Database["public"]["Enums"]["flow_classification_source"]
             | null
@@ -6105,7 +6324,10 @@ export type Database = {
           id?: string
           idempotency_key: string
           outcome_confianca?: number | null
+          outcome_decidido_em?: string | null
+          outcome_justificativa?: string | null
           outcome_key?: string | null
+          outcome_modelo?: string | null
           outcome_origem?:
             | Database["public"]["Enums"]["flow_classification_source"]
             | null
@@ -6134,7 +6356,10 @@ export type Database = {
           id?: string
           idempotency_key?: string
           outcome_confianca?: number | null
+          outcome_decidido_em?: string | null
+          outcome_justificativa?: string | null
           outcome_key?: string | null
+          outcome_modelo?: string | null
           outcome_origem?:
             | Database["public"]["Enums"]["flow_classification_source"]
             | null
@@ -14208,6 +14433,16 @@ export type Database = {
       fin_texto_hash_movimentacao: {
         Args: { p_texto: string }
         Returns: string
+      }
+      flow_ia_registrar_uso: {
+        Args: {
+          p_cache_hits: number
+          p_chamadas: number
+          p_custo: number
+          p_tokens_entrada: number
+          p_tokens_saida: number
+        }
+        Returns: undefined
       }
       get_agent_effective_config: {
         Args: { p_agent_id: string }

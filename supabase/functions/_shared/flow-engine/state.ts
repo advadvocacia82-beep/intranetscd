@@ -13,6 +13,11 @@ export interface EngineConfig {
   lease_seconds: number;
   pausado_em: string | null;
   pausa_motivo: string | null;
+  /** Etapa 4 — classificação por IA */
+  limiar_confianca: number;
+  max_classificacoes_por_tick: number;
+  modelo_ia: string | null;
+  ia_timeout_ms: number;
 }
 
 const PADRAO: EngineConfig = {
@@ -24,6 +29,10 @@ const PADRAO: EngineConfig = {
   lease_seconds: 240,
   pausado_em: null,
   pausa_motivo: null,
+  limiar_confianca: 0.75,
+  max_classificacoes_por_tick: 20,
+  modelo_ia: null,
+  ia_timeout_ms: 20000,
 };
 
 export async function getEngineConfig(supabase: any): Promise<EngineConfig> {
