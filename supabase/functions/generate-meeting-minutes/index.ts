@@ -132,8 +132,12 @@ Deno.serve(async (req) => {
     const bloco = markdown.split(/##\s*1\.\s*Participantes/i)[1]?.split(/\n##\s/)[0] ?? "";
     for (const line of bloco.split("\n")) {
       const m = line.match(/^\s*[-*•]\s*(.+)$/);
-      if (m) participantes.push(m[1].replace(/\*\*/g, "").trim());
+      if (!m) continue;
+      const nome = m[1].replace(/\*\*/g, "").trim();
+      if (nome.length < 2 || /^[-–—_*\s]+$/.test(nome)) continue;
+      participantes.push(nome);
     }
+
 
     return new Response(JSON.stringify({ markdown, participantes }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
