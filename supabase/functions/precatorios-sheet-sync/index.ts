@@ -163,6 +163,7 @@ Deno.serve(async (req) => {
         const hi = acharHeader(rows);
         return {
           name, categoria: categoriaDaAba(name), totalRows: rows.length,
+          nonEmptyRows: rows.filter((r) => (r || []).some((c) => String(c ?? "").trim())).length,
           headerRow: hi, header: hi >= 0 ? rows[hi] : null,
           colunas: hi >= 0 ? mapearColunas(rows[hi]) : null,
           preview: rows.slice(0, 8),
