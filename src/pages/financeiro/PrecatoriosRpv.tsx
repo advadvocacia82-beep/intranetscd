@@ -34,6 +34,8 @@ import * as XLSX from "xlsx";
 import ModulePage from "@/components/layout/ModulePage";
 import PrecatorioFormDialog, { TipoRec } from "@/components/financeiro/PrecatorioFormDialog";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
+import PrecatoriosSheetPanel from "@/components/financeiro/PrecatoriosSheetPanel";
+import { useSheetSyncState } from "@/hooks/usePrecatoriosSheet";
 import { toast } from "sonner";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
