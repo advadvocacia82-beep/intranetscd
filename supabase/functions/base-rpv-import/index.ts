@@ -227,7 +227,7 @@ async function carregarRegistrosExistentes(sb: any) {
   const rows = await fetchAll(
     sb,
     "precat_sheet_registros",
-    "id, categoria, aba, linha, numero_processo, beneficiario, cliente, numero_documento, orgao_julgador, cpf, tipo_beneficio, valor_bruto, honorarios, valor_liquido, data_vencimento, data_pagamento, status, situacao, observacoes, raw, dedupe_key, overrides, edited_at, excluido_em, client_name_source",
+    "id, categoria, aba, linha, numero_processo, beneficiario, cliente, numero_documento, orgao_julgador, cpf, tipo_beneficio, valor_bruto, honorarios, valor_liquido, data_vencimento, data_pagamento, status, situacao, observacoes, raw, dedupe_key, overrides, edited_at, excluido_em, client_name_source, client_name_resolution_reason",
   ) as ExistingRegistro[];
   const byCategoriaCnj = new Map<string, ExistingRegistro>();
   for (const r of rows) {
