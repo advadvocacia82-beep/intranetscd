@@ -51,7 +51,11 @@ export interface SheetRegistro {
   data_pagamento: string | null;
   data_pagamento_texto: string | null;
   status: string;
-  client_name_source?: "sheet" | "beneficiario" | "advbox_lawsuit" | "fin_lancamento" | "manual" | "unidentified";
+  client_name_source?:
+    | "sheet" | "beneficiario" | "advbox_lawsuit" | "advbox_client" | "processos"
+    | "fin_lancamento" | "crm_cliente" | "portal_cliente" | "asaas_customer" | "asaas_charge"
+    | "precat_related" | "cpf_cnpj" | "manual" | "unidentified";
+  client_name_resolution_reason?: string | null;
   situacao: string | null;
   observacoes: string | null;
   dados_bancarios: string | null;

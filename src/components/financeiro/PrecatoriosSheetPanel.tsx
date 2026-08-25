@@ -58,6 +58,25 @@ const RECEBIDOS = new Set(["recebido", "pago"]);
 const clienteNaoIdentificado = (r: SheetRegistro) =>
   r.client_name_source === "unidentified" || (!r.cliente && !r.beneficiario);
 const nome = (r: SheetRegistro) => r.cliente || r.beneficiario || "Cliente não identificado";
+const origemCliente = (source?: SheetRegistro["client_name_source"]) => {
+  const map: Record<string, string> = {
+    manual: "Editado manualmente",
+    sheet: "Planilha",
+    beneficiario: "Beneficiário/Credor",
+    advbox_lawsuit: "Processo ADVBox",
+    advbox_client: "Cadastro ADVBox",
+    processos: "Processos da intranet",
+    fin_lancamento: "Financeiro",
+    crm_cliente: "Cadastro CRM",
+    portal_cliente: "Portal do Cliente",
+    asaas_customer: "Cadastro Asaas",
+    asaas_charge: "Cobrança Asaas",
+    precat_related: "Precatório/RPV/Alvará relacionado",
+    cpf_cnpj: "CPF/CNPJ",
+    unidentified: "Cliente não identificado",
+  };
+  return source ? (map[source] ?? "Busca automática") : "Busca automática";
+};
 
 interface Filtros { busca: string; status: string; aba: string; data_ini: string; data_fim: string }
 const vazio: Filtros = { busca: "", status: "todos", aba: "todas", data_ini: "", data_fim: "" };
@@ -141,6 +160,8 @@ export default function PrecatoriosSheetPanel({
     Vencimento: r.data_vencimento ?? "",
     Pagamento: r.data_pagamento ?? r.data_pagamento_texto ?? "",
     Status: STATUS_LABEL[r.status] ?? r.status,
+    "Origem do cliente": origemCliente(r.client_name_source),
+    "Auditoria da identificação": r.client_name_resolution_reason ?? "",
     Situação: r.situacao ?? "",
     Observações: r.observacoes ?? "",
     "Editado na intranet": r.editado ? "Sim" : "Não",
@@ -445,7 +466,8 @@ export default function PrecatoriosSheetPanel({
               {([
                 ["Cliente", detalhe.cliente],
                 ["Beneficiário", detalhe.beneficiario],
-                ["Origem do cliente", detalhe.client_name_source === "manual" ? "Editado manualmente" : detalhe.client_name_source === "advbox_lawsuit" ? "Localizado pelo processo" : detalhe.client_name_source === "fin_lancamento" ? "Localizado no financeiro" : detalhe.client_name_source === "unidentified" ? "Cliente não identificado" : "Planilha"],
+                ["Origem do cliente", origemCliente(detalhe.client_name_source)],
+                ["Auditoria da identificação", detalhe.client_name_resolution_reason],
                 ["Processo", detalhe.numero_processo],
                 ["Categoria", detalhe.categoria === "PRECATORIO" ? "Precatório" : detalhe.categoria === "RPV" ? "RPV" : "Alvará"],
                 ["Documento", detalhe.numero_documento],
