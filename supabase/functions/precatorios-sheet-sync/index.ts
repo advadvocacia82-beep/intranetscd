@@ -46,8 +46,8 @@ function mapearColunas(header: any[]): ColMap {
     if (!h) return;
     if (/PROCESSO/.test(h)) return set("numero_processo", idx);
     if (/^N\.?[º°O]?$/.test(h) || /^NUMERO$/.test(h)) return set("linha_num", idx);
-    if (/BENEFICIARIO/.test(h)) return set("beneficiario", idx);
-    if (/CLIENTE|^NOME|AUTOR/.test(h)) return set("cliente", idx);
+    if (/BENEFICIARIO|BENEFICIARIOS/.test(h)) return set("beneficiario", idx);
+    if (/CLIENTE|CLIENTES|^NOME|CREDOR|EXEQUENTE|AUTOR|REQUERENTE|TITULAR/.test(h)) return set("cliente", idx);
     if (/CPF/.test(h)) return set("cpf", idx);
     if (/ORG(A|AO)?\.?\s?JULGADOR|ORGAO/.test(h)) return set("orgao_julgador", idx);
     if (/TIPO DE BENEFICIO|BENEFICIO|^ACAO/.test(h)) return set("tipo_beneficio", idx);
@@ -73,6 +73,131 @@ const txt = (row: any[], idx?: number) => {
   const s = v == null ? "" : String(v).replace(/\s+/g, " ").trim();
   return s || null;
 };
+
+const PROCESSO_RE = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/g;
+
+const processoKey = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+
+function processosDoTexto(v: unknown): string[] {
+  const s = String(v ?? "");
+  const out = new Set<string>();
+  for (const m of s.matchAll(PROCESSO_RE)) {
+    const key = processoKey(m[0]);
+    if (key.length >= 20) out.add(key);
+  }
+  return [...out];
+}
+
+function processosDaLinha(row: any[], numeroProcesso: string | null): string[] {
+  const out = new Set<string>();
+  for (const key of processosDoTexto(numeroProcesso)) out.add(key);
+  for (const cell of row) for (const key of processosDoTexto(cell)) out.add(key);
+  return [...out];
+}
+
+function limparNomeCliente(v: string | null): string | null {
+  if (!v) return null;
+  let s = v.replace(/\s+/g, " ").trim();
+  if (!s) return null;
+
+  s = s.replace(/\s*-\s*(PAGO|RECEBEU|OK|TJMA|TRF\d?|JFMA)\s*$/i, "").trim();
+  s = s.replace(/\s*-\s*\d{1,3}\s*ANOS?\s*$/i, "").trim();
+  if (/\s+X\s+/i.test(s)) s = s.split(/\s+X\s+/i)[0].trim();
+
+  const n = norm(s);
+  if (!n || n.length < 3) return null;
+  if (PROCESSO_RE.test(s)) return null;
+  PROCESSO_RE.lastIndex = 0;
+  if (/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s)) return null;
+  if (/^\d/.test(s)) return null;
+  if (/\b(PROPOSTA|ORCAMENTARIA|ORÇAMENTARIA|MOVIMENTACAO|MOVIMENTAÇÃO|EXPEDID[OA]|AGUARDANDO|CONCLUSO|INTIMAR|PRAZO|PROTOCOLO|BENEFICIARIOS?|PLANILHA)\b/.test(n)) return null;
+  if (/^(CORD\.? PRECATORIO|COORD\.? PRECATORIO|TRF\d?|TJMA|JFMA|JC|INSS|ESTADO DO|MUNICIPIO DE|MUNICÍPIO DE)$/.test(n)) return null;
+  if (/^CPF\b|^CNPJ\b/.test(n)) return null;
+  if (s.length > 90 && /\d/.test(s)) return null;
+  return s || null;
+}
+
+type ClientNameSource = "sheet" | "beneficiario" | "advbox_lawsuit" | "fin_lancamento" | "manual" | "unidentified";
+
+interface ResolvedClientName {
+  cliente: string | null;
+  beneficiario: string | null;
+  source: ClientNameSource;
+}
+
+function resolveClientName(
+  row: any[],
+  cols: ColMap,
+  numeroProcesso: string | null,
+  advboxNames: Map<string, string>,
+  finNames: Map<string, string>,
+): ResolvedClientName {
+  const sheetCandidates: Array<{ value: string | null; source: ClientNameSource }> = [
+    { value: txt(row, cols.cliente), source: "sheet" },
+    { value: txt(row, cols.beneficiario), source: "beneficiario" },
+    { value: txt(row, cols.orgao_julgador), source: "sheet" },
+  ];
+
+  let beneficiario = limparNomeCliente(txt(row, cols.beneficiario));
+  for (const c of sheetCandidates) {
+    const cleaned = limparNomeCliente(c.value);
+    if (cleaned) {
+      if (!beneficiario) beneficiario = cleaned;
+      return { cliente: cleaned, beneficiario, source: c.source };
+    }
+  }
+
+  for (const key of processosDaLinha(row, numeroProcesso)) {
+    const fromAdvbox = limparNomeCliente(advboxNames.get(key) ?? null);
+    if (fromAdvbox) return { cliente: fromAdvbox, beneficiario, source: "advbox_lawsuit" };
+    const fromFin = limparNomeCliente(finNames.get(key) ?? null);
+    if (fromFin) return { cliente: fromFin, beneficiario, source: "fin_lancamento" };
+  }
+
+  return { cliente: null, beneficiario, source: "unidentified" };
+}
+
+async function fetchAll(sb: any, table: string, columns: string) {
+  const all: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from(table).select(columns).range(from, from + 999);
+    if (error) throw new Error(`Falha ao carregar ${table}: ${error.message}`);
+    all.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return all;
+}
+
+async function carregarMapasDeClientes(sb: any) {
+  const [lawsuits, lancamentos] = await Promise.all([
+    fetchAll(sb, "advbox_lawsuits", "number, customer_name, name"),
+    fetchAll(sb, "fin_lancamentos", "processo_id, cliente_nome"),
+  ]);
+  const advboxNames = new Map<string, string>();
+  for (const r of lawsuits) {
+    for (const key of processosDoTexto(r.number)) {
+      const name = limparNomeCliente(r.customer_name ?? r.name ?? null);
+      if (name && !advboxNames.has(key)) advboxNames.set(key, name);
+    }
+  }
+  const finNames = new Map<string, string>();
+  for (const r of lancamentos) {
+    for (const key of processosDoTexto(r.processo_id)) {
+      const name = limparNomeCliente(r.cliente_nome ?? null);
+      if (name && !finNames.has(key)) finNames.set(key, name);
+    }
+  }
+  return { advboxNames, finNames };
+}
+
+async function carregarRegistrosExistentes(sb: any) {
+  const rows = await fetchAll(sb, "precat_sheet_registros", "categoria, aba, linha, dedupe_key, overrides, client_name_source");
+  const byLine = new Map<string, any>();
+  for (const r of rows) {
+    if (r.categoria && r.aba && r.linha != null) byLine.set(`${r.categoria}¦${r.aba}¦${r.linha}`, r);
+  }
+  return byLine;
+}
 
 /** Converte "1.234,56", "R$ 1.234,56" ou "1234.56" em número. Null quando não há valor. */
 function parseValor(v: string | null): number | null {
@@ -182,6 +307,10 @@ Deno.serve(async (req) => {
 
     const syncId = crypto.randomUUID();
     const { meta, wb } = await downloadWorkbook(fileId);
+    const [{ advboxNames, finNames }, existentesPorLinha] = await Promise.all([
+      carregarMapasDeClientes(sb),
+      carregarRegistrosExistentes(sb),
+    ]);
 
     const registros: any[] = [];
     const ignoradas: string[] = [];
@@ -199,8 +328,9 @@ Deno.serve(async (req) => {
       for (let i = hi + 1; i < rows.length; i++) {
         const row = rows[i] || [];
         const numero_processo = txt(row, cols.numero_processo);
-        const beneficiario = txt(row, cols.beneficiario);
-        const cliente = txt(row, cols.cliente) ?? beneficiario;
+        const nomeResolvido = resolveClientName(row, cols, numero_processo, advboxNames, finNames);
+        const beneficiario = nomeResolvido.beneficiario;
+        const cliente = nomeResolvido.cliente;
         if (!numero_processo && !beneficiario && !cliente) continue;
         // ignora linhas de título repetidas
         if (norm(numero_processo).includes("NUMERO DO PROCESSO")) continue;
@@ -218,14 +348,16 @@ Deno.serve(async (req) => {
         const data_pagamento = parseData(dataPagTexto);
         const status = derivarStatus(situacao, observacoes, dataPagTexto, tipo_beneficio);
 
-        const chave = [
-          categoria, norm(numero_processo), norm(beneficiario ?? cliente),
-          norm(numero_documento), norm(tipo_beneficio), String(valor_bruto ?? ""),
-        ].join("¦");
+        const linhaPlanilha = i + 1;
+        const existente = existentesPorLinha.get(`${categoria}¦${name}¦${linhaPlanilha}`);
+        const manualCliente = !!(existente?.overrides && Object.prototype.hasOwnProperty.call(existente.overrides, "cliente"));
+        const source: ClientNameSource = manualCliente ? "manual" : nomeResolvido.source;
+        const chave = [categoria, name, linhaPlanilha, norm(numero_processo), norm(numero_documento)].join("¦");
 
         registros.push({
-          categoria, aba: name, linha: i + 1,
+          categoria, aba: name, linha: linhaPlanilha,
           numero_processo, beneficiario: beneficiario ?? cliente, cliente,
+          client_name_source: source,
           numero_documento, orgao_julgador: txt(row, cols.orgao_julgador),
           cpf: txt(row, cols.cpf), tipo_beneficio,
           dados_bancarios: txt(row, cols.dados_bancarios), chave_pix: txt(row, cols.chave_pix),
@@ -234,7 +366,7 @@ Deno.serve(async (req) => {
           data_pagamento, data_pagamento_texto: data_pagamento ? null : dataPagTexto,
           status, situacao, observacoes,
           raw: { header: rows[hi], row },
-          dedupe_key: await sha1(chave),
+          dedupe_key: existente?.dedupe_key ?? await sha1(chave),
           sync_id: syncId, synced_at: new Date().toISOString(),
         });
         lidas++;
