@@ -1,0 +1,5454 @@
+{
+ "clientes": [
+  {
+   "id_cliente": "CLI-001",
+   "nome": "ABDIAS DOS SANTOS FERREIRA",
+   "nome_normalizado": "ABDIAS DOS SANTOS FERREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004764020178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-002",
+   "nome": "ADEVALDO FERREIRA GATINHO",
+   "nome_normalizado": "ADEVALDO FERREIRA GATINHO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08009500720198100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-003",
+   "nome": "ADMOCIR LOPES SOUSA",
+   "nome_normalizado": "ADMOCIR LOPES SOUSA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004824720178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-004",
+   "nome": "AILTON SILVA MELO",
+   "nome_normalizado": "AILTON SILVA MELO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08000774120188100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-005",
+   "nome": "ALACIDE DA LUZ - FAZER CÁLCULO",
+   "nome_normalizado": "ALACIDE DA LUZ",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00023384620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-006",
+   "nome": "ALDECY BARROS DE OLIVEIRA",
+   "nome_normalizado": "ALDECY BARROS DE OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08002900820228100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-007",
+   "nome": "ALDEMIRA DA SILVA SOUSA",
+   "nome_normalizado": "ALDEMIRA DA SILVA SOUSA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003747720208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-008",
+   "nome": "ANA CELIA DOS REIS DE JESUS",
+   "nome_normalizado": "ANA CELIA DOS REIS DE JESUS",
+   "cpf": "78151554304",
+   "outras_grafias": [],
+   "processos": [
+    "08084261220238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-009",
+   "nome": "ANA DEUSA LIMA ALMEIDA",
+   "nome_normalizado": "ANA DEUSA LIMA ALMEIDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08004804320238100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-010",
+   "nome": "ANA MARIA BRITO COSTA",
+   "nome_normalizado": "ANA MARIA BRITO COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004956520118100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-011",
+   "nome": "ANA MARIA FERREIRA DA SILVA ALCANTARA",
+   "nome_normalizado": "ANA MARIA FERREIRA DA SILVA ALCANTARA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005162220178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-012",
+   "nome": "ANTONIO DO NASCIMENTO BARROS E MARIA AMORIM MARTINS",
+   "nome_normalizado": "ANTONIO DO NASCIMENTO BARROS E MARIA AMORIM MARTINS",
+   "cpf": null,
+   "outras_grafias": [
+    "ANTONIO NASCIMENTO BARROS"
+   ],
+   "processos": [
+    "00002009120128100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-013",
+   "nome": "ANTONIO RIBAMAR DOS SANTOS",
+   "nome_normalizado": "ANTONIO RIBAMAR DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08010903120258100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-014",
+   "nome": "ARLENE ALVES DA SILVA",
+   "nome_normalizado": "ARLENE ALVES DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08006839320238100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-015",
+   "nome": "ASSUNTA DE JESUS FOICINHO",
+   "nome_normalizado": "ASSUNTA DE JESUS FOICINHO",
+   "cpf": "61714615391",
+   "outras_grafias": [],
+   "processos": [
+    "08084227220238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-016",
+   "nome": "AURIDIO SILVA SANTANA",
+   "nome_normalizado": "AURIDIO SILVA SANTANA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08004864620208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-017",
+   "nome": "BENEDITO DOS SANTOS PEREIRA",
+   "nome_normalizado": "BENEDITO DOS SANTOS PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003212820228100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-018",
+   "nome": "CARMEM REGINA FERREIRA PEREIRA",
+   "nome_normalizado": "CARMEM REGINA FERREIRA PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004893920178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-019",
+   "nome": "CATARINA NOGUEIRA PAIXAO",
+   "nome_normalizado": "CATARINA NOGUEIRA PAIXAO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08004958020218100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-020",
+   "nome": "CLARICE MARIA DE OLIVEIRA BORGES",
+   "nome_normalizado": "CLARICE MARIA DE OLIVEIRA BORGES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08005765420208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-021",
+   "nome": "CLAUDEMIR RIBEIRO PINHEIRO",
+   "nome_normalizado": "CLAUDEMIR RIBEIRO PINHEIRO",
+   "cpf": "47168269372",
+   "outras_grafias": [],
+   "processos": [
+    "08084321920238100000",
+    "08084279420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-022",
+   "nome": "CLAUDIO BENEDITO",
+   "nome_normalizado": "CLAUDIO BENEDITO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00164362320185160005"
+   ]
+  },
+  {
+   "id_cliente": "CLI-023",
+   "nome": "D PEREIRA RIBEIRO - ME",
+   "nome_normalizado": "D PEREIRA RIBEIRO ME",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08002090520218100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-024",
+   "nome": "DAILON SANTOS SILVA",
+   "nome_normalizado": "DAILON SANTOS SILVA",
+   "cpf": "00496246364",
+   "outras_grafias": [],
+   "processos": [
+    "08084252720238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-025",
+   "nome": "DALVA ROSA DE CARVALHO CALADO",
+   "nome_normalizado": "DALVA ROSA DE CARVALHO CALADO",
+   "cpf": null,
+   "outras_grafias": [
+    "DALVA ROSA CARVALHO CALADO"
+   ],
+   "processos": [
+    "08006888620218100082",
+    "00011415620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-026",
+   "nome": "DELCIENE TAVARES COSTA",
+   "nome_normalizado": "DELCIENE TAVARES COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00007689320178100082",
+    "00007689320158100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-027",
+   "nome": "DENISE DO SOCORRO BESSA TEIXEIRA",
+   "nome_normalizado": "DENISE DO SOCORRO BESSA TEIXEIRA",
+   "cpf": "73321923220",
+   "outras_grafias": [],
+   "processos": [
+    "08006123320198100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-028",
+   "nome": "DIANA PAIXÃO DO ROSARIO",
+   "nome_normalizado": "DIANA PAIXAO DO ROSARIO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001893920208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-029",
+   "nome": "DJALMA DE OLIVEIRA PEREIRA",
+   "nome_normalizado": "DJALMA DE OLIVEIRA PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001591320158100082",
+    "00000119420188100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-030",
+   "nome": "DOMINGOS FRANCISCO DOS SANTOS",
+   "nome_normalizado": "DOMINGOS FRANCISCO DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00023730620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-031",
+   "nome": "ECIVALDA CARVALHO ALCANTARA",
+   "nome_normalizado": "ECIVALDA CARVALHO ALCANTARA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003712520208100082",
+    "00005128220178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-032",
+   "nome": "EDILENE PINHEIRO DOS SANTOS",
+   "nome_normalizado": "EDILENE PINHEIRO DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004954620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-033",
+   "nome": "EDILTON CORREIA AGUIAR",
+   "nome_normalizado": "EDILTON CORREIA AGUIAR",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08002047620188100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-034",
+   "nome": "EDNA REIS DE AZEVEDO",
+   "nome_normalizado": "EDNA REIS DE AZEVEDO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001516220138100096"
+   ]
+  },
+  {
+   "id_cliente": "CLI-035",
+   "nome": "ELCILEIA DA SILVA SOUSA",
+   "nome_normalizado": "ELCILEIA DA SILVA SOUSA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005916620148100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-036",
+   "nome": "ELIANA DE LIMA ALMEIDA",
+   "nome_normalizado": "ELIANA DE LIMA ALMEIDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08002381620258100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-037",
+   "nome": "ELIDIANE DA SILVA ALVES CARVALHO",
+   "nome_normalizado": "ELIDIANE DA SILVA ALVES CARVALHO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004929120178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-038",
+   "nome": "ELMA MOREIRA LIMA",
+   "nome_normalizado": "ELMA MOREIRA LIMA",
+   "cpf": "35197153334",
+   "outras_grafias": [],
+   "processos": [
+    "08253430920238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-039",
+   "nome": "ENIVALDO OLIVEIRA BAROSSO",
+   "nome_normalizado": "ENIVALDO OLIVEIRA BAROSSO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003046020208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-040",
+   "nome": "ERONILDE SARGE ALVES",
+   "nome_normalizado": "ERONILDE SARGE ALVES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004998320178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-041",
+   "nome": "EVERALDO LIMA ALMEIDA",
+   "nome_normalizado": "EVERALDO LIMA ALMEIDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08007864620228100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-042",
+   "nome": "FELIPE EDUARDO LIMA CHAVES",
+   "nome_normalizado": "FELIPE EDUARDO LIMA CHAVES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00317365420148140301"
+   ]
+  },
+  {
+   "id_cliente": "CLI-043",
+   "nome": "FRANCINALDO CONCEIÇÃO VAZ",
+   "nome_normalizado": "FRANCINALDO CONCEICAO VAZ",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00002588420188100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-044",
+   "nome": "FRANCISCO PINTO DA SILVA",
+   "nome_normalizado": "FRANCISCO PINTO DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08008853320208100096"
+   ]
+  },
+  {
+   "id_cliente": "CLI-045",
+   "nome": "GENILSON ABREU TEIXEIRA",
+   "nome_normalizado": "GENILSON ABREU TEIXEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003833920208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-046",
+   "nome": "GENIVAL DE JESUS MARTINS COSTA",
+   "nome_normalizado": "GENIVAL DE JESUS MARTINS COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08008955620198100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-047",
+   "nome": "GILBERTO CAXIAS GARCIA",
+   "nome_normalizado": "GILBERTO CAXIAS GARCIA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00007218520168100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-048",
+   "nome": "GRACILENE MAIA GOMES",
+   "nome_normalizado": "GRACILENE MAIA GOMES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003695520208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-049",
+   "nome": "IDELCINA SILVA MENDONÇA",
+   "nome_normalizado": "IDELCINA SILVA MENDONCA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08000549020218100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-050",
+   "nome": "ISABEL COSTA",
+   "nome_normalizado": "ISABEL COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001796220058100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-051",
+   "nome": "ISAIAS DOS REMEDIOS OLIVEIRA",
+   "nome_normalizado": "ISAIAS DOS REMEDIOS OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004807720178100082",
+    "00006063520148100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-052",
+   "nome": "IVAN DOS SANTOS ALCANTARA",
+   "nome_normalizado": "IVAN DOS SANTOS ALCANTARA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003687020208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-053",
+   "nome": "IVANETE CORREIA DA SILVA",
+   "nome_normalizado": "IVANETE CORREIA DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004755520178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-054",
+   "nome": "IVANEY MOREIRA SILVA",
+   "nome_normalizado": "IVANEY MOREIRA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005222920178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-055",
+   "nome": "IZAURO NASINO VINHAS",
+   "nome_normalizado": "IZAURO NASINO VINHAS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00006903120178100082",
+    "00006877620178100082",
+    "00006886120178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-056",
+   "nome": "JACINEIDE DE ALMEIDA SILVA",
+   "nome_normalizado": "JACINEIDE DE ALMEIDA SILVA",
+   "cpf": "90554272334",
+   "outras_grafias": [],
+   "processos": [
+    "08084296420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-057",
+   "nome": "JAIRON CESAR QUADROS VIEIRA",
+   "nome_normalizado": "JAIRON CESAR QUADROS VIEIRA",
+   "cpf": "68530234391",
+   "outras_grafias": [],
+   "processos": [
+    "08253422420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-058",
+   "nome": "JANICEIA DA SILVA SOUSA",
+   "nome_normalizado": "JANICEIA DA SILVA SOUSA",
+   "cpf": null,
+   "outras_grafias": [
+    "JANICLEIA DA SILVA SOUSA"
+   ],
+   "processos": [
+    "00004937620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-059",
+   "nome": "JANILSON MARQUES ROCHA",
+   "nome_normalizado": "JANILSON MARQUES ROCHA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08006444220228100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-060",
+   "nome": "JOÃO BATISTA PEREIRA",
+   "nome_normalizado": "JOAO BATISTA PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004556420178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-061",
+   "nome": "JOSE DA SILVA MAIA",
+   "nome_normalizado": "JOSE DA SILVA MAIA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00007181320148100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-062",
+   "nome": "JOSE DE RIBAMAR PEREIRA GOMES",
+   "nome_normalizado": "JOSE DE RIBAMAR PEREIRA GOMES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004772520178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-063",
+   "nome": "JOSÉ GILDENIR DA SILVA",
+   "nome_normalizado": "JOSE GILDENIR DA SILVA",
+   "cpf": "50782304320",
+   "outras_grafias": [],
+   "processos": [
+    "08084200520238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-064",
+   "nome": "JOSE GILMAR MOURAO ARAGAO",
+   "nome_normalizado": "JOSE GILMAR MOURAO ARAGAO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00045878720158100001"
+   ]
+  },
+  {
+   "id_cliente": "CLI-065",
+   "nome": "JOSE LUIS LIMA MARTINS",
+   "nome_normalizado": "JOSE LUIS LIMA MARTINS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08135787020258100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-066",
+   "nome": "JOSE MARIA GOMES",
+   "nome_normalizado": "JOSE MARIA GOMES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001898220198100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-067",
+   "nome": "JOSÉ MONTEIRO DE PAIVA (PAIVA CONSTRUÇÃO)",
+   "nome_normalizado": "JOSE MONTEIRO DE PAIVA PAIVA CONSTRUCAO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00017975620168100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-068",
+   "nome": "JOSE RIBAMAR DE ALMEIDA",
+   "nome_normalizado": "JOSE RIBAMAR DE ALMEIDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00000263420168100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-069",
+   "nome": "JOSE SOLOM SANTA BRIGIDA",
+   "nome_normalizado": "JOSE SOLOM SANTA BRIGIDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00010133620178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-070",
+   "nome": "JOSEANE GOMES DOS REMEDIOS",
+   "nome_normalizado": "JOSEANE GOMES DOS REMEDIOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00009974820188100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-071",
+   "nome": "JOVENILA NUBIA DE ABREU MARQUES FURTADO",
+   "nome_normalizado": "JOVENILA NUBIA DE ABREU MARQUES FURTADO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08005159620208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-072",
+   "nome": "KELLE REGINA MAIA DIAS",
+   "nome_normalizado": "KELLE REGINA MAIA DIAS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001982420128100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-073",
+   "nome": "LINDINALVA TEIXEIRA SILVA",
+   "nome_normalizado": "LINDINALVA TEIXEIRA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08000537120228100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-074",
+   "nome": "LINDOVAL DE JESUS PASSOS",
+   "nome_normalizado": "LINDOVAL DE JESUS PASSOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08006625420228100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-075",
+   "nome": "LUCELINA SOARES DOS SANTOS",
+   "nome_normalizado": "LUCELINA SOARES DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00006458720148100096"
+   ]
+  },
+  {
+   "id_cliente": "CLI-076",
+   "nome": "LUCICLENE COSTA PEREIRA",
+   "nome_normalizado": "LUCICLENE COSTA PEREIRA",
+   "cpf": "42970601249",
+   "outras_grafias": [],
+   "processos": [
+    "08084330420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-077",
+   "nome": "LUCIDALVA PEIXOTO DA SILVA",
+   "nome_normalizado": "LUCIDALVA PEIXOTO DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08014206220248100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-078",
+   "nome": "LUIZ DOS SANTOS",
+   "nome_normalizado": "LUIZ DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08008195620248100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-079",
+   "nome": "MADALENA DO CARMO FERREIRA",
+   "nome_normalizado": "MADALENA DO CARMO FERREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08000967620208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-080",
+   "nome": "MAGNA SILVA PINTO COSTA",
+   "nome_normalizado": "MAGNA SILVA PINTO COSTA",
+   "cpf": null,
+   "outras_grafias": [
+    "MAGNA SILVA PINTO"
+   ],
+   "processos": [
+    "08003790220208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-081",
+   "nome": "MANOEL NAZARENO MARQUES DA LUZ",
+   "nome_normalizado": "MANOEL NAZARENO MARQUES DA LUZ",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "90003550420138100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-082",
+   "nome": "MARCIA MILENA MENDES DA SILVA",
+   "nome_normalizado": "MARCIA MILENA MENDES DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08009189420228100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-083",
+   "nome": "MARIA ALICE MIRANDA",
+   "nome_normalizado": "MARIA ALICE MIRANDA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00000941320188100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-084",
+   "nome": "MARIA AURENICE MAIA DA SILVA",
+   "nome_normalizado": "MARIA AURENICE MAIA DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003756220208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-085",
+   "nome": "MARIA DA CONCEIÇÃO PINHEIRO DA SILVA",
+   "nome_normalizado": "MARIA DA CONCEICAO PINHEIRO DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003825420208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-086",
+   "nome": "MARIA DE FÁTIMA ALVES VIANA CRUZ",
+   "nome_normalizado": "MARIA DE FATIMA ALVES VIANA CRUZ",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10240818520204013700"
+   ]
+  },
+  {
+   "id_cliente": "CLI-087",
+   "nome": "MARIA DE FATIMA FERREIRA",
+   "nome_normalizado": "MARIA DE FATIMA FERREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00002856320158100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-088",
+   "nome": "MARIA DE LOURDES COSTA SANTOS",
+   "nome_normalizado": "MARIA DE LOURDES COSTA SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001064720258100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-089",
+   "nome": "MARIA DO CARMO RIBEIRO CAXIAS",
+   "nome_normalizado": "MARIA DO CARMO RIBEIRO CAXIAS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08006523920248100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-090",
+   "nome": "MARIA DO NASCIMENTO COSTA",
+   "nome_normalizado": "MARIA DO NASCIMENTO COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08009688620238100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-091",
+   "nome": "MARIA DO ROSARIO DA SILVA LIMA",
+   "nome_normalizado": "MARIA DO ROSARIO DA SILVA LIMA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08135751820258100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-092",
+   "nome": "MARIA DOS REMEDIOS GUIMARAES SOUSA",
+   "nome_normalizado": "MARIA DOS REMEDIOS GUIMARAES SOUSA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001891420218100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-093",
+   "nome": "MARIA ERILDE SOUSA PEREIRA",
+   "nome_normalizado": "MARIA ERILDE SOUSA PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00161454720235160005"
+   ]
+  },
+  {
+   "id_cliente": "CLI-094",
+   "nome": "MARIA GENITA DA SILVA CRUZ",
+   "nome_normalizado": "MARIA GENITA DA SILVA CRUZ",
+   "cpf": "52890040330",
+   "outras_grafias": [],
+   "processos": [
+    "00001982420128100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-095",
+   "nome": "MARIA JEANES GUIMARAES SOUSA",
+   "nome_normalizado": "MARIA JEANES GUIMARAES SOUSA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001926620218100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-096",
+   "nome": "MARIA JOSÉ CORREIA",
+   "nome_normalizado": "MARIA JOSE CORREIA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00009123320168100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-097",
+   "nome": "MARIA LEONOR DOS SANTOS",
+   "nome_normalizado": "MARIA LEONOR DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08002748820218100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-098",
+   "nome": "MARIA LINDIONEZA DA SILVA NUNES",
+   "nome_normalizado": "MARIA LINDIONEZA DA SILVA NUNES",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00006038020148100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-099",
+   "nome": "MARIA MADALENA DA LUZ SANTOS",
+   "nome_normalizado": "MARIA MADALENA DA LUZ SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08005185120208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-100",
+   "nome": "MARIA MADALENA FERREIRA",
+   "nome_normalizado": "MARIA MADALENA FERREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00009707020158100082",
+    "08005168120208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-101",
+   "nome": "MARIA MARGARIDA DE MELO",
+   "nome_normalizado": "MARIA MARGARIDA DE MELO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08006066420218100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-102",
+   "nome": "MARIA NIRA MOREIRA DE OLIVEIRA",
+   "nome_normalizado": "MARIA NIRA MOREIRA DE OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005477620168100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-103",
+   "nome": "MARIA RAIMUNDA RIBAMAR COSTA",
+   "nome_normalizado": "MARIA RAIMUNDA RIBAMAR COSTA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00003635720158100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-104",
+   "nome": "MARIA RITA CAVALCANTE CARDOSO",
+   "nome_normalizado": "MARIA RITA CAVALCANTE CARDOSO",
+   "cpf": "22711392287",
+   "outras_grafias": [
+    "MARIA RITA CAVALCANTE"
+   ],
+   "processos": [
+    "08084244220238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-105",
+   "nome": "MARIA ROSA MARTINS",
+   "nome_normalizado": "MARIA ROSA MARTINS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08004483420208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-106",
+   "nome": "MARICILDA MOTA MOURA",
+   "nome_normalizado": "MARICILDA MOTA MOURA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08007522820238100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-107",
+   "nome": "MARIENE SILVA DA CONCEICAO",
+   "nome_normalizado": "MARIENE SILVA DA CONCEICAO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10709520320254013700"
+   ]
+  },
+  {
+   "id_cliente": "CLI-108",
+   "nome": "MATUZALEM SILVA FERREIRA",
+   "nome_normalizado": "MATUZALEM SILVA FERREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00023428320178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-109",
+   "nome": "MAURINO DOS SANTOS",
+   "nome_normalizado": "MAURINO DOS SANTOS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08005141420208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-110",
+   "nome": "MOACIR BATISTA DE ANDRADE",
+   "nome_normalizado": "MOACIR BATISTA DE ANDRADE",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10101605420234013700"
+   ]
+  },
+  {
+   "id_cliente": "CLI-111",
+   "nome": "NAZARENO RODRIGUES BRAUNA",
+   "nome_normalizado": "NAZARENO RODRIGUES BRAUNA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005006820178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-112",
+   "nome": "NEILA DANIELE MAIA DA SILVA",
+   "nome_normalizado": "NEILA DANIELE MAIA DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004989820178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-113",
+   "nome": "NELSON DA SILVA MARTINS CARNEIRO",
+   "nome_normalizado": "NELSON DA SILVA MARTINS CARNEIRO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00593982720138140301"
+   ]
+  },
+  {
+   "id_cliente": "CLI-114",
+   "nome": "NEON GOMES DE OLIVEIRA",
+   "nome_normalizado": "NEON GOMES DE OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004833220178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-115",
+   "nome": "NILMA DO SOCORRO QUEIROZ SILVA",
+   "nome_normalizado": "NILMA DO SOCORRO QUEIROZ SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005188920178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-116",
+   "nome": "ODORICO LEITE DE SOUZA",
+   "nome_normalizado": "ODORICO LEITE DE SOUZA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "01056004820085160005"
+   ]
+  },
+  {
+   "id_cliente": "CLI-117",
+   "nome": "OZENITE DE OLIVEIRA",
+   "nome_normalizado": "OZENITE DE OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00006098720148100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-118",
+   "nome": "PAULO RONALDO DA SILVA FREITAS",
+   "nome_normalizado": "PAULO RONALDO DA SILVA FREITAS",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08004795820238100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-119",
+   "nome": "RAIMUNDO BRÍGIDO DE JESUS NETO",
+   "nome_normalizado": "RAIMUNDO BRIGIDO DE JESUS NETO",
+   "cpf": "77913477334",
+   "outras_grafias": [],
+   "processos": [
+    "08253405420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-120",
+   "nome": "RAIMUNDO EDSON FERNANDES AMORIM",
+   "nome_normalizado": "RAIMUNDO EDSON FERNANDES AMORIM",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08001618020208100079"
+   ]
+  },
+  {
+   "id_cliente": "CLI-121",
+   "nome": "RAIMUNDO MIRANDA DE OLIVEIRA",
+   "nome_normalizado": "RAIMUNDO MIRANDA DE OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003678520208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-122",
+   "nome": "RAIMUNDO NONATO DA SILVA CARDOSO",
+   "nome_normalizado": "RAIMUNDO NONATO DA SILVA CARDOSO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10389732820224013700"
+   ]
+  },
+  {
+   "id_cliente": "CLI-123",
+   "nome": "RICHARD ALVES PEREIRA",
+   "nome_normalizado": "RICHARD ALVES PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00004885420178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-124",
+   "nome": "RUBENITE DE MESQUITA ARAUJO",
+   "nome_normalizado": "RUBENITE DE MESQUITA ARAUJO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001239420138100096"
+   ]
+  },
+  {
+   "id_cliente": "CLI-125",
+   "nome": "SAMARA BRITO PEREIRA",
+   "nome_normalizado": "SAMARA BRITO PEREIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08003808420208100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-126",
+   "nome": "SIMIAO NOGUEIRA DE MELO",
+   "nome_normalizado": "SIMIAO NOGUEIRA DE MELO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08005620720198100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-127",
+   "nome": "SONIA ANDREA SOUSA DE JESUS",
+   "nome_normalizado": "SONIA ANDREA SOUSA DE JESUS",
+   "cpf": "00542351382",
+   "outras_grafias": [],
+   "processos": [
+    "08084304920238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-128",
+   "nome": "SORIVALDO SOUSA CARVALHO",
+   "nome_normalizado": "SORIVALDO SOUSA CARVALHO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00005084520178100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-129",
+   "nome": "SUELI PEREIRA DIAS",
+   "nome_normalizado": "SUELI PEREIRA DIAS",
+   "cpf": "76281191315",
+   "outras_grafias": [],
+   "processos": [
+    "08004267320208100082",
+    "00001392220158100082",
+    "08001305120208100082",
+    "08003914020258100082",
+    "08017770820258100082",
+    "08006824920258100079",
+    "08007708720258100079",
+    "08084357120238100000",
+    "08084348620238100000",
+    "08021462020268100000",
+    "08020439220258100082",
+    "08020421020258100082",
+    "08009379520258100082",
+    "08008382820258100082",
+    "08003905520258100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-130",
+   "nome": "TALMITELSON OLIVEIRA",
+   "nome_normalizado": "TALMITELSON OLIVEIRA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00001723820138100096"
+   ]
+  },
+  {
+   "id_cliente": "CLI-131",
+   "nome": "TIMOTEO PEREIRA BRITO",
+   "nome_normalizado": "TIMOTEO PEREIRA BRITO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10409572420254013900"
+   ]
+  },
+  {
+   "id_cliente": "CLI-132",
+   "nome": "VALDEMAR COSTA DA SILVA",
+   "nome_normalizado": "VALDEMAR COSTA DA SILVA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "10568402920254013700"
+   ]
+  },
+  {
+   "id_cliente": "CLI-133",
+   "nome": "VALDEMIR TEIXEIRA FILHO",
+   "nome_normalizado": "VALDEMIR TEIXEIRA FILHO",
+   "cpf": "72165138353",
+   "outras_grafias": [],
+   "processos": [
+    "08084313420238100000"
+   ]
+  },
+  {
+   "id_cliente": "CLI-134",
+   "nome": "VICENCIA NOGUEIRA PAIXÃO",
+   "nome_normalizado": "VICENCIA NOGUEIRA PAIXAO",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08010175920258100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-135",
+   "nome": "WILSON DE OLIVEIRA BRAGA",
+   "nome_normalizado": "WILSON DE OLIVEIRA BRAGA",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "08009561420198100082"
+   ]
+  },
+  {
+   "id_cliente": "CLI-136",
+   "nome": "ZENEIDE MENDES DA LUZ",
+   "nome_normalizado": "ZENEIDE MENDES DA LUZ",
+   "cpf": null,
+   "outras_grafias": [],
+   "processos": [
+    "00007426120168100082"
+   ]
+  }
+ ],
+ "processos": [
+  {
+   "processo_cnj": "00004764020178100082",
+   "processo_formatado": "0000476-40.2017.8.10.0082",
+   "id_cliente": "CLI-001",
+   "cliente_nome": "ABDIAS DOS SANTOS FERREIRA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08000774120188100082",
+   "processo_formatado": "0800077-41.2018.8.10.0082",
+   "id_cliente": "CLI-004",
+   "cliente_nome": "AILTON SILVA MELO",
+   "cpf": null,
+   "data_autuacao": "2018-10-23",
+   "ano_autuacao": 2018,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Proferidas outras decisões - expedir RPV e precatório",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00023384620178100082",
+   "processo_formatado": "0002338-46.2017.8.10.0082",
+   "id_cliente": "CLI-005",
+   "cliente_nome": "ALACIDE DA LUZ - FAZER CÁLCULO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "INSS",
+   "status_providencia": "RPV E IMPLANTAÇÃO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08002900820228100082",
+   "processo_formatado": "0800290-08.2022.8.10.0082",
+   "id_cliente": "CLI-006",
+   "cliente_nome": "ALDECY BARROS DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "EXPEDIDO RPV",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003747720208100082",
+   "processo_formatado": "0800374-77.2020.8.10.0082",
+   "id_cliente": "CLI-007",
+   "cliente_nome": "ALDEMIRA DA SILVA SOUSA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "FALTA EXPEDIR",
+   "status_providencia": "AGUARDANDO PRAZO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005162220178100082",
+   "processo_formatado": "0000516-22.2017.8.10.0082",
+   "id_cliente": "CLI-011",
+   "cliente_nome": "ANA MARIA FERREIRA DA SILVA ALCANTARA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08010903120258100082",
+   "processo_formatado": "0801090-31.2025.8.10.0082",
+   "id_cliente": "CLI-013",
+   "cliente_nome": "ANTONIO RIBAMAR DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": "2025-07-21",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "EXPEDIR RPV",
+   "status_providencia": "Proferido despacho de mero expediente",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006839320238100082",
+   "processo_formatado": "0800683-93.2023.8.10.0082",
+   "id_cliente": "CLI-014",
+   "cliente_nome": "ARLENE ALVES DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA - SENTENCIADO",
+   "status_providencia": "AGUARDANDO PRAZO 09/03/26",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": "2026-03-09",
+   "datas_sem_ano": "03/26",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004864620208100082",
+   "processo_formatado": "0800486-46.2020.8.10.0082",
+   "id_cliente": "CLI-016",
+   "cliente_nome": "AURIDIO SILVA SANTANA",
+   "cpf": null,
+   "data_autuacao": "2020-10-27",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Transitado em julgado em 09/03/2026 - expedir precatório e RPV da sucumbência",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004893920178100082",
+   "processo_formatado": "0000489-39.2017.8.10.0082",
+   "id_cliente": "CLI-018",
+   "cliente_nome": "CARMEM REGINA FERREIRA PEREIRA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ / BLOQUEIO",
+   "categorias": [
+    "ALVARA",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "AGUARDANDO BLOQUEIO\nDecorrido prazo em 30/04/2026 - expedição de alvará",
+   "pendencias": "CPF",
+   "prazo": "2026-04-30",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005765420208100082",
+   "processo_formatado": "0800576-54.2020.8.10.0082",
+   "id_cliente": "CLI-020",
+   "cliente_nome": "CLARICE MARIA DE OLIVEIRA BORGES",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "CONCLUSO PARA DESPACHO",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00011415620178100082",
+   "processo_formatado": "0001141-56.2017.8.10.0082",
+   "id_cliente": "CLI-025",
+   "cliente_nome": "DALVA ROSA DE CARVALHO CALADO",
+   "cpf": null,
+   "data_autuacao": "2017-06-09",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE",
+   "status_providencia": "AGUARDANDO PRAZO 02/10 - INSS\nJuntada de petição - expedir RPV",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": "02/10",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006888620218100082",
+   "processo_formatado": "0800688-86.2021.8.10.0082",
+   "id_cliente": "CLI-025",
+   "cliente_nome": "DALVA ROSA DE CARVALHO CALADO",
+   "cpf": null,
+   "data_autuacao": "2021-11-17",
+   "ano_autuacao": 2021,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE",
+   "status_providencia": "NÃO FOI EXPEDIDO RPV - FALAR COM SECRETARIA\nDespacho de mero expediente - cadastrar RPV",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00007689320158100082",
+   "processo_formatado": "0000768-93.2015.8.10.0082",
+   "id_cliente": "CLI-026",
+   "cliente_nome": "DELCIENE TAVARES COSTA",
+   "cpf": null,
+   "data_autuacao": "2020-03-11",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão - expedição de alvará",
+   "pendencias": "REVISÃO NECESSÁRIA. CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": "REVISÃO NECESSÁRIA",
+   "motivo_quarentena": "ano do processo divergente entre as fontes: 0000768-93.2015.8.10.0082, 0000768-93.2017.8.10.0082",
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00007689320178100082",
+   "processo_formatado": "0000768-93.2017.8.10.0082",
+   "id_cliente": "CLI-026",
+   "cliente_nome": "DELCIENE TAVARES COSTA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "EXPEDIR ALVARÁ",
+   "status_providencia": null,
+   "pendencias": "REVISÃO NECESSÁRIA. CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": "REVISÃO NECESSÁRIA",
+   "motivo_quarentena": "ano do processo divergente entre as fontes: 0000768-93.2017.8.10.0082, 0000768-93.2015.8.10.0082",
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006123320198100082",
+   "processo_formatado": "0800612-33.2019.8.10.0082",
+   "id_cliente": "CLI-027",
+   "cliente_nome": "DENISE DO SOCORRO BESSA TEIXEIRA",
+   "cpf": "73321923220",
+   "data_autuacao": null,
+   "ano_autuacao": 2019,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "MUNICÍPIO DE CARUTAPERA",
+   "status_providencia": "FALAR COM SECRETARIA\nPRECATÓRIO - CPF 733.219.232-20",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001893920208100082",
+   "processo_formatado": "0800189-39.2020.8.10.0082",
+   "id_cliente": "CLI-028",
+   "cliente_nome": "DIANA PAIXÃO DO ROSARIO",
+   "cpf": null,
+   "data_autuacao": "2020-03-11",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / ALVARÁ",
+   "categorias": [
+    "PRECATORIO",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "AGUARDANDO - FALAR COM SECRETARIA\nJuntada de certidão - assinar alvará de sucumbência\n0653458-89.2025.4.01.9198 (PRC) autuado no tribunal (PROPOSTA ORÇAMENTÁRIA ENVIADA AO CJF EM 13/02/2026) [Planilha / PRECATÓRIO]",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00000119420188100082",
+   "processo_formatado": "0000011-94.2018.8.10.0082",
+   "id_cliente": "CLI-029",
+   "cliente_nome": "DJALMA DE OLIVEIRA PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2018,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR ALVARÁ",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00023730620178100082",
+   "processo_formatado": "0002373-06.2017.8.10.0082",
+   "id_cliente": "CLI-030",
+   "cliente_nome": "DOMINGOS FRANCISCO DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": "2017-12-12",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Decorrido prazo do INSS em 10/07/2026 - expedir RPV",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": "2026-07-10",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005128220178100082",
+   "processo_formatado": "0000512-82.2017.8.10.0082",
+   "id_cliente": "CLI-031",
+   "cliente_nome": "ECIVALDA CARVALHO ALCANTARA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003712520208100082",
+   "processo_formatado": "0800371-25.2020.8.10.0082",
+   "id_cliente": "CLI-031",
+   "cliente_nome": "ECIVALDA CARVALHO ALCANTARA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "JC",
+   "status_providencia": "AGUARDANDO EXPEDIÇÃO DE ALVARÁ",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004954620178100082",
+   "processo_formatado": "0000495-46.2017.8.10.0082",
+   "id_cliente": "CLI-032",
+   "cliente_nome": "EDILENE PINHEIRO DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ / BLOQUEIO",
+   "categorias": [
+    "ALVARA",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "FALTA BLOQUEAR\nConclusos para decisão - expedição de alvará\nDECISÃO DE BLOQUEIO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08002047620188100082",
+   "processo_formatado": "0800204-76.2018.8.10.0082",
+   "id_cliente": "CLI-033",
+   "cliente_nome": "EDILTON CORREIA AGUIAR",
+   "cpf": null,
+   "data_autuacao": "2018-12-06",
+   "ano_autuacao": 2018,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR",
+   "status_providencia": "Juntada de petição - expedição de RPV e precatório",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004929120178100082",
+   "processo_formatado": "0000492-91.2017.8.10.0082",
+   "id_cliente": "CLI-037",
+   "cliente_nome": "ELIDIANE DA SILVA ALVES CARVALHO",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003046020208100082",
+   "processo_formatado": "0800304-60.2020.8.10.0082",
+   "id_cliente": "CLI-039",
+   "cliente_nome": "ENIVALDO OLIVEIRA BAROSSO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "AGUARDANDO EXPEDIÇÃO DE RPV",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004998320178100082",
+   "processo_formatado": "0000499-83.2017.8.10.0082",
+   "id_cliente": "CLI-040",
+   "cliente_nome": "ERONILDE SARGE ALVES",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "FASE DE BLOQUEIO",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003833920208100082",
+   "processo_formatado": "0800383-39.2020.8.10.0082",
+   "id_cliente": "CLI-045",
+   "cliente_nome": "GENILSON ABREU TEIXEIRA",
+   "cpf": null,
+   "data_autuacao": "2020-08-31",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08008955620198100082",
+   "processo_formatado": "0800895-56.2019.8.10.0082",
+   "id_cliente": "CLI-046",
+   "cliente_nome": "GENIVAL DE JESUS MARTINS COSTA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2019,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "APOSENTADORIA POR INVALIDEZ",
+   "status_providencia": "EM EXPEDIÇÃO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00007218520168100082",
+   "processo_formatado": "0000721-85.2016.8.10.0082",
+   "id_cliente": "CLI-047",
+   "cliente_nome": "GILBERTO CAXIAS GARCIA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "PRECATÓRIO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08000549020218100082",
+   "processo_formatado": "0800054-90.2021.8.10.0082",
+   "id_cliente": "CLI-049",
+   "cliente_nome": "IDELCINA SILVA MENDONÇA",
+   "cpf": null,
+   "data_autuacao": "2021-01-27",
+   "ano_autuacao": 2021,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJMA\nTJMA - PARA TRF1",
+   "status_providencia": "SENTENÇA\nAGUARDANDO PRAZO 09/03/26\nExpedição de alvará",
+   "pendencias": "CPF",
+   "prazo": "2026-03-09",
+   "datas_sem_ano": "03/26",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004807720178100082",
+   "processo_formatado": "0000480-77.2017.8.10.0082",
+   "id_cliente": "CLI-051",
+   "cliente_nome": "ISAIAS DOS REMEDIOS OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006063520148100082",
+   "processo_formatado": "0000606-35.2014.8.10.0082",
+   "id_cliente": "CLI-051",
+   "cliente_nome": "ISAIAS DOS REMEDIOS OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": "2014-06-25",
+   "ano_autuacao": 2014,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - transferência do valor bloqueado",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003687020208100082",
+   "processo_formatado": "0800368-70.2020.8.10.0082",
+   "id_cliente": "CLI-052",
+   "cliente_nome": "IVAN DOS SANTOS ALCANTARA",
+   "cpf": null,
+   "data_autuacao": "2020-08-27",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Decorrido prazo em 24/04/2026 - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": "2026-04-24",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004755520178100082",
+   "processo_formatado": "0000475-55.2017.8.10.0082",
+   "id_cliente": "CLI-053",
+   "cliente_nome": "IVANETE CORREIA DA SILVA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005222920178100082",
+   "processo_formatado": "0000522-29.2017.8.10.0082",
+   "id_cliente": "CLI-054",
+   "cliente_nome": "IVANEY MOREIRA SILVA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004937620178100082",
+   "processo_formatado": "0000493-76.2017.8.10.0082",
+   "id_cliente": "CLI-058",
+   "cliente_nome": "JANICEIA DA SILVA SOUSA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ / BLOQUEIO",
+   "categorias": [
+    "ALVARA",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "JC",
+   "status_providencia": "AGUARDANDO\nConclusos para decisão - expedição de alvará\nDECISÃO PARA BLOQUEAR",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004556420178100082",
+   "processo_formatado": "0000455-64.2017.8.10.0082",
+   "id_cliente": "CLI-060",
+   "cliente_nome": "JOÃO BATISTA PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": null,
+   "status_providencia": null,
+   "pendencias": "CPF, tipo de benefício, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00000263420168100082",
+   "processo_formatado": "0000026-34.2016.8.10.0082",
+   "id_cliente": "CLI-068",
+   "cliente_nome": "JOSE RIBAMAR DE ALMEIDA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE",
+   "status_providencia": "EXPEDIDO - CLIENTE IR AO BANCO EM 13/07\nOK",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": "13/07",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00010133620178100082",
+   "processo_formatado": "0001013-36.2017.8.10.0082",
+   "id_cliente": "CLI-069",
+   "cliente_nome": "JOSE SOLOM SANTA BRIGIDA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "JC",
+   "status_providencia": "AGUARDANDO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00009974820188100082",
+   "processo_formatado": "0000997-48.2018.8.10.0082",
+   "id_cliente": "CLI-070",
+   "cliente_nome": "JOSEANE GOMES DOS REMEDIOS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2018,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "TRF1",
+   "status_providencia": "RPV E PRECATÓRIO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005159620208100082",
+   "processo_formatado": "0800515-96.2020.8.10.0082",
+   "id_cliente": "CLI-071",
+   "cliente_nome": "JOVENILA NUBIA DE ABREU MARQUES FURTADO",
+   "cpf": null,
+   "data_autuacao": "2020-11-16",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para despacho - expedição de precatório",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006625420228100082",
+   "processo_formatado": "0800662-54.2022.8.10.0082",
+   "id_cliente": "CLI-074",
+   "cliente_nome": "LINDOVAL DE JESUS PASSOS",
+   "cpf": null,
+   "data_autuacao": "2022-08-25",
+   "ano_autuacao": 2022,
+   "comarca": "Carutapera",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "EXPEDIDO RPV\nCumprimento iniciado - apresentar comprovantes de depósito e assinar alvará",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08008195620248100082",
+   "processo_formatado": "0800819-56.2024.8.10.0082",
+   "id_cliente": "CLI-078",
+   "cliente_nome": "LUIZ DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": "2024-08-19",
+   "ano_autuacao": 2024,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TRF1",
+   "status_providencia": "EXPEDIDO ALVARÁ\nApresentar comprovantes de depósito e assinar alvará",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003790220208100082",
+   "processo_formatado": "0800379-02.2020.8.10.0082",
+   "id_cliente": "CLI-080",
+   "cliente_nome": "MAGNA SILVA PINTO COSTA",
+   "cpf": null,
+   "data_autuacao": "2020-08-31",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR ALVARÁ",
+   "status_providencia": "Decorrido prazo em 10/07/2026 - expedir alvará",
+   "pendencias": "CPF",
+   "prazo": "2026-07-10",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08009189420228100082",
+   "processo_formatado": "0800918-94.2022.8.10.0082",
+   "id_cliente": "CLI-082",
+   "cliente_nome": "MARCIA MILENA MENDES DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "CÁLCULO HOMOLOGADO - FALTA EXPEDIR RPV/PRECATÓRIO",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00000941320188100082",
+   "processo_formatado": "0000094-13.2018.8.10.0082",
+   "id_cliente": "CLI-083",
+   "cliente_nome": "MARIA ALICE MIRANDA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2018,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "FALTA EXPEDIR ALVARÁ\nAGUARDANDO RETORNO TJMA",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003756220208100082",
+   "processo_formatado": "0800375-62.2020.8.10.0082",
+   "id_cliente": "CLI-084",
+   "cliente_nome": "MARIA AURENICE MAIA DA SILVA",
+   "cpf": null,
+   "data_autuacao": "2020-08-31",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Proferidas outras decisões - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003825420208100082",
+   "processo_formatado": "0800382-54.2020.8.10.0082",
+   "id_cliente": "CLI-085",
+   "cliente_nome": "MARIA DA CONCEIÇÃO PINHEIRO DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "FALTA EXPEDIR ALVARÁ\nJÁ TEM EXTRATO BRB - VERIFICAR",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00002856320158100082",
+   "processo_formatado": "0000285-63.2015.8.10.0082",
+   "id_cliente": "CLI-087",
+   "cliente_nome": "MARIA DE FATIMA FERREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA - BANCÁRIO",
+   "status_providencia": "EM EXPEDIÇÃO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001064720258100082",
+   "processo_formatado": "0800106-47.2025.8.10.0082",
+   "id_cliente": "CLI-088",
+   "cliente_nome": "MARIA DE LOURDES COSTA SANTOS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA - SENTENCIADO",
+   "status_providencia": "AGUARDANDO PRAZO 19/02/26",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": "2026-02-19",
+   "datas_sem_ano": "02/26",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006523920248100082",
+   "processo_formatado": "0800652-39.2024.8.10.0082",
+   "id_cliente": "CLI-089",
+   "cliente_nome": "MARIA DO CARMO RIBEIRO CAXIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2024,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "INSS",
+   "status_providencia": "FALAR SECRETARIA - EXPEDIR RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08009688620238100082",
+   "processo_formatado": "0800968-86.2023.8.10.0082",
+   "id_cliente": "CLI-090",
+   "cliente_nome": "MARIA DO NASCIMENTO COSTA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIÇÃO DE RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08002748820218100082",
+   "processo_formatado": "0800274-88.2021.8.10.0082",
+   "id_cliente": "CLI-097",
+   "cliente_nome": "MARIA LEONOR DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2021,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIÇÃO DE RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006038020148100082",
+   "processo_formatado": "0000603-80.2014.8.10.0082",
+   "id_cliente": "CLI-098",
+   "cliente_nome": "MARIA LINDIONEZA DA SILVA NUNES",
+   "cpf": null,
+   "data_autuacao": "2014-06-24",
+   "ano_autuacao": 2014,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "AGUARDA PRAZO DO MUNICÍPIO\nJuntada de certidão - transferência de valor bloqueado",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005185120208100082",
+   "processo_formatado": "0800518-51.2020.8.10.0082",
+   "id_cliente": "CLI-099",
+   "cliente_nome": "MARIA MADALENA DA LUZ SANTOS",
+   "cpf": null,
+   "data_autuacao": "2020-11-17",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Transitado em julgado em 20/10/2025 - expedir precatório",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00009707020158100082",
+   "processo_formatado": "0000970-70.2015.8.10.0082",
+   "id_cliente": "CLI-100",
+   "cliente_nome": "MARIA MADALENA FERREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIÇÃO DE RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005168120208100082",
+   "processo_formatado": "0800516-81.2020.8.10.0082",
+   "id_cliente": "CLI-100",
+   "cliente_nome": "MARIA MADALENA FERREIRA",
+   "cpf": null,
+   "data_autuacao": "2020-11-16",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV\nJuntada de certidão - expedição de RPV",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005477620168100082",
+   "processo_formatado": "0000547-76.2016.8.10.0082",
+   "id_cliente": "CLI-102",
+   "cliente_nome": "MARIA NIRA MOREIRA DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "RPV EXPEDIDO",
+   "status_providencia": "CONCLUSO PARA DESPACHO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00003635720158100082",
+   "processo_formatado": "0000363-57.2015.8.10.0082",
+   "id_cliente": "CLI-103",
+   "cliente_nome": "MARIA RAIMUNDA RIBAMAR COSTA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08007522820238100082",
+   "processo_formatado": "0800752-28.2023.8.10.0082",
+   "id_cliente": "CLI-106",
+   "cliente_nome": "MARICILDA MOTA MOURA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "FALTA EXPEDIR ALVARÁ",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00023428320178100082",
+   "processo_formatado": "0002342-83.2017.8.10.0082",
+   "id_cliente": "CLI-108",
+   "cliente_nome": "MATUZALEM SILVA FERREIRA",
+   "cpf": null,
+   "data_autuacao": "2017-12-07",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "CONCLUSO PARA DECISÃO",
+   "status_providencia": "FALTA EXPEDIR RPV - CPF IRREGULAR\nDespacho de mero expediente - expedir RPV",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005141420208100082",
+   "processo_formatado": "0800514-14.2020.8.10.0082",
+   "id_cliente": "CLI-109",
+   "cliente_nome": "MAURINO DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": "2020-11-16",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "MUNICÍPIO DE CARUTAPERA",
+   "status_providencia": "FALTA SECRETARIA EXPEDIR RPV\nJuntada de ofício - expedir alvará da sucumbência",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005006820178100082",
+   "processo_formatado": "0000500-68.2017.8.10.0082",
+   "id_cliente": "CLI-111",
+   "cliente_nome": "NAZARENO RODRIGUES BRAUNA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ / BLOQUEIO",
+   "categorias": [
+    "ALVARA",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "PARA BLOQUEIO\nFALTA BLOQUEAR\nConclusos para decisão - expedição de alvará\nDECISÃO DE BLOQUEIO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004989820178100082",
+   "processo_formatado": "0000498-98.2017.8.10.0082",
+   "id_cliente": "CLI-112",
+   "cliente_nome": "NEILA DANIELE MAIA DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "AGUARDANDO BLOQUEIO",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004833220178100082",
+   "processo_formatado": "0000483-32.2017.8.10.0082",
+   "id_cliente": "CLI-114",
+   "cliente_nome": "NEON GOMES DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005188920178100082",
+   "processo_formatado": "0000518-89.2017.8.10.0082",
+   "id_cliente": "CLI-115",
+   "cliente_nome": "NILMA DO SOCORRO QUEIROZ SILVA",
+   "cpf": null,
+   "data_autuacao": "2017-04-05",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de certidão - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003678520208100082",
+   "processo_formatado": "0800367-85.2020.8.10.0082",
+   "id_cliente": "CLI-121",
+   "cliente_nome": "RAIMUNDO MIRANDA DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": "2020-08-27",
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Decorrido prazo em 24/06/2026 - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": "2026-06-24",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004885420178100082",
+   "processo_formatado": "0000488-54.2017.8.10.0082",
+   "id_cliente": "CLI-123",
+   "cliente_nome": "RICHARD ALVES PEREIRA",
+   "cpf": null,
+   "data_autuacao": "2017-04-04",
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "JC",
+   "status_providencia": "AGUARDANDO\nConclusos para decisão - expedição de alvará",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08005620720198100082",
+   "processo_formatado": "0800562-07.2019.8.10.0082",
+   "id_cliente": "CLI-126",
+   "cliente_nome": "SIMIAO NOGUEIRA DE MELO",
+   "cpf": null,
+   "data_autuacao": "2019-07-26",
+   "ano_autuacao": 2019,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para despacho - expedição de alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005084520178100082",
+   "processo_formatado": "0000508-45.2017.8.10.0082",
+   "id_cliente": "CLI-128",
+   "cliente_nome": "SORIVALDO SOUSA CARVALHO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "DETERMINADO BLOQUEIO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001392220158100082",
+   "processo_formatado": "0000139-22.2015.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIÇÃO DE RPV\nVERIFICAR",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001305120208100082",
+   "processo_formatado": "0800130-51.2020.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003905520258100082",
+   "processo_formatado": "0800390-55.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-03-19",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Expedição de comunicação eletrônica - expedir alvará - 09/10/2026",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003914020258100082",
+   "processo_formatado": "0800391-40.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-03-19",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "AGUARDANDO EXPEDIÇÃO DE RPV\nExpedição de comunicação eletrônica - expedir alvará - 09/10/2026",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08008382820258100082",
+   "processo_formatado": "0800838-28.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-06-04",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de petição - expedir RPV",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08009379520258100082",
+   "processo_formatado": "0800937-95.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-06-23",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Juntada de petição - expedir RPV",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08017770820258100082",
+   "processo_formatado": "0801777-08.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "EM EXPEDIÇÃO",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08020421020258100082",
+   "processo_formatado": "0802042-10.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-11-25",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão - homologação dos cálculos / expedir RPV",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08020439220258100082",
+   "processo_formatado": "0802043-92.2025.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-11-25",
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão - expedir RPV / homologação dos cálculos",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08010175920258100082",
+   "processo_formatado": "0801017-59.2025.8.10.0082",
+   "id_cliente": "CLI-134",
+   "cliente_nome": "VICENCIA NOGUEIRA PAIXÃO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "INSS",
+   "status_providencia": "EXPEDIDO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08009561420198100082",
+   "processo_formatado": "0800956-14.2019.8.10.0082",
+   "id_cliente": "CLI-135",
+   "cliente_nome": "WILSON DE OLIVEIRA BRAGA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2019,
+   "comarca": "Carutapera",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "PARA BLOQUEIO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Carutapera",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004804320238100079",
+   "processo_formatado": "0800480-43.2023.8.10.0079",
+   "id_cliente": "CLI-009",
+   "cliente_nome": "ANA DEUSA LIMA ALMEIDA",
+   "cpf": null,
+   "data_autuacao": "2023-06-21",
+   "ano_autuacao": 2023,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "EM EXPEDIÇÃO\nPara expedição de RPV\nACOMPANHAR EXPEDIÇÃO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004956520118100079",
+   "processo_formatado": "0000495-65.2011.8.10.0079",
+   "id_cliente": "CLI-010",
+   "cliente_nome": "ANA MARIA BRITO COSTA",
+   "cpf": null,
+   "data_autuacao": "2011-11-10",
+   "ano_autuacao": 2011,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "MUNICÍPIO DE CÂNDIDO MENDES",
+   "status_providencia": "EXPEDIR PRECATÓRIO\nJuntada de petição (outras)\nPROCESSO ARQUIVADO SEM EXPEDIR PRECATÓRIO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00002009120128100079",
+   "processo_formatado": "0000200-91.2012.8.10.0079",
+   "id_cliente": "CLI-012",
+   "cliente_nome": "ANTONIO DO NASCIMENTO BARROS E MARIA AMORIM MARTINS",
+   "cpf": null,
+   "data_autuacao": "2012-12-13",
+   "ano_autuacao": 2012,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "MUNICÍPIO DE CÂNDIDO MENDES",
+   "status_providencia": "AGUARDANDO PRAZO\nPrecatório foi expedido, mas não consta no Tribunal porque foi recusado\nEXPEDIÇÃO DE PRECATÓRIO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004958020218100079",
+   "processo_formatado": "0800495-80.2021.8.10.0079",
+   "id_cliente": "CLI-019",
+   "cliente_nome": "CATARINA NOGUEIRA PAIXAO",
+   "cpf": null,
+   "data_autuacao": "2021-07-22",
+   "ano_autuacao": 2021,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "ESTADO DO MARANHÃO",
+   "status_providencia": "EXPEDIR PRECATÓRIO E RPV\nExpedir precatório e RPV de honorários e sucumbência\nPara expedir precatório",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08002090520218100079",
+   "processo_formatado": "0800209-05.2021.8.10.0079",
+   "id_cliente": "CLI-023",
+   "cliente_nome": "D PEREIRA RIBEIRO - ME",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2021,
+   "comarca": "Cândido Mendes",
+   "expediente": "ALVARÁ / BLOQUEIO",
+   "categorias": [
+    "ALVARA",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXECUÇÃO\nVALOR BLOQUEADO - FALTA EXPEDIR ALVARÁ",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08007864620228100079",
+   "processo_formatado": "0800786-46.2022.8.10.0079",
+   "id_cliente": "CLI-041",
+   "cliente_nome": "EVERALDO LIMA ALMEIDA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "INSS",
+   "status_providencia": "EXPEDIDO RPV\nNÃO ESTÁ NO TRF1\n0470645-94.2025.4.01.9198 (PRC) autuado no tribunal (PROPOSTA ORÇAMENTÁRIA ENVIADA AO CJF EM 13/02/2026) [Planilha / PRECATÓRIO]",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00002588420188100079",
+   "processo_formatado": "0000258-84.2018.8.10.0079",
+   "id_cliente": "CLI-043",
+   "cliente_nome": "FRANCINALDO CONCEIÇÃO VAZ",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2018,
+   "comarca": "Cândido Mendes",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "FALTA A JUÍZA ASSINAR",
+   "status_providencia": "CÂNDIDO MENDES",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001796220058100079",
+   "processo_formatado": "0000179-62.2005.8.10.0079",
+   "id_cliente": "CLI-050",
+   "cliente_nome": "ISABEL COSTA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2005,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "PRECATÓRIO - AGUARDANDO PRAZO 13/03",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": "13/03",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006444220228100079",
+   "processo_formatado": "0800644-42.2022.8.10.0079",
+   "id_cliente": "CLI-059",
+   "cliente_nome": "JANILSON MARQUES ROCHA",
+   "cpf": null,
+   "data_autuacao": "2022-07-14",
+   "ano_autuacao": 2022,
+   "comarca": "Cândido Mendes",
+   "expediente": "BLOQUEIO",
+   "categorias": [
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Conclusos para decisão / realizar bloqueio SISBAJUD",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00007181320148100079",
+   "processo_formatado": "0000718-13.2014.8.10.0079",
+   "id_cliente": "CLI-061",
+   "cliente_nome": "JOSE DA SILVA MAIA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2014,
+   "comarca": "Cândido Mendes",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "DETERMINAÇÃO DE JUNTADA DE EXTRATO DA CONTA",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001898220198100079",
+   "processo_formatado": "0800189-82.2019.8.10.0079",
+   "id_cliente": "CLI-066",
+   "cliente_nome": "JOSE MARIA GOMES",
+   "cpf": null,
+   "data_autuacao": "2019-02-25",
+   "ano_autuacao": 2019,
+   "comarca": "Cândido Mendes",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001982420128100079",
+   "processo_formatado": "0000198-24.2012.8.10.0079",
+   "id_cliente": "CLI-072",
+   "cliente_nome": "KELLE REGINA MAIA DIAS",
+   "cpf": null,
+   "data_autuacao": "2026-06-21",
+   "ano_autuacao": 2026,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Para expedir RPV\na fonte cita o processo 0000481-81.2011.8.10.0079 junto ao nome da parte",
+   "pendencias": "REVISÃO NECESSÁRIA. CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": "REVISÃO NECESSÁRIA",
+   "motivo_quarentena": "o mesmo número de processo aparece com outra parte nas fontes: KELLE REGINA MAIA DIAS",
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "90003550420138100079",
+   "processo_formatado": "9000355-04.2013.8.10.0079",
+   "id_cliente": "CLI-081",
+   "cliente_nome": "MANOEL NAZARENO MARQUES DA LUZ",
+   "cpf": null,
+   "data_autuacao": "2013-07-29",
+   "ano_autuacao": 2013,
+   "comarca": "Cândido Mendes",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Expedir alvará",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001891420218100079",
+   "processo_formatado": "0800189-14.2021.8.10.0079",
+   "id_cliente": "CLI-092",
+   "cliente_nome": "MARIA DOS REMEDIOS GUIMARAES SOUSA",
+   "cpf": null,
+   "data_autuacao": "2021-03-16",
+   "ano_autuacao": 2021,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Para expedição de precatório/RPV",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001982420128100079",
+   "processo_formatado": "0000198-24.2012.8.10.0079",
+   "id_cliente": "CLI-072",
+   "cliente_nome": "MARIA GENITA DA SILVA CRUZ",
+   "cpf": "52890040330",
+   "data_autuacao": "2026-06-21",
+   "ano_autuacao": 2026,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "Para expedir RPV",
+   "pendencias": "REVISÃO NECESSÁRIA. tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": "REVISÃO NECESSÁRIA",
+   "motivo_quarentena": "o mesmo número de processo aparece com outra parte nas fontes: KELLE REGINA MAIA DIAS",
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001926620218100079",
+   "processo_formatado": "0800192-66.2021.8.10.0079",
+   "id_cliente": "CLI-095",
+   "cliente_nome": "MARIA JEANES GUIMARAES SOUSA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2021,
+   "comarca": "Cândido Mendes",
+   "expediente": "PRECATÓRIO / BLOQUEIO",
+   "categorias": [
+    "PRECATORIO",
+    "BLOQUEIO"
+   ],
+   "tipo_beneficio": "MUNICÍPIO DE CÂNDIDO MENDES\nPRECATÓRIO",
+   "status_providencia": "AGUARDANDO BLOQUEIO\nPRECATÓRIO - EMBARGOS\nCONCLUSO PARA DECISÃO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006066420218100079",
+   "processo_formatado": "0800606-64.2021.8.10.0079",
+   "id_cliente": "CLI-101",
+   "cliente_nome": "MARIA MARGARIDA DE MELO",
+   "cpf": null,
+   "data_autuacao": "2021-09-06",
+   "ano_autuacao": 2021,
+   "comarca": "Cândido Mendes",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "ALVARÁ\nPara expedição do alvará de levantamento",
+   "pendencias": "CPF, tipo de benefício",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004795820238100079",
+   "processo_formatado": "0800479-58.2023.8.10.0079",
+   "id_cliente": "CLI-118",
+   "cliente_nome": "PAULO RONALDO DA SILVA FREITAS",
+   "cpf": null,
+   "data_autuacao": "2026-06-21",
+   "ano_autuacao": 2026,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV\nPara expedir RPV",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08006824920258100079",
+   "processo_formatado": "0800682-49.2025.8.10.0079",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": "2025-06-15",
+   "ano_autuacao": 2025,
+   "comarca": "Cândido Mendes",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIDO - VERIFICAR SE JÁ FOI DEPOSITADO\nExpedido e não transferido para conta\nIRPF JÁ FOI DESCONTADO",
+   "pendencias": "CPF",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08007708720258100079",
+   "processo_formatado": "0800770-87.2025.8.10.0079",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Cândido Mendes",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00164362320185160005",
+   "processo_formatado": "0016436-23.2018.5.16.0005",
+   "id_cliente": "CLI-022",
+   "cliente_nome": "CLAUDIO BENEDITO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2018,
+   "comarca": "5ª Vara do Trabalho",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TRT - ACORDO",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08009500720198100082",
+   "processo_formatado": "0800950-07.2019.8.10.0082",
+   "id_cliente": "CLI-002",
+   "cliente_nome": "ADEVALDO FERREIRA GATINHO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2019,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "HERDEIRAS RECEBERAM\nPAGO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004824720178100082",
+   "processo_formatado": "0000482-47.2017.8.10.0082",
+   "id_cliente": "CLI-003",
+   "cliente_nome": "ADMOCIR LOPES SOUSA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "DIVIDIDO ENTRE OS HERDEIROS",
+   "status_providencia": "RECEBERAM",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003212820228100082",
+   "processo_formatado": "0800321-28.2022.8.10.0082",
+   "id_cliente": "CLI-017",
+   "cliente_nome": "BENEDITO DOS SANTOS PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR INVALIDEZ",
+   "status_providencia": "ALVARÁ EXPEDIDO\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001591320158100082",
+   "processo_formatado": "0000159-13.2015.8.10.0082",
+   "id_cliente": "CLI-029",
+   "cliente_nome": "DJALMA DE OLIVEIRA PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": null,
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, tipo de benefício, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00005916620148100082",
+   "processo_formatado": "0000591-66.2014.8.10.0082",
+   "id_cliente": "CLI-035",
+   "cliente_nome": "ELCILEIA DA SILVA SOUSA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2014,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "JC",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003695520208100082",
+   "processo_formatado": "0800369-55.2020.8.10.0082",
+   "id_cliente": "CLI-048",
+   "cliente_nome": "GRACILENE MAIA GOMES",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "JC",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006877620178100082",
+   "processo_formatado": "0000687-76.2017.8.10.0082",
+   "id_cliente": "CLI-055",
+   "cliente_nome": "IZAURO NASINO VINHAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006886120178100082",
+   "processo_formatado": "0000688-61.2017.8.10.0082",
+   "id_cliente": "CLI-055",
+   "cliente_nome": "IZAURO NASINO VINHAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006903120178100082",
+   "processo_formatado": "0000690-31.2017.8.10.0082",
+   "id_cliente": "CLI-055",
+   "cliente_nome": "IZAURO NASINO VINHAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00004772520178100082",
+   "processo_formatado": "0000477-25.2017.8.10.0082",
+   "id_cliente": "CLI-062",
+   "cliente_nome": "JOSE DE RIBAMAR PEREIRA GOMES",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2017,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "EXPEDIDO ALVARÁ\nPAGO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08000537120228100082",
+   "processo_formatado": "0800053-71.2022.8.10.0082",
+   "id_cliente": "CLI-073",
+   "cliente_nome": "LINDINALVA TEIXEIRA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "FALTA INTIMAR PARTES\nEXPEDIDO RPV - RECEBEU O VALOR",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08014206220248100082",
+   "processo_formatado": "0801420-62.2024.8.10.0082",
+   "id_cliente": "CLI-077",
+   "cliente_nome": "LUCIDALVA PEIXOTO DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2024,
+   "comarca": "Carutapera",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "INSS\nDEPOSITADO - CONCLUSÃO PARA EXPEDIR ALVARÁ",
+   "status_providencia": "RPV EXPEDIDO - PRAZO 01/09 PARA O INSS\nRECEBIDO\nJÁ RECEBEU\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": "01/09",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08000967620208100082",
+   "processo_formatado": "0800096-76.2020.8.10.0082",
+   "id_cliente": "CLI-079",
+   "cliente_nome": "MADALENA DO CARMO FERREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE\nDEPOSITADO - ALVARÁ",
+   "status_providencia": "AGUARDANDO ASSINATURA DA JUÍZA\nRECEBIDO\nEXPEDIDO RPV - RECEBEU\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00009123320168100082",
+   "processo_formatado": "0000912-33.2016.8.10.0082",
+   "id_cliente": "CLI-096",
+   "cliente_nome": "MARIA JOSÉ CORREIA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Carutapera",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "PENSÃO POR MORTE",
+   "status_providencia": "FALAR SECRETARIA PARA INTIMAR\nEXPEDIDO RPV - RECEBEU O VALOR",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004483420208100082",
+   "processo_formatado": "0800448-34.2020.8.10.0082",
+   "id_cliente": "CLI-105",
+   "cliente_nome": "MARIA ROSA MARTINS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE\nTJMA",
+   "status_providencia": "JUNTADO O CPF REGULAR\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006098720148100082",
+   "processo_formatado": "0000609-87.2014.8.10.0082",
+   "id_cliente": "CLI-117",
+   "cliente_nome": "OZENITE DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2014,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "ARQUIVADO\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08003808420208100082",
+   "processo_formatado": "0800380-84.2020.8.10.0082",
+   "id_cliente": "CLI-125",
+   "cliente_nome": "SAMARA BRITO PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "EXPEDIDO ALVARÁ\nPAGO",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08004267320208100082",
+   "processo_formatado": "0800426-73.2020.8.10.0082",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "ESTADO DO MARANHÃO",
+   "status_providencia": "RECEBEU EM ABRIL",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00007426120168100082",
+   "processo_formatado": "0000742-61.2016.8.10.0082",
+   "id_cliente": "CLI-136",
+   "cliente_nome": "ZENEIDE MENDES DA LUZ",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Carutapera",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": null,
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, tipo de benefício, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08002381620258100079",
+   "processo_formatado": "0800238-16.2025.8.10.0079",
+   "id_cliente": "CLI-036",
+   "cliente_nome": "ELIANA DE LIMA ALMEIDA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Cândido Mendes",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "ACORDO\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00017975620168100079",
+   "processo_formatado": "0001797-56.2016.8.10.0079",
+   "id_cliente": "CLI-067",
+   "cliente_nome": "JOSÉ MONTEIRO DE PAIVA (PAIVA CONSTRUÇÃO)",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2016,
+   "comarca": "Cândido Mendes",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": null,
+   "status_providencia": "RECEBEU",
+   "pendencias": "CPF, tipo de benefício, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08001618020208100079",
+   "processo_formatado": "0800161-80.2020.8.10.0079",
+   "id_cliente": "CLI-120",
+   "cliente_nome": "RAIMUNDO EDSON FERNANDES AMORIM",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Cândido Mendes",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE",
+   "status_providencia": "RPV EXPEDIDO\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10709520320254013700",
+   "processo_formatado": "1070952-03.2025.4.01.3700",
+   "id_cliente": "CLI-107",
+   "cliente_nome": "MARIENE SILVA DA CONCEICAO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Seção Judiciária do Maranhão",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "RPV",
+   "status_providencia": "RECEBEU\nRECEBEU\n0067992-53.2026.4.01.9198 (RPV) autuado no tribunal (26/02/2026 - PROCESSO AUTUADO) [Planilha / RPV CARUTAPERA]",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10101605420234013700",
+   "processo_formatado": "1010160-54.2023.4.01.3700",
+   "id_cliente": "CLI-110",
+   "cliente_nome": "MOACIR BATISTA DE ANDRADE",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Seção Judiciária do Maranhão",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "JF / RPV EXPEDIDO",
+   "status_providencia": "RECEBEU\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10568402920254013700",
+   "processo_formatado": "1056840-29.2025.4.01.3700",
+   "id_cliente": "CLI-132",
+   "cliente_nome": "VALDEMAR COSTA DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Seção Judiciária do Maranhão",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TRF1",
+   "status_providencia": "HOMOLOGAR ACORDO\nRECEBEU",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Recebidos",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00161454720235160005",
+   "processo_formatado": "0016145-47.2023.5.16.0005",
+   "id_cliente": "CLI-093",
+   "cliente_nome": "MARIA ERILDE SOUSA PEREIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "5ª Vara do Trabalho",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "RT",
+   "status_providencia": "AGUARDANDO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "01056004820085160005",
+   "processo_formatado": "0105600-48.2008.5.16.0005",
+   "id_cliente": "CLI-116",
+   "cliente_nome": "ODORICO LEITE DE SOUZA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2008,
+   "comarca": "5ª Vara do Trabalho",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TRT",
+   "status_providencia": "FALTA EXPEDIR ALVARÁ\nPRAZO ATÉ 25/02/26",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": "2026-02-25",
+   "datas_sem_ano": "02/26",
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00317365420148140301",
+   "processo_formatado": "0031736-54.2014.8.14.0301",
+   "id_cliente": "CLI-042",
+   "cliente_nome": "FELIPE EDUARDO LIMA CHAVES",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2014,
+   "comarca": "Belém",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJPA",
+   "status_providencia": "AGUARDANDO EXPEDIÇÃO",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00593982720138140301",
+   "processo_formatado": "0059398-27.2013.8.14.0301",
+   "id_cliente": "CLI-113",
+   "cliente_nome": "NELSON DA SILVA MARTINS CARNEIRO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2013,
+   "comarca": "Belém",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJPA",
+   "status_providencia": "AGUARDANDO\nEXPEDIR ALVARÁ",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001516220138100096",
+   "processo_formatado": "0000151-62.2013.8.10.0096",
+   "id_cliente": "CLI-034",
+   "cliente_nome": "EDNA REIS DE AZEVEDO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2013,
+   "comarca": "Maracaçumé",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR ALVARÁ",
+   "status_providencia": "JÁ SOLICITADO SALDO REMANESCENTE",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08008853320208100096",
+   "processo_formatado": "0800885-33.2020.8.10.0096",
+   "id_cliente": "CLI-044",
+   "cliente_nome": "FRANCISCO PINTO DA SILVA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Maracaçumé",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR RPV/PRECATÓRIO",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00006458720148100096",
+   "processo_formatado": "0000645-87.2014.8.10.0096",
+   "id_cliente": "CLI-075",
+   "cliente_nome": "LUCELINA SOARES DOS SANTOS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2014,
+   "comarca": "Maracaçumé",
+   "expediente": "RPV / ALVARÁ",
+   "categorias": [
+    "RPV",
+    "ALVARA"
+   ],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": "RPV\nACOMPANHAR EXPEDIÇÃO DE ALVARÁ",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001239420138100096",
+   "processo_formatado": "0000123-94.2013.8.10.0096",
+   "id_cliente": "CLI-124",
+   "cliente_nome": "RUBENITE DE MESQUITA ARAUJO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2013,
+   "comarca": "Maracaçumé",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR ALVARÁ",
+   "status_providencia": "JÁ SOLICITADO SALDO REMANESCENTE",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00001723820138100096",
+   "processo_formatado": "0000172-38.2013.8.10.0096",
+   "id_cliente": "CLI-130",
+   "cliente_nome": "TALMITELSON OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2013,
+   "comarca": "Maracaçumé",
+   "expediente": "ALVARÁ",
+   "categorias": [
+    "ALVARA"
+   ],
+   "tipo_beneficio": "AGUARDANDO PRAZO DO MUNICÍPIO PARA EXPEDIR ALVARÁ",
+   "status_providencia": "TEM EMBARGOS DE DECLARAÇÃO PROTOCOLADOS",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084261220238100000",
+   "processo_formatado": "0808426-12.2023.8.10.0000",
+   "id_cliente": "CLI-008",
+   "cliente_nome": "ANA CELIA DOS REIS DE JESUS",
+   "cpf": "78151554304",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 781.515.543-04\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084227220238100000",
+   "processo_formatado": "0808422-72.2023.8.10.0000",
+   "id_cliente": "CLI-015",
+   "cliente_nome": "ASSUNTA DE JESUS FOICINHO",
+   "cpf": "61714615391",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 617.146.153-91\nOK - AG. 5227-2, CC 0513959-7, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084279420238100000",
+   "processo_formatado": "0808427-94.2023.8.10.0000",
+   "id_cliente": "CLI-021",
+   "cliente_nome": "CLAUDEMIR RIBEIRO PINHEIRO",
+   "cpf": "47168269372",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 471.682.693-72\nOK - AG. 5227-2, CC 0513568-0",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084321920238100000",
+   "processo_formatado": "0808432-19.2023.8.10.0000",
+   "id_cliente": "CLI-021",
+   "cliente_nome": "CLAUDEMIR RIBEIRO PINHEIRO",
+   "cpf": "47168269372",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 471.682.693-72\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084252720238100000",
+   "processo_formatado": "0808425-27.2023.8.10.0000",
+   "id_cliente": "CLI-024",
+   "cliente_nome": "DAILON SANTOS SILVA",
+   "cpf": "00496246364",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 004.962.463-64\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08253430920238100000",
+   "processo_formatado": "0825343-09.2023.8.10.0000",
+   "id_cliente": "CLI-038",
+   "cliente_nome": "ELMA MOREIRA LIMA",
+   "cpf": "35197153334",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 351.971.533-34\nOK - AG. 5227-2, CC 0511795-0, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084296420238100000",
+   "processo_formatado": "0808429-64.2023.8.10.0000",
+   "id_cliente": "CLI-056",
+   "cliente_nome": "JACINEIDE DE ALMEIDA SILVA",
+   "cpf": "90554272334",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 905.542.723-34\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08253422420238100000",
+   "processo_formatado": "0825342-24.2023.8.10.0000",
+   "id_cliente": "CLI-057",
+   "cliente_nome": "JAIRON CESAR QUADROS VIEIRA",
+   "cpf": "68530234391",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 685.302.343-91\nOK - AG. 5227, CC 0512572-3, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084200520238100000",
+   "processo_formatado": "0808420-05.2023.8.10.0000",
+   "id_cliente": "CLI-063",
+   "cliente_nome": "JOSÉ GILDENIR DA SILVA",
+   "cpf": "50782304320",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 507.823.043-20\nOK - AG. 5227-2, CC 0513569-9, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08135787020258100000",
+   "processo_formatado": "0813578-70.2025.8.10.0000",
+   "id_cliente": "CLI-065",
+   "cliente_nome": "JOSE LUIS LIMA MARTINS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084330420238100000",
+   "processo_formatado": "0808433-04.2023.8.10.0000",
+   "id_cliente": "CLI-076",
+   "cliente_nome": "LUCICLENE COSTA PEREIRA",
+   "cpf": "42970601249",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 429.706.012-49\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08135751820258100000",
+   "processo_formatado": "0813575-18.2025.8.10.0000",
+   "id_cliente": "CLI-091",
+   "cliente_nome": "MARIA DO ROSARIO DA SILVA LIMA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084244220238100000",
+   "processo_formatado": "0808424-42.2023.8.10.0000",
+   "id_cliente": "CLI-104",
+   "cliente_nome": "MARIA RITA CAVALCANTE CARDOSO",
+   "cpf": "22711392287",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 227.113.922-87\nOK\nAG. 5227-2, CC 0513183-9, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08253405420238100000",
+   "processo_formatado": "0825340-54.2023.8.10.0000",
+   "id_cliente": "CLI-119",
+   "cliente_nome": "RAIMUNDO BRÍGIDO DE JESUS NETO",
+   "cpf": "77913477334",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 779.134.773-34\nOK - AG. 5227, CC 512965-6, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084304920238100000",
+   "processo_formatado": "0808430-49.2023.8.10.0000",
+   "id_cliente": "CLI-127",
+   "cliente_nome": "SONIA ANDREA SOUSA DE JESUS",
+   "cpf": "00542351382",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 005.423.513-82\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08021462020268100000",
+   "processo_formatado": "0802146-20.2026.8.10.0000",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2026,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": "TJMA",
+   "status_providencia": null,
+   "pendencias": "CPF, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084348620238100000",
+   "processo_formatado": "0808434-86.2023.8.10.0000",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": "76281191315",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 762.811.913-15\nOK - AG. 1049, CC 19954-0, Bradesco",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084357120238100000",
+   "processo_formatado": "0808435-71.2023.8.10.0000",
+   "id_cliente": "CLI-129",
+   "cliente_nome": "SUELI PEREIRA DIAS",
+   "cpf": "76281191315",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 762.811.913-15\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "08084313420238100000",
+   "processo_formatado": "0808431-34.2023.8.10.0000",
+   "id_cliente": "CLI-133",
+   "cliente_nome": "VALDEMIR TEIXEIRA FILHO",
+   "cpf": "72165138353",
+   "data_autuacao": null,
+   "ano_autuacao": 2023,
+   "comarca": "Segundo grau / Coordenadoria",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "COORD. PRECATÓRIO",
+   "status_providencia": "CPF 721.651.383-53\nOK",
+   "pendencias": "dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10240818520204013700",
+   "processo_formatado": "1024081-85.2020.4.01.3700",
+   "id_cliente": "CLI-086",
+   "cliente_nome": "MARIA DE FÁTIMA ALVES VIANA CRUZ",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2020,
+   "comarca": "Seção Judiciária do Maranhão",
+   "expediente": "PRECATÓRIO",
+   "categorias": [
+    "PRECATORIO"
+   ],
+   "tipo_beneficio": "APOSENTADORIA POR IDADE\nTRF1",
+   "status_providencia": "PRECATÓRIO\n0624740-82.2025.4.01.9198 (PRC) autuado no tribunal (PROPOSTA ORÇAMENTÁRIA ENVIADA AO CJF EM 13/02/2026) [Planilha / PRECATÓRIO]",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10389732820224013700",
+   "processo_formatado": "1038973-28.2022.4.01.3700",
+   "id_cliente": "CLI-122",
+   "cliente_nome": "RAIMUNDO NONATO DA SILVA CARDOSO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2022,
+   "comarca": "Seção Judiciária do Maranhão",
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": null,
+   "status_providencia": "EXPEDIDO RPV",
+   "pendencias": "CPF, tipo de benefício, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "10409572420254013900",
+   "processo_formatado": "1040957-24.2025.4.01.3900",
+   "id_cliente": "CLI-131",
+   "cliente_nome": "TIMOTEO PEREIRA BRITO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2025,
+   "comarca": "Seção Judiciária do Pará",
+   "expediente": null,
+   "categorias": [],
+   "tipo_beneficio": null,
+   "status_providencia": null,
+   "pendencias": "CPF, tipo de benefício, status, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "00045878720158100001",
+   "processo_formatado": "0004587-87.2015.8.10.0001",
+   "id_cliente": "CLI-064",
+   "cliente_nome": "JOSE GILMAR MOURAO ARAGAO",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": 2015,
+   "comarca": "São Luís",
+   "expediente": "PRECATÓRIO / RPV",
+   "categorias": [
+    "PRECATORIO",
+    "RPV"
+   ],
+   "tipo_beneficio": "FALTA EXPEDIR RPV/PRECATÓRIO",
+   "status_providencia": "AGUARDANDO PRAZO - 20/05/2026",
+   "pendencias": "CPF, dia e mês da autuação",
+   "prazo": "2026-05-20",
+   "datas_sem_ano": null,
+   "situacao": null,
+   "motivo_quarentena": null,
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  },
+  {
+   "processo_cnj": "",
+   "processo_formatado": "",
+   "id_cliente": null,
+   "cliente_nome": "MARIA NIRA MOREIRA DE OLIVEIRA",
+   "cpf": null,
+   "data_autuacao": null,
+   "ano_autuacao": null,
+   "comarca": null,
+   "expediente": "RPV",
+   "categorias": [
+    "RPV"
+   ],
+   "tipo_beneficio": "AUXÍLIO-DOENÇA",
+   "status_providencia": "AGUARDANDO PRAZO PARA EXPEDIR RPV - JUNTADA PLANILHA",
+   "pendencias": "REVISÃO NECESSÁRIA. número do processo, CPF, dia e mês da autuação",
+   "prazo": null,
+   "datas_sem_ano": null,
+   "situacao": "REVISÃO NECESSÁRIA",
+   "motivo_quarentena": "marcado como revisão necessária na base",
+   "secao": "Outras comarcas",
+   "observacao_origem": null
+  }
+ ],
+ "log_unificacao": [
+  {
+   "Tipo de ajuste": "Número CNJ corrigido",
+   "Registro": "0800968-86.2023.10.0082 → 0800968-86.2023.8.10.0082",
+   "O que foi feito": "faltou o dígito do segmento J (justiça estadual = 8). Fonte do registro: Planilha / RPV CARUTAPERA."
+  },
+  {
+   "Tipo de ajuste": "Número CNJ corrigido",
+   "Registro": "0000721.85.2016.8.10.0082 → 0000721-85.2016.8.10.0082",
+   "O que foi feito": "separador do dígito verificador com ponto em vez de hífen. Fonte do registro: Planilha / RPV CARUTAPERA."
+  },
+  {
+   "Tipo de ajuste": "Número CNJ corrigido",
+   "Registro": "0800770-87.2025.10.10.0079 → 0800770-87.2025.8.10.0079",
+   "O que foi feito": "segmento J digitado como 10 em vez de 8. Fonte do registro: Planilha / RPV CÂNDIDO MENDES."
+  },
+  {
+   "Tipo de ajuste": "Número CNJ corrigido",
+   "Registro": "0000477-25.2017.10.0082 → 0000477-25.2017.8.10.0082",
+   "O que foi feito": "faltou o dígito do segmento J (justiça estadual = 8). Fonte do registro: Planilha / PLANILHA ALVARÁ."
+  },
+  {
+   "Tipo de ajuste": "Número CNJ corrigido",
+   "Registro": "080068-49.2025.8.10.0079 → 0800682-49.2025.8.10.0079",
+   "O que foi feito": "número truncado na lista do PJe; confere com o registro da planilha (SUELI PEREIRA DIAS x ESTADO, expedido em 15/06/2025). Fonte do registro: Lista PJe Cândido Mendes / ALVARÁ."
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800096-76.2020.8.10.0082",
+   "O que foi feito": "MADALENA DO CARMO FERREIRA / MADALENA DO CARMO FERREIRA (61 ANOS) — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800096-76.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA RECEBIDO; Planilha / RPV CARUTAPERA RECEBIDO"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800448-34.2020.8.10.0082",
+   "O que foi feito": "MARIA ROSA MARTINS / MARIA ROSA MARTINS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800448-34.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA RECEBIDO; Planilha / PLANILHA ALVARÁ"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0801420-62.2024.8.10.0082",
+   "O que foi feito": "LUCIDALVA PEIXOTO DA SILVA / LUCIDALVA PEIXOTO DA SILVA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0801420-62.2024.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA RECEBIDO; Planilha / RPV CARUTAPERA RECEBIDO"
+  },
+  {
+   "Tipo de ajuste": "RPV/precatório vinculado",
+   "Registro": "1070952-03.2025.4.01.3700",
+   "O que foi feito": "0067992-53.2026.4.01.9198 (RPV) deixou de ser lançado como cliente e passou a constar como expedição do processo de origem"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800204-76.2018.8.10.0082",
+   "O que foi feito": "EDILTON CORREIA AGUIAR / EDILTON CORREIA AGUIAR — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800204-76.2018.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800662-54.2022.8.10.0082",
+   "O que foi feito": "LINDOVAL DE JESUS PASSOS / LINDOVAL DE JESUS PASSOS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800662-54.2022.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800688-86.2021.8.10.0082",
+   "O que foi feito": "DALVA ROSA CARVALHO CALADO / DALVA ROSA DE CARVALHO CALADO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800688-86.2021.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0002342-83.2017.8.10.0082",
+   "O que foi feito": "MATUZALEM SILVA FERREIRA / MATUZALEM SILVA FERREIRA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0002342-83.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800189-39.2020.8.10.0082",
+   "O que foi feito": "DIANA PAIXÃO DO ROSARIO / DIANA PAIXAO DO ROSARIO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800189-39.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "RPV/precatório vinculado",
+   "Registro": "0800189-39.2020.8.10.0082",
+   "O que foi feito": "0653458-89.2025.4.01.9198 (PRC) deixou de ser lançado como cliente e passou a constar como expedição do processo de origem"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0001141-56.2017.8.10.0082",
+   "O que foi feito": "DALVA ROSA CARVALHO CALADO / DALVA ROSA DE CARVALHO CALADO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0001141-56.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800612-33.2019.8.10.0082",
+   "O que foi feito": "DENISE DO SOCORRO BESSA TEIXEIRA / DENISE DO SOCORRO BESSA TEIXEIRA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800612-33.2019.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Planilha / PRECATÓRIO"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800514-14.2020.8.10.0082",
+   "O que foi feito": "MAURINO DOS SANTOS / MAURINO DOS SANTOS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800514-14.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "1024081-85.2020.4.01.3700",
+   "O que foi feito": "MARIA DE FÁTIMA ALVES VIANA CRUZ / MARIA DE FATIMA ALVES VIANA CRUZ — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "1024081-85.2020.4.01.3700",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Planilha / PRECATÓRIO"
+  },
+  {
+   "Tipo de ajuste": "RPV/precatório vinculado",
+   "Registro": "1024081-85.2020.4.01.3700",
+   "O que foi feito": "0624740-82.2025.4.01.9198 (PRC) deixou de ser lançado como cliente e passou a constar como expedição do processo de origem"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000500-68.2017.8.10.0082",
+   "O que foi feito": "NAZARENO RODRIGUES BRAUNA / NAZARENO RODRIGUES BRAUNA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000500-68.2017.8.10.0082",
+   "O que foi feito": "NAZARENO RODRIGUES BRAUNA / NAZARENO RODRIGUES BRAUNA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000500-68.2017.8.10.0082",
+   "O que foi feito": "3 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800516-81.2020.8.10.0082",
+   "O que foi feito": "MARIA MADALENA FERREIRA / MARIA MADALENA FERREIRA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800516-81.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800054-90.2021.8.10.0082",
+   "O que foi feito": "IDELCINA SILVA MENDONCA / IDELCINA SILVA MENDONÇA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800054-90.2021.8.10.0082",
+   "O que foi feito": "IDELCINA SILVA MENDONCA / IDELCINA SILVA MENDONCA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800054-90.2021.8.10.0082",
+   "O que foi feito": "3 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000489-39.2017.8.10.0082",
+   "O que foi feito": "CARMEM REGINA FERREIRA PEREIRA / CARMEM REGINA FERREIRA PEREIRA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000489-39.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800391-40.2025.8.10.0082",
+   "O que foi feito": "SUELI PEREIRA DIAS X ESTADO DO MA / SUELI PEREIRA DIAS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800391-40.2025.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0801090-31.2025.8.10.0082",
+   "O que foi feito": "ANTONIO RIBAMAR DOS SANTOS / ANTONIO RIBAMAR DOS SANTOS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0801090-31.2025.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CARUTAPERA; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800192-66.2021.8.10.0079",
+   "O que foi feito": "MARIA JEANES GUIMARAES SOUSA / MARIA JEANES GUIMARAES SOUSA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800192-66.2021.8.10.0079",
+   "O que foi feito": "MARIA JEANES GUIMARAES SOUSA / MARIA JEANES GUIMARAES SOUSA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800192-66.2021.8.10.0079",
+   "O que foi feito": "3 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Planilha / RPV CÂNDIDO MENDES; Planilha / PRECATÓRIO"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000495-65.2011.8.10.0079",
+   "O que foi feito": "ANA MARIA BRITO COSTA / ANA MARIA BRITO COSTA e outros (1) — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000495-65.2011.8.10.0079",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / RPV"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800495-80.2021.8.10.0079",
+   "O que foi feito": "CATARINA NOGUEIRA PAIXAO / CATARINA NOGUEIRA PAIXAO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800495-80.2021.8.10.0079",
+   "O que foi feito": "CATARINA NOGUEIRA PAIXAO / CATARINA NOGUEIRA PAIXAO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800495-80.2021.8.10.0079",
+   "O que foi feito": "3 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / RPV; Lista PJe Cândido Mendes / PRECATÓRIO"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000200-91.2012.8.10.0079",
+   "O que foi feito": "ANTONIO NASCIMENTO BARROS E OUTROS / ANTONIO DO NASCIMENTO BARROS E MARIA AMORIM MARTINS X MUNICÍPIO DE CÂNDIDO MENDES — nome incompleto em uma das fontes"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000200-91.2012.8.10.0079",
+   "O que foi feito": "ANTONIO NASCIMENTO BARROS E OUTROS / ANTONIO NASCIMENTO BARROS e outros — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000200-91.2012.8.10.0079",
+   "O que foi feito": "3 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Planilha / PRECATÓRIO; Lista PJe Cândido Mendes / RPV"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800682-49.2025.8.10.0079",
+   "O que foi feito": "SUELI PEREIRA DIAS X ESTADO DO MARANHÃO / SUELI PEREIRA DIAS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800682-49.2025.8.10.0079",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / ALVARÁ"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0813575-18.2025.8.10.0000",
+   "O que foi feito": "MARIA DO ROSARIO DA SILVA LIMA X MUNICÍPIO DE GOV. NUNES FREIRE / MARIA DO ROSARIO DA SILVA LIMA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0813575-18.2025.8.10.0000",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Planilha / PRECATÓRIO"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800480-43.2023.8.10.0079",
+   "O que foi feito": "ANA DEUSA LIMA ALMEIDA / ANA DEUSA LIMA ALMEIDA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800480-43.2023.8.10.0079",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / RPV"
+  },
+  {
+   "Tipo de ajuste": "RPV/precatório vinculado",
+   "Registro": "0800786-46.2022.8.10.0079",
+   "O que foi feito": "0470645-94.2025.4.01.9198 (PRC) deixou de ser lançado como cliente e passou a constar como expedição do processo de origem"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800479-58.2023.8.10.0079",
+   "O que foi feito": "PAULO RONALDO DA SILVA FREITAS / PAULO RONALDO DA SILVA FREITAS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800479-58.2023.8.10.0079",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / RPV"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800606-64.2021.8.10.0079",
+   "O que foi feito": "MARIA MARGARIDA DE MELO / MARIA MARGARIDA DE MELO — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800606-64.2021.8.10.0079",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / RPV CÂNDIDO MENDES; Lista PJe Cândido Mendes / ALVARÁ"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0105600-48.2008.5.16.0005",
+   "O que foi feito": "ODORICO LEITE DE SOUZA / ODORICO LEITE DE SOUZA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0105600-48.2008.5.16.0005",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Planilha / PLANILHA ALVARÁ"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800379-02.2020.8.10.0082",
+   "O que foi feito": "MAGNA SILVA PINTO COSTA / MAGNA SILVA PINTO — nome incompleto em uma das fontes"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800379-02.2020.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000495-46.2017.8.10.0082",
+   "O que foi feito": "EDILENE PINHEIRO DOS SANTOS / EDILENE PINHEIRO DOS SANTOS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000495-46.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000493-76.2017.8.10.0082",
+   "O que foi feito": "JANICLEIA DA SILVA SOUSA / JANICEIA DA SILVA SOUSA — erro de digitação: JANICLEIA / JANICEIA"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000493-76.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000488-54.2017.8.10.0082",
+   "O que foi feito": "RICHARD ALVES PEREIRA / RICHARD ALVES PEREIRA — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000488-54.2017.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0000603-80.2014.8.10.0082",
+   "O que foi feito": "MARIA LINDIONEZA DA SILVA NUNES e outros / MARIA LINDIONEZA DA SILVA NUNES e outros (1) — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0000603-80.2014.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0800819-56.2024.8.10.0082",
+   "O que foi feito": "LUIZ DOS SANTOS / LUIZ DOS SANTOS — grafia equivalente"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0800819-56.2024.8.10.0082",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PLANILHA ALVARÁ; Lista PJe Carutapera"
+  },
+  {
+   "Tipo de ajuste": "Nome unificado",
+   "Registro": "0808424-42.2023.8.10.0000",
+   "O que foi feito": "MARIA RITA CAVALCANTE CARDOSO / MARIA RITA CAVALCANTE — nome incompleto em uma das fontes"
+  },
+  {
+   "Tipo de ajuste": "Registros unificados",
+   "Registro": "0808424-42.2023.8.10.0000",
+   "O que foi feito": "2 lançamentos fundidos em um: Planilha / PRECATÓRIO EXPEDIDO; Planilha / PRECATÓRIO"
+  }
+ ]
+}

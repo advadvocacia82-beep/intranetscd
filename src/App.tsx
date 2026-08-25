@@ -86,6 +86,7 @@ import AuditoriaAdvbox from "@/pages/financeiro/AuditoriaAdvbox";
 import TransacoesPage from "@/pages/financeiro/TransacoesPage";
 import Inadimplencia from "@/pages/financeiro/Inadimplencia";
 import PrecatoriosRpv from "@/pages/financeiro/PrecatoriosRpv";
+import BaseUnificada from "@/pages/financeiro/BaseUnificada";
 import OnboardingHome from "@/pages/onboarding/OnboardingHome";
 import AulaView from "@/pages/onboarding/AulaView";
 import FluxosEscritorio from "@/pages/onboarding/FluxosEscritorio";
@@ -342,6 +343,7 @@ const App = () => (
                 <Route path="/financeiro/cobrancas-advbox" element={<FinancialProtectedRoute><GestaoCobrancas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/inadimplencia" element={<FinancialProtectedRoute><Inadimplencia /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorios-rpv" element={<Navigate to="/financeiro/precatorios-rpv/precatorios" replace />} />
+                <Route path="/financeiro/precatorios-rpv/base-unificada" element={<FinancialProtectedRoute><BaseUnificada /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorios-rpv/:categoria" element={<FinancialProtectedRoute><PrecatoriosRpv /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorio-gerencial" element={<FinancialProtectedRoute><RelatorioGerencial /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorios" element={<FinancialProtectedRoute><RelatoriosFinanceiros /></FinancialProtectedRoute>} />

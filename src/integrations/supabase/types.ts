@@ -2552,6 +2552,161 @@ export type Database = {
         }
         Relationships: []
       }
+      base_clientes: {
+        Row: {
+          codigo_origem: string | null
+          cpf: string | null
+          created_at: string
+          id: string
+          nome: string
+          nome_normalizado: string
+          observacoes: string | null
+          outras_grafias: string[]
+          pendente_conferencia: boolean
+          updated_at: string
+        }
+        Insert: {
+          codigo_origem?: string | null
+          cpf?: string | null
+          created_at?: string
+          id?: string
+          nome: string
+          nome_normalizado: string
+          observacoes?: string | null
+          outras_grafias?: string[]
+          pendente_conferencia?: boolean
+          updated_at?: string
+        }
+        Update: {
+          codigo_origem?: string | null
+          cpf?: string | null
+          created_at?: string
+          id?: string
+          nome?: string
+          nome_normalizado?: string
+          observacoes?: string | null
+          outras_grafias?: string[]
+          pendente_conferencia?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      base_import_log: {
+        Row: {
+          acao: string
+          created_at: string
+          destino_id: string | null
+          detalhe: string | null
+          entidade: string
+          id: string
+          origem_id: string | null
+          run_id: string
+        }
+        Insert: {
+          acao: string
+          created_at?: string
+          destino_id?: string | null
+          detalhe?: string | null
+          entidade: string
+          id?: string
+          origem_id?: string | null
+          run_id: string
+        }
+        Update: {
+          acao?: string
+          created_at?: string
+          destino_id?: string | null
+          detalhe?: string | null
+          entidade?: string
+          id?: string
+          origem_id?: string | null
+          run_id?: string
+        }
+        Relationships: []
+      }
+      base_processos: {
+        Row: {
+          ano_autuacao: number | null
+          categorias: string[]
+          cliente_id: string | null
+          cnj_digitos: string
+          comarca: string | null
+          created_at: string
+          data_autuacao: string | null
+          datas_sem_ano: string | null
+          expediente: string | null
+          id: string
+          motivo_quarentena: string | null
+          numero_processo: string | null
+          observacoes: string | null
+          pendencias: string | null
+          prazo: string | null
+          quarentena: boolean
+          raw: Json | null
+          secao: string | null
+          situacao: string | null
+          status_providencia: string | null
+          tipo_beneficio: string | null
+          updated_at: string
+        }
+        Insert: {
+          ano_autuacao?: number | null
+          categorias?: string[]
+          cliente_id?: string | null
+          cnj_digitos: string
+          comarca?: string | null
+          created_at?: string
+          data_autuacao?: string | null
+          datas_sem_ano?: string | null
+          expediente?: string | null
+          id?: string
+          motivo_quarentena?: string | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          pendencias?: string | null
+          prazo?: string | null
+          quarentena?: boolean
+          raw?: Json | null
+          secao?: string | null
+          situacao?: string | null
+          status_providencia?: string | null
+          tipo_beneficio?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ano_autuacao?: number | null
+          categorias?: string[]
+          cliente_id?: string | null
+          cnj_digitos?: string
+          comarca?: string | null
+          created_at?: string
+          data_autuacao?: string | null
+          datas_sem_ano?: string | null
+          expediente?: string | null
+          id?: string
+          motivo_quarentena?: string | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          pendencias?: string | null
+          prazo?: string | null
+          quarentena?: boolean
+          raw?: Json | null
+          secao?: string | null
+          situacao?: string | null
+          status_providencia?: string | null
+          tipo_beneficio?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "base_processos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "base_clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       birthday_automation_settings: {
         Row: {
           auto_enabled: boolean
