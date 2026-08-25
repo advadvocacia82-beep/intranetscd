@@ -514,7 +514,7 @@ Deno.serve(async (req) => {
 
     const syncId = crypto.randomUUID();
     const { meta, wb } = await downloadWorkbook(fileId);
-    const [{ advboxNames, finNames }, existentesPorLinha] = await Promise.all([
+    const [clientLookupMaps, existentesPorLinha] = await Promise.all([
       carregarMapasDeClientes(sb),
       carregarRegistrosExistentes(sb),
     ]);
@@ -535,7 +535,19 @@ Deno.serve(async (req) => {
       for (let i = hi + 1; i < rows.length; i++) {
         const row = rows[i] || [];
         const numero_processo = txt(row, cols.numero_processo);
-        const nomeResolvido = resolveClientName(row, cols, numero_processo, advboxNames, finNames);
+        const linhaPlanilha = i + 1;
+        const existente = existentesPorLinha.get(`${categoria}¦${name}¦${linhaPlanilha}`);
+        const numero_documento = txt(row, cols.numero_documento);
+        const cpf = txt(row, cols.cpf);
+        const nomeResolvido = resolveClientName({
+          row,
+          cols,
+          numeroProcesso: numero_processo,
+          cpf,
+          numeroDocumento: numero_documento,
+          existente,
+          maps: clientLookupMaps,
+        });
         const beneficiario = nomeResolvido.beneficiario;
         const cliente = nomeResolvido.cliente;
         if (!numero_processo && !beneficiario && !cliente) continue;
@@ -546,7 +558,6 @@ Deno.serve(async (req) => {
         const situacao = txt(row, cols.situacao);
         const observacoes = txt(row, cols.observacoes);
         const tipo_beneficio = txt(row, cols.tipo_beneficio);
-        const numero_documento = txt(row, cols.numero_documento);
         const valor_bruto = parseValor(txt(row, cols.valor_bruto));
         const honorarios = parseValor(txt(row, cols.honorarios));
         let valor_liquido = parseValor(txt(row, cols.valor_liquido));
@@ -555,10 +566,7 @@ Deno.serve(async (req) => {
         const data_pagamento = parseData(dataPagTexto);
         const status = derivarStatus(situacao, observacoes, dataPagTexto, tipo_beneficio);
 
-        const linhaPlanilha = i + 1;
-        const existente = existentesPorLinha.get(`${categoria}¦${name}¦${linhaPlanilha}`);
-        const manualCliente = !!(existente?.overrides && Object.prototype.hasOwnProperty.call(existente.overrides, "cliente"));
-        const source: ClientNameSource = manualCliente ? "manual" : nomeResolvido.source;
+        const source: ClientNameSource = nomeResolvido.source;
         const chave = [categoria, name, linhaPlanilha, norm(numero_processo), norm(numero_documento)].join("¦");
 
         registros.push({
@@ -566,12 +574,13 @@ Deno.serve(async (req) => {
           numero_processo, beneficiario: beneficiario ?? cliente, cliente,
           client_name_source: source,
           numero_documento, orgao_julgador: txt(row, cols.orgao_julgador),
-          cpf: txt(row, cols.cpf), tipo_beneficio,
+          cpf, tipo_beneficio,
           dados_bancarios: txt(row, cols.dados_bancarios), chave_pix: txt(row, cols.chave_pix),
           valor_bruto, honorarios, valor_liquido,
           data_vencimento: parseData(txt(row, cols.data_vencimento)),
           data_pagamento, data_pagamento_texto: data_pagamento ? null : dataPagTexto,
           status, situacao, observacoes,
+          client_name_resolution_reason: nomeResolvido.reason,
           raw: { header: rows[hi], row },
           dedupe_key: existente?.dedupe_key ?? await sha1(chave),
           sync_id: syncId, synced_at: new Date().toISOString(),
