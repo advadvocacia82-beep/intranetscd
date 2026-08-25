@@ -386,8 +386,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       ? Number((valorBase / totalParcelas).toFixed(2))
       : valorBase;
 
+    if (tipo === "despesa" && aPagar && !dataPagamentoDespesa) {
+      toast.error("Informe a data do pagamento ou mude o status para Pendente / A pagar.");
+      return null;
+    }
+
     const baseStatus: "pago" | "pendente" =
       tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
+
 
     const baseRow: any = {
       tipo,
@@ -801,20 +807,38 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           </div>
         )}
 
-        {/* Despesa: opção "A pagar" (desmarcada por padrão, exclusiva de despesa) */}
+        {/* Despesa: status do lançamento (Pago ou Pendente/A pagar) */}
         {tipo === "despesa" && (
-          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 flex items-center gap-3">
-            <Checkbox
-              id="chk-a-pagar"
-              checked={aPagar}
-              onCheckedChange={(v) => setAPagar(v === true)}
-            />
-            <Label htmlFor="chk-a-pagar" className="cursor-pointer font-normal text-sm">
-              <span className="font-medium">A pagar</span>
-              <span className="text-muted-foreground"> — marcar para informar a data de pagamento (lançamento será marcado como Pago)</span>
+          <div className="border border-border/60 rounded-xl p-3.5 bg-muted/30 space-y-2">
+            <Label className="flex items-center gap-2">
+              Status da despesa *
+              <HelpTip text="Escolha se a despesa já foi paga (informe a data do pagamento) ou se está pendente/a pagar (mantém o vencimento)." />
             </Label>
+            <Select
+              value={aPagar ? "pago" : "pendente"}
+              onValueChange={(v) => {
+                const pago = v === "pago";
+                setAPagar(pago);
+                if (pago && !dataPagamentoDespesa) {
+                  setDataPagamentoDespesa(new Date().toISOString().slice(0, 10));
+                }
+                if (!pago) setDataPagamentoDespesa("");
+              }}
+            >
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pendente">Pendente / A pagar</SelectItem>
+                <SelectItem value="pago">Pago</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {aPagar
+                ? "Será salva como Pago na data de pagamento informada abaixo."
+                : "Será salva como Pendente, mantendo o vencimento. Você pode marcar como paga depois."}
+            </p>
           </div>
         )}
+
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
           <div className="space-y-2">

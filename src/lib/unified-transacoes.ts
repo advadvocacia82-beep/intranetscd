@@ -262,12 +262,27 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   const seen = new Set<string>();
   const out: UnifiedTx[] = [];
   for (const t of prioritized) {
+    // Lançamentos manuais internos NUNCA são deduplicados: cada um é um
+    // registro independente identificado pelo seu próprio id (UUID).
+    // A proteção contra duplicidade vale só para origens externas
+    // (Asaas / ADVBox), que possuem id externo próprio.
+    const isManual =
+      t.source === "internal" &&
+      !t.asaas_charge_id &&
+      !t.raw?.advbox_transaction_id &&
+      String(t.raw?.origem || "manual").toLowerCase() === "manual";
+    if (isManual) {
+      out.push(t);
+      continue;
+    }
+
     const cli = normalizeClienteKey(t.cliente_nome);
     const valor = Number(t.valor || 0).toFixed(2);
     const parc = extractParcela(t.descricao).label || "";
     const desc = (t.descricao || "").slice(0, 60).toLowerCase();
     const chargeKey = t.asaas_charge_id ? `chg:${t.asaas_charge_id}` : "";
-    const tail = cli ? "" : `|${desc}`;
+    // A descrição sempre integra a chave: valor + data + cliente jamais bastam.
+    const tail = `|${desc}`;
     const identityVenc = `${t.tipo}|${cli}|${valor}|v:${t.data_vencimento || ""}|${parc}${tail}`;
     const identityPago = t.data_pagamento
       ? `${t.tipo}|${cli}|${valor}|p:${t.data_pagamento}|${parc}${tail}`
@@ -282,6 +297,7 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
     if (identityPago) seen.add(identityPago);
     out.push(t);
   }
+
   // Mantém a ordem original de entrada para não afetar quem depende dela.
   const rank = new Map(merged.map((t, i) => [t.id, i]));
   return out.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
