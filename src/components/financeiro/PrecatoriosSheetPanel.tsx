@@ -347,7 +347,9 @@ export default function PrecatoriosSheetPanel({
                           <div className="flex items-center gap-1.5">
                             <span className="font-medium text-foreground truncate" title={nome(r)}>{nome(r)}</span>
                             {r.editado && (
-                              <PenLine className="h-3 w-3 text-primary shrink-0" title="Editado na intranet" />
+                              <span title="Editado na intranet" className="shrink-0 inline-flex">
+                                <PenLine className="h-3 w-3 text-primary" />
+                              </span>
                             )}
                           </div>
                           {r.beneficiario && r.cliente && r.beneficiario !== r.cliente && (
