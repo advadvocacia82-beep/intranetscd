@@ -229,7 +229,7 @@ export default function PrecatoriosSheetPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-muted-foreground">
           <SheetIcon className="h-3.5 w-3.5" />
-          <span>Fonte: Google Sheets{state?.file_name ? ` · ${state.file_name}` : ""}</span>
+          <span>Fonte: CLIENTES.csv + PROCESSOS.csv{state?.file_name ? ` · ${state.file_name}` : ""}</span>
           <span className="opacity-40">|</span>
           <span>Última sincronização: {fmtDateTime(state?.last_sync_at)}</span>
           {state?.ultimo_erro && <span className="text-destructive">| Último erro: {state.ultimo_erro}</span>}
