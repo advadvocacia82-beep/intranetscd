@@ -223,6 +223,7 @@ export function useInstalarModelo() {
         acao: "modelo_instalado",
         entidade: "flow_definitions",
         entidade_id: flowId,
+        entidade_nome: template.nome,
         detalhes: {
           template_id: template.id,
           papeis: Object.fromEntries(
@@ -230,7 +231,7 @@ export function useInstalarModelo() {
           ),
           grupo_acao: grupoAcao ?? null,
         },
-        user_id: sessao?.user?.id ?? null,
+        actor_id: sessao?.user?.id ?? null,
       });
 
       return flowId;
