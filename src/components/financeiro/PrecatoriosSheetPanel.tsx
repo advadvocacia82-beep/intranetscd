@@ -16,7 +16,6 @@ import {
   Search, RefreshCw, SlidersHorizontal, X, AlertTriangle, Download, FileSpreadsheet, FileDown, Eye,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { toast } from "sonner";
 import {
   CategoriaSheet, SheetRegistro, useSheetRegistros, useSheetSync, useSheetSyncState,
 } from "@/hooks/usePrecatoriosSheet";
@@ -259,7 +258,7 @@ export default function PrecatoriosSheetPanel({
             )}
 
             <Button size="sm" className="h-9 text-[13px]" disabled={sync.isPending}
-              onClick={() => sync.mutate(undefined, { onSuccess: () => setPage(0), onError: () => toast.error("Google Drive indisponível. Tente novamente em instantes.") })}>
+              onClick={() => sync.mutate(undefined, { onSuccess: () => setPage(0) })}>
               <RefreshCw className={`h-4 w-4 mr-1.5 ${sync.isPending ? "animate-spin" : ""}`} />
               {sync.isPending ? "Atualizando…" : "Atualizar dados"}
             </Button>
