@@ -34,6 +34,7 @@ import {
   Landmark,
   Coins,
   ScrollText,
+  Database,
   FileCheck,
   ClipboardList,
   FileSignature,
