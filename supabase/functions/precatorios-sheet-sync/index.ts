@@ -236,7 +236,7 @@ function resolveClientName(record: {
   if (manualValue != null) {
     return {
       cliente: manualValue || null,
-      beneficiario: pickValidName(txt(row, cols.beneficiario)) ?? manualValue || null,
+      beneficiario: pickValidName(txt(row, cols.beneficiario)) ?? (manualValue || null),
       source: "manual",
       reason: "Nome preservado porque foi editado manualmente na intranet.",
     };
