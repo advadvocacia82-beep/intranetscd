@@ -27,11 +27,6 @@ export function useGoogleCalendarStatus() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return { connected: false };
 
-      const { data } = await supabase.functions.invoke("google-calendar-auth", {
-        body: null,
-        headers: {},
-      });
-      // Use query param approach
       const res = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-calendar-auth?action=status`,
         {
