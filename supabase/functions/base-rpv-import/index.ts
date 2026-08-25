@@ -338,6 +338,12 @@ function patchSemSobrescrever(existente: ExistingRegistro, novo: Record<string, 
   return patch;
 }
 
+async function consolidarDuplicidadesCnj(sb: any, runId: string) {
+  const { data, error } = await sb.rpc("precat_consolidar_duplicidades_cnj", { p_run_id: runId });
+  if (error) throw new Error(`Falha ao consolidar duplicidades por CNJ: ${error.message}`);
+  return Number(data ?? 0);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -454,6 +460,8 @@ Deno.serve(async (req) => {
     }).eq("id", true);
 
     console.log("[base-rpv-import] ok", { user: ctx.userId, ...relatorio });
+    const duplicidades_consolidadas = await consolidarDuplicidadesCnj(sb, runId);
+    Object.assign(relatorio, { duplicidades_consolidadas });
     return new Response(JSON.stringify(relatorio), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error("[base-rpv-import] falhou", e);
