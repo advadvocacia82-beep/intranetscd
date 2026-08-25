@@ -9291,6 +9291,138 @@ export type Database = {
           },
         ]
       }
+      precat_sheet_registros: {
+        Row: {
+          aba: string
+          beneficiario: string | null
+          categoria: string
+          chave_pix: string | null
+          cliente: string | null
+          cpf: string | null
+          created_at: string
+          dados_bancarios: string | null
+          data_pagamento: string | null
+          data_pagamento_texto: string | null
+          data_vencimento: string | null
+          dedupe_key: string
+          honorarios: number | null
+          id: string
+          linha: number | null
+          numero_documento: string | null
+          numero_processo: string | null
+          observacoes: string | null
+          orgao_julgador: string | null
+          raw: Json | null
+          situacao: string | null
+          status: string
+          sync_id: string | null
+          synced_at: string
+          tipo_beneficio: string | null
+          updated_at: string
+          valor_bruto: number | null
+          valor_liquido: number | null
+        }
+        Insert: {
+          aba: string
+          beneficiario?: string | null
+          categoria: string
+          chave_pix?: string | null
+          cliente?: string | null
+          cpf?: string | null
+          created_at?: string
+          dados_bancarios?: string | null
+          data_pagamento?: string | null
+          data_pagamento_texto?: string | null
+          data_vencimento?: string | null
+          dedupe_key: string
+          honorarios?: number | null
+          id?: string
+          linha?: number | null
+          numero_documento?: string | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          orgao_julgador?: string | null
+          raw?: Json | null
+          situacao?: string | null
+          status?: string
+          sync_id?: string | null
+          synced_at?: string
+          tipo_beneficio?: string | null
+          updated_at?: string
+          valor_bruto?: number | null
+          valor_liquido?: number | null
+        }
+        Update: {
+          aba?: string
+          beneficiario?: string | null
+          categoria?: string
+          chave_pix?: string | null
+          cliente?: string | null
+          cpf?: string | null
+          created_at?: string
+          dados_bancarios?: string | null
+          data_pagamento?: string | null
+          data_pagamento_texto?: string | null
+          data_vencimento?: string | null
+          dedupe_key?: string
+          honorarios?: number | null
+          id?: string
+          linha?: number | null
+          numero_documento?: string | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          orgao_julgador?: string | null
+          raw?: Json | null
+          situacao?: string | null
+          status?: string
+          sync_id?: string | null
+          synced_at?: string
+          tipo_beneficio?: string | null
+          updated_at?: string
+          valor_bruto?: number | null
+          valor_liquido?: number | null
+        }
+        Relationships: []
+      }
+      precat_sheet_sync_state: {
+        Row: {
+          created_at: string
+          file_id: string | null
+          file_modified_time: string | null
+          file_name: string | null
+          id: boolean
+          last_sync_at: string | null
+          por_categoria: Json
+          total_registros: number
+          ultimo_erro: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          file_id?: string | null
+          file_modified_time?: string | null
+          file_name?: string | null
+          id?: boolean
+          last_sync_at?: string | null
+          por_categoria?: Json
+          total_registros?: number
+          ultimo_erro?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          file_id?: string | null
+          file_modified_time?: string | null
+          file_name?: string | null
+          id?: boolean
+          last_sync_at?: string | null
+          por_categoria?: Json
+          total_registros?: number
+          ultimo_erro?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       precatorio_observacoes: {
         Row: {
           created_at: string
