@@ -386,8 +386,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       ? Number((valorBase / totalParcelas).toFixed(2))
       : valorBase;
 
+    if (tipo === "despesa" && aPagar && !dataPagamentoDespesa) {
+      toast.error("Informe a data do pagamento ou mude o status para Pendente / A pagar.");
+      return null;
+    }
+
     const baseStatus: "pago" | "pendente" =
       tipo === "despesa" && aPagar && dataPagamentoDespesa ? "pago" : "pendente";
+
 
     const baseRow: any = {
       tipo,
