@@ -411,11 +411,8 @@ export default function RotaDocFerramentas() {
     >
       {!tool ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Card
-            asChild
-            className="cursor-pointer rounded-2xl hover:shadow-lg hover:border-primary/40 transition-all"
-          >
-            <Link to="/documentos/rotadoc/marcar-cliente">
+          <Link to="/documentos/rotadoc/marcar-cliente" className="block">
+            <Card className="h-full cursor-pointer rounded-2xl hover:shadow-lg hover:border-primary/40 transition-all">
               <CardContent className="p-5 flex gap-4 items-start">
                 <div className="p-3 rounded-xl bg-muted/60 shrink-0">
                   <ShieldCheck className="h-6 w-6 text-primary" />
@@ -427,8 +424,9 @@ export default function RotaDocFerramentas() {
                   </p>
                 </div>
               </CardContent>
-            </Link>
-          </Card>
+            </Card>
+          </Link>
+
           {TOOLS.map((t) => (
             <Card
               key={t.id}
