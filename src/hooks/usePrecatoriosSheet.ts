@@ -139,20 +139,27 @@ export function useSheetSync() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("precatorios-sheet-sync", {
-        body: { op: "sync" },
-      });
+      const { data, error } = await supabase.functions.invoke("base-rpv-import", { body: {} });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
-      return data as { total: number; por_categoria: Record<string, number>; arquivo: string };
+      return data as {
+        por_modulo: Record<string, { criados: number; atualizados: number; ignorados: number }>;
+        por_categoria: Record<string, number>;
+        pendentes_tipo_em_branco: number;
+        quarentena: number;
+      };
     },
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["precat-sheet"] });
       qc.invalidateQueries({ queryKey: ["precat-sheet-state"] });
-      toast.success(`Planilha sincronizada: ${res.total} registros`);
+      const criados = Object.values(res.por_modulo ?? {}).reduce((sum, v) => sum + (v.criados ?? 0), 0);
+      const atualizados = Object.values(res.por_modulo ?? {}).reduce((sum, v) => sum + (v.atualizados ?? 0), 0);
+      toast.success(
+        `Base importada: ${criados} criados, ${atualizados} atualizados, ${res.quarentena ?? 0} em quarentena`,
+      );
     },
     onError: (e: any) =>
-      toast.error(e?.message || "Não foi possível sincronizar a planilha do Google Drive"),
+      toast.error(e?.message || "Não foi possível importar a base de RPV, alvarás e precatórios"),
   });
 }
 

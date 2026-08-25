@@ -14934,6 +14934,10 @@ export type Database = {
         Args: { p_texto: string }
         Returns: string
       }
+      precat_consolidar_duplicidades_cnj: {
+        Args: { p_run_id?: string }
+        Returns: number
+      }
       sync_asaas_charge_to_fin_lancamento: {
         Args: { p_charge_id: string }
         Returns: undefined
