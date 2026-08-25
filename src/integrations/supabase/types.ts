@@ -9297,6 +9297,7 @@ export type Database = {
           beneficiario: string | null
           categoria: string
           chave_pix: string | null
+          client_name_resolution_reason: string | null
           client_name_source: string
           cliente: string | null
           cpf: string | null
@@ -9333,6 +9334,7 @@ export type Database = {
           beneficiario?: string | null
           categoria: string
           chave_pix?: string | null
+          client_name_resolution_reason?: string | null
           client_name_source?: string
           cliente?: string | null
           cpf?: string | null
@@ -9369,6 +9371,7 @@ export type Database = {
           beneficiario?: string | null
           categoria?: string
           chave_pix?: string | null
+          client_name_resolution_reason?: string | null
           client_name_source?: string
           cliente?: string | null
           cpf?: string | null
