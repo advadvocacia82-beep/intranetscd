@@ -77,7 +77,8 @@ const txt = (row: any[], idx?: number) => {
 const PROCESSO_RE = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/g;
 const PROCESSO_SINGLE_RE = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/;
 
-const processoKey = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+const onlyDigits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+const processoKey = (v: unknown) => onlyDigits(v);
 
 function processosDoTexto(v: unknown): string[] {
   const s = String(v ?? "");
@@ -86,6 +87,7 @@ function processosDoTexto(v: unknown): string[] {
     const key = processoKey(m[0]);
     if (key.length >= 20) out.add(key);
   }
+  for (const m of s.match(/\b\d{20}\b/g) ?? []) out.add(m);
   return [...out];
 }
 
@@ -94,6 +96,34 @@ function processosDaLinha(row: any[], numeroProcesso: string | null): string[] {
   for (const key of processosDoTexto(numeroProcesso)) out.add(key);
   for (const cell of row) for (const key of processosDoTexto(cell)) out.add(key);
   return [...out];
+}
+
+function documentosCpfCnpjDoTexto(v: unknown): string[] {
+  const s = String(v ?? "");
+  const out = new Set<string>();
+  const formatted = s.match(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g) ?? [];
+  for (const m of formatted) {
+    const d = onlyDigits(m);
+    if (d.length === 11 || d.length === 14) out.add(d);
+  }
+  const compact = onlyDigits(s);
+  if (compact.length === 11 || compact.length === 14) out.add(compact);
+  return [...out];
+}
+
+function identificadorConfiavel(v: unknown): string | null {
+  const raw = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (!raw) return null;
+  if (PROCESSO_SINGLE_RE.test(raw)) return null;
+  if (/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/.test(raw)) return null;
+  if (/^R?\$?\s*[\d.,]+$/.test(raw)) return null;
+  const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (normalized.length < 5 || normalized.length > 50) return null;
+  if (/^(CPF|CNPJ|PROCESSO|PROTOCOLO|DOCUMENTO|BENEFICIARIO|CLIENTE|NOME|STATUS)$/.test(normalized)) return null;
+  const digits = onlyDigits(normalized);
+  if (digits.length === 8 && normalized === digits) return null;
+  if (digits.length === 20 && normalized === digits) return null;
+  return normalized;
 }
 
 function limparNomeCliente(v: string | null): string | null {
@@ -111,50 +141,138 @@ function limparNomeCliente(v: string | null): string | null {
   if (/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s)) return null;
   if (/^\d/.test(s)) return null;
   if (/\b(PROPOSTA|ORCAMENTARIA|ORÇAMENTARIA|MOVIMENTACAO|MOVIMENTAÇÃO|EXPEDID[OA]|AGUARDANDO|CONCLUSO|INTIMAR|PRAZO|PROTOCOLO|BENEFICIARIOS?|PLANILHA)\b/.test(n)) return null;
+  if (/\b(DATA|PAGAMENTO|DEPOSITO|DEPÓSITO|VENCIMENTO|OFICIO|OFÍCIO|ALVARA|ALVARÁ|REQUISITORIO|REQUISITÓRIO|AUTOS|PROCESSO|SENTENCA|SENTENÇA|DECISAO|DECISÃO|DESPACHO|CUMPRIMENTO|LEVANTAMENTO|RECEBIMENTO)\b/.test(n)) return null;
   if (/^(CORD\.? PRECATORIO|COORD\.? PRECATORIO|TRF\d?|TJMA|JFMA|JC|INSS|ESTADO DO|MUNICIPIO DE|MUNICÍPIO DE)$/.test(n)) return null;
   if (/^CPF\b|^CNPJ\b/.test(n)) return null;
+  if (!/[A-Za-zÀ-ÿ]/.test(s)) return null;
   if (s.length > 90 && /\d/.test(s)) return null;
   return s || null;
 }
 
-type ClientNameSource = "sheet" | "beneficiario" | "advbox_lawsuit" | "fin_lancamento" | "manual" | "unidentified";
+type ClientNameSource =
+  | "sheet" | "beneficiario" | "advbox_lawsuit" | "advbox_client" | "processos"
+  | "fin_lancamento" | "crm_cliente" | "portal_cliente" | "asaas_customer" | "asaas_charge"
+  | "precat_related" | "cpf_cnpj" | "manual" | "unidentified";
 
 interface ResolvedClientName {
   cliente: string | null;
   beneficiario: string | null;
   source: ClientNameSource;
+  reason: string;
 }
 
-function resolveClientName(
-  row: any[],
-  cols: ColMap,
-  numeroProcesso: string | null,
-  advboxNames: Map<string, string>,
-  finNames: Map<string, string>,
-): ResolvedClientName {
-  const sheetCandidates: Array<{ value: string | null; source: ClientNameSource }> = [
-    { value: txt(row, cols.cliente), source: "sheet" },
-    { value: txt(row, cols.beneficiario), source: "beneficiario" },
-    { value: txt(row, cols.orgao_julgador), source: "sheet" },
-  ];
+interface NameHit {
+  name: string;
+  source: ClientNameSource;
+  reason: string;
+}
 
-  let beneficiario = limparNomeCliente(txt(row, cols.beneficiario));
+interface ClientLookupMaps {
+  processNames: Map<string, NameHit[]>;
+  cpfCnpjNames: Map<string, NameHit[]>;
+  identifierNames: Map<string, NameHit[]>;
+  advboxClientIdNames: Map<string, NameHit[]>;
+  asaasCustomerIdNames: Map<string, NameHit[]>;
+  asaasChargeIdNames: Map<string, NameHit[]>;
+}
+
+function pickValidName(...values: any[]): string | null {
+  for (const value of values) {
+    const name = limparNomeCliente(typeof value === "string" ? value : value == null ? null : String(value));
+    if (name) return name;
+  }
+  return null;
+}
+
+function addHit(map: Map<string, NameHit[]>, key: unknown, name: unknown, source: ClientNameSource, reason: string) {
+  const normalizedKey = String(key ?? "").trim();
+  const cleanedName = pickValidName(name);
+  if (!normalizedKey || !cleanedName) return;
+  const list = map.get(normalizedKey) ?? [];
+  if (!list.some((h) => norm(h.name) === norm(cleanedName) && h.source === source)) {
+    list.push({ name: cleanedName, source, reason });
+  }
+  map.set(normalizedKey, list);
+}
+
+function addByProcess(map: Map<string, NameHit[]>, text: unknown, name: unknown, source: ClientNameSource, reason: string) {
+  for (const key of processosDoTexto(text)) addHit(map, key, name, source, reason);
+}
+
+function addByCpfCnpj(map: Map<string, NameHit[]>, text: unknown, name: unknown, source: ClientNameSource, reason: string) {
+  for (const key of documentosCpfCnpjDoTexto(text)) addHit(map, key, name, source, reason);
+}
+
+function addByIdentifier(map: Map<string, NameHit[]>, text: unknown, name: unknown, source: ClientNameSource, reason: string) {
+  const key = identificadorConfiavel(text);
+  if (key) addHit(map, key, name, source, reason);
+}
+
+function firstHit(map: Map<string, NameHit[]>, keys: string[]): NameHit | null {
+  for (const key of keys) {
+    const hit = map.get(key)?.find((h) => !!pickValidName(h.name));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function rawJson(value: unknown): string {
+  try { return JSON.stringify(value ?? {}); } catch { return ""; }
+}
+
+function resolveClientName(record: {
+  row: any[];
+  cols: ColMap;
+  numeroProcesso: string | null;
+  cpf: string | null;
+  numeroDocumento: string | null;
+  existente?: any;
+  maps: ClientLookupMaps;
+}): ResolvedClientName {
+  const { row, cols, numeroProcesso, cpf, numeroDocumento, existente, maps } = record;
+  const manualValue = existente?.overrides && Object.prototype.hasOwnProperty.call(existente.overrides, "cliente")
+    ? String(existente.overrides.cliente ?? "").trim()
+    : null;
+  if (manualValue != null) {
+    return {
+      cliente: manualValue || null,
+      beneficiario: pickValidName(txt(row, cols.beneficiario)) ?? manualValue || null,
+      source: "manual",
+      reason: "Nome preservado porque foi editado manualmente na intranet.",
+    };
+  }
+
+  const beneficiario = pickValidName(txt(row, cols.beneficiario));
+  const sheetCandidates: Array<{ label: string; value: string | null; source: ClientNameSource }> = [
+    { label: "Cliente/Credor/Requerente/Exequente/Titular", value: txt(row, cols.cliente), source: "sheet" },
+    { label: "Beneficiário", value: txt(row, cols.beneficiario), source: "beneficiario" },
+  ];
   for (const c of sheetCandidates) {
-    const cleaned = limparNomeCliente(c.value);
+    const cleaned = pickValidName(c.value);
     if (cleaned) {
-      if (!beneficiario) beneficiario = cleaned;
-      return { cliente: cleaned, beneficiario, source: c.source };
+      return { cliente: cleaned, beneficiario: beneficiario ?? cleaned, source: c.source, reason: `Nome encontrado na planilha: ${c.label}.` };
     }
   }
 
-  for (const key of processosDaLinha(row, numeroProcesso)) {
-    const fromAdvbox = limparNomeCliente(advboxNames.get(key) ?? null);
-    if (fromAdvbox) return { cliente: fromAdvbox, beneficiario, source: "advbox_lawsuit" };
-    const fromFin = limparNomeCliente(finNames.get(key) ?? null);
-    if (fromFin) return { cliente: fromFin, beneficiario, source: "fin_lancamento" };
-  }
+  const processKeys = processosDaLinha(row, numeroProcesso);
+  const cpfKeys = [...new Set([...documentosCpfCnpjDoTexto(cpf), ...documentosCpfCnpjDoTexto(row.join(" | "))])];
+  const identifierKeys = [...new Set([identificadorConfiavel(numeroDocumento), identificadorConfiavel(cpf)].filter((v): v is string => !!v))];
 
-  return { cliente: null, beneficiario, source: "unidentified" };
+  const byProcess = firstHit(maps.processNames, processKeys);
+  if (byProcess) return { cliente: byProcess.name, beneficiario, source: byProcess.source, reason: byProcess.reason };
+
+  const byCpf = firstHit(maps.cpfCnpjNames, cpfKeys);
+  if (byCpf) return { cliente: byCpf.name, beneficiario, source: byCpf.source === "sheet" ? "cpf_cnpj" : byCpf.source, reason: byCpf.reason };
+
+  const byIdentifier = firstHit(maps.identifierNames, identifierKeys);
+  if (byIdentifier) return { cliente: byIdentifier.name, beneficiario, source: byIdentifier.source, reason: byIdentifier.reason };
+
+  return {
+    cliente: null,
+    beneficiario,
+    source: "unidentified",
+    reason: `Sem nome válido na planilha; busca automática sem resultado por processo (${processKeys.length}), CPF/CNPJ (${cpfKeys.length}) e documento/identificador (${identifierKeys.length}).`,
+  };
 }
 
 async function fetchAll(sb: any, table: string, columns: string) {
@@ -168,26 +286,115 @@ async function fetchAll(sb: any, table: string, columns: string) {
   return all;
 }
 
-async function carregarMapasDeClientes(sb: any) {
-  const [lawsuits, lancamentos] = await Promise.all([
-    fetchAll(sb, "advbox_lawsuits", "number, customer_name, name"),
-    fetchAll(sb, "fin_lancamentos", "processo_id, cliente_nome"),
+async function carregarMapasDeClientes(sb: any): Promise<ClientLookupMaps> {
+  const maps: ClientLookupMaps = {
+    processNames: new Map(),
+    cpfCnpjNames: new Map(),
+    identifierNames: new Map(),
+    advboxClientIdNames: new Map(),
+    asaasCustomerIdNames: new Map(),
+    asaasChargeIdNames: new Map(),
+  };
+
+  const [advboxClients, lawsuits, processos, lancamentos, crmClientes, portalClientes, precatorios, rpvs, registros, asaasCustomers, asaasCharges] = await Promise.all([
+    fetchAll(sb, "advbox_clients", "advbox_id, name, document, cpf, cnpj, cpf_digits, raw"),
+    fetchAll(sb, "advbox_lawsuits", "advbox_id, number, customer_id, customer_name, name, responsible_name, raw"),
+    fetchAll(sb, "processos", "numero_processo, cliente_nome"),
+    fetchAll(sb, "fin_lancamentos", "processo_id, cliente_nome, beneficiario, numero_documento, descricao, asaas_charge_id, cliente_advbox_id, advbox_customer_id, lawsuit_advbox_id"),
+    fetchAll(sb, "crm_clientes", "nome, cpf_cnpj, cpf_digits"),
+    fetchAll(sb, "portal_clientes", "nome, cpf, cpf_digits, advbox_client_id"),
+    fetchAll(sb, "precatorios", "numero_processo, nome_cliente, numero_precatorio"),
+    fetchAll(sb, "rpvs", "numero_processo, nome_cliente"),
+    fetchAll(sb, "precat_sheet_registros", "numero_processo, beneficiario, cliente, cpf, numero_documento, client_name_source, overrides, excluido_em"),
+    fetchAll(sb, "asaas_customers", "asaas_id, name, cpf_cnpj"),
+    fetchAll(sb, "asaas_charges", "asaas_id, asaas_customer_id, customer_name, customer_cpf_cnpj, description, external_reference"),
   ]);
-  const advboxNames = new Map<string, string>();
+
+  for (const r of advboxClients) {
+    const name = pickValidName(r.name, r.raw?.full_name, r.raw?.customer_name, r.raw?.name);
+    if (!name) continue;
+    addHit(maps.advboxClientIdNames, r.advbox_id, name, "advbox_client", "Cliente localizado no cadastro ADVBox pelo identificador interno.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf_digits, name, "advbox_client", "Cliente localizado no cadastro ADVBox por CPF/CNPJ.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf, name, "advbox_client", "Cliente localizado no cadastro ADVBox por CPF.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cnpj, name, "advbox_client", "Cliente localizado no cadastro ADVBox por CNPJ.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.document, name, "advbox_client", "Cliente localizado no cadastro ADVBox por documento.");
+    for (const doc of documentosCpfCnpjDoTexto(rawJson(r.raw))) addHit(maps.cpfCnpjNames, doc, name, "advbox_client", "Cliente localizado no cadastro ADVBox por documento do cadastro bruto.");
+  }
+
+  for (const r of processos) {
+    const name = pickValidName(r.cliente_nome);
+    if (name) addByProcess(maps.processNames, r.numero_processo, name, "processos", "Cliente localizado no cadastro de processos da intranet.");
+  }
+
   for (const r of lawsuits) {
-    for (const key of processosDoTexto(r.number)) {
-      const name = limparNomeCliente(r.customer_name ?? r.name ?? null);
-      if (name && !advboxNames.has(key)) advboxNames.set(key, name);
-    }
+    const byClientId = firstHit(maps.advboxClientIdNames, [String(r.customer_id ?? r.raw?.customer_id ?? r.raw?.customers?.[0]?.customer_id ?? "")]);
+    const name = pickValidName(r.customer_name, r.raw?.customer_name, r.raw?.cliente_nome, r.raw?.customers?.[0]?.name, byClientId?.name, r.name);
+    addByProcess(maps.processNames, r.number, name, "advbox_lawsuit", "Cliente localizado pelo número do processo no ADVBox.");
+    addHit(maps.identifierNames, r.advbox_id, name, "advbox_lawsuit", "Cliente localizado pelo identificador do processo ADVBox.");
+    for (const doc of documentosCpfCnpjDoTexto(rawJson(r.raw))) addHit(maps.cpfCnpjNames, doc, name, "advbox_lawsuit", "Cliente localizado em processo ADVBox por CPF/CNPJ.");
   }
-  const finNames = new Map<string, string>();
+
+  for (const r of crmClientes) {
+    const name = pickValidName(r.nome);
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf_digits, name, "crm_cliente", "Cliente localizado no cadastro CRM por CPF/CNPJ.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf_cnpj, name, "crm_cliente", "Cliente localizado no cadastro CRM por CPF/CNPJ.");
+  }
+
+  for (const r of portalClientes) {
+    const name = pickValidName(r.nome);
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf_digits, name, "portal_cliente", "Cliente localizado no Portal do Cliente por CPF.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf, name, "portal_cliente", "Cliente localizado no Portal do Cliente por CPF.");
+    addHit(maps.advboxClientIdNames, r.advbox_client_id, name, "portal_cliente", "Cliente localizado no Portal pelo identificador ADVBox.");
+  }
+
+  for (const r of asaasCustomers) {
+    const name = pickValidName(r.name);
+    addHit(maps.asaasCustomerIdNames, r.asaas_id, name, "asaas_customer", "Cliente localizado no cadastro Asaas pelo identificador.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf_cnpj, name, "asaas_customer", "Cliente localizado no cadastro Asaas por CPF/CNPJ.");
+  }
+
+  for (const r of asaasCharges) {
+    const customerHit = firstHit(maps.asaasCustomerIdNames, [String(r.asaas_customer_id ?? "")]);
+    const name = pickValidName(r.customer_name, customerHit?.name);
+    addHit(maps.asaasChargeIdNames, r.asaas_id, name, "asaas_charge", "Cliente localizado em cobrança Asaas.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.customer_cpf_cnpj, name, "asaas_charge", "Cliente localizado em cobrança Asaas por CPF/CNPJ.");
+    addByIdentifier(maps.identifierNames, r.asaas_id, name, "asaas_charge", "Cliente localizado pelo identificador da cobrança Asaas.");
+    addByIdentifier(maps.identifierNames, r.external_reference, name, "asaas_charge", "Cliente localizado pela referência externa da cobrança Asaas.");
+    addByProcess(maps.processNames, r.description, name, "asaas_charge", "Cliente localizado pela descrição da cobrança Asaas vinculada ao processo.");
+  }
+
   for (const r of lancamentos) {
-    for (const key of processosDoTexto(r.processo_id)) {
-      const name = limparNomeCliente(r.cliente_nome ?? null);
-      if (name && !finNames.has(key)) finNames.set(key, name);
-    }
+    const byAdvboxClient = firstHit(maps.advboxClientIdNames, [String(r.cliente_advbox_id ?? r.advbox_customer_id ?? "")]);
+    const byAsaasCharge = firstHit(maps.asaasChargeIdNames, [String(r.asaas_charge_id ?? "")]);
+    const name = pickValidName(r.cliente_nome, r.beneficiario, byAdvboxClient?.name, byAsaasCharge?.name);
+    addByProcess(maps.processNames, r.processo_id, name, "fin_lancamento", "Cliente localizado em registros financeiros pelo processo.");
+    addByProcess(maps.processNames, r.descricao, name, "fin_lancamento", "Cliente localizado em registros financeiros pela descrição vinculada ao processo.");
+    addByIdentifier(maps.identifierNames, r.numero_documento, name, "fin_lancamento", "Cliente localizado em registros financeiros pelo documento.");
+    addByIdentifier(maps.identifierNames, r.asaas_charge_id, name, "fin_lancamento", "Cliente localizado em registros financeiros pela cobrança Asaas.");
+    addHit(maps.identifierNames, r.lawsuit_advbox_id, name, "fin_lancamento", "Cliente localizado em registros financeiros pelo identificador do processo ADVBox.");
   }
-  return { advboxNames, finNames };
+
+  for (const r of precatorios) {
+    const name = pickValidName(r.nome_cliente);
+    addByProcess(maps.processNames, r.numero_processo, name, "precat_related", "Cliente localizado em outro registro de Precatório com o mesmo processo.");
+    addByIdentifier(maps.identifierNames, r.numero_precatorio, name, "precat_related", "Cliente localizado em outro registro de Precatório com o mesmo documento.");
+  }
+
+  for (const r of rpvs) {
+    const name = pickValidName(r.nome_cliente);
+    addByProcess(maps.processNames, r.numero_processo, name, "precat_related", "Cliente localizado em outro registro de RPV com o mesmo processo.");
+  }
+
+  for (const r of registros) {
+    if (r.excluido_em || r.client_name_source === "unidentified") continue;
+    const manual = r.overrides && Object.prototype.hasOwnProperty.call(r.overrides, "cliente") ? r.overrides.cliente : null;
+    const name = pickValidName(manual, r.cliente, r.beneficiario);
+    addByProcess(maps.processNames, r.numero_processo, name, "precat_related", "Cliente localizado em outro registro de Precatório/RPV/Alvará com o mesmo processo.");
+    addByCpfCnpj(maps.cpfCnpjNames, r.cpf, name, "precat_related", "Cliente localizado em outro registro de Precatório/RPV/Alvará com o mesmo CPF/CNPJ.");
+    addByIdentifier(maps.identifierNames, r.numero_documento, name, "precat_related", "Cliente localizado em outro registro de Precatório/RPV/Alvará com o mesmo documento.");
+  }
+
+  return maps;
 }
 
 async function carregarRegistrosExistentes(sb: any) {
