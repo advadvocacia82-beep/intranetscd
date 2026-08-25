@@ -1,0 +1,719 @@
+{
+  "id": "trab-acidente-insalubridade",
+  "nome": "Acidente de trabalho / insalubridade",
+  "area": "Trabalhista",
+  "descricao": "Ação por acidente de trabalho, doença ocupacional ou adicional de insalubridade, com prova médica e pericial.",
+  "quando_usar": "Cliente que sofreu acidente, adoeceu no trabalho ou trabalha em ambiente insalubre.",
+  "vinculo_sugerido": {
+    "grupo_acao": "Acidente de trabalho",
+    "tipo_processo": "trabalhista"
+  },
+  "papeis": [
+    "TRIAGEM_DOCUMENTOS",
+    "REDATOR_PETICOES",
+    "ADVOGADA_REVISORA",
+    "PROTOCOLO",
+    "CONTROLADORIA",
+    "ATENDIMENTO_CLIENTE"
+  ],
+  "graph": {
+    "versao_formato": 1,
+    "step_inicial": "gatilho_1",
+    "nodes": [
+      {
+        "step_key": "gatilho_1",
+        "tipo": "gatilho",
+        "titulo": "Processo ADVBOX criado",
+        "ordem": 0,
+        "proximo_step_key": "tarefa_conferir",
+        "config": {
+          "evento": "processo_criado"
+        },
+        "outcomes": []
+      },
+      {
+        "step_key": "tarefa_conferir",
+        "tipo": "criar_tarefa",
+        "titulo": "Conferir documentação do cliente",
+        "ordem": 1,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "TRIAGEM_DOCUMENTOS",
+          "prazo_interno_dias": 1,
+          "prazo_final_dias": 2,
+          "prioridade": "normal",
+          "descricao": "Conferir a documentação de {{cliente.nome}} para o processo {{processo.numero}} ({{processo.tipo}}). Verificar CAT, laudos e exames, atestados, PPP, holerites e descrição das atividades. Ao concluir, escreva se a documentação está completa, exatamente o que está faltando, ou se o caso precisa de análise da advogada.",
+          "limite_ciclos": null
+        },
+        "outcomes": [
+          {
+            "outcome_key": "DOCUMENTACAO_COMPLETA",
+            "rotulo": "Documentação completa",
+            "sinonimos": [
+              "completa",
+              "ok",
+              "tudo certo",
+              "conferido"
+            ],
+            "exemplos": [
+              "tá tudo certo",
+              "documentação ok, já anexei",
+              "cliente mandou tudo",
+              "completo, pode seguir",
+              "conferido, sem pendência",
+              "tudo conferido, nada faltando",
+              "documentos ok pra montar a inicial"
+            ],
+            "proximo_step_key": "tarefa_doc_medica",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "DOCUMENTACAO_INCOMPLETA",
+            "rotulo": "Documentação incompleta",
+            "sinonimos": [
+              "incompleta",
+              "faltando",
+              "pendente"
+            ],
+            "exemplos": [
+              "falta comprovante de residência",
+              "cliente não mandou o RG ainda",
+              "está faltando o laudo",
+              "incompleto",
+              "falta procuração assinada",
+              "tá faltando documento, já pedi pro cliente",
+              "sem os documentos ainda"
+            ],
+            "proximo_step_key": "tarefa_solicitar_documento",
+            "ordem": 1
+          },
+          {
+            "outcome_key": "ANALISE_ADVOGADA",
+            "rotulo": "Precisa de análise da advogada",
+            "sinonimos": [
+              "dúvida",
+              "análise",
+              "advogada",
+              "doutora"
+            ],
+            "exemplos": [
+              "preciso que a doutora veja",
+              "caso complicado, melhor a Dra olhar",
+              "não sei se dá pra entrar assim",
+              "dúvida jurídica, mandei pra análise",
+              "acho que precisa análise da advogada",
+              "tem uma questão aqui que não sei resolver"
+            ],
+            "proximo_step_key": "tarefa_analise_advogada",
+            "ordem": 2
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_solicitar_documento",
+        "tipo": "criar_tarefa",
+        "titulo": "Solicitar documento que falta ao cliente",
+        "ordem": 2,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "ATENDIMENTO_CLIENTE",
+          "prazo_interno_dias": 2,
+          "prazo_final_dias": 5,
+          "prioridade": "normal",
+          "descricao": "Entrar em contato com {{cliente.nome}} e pedir os documentos que faltam para o processo {{processo.numero}}. Registrar a data do contato e o que foi pedido. Ao concluir, escreva se o cliente enviou o que faltava ou se não houve retorno.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "DOCUMENTO_RECEBIDO",
+            "rotulo": "Cliente enviou o documento",
+            "sinonimos": [
+              "recebido",
+              "enviou",
+              "chegou"
+            ],
+            "exemplos": [
+              "cliente mandou o que faltava",
+              "recebi os documentos hoje",
+              "chegou o laudo, já anexei",
+              "cliente trouxe no escritório",
+              "documento recebido pelo whats",
+              "já tenho tudo que pedi"
+            ],
+            "proximo_step_key": "tarefa_conferir",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "CLIENTE_NAO_ENVIOU",
+            "rotulo": "Cliente não enviou",
+            "sinonimos": [
+              "não enviou",
+              "sem retorno",
+              "não responde"
+            ],
+            "exemplos": [
+              "cliente não responde",
+              "liguei três vezes e nada",
+              "cliente desistiu",
+              "não consegui contato, sem retorno",
+              "cliente disse que vai ver e não mandou",
+              "sem retorno do cliente até agora"
+            ],
+            "proximo_step_key": "encerrar_sem_documentos",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_analise_advogada",
+        "tipo": "criar_tarefa",
+        "titulo": "Analisar viabilidade do caso",
+        "ordem": 3,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "ADVOGADA_REVISORA",
+          "prazo_interno_dias": 2,
+          "prazo_final_dias": 4,
+          "prioridade": "normal",
+          "descricao": "Analisar o caso de {{cliente.nome}} ({{processo.tipo}}) e decidir se seguimos. Ao concluir, escreva se o caso é viável, se falta documento, ou se é inviável e por quê.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "CASO_VIAVEL",
+            "rotulo": "Caso viável",
+            "sinonimos": [
+              "viável",
+              "seguir",
+              "pode entrar"
+            ],
+            "exemplos": [
+              "analisei, dá pra entrar",
+              "caso viável, pode elaborar",
+              "tem direito sim, seguir",
+              "ok, pode fazer a inicial",
+              "analisado, viável",
+              "pode seguir com a ação"
+            ],
+            "proximo_step_key": "tarefa_doc_medica",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "FALTAM_DOCUMENTOS",
+            "rotulo": "Faltam documentos",
+            "sinonimos": [
+              "falta documento",
+              "pendência"
+            ],
+            "exemplos": [
+              "falta comprovante de residência",
+              "cliente não mandou o RG ainda",
+              "está faltando o laudo",
+              "incompleto",
+              "falta procuração assinada",
+              "tá faltando documento, já pedi pro cliente",
+              "sem os documentos ainda"
+            ],
+            "proximo_step_key": "tarefa_solicitar_documento",
+            "ordem": 1
+          },
+          {
+            "outcome_key": "CASO_INVIAVEL",
+            "rotulo": "Caso inviável",
+            "sinonimos": [
+              "inviável",
+              "sem êxito",
+              "arquivar"
+            ],
+            "exemplos": [
+              "não tem como entrar com isso",
+              "sem chance de êxito",
+              "caso inviável",
+              "não vale a pena, orientei o cliente",
+              "não tem direito, arquivar",
+              "inviável juridicamente"
+            ],
+            "proximo_step_key": "encerrar_inviavel",
+            "ordem": 2
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_doc_medica",
+        "tipo": "criar_tarefa",
+        "titulo": "Conferir documentação médica e técnica",
+        "ordem": 4,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "TRIAGEM_DOCUMENTOS",
+          "prazo_interno_dias": 2,
+          "prazo_final_dias": 5,
+          "prioridade": "normal",
+          "descricao": "Conferir CAT, laudos, PPP e exames de {{cliente.nome}}, verificando nexo com o trabalho. Ao concluir, escreva se a documentação está suficiente ou o que precisa ser complementado.",
+          "limite_ciclos": null
+        },
+        "outcomes": [
+          {
+            "outcome_key": "DOC_MEDICA_OK",
+            "rotulo": "Documentação suficiente",
+            "sinonimos": [
+              "laudo ok",
+              "cat emitida"
+            ],
+            "exemplos": [
+              "laudos ok, tudo recente",
+              "tem exame e atestado atualizados",
+              "documentação médica completa",
+              "laudo do especialista anexado",
+              "provas médicas suficientes"
+            ],
+            "proximo_step_key": "tarefa_elaborar",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "DOC_MEDICA_INSUFICIENTE",
+            "rotulo": "Documentação insuficiente",
+            "sinonimos": [
+              "falta cat",
+              "sem laudo"
+            ],
+            "exemplos": [
+              "laudo muito antigo",
+              "só tem receita, sem laudo",
+              "falta exame de imagem",
+              "documentação médica fraca",
+              "precisa laudo mais detalhado"
+            ],
+            "proximo_step_key": "tarefa_solicitar_documento",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_elaborar",
+        "tipo": "criar_tarefa",
+        "titulo": "Elaborar reclamatória com pedido de indenização e adicionais",
+        "ordem": 5,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "REDATOR_PETICOES",
+          "prazo_interno_dias": 3,
+          "prazo_final_dias": 5,
+          "prioridade": "normal",
+          "descricao": "Elaborar a reclamatória com pedido de indenização e adicionais de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Descrever o ambiente de trabalho, o dano sofrido e pedir a perícia técnica e os adicionais. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "limite_ciclos": null
+        },
+        "outcomes": [
+          {
+            "outcome_key": "PETICAO_CONCLUIDA",
+            "rotulo": "Peça concluída",
+            "sinonimos": [
+              "concluída",
+              "pronta",
+              "feita"
+            ],
+            "exemplos": [
+              "inicial pronta",
+              "terminei a petição, anexei no processo",
+              "peça feita, mandando pra revisão",
+              "concluída",
+              "acabei de escrever, pode revisar",
+              "petição finalizada"
+            ],
+            "proximo_step_key": "tarefa_revisar",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "PETICAO_PENDENCIA",
+            "rotulo": "Pendência para concluir",
+            "sinonimos": [
+              "pendência",
+              "falta documento",
+              "travei"
+            ],
+            "exemplos": [
+              "não consigo terminar, falta documento",
+              "travei aqui, preciso do extrato",
+              "faltou informação do cliente",
+              "pendência de documento pra concluir",
+              "parei porque falta dado",
+              "preciso de mais documento pra fechar"
+            ],
+            "proximo_step_key": "tarefa_solicitar_documento",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_revisar",
+        "tipo": "criar_tarefa",
+        "titulo": "Revisar reclamatória com pedido de indenização e adicionais",
+        "ordem": 6,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "ADVOGADA_REVISORA",
+          "prazo_interno_dias": 2,
+          "prazo_final_dias": 3,
+          "prioridade": "normal",
+          "descricao": "Revisar a reclamatória com pedido de indenização e adicionais de {{cliente.nome}} — processo {{processo.numero}}. Ao concluir, escreva se aprovou para protocolo, quais ajustes precisa fazer, ou se o caso ficou inviável.",
+          "limite_ciclos": null
+        },
+        "outcomes": [
+          {
+            "outcome_key": "REVISAO_APROVADA",
+            "rotulo": "Aprovada para protocolo",
+            "sinonimos": [
+              "aprovada",
+              "ok",
+              "liberada"
+            ],
+            "exemplos": [
+              "aprovada, pode protocolar",
+              "revisei, tá ok",
+              "ok, seguir pro protocolo",
+              "aprovado sem ajustes",
+              "conferido, pode dar entrada",
+              "revisão feita, liberada"
+            ],
+            "proximo_step_key": "tarefa_protocolar",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "REVISAO_AJUSTES",
+            "rotulo": "Precisa de ajustes",
+            "sinonimos": [
+              "ajustes",
+              "corrigir",
+              "alterar"
+            ],
+            "exemplos": [
+              "precisa ajustar os pedidos",
+              "corrigir o valor da causa",
+              "fiz observações, favor ajustar",
+              "ajustes pequenos e volta pra mim",
+              "faltou fundamentar, ajustar",
+              "revisar a qualificação e me devolver"
+            ],
+            "proximo_step_key": "tarefa_ajustar",
+            "ordem": 1
+          },
+          {
+            "outcome_key": "CASO_INVIAVEL",
+            "rotulo": "Caso inviável",
+            "sinonimos": [
+              "inviável",
+              "arquivar"
+            ],
+            "exemplos": [
+              "não tem como entrar com isso",
+              "sem chance de êxito",
+              "caso inviável",
+              "não vale a pena, orientei o cliente",
+              "não tem direito, arquivar",
+              "inviável juridicamente"
+            ],
+            "proximo_step_key": "encerrar_inviavel",
+            "ordem": 2
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_ajustar",
+        "tipo": "criar_tarefa",
+        "titulo": "Ajustar reclamatória com pedido de indenização e adicionais conforme a revisão",
+        "ordem": 7,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "REDATOR_PETICOES",
+          "prazo_interno_dias": 2,
+          "prazo_final_dias": 3,
+          "prioridade": "normal",
+          "descricao": "Fazer os ajustes apontados na revisão da reclamatória com pedido de indenização e adicionais de {{cliente.nome}} — processo {{processo.numero}}. Ao concluir, escreva se os ajustes foram feitos ou o que impediu de ajustar.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "AJUSTES_FEITOS",
+            "rotulo": "Ajustes feitos",
+            "sinonimos": [
+              "ajustado",
+              "corrigido",
+              "refeito"
+            ],
+            "exemplos": [
+              "ajustei o que foi pedido",
+              "corrigido, mandei de volta",
+              "fiz as correções",
+              "alterações prontas pra revisão",
+              "ajustado conforme observações",
+              "refiz a parte dos pedidos"
+            ],
+            "proximo_step_key": "tarefa_revisar",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "AJUSTE_IMPOSSIVEL",
+            "rotulo": "Não foi possível ajustar",
+            "sinonimos": [
+              "não consegui",
+              "não entendi"
+            ],
+            "exemplos": [
+              "não consegui ajustar, preciso conversar",
+              "não entendi o que corrigir",
+              "sem como fazer o ajuste pedido",
+              "falta documento pra ajustar",
+              "não dá pra corrigir isso"
+            ],
+            "proximo_step_key": "tarefa_analise_advogada",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_protocolar",
+        "tipo": "criar_tarefa",
+        "titulo": "Protocolar no sistema do tribunal",
+        "ordem": 8,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "PROTOCOLO",
+          "prazo_interno_dias": 1,
+          "prazo_final_dias": 2,
+          "prioridade": "importante",
+          "descricao": "Protocolar a reclamatória com pedido de indenização e adicionais de {{cliente.nome}} e anexar o comprovante ao processo {{processo.numero}}. Ao concluir, escreva se protocolou (informando o número gerado) ou qual erro impediu o protocolo.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "PROTOCOLADO",
+            "rotulo": "Protocolado",
+            "sinonimos": [
+              "protocolado",
+              "distribuído",
+              "deu entrada"
+            ],
+            "exemplos": [
+              "protocolado",
+              "deu entrada hoje, número gerado",
+              "distribuído, anexei o comprovante",
+              "protocolo feito no pje",
+              "entrou, já tem número",
+              "protocolado sem problema"
+            ],
+            "proximo_step_key": "tarefa_controladoria",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "ERRO_NO_PROTOCOLO",
+            "rotulo": "Erro no protocolo",
+            "sinonimos": [
+              "erro",
+              "recusado",
+              "fora do ar"
+            ],
+            "exemplos": [
+              "sistema do tribunal caiu",
+              "deu erro no envio",
+              "recusou o protocolo",
+              "não consegui protocolar hoje",
+              "pje fora do ar",
+              "erro na assinatura digital"
+            ],
+            "proximo_step_key": "tarefa_protocolar",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_controladoria",
+        "tipo": "criar_tarefa",
+        "titulo": "Cadastrar na controladoria",
+        "ordem": 9,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "CONTROLADORIA",
+          "prazo_interno_dias": 1,
+          "prazo_final_dias": 2,
+          "prioridade": "normal",
+          "descricao": "Cadastrar o processo {{processo.numero}} de {{cliente.nome}} na controladoria: número, fase, responsável e prazos. Ao concluir, escreva se o cadastro foi concluído ou qual dado está divergente.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "CADASTRO_CONCLUIDO",
+            "rotulo": "Cadastro concluído",
+            "sinonimos": [
+              "cadastrado",
+              "lançado",
+              "registrado"
+            ],
+            "exemplos": [
+              "cadastrei na controladoria",
+              "lançado no sistema",
+              "cadastro feito, prazos lançados",
+              "ok, já está controlado",
+              "registrado tudo certo"
+            ],
+            "proximo_step_key": "tarefa_comunicar",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "DADOS_DIVERGENTES",
+            "rotulo": "Dados divergentes",
+            "sinonimos": [
+              "divergente",
+              "não bate",
+              "errado"
+            ],
+            "exemplos": [
+              "número do processo divergente",
+              "dados não batem com o cadastro",
+              "falta informação pra cadastrar",
+              "cliente cadastrado errado",
+              "divergência nos dados, corrigir"
+            ],
+            "proximo_step_key": "tarefa_controladoria",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "tarefa_comunicar",
+        "tipo": "criar_tarefa",
+        "titulo": "Comunicar o cliente",
+        "ordem": 10,
+        "proximo_step_key": null,
+        "config": {
+          "advbox_task_type_id": null,
+          "advbox_task_nome": null,
+          "responsavel_modo": "colaborador",
+          "responsavel_advbox_user_id": null,
+          "responsavel_nome": null,
+          "papel_template": "ATENDIMENTO_CLIENTE",
+          "prazo_interno_dias": 1,
+          "prazo_final_dias": 2,
+          "prioridade": "normal",
+          "descricao": "Avisar {{cliente.nome}} de que o processo {{processo.numero}} foi protocolado, explicando em linguagem simples o próximo passo e o tempo esperado. Ao concluir, escreva se conseguiu falar com o cliente ou por que não conseguiu.",
+          "limite_ciclos": 3
+        },
+        "outcomes": [
+          {
+            "outcome_key": "CLIENTE_COMUNICADO",
+            "rotulo": "Cliente comunicado",
+            "sinonimos": [
+              "avisado",
+              "comunicado",
+              "ciente"
+            ],
+            "exemplos": [
+              "avisei o cliente",
+              "cliente ciente, falei por whats",
+              "comuniquei e ele entendeu",
+              "cliente informado do protocolo",
+              "liguei e passei a informação"
+            ],
+            "proximo_step_key": "encerrar_concluido",
+            "ordem": 0
+          },
+          {
+            "outcome_key": "CLIENTE_NAO_LOCALIZADO",
+            "rotulo": "Cliente não localizado",
+            "sinonimos": [
+              "não atende",
+              "não localizei"
+            ],
+            "exemplos": [
+              "telefone não atende",
+              "não localizei o cliente",
+              "número errado",
+              "whats não entrega",
+              "sem contato, tentar de novo depois"
+            ],
+            "proximo_step_key": "tarefa_comunicar",
+            "ordem": 1
+          }
+        ]
+      },
+      {
+        "step_key": "encerrar_concluido",
+        "tipo": "encerrar",
+        "titulo": "Encerrar fluxo",
+        "ordem": 11,
+        "proximo_step_key": null,
+        "config": {
+          "motivo": "Ação protocolada, cadastrada na controladoria e cliente comunicado."
+        },
+        "outcomes": []
+      },
+      {
+        "step_key": "encerrar_inviavel",
+        "tipo": "encerrar",
+        "titulo": "Encerrar — caso inviável",
+        "ordem": 12,
+        "proximo_step_key": null,
+        "config": {
+          "motivo": "Caso considerado inviável pela advogada. Cliente deve ser orientado."
+        },
+        "outcomes": []
+      },
+      {
+        "step_key": "encerrar_sem_documentos",
+        "tipo": "encerrar",
+        "titulo": "Encerrar — sem documentos do cliente",
+        "ordem": 13,
+        "proximo_step_key": null,
+        "config": {
+          "motivo": "Cliente não enviou a documentação necessária após as tentativas de contato."
+        },
+        "outcomes": []
+      }
+    ],
+    "edges": []
+  }
+}

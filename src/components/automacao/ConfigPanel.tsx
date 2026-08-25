@@ -208,7 +208,15 @@ export function ConfigPanel({
               </Select>
             </div>
 
+            {cfg.papel_template && (
+              <p className="rounded-md bg-muted/60 px-2 py-1.5 text-[11px] text-muted-foreground">
+                Papel do modelo: <strong>{cfg.papel_template.replace(/_/g, " ")}</strong>. Trocar o
+                colaborador aqui não afeta os outros fluxos.
+              </p>
+            )}
+
             <div className="space-y-1">
+
               <Label className="text-xs">Quem fica responsável</Label>
               <Select
                 value={cfg.responsavel_modo ?? "colaborador"}
@@ -305,6 +313,26 @@ export function ConfigPanel({
                 quando ele se aproxima.
               </AlertDescription>
             </Alert>
+
+            <div className="space-y-1">
+              <Label className="text-xs">Limite de repetições desta etapa</Label>
+              <Input
+                type="number"
+                min={1}
+                placeholder="Sem limite"
+                value={cfg.limite_ciclos ?? ""}
+                onChange={(e) =>
+                  onPatchConfig({
+                    limite_ciclos: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Obrigatório quando esta etapa faz o fluxo voltar atrás (ex.: pedir documento de
+                novo). Ao estourar, o fluxo abre a pendência “Limite de repetições atingido”.
+              </p>
+            </div>
+
 
             <div className="space-y-1">
               <Label className="text-xs">Prioridade</Label>
