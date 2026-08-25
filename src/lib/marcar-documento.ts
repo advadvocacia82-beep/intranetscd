@@ -171,9 +171,12 @@ export async function marcarDocumento(
       }
     }
 
-    // Faixa de rodapé
-    const rodapeSize = Math.max(5.5, 6.5 * Math.max(escala, 0.7));
-    const faixaAltura = rodapeSize * 2.6;
+    // Faixa de rodapé — fonte ajustada para caber em uma única linha
+    const qrLargura = Math.min(Math.max(38, width * 0.09), 78);
+    const dispRodape = Math.max(60, width - 24);
+    const larguraUnit = bold.widthOfTextAtSize(rodape, 10) / 10;
+    const rodapeSize = Math.max(4.2, Math.min(7 * Math.max(escala, 0.7), dispRodape / larguraUnit));
+    const faixaAltura = Math.max(rodapeSize * 2.6, 12);
     page.drawRectangle({
       x: 0,
       y: 0,
@@ -189,11 +192,10 @@ export async function marcarDocumento(
       font: bold,
       color: rgb(0.2, 0.2, 0.2),
       opacity: 0.9,
-      maxWidth: width - faixaAltura - 24,
     });
 
     // QR code no canto inferior direito, acima da faixa
-    const qrSize = Math.min(Math.max(38, width * 0.09), 78);
+    const qrSize = qrLargura;
     page.drawRectangle({
       x: width - qrSize - 10,
       y: faixaAltura + 4,
