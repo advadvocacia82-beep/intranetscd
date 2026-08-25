@@ -75,6 +75,7 @@ const txt = (row: any[], idx?: number) => {
 };
 
 const PROCESSO_RE = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/g;
+const PROCESSO_SINGLE_RE = /\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/;
 
 const processoKey = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
@@ -106,8 +107,7 @@ function limparNomeCliente(v: string | null): string | null {
 
   const n = norm(s);
   if (!n || n.length < 3) return null;
-  if (PROCESSO_RE.test(s)) return null;
-  PROCESSO_RE.lastIndex = 0;
+  if (PROCESSO_SINGLE_RE.test(s)) return null;
   if (/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s)) return null;
   if (/^\d/.test(s)) return null;
   if (/\b(PROPOSTA|ORCAMENTARIA|ORÇAMENTARIA|MOVIMENTACAO|MOVIMENTAÇÃO|EXPEDID[OA]|AGUARDANDO|CONCLUSO|INTIMAR|PRAZO|PROTOCOLO|BENEFICIARIOS?|PLANILHA)\b/.test(n)) return null;
