@@ -14,8 +14,9 @@ import { saveAs } from "file-saver";
 import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
-  PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2,
+  PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, type ResultFile } from "@/lib/rotadoc-ops";
 
@@ -410,6 +411,22 @@ export default function RotaDocFerramentas() {
     >
       {!tool ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <Link to="/documentos/rotadoc/marcar-cliente" className="block">
+            <Card className="h-full cursor-pointer rounded-2xl hover:shadow-lg hover:border-primary/40 transition-all">
+              <CardContent className="p-5 flex gap-4 items-start">
+                <div className="p-3 rounded-xl bg-muted/60 shrink-0">
+                  <ShieldCheck className="h-6 w-6 text-primary" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-semibold">Marcar documento do cliente</h3>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Aplica marca de origem (marca d'água em ladrilho, rodapé com hash e QR de verificação) antes de juntar aos autos.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+
           {TOOLS.map((t) => (
             <Card
               key={t.id}
