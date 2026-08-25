@@ -154,13 +154,10 @@ export function useSheetUpdate() {
   return useMutation({
     mutationFn: async ({ registro, valores }: { registro: SheetRegistro; valores: SheetOverrides }) => {
       const { data: auth } = await supabase.auth.getUser();
-      // guarda apenas o que realmente diverge do valor original da planilha
-      const base: any = { ...registro, ...registro.overrides };
       const overrides: any = { ...registro.overrides };
       for (const k of CAMPOS_EDITAVEIS) {
         if (!Object.prototype.hasOwnProperty.call(valores, k)) continue;
         overrides[k] = (valores as any)[k] ?? null;
-        void base;
       }
       const { error } = await supabase
         .from("precat_sheet_registros")
