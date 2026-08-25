@@ -342,6 +342,7 @@ const App = () => (
                 <Route path="/financeiro/cobrancas-advbox" element={<FinancialProtectedRoute><GestaoCobrancas /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/inadimplencia" element={<FinancialProtectedRoute><Inadimplencia /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorios-rpv" element={<Navigate to="/financeiro/precatorios-rpv/precatorios" replace />} />
+                <Route path="/financeiro/precatorios-rpv/base-unificada" element={<FinancialProtectedRoute><BaseUnificada /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/precatorios-rpv/:categoria" element={<FinancialProtectedRoute><PrecatoriosRpv /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorio-gerencial" element={<FinancialProtectedRoute><RelatorioGerencial /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/relatorios" element={<FinancialProtectedRoute><RelatoriosFinanceiros /></FinancialProtectedRoute>} />
