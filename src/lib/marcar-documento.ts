@@ -155,7 +155,7 @@ export async function marcarDocumento(
     const textWidth = font.widthOfTextAtSize(marca, fontSize);
 
     // Ladrilho diagonal cobrindo toda a área útil da página
-    const stepX = textWidth * 0.78 + fontSize * 4;
+    const stepX = textWidth * 0.55 + fontSize * 2;
     const stepY = fontSize * (ostensiva ? 6 : 5);
     for (let y = -height; y < height * 2; y += stepY) {
       for (let x = -width; x < width * 2; x += stepX) {
@@ -164,7 +164,7 @@ export async function marcarDocumento(
           y,
           size: fontSize,
           font,
-          color: rgb(0.45, 0.45, 0.45),
+          color: ostensiva ? rgb(0.3, 0.3, 0.3) : rgb(0.45, 0.45, 0.45),
           opacity,
           rotate: degrees(45),
         });
