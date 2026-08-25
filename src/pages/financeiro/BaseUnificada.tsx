@@ -89,7 +89,7 @@ export default function BaseUnificada() {
       title="Base Unificada — RPV, Alvará e Precatório"
       description="Cadastro único de clientes e processos, com fusão de duplicidades, quarentena e relatório de importação"
       icon={Database}
-      actions={
+      headerAction={
         <Button onClick={handleImportar} disabled={importar.isPending} className="rounded-xl">
           <RefreshCw className={`w-4 h-4 mr-2 ${importar.isPending ? "animate-spin" : ""}`} />
           {importar.isPending ? "Importando..." : "Importar / atualizar base"}
