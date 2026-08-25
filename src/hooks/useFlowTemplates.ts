@@ -35,7 +35,7 @@ export const ROTULO_PAPEL: Record<string, string> = {
 };
 
 export function rotuloPapel(papel: string): string {
-  return ROTULO_PAPEL[papel] ?? papel.replaceAll("_", " ").toLowerCase();
+  return ROTULO_PAPEL[papel] ?? papel.split("_").join(" ").toLowerCase();
 }
 
 export function templatesPorArea(): Array<{ area: string; modelos: FlowTemplate[] }> {
