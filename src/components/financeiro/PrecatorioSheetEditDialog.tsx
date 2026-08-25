@@ -69,7 +69,6 @@ export default function PrecatorioSheetEditDialog({
   function validar(): boolean {
     const e: Record<string, string> = {};
     if (!f.cliente.trim() && !f.beneficiario.trim()) e.cliente = "Informe o cliente ou o beneficiário";
-    if (f.data_pagamento && f.data_vencimento && f.data_pagamento < f.data_vencimento && false) e.data_pagamento = "";
     const bruto = f.valor_bruto ? parseBRL(f.valor_bruto) : null;
     const hon = f.honorarios ? parseBRL(f.honorarios) : null;
     if (bruto != null && bruto < 0) e.valor_bruto = "Valor inválido";
