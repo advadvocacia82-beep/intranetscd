@@ -175,6 +175,7 @@ const navSections: NavSection[] = [
           { label: "Precatórios", path: "/financeiro/precatorios-rpv/precatorios", icon: Landmark },
           { label: "RPV", path: "/financeiro/precatorios-rpv/rpv", icon: Coins },
           { label: "Alvarás", path: "/financeiro/precatorios-rpv/alvaras", icon: ScrollText },
+          { label: "Base Unificada", path: "/financeiro/precatorios-rpv/base-unificada", icon: Database },
         ],
       },
       { label: "Relatório Gerencial", path: "/financeiro/relatorio-gerencial" },
