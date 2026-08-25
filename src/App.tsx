@@ -7,6 +7,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
+import VerificarDocumento from "@/pages/VerificarDocumento";
+import MarcarDocumentoCliente from "@/pages/documentos/MarcarDocumentoCliente";
 import FinancialProtectedRoute from "@/components/auth/FinancialProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
@@ -275,6 +277,7 @@ const App = () => (
             <Routes>
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/verificar/:codigo" element={<VerificarDocumento />} />
               <Route path="/auth/reset-password" element={<ResetPassword />} />
               <Route path="/auth/google/callback" element={<GoogleCallback />} />
               <Route path="/auth/google/drive/callback" element={<GoogleDriveCallback />} />
@@ -438,6 +441,7 @@ const App = () => (
                 <Route path="/documentos/rotadoc" element={<RotaDocPage />} />
                 <Route path="/rotadoc" element={<RotaDocPage />} />
                 <Route path="/documentos/rotadoc/ferramentas" element={<RotaDocFerramentas />} />
+                <Route path="/documentos/rotadoc/marcar-cliente" element={<MarcarDocumentoCliente />} />
                 <Route path="/documentos/atas-reuniao" element={<AtasReuniao />} />
                 <Route path="/configuracoes/identidade-visual" element={<IdentidadeVisual />} />
                 <Route path="/documentos/templates" element={<Templates />} />
