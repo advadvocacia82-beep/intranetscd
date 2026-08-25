@@ -324,12 +324,15 @@ function patchSemSobrescrever(existente: ExistingRegistro, novo: Record<string, 
   }
 
   if (effective(existente, "cliente") && existente.client_name_source === "manual") {
-    patch.client_name_source = "manual";
+    if (existente.client_name_source !== "manual") patch.client_name_source = "manual";
   } else if (empty(existente.client_name_source) || existente.client_name_source === "unidentified") {
-    patch.client_name_source = novo.client_name_source;
-    patch.client_name_resolution_reason = novo.client_name_resolution_reason;
+    if (existente.client_name_source !== novo.client_name_source) patch.client_name_source = novo.client_name_source;
+    if ((existente.client_name_resolution_reason ?? null) !== (novo.client_name_resolution_reason ?? null)) {
+      patch.client_name_resolution_reason = novo.client_name_resolution_reason;
+    }
   } else if (!eqValue(effective(existente, "cliente"), novo.cliente)) {
-    patch.client_name_resolution_reason = mergeObs(existente.client_name_resolution_reason, novo.client_name_resolution_reason);
+    const reason = mergeObs(existente.client_name_resolution_reason, novo.client_name_resolution_reason);
+    if ((existente.client_name_resolution_reason ?? null) !== reason) patch.client_name_resolution_reason = reason;
   }
 
   const obsDivergencias = divergencias.length ? `Divergências da importação: ${divergencias.join("; ")}` : null;
