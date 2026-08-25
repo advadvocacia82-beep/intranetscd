@@ -51,6 +51,7 @@ export interface SheetRegistro {
   data_pagamento: string | null;
   data_pagamento_texto: string | null;
   status: string;
+  client_name_source?: "sheet" | "beneficiario" | "advbox_lawsuit" | "fin_lancamento" | "manual" | "unidentified";
   situacao: string | null;
   observacoes: string | null;
   dados_bancarios: string | null;
@@ -90,6 +91,9 @@ function aplicarOverrides(row: any): SheetRegistro {
     merged.data_pagamento_texto = null;
   }
   merged.editado = Object.keys(ov).length > 0;
+  if (Object.prototype.hasOwnProperty.call(ov, "cliente")) {
+    merged.client_name_source = "manual";
+  }
   return merged as SheetRegistro;
 }
 
@@ -163,6 +167,7 @@ export function useSheetUpdate() {
         .from("precat_sheet_registros")
         .update({
           overrides,
+          client_name_source: Object.prototype.hasOwnProperty.call(valores, "cliente") ? "manual" : registro.client_name_source,
           edited_at: new Date().toISOString(),
           edited_by: auth?.user?.id ?? null,
         } as any)

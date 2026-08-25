@@ -55,7 +55,9 @@ const STATUS_CLASS: Record<string, string> = {
 };
 const RECEBIDOS = new Set(["recebido", "pago"]);
 
-const nome = (r: SheetRegistro) => r.cliente || r.beneficiario || "—";
+const clienteNaoIdentificado = (r: SheetRegistro) =>
+  r.client_name_source === "unidentified" || (!r.cliente && !r.beneficiario);
+const nome = (r: SheetRegistro) => r.cliente || r.beneficiario || "Cliente não identificado";
 
 interface Filtros { busca: string; status: string; aba: string; data_ini: string; data_fim: string }
 const vazio: Filtros = { busca: "", status: "todos", aba: "todas", data_ini: "", data_fim: "" };
@@ -345,7 +347,13 @@ export default function PrecatoriosSheetPanel({
                       <TableRow key={r.id} className="h-[52px] hover:bg-muted/40 transition-colors">
                         <TableCell className="max-w-[260px]">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-foreground truncate" title={nome(r)}>{nome(r)}</span>
+                            {clienteNaoIdentificado(r) ? (
+                              <Badge variant="outline" className="shrink-0 border-destructive/30 bg-destructive/10 text-destructive text-[11px]">
+                                Cliente não identificado
+                              </Badge>
+                            ) : (
+                              <span className="font-medium text-foreground truncate" title={nome(r)}>{nome(r)}</span>
+                            )}
                             {r.editado && (
                               <span title="Editado na intranet" className="shrink-0 inline-flex">
                                 <PenLine className="h-3 w-3 text-primary" />
@@ -437,6 +445,7 @@ export default function PrecatoriosSheetPanel({
               {([
                 ["Cliente", detalhe.cliente],
                 ["Beneficiário", detalhe.beneficiario],
+                ["Origem do cliente", detalhe.client_name_source === "manual" ? "Editado manualmente" : detalhe.client_name_source === "advbox_lawsuit" ? "Localizado pelo processo" : detalhe.client_name_source === "fin_lancamento" ? "Localizado no financeiro" : detalhe.client_name_source === "unidentified" ? "Cliente não identificado" : "Planilha"],
                 ["Processo", detalhe.numero_processo],
                 ["Categoria", detalhe.categoria === "PRECATORIO" ? "Precatório" : detalhe.categoria === "RPV" ? "RPV" : "Alvará"],
                 ["Documento", detalhe.numero_documento],
