@@ -57,14 +57,10 @@ function destinoDoOutcome(step: Step, key: string | null): string | null {
 
 
 /** Evita duplicar exceção aberta do mesmo tipo para a mesma tarefa. */
-async function abrirSeInedita(supabase: any, runTaskId: string, tipo: string): Promise<boolean> {
-  const { data } = await supabase
-    .from('flow_exceptions')
-    .select('id')
-    .eq('run_task_id', runTaskId)
-    .eq('tipo', tipo)
-    .eq('status', 'aberta')
-    .maybeSingle();
+async function abrirSeInedita(supabase: any, runTaskId: string | null, tipo: string, runId?: string): Promise<boolean> {
+  let q = supabase.from('flow_exceptions').select('id').eq('tipo', tipo).eq('status', 'aberta');
+  q = runTaskId ? q.eq('run_task_id', runTaskId) : q.eq('run_id', runId).is('run_task_id', null);
+  const { data } = await q.maybeSingle();
   return !data;
 }
 
@@ -230,6 +226,31 @@ export async function avancarRuns(
         .maybeSingle();
 
       if (step.tipo === 'criar_tarefa' && !tarefa) {
+        // Proteção contra laço infinito: etapas que fazem o fluxo voltar atrás têm
+        // `limite_ciclos`. Ao estourar, abre pendência em vez de criar tarefa para sempre.
+        const limiteCiclos = Number(step.config?.limite_ciclos ?? 0);
+        if (limiteCiclos > 0) {
+          const { count } = await supabase
+            .from('flow_run_tasks')
+            .select('id', { count: 'exact', head: true })
+            .eq('run_id', run.id)
+            .eq('step_key', step.step_key);
+          if ((count ?? 0) >= limiteCiclos) {
+            if (await abrirSeInedita(supabase, null, 'LIMITE_DE_CICLOS_ATINGIDO', run.id)) {
+              res.excecoes++;
+              await raiseException(supabase, {
+                runId: run.id,
+                tipo: 'LIMITE_DE_CICLOS_ATINGIDO',
+                severidade: 'media',
+                mensagem: `A etapa "${step.step_key}" já se repetiu ${count} vez(es), o limite do fluxo. Decida como seguir.`,
+                payload: { step_key: step.step_key, limite_ciclos: limiteCiclos, repeticoes: count ?? 0 },
+                pausarRun: true,
+              });
+            }
+            pare = true;
+            break;
+          }
+        }
         if (res.tarefasCriadas + res.tarefasSimuladas >= limiteCriacoes) {
           res.naFila++;
           pare = true;

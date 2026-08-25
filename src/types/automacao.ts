@@ -226,6 +226,17 @@ export interface FlowNodeConfig {
   prazo_interno_dias?: number | null;
   /** Prazo fatal — permanece SÓ na Intranet (decisão L1). */
   prazo_final_dias?: number | null;
+  /**
+   * Papel do template (ex.: "REDATOR_PETICOES"). Existe só para a biblioteca de modelos:
+   * na instalação o papel é trocado por um usuário REAL do ADVBOX. Nunca vai para a API.
+   */
+  papel_template?: string | null;
+  /**
+   * Limite de repetições desta etapa quando ela faz o fluxo voltar atrás.
+   * Ao estourar, o motor abre a exceção LIMITE_DE_CICLOS_ATINGIDO em vez de rodar para sempre.
+   */
+  limite_ciclos?: number | null;
+
   prioridade?: FlowPrioridade;
   /** Aceita variáveis: {{cliente.nome}}, {{processo.numero}}, etc. */
   descricao?: string;
@@ -295,6 +306,9 @@ export interface FlowDefinitionRow {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Modelo da biblioteca que originou este fluxo (evita instalar o mesmo modelo duas vezes). */
+  template_id?: string | null;
+  template_instalado_em?: string | null;
 }
 
 export interface FlowVersionRow {
@@ -357,3 +371,28 @@ export interface FluxoCompleto {
   versaoPublicada: FlowVersionRow | null;
   triggers: FlowTriggerRow[];
 }
+
+// ─────────────────────────────────────────────────────────────
+// Biblioteca de modelos padrão (src/data/flow-templates)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Modelo pronto de fluxo. As tarefas vêm com PAPÉIS (`config.papel_template`),
+ * nunca com pessoas: na instalação cada papel é trocado por um colaborador real
+ * do ADVBOX e o vínculo é confirmado pelo usuário.
+ */
+export interface FlowTemplate {
+  id: string;
+  nome: string;
+  area: string;
+  descricao: string;
+  quando_usar: string;
+  /** Vínculo apenas SUGERIDO — só vale depois de conferido com os dados do ADVBOX. */
+  vinculo_sugerido: { grupo_acao?: string | null; tipo_processo?: string | null };
+  /** Papéis usados pelo modelo, na ordem em que aparecem no fluxo. */
+  papeis: string[];
+  graph: FlowGraph;
+}
+
+/** Papel do modelo → colaborador real do ADVBOX escolhido na instalação. */
+export type MapeamentoPapeis = Record<string, { id: number; nome: string } | null>;

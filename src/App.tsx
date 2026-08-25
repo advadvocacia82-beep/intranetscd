@@ -49,6 +49,7 @@ import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
 // Automação de Fluxos
 import AutomacaoDashboard from "@/pages/automacao/AutomacaoDashboard";
 import FluxosLista from "@/pages/automacao/FluxosLista";
+import ModelosFluxos from "@/pages/automacao/ModelosFluxos";
 import FlowEditor from "@/pages/automacao/FlowEditor";
 import ExcecoesAutomacao from "@/pages/automacao/ExcecoesAutomacao";
 import ExecucoesAutomacao from "@/pages/automacao/ExecucoesAutomacao";
@@ -367,6 +368,7 @@ const App = () => (
                 {/* Automação de Fluxos */}
                 <Route path="/automacao" element={<AutomacaoDashboard />} />
                 <Route path="/automacao/fluxos" element={<FluxosLista />} />
+                <Route path="/automacao/modelos" element={<ModelosFluxos />} />
                 <Route path="/automacao/fluxos/:id" element={<FlowEditor />} />
                 <Route path="/automacao/excecoes" element={<ExcecoesAutomacao />} />
                 <Route path="/automacao/execucoes" element={<ExecucoesAutomacao />} />

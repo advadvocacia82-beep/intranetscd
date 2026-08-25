@@ -146,6 +146,13 @@ export const CATALOGO_EXCECOES: Record<string, TipoExcecaoInfo> = {
     severidade: "alta",
     acoes: ["repetir", "pular_etapa", "encerrar", "ignorar"],
   },
+  LIMITE_DE_CICLOS_ATINGIDO: {
+    rotulo: "Limite de repetições atingido",
+    explicacao:
+      "Esta etapa já se repetiu o número de vezes permitido no fluxo (por exemplo, pedir o mesmo documento ao cliente). O fluxo parou aqui de propósito, para alguém decidir o que fazer.",
+    severidade: "media",
+    acoes: ["escolher_resultado", "pular_etapa", "encerrar", "ignorar"],
+  },
 };
 
 const PADRAO: TipoExcecaoInfo = {

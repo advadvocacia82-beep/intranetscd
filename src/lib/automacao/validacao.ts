@@ -103,7 +103,42 @@ export function blocoIncompleto(node: FlowNode): boolean {
   return problemasDoBloco(node).length > 0;
 }
 
+/**
+ * Blocos que fazem o fluxo VOLTAR ATRÁS — ou seja, que apontam para uma etapa
+ * que já passou no mesmo caminho (aresta de retorno) ou para si mesmos.
+ * São estes que precisam de limite de repetições.
+ */
+export function nosQueVoltamAtras(graph: FlowGraph): Set<string> {
+  const edges = graph.edges.length ? graph.edges : derivarEdges(graph.nodes);
+  const adj = new Map<string, string[]>();
+  graph.nodes.forEach((n) => adj.set(n.step_key, []));
+  edges.forEach((e) => adj.get(e.de)?.push(e.para));
+
+  const voltam = new Set<string>();
+  const emPilha = new Set<string>();
+  const visitado = new Set<string>();
+
+  const dfs = (atual: string) => {
+    visitado.add(atual);
+    emPilha.add(atual);
+    for (const prox of adj.get(atual) ?? []) {
+      if (emPilha.has(prox)) voltam.add(atual);
+      else if (!visitado.has(prox)) dfs(prox);
+    }
+    emPilha.delete(atual);
+  };
+  const inicio = graph.step_inicial ?? graph.nodes.find((n) => n.tipo === "gatilho")?.step_key;
+  if (inicio) dfs(inicio);
+  graph.nodes.forEach((n) => {
+    if (!visitado.has(n.step_key)) dfs(n.step_key);
+  });
+  return voltam;
+}
+
+
+
 /** Encontra ciclos que não têm nenhuma saída para fora do próprio ciclo. */
+
 function ciclosSemSaida(graph: FlowGraph): string[][] {
   const edges = graph.edges.length ? graph.edges : derivarEdges(graph.nodes);
   const adj = new Map<string, string[]>();
@@ -240,7 +275,23 @@ export function validarFluxo(graph: FlowGraph): ProblemaValidacao[] {
     });
   });
 
+  // 7) etapa que volta atrás precisa de limite de repetições
+  const ciclo = nosQueVoltamAtras(graph);
+  nodes
+    .filter((n) => ciclo.has(n.step_key) && n.tipo === "criar_tarefa")
+    .filter((n) => !n.config.limite_ciclos || n.config.limite_ciclos < 1)
+    .forEach((n) => {
+      problemas.push({
+        nivel: "erro",
+        mensagem: `${nomeDoBloco(n)} faz o fluxo voltar atrás e está sem limite de repetições.`,
+        step_key: n.step_key,
+        comoResolver:
+          'Informe quantas vezes esta etapa pode se repetir (sugestão: 3). Ao estourar, o fluxo abre a pendência "Limite de repetições atingido" em vez de rodar para sempre.',
+      });
+    });
+
   return problemas;
+
 }
 
 export function podePublicar(problemas: ProblemaValidacao[]): boolean {
