@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FLOW_TEMPLATES } from "@/data/flow-templates";
 import { normalizarGraph } from "@/lib/automacao/graph";
 import { podePublicar, validarFluxo } from "@/lib/automacao/validacao";
-import { papeisDoModelo } from "@/hooks/useFlowTemplates";
+import { aplicarPapeis, papeisDoModelo } from "@/hooks/useFlowTemplates";
 
 describe("biblioteca de modelos de fluxo", () => {
   it("traz os 16 modelos padrão", () => {
@@ -13,9 +13,13 @@ describe("biblioteca de modelos de fluxo", () => {
   FLOW_TEMPLATES.forEach((t) => {
     describe(t.id, () => {
       const graph = normalizarGraph(t.graph);
-      const problemas = validarFluxo(graph);
+      // o modelo vem sem pessoas: para validar como o publicador, simulamos a instalação
+      const papeis = Object.fromEntries(
+        papeisDoModelo(t).map((p, i) => [p, { id: i + 1, nome: `Colaborador ${i + 1}` }]),
+      );
+      const problemas = validarFluxo(normalizarGraph(aplicarPapeis(graph, papeis)));
 
-      it("passa na validação do publicador", () => {
+      it("passa na validação do publicador depois da instalação", () => {
         expect(problemas.filter((p) => p.nivel === "erro").map((p) => p.mensagem)).toEqual([]);
         expect(podePublicar(problemas)).toBe(true);
       });
