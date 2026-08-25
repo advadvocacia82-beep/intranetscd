@@ -60,6 +60,8 @@ interface NavChild {
   advboxSync?: boolean;
   /** Sinônimos para a busca do menu */
   synonyms?: string[];
+  /** Submenu de 3º nível (ex.: Precatórios & RPV → Precatórios / RPV / Alvarás) */
+  subItems?: Array<{ label: string; path: string; icon?: React.ElementType }>;
 }
 
 interface NavSection {
@@ -163,7 +165,16 @@ const navSections: NavSection[] = [
       { label: "Painel", path: "/financeiro/painel" },
       { label: "Boletos & Cobranças", path: "/financeiro/cobrancas" },
       { label: "Inadimplência", path: "/financeiro/inadimplencia" },
-      { label: "Precatórios & RPV", path: "/financeiro/precatorios-rpv" },
+      {
+        label: "Precatórios & RPV",
+        path: "/financeiro/precatorios-rpv",
+        synonyms: ["precatorio", "precatório", "rpv", "alvara", "alvará", "requisição de pequeno valor"],
+        subItems: [
+          { label: "Precatórios", path: "/financeiro/precatorios-rpv/precatorios", icon: Landmark },
+          { label: "RPV", path: "/financeiro/precatorios-rpv/rpv", icon: Coins },
+          { label: "Alvarás", path: "/financeiro/precatorios-rpv/alvaras", icon: ScrollText },
+        ],
+      },
       { label: "Relatório Gerencial", path: "/financeiro/relatorio-gerencial" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
