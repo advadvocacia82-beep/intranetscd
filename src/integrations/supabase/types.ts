@@ -9305,6 +9305,10 @@ export type Database = {
           data_pagamento_texto: string | null
           data_vencimento: string | null
           dedupe_key: string
+          edited_at: string | null
+          edited_by: string | null
+          excluido_em: string | null
+          excluido_por: string | null
           honorarios: number | null
           id: string
           linha: number | null
@@ -9312,6 +9316,7 @@ export type Database = {
           numero_processo: string | null
           observacoes: string | null
           orgao_julgador: string | null
+          overrides: Json
           raw: Json | null
           situacao: string | null
           status: string
@@ -9335,6 +9340,10 @@ export type Database = {
           data_pagamento_texto?: string | null
           data_vencimento?: string | null
           dedupe_key: string
+          edited_at?: string | null
+          edited_by?: string | null
+          excluido_em?: string | null
+          excluido_por?: string | null
           honorarios?: number | null
           id?: string
           linha?: number | null
@@ -9342,6 +9351,7 @@ export type Database = {
           numero_processo?: string | null
           observacoes?: string | null
           orgao_julgador?: string | null
+          overrides?: Json
           raw?: Json | null
           situacao?: string | null
           status?: string
@@ -9365,6 +9375,10 @@ export type Database = {
           data_pagamento_texto?: string | null
           data_vencimento?: string | null
           dedupe_key?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          excluido_em?: string | null
+          excluido_por?: string | null
           honorarios?: number | null
           id?: string
           linha?: number | null
@@ -9372,6 +9386,7 @@ export type Database = {
           numero_processo?: string | null
           observacoes?: string | null
           orgao_julgador?: string | null
+          overrides?: Json
           raw?: Json | null
           situacao?: string | null
           status?: string

@@ -32,6 +32,8 @@ import {
   CheckSquare,
   GitBranch,
   Landmark,
+  Coins,
+  ScrollText,
   FileCheck,
   ClipboardList,
   FileSignature,
@@ -60,6 +62,8 @@ interface NavChild {
   advboxSync?: boolean;
   /** Sinônimos para a busca do menu */
   synonyms?: string[];
+  /** Submenu de 3º nível (ex.: Precatórios & RPV → Precatórios / RPV / Alvarás) */
+  subItems?: Array<{ label: string; path: string; icon?: React.ElementType }>;
 }
 
 interface NavSection {
@@ -163,7 +167,16 @@ const navSections: NavSection[] = [
       { label: "Painel", path: "/financeiro/painel" },
       { label: "Boletos & Cobranças", path: "/financeiro/cobrancas" },
       { label: "Inadimplência", path: "/financeiro/inadimplencia" },
-      { label: "Precatórios & RPV", path: "/financeiro/precatorios-rpv" },
+      {
+        label: "Precatórios & RPV",
+        path: "/financeiro/precatorios-rpv",
+        synonyms: ["precatorio", "precatório", "rpv", "alvara", "alvará", "requisição de pequeno valor"],
+        subItems: [
+          { label: "Precatórios", path: "/financeiro/precatorios-rpv/precatorios", icon: Landmark },
+          { label: "RPV", path: "/financeiro/precatorios-rpv/rpv", icon: Coins },
+          { label: "Alvarás", path: "/financeiro/precatorios-rpv/alvaras", icon: ScrollText },
+        ],
+      },
       { label: "Relatório Gerencial", path: "/financeiro/relatorio-gerencial" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
@@ -375,6 +388,13 @@ export default function AppSidebar() {
 
   const activeSection = getActiveSection();
 
+  const [expandedChildren, setExpandedChildren] = useState<string[]>([]);
+  const toggleChild = (path: string) => {
+    setExpandedChildren((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+    );
+  };
+
   const toggleSection = (label: string) => {
     setExpandedSections((prev) =>
       prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
@@ -417,10 +437,14 @@ export default function AppSidebar() {
     const ChildIcon = child.icon;
     // Publicações vive em /publicacoes-dje ou /juridico/publicacoes (redirect legado)
     const isPublicacoes = child.path === "/publicacoes-dje" || child.path === "/juridico/publicacoes";
-    return (
+    const hasSub = !!child.subItems?.length;
+    const subExpanded = hasSub && (expandedChildren.includes(child.path) || activeChild || q.length > 0);
+
+    const link = (
       <Link
         key={child.path}
-        to={child.path}
+        to={hasSub ? child.subItems![0].path : child.path}
+        onClick={hasSub ? () => toggleChild(child.path) : undefined}
         className={`group relative flex items-center gap-2 pl-3 pr-2 py-2 rounded-md text-[12px] transition-all duration-150 ${
           activeChild
             ? "bg-primary/10 text-primary font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-primary"
@@ -445,7 +469,51 @@ export default function AppSidebar() {
             {djenNovas > 99 ? "99+" : djenNovas}
           </span>
         )}
+        {hasSub && (
+          <ChevronDown
+            size={13}
+            className={`shrink-0 transition-transform duration-200 ${subExpanded ? "rotate-0" : "-rotate-90"} ${
+              activeChild ? "text-primary" : "text-sidebar-foreground/45"
+            }`}
+          />
+        )}
       </Link>
+    );
+
+    if (!hasSub) return link;
+
+    return (
+      <div key={child.path}>
+        {link}
+        <div
+          className={`grid transition-all duration-200 ease-out ${
+            subExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="ml-4 mt-1 mb-1 pl-3 border-l border-sidebar-border/60 space-y-1">
+              {child.subItems!.map((sub) => {
+                const SubIcon = sub.icon;
+                const activeSub = location.pathname === sub.path;
+                return (
+                  <Link
+                    key={sub.path}
+                    to={sub.path}
+                    className={`group relative flex items-center gap-2 pl-2.5 pr-2 py-[7px] rounded-md text-[12px] transition-all duration-150 ${
+                      activeSub
+                        ? "bg-primary/15 text-primary font-semibold border border-primary/25 before:absolute before:-left-[13px] before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-full before:bg-primary"
+                        : "text-sidebar-foreground/60 border border-transparent hover:border-sidebar-border/60 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/25"
+                    }`}
+                  >
+                    {SubIcon && <SubIcon size={13} className={activeSub ? "text-primary" : "text-sidebar-foreground/45"} />}
+                    <span className="flex-1 min-w-0 truncate" title={sub.label}>{sub.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
     );
   };
 

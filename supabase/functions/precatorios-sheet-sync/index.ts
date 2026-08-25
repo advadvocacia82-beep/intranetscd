@@ -254,9 +254,11 @@ Deno.serve(async (req) => {
       if (error) throw new Error(`Falha ao gravar registros: ${error.message}`);
     }
 
-    // registros que não existem mais na planilha
+    // registros que não existem mais na planilha.
+    // IMPORTANTE: registros com edição manual na intranet (edited_at) NUNCA são
+    // apagados nem sobrescritos — as edições vivem em `overrides` (fonte operacional).
     const { error: delErr } = await sb.from("precat_sheet_registros")
-      .delete().neq("sync_id", syncId);
+      .delete().neq("sync_id", syncId).is("edited_at", null);
     if (delErr) throw new Error(`Falha ao limpar registros antigos: ${delErr.message}`);
 
     const porCategoria: Record<string, number> = { PRECATORIO: 0, RPV: 0, ALVARA: 0 };

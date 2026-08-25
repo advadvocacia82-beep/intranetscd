@@ -3,7 +3,7 @@
 // paginação, exportação (PDF/Excel/CSV) e permissões por perfil financeiro.
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -603,114 +603,42 @@ function TabPanel({ tab }: { tab: TabKey }) {
 }
 
 const LS_KEY = "fin.precatoriosRpv.ultimaAba";
+const CATEGORIAS = {
+  precatorios: {
+    categoria: "PRECATORIO" as const,
+    titulo: "Precatórios",
+    descricao: "Gestão e acompanhamento de precatórios do escritório",
+  },
+  rpv: {
+    categoria: "RPV" as const,
+    titulo: "RPV",
+    descricao: "Gestão e acompanhamento de requisições de pequeno valor",
+  },
+  alvaras: {
+    categoria: "ALVARA" as const,
+    titulo: "Alvarás",
+    descricao: "Gestão e acompanhamento de alvarás judiciais",
+  },
+} satisfies Record<TabKey, { categoria: "PRECATORIO" | "RPV" | "ALVARA"; titulo: string; descricao: string }>;
 
-const LS_FONTE = "fin.precatoriosRpv.fonte";
-type Fonte = "planilha" | "interno";
-
-const MENU: Array<{ key: TabKey; label: string; categoria: "PRECATORIO" | "RPV" | "ALVARA" }> = [
-  { key: "precatorios", label: "Precatórios", categoria: "PRECATORIO" },
-  { key: "rpv", label: "RPV", categoria: "RPV" },
-  { key: "alvaras", label: "Alvarás", categoria: "ALVARA" },
-];
-
+/**
+ * Financeiro > Precatórios / RPV / Alvarás.
+ * A navegação entre categorias vive no menu lateral da intranet
+ * (submenu de "Precatórios & RPV") — a página exibe apenas a categoria da rota.
+ * Fonte dos dados: planilha oficial do Google Drive sincronizada no banco da intranet.
+ */
 export default function PrecatoriosRpv() {
-  const [params, setParams] = useSearchParams();
-  const initial = (params.get("tab") as TabKey | null) ?? (localStorage.getItem(LS_KEY) as TabKey | null) ?? "precatorios";
-  const [tab, setTab] = useState<TabKey>(initial);
-  const [fonte, setFonte] = useState<Fonte>(
-    ((params.get("fonte") as Fonte | null) ?? (localStorage.getItem(LS_FONTE) as Fonte | null) ?? "planilha")
-  );
-  const { data: syncState } = useSheetSyncState();
+  const { categoria: slug } = useParams<{ categoria?: string }>();
+  const key: TabKey = (slug && slug in CATEGORIAS ? slug : "precatorios") as TabKey;
+  const cfg = CATEGORIAS[key];
 
   useEffect(() => {
-    localStorage.setItem(LS_KEY, tab);
-    localStorage.setItem(LS_FONTE, fonte);
-    if (params.get("tab") !== tab || params.get("fonte") !== fonte) {
-      const next = new URLSearchParams(params);
-      next.set("tab", tab);
-      next.set("fonte", fonte);
-      setParams(next, { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, fonte]);
-
-  const atual = MENU.find((m) => m.key === tab) ?? MENU[0];
-  const contagem = (syncState?.por_categoria ?? {}) as Record<string, number>;
+    localStorage.setItem(LS_KEY, key);
+  }, [key]);
 
   return (
-    <ModulePage title="Precatórios, RPV e Alvarás" description="Gestão separada por categoria de recebimento" icon={Landmark}>
-      <div className="flex flex-col lg:flex-row gap-4 min-w-0">
-        {/* Menu vertical interno (desktop) */}
-        <nav aria-label="Categorias de recebimento" className="hidden lg:block w-[210px] shrink-0">
-          <Card className="rounded-2xl p-2 space-y-1">
-            {MENU.map((m) => {
-              const ativo = m.key === tab;
-              return (
-                <button
-                  key={m.key}
-                  onClick={() => setTab(m.key)}
-                  aria-current={ativo ? "page" : undefined}
-                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[14px] font-medium transition-colors ${
-                    ativo
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <span>{m.label}</span>
-                  {fonte === "planilha" && contagem[m.categoria] != null && (
-                    <span className={`text-[11px] tabular-nums ${ativo ? "opacity-90" : "opacity-70"}`}>
-                      {contagem[m.categoria]}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </Card>
-
-          <div className="mt-3 px-1 space-y-1.5">
-            <div className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">Fonte dos dados</div>
-            <div className="rounded-xl border p-1 space-y-1">
-              <button onClick={() => setFonte("planilha")}
-                className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[13px] ${fonte === "planilha" ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted/60"}`}>
-                Planilha oficial
-              </button>
-              <button onClick={() => setFonte("interno")}
-                className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[13px] ${fonte === "interno" ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted/60"}`}>
-                Registros internos
-              </button>
-            </div>
-          </div>
-        </nav>
-
-        {/* Seletor compacto (tablet/mobile) */}
-        <div className="lg:hidden space-y-2">
-          <div className="grid grid-cols-3 gap-2">
-            {MENU.map((m) => (
-              <button key={m.key} onClick={() => setTab(m.key)}
-                className={`rounded-xl border px-2 py-2 text-[13px] font-medium ${
-                  m.key === tab ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground"
-                }`}>
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <Select value={fonte} onValueChange={(v) => setFonte(v as Fonte)}>
-            <SelectTrigger className="h-9 text-[13px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="planilha">Planilha oficial (Google Drive)</SelectItem>
-              <SelectItem value="interno">Registros internos</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Conteúdo da categoria selecionada */}
-        <div className="flex-1 min-w-0">
-          {fonte === "planilha"
-            ? <PrecatoriosSheetPanel categoria={atual.categoria} label={atual.label} />
-            : <TabPanel tab={atual.key} />}
-        </div>
-      </div>
+    <ModulePage title={cfg.titulo} description={cfg.descricao} icon={Landmark}>
+      <PrecatoriosSheetPanel categoria={cfg.categoria} label={cfg.titulo} />
     </ModulePage>
   );
 }
-
