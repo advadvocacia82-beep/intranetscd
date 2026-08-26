@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FolderOpen, Loader2, RefreshCw, X, FileText, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { formatarDocumento } from "@/lib/br-doc";
+import { formatCpfCnpj } from "@/lib/br-doc";
 
 export interface ClienteContexto {
   advboxId: number;
@@ -104,7 +104,7 @@ export function ListaMencaoClientes({
             >
               <span className="truncate">{c.nome}</span>
               <span className="text-[11px] text-muted-foreground shrink-0">
-                {c.documento ? formatarDocumento(c.documento) : "sem CPF"}
+                {c.documento ? formatCpfCnpj(c.documento) : "sem CPF"}
               </span>
             </button>
           </li>
