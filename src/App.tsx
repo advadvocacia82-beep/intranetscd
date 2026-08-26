@@ -168,6 +168,14 @@ import RecibosNotas from "@/pages/documentos/RecibosNotas";
 import CartasNotificacoes from "@/pages/documentos/CartasNotificacoes";
 import TermosAcordo from "@/pages/documentos/TermosAcordo";
 
+// Modelos de Documentos
+import ModelosLayout from "@/pages/modelos/ModelosLayout";
+import MeusModelos from "@/pages/modelos/MeusModelos";
+import BibliotecaPublica from "@/pages/modelos/BibliotecaPublica";
+import DocumentosGerados from "@/pages/modelos/DocumentosGerados";
+import EditorModelo from "@/pages/modelos/EditorModelo";
+import GerarDocumento from "@/pages/modelos/GerarDocumento";
+
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
 import PortalAdmin from "@/pages/admin/PortalAdmin";
@@ -454,6 +462,15 @@ const App = () => (
                 <Route path="/documentos/recibos-notas" element={<RecibosNotas />} />
                 <Route path="/documentos/cartas-notificacoes" element={<CartasNotificacoes />} />
                 <Route path="/documentos/termos-acordo" element={<TermosAcordo />} />
+
+                {/* Modelos de Documentos */}
+                <Route path="/modelos" element={<ModelosLayout />}>
+                  <Route index element={<MeusModelos />} />
+                  <Route path="publicos" element={<BibliotecaPublica />} />
+                  <Route path="gerados" element={<DocumentosGerados />} />
+                </Route>
+                <Route path="/modelos/editor/:id" element={<EditorModelo />} />
+                <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />
 
                 {/* Arquivos do Escritório */}
                 <Route path="/arquivos-escritorio" element={<ArquivosEscritorio />} />

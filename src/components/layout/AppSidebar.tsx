@@ -38,6 +38,7 @@ import {
   ClipboardList,
   FileSignature,
   FileStack,
+  Library,
   GraduationCap,
 
 } from "lucide-react";
@@ -153,6 +154,7 @@ const navSections: NavSection[] = [
     label: "Documentos",
     icon: FileStack,
     children: [
+      { label: "Modelos", path: "/modelos", icon: Library, synonyms: ["modelo","modelos","template","templates","peticao","petição","contrato","procuracao","procuração","variavel","variáveis","biblioteca"] },
       { label: "RotaDoc", path: "/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
       { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
     ],
