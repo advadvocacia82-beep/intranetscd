@@ -21,9 +21,21 @@ export interface ResultadoBusca {
   totalArquivosIndexados: number;
   totalTrechos: number;
   vetorial: boolean;
+  arquivosPendentes?: number;
+  totalArquivos?: number;
 }
 
 const MAX_CHARS_CONTEXTO = 90_000;
+
+/** Quantos arquivos da pasta do cliente ainda faltam ler. */
+export async function pendenciaLeitura(clientId: number): Promise<{ pendentes: number; total: number }> {
+  const sb = adminClient();
+  const [{ count: pendentes }, { count: total }] = await Promise.all([
+    sb.from("docai_files").select("id", { count: "exact", head: true }).eq("client_id", clientId).in("status", ["pending", "processing", "error"]),
+    sb.from("docai_files").select("id", { count: "exact", head: true }).eq("client_id", clientId),
+  ]);
+  return { pendentes: pendentes ?? 0, total: total ?? 0 };
+}
 
 /** Consulta os documentos indexados do cliente e devolve o contexto pronto para o prompt. */
 export async function buscarDocumentos(
@@ -129,8 +141,16 @@ export function blocoContextoDocumental(
   r: ResultadoBusca,
 ): string {
   if (!r.contexto) {
-    return `\n\n### DOCUMENTOS DO CLIENTE: ${nomeCliente}\nNenhum documento indexado foi encontrado para este cliente. ` +
-      `Diga isso ao usuário com clareza e sugira abrir Documentos > Documentos dos Clientes para indexar a pasta dele. Não invente conteúdo.\n`;
+    if ((r.totalArquivos ?? 0) > 0) {
+      return `\n\n### DOCUMENTOS DO CLIENTE: ${nomeCliente}\n` +
+        `A pasta deste cliente tem ${r.totalArquivos} arquivos e a leitura ainda está em andamento ` +
+        `(${r.arquivosPendentes ?? 0} arquivo(s) na fila). NÃO peça upload de arquivos e NÃO oriente o usuário a indexar nada: ` +
+        `os arquivos já estão no Drive do escritório e são lidos automaticamente. ` +
+        `Diga apenas, em uma frase curta, que a leitura dos documentos deste cliente está em andamento e que ele pode repetir o pedido em instantes. Não invente conteúdo.\n`;
+    }
+    return `\n\n### DOCUMENTOS DO CLIENTE: ${nomeCliente}\n` +
+      `A pasta deste cliente no Drive do escritório está vazia ou não foi localizada. ` +
+      `Informe isso em uma frase curta. NÃO peça upload pelo chat nem descreva passos de indexação. Não invente conteúdo.\n`;
   }
   return `
 ### DOCUMENTOS REAIS DO CLIENTE: ${nomeCliente}

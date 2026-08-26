@@ -174,11 +174,14 @@ export function BadgeClienteAtivo({
     if (sincronizando || !status) return "lendo documentos...";
     if (!status.temPasta) return "pasta não vinculada";
     if (status.total === 0) return "nenhum arquivo encontrado";
-    if (status.pendentes > 0) return `${status.indexados}/${status.total} lidos · lendo o restante`;
-    return `${status.indexados} de ${status.total} arquivos lidos`;
+    const legiveis = Math.max(0, status.total - status.naoSuportados);
+    if (status.pendentes > 0) return `${status.indexados}/${legiveis} lidos · lendo o restante`;
+    if (legiveis === 0) return "nenhum arquivo com texto para ler";
+    return `${status.indexados} de ${legiveis} arquivos lidos`;
   }, [status, sincronizando]);
 
   const carregando = sincronizando || (status ? status.pendentes > 0 : true);
+
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
