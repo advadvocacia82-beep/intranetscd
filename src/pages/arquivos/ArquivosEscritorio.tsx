@@ -2,8 +2,8 @@ import { useState, useMemo, useEffect, useRef, type ComponentType } from "react"
 import {
   FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
-  Move, RotateCcw, X, ChevronRight, Home, Clock, FolderTree, Loader2, Plug, Unplug,
-  LayoutGrid, List as ListIcon, Star, Sparkles, FolderInput, History, RefreshCw,
+  Move, RotateCcw, X, ChevronRight, Home, Clock, Loader2, Plug, Unplug,
+  LayoutGrid, List as ListIcon, Sparkles, FolderInput, History, RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
