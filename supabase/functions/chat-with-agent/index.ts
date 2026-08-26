@@ -468,9 +468,30 @@ Deno.serve(async (req) => {
           .from("advbox_clients").select("name, document").eq("advbox_id", clientIdNum).maybeSingle();
         const nomeCliente = clienteDoc?.name || `Cliente ${clientIdNum}`;
 
+        // Leitura sob demanda: se ainda há arquivos na fila, lê agora (em paralelo) antes de responder.
+        let pendencia = await pendenciaLeitura(clientIdNum);
+        if (pendencia.pendentes > 0) {
+          try {
+            const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 80_000 } }),
+            });
+            console.log("[chat-with-agent] docai leitura sob demanda:", r.status, (await r.text()).slice(0, 300));
+          } catch (e) {
+            console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
+          }
+          pendencia = await pendenciaLeitura(clientIdNum);
+        }
+
         const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
+        resultado.arquivosPendentes = pendencia.pendentes;
+        resultado.totalArquivos = pendencia.total;
         systemPrompt += blocoContextoDocumental(nomeCliente, resultado);
-        console.log(`[chat-with-agent] docai: cliente ${clientIdNum} — ${resultado.trechosUsados} trechos de ${resultado.fontes.length} arquivos (vetorial=${resultado.vetorial})`);
+        console.log(`[chat-with-agent] docai: cliente ${clientIdNum} — ${resultado.trechosUsados} trechos de ${resultado.fontes.length} arquivos (vetorial=${resultado.vetorial}, pendentes=${pendencia.pendentes})`);
 
         docaiHeaders = {
           "X-Docai-Sources": encodeURIComponent(JSON.stringify({
