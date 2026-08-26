@@ -333,3 +333,26 @@ html.portal-hc {
 .var-pill-manual { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
 .var-pill-desconhecida { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
 .ProseMirror-selectednode.var-pill { outline: 2px solid #1d4ed8; outline-offset: 1px; }
+
+/* Marcadores do gerador de documento: valor faltando é para ser visto */
+.var-vazia {
+  display: inline;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px dashed #f87171;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.var-vazia-foco {
+  animation: var-vazia-pisca 0.5s ease-in-out 3;
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+@keyframes var-vazia-pisca {
+  0%, 100% { background: #fee2e2; }
+  50% { background: #fca5a5; }
+}
+.var-preenchida { background: transparent; }
