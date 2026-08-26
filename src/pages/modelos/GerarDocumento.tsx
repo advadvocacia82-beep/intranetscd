@@ -188,6 +188,7 @@ function GeradorInterno({
   const { user } = useAuth();
   const { isAdmin } = useUserRole();
   const { identidade } = useIdentidadeVisual();
+  const { config: configGlobal } = useDocConfigGlobal();
   const { data: advogados = [] } = useAdvogadosEscritorio();
 
   const htmlOriginal = useMemo(
@@ -197,6 +198,28 @@ function GeradorInterno({
   const margens = useMemo(() => lerMargens(template?.margens), [template?.margens]);
   const orientacao = template?.orientacao === "paisagem" ? "paisagem" : "retrato";
   const usarTimbrado = template?.papel_timbrado ?? true;
+
+  /* Identidade documental: config do modelo → padrão do escritório. */
+  const configResolvida = useMemo(
+    () =>
+      resolverConfig(configGlobal, {
+        usar_config_global: template?.usar_config_global ?? true,
+        cabecalho_html: template?.cabecalho_html ?? null,
+        rodape_html: template?.rodape_html ?? null,
+        fonte_padrao: template?.fonte_padrao ?? null,
+        tamanho_fonte: template?.tamanho_fonte ?? null,
+        numerar_paginas: template?.numerar_paginas ?? false,
+        margens: template?.margens,
+      }),
+    [configGlobal, template]
+  );
+  const cabecalhoFolha = usarTimbrado
+    ? aplicarPlaceholders(configResolvida.cabecalho_html || "", identidade)
+    : "";
+  const rodapeFolha = usarTimbrado
+    ? aplicarPlaceholders(configResolvida.rodape_html || "", identidade)
+    : "";
+
   /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
   const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
 
