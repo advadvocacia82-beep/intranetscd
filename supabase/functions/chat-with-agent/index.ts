@@ -596,10 +596,18 @@ Deno.serve(async (req) => {
 
       const outStream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          const emitObj = (obj: any) =>
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
-          const emitRaw = (raw: string) =>
-            controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
+          let fechado = false;
+          const emitObj = (obj: any) => {
+            if (fechado) return;
+            try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); }
+            catch { fechado = true; }
+          };
+          const emitRaw = (raw: string) => {
+            if (fechado) return;
+            try { controller.enqueue(encoder.encode(`data: ${raw}\n\n`)); }
+            catch { fechado = true; }
+          };
+
 
           let accumulatedText = "";
           const fontes: { title: string; url: string; page_age?: string | null }[] = [];
