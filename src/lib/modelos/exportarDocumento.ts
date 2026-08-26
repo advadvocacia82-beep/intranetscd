@@ -341,6 +341,55 @@ function linhasDoHtml(html: string, ident?: IdentidadeVisual | null): string[] {
   return htmlToLines(ident ? aplicarPlaceholders(html, ident) : html);
 }
 
+/** URLs das faixas gráficas (imagens) presentes no HTML de cabeçalho/rodapé. */
+function imagensDoHtml(html: string): string[] {
+  if (!html) return [];
+  return [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
+}
+
+/** Largura útil da faixa em px (docx usa 96 dpi): página menos margens. */
+const larguraFaixaPx = (margens: MargensCm) =>
+  Math.max(200, Math.round(((21 - margens.left - margens.right) / 2.54) * 96));
+
+async function faixasDoHtml(
+  html: string,
+  margens: MargensCm
+): Promise<Paragraph[]> {
+  const largura = larguraFaixaPx(margens);
+  const saida: Paragraph[] = [];
+  for (const url of imagensDoHtml(html)) {
+    const bruto = await bytesDeUrl(url);
+    if (!bruto) continue;
+    const proporcao = await proporcaoImagem(url);
+    saida.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 0 },
+        children: [
+          new ImageRun({
+            type: bruto.type,
+            data: bruto.data,
+            transformation: { width: largura, height: Math.round(largura * proporcao) },
+            altText: { title: "Timbre", description: "Faixa gráfica do papel timbrado", name: "timbre" },
+          }),
+        ],
+      })
+    );
+  }
+  return saida;
+}
+
+/** Proporção altura/largura da imagem (fallback conservador se falhar). */
+function proporcaoImagem(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.15);
+    img.onerror = () => resolve(0.15);
+    img.src = url;
+  });
+}
+
+
 export async function baixarDocx(saida: SaidaDocumento) {
   const { html, titulo, margens, orientacao, identidade, usarTimbrado, config } = saida;
   const doc = new DOMParser().parseFromString(`<div id="raiz">${html}</div>`, "text/html");
@@ -353,7 +402,15 @@ export async function baixarDocx(saida: SaidaDocumento) {
   const rodape: Paragraph[] = [];
 
   if (usarTimbrado) {
-    const logo = await bytesDeUrl(config?.logo_url ?? ident?.logo_url ?? null);
+    const htmlCabecalho = config?.cabecalho_html ?? ident?.cabecalho_html ?? "";
+    const htmlRodape = config?.rodape_html ?? ident?.rodape_html ?? "";
+    const faixasTopo = await faixasDoHtml(htmlCabecalho, margens);
+    const faixasBase = await faixasDoHtml(htmlRodape, margens);
+
+    // Faixa gráfica substitui a logo isolada, para não duplicar a marca.
+    const logo = faixasTopo.length
+      ? null
+      : await bytesDeUrl(config?.logo_url ?? ident?.logo_url ?? null);
     if (logo) {
       cabecalho.push(
         new Paragraph({
@@ -369,7 +426,8 @@ export async function baixarDocx(saida: SaidaDocumento) {
         })
       );
     }
-    for (const linha of linhasDoHtml(config?.cabecalho_html ?? ident?.cabecalho_html ?? "", ident)) {
+    cabecalho.push(...faixasTopo);
+    for (const linha of linhasDoHtml(htmlCabecalho, ident)) {
       cabecalho.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
@@ -377,7 +435,7 @@ export async function baixarDocx(saida: SaidaDocumento) {
         })
       );
     }
-    for (const linha of linhasDoHtml(config?.rodape_html ?? ident?.rodape_html ?? "", ident)) {
+    for (const linha of linhasDoHtml(htmlRodape, ident)) {
       rodape.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
@@ -385,6 +443,8 @@ export async function baixarDocx(saida: SaidaDocumento) {
         })
       );
     }
+    rodape.push(...faixasBase);
+
   }
 
   if (config?.numerar_paginas) {

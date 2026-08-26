@@ -48,6 +48,10 @@ import {
   preenchidoParaEditor,
 } from "@/lib/modelos/marcadorVazio";
 import { baixarDocx, imprimirDocumento, type MargensCm } from "@/lib/modelos/exportarDocumento";
+import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
+import { resolverConfig } from "@/lib/modelos/configDocumento";
+import { aplicarPlaceholders } from "@/lib/papelTimbrado";
+
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
 import PainelPreenchimento, { type CampoManual } from "@/components/modelos/gerar/PainelPreenchimento";
 import CompletarCadastroDialog, {
@@ -80,7 +84,14 @@ interface TemplateRegistro {
   marca_dagua: string | null;
   orientacao: string | null;
   papel_timbrado: boolean;
+  usar_config_global: boolean | null;
+  cabecalho_html: string | null;
+  rodape_html: string | null;
+  fonte_padrao: string | null;
+  tamanho_fonte: string | null;
+  numerar_paginas: boolean | null;
 }
+
 
 function lerMargens(valor: unknown): MargensCm {
   if (!valor || typeof valor !== "object") return MARGENS_PADRAO;
@@ -115,7 +126,10 @@ export default function GerarDocumento() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("doc_templates")
-        .select("id, nome, conteudo, margens, marca_dagua, orientacao, papel_timbrado")
+        .select(
+          "id, nome, conteudo, margens, marca_dagua, orientacao, papel_timbrado, usar_config_global, cabecalho_html, rodape_html, fonte_padrao, tamanho_fonte, numerar_paginas"
+        )
+
         .eq("id", templateId!)
         .is("deleted_at", null)
         .maybeSingle();
@@ -174,6 +188,7 @@ function GeradorInterno({
   const { user } = useAuth();
   const { isAdmin } = useUserRole();
   const { identidade } = useIdentidadeVisual();
+  const { config: configGlobal } = useDocConfigGlobal();
   const { data: advogados = [] } = useAdvogadosEscritorio();
 
   const htmlOriginal = useMemo(
@@ -183,6 +198,28 @@ function GeradorInterno({
   const margens = useMemo(() => lerMargens(template?.margens), [template?.margens]);
   const orientacao = template?.orientacao === "paisagem" ? "paisagem" : "retrato";
   const usarTimbrado = template?.papel_timbrado ?? true;
+
+  /* Identidade documental: config do modelo → padrão do escritório. */
+  const configResolvida = useMemo(
+    () =>
+      resolverConfig(configGlobal, {
+        usar_config_global: template?.usar_config_global ?? true,
+        cabecalho_html: template?.cabecalho_html ?? null,
+        rodape_html: template?.rodape_html ?? null,
+        fonte_padrao: template?.fonte_padrao ?? null,
+        tamanho_fonte: template?.tamanho_fonte ?? null,
+        numerar_paginas: template?.numerar_paginas ?? false,
+        margens: template?.margens,
+      }),
+    [configGlobal, template]
+  );
+  const cabecalhoFolha = usarTimbrado
+    ? aplicarPlaceholders(configResolvida.cabecalho_html || "", identidade)
+    : "";
+  const rodapeFolha = usarTimbrado
+    ? aplicarPlaceholders(configResolvida.rodape_html || "", identidade)
+    : "";
+
   /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
   const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
 
@@ -410,7 +447,9 @@ function GeradorInterno({
     orientacao: orientacao as "retrato" | "paisagem",
     identidade,
     usarTimbrado,
+    config: configResolvida,
   });
+
 
   const salvarNaNuvem = async () => {
     if (!editor) return;
@@ -644,19 +683,20 @@ function GeradorInterno({
                     padding: `${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm`,
                   }}
                 >
-                  {usarTimbrado && identidade?.cabecalho_html && (
+                  {cabecalhoFolha && (
                     <div
                       className="modelo-timbre mb-6"
-                      dangerouslySetInnerHTML={{ __html: identidade.cabecalho_html }}
+                      dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
                     />
                   )}
                   <EditorContent editor={editor} />
-                  {usarTimbrado && identidade?.rodape_html && (
+                  {rodapeFolha && (
                     <div
-                      className={cn("modelo-timbre", "mt-8 border-t pt-3")}
-                      dangerouslySetInnerHTML={{ __html: identidade.rodape_html }}
+                      className={cn("modelo-timbre", "mt-8 pt-3")}
+                      dangerouslySetInnerHTML={{ __html: rodapeFolha }}
                     />
                   )}
+
                 </div>
               </div>
             </div>
