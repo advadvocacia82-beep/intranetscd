@@ -343,7 +343,15 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
         status: "done", finished_at: new Date().toISOString(), files_done: indexadosTotal ?? 0, last_error: null,
       }).eq("client_id", clientId);
     } else {
-      await sb.from("docai_queue").update({ status: "pending", last_error: pausou }).eq("client_id", clientId);
+      // Cliente travado só por IA (OCR) → volta ao fim da fila para não bloquear os demais.
+      const { data: filaAtual } = await sb.from("docai_queue").select("priority").eq("client_id", clientId).maybeSingle();
+      await sb.from("docai_queue").update({
+        status: "pending",
+        last_error: pausou,
+        priority: ia.bloqueada && processados === 0
+          ? Math.min(900, Number(filaAtual?.priority ?? 100) + 50)
+          : Number(filaAtual?.priority ?? 100),
+      }).eq("client_id", clientId);
     }
 
     await sb.from("docai_engine_state").update({
