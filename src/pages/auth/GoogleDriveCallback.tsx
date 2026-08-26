@@ -41,7 +41,7 @@ export default function GoogleDriveCallback() {
         const data = await res.json();
         if (data.success) {
           toast({ title: "✅ Google Drive conectado com sucesso!" });
-          navigate("/arquivos-escritorio");
+          navigate("/documentos/arquivos-escritorio");
         } else {
           setError(data.error || "Erro ao conectar");
         }
@@ -56,7 +56,7 @@ export default function GoogleDriveCallback() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center space-y-4">
           <p className="text-destructive text-lg">❌ {error}</p>
-          <button onClick={() => navigate("/arquivos-escritorio")} className="text-primary underline">
+          <button onClick={() => navigate("/documentos/arquivos-escritorio")} className="text-primary underline">
             Voltar para Arquivos
           </button>
         </div>
