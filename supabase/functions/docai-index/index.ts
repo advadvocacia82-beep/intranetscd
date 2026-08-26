@@ -9,8 +9,8 @@ import { classificar } from "../_shared/docai/classify.ts";
 import { embed, vetorParaSql, GatewayBlocked, GatewayTransient } from "../_shared/docai/ai.ts";
 import { sincronizarPastas, pastaDoCliente } from "../_shared/docai/clientFolder.ts";
 
-const MAX_ARQUIVOS_POR_RODADA = 40;
-const CONCORRENCIA = 6;
+const MAX_ARQUIVOS_POR_RODADA = 24;
+const CONCORRENCIA = 3;
 const ORCAMENTO_MS = 110_000;
 const MAX_BYTES_ARQUIVO = 25 * 1024 * 1024;
 
