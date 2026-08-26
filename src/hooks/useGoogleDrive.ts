@@ -290,6 +290,81 @@ export async function downloadDriveFile(file: DriveFile) {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Baixa TODOS os arquivos de uma pasta do Drive (incluindo subpastas) em um único .zip.
+ * Arquivos nativos do Google (Docs/Sheets/Slides) são ignorados e reportados.
+ */
+export async function zipDriveFolder(
+  folder: { id: string; name: string },
+  onProgress?: (info: { done: number; total: number; current: string }) => void,
+): Promise<{ arquivos: number; ignorados: string[] }> {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+
+  // 1) varre recursivamente
+  type Item = { file: DriveFile; path: string };
+  const itens: Item[] = [];
+  const fila: { id: string; path: string; depth: number }[] = [{ id: folder.id, path: "", depth: 0 }];
+  const vistos = new Set([folder.id]);
+  while (fila.length && itens.length < 1500) {
+    const no = fila.shift()!;
+    const res = (await callProxy("list", { folderId: no.id })) as { files: DriveFile[] };
+    for (const f of res.files ?? []) {
+      if (f.mimeType === FOLDER_MIME) {
+        if (no.depth < 8 && !vistos.has(f.id)) {
+          vistos.add(f.id);
+          fila.push({ id: f.id, path: no.path ? `${no.path}/${f.name}` : f.name, depth: no.depth + 1 });
+        }
+        continue;
+      }
+      itens.push({ file: f, path: no.path });
+    }
+  }
+
+  // 2) baixa em lotes
+  const ignorados: string[] = [];
+  let done = 0;
+  let baixados = 0;
+  const lote = 4;
+  for (let i = 0; i < itens.length; i += lote) {
+    await Promise.all(
+      itens.slice(i, i + lote).map(async ({ file, path }) => {
+        onProgress?.({ done, total: itens.length, current: file.name });
+        if (file.mimeType.startsWith("application/vnd.google-apps.")) {
+          ignorados.push(file.name);
+          done++;
+          return;
+        }
+        try {
+          const data = await callProxy("downloadUrl", { fileId: file.id });
+          const res = await fetch(data.url, { headers: { Authorization: `Bearer ${data.accessToken}` } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          zip.file(path ? `${path}/${file.name}` : file.name, await res.blob());
+          baixados++;
+        } catch {
+          ignorados.push(file.name);
+        }
+        done++;
+        onProgress?.({ done, total: itens.length, current: file.name });
+      }),
+    );
+  }
+
+  if (baixados === 0) throw new Error("Nenhum arquivo pôde ser baixado desta pasta");
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${folder.name.replace(/[\\/:*?"<>|]/g, "-")}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+
+  return { arquivos: baixados, ignorados };
+}
+
 // ══════════════════════════════════════════════════════════
 // Pasta OFICIAL do escritório (ESCRITÓRIO SCD)
 // Nunca é criada pelo sistema — apenas localizada e memorizada por ID.
