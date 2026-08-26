@@ -141,6 +141,7 @@ export default function AgenteChat() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -162,6 +163,17 @@ export default function AgenteChat() {
   const recordedChunksRef = useRef<Blob[]>([]);
   const recorderStreamRef = useRef<MediaStream | null>(null);
 
+
+  // Cronômetro do "pensando…" para o usuário ver que a resposta está em andamento
+  useEffect(() => {
+    if (!isStreaming) {
+      setElapsed(0);
+      return;
+    }
+    setElapsed(0);
+    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [isStreaming]);
 
   const { data: agent, isLoading } = useQuery({
     queryKey: ["agent", agentId],
@@ -379,6 +391,7 @@ export default function AgenteChat() {
     setAttachments([]);
     streamingRef.current = true;
     setIsStreaming(true);
+    setProgressLabel(clienteContexto ? "Lendo documentos do cliente…" : "Pensando…");
 
     try {
       const imageAttachments = sentAttachments.filter((a) => a.kind === "image") as Extract<Attachment, { kind: "image" }>[];
@@ -884,10 +897,11 @@ export default function AgenteChat() {
                         <span className="inline-block w-1.5 h-4 bg-current animate-pulse align-middle" />
                       )}
                     </div>
-                    {isStreamingHere && progressLabel && (
+                    {isStreamingHere && (progressLabel || !m.content) && (
                       <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{progressLabel}</span>
+                        <span>{progressLabel || "Pensando…"}</span>
+                        <span className="tabular-nums opacity-70">{elapsed}s</span>
                       </div>
                     )}
                     {!!m.sources?.length && <MessageSources sources={m.sources} />}
