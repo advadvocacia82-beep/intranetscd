@@ -28,7 +28,7 @@ describe("formatarMoedaExtenso", () => {
   });
 
   it("trata milhões e negativos", () => {
-    expect(formatarMoedaExtenso(1000000)).toBe("um milhão de reais".replace(" de", ""));
+    expect(formatarMoedaExtenso(1000000)).toBe("um milhão de reais");
     expect(formatarMoedaExtenso(-15.9)).toBe("menos quinze reais e noventa centavos");
   });
 
