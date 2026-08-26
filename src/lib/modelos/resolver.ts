@@ -1,6 +1,5 @@
 import {
   MESES,
-  formatarData,
   formatarDataExtenso,
   formatarDocumento,
   formatarValor,
