@@ -86,6 +86,16 @@ REGRAS ABSOLUTAS
    Se não existir equivalente, deixe o texto original inalterado.
 7. Não invente fatos, cláusulas, leis ou jurisprudência.
 8. Não inclua avisos genéricos, ressalvas éticas ou "consulte um advogado".
+9. QUALIFICAÇÃO DO CLIENTE: sempre que aparecer o bloco de qualificação da parte
+   contratante/outorgante (nome + nacionalidade + estado civil + profissão + CPF +
+   RG + endereço escritos em sequência), troque TODO o bloco por
+   {{cliente.qualificacao}} — não fatie em várias variáveis. Se só o nome aparece
+   isolado, use {{cliente.nome}}.
+10. DADOS DA PRÓPRIA ADVOGADA/ESCRITÓRIO FICAM LITERAIS: nunca crie parâmetro
+   para dados de SUELI PEREIRA DIAS, "SUELI PEREIRA DIAS SOCIEDADE INDIVIDUAL DE
+   ADVOCACIA", CNPJ 58.386.869/0001-04, OAB/MA 6.834, endereço, telefone, e-mail
+   ou site do escritório, nem para a parte identificada como CONTRATADA/
+   OUTORGADA. Esse texto deve sair EXATAMENTE igual ao original.
 
 FORMATO DE RESPOSTA: JSON puro, sem cercas de código:
 {"html":"<html do modelo>","variaveis":["cliente.nome","cliente.cpf"],"resumo":"o que foi feito, 1-3 frases"}`;

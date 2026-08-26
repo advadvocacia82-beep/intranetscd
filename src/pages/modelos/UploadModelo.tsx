@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { slugificar } from "@/lib/modelos/texto";
+import { TIMBRE_HEADER_B64, TIMBRE_FOOTER_B64 } from "@/assets/timbre-scd";
 import {
   importarArquivoParaHtml,
   nomeSugerido,
@@ -68,7 +69,7 @@ export default function UploadModelo() {
       setNome(nomeSugerido(file.name));
       setVariaveis([]);
       setMensagens([]);
-      setIdentidade(r.temCabecalhoRodape ? "original" : "padrao");
+      setIdentidade("padrao");
       toast.success("Documento importado com a formatação preservada.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
@@ -311,27 +312,11 @@ export default function UploadModelo() {
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Label className="text-[11px] text-muted-foreground">Timbre:</Label>
-          <div className="flex gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={identidade === "original" ? "default" : "outline"}
-              className="h-6 rounded-full px-3 text-[11px]"
-              onClick={() => setIdentidade("original")}
-            >
-              Manter do arquivo
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={identidade === "padrao" ? "default" : "outline"}
-              className="h-6 rounded-full px-3 text-[11px]"
-              onClick={() => setIdentidade("padrao")}
-            >
-              Padrão do escritório
-            </Button>
-          </div>
+          <Badge variant="secondary" className="rounded-full text-[11px]">
+            Papel timbrado do escritório (padrão)
+          </Badge>
         </div>
+
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
@@ -351,9 +336,19 @@ export default function UploadModelo() {
                 className="w-full max-w-[794px] rounded-sm bg-white px-[64px] py-[52px] shadow-md"
                 style={{ fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#111" }}
               >
+                <img
+                  src={`data:image/png;base64,${TIMBRE_HEADER_B64}`}
+                  alt="Cabeçalho timbrado do escritório"
+                  className="mb-6 w-full"
+                />
                 <div
                   className="[&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
+                />
+                <img
+                  src={`data:image/png;base64,${TIMBRE_FOOTER_B64}`}
+                  alt="Rodapé timbrado do escritório"
+                  className="mt-6 w-full"
                 />
               </div>
             </div>
