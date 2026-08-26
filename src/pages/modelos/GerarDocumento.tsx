@@ -683,19 +683,20 @@ function GeradorInterno({
                     padding: `${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm`,
                   }}
                 >
-                  {usarTimbrado && identidade?.cabecalho_html && (
+                  {cabecalhoFolha && (
                     <div
                       className="modelo-timbre mb-6"
-                      dangerouslySetInnerHTML={{ __html: identidade.cabecalho_html }}
+                      dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
                     />
                   )}
                   <EditorContent editor={editor} />
-                  {usarTimbrado && identidade?.rodape_html && (
+                  {rodapeFolha && (
                     <div
-                      className={cn("modelo-timbre", "mt-8 border-t pt-3")}
-                      dangerouslySetInnerHTML={{ __html: identidade.rodape_html }}
+                      className={cn("modelo-timbre", "mt-8 pt-3")}
+                      dangerouslySetInnerHTML={{ __html: rodapeFolha }}
                     />
                   )}
+
                 </div>
               </div>
             </div>
