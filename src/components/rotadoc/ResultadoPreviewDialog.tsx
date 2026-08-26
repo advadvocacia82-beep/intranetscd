@@ -63,8 +63,7 @@ export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
           ignoreWidth: false,
           ignoreHeight: false,
           breakPages: true,
-challenge: undefined as never,
-        } as never);
+        });
       } catch (e) {
         console.error('[RotaDoc] prévia docx', e);
         if (!cancelado) setErro('Não foi possível montar a prévia deste Word. Baixe o arquivo para conferir.');
