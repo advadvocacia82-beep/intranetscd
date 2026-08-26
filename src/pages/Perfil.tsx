@@ -203,28 +203,55 @@ export default function Perfil() {
         </CardContent>
       </Card>
 
-      {/* Personal Info (read-only) */}
+      {/* Dados profissionais — alimentam as variáveis dos modelos */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg font-display">Dados Pessoais</CardTitle>
+          <CardTitle className="text-lg font-display">Dados Pessoais e Profissionais</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Estes campos alimentam as variáveis do grupo Usuário nos modelos de documentos.
+          </p>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Nome Completo</Label>
-              <Input value={profile?.full_name || ""} disabled />
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs font-medium">Nome Completo</Label>
+              <Input value={form.full_name} onChange={(e) => handleChange("full_name", e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">CPF</Label>
-              <Input value={profile?.cpf ? maskCPF(profile.cpf) : ""} disabled />
+              <Label className="text-xs font-medium">CPF</Label>
+              <Input
+                value={maskCPF(form.cpf)}
+                onChange={(e) => handleChange("cpf", e.target.value)}
+                maxLength={14}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">RG</Label>
+              <Input value={form.rg} onChange={(e) => handleChange("rg", e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">OAB</Label>
+              <Input
+                value={form.oab}
+                onChange={(e) => handleChange("oab", e.target.value)}
+                placeholder="OAB/MA nº 0.000"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Cargo</Label>
+              <Input value={form.cargo} onChange={(e) => handleChange("cargo", e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Celular</Label>
+              <Input
+                value={maskPhone(form.celular)}
+                onChange={(e) => handleChange("celular", e.target.value)}
+                maxLength={15}
+              />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground">Data de Nascimento</Label>
               <Input value={profile?.birth_date ? new Date(profile.birth_date).toLocaleDateString("pt-BR") : ""} disabled />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Data de Ingresso</Label>
-              <Input value={profile?.join_date ? new Date(profile.join_date).toLocaleDateString("pt-BR") : ""} disabled />
             </div>
           </div>
         </CardContent>
