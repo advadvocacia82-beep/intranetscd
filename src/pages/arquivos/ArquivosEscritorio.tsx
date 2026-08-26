@@ -196,6 +196,29 @@ export default function ArquivosEscritorio() {
     : view === "recent" ? recent.isLoading
     : trash.isLoading;
 
+  async function baixarPastaZip(folder: { id: string; name: string }) {
+    if (folder.id === "root") {
+      toast.error("Abra uma pasta (ex.: a do cliente) para baixar tudo");
+      return;
+    }
+    setZipping("Preparando...");
+    const t = toast.loading(`Compactando "${folder.name}"...`);
+    try {
+      const { arquivos, ignorados } = await zipDriveFolder(folder, ({ done, total }) => {
+        setZipping(total ? `${done}/${total}` : "Lendo...");
+      });
+      toast.success(
+        `${arquivos} arquivo(s) baixados em .zip` +
+          (ignorados.length ? ` · ${ignorados.length} ignorado(s)` : ""),
+        { id: t },
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Falha ao baixar a pasta", { id: t });
+    } finally {
+      setZipping(null);
+    }
+  }
+
   function openFile(f: DriveFile) {
     if (f.mimeType === FOLDER_MIME) {
       setStack((s) => [...s, { id: f.id, name: f.name }]);
