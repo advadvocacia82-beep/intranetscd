@@ -107,6 +107,7 @@ export default function ArquivosEscritorio() {
   const [reviewState, setReviewState] = useState<{ file: DriveFile; result: Classification } | null>(null);
   const [moveCategoryTarget, setMoveCategoryTarget] = useState<DriveFile | null>(null);
   const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [zipping, setZipping] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // Diálogos
