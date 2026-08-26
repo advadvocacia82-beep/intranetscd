@@ -6,7 +6,7 @@ import { ShieldCheck, ShieldQuestion, Loader2 } from 'lucide-react';
 
 interface Registro {
   iniciais_cliente: string;
-  numero_processo: string | null;
+  cpf_mascarado: string | null;
   data_marcacao: string;
   hash_original: string;
 }
@@ -57,10 +57,6 @@ export default function VerificarDocumento() {
 
               <dl className="space-y-3 text-sm">
                 <div>
-                  <dt className="text-muted-foreground">Número do processo</dt>
-                  <dd className="font-medium">{registro.numero_processo || 'não informado'}</dd>
-                </div>
-                <div>
                   <dt className="text-muted-foreground">Data da marcação</dt>
                   <dd className="font-medium">{formatarData(registro.data_marcacao)}</dd>
                 </div>
@@ -69,13 +65,18 @@ export default function VerificarDocumento() {
                   <dd className="font-medium">{registro.iniciais_cliente}</dd>
                 </div>
                 <div>
+                  <dt className="text-muted-foreground">CPF (parcialmente oculto)</dt>
+                  <dd className="font-mono font-medium">{registro.cpf_mascarado || '***.***.***-**'}</dd>
+                </div>
+                <div>
                   <dt className="text-muted-foreground">Hash SHA-256 do arquivo original</dt>
                   <dd className="font-mono text-xs break-all">{registro.hash_original}</dd>
                 </div>
               </dl>
 
               <p className="text-xs text-muted-foreground border-t pt-4">
-                Por respeito à privacidade e à LGPD, esta página não divulga dados pessoais do titular do documento.
+                Por respeito à privacidade e à LGPD, esta página não divulga dados pessoais completos do titular
+                do documento.
               </p>
             </>
           ) : (

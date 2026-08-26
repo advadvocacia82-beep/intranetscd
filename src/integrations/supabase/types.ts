@@ -4870,6 +4870,8 @@ export type Database = {
       documentos_marcados: {
         Row: {
           codigo_verificacao: string
+          cpf_cliente: string | null
+          cpf_mascarado: string | null
           created_at: string
           created_by: string | null
           data_marcacao: string
@@ -4885,6 +4887,8 @@ export type Database = {
         }
         Insert: {
           codigo_verificacao: string
+          cpf_cliente?: string | null
+          cpf_mascarado?: string | null
           created_at?: string
           created_by?: string | null
           data_marcacao?: string
@@ -4900,6 +4904,8 @@ export type Database = {
         }
         Update: {
           codigo_verificacao?: string
+          cpf_cliente?: string | null
+          cpf_mascarado?: string | null
           created_at?: string
           created_by?: string | null
           data_marcacao?: string
@@ -14994,12 +15000,12 @@ export type Database = {
       verificar_documento_marcado: {
         Args: { p_codigo: string }
         Returns: {
+          cpf_mascarado: string
           data_marcacao: string
           encontrado: boolean
           hash_original: string
           iniciais_cliente: string
           intensidade: string
-          numero_processo: string
         }[]
       }
       whatsapp_first_contact_conversation_ids: {

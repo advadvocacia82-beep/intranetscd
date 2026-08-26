@@ -5,7 +5,7 @@ export type Intensidade = 'discreta' | 'ostensiva';
 
 export interface MarcacaoInput {
   cliente: string;
-  processo?: string;
+  cpf: string; // com ou sem máscara
   data: string; // yyyy-mm-dd
   intensidade: Intensidade;
   observacao?: string;
@@ -22,6 +22,11 @@ export interface MarcacaoResultado {
 
 const BASE_VERIFICACAO = 'https://intranetscd.lovable.app/verificar';
 const ESCRITORIO = 'ScD Advocacia';
+
+// A4 retrato e paisagem, em pontos
+const A4_CURTO = 595.28;
+const A4_LONGO = 841.89;
+const MARGEM = 42.52; // 1,5 cm
 
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 const isHeic = (f: File) =>
@@ -58,10 +63,26 @@ export function formatarData(iso: string): string {
   return d && m && y ? `${d}/${m}/${y}` : iso;
 }
 
+const digitos = (v: string) => (v || '').replace(/\D/g, '');
+
+export function formatarCpf(v: string): string {
+  const d = digitos(v).slice(0, 11);
+  return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d;
+}
+
+/** CPF mascarado para exibição pública: ***.456.789-** */
+export function mascararCpf(v: string): string {
+  const d = digitos(v);
+  if (d.length !== 11) return '***.***.***-**';
+  return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`;
+}
+
 export function textoMarca(input: MarcacaoInput): string {
-  const partes = [`Cópia juntada por ${ESCRITORIO}`];
-  if (input.processo?.trim()) partes.push(`Proc. ${input.processo.trim()}`);
-  partes.push(input.cliente.trim(), formatarData(input.data));
+  const partes = [
+    `Documento de ${input.cliente.trim().toLocaleUpperCase('pt-BR')}`,
+    `CPF ${formatarCpf(input.cpf)}`,
+    `juntado por ${ESCRITORIO} em ${formatarData(input.data)}`,
+  ];
   if (input.observacao?.trim()) partes.push(input.observacao.trim());
   return partes.join(' — ');
 }
@@ -104,6 +125,7 @@ async function toJpeg(file: File): Promise<{ bytes: Uint8Array; width: number; h
 /**
  * Gera o PDF marcado: marca d'água diagonal em ladrilho em toda a área útil,
  * faixa de rodapé com hash e QR code de verificação no canto inferior direito.
+ * Imagens são reduzidas para caber inteiras em A4 (margem de 1,5 cm + faixa de rodapé).
  * Todo o processamento acontece no navegador.
  */
 export async function marcarDocumento(
@@ -119,10 +141,30 @@ export async function marcarDocumento(
     pdf = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true });
   } else {
     pdf = await PDFDocument.create();
-    const { bytes, width, height } = await toJpeg(file);
+    const { bytes, width: iw, height: ih } = await toJpeg(file);
     const jpg = await pdf.embedJpg(bytes);
-    const page = pdf.addPage([width, height]);
-    page.drawImage(jpg, { x: 0, y: 0, width, height });
+
+    // Paisagem quando a imagem é claramente horizontal
+    const paisagem = iw / ih > 1.15;
+    const pw = paisagem ? A4_LONGO : A4_CURTO;
+    const ph = paisagem ? A4_CURTO : A4_LONGO;
+
+    // Faixa reservada no rodapé (identificação + QR), acima da margem inferior
+    const reservaRodape = 96;
+    const dispW = pw - MARGEM * 2;
+    const dispH = ph - MARGEM * 2 - reservaRodape;
+
+    const escala = Math.min(dispW / iw, dispH / ih, 1);
+    const w = iw * escala;
+    const h = ih * escala;
+
+    const page = pdf.addPage([pw, ph]);
+    page.drawImage(jpg, {
+      x: (pw - w) / 2,
+      y: MARGEM + reservaRodape + (dispH - h) / 2,
+      width: w,
+      height: h,
+    });
   }
 
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -137,14 +179,12 @@ export async function marcarDocumento(
   const rodape = sanitize(
     [
       ESCRITORIO,
-      input.processo?.trim() ? `Proc. ${input.processo.trim()}` : null,
       input.cliente.trim(),
+      `CPF ${formatarCpf(input.cpf)}`,
       formatarData(input.data),
       `SHA-256: ${hashOriginal.slice(0, 16)}`,
       `Verifique: ${urlVerificacao}`,
-    ]
-      .filter(Boolean)
-      .join('  |  '),
+    ].join('  |  '),
   );
 
   for (const page of pdf.getPages()) {
@@ -159,6 +199,17 @@ export async function marcarDocumento(
     const stepY = fontSize * (ostensiva ? 6 : 5);
     for (let y = -height; y < height * 2; y += stepY) {
       for (let x = -width; x < width * 2; x += stepX) {
+        // Passe claro por baixo, para a marca permanecer perceptível também
+        // sobre áreas escuras do documento
+        page.drawText(marca, {
+          x: x + fontSize * 0.08,
+          y: y - fontSize * 0.08,
+          size: fontSize,
+          font,
+          color: rgb(1, 1, 1),
+          opacity,
+          rotate: degrees(45),
+        });
         page.drawText(marca, {
           x,
           y,
@@ -170,6 +221,7 @@ export async function marcarDocumento(
         });
       }
     }
+
 
     // Faixa de rodapé — fonte ajustada para caber em uma única linha
     const qrLargura = Math.min(Math.max(38, width * 0.09), 78);
