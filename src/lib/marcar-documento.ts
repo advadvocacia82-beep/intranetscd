@@ -199,6 +199,17 @@ export async function marcarDocumento(
     const stepY = fontSize * (ostensiva ? 6 : 5);
     for (let y = -height; y < height * 2; y += stepY) {
       for (let x = -width; x < width * 2; x += stepX) {
+        // Passe claro por baixo, para a marca permanecer perceptível também
+        // sobre áreas escuras do documento
+        page.drawText(marca, {
+          x: x + fontSize * 0.08,
+          y: y - fontSize * 0.08,
+          size: fontSize,
+          font,
+          color: rgb(1, 1, 1),
+          opacity,
+          rotate: degrees(45),
+        });
         page.drawText(marca, {
           x,
           y,
@@ -210,6 +221,7 @@ export async function marcarDocumento(
         });
       }
     }
+
 
     // Faixa de rodapé — fonte ajustada para caber em uma única linha
     const qrLargura = Math.min(Math.max(38, width * 0.09), 78);
