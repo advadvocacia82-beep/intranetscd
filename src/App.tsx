@@ -472,6 +472,7 @@ const App = () => (
                   <Route path="variaveis" element={<VariaveisMapeamento />} />
                 </Route>
                 <Route path="/modelos/editor/:id" element={<EditorModelo />} />
+                <Route path="/modelos/gerar" element={<GerarDocumento />} />
                 <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />
 
                 {/* Arquivos do Escritório */}
