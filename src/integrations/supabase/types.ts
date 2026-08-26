@@ -4815,6 +4815,69 @@ export type Database = {
           },
         ]
       }
+      doc_cliente_complemento: {
+        Row: {
+          advbox_client_id: number
+          atualizado_por: string | null
+          created_at: string
+          estado_civil: string | null
+          nacionalidade: string | null
+          nome_mae: string | null
+          profissao: string | null
+          representante_cep: string | null
+          representante_cidade: string | null
+          representante_cpf_cnpj: string | null
+          representante_data_nascimento: string | null
+          representante_endereco: string | null
+          representante_nome: string | null
+          representante_pais: string | null
+          representante_rg: string | null
+          representante_uf: string | null
+          rg: string | null
+          updated_at: string
+        }
+        Insert: {
+          advbox_client_id: number
+          atualizado_por?: string | null
+          created_at?: string
+          estado_civil?: string | null
+          nacionalidade?: string | null
+          nome_mae?: string | null
+          profissao?: string | null
+          representante_cep?: string | null
+          representante_cidade?: string | null
+          representante_cpf_cnpj?: string | null
+          representante_data_nascimento?: string | null
+          representante_endereco?: string | null
+          representante_nome?: string | null
+          representante_pais?: string | null
+          representante_rg?: string | null
+          representante_uf?: string | null
+          rg?: string | null
+          updated_at?: string
+        }
+        Update: {
+          advbox_client_id?: number
+          atualizado_por?: string | null
+          created_at?: string
+          estado_civil?: string | null
+          nacionalidade?: string | null
+          nome_mae?: string | null
+          profissao?: string | null
+          representante_cep?: string | null
+          representante_cidade?: string | null
+          representante_cpf_cnpj?: string | null
+          representante_data_nascimento?: string | null
+          representante_endereco?: string | null
+          representante_nome?: string | null
+          representante_pais?: string | null
+          representante_rg?: string | null
+          representante_uf?: string | null
+          rg?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       doc_documentos: {
         Row: {
           cliente_id: string | null
@@ -4911,6 +4974,54 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      doc_processo_complemento: {
+        Row: {
+          advbox_lawsuit_id: number
+          atualizado_por: string | null
+          comarca: string | null
+          created_at: string
+          data_arquivamento: string | null
+          data_transito: string | null
+          fatos_fundamentos: string | null
+          honorarios: string | null
+          processo_originario: string | null
+          segmento_judiciario: string | null
+          tribunal: string | null
+          updated_at: string
+          vara: string | null
+        }
+        Insert: {
+          advbox_lawsuit_id: number
+          atualizado_por?: string | null
+          comarca?: string | null
+          created_at?: string
+          data_arquivamento?: string | null
+          data_transito?: string | null
+          fatos_fundamentos?: string | null
+          honorarios?: string | null
+          processo_originario?: string | null
+          segmento_judiciario?: string | null
+          tribunal?: string | null
+          updated_at?: string
+          vara?: string | null
+        }
+        Update: {
+          advbox_lawsuit_id?: number
+          atualizado_por?: string | null
+          comarca?: string | null
+          created_at?: string
+          data_arquivamento?: string | null
+          data_transito?: string | null
+          fatos_fundamentos?: string | null
+          honorarios?: string | null
+          processo_originario?: string | null
+          segmento_judiciario?: string | null
+          tribunal?: string | null
+          updated_at?: string
+          vara?: string | null
+        }
+        Relationships: []
       }
       doc_template_favoritos: {
         Row: {
@@ -5470,6 +5581,8 @@ export type Database = {
       }
       escritorio_config: {
         Row: {
+          celular: string | null
+          cidade: string | null
           cnpj: string | null
           created_at: string
           descricao: string | null
@@ -5479,13 +5592,18 @@ export type Database = {
           logo_url: string | null
           missao: string | null
           nome: string
+          nome_fantasia: string | null
+          razao_social: string | null
           site: string | null
           telefone: string | null
+          uf: string | null
           updated_at: string
           valores: string | null
           visao: string | null
         }
         Insert: {
+          celular?: string | null
+          cidade?: string | null
           cnpj?: string | null
           created_at?: string
           descricao?: string | null
@@ -5495,13 +5613,18 @@ export type Database = {
           logo_url?: string | null
           missao?: string | null
           nome?: string
+          nome_fantasia?: string | null
+          razao_social?: string | null
           site?: string | null
           telefone?: string | null
+          uf?: string | null
           updated_at?: string
           valores?: string | null
           visao?: string | null
         }
         Update: {
+          celular?: string | null
+          cidade?: string | null
           cnpj?: string | null
           created_at?: string
           descricao?: string | null
@@ -5511,8 +5634,11 @@ export type Database = {
           logo_url?: string | null
           missao?: string | null
           nome?: string
+          nome_fantasia?: string | null
+          razao_social?: string | null
           site?: string | null
           telefone?: string | null
+          uf?: string | null
           updated_at?: string
           valores?: string | null
           visao?: string | null
@@ -10342,6 +10468,8 @@ export type Database = {
           approved: boolean
           avatar_url: string | null
           birth_date: string | null
+          cargo: string | null
+          celular: string | null
           cep: string | null
           city: string | null
           complement: string | null
@@ -10355,8 +10483,10 @@ export type Database = {
           notify_email: boolean
           notify_push: boolean
           notify_whatsapp: boolean
+          oab: string | null
           onboarding_completed: boolean
           phone: string | null
+          rg: string | null
           state: string | null
           theme_preference: string | null
           updated_at: string
@@ -10369,6 +10499,8 @@ export type Database = {
           approved?: boolean
           avatar_url?: string | null
           birth_date?: string | null
+          cargo?: string | null
+          celular?: string | null
           cep?: string | null
           city?: string | null
           complement?: string | null
@@ -10382,8 +10514,10 @@ export type Database = {
           notify_email?: boolean
           notify_push?: boolean
           notify_whatsapp?: boolean
+          oab?: string | null
           onboarding_completed?: boolean
           phone?: string | null
+          rg?: string | null
           state?: string | null
           theme_preference?: string | null
           updated_at?: string
@@ -10396,6 +10530,8 @@ export type Database = {
           approved?: boolean
           avatar_url?: string | null
           birth_date?: string | null
+          cargo?: string | null
+          celular?: string | null
           cep?: string | null
           city?: string | null
           complement?: string | null
@@ -10409,8 +10545,10 @@ export type Database = {
           notify_email?: boolean
           notify_push?: boolean
           notify_whatsapp?: boolean
+          oab?: string | null
           onboarding_completed?: boolean
           phone?: string | null
+          rg?: string | null
           state?: string | null
           theme_preference?: string | null
           updated_at?: string
@@ -15233,6 +15371,8 @@ export type Database = {
           approved: boolean
           avatar_url: string | null
           birth_date: string | null
+          cargo: string | null
+          celular: string | null
           cep: string | null
           city: string | null
           complement: string | null
@@ -15246,8 +15386,10 @@ export type Database = {
           notify_email: boolean
           notify_push: boolean
           notify_whatsapp: boolean
+          oab: string | null
           onboarding_completed: boolean
           phone: string | null
+          rg: string | null
           state: string | null
           theme_preference: string | null
           updated_at: string

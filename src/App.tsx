@@ -175,6 +175,7 @@ import BibliotecaPublica from "@/pages/modelos/BibliotecaPublica";
 import DocumentosGerados from "@/pages/modelos/DocumentosGerados";
 import EditorModelo from "@/pages/modelos/EditorModelo";
 import GerarDocumento from "@/pages/modelos/GerarDocumento";
+import VariaveisMapeamento from "@/pages/modelos/VariaveisMapeamento";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
@@ -468,6 +469,7 @@ const App = () => (
                   <Route index element={<MeusModelos />} />
                   <Route path="publicos" element={<BibliotecaPublica />} />
                   <Route path="gerados" element={<DocumentosGerados />} />
+                  <Route path="variaveis" element={<VariaveisMapeamento />} />
                 </Route>
                 <Route path="/modelos/editor/:id" element={<EditorModelo />} />
                 <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />

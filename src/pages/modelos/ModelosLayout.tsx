@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Library, FileStack, FolderOpen } from "lucide-react";
+import { Library, FileStack, FolderOpen, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const abas = [
   { to: "/modelos", label: "Meus modelos", icon: FileStack, end: true },
   { to: "/modelos/publicos", label: "Biblioteca pública", icon: Library, end: false },
   { to: "/modelos/gerados", label: "Documentos gerados", icon: FolderOpen, end: false },
+  { to: "/modelos/variaveis", label: "Variáveis (gestor)", icon: Settings2, end: false },
 ];
 
 export default function ModelosLayout() {

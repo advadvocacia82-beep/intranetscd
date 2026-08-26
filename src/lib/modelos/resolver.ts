@@ -6,83 +6,149 @@ import {
   formatarValor,
   paraData,
 } from "./formatar";
-import type { ContextoPreenchimento, RegistroContexto, Variavel } from "./types";
+import type {
+  ContextoPreenchimento,
+  RegistroContexto,
+  ValorResolvido,
+  Variavel,
+} from "./types";
 
-type GrupoContexto = "cliente" | "representante" | "processo" | "escritorio" | "usuario";
+export const TABELA_CLIENTE = "advbox_clients";
+export const TABELA_PROCESSO = "advbox_lawsuits";
+export const TABELA_CLIENTE_COMPL = "doc_cliente_complemento";
+export const TABELA_PROCESSO_COMPL = "doc_processo_complemento";
+export const TABELA_ESCRITORIO = "escritorio_config";
+export const TABELA_USUARIO = "profiles";
 
-const GRUPOS: Record<string, GrupoContexto> = {
-  cliente: "cliente",
-  representante: "representante",
-  processo: "processo",
-  escritorio: "escritorio",
-  usuario: "usuario",
+export const TABELAS_COMPLEMENTO = [TABELA_CLIENTE_COMPL, TABELA_PROCESSO_COMPL];
+
+/**
+ * Precedência do complemento: quando a advogada corrige um campo no
+ * complemento, aquele valor passa a valer sempre — sem sobrescrever o dado
+ * sincronizado do ADVBOX. Indexado pela chave da variável.
+ */
+const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> = {
+  cli_rg: { tabela: TABELA_CLIENTE_COMPL, coluna: "rg" },
+  cli_nacionalidade: { tabela: TABELA_CLIENTE_COMPL, coluna: "nacionalidade" },
+  cli_nome_mae: { tabela: TABELA_CLIENTE_COMPL, coluna: "nome_mae" },
+  cli_estado_civil: { tabela: TABELA_CLIENTE_COMPL, coluna: "estado_civil" },
+  cli_profissao: { tabela: TABELA_CLIENTE_COMPL, coluna: "profissao" },
+  prc_tribunal: { tabela: TABELA_PROCESSO_COMPL, coluna: "tribunal" },
+  prc_vara: { tabela: TABELA_PROCESSO_COMPL, coluna: "vara" },
+  prc_comarca: { tabela: TABELA_PROCESSO_COMPL, coluna: "comarca" },
+  prc_segmento_judiciario: { tabela: TABELA_PROCESSO_COMPL, coluna: "segmento_judiciario" },
+  prc_processo_originario: { tabela: TABELA_PROCESSO_COMPL, coluna: "processo_originario" },
+  prc_fatos_fundamentos: { tabela: TABELA_PROCESSO_COMPL, coluna: "fatos_fundamentos" },
+  prc_honorarios: { tabela: TABELA_PROCESSO_COMPL, coluna: "honorarios" },
+  prc_data_transito: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_transito" },
+  prc_data_arquivamento: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_arquivamento" },
 };
 
-/** Sinônimos de coluna aceitos por campo lógico (cadastros vêm do ADVBOX e do Supabase). */
-const SINONIMOS: Record<string, string[]> = {
-  nome: ["nome", "name", "nome_completo", "full_name", "razao_social", "cliente_nome"],
-  cpf_cnpj: ["cpf_cnpj", "cpf", "cnpj", "documento", "document", "cpfcnpj"],
-  rg: ["rg", "identidade"],
-  orgao_emissor: ["orgao_emissor", "orgao_expedidor", "rg_orgao"],
-  nacionalidade: ["nacionalidade", "nationality"],
-  estado_civil: ["estado_civil", "marital_status"],
-  profissao: ["profissao", "ocupacao", "profession"],
-  logradouro: ["logradouro", "endereco", "rua", "address", "street"],
-  numero: ["numero", "numero_endereco", "number"],
-  complemento: ["complemento", "complement"],
-  bairro: ["bairro", "neighborhood", "district"],
-  cidade: ["cidade", "municipio", "city", "localidade"],
-  uf: ["uf", "estado", "state"],
-  cep: ["cep", "zipcode", "zip_code", "postal_code"],
-  data_nascimento: ["data_nascimento", "nascimento", "birth_date", "birthdate", "dt_nascimento"],
-  telefone: ["telefone", "fone", "phone", "phone_number"],
-  celular: ["celular", "cell_phone", "mobile", "whatsapp"],
-  email: ["email", "e_mail", "mail"],
-  numero_cnj: ["numero_cnj", "cnj", "numero_processo", "process_number", "numero"],
-  valor_causa: ["valor_causa", "valor_da_causa", "valor"],
-  valor_honorarios: ["valor_honorarios", "honorarios", "valor_dos_honorarios"],
-  cnpj: ["cnpj", "cpf_cnpj", "documento"],
-};
+function limpar(valor: unknown): string {
+  if (valor === null || valor === undefined) return "";
+  if (typeof valor === "object") return "";
+  const s = String(valor).trim();
+  if (!s || s === "null" || s === "undefined" || s === "NaN") return "";
+  return s;
+}
 
-function bruto(registro: RegistroContexto | undefined, campo: string): string {
-  if (!registro) return "";
-  const candidatos = SINONIMOS[campo] ?? [campo];
-  for (const nome of [campo, ...candidatos]) {
-    const valor = registro[nome];
-    if (valor === null || valor === undefined) continue;
-    const s = String(valor).trim();
-    if (!s || s === "null" || s === "undefined" || s === "NaN") continue;
-    return s;
+/**
+ * Lê UMA coluna exatamente como gravada em doc_variaveis.origem_coluna.
+ * Aceita caminho em coluna JSON no formato `raw->>'chave'` (ou `raw->'a'->>'b'`).
+ */
+export function lerColuna(registro: RegistroContexto | undefined, coluna: string): string {
+  if (!registro || !coluna) return "";
+  const cru = coluna.trim();
+
+  if (cru.includes("->")) {
+    const partes = cru.split(/->>?/).map((p) => p.trim().replace(/^'|'$/g, ""));
+    let atual: unknown = registro[partes[0]];
+    for (const chave of partes.slice(1)) {
+      if (atual === null || atual === undefined) return "";
+      if (typeof atual !== "object") return "";
+      atual = (atual as Record<string, unknown>)[chave];
+    }
+    return limpar(atual);
   }
-  return "";
+
+  return limpar(registro[cru]);
 }
 
 function juntar(partes: Array<string | undefined>, sep = ", "): string {
   return partes.map((p) => (p ?? "").trim()).filter(Boolean).join(sep);
 }
 
-function enderecoDe(reg: RegistroContexto | undefined): string {
-  if (!reg) return "";
-  const logradouro = bruto(reg, "logradouro");
-  const numero = bruto(reg, "numero");
-  const linha1 = juntar([logradouro, numero ? `nº ${numero}` : ""]);
-  const cidade = bruto(reg, "cidade");
-  const uf = bruto(reg, "uf");
-  const cidadeUf = uf ? juntar([cidade, uf], "/") : cidade;
-  const cep = bruto(reg, "cep");
-  return juntar([linha1, bruto(reg, "complemento"), bruto(reg, "bairro"), cidadeUf, cep ? `CEP ${cep}` : ""]);
+function complementoCliente(ctx: ContextoPreenchimento) {
+  return ctx.registros[TABELA_CLIENTE_COMPL];
 }
 
-function cidadeUfDe(reg: RegistroContexto | undefined): string {
+/** Endereço do cliente montado a partir do JSON bruto do ADVBOX. */
+function enderecoCliente(ctx: ContextoPreenchimento): string {
+  const reg = ctx.registros[TABELA_CLIENTE];
   if (!reg) return "";
-  const cidade = bruto(reg, "cidade");
-  const uf = bruto(reg, "uf");
+  const rua = lerColuna(reg, "raw->>'street'");
+  const numero = lerColuna(reg, "raw->>'number'");
+  const bairro = lerColuna(reg, "raw->>'region'");
+  const cidade = lerColuna(reg, "raw->>'city'");
+  const uf = lerColuna(reg, "raw->>'state'");
+  const cep = lerColuna(reg, "raw->>'postalcode'");
+  const cidadeUf = uf ? juntar([cidade, uf], "/") : cidade;
+  return juntar([
+    juntar([rua, numero ? `nº ${numero}` : ""]),
+    bairro,
+    cidadeUf,
+    cep ? `CEP ${cep}` : "",
+  ]);
+}
+
+function enderecoRepresentante(ctx: ContextoPreenchimento): string {
+  const reg = complementoCliente(ctx);
+  if (!reg) return "";
+  const cidade = lerColuna(reg, "representante_cidade");
+  const uf = lerColuna(reg, "representante_uf");
+  const cidadeUf = uf ? juntar([cidade, uf], "/") : cidade;
+  const cep = lerColuna(reg, "representante_cep");
+  return juntar([
+    lerColuna(reg, "representante_endereco"),
+    cidadeUf,
+    lerColuna(reg, "representante_pais"),
+    cep ? `CEP ${cep}` : "",
+  ]);
+}
+
+function enderecoEscritorio(ctx: ContextoPreenchimento): string {
+  const reg = ctx.registros[TABELA_ESCRITORIO];
+  if (!reg) return "";
+  const cidade = lerColuna(reg, "cidade");
+  const uf = lerColuna(reg, "uf");
+  const cidadeUf = uf ? juntar([cidade, uf], "/") : cidade;
+  return juntar([lerColuna(reg, "endereco"), cidadeUf]);
+}
+
+function cidadeUfEscritorio(ctx: ContextoPreenchimento): string {
+  const reg = ctx.registros[TABELA_ESCRITORIO];
+  if (!reg) return "";
+  const cidade = lerColuna(reg, "cidade");
+  const uf = lerColuna(reg, "uf");
   if (!cidade) return uf;
   return uf ? `${cidade}/${uf}` : cidade;
 }
 
-function idadeDe(reg: RegistroContexto | undefined): string {
-  const d = paraData(bruto(reg, "data_nascimento"));
+function nomeCliente(ctx: ContextoPreenchimento): string {
+  return lerColuna(ctx.registros[TABELA_CLIENTE], "name");
+}
+
+function cpfCnpjCliente(ctx: ContextoPreenchimento): string {
+  const reg = ctx.registros[TABELA_CLIENTE];
+  return lerColuna(reg, "cpf") || lerColuna(reg, "cnpj") || lerColuna(reg, "document");
+}
+
+function nascimentoCliente(ctx: ContextoPreenchimento): string {
+  return lerColuna(ctx.registros[TABELA_CLIENTE], "raw->>'birthdate'");
+}
+
+function idadeCliente(ctx: ContextoPreenchimento): string {
+  const d = paraData(nascimentoCliente(ctx));
   if (!d) return "";
   const hoje = new Date();
   let anos = hoje.getFullYear() - d.getFullYear();
@@ -92,58 +158,111 @@ function idadeDe(reg: RegistroContexto | undefined): string {
   return String(anos);
 }
 
+/** Campo do cliente com precedência do complemento. */
+function campoCliente(ctx: ContextoPreenchimento, compl: string, advbox: string): string {
+  return lerColuna(complementoCliente(ctx), compl) || lerColuna(ctx.registros[TABELA_CLIENTE], advbox);
+}
+
 /** Parágrafo forense de qualificação, pulando campos vazios sem vírgula solta. */
-function qualificacaoDe(reg: RegistroContexto | undefined): string {
-  if (!reg) return "";
-  const nome = bruto(reg, "nome");
+function qualificacaoCliente(ctx: ContextoPreenchimento): string {
+  const nome = nomeCliente(ctx);
   if (!nome) return "";
   const partes: string[] = [];
-  const nacionalidade = bruto(reg, "nacionalidade");
+  const nacionalidade = lerColuna(complementoCliente(ctx), "nacionalidade");
   if (nacionalidade) partes.push(nacionalidade);
-  const estadoCivil = bruto(reg, "estado_civil");
+  const estadoCivil = campoCliente(ctx, "estado_civil", "raw->>'civil_status'");
   if (estadoCivil) partes.push(estadoCivil);
-  const profissao = bruto(reg, "profissao");
+  const profissao = campoCliente(ctx, "profissao", "raw->>'occupation'");
   if (profissao) partes.push(profissao);
 
-  const rg = bruto(reg, "rg");
-  if (rg) {
-    const orgao = bruto(reg, "orgao_emissor");
-    partes.push(`portador do RG nº ${rg}${orgao ? `/${orgao}` : ""}`);
-  }
-  const doc = bruto(reg, "cpf_cnpj");
+  const rg = lerColuna(complementoCliente(ctx), "rg");
+  if (rg) partes.push(`portador do RG nº ${rg}`);
+
+  const doc = cpfCnpjCliente(ctx);
   if (doc) {
     const digitos = doc.replace(/\D/g, "");
     const rotulo = digitos.length === 14 ? "CNPJ" : "CPF";
     partes.push(`inscrito no ${rotulo} sob o nº ${formatarDocumento(doc)}`);
   }
-  const endereco = enderecoDe(reg);
+
+  const endereco = enderecoCliente(ctx);
   if (endereco) partes.push(`residente e domiciliado na ${endereco}`);
 
   return partes.length ? `${nome.toUpperCase()}, ${partes.join(", ")}` : nome.toUpperCase();
 }
 
-/** Avalia expressões compostas do catálogo (origem_expressao). */
+/** Parte contrária: itens de raw->'customers' com origin = 'PARTE CONTRÁRIA'. */
+function parteContraria(ctx: ContextoPreenchimento): string {
+  const reg = ctx.registros[TABELA_PROCESSO];
+  const raw = reg?.raw as Record<string, unknown> | undefined;
+  const lista = Array.isArray(raw?.customers) ? (raw!.customers as Record<string, unknown>[]) : [];
+  const nomes = lista
+    .filter((c) => limpar(c.origin).toUpperCase() === "PARTE CONTRÁRIA")
+    .map((c) => limpar(c.name))
+    .filter(Boolean);
+  return nomes.join(" e ");
+}
+
+function anoAjuizamento(ctx: ContextoPreenchimento): string {
+  const d = paraData(lerColuna(ctx.registros[TABELA_PROCESSO], "distribuicao_at"));
+  return d ? String(d.getFullYear()) : "";
+}
+
+/** Tribunal: complemento primeiro, depois a coluna court do ADVBOX. */
+function tribunalProcesso(ctx: ContextoPreenchimento): string {
+  return (
+    lerColuna(ctx.registros[TABELA_PROCESSO_COMPL], "tribunal") ||
+    lerColuna(ctx.registros[TABELA_PROCESSO], "court")
+  );
+}
+
+/** "NOME, advogado(a), inscrito(a) na OAB nº X" para cada advogado do escritório. */
+function qualificacaoAdvogados(ctx: ContextoPreenchimento): string {
+  const advogados = ctx.advogados ?? [];
+  const linhas = advogados
+    .map((a) => {
+      const nome = lerColuna(a, "full_name");
+      if (!nome) return "";
+      const oab = lerColuna(a, "oab");
+      return oab
+        ? `${nome.toUpperCase()}, advogado(a), inscrito(a) na OAB nº ${oab}`
+        : `${nome.toUpperCase()}, advogado(a)`;
+    })
+    .filter(Boolean);
+  return linhas.join("; ");
+}
+
+/** Avalia expressões do catálogo (origem_expressao). */
 function avaliarExpressao(expressao: string, ctx: ContextoPreenchimento): string {
   const agora = new Date();
   switch (expressao) {
-    case "cliente.qualificacao":
-      return qualificacaoDe(ctx.cliente);
-    case "representante.qualificacao":
-      return qualificacaoDe(ctx.representante);
-    case "cliente.endereco":
-      return enderecoDe(ctx.cliente);
-    case "representante.endereco":
-      return enderecoDe(ctx.representante);
-    case "escritorio.endereco":
-      return enderecoDe(ctx.escritorio);
-    case "cliente.cidade_uf":
-      return cidadeUfDe(ctx.cliente);
-    case "escritorio.cidade_uf":
-      return cidadeUfDe(ctx.escritorio);
-    case "cliente.idade":
-      return idadeDe(ctx.cliente);
     case "cliente.primeiro_nome":
-      return bruto(ctx.cliente, "nome").split(/\s+/)[0] ?? "";
+      return nomeCliente(ctx).split(/\s+/)[0] ?? "";
+    case "cliente.sobrenome":
+      return nomeCliente(ctx).split(/\s+/).slice(1).join(" ");
+    case "cliente.cpf_cnpj":
+      return cpfCnpjCliente(ctx);
+    case "cliente.endereco":
+      return enderecoCliente(ctx);
+    case "cliente.idade":
+      return idadeCliente(ctx);
+    case "cliente.qualificacao":
+      return qualificacaoCliente(ctx);
+    case "representante.endereco":
+      return enderecoRepresentante(ctx);
+    case "processo.ano_ajuizamento":
+      return anoAjuizamento(ctx);
+    case "processo.parte_contraria":
+      return parteContraria(ctx);
+    case "processo.tribunal":
+      return tribunalProcesso(ctx);
+    case "escritorio.endereco":
+      return enderecoEscritorio(ctx);
+    case "escritorio.cidade_uf":
+      return cidadeUfEscritorio(ctx);
+    case "escritorio.gestores":
+    case "escritorio.outorgados":
+      return qualificacaoAdvogados(ctx);
     case "data.hoje":
       return formatarData(agora);
     case "data.hoje_extenso":
@@ -154,10 +273,8 @@ function avaliarExpressao(expressao: string, ctx: ContextoPreenchimento): string
       return MESES[agora.getMonth()];
     case "data.ano":
       return String(agora.getFullYear());
-    case "data.hora":
-      return agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     case "data.cidade_data": {
-      const cidade = cidadeUfDe(ctx.escritorio);
+      const cidade = cidadeUfEscritorio(ctx);
       const data = formatarDataExtenso(agora);
       return cidade ? `${cidade}, ${data}` : data;
     }
@@ -166,25 +283,49 @@ function avaliarExpressao(expressao: string, ctx: ContextoPreenchimento): string
   }
 }
 
-/** Valor bruto de uma variável simples, por origem_tabela/coluna ou pela chave. */
-function valorBruto(variavel: Variavel, ctx: ContextoPreenchimento): string {
-  const [prefixo, ...resto] = variavel.chave.split(".");
-  const grupo = GRUPOS[variavel.origem_tabela ?? prefixo] ?? GRUPOS[prefixo];
-  if (!grupo) return "";
-  const campo = variavel.origem_coluna ?? resto.join(".") ?? "";
-  if (!campo) return "";
-  return bruto(ctx[grupo], campo);
+/**
+ * Resolução única e sem adivinhação:
+ * 1) origem_expressao  → avalia a expressão;
+ * 2) complemento       → coluna do complemento correspondente à variável;
+ * 3) origem_tabela/coluna → lê exatamente essa coluna;
+ * 4) vazio             → pendência com motivo identificável.
+ */
+export function resolverDetalhado(
+  variavel: Variavel,
+  contexto: ContextoPreenchimento
+): ValorResolvido {
+  if (variavel.origem_expressao) {
+    const cru = avaliarExpressao(variavel.origem_expressao, contexto);
+    const formato = variavel.formato === "bloco" ? "bloco" : "texto";
+    return {
+      valor: cru ? formatarValor(cru, formato) : "",
+      origem: cru ? "expressao" : "vazio",
+      mapeada: true,
+    };
+  }
+
+  const compl = COMPLEMENTO_POR_CHAVE[variavel.chave];
+  if (compl && compl.tabela !== variavel.origem_tabela) {
+    const cru = lerColuna(contexto.registros[compl.tabela], compl.coluna);
+    if (cru) {
+      return { valor: formatarValor(cru, variavel.formato), origem: "complemento", mapeada: true };
+    }
+  }
+
+  if (variavel.origem_tabela && variavel.origem_coluna) {
+    const cru = lerColuna(contexto.registros[variavel.origem_tabela], variavel.origem_coluna);
+    const ehComplemento = TABELAS_COMPLEMENTO.includes(variavel.origem_tabela);
+    return {
+      valor: cru ? formatarValor(cru, variavel.formato) : "",
+      origem: cru ? (ehComplemento ? "complemento" : "cadastro") : "vazio",
+      mapeada: true,
+    };
+  }
+
+  return { valor: "", origem: "vazio", mapeada: false };
 }
 
-/** Valor final, já formatado (string vazia quando não há dado). */
+/** Valor final formatado (string vazia quando não há dado). */
 export function resolverVariavel(variavel: Variavel, contexto: ContextoPreenchimento): string {
-  const cru = variavel.origem_expressao
-    ? avaliarExpressao(variavel.origem_expressao, contexto)
-    : valorBruto(variavel, contexto);
-  if (!cru) return "";
-  // Expressões já vêm prontas em pt-BR; passam pelo escape do formato.
-  const formato = variavel.origem_expressao ? (variavel.formato === "bloco" ? "bloco" : "texto") : variavel.formato;
-  return formatarValor(cru, formato);
+  return resolverDetalhado(variavel, contexto).valor;
 }
-
-export { enderecoDe, cidadeUfDe, idadeDe, qualificacaoDe };
