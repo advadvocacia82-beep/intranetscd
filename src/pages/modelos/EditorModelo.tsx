@@ -678,6 +678,12 @@ function EditorCarregado({
                 {conf.marca_dagua.trim() && (
                   <div className="modelo-marca-dagua">{conf.marca_dagua}</div>
                 )}
+                {cabecalhoFolha && (
+                  <div
+                    className="modelo-timbre modelo-timbre-sangria [&_img]:block [&_img]:w-full [&_p]:m-0"
+                    dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
+                  />
+                )}
                 <div
                   style={{
                     padding: `${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm`,
@@ -685,13 +691,6 @@ function EditorCarregado({
                     fontSize: configResolvida.tamanho_fonte,
                   }}
                 >
-                  {cabecalhoFolha && (
-                    <div
-                      className="modelo-timbre mb-6"
-                      dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
-                    />
-                  )}
-
                   {previa ? (
                     <div
                       className="modelo-editor-prose"
@@ -701,18 +700,19 @@ function EditorCarregado({
                     <EditorContent editor={editor} />
                   )}
 
-                  {rodapeFolha && (
-                    <div
-                      className={cn("modelo-timbre", "mt-8 border-t pt-3")}
-                      dangerouslySetInnerHTML={{ __html: rodapeFolha }}
-                    />
-                  )}
                   {conf.numerar_paginas && (
                     <div className="mt-4 text-center text-[10pt] text-muted-foreground">
                       Página 1
                     </div>
                   )}
                 </div>
+                {rodapeFolha && (
+                  <div
+                    className="modelo-timbre modelo-timbre-sangria mt-auto [&_img]:block [&_img]:w-full [&_p]:m-0"
+                    dangerouslySetInnerHTML={{ __html: rodapeFolha }}
+                  />
+                )}
+
               </div>
             </div>
           </div>
