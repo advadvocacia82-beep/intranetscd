@@ -140,33 +140,63 @@ export function useContextoAmostra(clienteId: number | null, processoId: number 
       const { data: sessao } = await supabase.auth.getUser();
       const userId = sessao?.user?.id ?? null;
 
+      type Linha = Record<string, unknown> | null;
+
       const [cliente, clienteCompl, processo, processoCompl, escritorio, perfil, advogados] =
-        await Promise.all([
-          clienteId
-            ? supabase.from("advbox_clients").select("*").eq("advbox_id", clienteId).maybeSingle()
-            : Promise.resolve({ data: null, error: null } as any),
-          clienteId
-            ? supabase
-                .from("doc_cliente_complemento")
-                .select("*")
-                .eq("advbox_client_id", clienteId)
-                .maybeSingle()
-            : Promise.resolve({ data: null, error: null } as any),
-          processoId
-            ? supabase.from("advbox_lawsuits").select("*").eq("advbox_id", processoId).maybeSingle()
-            : Promise.resolve({ data: null, error: null } as any),
-          processoId
-            ? supabase
-                .from("doc_processo_complemento")
-                .select("*")
-                .eq("advbox_lawsuit_id", processoId)
-                .maybeSingle()
-            : Promise.resolve({ data: null, error: null } as any),
-          supabase.from("escritorio_config").select("*").limit(1).maybeSingle(),
-          userId
-            ? supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle()
-            : Promise.resolve({ data: null, error: null } as any),
-          supabase.from("profiles").select("full_name, oab").not("oab", "is", null),
+        await Promise.all<Linha | Record<string, unknown>[]>([
+          (async (): Promise<Linha> => {
+            if (!clienteId) return null;
+            const { data } = await supabase
+              .from("advbox_clients")
+              .select("*")
+              .eq("advbox_id", clienteId)
+              .maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Linha> => {
+            if (!clienteId) return null;
+            const { data } = await supabase
+              .from("doc_cliente_complemento")
+              .select("*")
+              .eq("advbox_client_id", clienteId)
+              .maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Linha> => {
+            if (!processoId) return null;
+            const { data } = await supabase
+              .from("advbox_lawsuits")
+              .select("*")
+              .eq("advbox_id", processoId)
+              .maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Linha> => {
+            if (!processoId) return null;
+            const { data } = await supabase
+              .from("doc_processo_complemento")
+              .select("*")
+              .eq("advbox_lawsuit_id", processoId)
+              .maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Linha> => {
+            const { data } = await supabase.from("escritorio_config").select("*").limit(1).maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Linha> => {
+            if (!userId) return null;
+            const { data } = await supabase
+              .from("profiles")
+              .select("*")
+              .eq("user_id", userId)
+              .maybeSingle();
+            return (data as Linha) ?? null;
+          })(),
+          (async (): Promise<Record<string, unknown>[]> => {
+            const { data } = await supabase.from("profiles").select("full_name, oab").not("oab", "is", null);
+            return (data ?? []) as Record<string, unknown>[];
+          })(),
         ]);
 
       const contexto: ContextoPreenchimento = {
