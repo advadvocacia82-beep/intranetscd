@@ -900,7 +900,21 @@ function NewFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOp
 function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
   const [name, setName] = useState("");
   const [cpf, setCpf] = useState("");
+  const [showSugestoes, setShowSugestoes] = useState(false);
   const create = useCreateClientFolder();
+  const clients = useAdvboxClientsLocal({ search: name, pageSize: 8 });
+
+  const sugestoes = (clients.data?.data ?? []).filter(
+    (c: any) => c.name && c.name.toLowerCase().includes(name.trim().toLowerCase()),
+  );
+
+  function selecionarCliente(c: any) {
+    setName(c.name || "");
+    const doc = String(c.document || "").replace(/\D/g, "");
+    setCpf(doc ? maskCPF(doc) : "");
+    setShowSugestoes(false);
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -912,7 +926,48 @@ function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Input placeholder="Nome do cliente" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          {/* Nome com autocomplete de clientes do ADVBox */}
+          <div className="relative">
+            <Input
+              placeholder="Nome do cliente (digite para buscar)"
+              value={name}
+              onChange={(e) => { setName(e.target.value); setShowSugestoes(true); }}
+              onFocus={() => setShowSugestoes(true)}
+              onBlur={() => setTimeout(() => setShowSugestoes(false), 200)}
+              autoFocus
+            />
+            {showSugestoes && name.trim().length >= 2 && (
+              <div className="absolute z-50 mt-1 w-full rounded-lg border bg-popover shadow-md max-h-56 overflow-auto">
+                {clients.isLoading ? (
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Buscando clientes…
+                  </div>
+                ) : sugestoes.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-muted-foreground">
+                    Nenhum cliente encontrado. O nome será usado como digitado.
+                  </div>
+                ) : (
+                  sugestoes.map((c: any) => {
+                    const doc = String(c.document || "").replace(/\D/g, "");
+                    return (
+                      <button
+                        key={c.advbox_id ?? c.id ?? c.name}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => selecionarCliente(c)}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted transition-colors"
+                      >
+                        <span className="truncate">{c.name}</span>
+                        <span className={cn("text-xs shrink-0", doc ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+                          {doc ? maskCPF(doc) : "CPF pendente"}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
           <Input placeholder="CPF" value={cpf} onChange={(e) => setCpf(maskCPF(e.target.value))} maxLength={14} />
         </div>
         <DialogFooter>
