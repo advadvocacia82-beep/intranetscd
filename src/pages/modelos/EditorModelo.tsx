@@ -5,14 +5,25 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
-import Image from "@tiptap/extension-image";
 import Highlight from "@tiptap/extension-highlight";
 import { TextStyle, Color, FontFamily, FontSize, LineHeight } from "@tiptap/extension-text-style";
-import { ArrowLeft, Check, Eye, Loader2, Save } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  FileDown,
+  FileText,
+  Loader2,
+  Printer,
+  Save,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
 import {
   useDocAreas,
   useDocTipos,
@@ -21,6 +32,12 @@ import {
 } from "@/hooks/useTemplates";
 import { useCatalogoVariaveis, type CatalogoVariaveis } from "@/lib/modelos/catalogo";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
+import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
+import {
+  useContextoPreenchimento,
+  type ClienteResumo,
+  type ProcessoResumo,
+} from "@/hooks/useContextoPreenchimento";
 import {
   VariavelNode,
   definirLookupVariaveis,
@@ -28,16 +45,31 @@ import {
   htmlParaEditor,
 } from "@/lib/modelos/variavelNode";
 import { RecuoExtension } from "@/lib/modelos/recuoExtension";
+import { ImagemNode } from "@/lib/modelos/imagemNode";
+import { QuebraPaginaNode } from "@/lib/modelos/quebraPagina";
+import { chavesParaMarcadores } from "@/lib/modelos/campos";
+import { preencher } from "@/lib/modelos/preencher";
 import { normalizarRotulo } from "@/lib/modelos/normalizar";
 import { slugificar } from "@/lib/modelos/texto";
+import {
+  CONFIG_PADRAO,
+  MARGENS_PADRAO,
+  lerMargens,
+  resolverConfig,
+  type MargensCm,
+} from "@/lib/modelos/configDocumento";
+import { baixarDocx, imprimirDocumento } from "@/lib/modelos/exportarDocumento";
+import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
 import MenusVariaveis from "@/components/modelos/editor/MenusVariaveis";
-import PainelDireito, { type MargensCm } from "@/components/modelos/editor/PainelDireito";
+import PainelDireito from "@/components/modelos/editor/PainelDireito";
+import BarraContexto from "@/components/modelos/editor/BarraContexto";
+import ConfigDocumentoDialog, {
+  type ConfigModeloEditavel,
+} from "@/components/modelos/editor/ConfigDocumentoDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -50,7 +82,6 @@ import {
 import type { Variavel } from "@/lib/modelos/types";
 import { cn } from "@/lib/utils";
 
-const MARGENS_PADRAO: MargensCm = { top: 2.5, right: 2, bottom: 2.5, left: 3 };
 const SEM_TIPO = "__none__";
 
 interface TemplateRegistro {
@@ -66,24 +97,19 @@ interface TemplateRegistro {
   publico: boolean;
   origem: string | null;
   versao: number;
+  usar_config_global: boolean;
+  cabecalho_html: string | null;
+  rodape_html: string | null;
+  fonte_padrao: string | null;
+  tamanho_fonte: string | null;
+  numerar_paginas: boolean;
 }
 
-function lerMargens(valor: unknown): MargensCm {
-  if (!valor || typeof valor !== "object") return MARGENS_PADRAO;
-  const m = valor as Record<string, unknown>;
-  const num = (v: unknown, padrao: number) => (typeof v === "number" && v >= 0 ? v : padrao);
-  return {
-    top: num(m.top, MARGENS_PADRAO.top),
-    right: num(m.right, MARGENS_PADRAO.right),
-    bottom: num(m.bottom, MARGENS_PADRAO.bottom),
-    left: num(m.left, MARGENS_PADRAO.left),
-  };
-}
+const COLUNAS =
+  "id, nome, conteudo, tipo_id, area_id, margens, marca_dagua, orientacao, papel_timbrado, publico, origem, versao, usar_config_global, cabecalho_html, rodape_html, fonte_padrao, tamanho_fonte, numerar_paginas";
 
 /* ------------------------------------------------------------------ */
 /* Wrapper: carrega catálogo + modelo ANTES de montar o editor.        */
-/* O editor é criado uma única vez, já com o conteúdo convertido em    */
-/* nós de variável — nada de setContent depois da montagem.           */
 /* ------------------------------------------------------------------ */
 export default function EditorModelo() {
   const { id } = useParams<{ id: string }>();
@@ -97,9 +123,7 @@ export default function EditorModelo() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("doc_templates")
-        .select(
-          "id, nome, conteudo, tipo_id, area_id, margens, marca_dagua, orientacao, papel_timbrado, publico, origem, versao"
-        )
+        .select(COLUNAS)
         .eq("id", templateId!)
         .maybeSingle();
       if (error) throw error;
@@ -110,9 +134,6 @@ export default function EditorModelo() {
     staleTime: Infinity,
   });
 
-  // O lookup é registrado no próprio render (não em efeito): o editor é criado
-  // durante o render do filho, antes de qualquer useEffect rodar, e as pílulas
-  // nasceriam sem cor se o catálogo ainda não estivesse ligado.
   if (catalogo) {
     definirLookupVariaveis((rotulo) => {
       const v = catalogo.get(normalizarRotulo(rotulo));
@@ -179,30 +200,69 @@ function EditorCarregado({
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isAdmin } = useUserRole();
   const qc = useQueryClient();
 
   const [templateId, setTemplateId] = useState<string | null>(registro?.id ?? null);
   const [nome, setNome] = useState(registro?.nome ?? "");
   const [tipoId, setTipoId] = useState(registro?.tipo_id ?? SEM_TIPO);
   const [areaId, setAreaId] = useState(registro?.area_id ?? SEM_TIPO);
-  const [papelTimbrado, setPapelTimbrado] = useState(registro ? !!registro.papel_timbrado : true);
   const [publico, setPublico] = useState(!!registro?.publico);
-  const [orientacao, setOrientacao] = useState<"retrato" | "paisagem">(
-    registro?.orientacao === "paisagem" ? "paisagem" : "retrato"
-  );
-  const [margens, setMargens] = useState<MargensCm>(lerMargens(registro?.margens));
-  const [marcaDagua, setMarcaDagua] = useState(registro?.marca_dagua ?? "");
   const origem = registro?.origem ?? null;
+
+  const [conf, setConf] = useState<ConfigModeloEditavel>({
+    usar_config_global: registro ? !!registro.usar_config_global : true,
+    cabecalho_html: registro?.cabecalho_html ?? "",
+    rodape_html: registro?.rodape_html ?? "",
+    fonte_padrao: registro?.fonte_padrao ?? CONFIG_PADRAO.fonte_padrao,
+    tamanho_fonte: registro?.tamanho_fonte ?? CONFIG_PADRAO.tamanho_fonte,
+    numerar_paginas: !!registro?.numerar_paginas,
+    margens: lerMargens(registro?.margens, MARGENS_PADRAO),
+    orientacao: registro?.orientacao === "paisagem" ? "paisagem" : "retrato",
+    papel_timbrado: registro ? !!registro.papel_timbrado : true,
+    marca_dagua: registro?.marca_dagua ?? "",
+  });
 
   const [sujo, setSujo] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [exportando, setExportando] = useState(false);
+  const [configAberta, setConfigAberta] = useState(false);
   const [avisoAdvbox, setAvisoAdvbox] = useState(false);
+  const [preVisualizar, setPreVisualizar] = useState(true);
   const [, forcarRender] = useState(0);
+
+  const [cliente, setCliente] = useState<ClienteResumo | null>(null);
+  const [processo, setProcesso] = useState<ProcessoResumo | null>(null);
+  const [usuarioId, setUsuarioId] = useState<string | null>(user?.id ?? null);
 
   const { data: tipos = [] } = useDocTipos();
   const { data: areas = [] } = useDocAreas();
   const { identidade } = useIdentidadeVisual();
+  const { config: configGlobal } = useDocConfigGlobal();
   const { data: versoes = [], isLoading: carregandoVersoes } = useTemplateVersoes(templateId);
+
+  const { registros, advogados, isFetching: carregandoContexto } = useContextoPreenchimento({
+    clienteId: cliente?.advbox_id ?? null,
+    processoId: processo?.advbox_id ?? null,
+    usuarioId,
+  });
+
+  const configResolvida = useMemo(
+    () =>
+      resolverConfig(configGlobal, {
+        usar_config_global: conf.usar_config_global,
+        cabecalho_html: conf.cabecalho_html || null,
+        rodape_html: conf.rodape_html || null,
+        fonte_padrao: conf.fonte_padrao || null,
+        tamanho_fonte: conf.tamanho_fonte || null,
+        numerar_paginas: conf.numerar_paginas,
+        margens: conf.margens,
+      }),
+    [configGlobal, conf]
+  );
+
+  // Margens: quando o modelo segue o padrão global, a folha usa as do escritório.
+  const margens: MargensCm = conf.usar_config_global ? configResolvida.margens : conf.margens;
 
   const conteudoInicial = useRef(htmlParaEditor(registro?.conteudo ?? "<p></p>"));
 
@@ -225,7 +285,8 @@ function EditorCarregado({
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({ inline: false }),
+      ImagemNode.configure({ inline: false, allowBase64: true }),
+      QuebraPaginaNode,
       Highlight.configure({ multicolor: true }),
       TextStyle,
       Color,
@@ -246,6 +307,50 @@ function EditorCarregado({
     onSelectionUpdate: () => forcarRender((n) => n + 1),
   });
 
+  const alterarConf = (valores: Partial<ConfigModeloEditavel>) => {
+    setConf((c) => ({ ...c, ...valores }));
+    setSujo(true);
+  };
+
+  /* -------------------------------- HTML puro e pré-visualização --------- */
+
+  const htmlModelo = useCallback(
+    () => (editor && !editor.isDestroyed ? editorParaHtml(editor.getHTML()) : ""),
+    [editor]
+  );
+
+  const contexto = useMemo(
+    () => ({ registros, advogados, manuais: {} as Record<string, string> }),
+    [registros, advogados]
+  );
+
+  const temContexto = !!cliente || !!processo;
+
+  /**
+   * Pré-visualização preenchida: NÃO altera o modelo. O marcador original
+   * continua no editor; aqui só mostramos como o documento sai com os dados.
+   */
+  const previa = useMemo(() => {
+    if (!preVisualizar || !temContexto || !editor) return null;
+    const base = chavesParaMarcadores(htmlModelo());
+    return preencher(base, contexto, catalogo);
+  }, [preVisualizar, temContexto, editor, htmlModelo, contexto, catalogo, sujo]);
+
+  const htmlDeSaida = () =>
+    previa?.html ?? preencher(chavesParaMarcadores(htmlModelo()), contexto, catalogo).html;
+
+  const saida = () => ({
+    html: htmlDeSaida(),
+    titulo: nome.trim() || "Documento",
+    margens,
+    orientacao: conf.orientacao,
+    identidade,
+    usarTimbrado: conf.papel_timbrado,
+    config: { ...configResolvida, margens, numerar_paginas: conf.numerar_paginas },
+  });
+
+  /* ------------------------------------------------------ salvar / export */
+
   const salvar = useCallback(
     async (silencioso: boolean) => {
       if (!editor || editor.isDestroyed) return;
@@ -256,11 +361,17 @@ function EditorCarregado({
         conteudo,
         tipo_id: tipoId === SEM_TIPO ? null : tipoId,
         area_id: areaId === SEM_TIPO ? null : areaId,
-        margens: margens as unknown as Record<string, number>,
-        marca_dagua: marcaDagua.trim() || null,
-        orientacao,
-        papel_timbrado: papelTimbrado,
+        margens: conf.margens as unknown as Record<string, number>,
+        marca_dagua: conf.marca_dagua.trim() || null,
+        orientacao: conf.orientacao,
+        papel_timbrado: conf.papel_timbrado,
         publico,
+        usar_config_global: conf.usar_config_global,
+        cabecalho_html: conf.cabecalho_html.trim() || null,
+        rodape_html: conf.rodape_html.trim() || null,
+        fonte_padrao: conf.fonte_padrao || null,
+        tamanho_fonte: conf.tamanho_fonte || null,
+        numerar_paginas: conf.numerar_paginas,
         updated_by: user?.id ?? null,
       };
 
@@ -298,23 +409,9 @@ function EditorCarregado({
         setSalvando(false);
       }
     },
-    [
-      editor,
-      nome,
-      tipoId,
-      areaId,
-      margens,
-      marcaDagua,
-      orientacao,
-      papelTimbrado,
-      publico,
-      templateId,
-      user?.id,
-      qc,
-    ]
+    [editor, nome, tipoId, areaId, conf, publico, templateId, user?.id, qc]
   );
 
-  // Autosave após 3s de inatividade.
   useEffect(() => {
     if (!sujo || salvando) return;
     const t = window.setTimeout(() => void salvar(true), 3000);
@@ -324,6 +421,27 @@ function EditorCarregado({
   useEffect(() => {
     if (sujo && origem === "advbox") setAvisoAdvbox(true);
   }, [sujo, origem]);
+
+  const baixar = async () => {
+    setExportando(true);
+    try {
+      await baixarDocx(saida());
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar o .docx.");
+    } finally {
+      setExportando(false);
+    }
+  };
+
+  const imprimir = () => {
+    try {
+      imprimirDocumento(saida());
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a impressão.");
+    }
+  };
+
+  /* --------------------------------------------------------- versões etc. */
 
   const autoresIds = useMemo(
     () => [...new Set(versoes.map((v) => v.autor_id).filter((v): v is string => !!v))],
@@ -351,7 +469,14 @@ function EditorCarregado({
     toast.success(`Versão ${versao.versao} carregada no editor. Salve para confirmar.`);
   };
 
-  const larguraFolha = orientacao === "retrato" ? "21cm" : "29.7cm";
+  const larguraFolha = conf.orientacao === "retrato" ? "21cm" : "29.7cm";
+
+  const cabecalhoFolha = conf.papel_timbrado
+    ? aplicarPlaceholders(configResolvida.cabecalho_html || "", identidade)
+    : "";
+  const rodapeFolha = conf.papel_timbrado
+    ? aplicarPlaceholders(configResolvida.rodape_html || "", identidade)
+    : "";
 
   if (!editor) {
     return <Skeleton className="mx-auto h-[70vh] w-full max-w-[21cm]" />;
@@ -359,9 +484,9 @@ function EditorCarregado({
 
   return (
     <div className="space-y-4">
-      {/* Faixa 1 — identificação e ações */}
+      {/* Faixa 1 — título e ações */}
       <div className="rounded-2xl border bg-card p-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -379,7 +504,7 @@ function EditorCarregado({
             }}
             placeholder="Modelo sem título"
             aria-label="Nome do modelo"
-            className="h-9 max-w-xs border-transparent bg-transparent px-2 text-base font-semibold shadow-none hover:border-input focus-visible:border-input"
+            className="h-9 max-w-sm border-transparent bg-transparent px-2 text-base font-semibold shadow-none hover:border-input focus-visible:border-input"
           />
 
           {origem === "advbox" && (
@@ -395,7 +520,7 @@ function EditorCarregado({
               setSujo(true);
             }}
           >
-            <SelectTrigger className="h-9 w-[170px] text-xs" aria-label="Tipo do documento">
+            <SelectTrigger className="h-9 w-[150px] text-xs" aria-label="Tipo do documento">
               <SelectValue placeholder="Tipo" />
             </SelectTrigger>
             <SelectContent>
@@ -415,7 +540,7 @@ function EditorCarregado({
               setSujo(true);
             }}
           >
-            <SelectTrigger className="h-9 w-[170px] text-xs" aria-label="Área">
+            <SelectTrigger className="h-9 w-[150px] text-xs" aria-label="Área">
               <SelectValue placeholder="Área" />
             </SelectTrigger>
             <SelectContent>
@@ -428,51 +553,7 @@ function EditorCarregado({
             </SelectContent>
           </Select>
 
-          <Select
-            value={orientacao}
-            onValueChange={(v) => {
-              setOrientacao(v as "retrato" | "paisagem");
-              setSujo(true);
-            }}
-          >
-            <SelectTrigger className="h-9 w-[130px] text-xs" aria-label="Orientação">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="retrato">Retrato</SelectItem>
-              <SelectItem value="paisagem">Paisagem</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <div className="flex items-center gap-2">
-            <Switch
-              id="timbrado"
-              checked={papelTimbrado}
-              onCheckedChange={(v) => {
-                setPapelTimbrado(v);
-                setSujo(true);
-              }}
-            />
-            <Label htmlFor="timbrado" className="text-xs">
-              Papel timbrado
-            </Label>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Switch
-              id="publico"
-              checked={publico}
-              onCheckedChange={(v) => {
-                setPublico(v);
-                setSujo(true);
-              }}
-            />
-            <Label htmlFor="publico" className="text-xs">
-              Disponível na biblioteca pública
-            </Label>
-          </div>
-
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {salvando ? (
                 <>
@@ -486,22 +567,34 @@ function EditorCarregado({
                 </>
               )}
             </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void salvar(false)}
-              disabled={salvando}
-            >
+
+            <Button variant="ghost" size="sm" onClick={() => setConfigAberta(true)}>
+              <Settings2 size={14} className="mr-1.5" />
+              Timbre e página
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => void salvar(false)} disabled={salvando}>
               <Save size={14} className="mr-1.5" />
               Salvar
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => void baixar()} disabled={exportando}>
+              {exportando ? (
+                <Loader2 size={14} className="mr-1.5 animate-spin" />
+              ) : (
+                <FileDown size={14} className="mr-1.5" />
+              )}
+              .docx
+            </Button>
+            <Button variant="outline" size="sm" onClick={imprimir}>
+              <Printer size={14} className="mr-1.5" />
+              PDF / Imprimir
             </Button>
             <Button
               size="sm"
               disabled={!templateId}
               onClick={() => templateId && navigate(`/modelos/gerar/${templateId}`)}
             >
-              <Eye size={14} className="mr-1.5" />
-              Visualizar
+              <FileText size={14} className="mr-1.5" />
+              Gerar documento
             </Button>
           </div>
         </div>
@@ -518,33 +611,90 @@ function EditorCarregado({
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card">
-          {/* Faixa 2 — variáveis e ferramentas */}
+          {/* Faixa 2 — cliente, processo e responsável */}
+          <BarraContexto
+            cliente={cliente}
+            onCliente={setCliente}
+            processo={processo}
+            onProcesso={setProcesso}
+            usuarioId={usuarioId}
+            onUsuario={setUsuarioId}
+            carregando={carregandoContexto}
+          />
+
+          {/* Faixa 3 — variáveis e ferramentas */}
           <MenusVariaveis editor={editor} variaveis={variaveis} />
           <EditorToolbar editor={editor} />
 
-          {/* Faixa 3 — folha A4 */}
+          {temContexto && (
+            <div className="flex flex-wrap items-center gap-2 border-b bg-card/60 px-3 py-2">
+              <Button
+                variant={preVisualizar ? "secondary" : "ghost"}
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setPreVisualizar((v) => !v)}
+              >
+                {preVisualizar ? (
+                  <EyeOff size={13} className="mr-1.5" />
+                ) : (
+                  <Eye size={13} className="mr-1.5" />
+                )}
+                {preVisualizar ? "Editar modelo" : "Ver preenchido"}
+              </Button>
+              <span className="text-[11px] text-muted-foreground">
+                {preVisualizar
+                  ? "Pré-visualização com os dados do cliente. O modelo original continua intacto."
+                  : "Modo edição: os marcadores voltam a aparecer."}
+              </span>
+              {previa && previa.pendentes.length > 0 && (
+                <Badge variant="outline" className="border-amber-500/40 text-[11px] text-amber-600">
+                  {previa.pendentes.length} campo(s) sem dado
+                </Badge>
+              )}
+            </div>
+          )}
+
+          {/* Faixa 4 — folha A4 */}
           <div className="max-h-[72vh] overflow-auto bg-muted/40 px-4 py-6">
             <div className="mx-auto" style={{ width: larguraFolha }}>
               <div className="modelo-regua" aria-hidden="true" />
               <div className="modelo-folha" style={{ width: larguraFolha }}>
-                {marcaDagua.trim() && <div className="modelo-marca-dagua">{marcaDagua}</div>}
+                {conf.marca_dagua.trim() && (
+                  <div className="modelo-marca-dagua">{conf.marca_dagua}</div>
+                )}
                 <div
                   style={{
                     padding: `${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm`,
+                    fontFamily: configResolvida.fonte_padrao,
+                    fontSize: configResolvida.tamanho_fonte,
                   }}
                 >
-                  {papelTimbrado && identidade?.cabecalho_html && (
+                  {cabecalhoFolha && (
                     <div
                       className="modelo-timbre mb-6"
-                      dangerouslySetInnerHTML={{ __html: identidade.cabecalho_html }}
+                      dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
                     />
                   )}
-                  <EditorContent editor={editor} />
-                  {papelTimbrado && identidade?.rodape_html && (
+
+                  {previa ? (
+                    <div
+                      className="modelo-editor-prose"
+                      dangerouslySetInnerHTML={{ __html: previa.html }}
+                    />
+                  ) : (
+                    <EditorContent editor={editor} />
+                  )}
+
+                  {rodapeFolha && (
                     <div
                       className={cn("modelo-timbre", "mt-8 border-t pt-3")}
-                      dangerouslySetInnerHTML={{ __html: identidade.rodape_html }}
+                      dangerouslySetInnerHTML={{ __html: rodapeFolha }}
                     />
+                  )}
+                  {conf.numerar_paginas && (
+                    <div className="mt-4 text-center text-[10pt] text-muted-foreground">
+                      Página 1
+                    </div>
                   )}
                 </div>
               </div>
@@ -556,27 +706,28 @@ function EditorCarregado({
           editor={editor}
           catalogo={catalogo}
           variaveis={variaveis}
-          margens={margens}
-          onMargens={(m) => {
-            setMargens(m);
-            setSujo(true);
-          }}
-          marcaDagua={marcaDagua}
-          onMarcaDagua={(v) => {
-            setMarcaDagua(v);
-            setSujo(true);
-          }}
-          orientacao={orientacao}
-          onOrientacao={(v) => {
-            setOrientacao(v);
-            setSujo(true);
-          }}
+          margens={conf.margens}
+          onMargens={(m) => alterarConf({ margens: m })}
+          marcaDagua={conf.marca_dagua}
+          onMarcaDagua={(v) => alterarConf({ marca_dagua: v })}
+          orientacao={conf.orientacao}
+          onOrientacao={(v) => alterarConf({ orientacao: v })}
           versoes={versoes}
           carregandoVersoes={carregandoVersoes}
           onRestaurar={restaurarVersao}
           nomesAutores={nomesAutores}
         />
       </div>
+
+      <ConfigDocumentoDialog
+        aberto={configAberta}
+        onAberto={setConfigAberta}
+        modelo={conf}
+        onModelo={alterarConf}
+        podeEditarGlobal={!!isAdmin}
+      />
+
+      {publico ? null : null}
     </div>
   );
 }

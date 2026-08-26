@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { type Editor } from "@tiptap/react";
 // Imports de tipo: carregam as augmentações de comandos das extensões usadas.
 import type {} from "@tiptap/starter-kit";
@@ -10,6 +11,7 @@ import type {} from "@tiptap/extension-link";
 import type {} from "@tiptap/extension-list";
 import type {} from "@tiptap/extensions";
 import type {} from "@/lib/modelos/recuoExtension";
+import type {} from "@/lib/modelos/quebraPagina";
 import {
   Bold,
   Italic,
@@ -32,7 +34,15 @@ import {
   Baseline,
   Highlighter,
   Type,
+  SeparatorHorizontal,
+  ImagePlus,
 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  ACCEPT_IMAGEM,
+  larguraInicialNaFolha,
+  prepararImagem,
+} from "@/lib/modelos/imagem";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -130,10 +140,30 @@ export default function EditorToolbar({ editor }: Props) {
     FONTES.find((f) => editor.getAttributes("textStyle").fontFamily === f.valor)?.valor ?? "";
   const tamanhoAtual = (editor.getAttributes("textStyle").fontSize as string) ?? "";
 
-  const inserirImagem = () => {
-    const url = window.prompt("URL da imagem");
-    if (url) editor.chain().focus().setImage({ src: url }).run();
+  const entradaArquivo = useRef<HTMLInputElement | null>(null);
+
+  const enviarImagem = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    try {
+      const preparada = await prepararImagem(arquivo);
+      editor
+        .chain()
+        .focus()
+        .setImage({ src: preparada.src, alt: arquivo.name } as { src: string; alt: string })
+        .updateAttributes("image", {
+          largura: larguraInicialNaFolha(preparada.largura),
+          alinhamento: "center",
+        })
+        .run();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível inserir a imagem.");
+    }
   };
+
+  const imagemSelecionada = editor.isActive("image");
+
+  const alinharImagem = (alinhamento: "left" | "center" | "right") =>
+    editor.chain().focus().updateAttributes("image", { alinhamento }).run();
 
   const inserirLink = () => {
     const anterior = editor.getAttributes("link").href as string | undefined;
@@ -465,8 +495,55 @@ export default function EditorToolbar({ editor }: Props) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Acao titulo="Imagem" onClick={inserirImagem}>
-        <ImageIcon size={15} />
+      <input
+        ref={entradaArquivo}
+        type="file"
+        accept={ACCEPT_IMAGEM}
+        className="hidden"
+        onChange={(e) => {
+          void enviarImagem(e.target.files?.[0]);
+          e.currentTarget.value = "";
+        }}
+      />
+      <Acao titulo="Inserir imagem do computador" onClick={() => entradaArquivo.current?.click()}>
+        <ImagePlus size={15} />
+      </Acao>
+      {imagemSelecionada && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-xs">
+              <ImageIcon size={14} /> Imagem
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-48">
+            <DropdownMenuItem onClick={() => alinharImagem("left")}>
+              Alinhar à esquerda
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => alinharImagem("center")}>Centralizar</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => alinharImagem("right")}>
+              Alinhar à direita
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                editor.chain().focus().updateAttributes("image", { largura: 620 }).run()
+              }
+            >
+              Largura máxima da folha
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => editor.chain().focus().deleteSelection().run()}
+              className="text-destructive"
+            >
+              Remover imagem
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Acao
+        titulo="Quebra de página"
+        onClick={() => editor.chain().focus().inserirQuebraPagina().run()}
+      >
+        <SeparatorHorizontal size={15} />
       </Acao>
       <Acao
         titulo="Link"
