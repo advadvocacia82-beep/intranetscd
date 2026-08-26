@@ -48,7 +48,7 @@ type AgentVersion = {
 const MODELS = [
   { value: "google/gemini-3-flash-preview", label: "Gemini 3 Flash" },
   { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-  { value: "openai/gpt-5", label: "OpenAI GPT-5" },
+  { value: "openai/gpt-5.6-sol", label: "OpenAI GPT-5.6 Sol" },
   { value: "claude-sonnet-4-6", label: "Claude Sonnet" },
 ];
 

@@ -162,7 +162,7 @@ function GeralTab() {
       <Card>
         <CardHeader><CardTitle className="text-base">Tradução por IA</CardTitle></CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          <p>Cada movimentação relevante do ADVBox é reescrita pelo agente <strong>Tradutor Jurídico do Portal do Cliente</strong> em linguagem simples (Lovable AI Gateway · openai/gpt-5.5). O texto original fica salvo para uso interno.</p>
+          <p>Cada movimentação relevante do ADVBox é reescrita pelo agente <strong>Tradutor Jurídico do Portal do Cliente</strong> em linguagem simples (Lovable AI Gateway · openai/gpt-5.6-sol). O texto original fica salvo para uso interno.</p>
         </CardContent>
       </Card>
     </div>

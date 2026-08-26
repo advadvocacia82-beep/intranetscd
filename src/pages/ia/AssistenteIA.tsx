@@ -66,10 +66,10 @@ const MODEL_GROUPS = [
     label: "OpenAI GPT (Lovable AI)",
     available: true,
     models: [
-      { value: "openai/gpt-5", label: "GPT-5" },
-      { value: "openai/gpt-5-mini", label: "GPT-5 Mini" },
-      { value: "openai/gpt-5-nano", label: "GPT-5 Nano" },
-      { value: "openai/gpt-5.2", label: "GPT-5.2" },
+      { value: "openai/gpt-5.6-sol", label: "GPT-5.6 Sol (Top)" },
+      { value: "openai/gpt-5.6-terra", label: "GPT-5.6 Terra (Equilibrado)" },
+      { value: "openai/gpt-5.6-luna", label: "GPT-5.6 Luna (Rápido)" },
+      { value: "openai/gpt-5.5", label: "GPT-5.5" },
     ],
   },
   {
