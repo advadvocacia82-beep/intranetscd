@@ -157,6 +157,7 @@ const navSections: NavSection[] = [
       { label: "Modelos", path: "/modelos", icon: Library, synonyms: ["modelo","modelos","template","templates","peticao","petição","contrato","procuracao","procuração","variavel","variáveis","biblioteca"] },
       { label: "RotaDoc", path: "/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
       { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
+      { label: "Pasta Oficial do Escritório", path: "/documentos/arquivos-escritorio", icon: HardDrive, synonyms: ["drive","google drive","arquivos","pasta","pastas","arquivos do escritório","nuvem"] },
     ],
   },
   {
@@ -244,7 +245,6 @@ const navSections: NavSection[] = [
       { label: "Mural de Avisos", path: "/comunicacao/mural" },
     ],
   },
-  { label: "Arquivos do Escritório", icon: HardDrive, path: "/arquivos-escritorio", moduleKey: "arquivos-escritorio" },
   { label: "OKRs e Metas", icon: Target, path: "/okrs", moduleKey: "okrs" },
   {
     label: "Gestão",

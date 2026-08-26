@@ -183,14 +183,37 @@ async function extrairPdf(bytes: Uint8Array, nome: string, mime: string): Promis
 }
 
 async function extrairDocx(bytes: Uint8Array): Promise<Extracao> {
-  const mammoth = await import("https://esm.sh/mammoth@1.8.0");
-  const res = await (mammoth as any).extractRawText({ arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
-  const texto = limpar(String(res?.value ?? ""));
+  // docx = zip de XML. Extração própria (sem mammoth, que falha no runtime Deno)
+  // preservando parágrafos, quebras de linha e células de tabela.
+  const { unzip } = await import("https://esm.sh/fflate@0.8.2");
+  const arquivos: Record<string, Uint8Array> = await new Promise((resolve, reject) => {
+    unzip(bytes, (err: any, data: any) => (err ? reject(err) : resolve(data)));
+  });
+  const alvos = Object.keys(arquivos).filter((n) =>
+    n === "word/document.xml" || /^word\/(header|footer)\d*\.xml$/.test(n)
+  ).sort((a, b) => (a === "word/document.xml" ? -1 : b === "word/document.xml" ? 1 : a.localeCompare(b)));
+
+  const partes: string[] = [];
+  for (const alvo of alvos) {
+    const xml = decodificar(arquivos[alvo]);
+    const texto = xml
+      .replace(/<w:tab[^>]*\/>/g, "\t")
+      .replace(/<w:br[^>]*\/>/g, "\n")
+      .replace(/<\/w:tc>/g, " | ")
+      .replace(/<\/w:p>/g, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)));
+    const limpo = limpar(texto);
+    if (limpo) partes.push(limpo);
+  }
+  const total = limpar(partes.join("\n\n"));
   return {
-    trechos: texto ? [{ page: null, text: texto }] : [],
-    chars: texto.length, pages: null, ocrUsed: false, fileType: "docx", suportado: true,
+    trechos: total ? [{ page: null, text: total }] : [],
+    chars: total.length, pages: null, ocrUsed: false, fileType: "docx", suportado: true,
   };
 }
+
 
 async function extrairPlanilha(bytes: Uint8Array, tipo: string): Promise<Extracao> {
   const XLSX = await import("https://esm.sh/xlsx@0.18.5");

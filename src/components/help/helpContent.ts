@@ -503,7 +503,7 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
       "Clique num arquivo pra preview ou baixar.",
     ],
   },
-  "/arquivos-escritorio": {
+  "/documentos/arquivos-escritorio": {
     title: "Arquivos do Escritório",
     short:
       "Pasta do Google Drive 'Escritório SCD' integrada aqui. Organize por cliente, suba documentos e busque por OCR.",

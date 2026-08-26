@@ -476,7 +476,8 @@ const App = () => (
                 <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />
 
                 {/* Arquivos do Escritório */}
-                <Route path="/arquivos-escritorio" element={<ArquivosEscritorio />} />
+                <Route path="/documentos/arquivos-escritorio" element={<ArquivosEscritorio />} />
+                <Route path="/arquivos-escritorio" element={<Navigate to="/documentos/arquivos-escritorio" replace />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />

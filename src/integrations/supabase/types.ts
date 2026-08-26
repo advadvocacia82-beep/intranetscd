@@ -8210,6 +8210,7 @@ export type Database = {
           content: string
           conversation_id: string
           created_at: string
+          docai_sources: Json | null
           id: string
           role: string
           sources: Json | null
@@ -8219,6 +8220,7 @@ export type Database = {
           content: string
           conversation_id: string
           created_at?: string
+          docai_sources?: Json | null
           id?: string
           role: string
           sources?: Json | null
@@ -8228,6 +8230,7 @@ export type Database = {
           content?: string
           conversation_id?: string
           created_at?: string
+          docai_sources?: Json | null
           id?: string
           role?: string
           sources?: Json | null

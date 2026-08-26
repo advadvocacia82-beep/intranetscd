@@ -40,6 +40,12 @@ import {
 import { toast } from "sonner";
 import { AgentMessageActions } from "@/components/ia/AgentMessageActions";
 import MessageSources, { type AgentSource } from "@/components/ia/MessageSources";
+import DocaiFontes, { type DocaiContexto } from "@/components/ia/DocaiFontes";
+import {
+  ListaMencaoClientes,
+  BadgeClienteAtivo,
+  type ClienteContexto,
+} from "@/components/ia/MencaoClienteDocumentos";
 import { processFile, type Attachment } from "@/lib/fileExtract";
 import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
 import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
@@ -70,6 +76,8 @@ interface Msg {
   content: string;
   /** Fontes da busca na web — apoio de conferência na tela; não vai para Word/PDF. */
   sources?: AgentSource[];
+  /** Documentos do cliente realmente lidos para gerar a resposta. */
+  docai?: DocaiContexto;
 }
 
 const titleFromMessage = (s: string) => {
@@ -139,6 +147,9 @@ export default function AgenteChat() {
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  // Contexto documental: cliente selecionado com "@" (lê os arquivos da pasta dele)
+  const [clienteContexto, setClienteContexto] = useState<ClienteContexto | null>(null);
+  const [mencaoTermo, setMencaoTermo] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Guardas contra a corrida entre o stream e o recarregamento de mensagens
@@ -219,6 +230,7 @@ export default function AgenteChat() {
           role: m.role,
           content: m.content,
           sources: Array.isArray(m.sources) ? (m.sources as AgentSource[]) : undefined,
+          docai: (m as any).docai_sources ?? undefined,
         }))
       );
     })();
@@ -451,7 +463,11 @@ export default function AgenteChat() {
             Authorization: `Bearer ${token}`,
           },
           signal: abortRef.current.signal,
-          body: JSON.stringify({ agentId, messages: apiMessages }),
+          body: JSON.stringify({
+            agentId,
+            messages: apiMessages,
+            docaiClientId: clienteContexto?.advboxId ?? null,
+          }),
         }
       );
 
@@ -466,7 +482,19 @@ export default function AgenteChat() {
 
       let assistantText = "";
       let sourcesRecebidas: AgentSource[] = [];
-      setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
+      let docaiRecebido: DocaiContexto | null = null;
+      const headerDocai = resp.headers.get("X-Docai-Sources");
+      if (headerDocai) {
+        try {
+          docaiRecebido = JSON.parse(decodeURIComponent(headerDocai)) as DocaiContexto;
+        } catch (e) {
+          console.warn("[AgenteChat] X-Docai-Sources inválido", e);
+        }
+      }
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "", docai: docaiRecebido ?? undefined },
+      ]);
 
       const reader = resp.body!.getReader();
       const decoder = new TextDecoder();
@@ -515,7 +543,8 @@ export default function AgenteChat() {
               assistantText += delta;
               setMessages((prev) => {
                 const copy = [...prev];
-                copy[copy.length - 1] = { role: "assistant", content: assistantText };
+                const anterior = copy[copy.length - 1];
+                copy[copy.length - 1] = { ...anterior, role: "assistant", content: assistantText };
                 return copy;
               });
             }
@@ -545,6 +574,7 @@ export default function AgenteChat() {
         role: "assistant",
         content: assistantText,
         sources: sourcesRecebidas.length ? sourcesRecebidas : null,
+        docai_sources: docaiRecebido ?? null,
       } as any);
       if (insErr) {
         console.error("[AgenteChat] falha ao salvar resposta:", insErr);
@@ -861,6 +891,7 @@ export default function AgenteChat() {
                       </div>
                     )}
                     {!!m.sources?.length && <MessageSources sources={m.sources} />}
+                    {!!m.docai && <DocaiFontes contexto={m.docai} />}
                     {showActions && (
                       <AgentMessageActions
                         agentName={agent.name}
@@ -920,7 +951,27 @@ export default function AgenteChat() {
               </div>
             )}
 
-            <div className="flex items-end gap-2">
+            {clienteContexto && (
+              <BadgeClienteAtivo
+                cliente={clienteContexto}
+                onRemover={() => setClienteContexto(null)}
+              />
+            )}
+
+            <div className="relative flex items-end gap-2">
+              {mencaoTermo !== null && (
+                <ListaMencaoClientes
+                  termo={mencaoTermo}
+                  onFechar={() => setMencaoTermo(null)}
+                  onSelecionar={(c) => {
+                    setClienteContexto(c);
+                    setMencaoTermo(null);
+                    setInput((v) => v.replace(/@[^@\n]*$/, ""));
+                    toast.success(`Contexto ativo: documentos de ${c.nome}`);
+                    textareaRef.current?.focus();
+                  }}
+                />
+              )}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -958,7 +1009,13 @@ export default function AgenteChat() {
               <Textarea
                 ref={textareaRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setInput(v);
+                  // "@" no fim de uma palavra abre a seleção de cliente
+                  const m = v.match(/(?:^|\s)@([^@\n]{0,40})$/);
+                  setMencaoTermo(m ? m[1] : null);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -968,7 +1025,9 @@ export default function AgenteChat() {
                 placeholder={
                   isRecording
                     ? "Gravando... clique no quadrado para parar"
-                    : `Pergunte a ${agent.name}...`
+                    : clienteContexto
+                      ? `Pergunte sobre os documentos de ${clienteContexto.nome}...`
+                      : `Pergunte a ${agent.name}...  (digite @ para escolher um cliente)`
                 }
                 rows={1}
                 className="min-h-[44px] max-h-[160px] resize-none rounded-xl text-sm px-3.5 py-2.5 border-border/60"
@@ -991,7 +1050,7 @@ export default function AgenteChat() {
               </Button>
             </div>
             <p className="text-[10px] text-muted-foreground text-center mt-1.5">
-              Enter para enviar · Shift+Enter para quebrar linha · 📎 anexar · 🎤 áudio
+              Enter para enviar · Shift+Enter para quebrar linha · 📎 anexar · 🎤 áudio · <strong>@</strong> ler documentos de um cliente
             </p>
           </div>
         </div>
