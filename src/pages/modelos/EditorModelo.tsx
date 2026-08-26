@@ -13,8 +13,13 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useDocAreas, useDocTipos, useTemplateVersoes, type DocTemplateVersao } from "@/hooks/useTemplates";
-import { useCatalogoVariaveis } from "@/lib/modelos/catalogo";
+import {
+  useDocAreas,
+  useDocTipos,
+  useTemplateVersoes,
+  type DocTemplateVersao,
+} from "@/hooks/useTemplates";
+import { useCatalogoVariaveis, type CatalogoVariaveis } from "@/lib/modelos/catalogo";
 import { useIdentidadeVisual } from "@/hooks/useIdentidadeVisual";
 import {
   VariavelNode,
@@ -42,6 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { Variavel } from "@/lib/modelos/types";
 import { cn } from "@/lib/utils";
 
 const MARGENS_PADRAO: MargensCm = { top: 2.5, right: 2, bottom: 2.5, left: 3 };
@@ -74,35 +80,17 @@ function lerMargens(valor: unknown): MargensCm {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Wrapper: carrega catálogo + modelo ANTES de montar o editor.        */
+/* O editor é criado uma única vez, já com o conteúdo convertido em    */
+/* nós de variável — nada de setContent depois da montagem.           */
+/* ------------------------------------------------------------------ */
 export default function EditorModelo() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const qc = useQueryClient();
-
   const novo = !id || id === "novo";
-  const [templateId, setTemplateId] = useState<string | null>(novo ? null : (id as string));
+  const templateId = novo ? null : (id as string);
 
-  const [nome, setNome] = useState("");
-  const [tipoId, setTipoId] = useState<string>(SEM_TIPO);
-  const [areaId, setAreaId] = useState<string>(SEM_TIPO);
-  const [papelTimbrado, setPapelTimbrado] = useState(true);
-  const [publico, setPublico] = useState(false);
-  const [orientacao, setOrientacao] = useState<"retrato" | "paisagem">("retrato");
-  const [margens, setMargens] = useState<MargensCm>(MARGENS_PADRAO);
-  const [marcaDagua, setMarcaDagua] = useState("");
-  const [origem, setOrigem] = useState<string | null>(null);
-  const [avisoAdvbox, setAvisoAdvbox] = useState(false);
-
-  const [sujo, setSujo] = useState(false);
-  const [salvando, setSalvando] = useState(false);
-  const [, forcarRender] = useState(0);
-
-  const { data: tipos = [] } = useDocTipos();
-  const { data: areas = [] } = useDocAreas();
   const { data: catalogo } = useCatalogoVariaveis();
-  const { identidade } = useIdentidadeVisual();
-  const { data: versoes = [], isLoading: carregandoVersoes } = useTemplateVersoes(templateId);
 
   const templateQuery = useQuery<TemplateRegistro | null>({
     queryKey: ["doc-template-editor", templateId],
@@ -115,109 +103,151 @@ export default function EditorModelo() {
         .eq("id", templateId!)
         .maybeSingle();
       if (error) throw error;
-      return data as TemplateRegistro | null;
+      return (data as TemplateRegistro | null) ?? null;
     },
     enabled: !!templateId,
     refetchOnWindowFocus: false,
     staleTime: Infinity,
   });
 
-  const variaveis = useMemo(() => {
-    if (!catalogo) return [];
-    const unicas = new Map<string, ReturnType<() => never>> as unknown as Map<
-      string,
-      NonNullable<ReturnType<NonNullable<typeof catalogo>["get"]>>
-    >;
-    for (const v of catalogo.values()) unicas.set(v.id, v);
-    return [...unicas.values()].sort(
-      (a, b) => a.grupo.localeCompare(b.grupo) || a.rotulo.localeCompare(b.rotulo, "pt-BR")
-    );
-  }, [catalogo]);
-
-  // O lookup precisa existir ANTES do editor montar, senão as pílulas nascem sem cor.
+  // O lookup precisa existir antes do editor montar, senão as pílulas nascem sem cor.
   useEffect(() => {
     if (!catalogo) return;
     definirLookupVariaveis((rotulo) => {
       const v = catalogo.get(normalizarRotulo(rotulo));
-      if (!v) return { status: "desconhecida" };
+      if (!v) return { status: "desconhecida" as const };
       return {
-        status: v.automatica ? "auto" : "manual",
+        status: v.automatica ? ("auto" as const) : ("manual" as const),
         grupo: v.grupo,
         formato: v.formato,
       };
     });
   }, [catalogo]);
 
-  const pronto = !!catalogo && (!templateId || templateQuery.isFetched);
+  const carregando = !catalogo || (!!templateId && !templateQuery.isFetched);
 
-  const editor = useEditor(
-    {
-      extensions: [
-        StarterKit.configure({
-          link: { openOnClick: false, autolink: false },
-          heading: { levels: [1, 2, 3] },
-        }),
-        TextAlign.configure({ types: ["heading", "paragraph"] }),
-        Table.configure({ resizable: true }),
-        TableRow,
-        TableHeader,
-        TableCell,
-        Image.configure({ inline: false }),
-        Highlight.configure({ multicolor: true }),
-        TextStyle,
-        Color,
-        FontFamily,
-        FontSize,
-        LineHeight,
-        RecuoExtension,
-        VariavelNode,
-      ],
-      content: "",
-      editorProps: {
-        attributes: {
-          class: "modelo-editor-prose focus:outline-none",
-          spellcheck: "true",
-        },
-      },
-      onUpdate: () => {
-        setSujo(true);
-        forcarRender((n) => n + 1);
-      },
-      onSelectionUpdate: () => forcarRender((n) => n + 1),
-      onTransaction: () => forcarRender((n) => n + 1),
-    },
-    [pronto]
+  if (carregando) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-10 w-full rounded-xl" />
+        <Skeleton className="mx-auto h-[60vh] w-full max-w-[21cm]" />
+      </div>
+    );
+  }
+
+  if (templateId && templateQuery.error) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Não foi possível abrir o modelo</AlertTitle>
+        <AlertDescription className="text-xs">
+          {templateQuery.error instanceof Error ? templateQuery.error.message : "Erro desconhecido."}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  if (templateId && !templateQuery.data) {
+    return (
+      <Alert>
+        <AlertTitle>Modelo não encontrado</AlertTitle>
+        <AlertDescription className="text-xs">
+          O modelo pode ter sido excluído definitivamente.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <EditorCarregado
+      key={templateQuery.data?.id ?? "novo"}
+      catalogo={catalogo!}
+      registro={templateQuery.data ?? null}
+    />
   );
+}
 
-  // Carrega o modelo no editor, convertendo [[Rótulo]] em nós de variável.
-  const carregadoRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!editor || !pronto) return;
-    const registro = templateQuery.data;
-    const chave = registro?.id ?? "novo";
-    if (carregadoRef.current === chave) return;
-    carregadoRef.current = chave;
+/* ------------------------------------------------------------------ */
 
-    if (registro) {
-      setNome(registro.nome ?? "");
-      setTipoId(registro.tipo_id ?? SEM_TIPO);
-      setAreaId(registro.area_id ?? SEM_TIPO);
-      setPapelTimbrado(!!registro.papel_timbrado);
-      setPublico(!!registro.publico);
-      setOrientacao(registro.orientacao === "paisagem" ? "paisagem" : "retrato");
-      setMargens(lerMargens(registro.margens));
-      setMarcaDagua(registro.marca_dagua ?? "");
-      setOrigem(registro.origem ?? null);
-      editor.commands.setContent(htmlParaEditor(registro.conteudo ?? ""), { emitUpdate: false });
-    } else {
-      editor.commands.setContent("<p></p>", { emitUpdate: false });
-    }
-    setSujo(false);
-  }, [editor, pronto, templateQuery.data]);
+function EditorCarregado({
+  catalogo,
+  registro,
+}: {
+  catalogo: CatalogoVariaveis;
+  registro: TemplateRegistro | null;
+}) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const qc = useQueryClient();
+
+  const [templateId, setTemplateId] = useState<string | null>(registro?.id ?? null);
+  const [nome, setNome] = useState(registro?.nome ?? "");
+  const [tipoId, setTipoId] = useState(registro?.tipo_id ?? SEM_TIPO);
+  const [areaId, setAreaId] = useState(registro?.area_id ?? SEM_TIPO);
+  const [papelTimbrado, setPapelTimbrado] = useState(registro ? !!registro.papel_timbrado : true);
+  const [publico, setPublico] = useState(!!registro?.publico);
+  const [orientacao, setOrientacao] = useState<"retrato" | "paisagem">(
+    registro?.orientacao === "paisagem" ? "paisagem" : "retrato"
+  );
+  const [margens, setMargens] = useState<MargensCm>(lerMargens(registro?.margens));
+  const [marcaDagua, setMarcaDagua] = useState(registro?.marca_dagua ?? "");
+  const origem = registro?.origem ?? null;
+
+  const [sujo, setSujo] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [avisoAdvbox, setAvisoAdvbox] = useState(false);
+  const [, forcarRender] = useState(0);
+
+  const { data: tipos = [] } = useDocTipos();
+  const { data: areas = [] } = useDocAreas();
+  const { identidade } = useIdentidadeVisual();
+  const { data: versoes = [], isLoading: carregandoVersoes } = useTemplateVersoes(templateId);
+
+  const conteudoInicial = useRef(htmlParaEditor(registro?.conteudo ?? "<p></p>"));
+
+  const variaveis = useMemo<Variavel[]>(() => {
+    const unicas = new Map<string, Variavel>();
+    for (const v of catalogo.values()) unicas.set(v.id, v);
+    return [...unicas.values()].sort(
+      (a, b) => a.grupo.localeCompare(b.grupo) || a.rotulo.localeCompare(b.rotulo, "pt-BR")
+    );
+  }, [catalogo]);
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        link: { openOnClick: false, autolink: false },
+        heading: { levels: [1, 2, 3] },
+      }),
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      Image.configure({ inline: false }),
+      Highlight.configure({ multicolor: true }),
+      TextStyle,
+      Color,
+      FontFamily,
+      FontSize,
+      LineHeight,
+      RecuoExtension,
+      VariavelNode,
+    ],
+    content: conteudoInicial.current,
+    editorProps: {
+      attributes: { class: "modelo-editor-prose focus:outline-none", spellcheck: "true" },
+    },
+    onUpdate: () => {
+      setSujo(true);
+      forcarRender((n) => n + 1);
+    },
+    onSelectionUpdate: () => forcarRender((n) => n + 1),
+  });
 
   const salvar = useCallback(
     async (silencioso: boolean) => {
-      if (!editor) return;
+      if (!editor || editor.isDestroyed) return;
       const conteudo = editorParaHtml(editor.getHTML());
       const nomeFinal = nome.trim() || "Modelo sem título";
       const payload = {
@@ -236,7 +266,10 @@ export default function EditorModelo() {
       setSalvando(true);
       try {
         if (templateId) {
-          const { error } = await supabase.from("doc_templates").update(payload).eq("id", templateId);
+          const { error } = await supabase
+            .from("doc_templates")
+            .update(payload)
+            .eq("id", templateId);
           if (error) throw error;
         } else {
           const { data, error } = await supabase
@@ -251,16 +284,15 @@ export default function EditorModelo() {
             .single();
           if (error) throw error;
           setTemplateId(data.id as string);
-          carregadoRef.current = data.id as string;
-          navigate(`/modelos/editor/${data.id}`, { replace: true });
+          window.history.replaceState(null, "", `/modelos/editor/${data.id}`);
         }
         setSujo(false);
         qc.invalidateQueries({ queryKey: ["doc-templates"] });
         qc.invalidateQueries({ queryKey: ["doc-template-versoes"] });
+        qc.invalidateQueries({ queryKey: ["doc-template-editor"] });
         if (!silencioso) toast.success("Modelo salvo.");
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Não foi possível salvar o modelo.";
-        toast.error(msg);
+        toast.error(e instanceof Error ? e.message : "Não foi possível salvar o modelo.");
       } finally {
         setSalvando(false);
       }
@@ -277,19 +309,17 @@ export default function EditorModelo() {
       publico,
       templateId,
       user?.id,
-      navigate,
       qc,
     ]
   );
 
-  // Autosave: 3s de inatividade.
+  // Autosave após 3s de inatividade.
   useEffect(() => {
     if (!sujo || salvando) return;
     const t = window.setTimeout(() => void salvar(true), 3000);
     return () => window.clearTimeout(t);
   }, [sujo, salvando, salvar]);
 
-  // Aviso único de modelo importado do ADVBOX, na primeira edição.
   useEffect(() => {
     if (sujo && origem === "advbox") setAvisoAdvbox(true);
   }, [sujo, origem]);
@@ -313,8 +343,8 @@ export default function EditorModelo() {
   });
 
   const restaurarVersao = (versao: DocTemplateVersao) => {
-    if (!editor) return;
-    editor.commands.setContent(htmlParaEditor(versao.conteudo ?? ""));
+    if (!editor || editor.isDestroyed) return;
+    editor.commands.setContent(htmlParaEditor(versao.conteudo ?? "<p></p>"));
     if (versao.nome) setNome(versao.nome);
     setSujo(true);
     toast.success(`Versão ${versao.versao} carregada no editor. Salve para confirmar.`);
@@ -322,14 +352,8 @@ export default function EditorModelo() {
 
   const larguraFolha = orientacao === "retrato" ? "21cm" : "29.7cm";
 
-  if (!pronto || !editor) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-14 w-full rounded-2xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="mx-auto h-[60vh] w-full max-w-[21cm]" />
-      </div>
-    );
+  if (!editor) {
+    return <Skeleton className="mx-auto h-[70vh] w-full max-w-[21cm]" />;
   }
 
   return (
@@ -337,7 +361,12 @@ export default function EditorModelo() {
       {/* Faixa 1 — identificação e ações */}
       <div className="rounded-2xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/modelos")} aria-label="Voltar">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate("/modelos")}
+            aria-label="Voltar para a biblioteca"
+          >
             <ArrowLeft size={16} />
           </Button>
 
@@ -456,7 +485,12 @@ export default function EditorModelo() {
                 </>
               )}
             </span>
-            <Button variant="outline" size="sm" onClick={() => void salvar(false)} disabled={salvando}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void salvar(false)}
+              disabled={salvando}
+            >
               <Save size={14} className="mr-1.5" />
               Salvar
             </Button>
@@ -483,6 +517,7 @@ export default function EditorModelo() {
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card">
+          {/* Faixa 2 — variáveis e ferramentas */}
           <MenusVariaveis editor={editor} variaveis={variaveis} />
           <EditorToolbar editor={editor} />
 
@@ -499,7 +534,7 @@ export default function EditorModelo() {
                 >
                   {papelTimbrado && identidade?.cabecalho_html && (
                     <div
-                      className="modelo-timbre"
+                      className="modelo-timbre mb-6"
                       dangerouslySetInnerHTML={{ __html: identidade.cabecalho_html }}
                     />
                   )}
@@ -518,7 +553,7 @@ export default function EditorModelo() {
 
         <PainelDireito
           editor={editor}
-          catalogo={catalogo!}
+          catalogo={catalogo}
           variaveis={variaveis}
           margens={margens}
           onMargens={(m) => {
