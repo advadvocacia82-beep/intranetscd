@@ -1,6 +1,5 @@
 import {
   MESES,
-  formatarData,
   formatarDataExtenso,
   formatarDocumento,
   formatarValor,
@@ -263,12 +262,12 @@ function avaliarExpressao(expressao: string, ctx: ContextoPreenchimento): string
     case "escritorio.gestores":
     case "escritorio.outorgados":
       return qualificacaoAdvogados(ctx);
+    // Datas devolvem valor CRU (ISO/número). A formatação é do formatarValor.
     case "data.hoje":
-      return formatarData(agora);
     case "data.hoje_extenso":
-      return formatarDataExtenso(agora);
+      return agora.toISOString();
     case "data.dia":
-      return String(agora.getDate()).padStart(2, "0");
+      return String(agora.getDate());
     case "data.mes":
       return MESES[agora.getMonth()];
     case "data.ano":
@@ -296,9 +295,8 @@ export function resolverDetalhado(
 ): ValorResolvido {
   if (variavel.origem_expressao) {
     const cru = avaliarExpressao(variavel.origem_expressao, contexto);
-    const formato = variavel.formato === "bloco" ? "bloco" : "texto";
     return {
-      valor: cru ? formatarValor(cru, formato) : "",
+      valor: cru ? formatarValor(cru, variavel.formato) : "",
       origem: cru ? "expressao" : "vazio",
       mapeada: true,
     };
