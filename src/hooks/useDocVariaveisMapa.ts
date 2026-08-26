@@ -199,16 +199,19 @@ export function useContextoAmostra(clienteId: number | null, processoId: number 
           })(),
         ]);
 
+      const linha = (v: unknown) =>
+        v && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
       const contexto: ContextoPreenchimento = {
         registros: {
-          advbox_clients: cliente?.data ?? undefined,
-          doc_cliente_complemento: clienteCompl?.data ?? undefined,
-          advbox_lawsuits: processo?.data ?? undefined,
-          doc_processo_complemento: processoCompl?.data ?? undefined,
-          escritorio_config: escritorio?.data ?? undefined,
-          profiles: perfil?.data ?? undefined,
+          advbox_clients: linha(cliente),
+          doc_cliente_complemento: linha(clienteCompl),
+          advbox_lawsuits: linha(processo),
+          doc_processo_complemento: linha(processoCompl),
+          escritorio_config: linha(escritorio),
+          profiles: linha(perfil),
         },
-        advogados: (advogados?.data ?? []) as Record<string, unknown>[],
+        advogados: Array.isArray(advogados) ? (advogados as Record<string, unknown>[]) : [],
         manuais: {},
       };
       return contexto;
