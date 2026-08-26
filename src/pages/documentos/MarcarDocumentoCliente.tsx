@@ -9,14 +9,22 @@ import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { saveAs } from 'file-saver';
-import { ArrowLeft, Copy, Download, Info, Loader2, ShieldCheck, Upload, X, CheckCircle2, ExternalLink } from 'lucide-react';
+import {
+  ArrowLeft, Copy, Download, Info, Loader2, ShieldCheck, Upload, X, CheckCircle2,
+  ExternalLink, ChevronDown, HelpCircle, AlertTriangle, MonitorSmartphone, Ban,
+} from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { isValidCpf } from '@/lib/br-doc';
+import { maskCPF } from '@/lib/masks';
 import {
   gerarCodigo,
   iniciaisDe,
   marcarDocumento,
+  mascararCpf,
   sha256,
   type Intensidade,
   type MarcacaoResultado,
@@ -30,7 +38,7 @@ const hoje = () => new Date().toISOString().slice(0, 10);
 export default function MarcarDocumentoCliente() {
   const [files, setFiles] = useState<File[]>([]);
   const [cliente, setCliente] = useState('');
-  const [processo, setProcesso] = useState('');
+  const [cpf, setCpf] = useState('');
   const [data, setData] = useState(hoje());
   const [intensidade, setIntensidade] = useState<Intensidade>('discreta');
   const [observacao, setObservacao] = useState('');
@@ -38,7 +46,17 @@ export default function MarcarDocumentoCliente() {
   const [pct, setPct] = useState(0);
   const [results, setResults] = useState<MarcacaoResultado[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [explicacaoAberta, setExplicacaoAberta] = useState(
+    () => localStorage.getItem('marcar-doc-explicacao-vista') !== '1',
+  );
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const cpfValido = isValidCpf(cpf);
+
+  const toggleExplicacao = (open: boolean) => {
+    setExplicacaoAberta(open);
+    if (!open) localStorage.setItem('marcar-doc-explicacao-vista', '1');
+  };
 
   const addFiles = (list: File[]) => {
     const validos = list.filter((f) => {
@@ -70,6 +88,14 @@ export default function MarcarDocumentoCliente() {
       toast.error('Informe o nome do cliente.');
       return;
     }
+    if (!cpfValido) {
+      toast.error('Informe um CPF válido do cliente.');
+      return;
+    }
+    if (!data) {
+      toast.error('Informe a data.');
+      return;
+    }
     if (!files.length) return;
 
     setBusy(true);
@@ -88,7 +114,7 @@ export default function MarcarDocumentoCliente() {
         const codigo = gerarCodigo();
         const entrada = {
           cliente: cliente.trim(),
-          processo: processo.trim() || undefined,
+          cpf,
           data,
           intensidade,
           observacao: observacao.trim() || undefined,
@@ -101,7 +127,8 @@ export default function MarcarDocumentoCliente() {
           codigo_verificacao: codigo,
           nome_cliente: entrada.cliente,
           iniciais_cliente: iniciaisDe(entrada.cliente),
-          numero_processo: entrada.processo ?? null,
+          cpf_cliente: cpf.replace(/\D/g, ''),
+          cpf_mascarado: mascararCpf(cpf),
           data_marcacao: data,
           hash_original: hashOriginal,
           hash_marcado: hashMarcado,
@@ -139,6 +166,101 @@ export default function MarcarDocumentoCliente() {
           </Link>
         </Button>
 
+        <Collapsible open={explicacaoAberta} onOpenChange={toggleExplicacao}>
+          <Card className="rounded-2xl border-primary/20 bg-primary/[0.03]">
+            <CollapsibleTrigger className="w-full text-left">
+              <div className="flex items-center justify-between gap-3 p-5">
+                <div className="flex items-center gap-3">
+                  <HelpCircle className="h-5 w-5 text-primary shrink-0" />
+                  <div>
+                    <p className="font-semibold">Como funciona esta ferramenta</p>
+                    <p className="text-xs text-muted-foreground">
+                      Para que serve, o que ela não faz e o passo a passo de uso.
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`h-5 w-5 text-muted-foreground shrink-0 transition-transform ${
+                    explicacaoAberta ? 'rotate-180' : ''
+                  }`}
+                />
+              </div>
+            </CollapsibleTrigger>
+
+            <CollapsibleContent>
+              <CardContent className="px-5 pb-5 pt-0 space-y-5 text-sm leading-relaxed">
+                <section className="space-y-2">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary" /> Para que serve
+                  </h3>
+                  <p className="text-muted-foreground">
+                    Quando você junta aos autos um documento do próprio cliente (RG, CPF, contracheque, extrato),
+                    existe o risco de a parte contrária pegar esse documento dos autos e reapresentá-lo depois,
+                    alegando que foi o cliente quem o entregou a ela — por exemplo, na contratação de um empréstimo.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Esta ferramenta marca o documento de forma indelével, deixando registrado que ele foi juntado por
+                    este escritório, para aquele cliente, naquela data. Se alguém reutilizar o arquivo, a marca vai
+                    junto e denuncia a origem.
+                  </p>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <Ban className="h-4 w-4 text-muted-foreground" /> O que ela não faz
+                  </h3>
+                  <p className="text-muted-foreground">
+                    Não impede que alguém tire print ou salve o PDF — isso nenhuma tecnologia impede. O que ela faz é
+                    tornar a reutilização identificável, o que na prática desarma o argumento de quem tentar usar o
+                    documento como se tivesse outra origem.
+                  </p>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="font-semibold">Como usar</h3>
+                  <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
+                    <li>Preencha o nome e o CPF do cliente e confirme a data.</li>
+                    <li>
+                      Escolha a intensidade da marca. <strong>Discreta</strong> é a recomendada: fica visível, mas não
+                      atrapalha a leitura. <strong>Ostensiva</strong> deixa a marca bem mais forte.
+                    </li>
+                    <li>
+                      Envie os arquivos — pode ser foto (JPG, PNG, HEIC) ou PDF, vários de uma vez. As fotos viram PDF
+                      automaticamente.
+                    </li>
+                    <li>Clique em marcar e baixe os arquivos prontos.</li>
+                    <li>
+                      Guarde o código de verificação que aparece na tela. Ele gera um link público que qualquer pessoa,
+                      inclusive o juiz, pode abrir para confirmar a origem do documento.
+                    </li>
+                  </ol>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" /> Cuidado ao juntar aos autos
+                  </h3>
+                  <p className="text-muted-foreground">
+                    A marca identifica a origem, não altera o conteúdo. Ao protocolar, considere declarar na petição
+                    que a marcação serve apenas para identificar a origem do documento. Se o conteúdo do documento for
+                    controvertido no processo, avalie juntar também a via sem marcação.
+                  </p>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <MonitorSmartphone className="h-4 w-4 text-primary" /> Tudo acontece no seu computador
+                  </h3>
+                  <p className="text-muted-foreground">
+                    O documento do cliente não é enviado para nenhum servidor. Apenas o registro de verificação —
+                    data, iniciais e código — fica salvo na intranet.
+                  </p>
+                </section>
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+
         <Alert>
           <Info className="h-4 w-4" />
           <AlertTitle>Antes de usar</AlertTitle>
@@ -159,11 +281,28 @@ export default function MarcarDocumentoCliente() {
                     <Input value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="ex.: Maria Gomes da Silva Lima" />
                   </div>
                   <div>
-                    <Label>Número do processo (opcional)</Label>
-                    <Input value={processo} onChange={(e) => setProcesso(e.target.value)} placeholder="0000000-00.0000.0.00.0000" />
+                    <Label>CPF do cliente *</Label>
+                    <Input
+                      value={cpf}
+                      onChange={(e) => setCpf(maskCPF(e.target.value))}
+                      placeholder="000.000.000-00"
+                      inputMode="numeric"
+                    />
+                    {cpf.replace(/\D/g, '').length > 0 && (
+                      <Badge
+                        variant="outline"
+                        className={`mt-2 ${
+                          cpfValido
+                            ? 'border-emerald-500/40 text-emerald-600'
+                            : 'border-destructive/40 text-destructive'
+                        }`}
+                      >
+                        {cpfValido ? 'CPF válido' : 'CPF inválido'}
+                      </Badge>
+                    )}
                   </div>
                   <div>
-                    <Label>Data</Label>
+                    <Label>Data *</Label>
                     <Input type="date" value={data} onChange={(e) => setData(e.target.value || hoje())} />
                   </div>
                   <div>
@@ -264,6 +403,13 @@ export default function MarcarDocumentoCliente() {
                       </Button>
                     </div>
                     <div className="text-xs text-muted-foreground space-y-1.5">
+                      <div className="flex items-start gap-2">
+                        <span className="shrink-0 font-medium">Código de verificação:</span>
+                        <code className="font-mono">{r.codigo}</code>
+                        <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" onClick={() => copiar(r.codigo)}>
+                          <Copy className="h-3 w-3" />
+                        </Button>
+                      </div>
                       <div className="flex items-start gap-2">
                         <span className="shrink-0 font-medium">SHA-256 original:</span>
                         <code className="break-all">{r.hashOriginal}</code>
