@@ -40,7 +40,7 @@ import {
   ClassificationHistoryDialog, ConfidenceBadge,
 } from "@/components/arquivos/DriveAiDialogs";
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
-import { maskCPF, formatCPFFromRaw } from "@/lib/masks";
+import { maskCPF } from "@/lib/masks";
 import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
 
 type View = "files" | "recent" | "trash";
