@@ -129,9 +129,12 @@ Deno.serve(async (req) => {
       case "search": {
         const safe = String(params.query || "").replace(/'/g, "\\'");
         const filters = [`name contains '${safe}'`, "trashed = false"];
+        if (params.inParent) {
+          filters.push(`'${String(params.inParent).replace(/'/g, "\\'")}' in parents`);
+        }
         if (params.mimeType) filters.push(params.mimeType.endsWith("/") ? `mimeType contains '${params.mimeType}'` : `mimeType = '${params.mimeType}'`);
         const q = encodeURIComponent(filters.join(" and "));
-        result = await gfetch(token, `/files?q=${q}&fields=${encodeURIComponent(LIST_FIELDS)}&pageSize=100&orderBy=modifiedTime desc`);
+        result = await gfetch(token, `/files?q=${q}&fields=${encodeURIComponent(LIST_FIELDS)}&pageSize=100&orderBy=folder,name`);
         break;
       }
       case "recent": {

@@ -40,7 +40,8 @@ import {
   ClassificationHistoryDialog, ConfidenceBadge,
 } from "@/components/arquivos/DriveAiDialogs";
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
-import { maskCPF } from "@/lib/masks";
+import { maskCPF, formatCPFFromRaw } from "@/lib/masks";
+import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
@@ -101,17 +102,17 @@ export default function ArquivosEscritorio() {
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState("");
 
-  const list = useDriveList(currentFolder.id, mimeKey, "", connected && currentFolder.id !== "__oficial__");
-  const recent = useDriveRecent(connected);
-  const trash = useDriveTrash(connected);
-  const searched = useDriveSearch(searchActive, mimeKey, connected);
-  const trashMut = useTrashFile();
-  const deleteMut = useDeleteForever();
-  const emptyMut = useEmptyTrash();
-
   // Pasta oficial + IA
   const official = useOfficialFolder(connected);
   const refreshOfficial = useRefreshOfficialFolder();
+
+  const list = useDriveList(currentFolder.id, mimeKey, "", connected && currentFolder.id !== "__oficial__");
+  const recent = useDriveRecent(connected);
+  const trash = useDriveTrash(connected);
+  const searched = useDriveSearch(searchActive, mimeKey, connected, official.data?.folderId);
+  const trashMut = useTrashFile();
+  const deleteMut = useDeleteForever();
+  const emptyMut = useEmptyTrash();
 
   // Abre diretamente na pasta oficial (Documentos dos Clientes) — sem expor o Drive inteiro.
   const bootedRef = useRef(false);

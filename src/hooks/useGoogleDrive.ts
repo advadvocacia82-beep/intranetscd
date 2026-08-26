@@ -129,10 +129,14 @@ export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos",
   });
 }
 
-export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos", enabled = true) {
+export function useDriveSearch(query: string, mimeKey: MimeFilterKey = "todos", enabled = true, folderId?: string) {
   return useQuery({
-    queryKey: ["drive", "search", query, mimeKey],
-    queryFn: () => callProxy("search", { query, mimeType: MIME_FILTERS[mimeKey] || undefined }) as Promise<{ files: DriveFile[] }>,
+    queryKey: ["drive", "search", query, mimeKey, folderId],
+    queryFn: () => callProxy("search", {
+      query,
+      mimeType: MIME_FILTERS[mimeKey] || undefined,
+      inParent: folderId || undefined,
+    }) as Promise<{ files: DriveFile[] }>,
     enabled: !!query && enabled,
     staleTime: 1000 * 30,
   });
