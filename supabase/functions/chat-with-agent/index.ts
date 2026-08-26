@@ -402,7 +402,18 @@ Deno.serve(async (req) => {
       "",
     ].join("\n") : "";
 
-    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK + WEB_SEARCH_BLOCK;
+    // Modo advogado: regras globais centralizadas + prioridades da especialidade,
+    // com as instruções do agente limpas de avisos genéricos ("procure um advogado").
+    const promptAgente = sanitizarPromptAgente(agent.system_prompt);
+    let systemPrompt: string =
+      MODO_ADVOGADO_BLOCK +
+      blocoEspecialidade(agent.name, agent.category) +
+      "\n" +
+      CAPABILITIES_BLOCK +
+      "\n" +
+      promptAgente +
+      LEGAL_COMPLETENESS_BLOCK +
+      WEB_SEARCH_BLOCK;
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
