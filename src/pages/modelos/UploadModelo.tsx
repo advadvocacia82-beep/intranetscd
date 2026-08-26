@@ -361,13 +361,15 @@ export default function UploadModelo() {
                 className="flex w-full max-w-[794px] flex-col overflow-hidden rounded-sm bg-white shadow-md"
                 style={{ fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#111" }}
               >
-                {identidade === "padrao" && (
-                  <img
-                    src={`data:image/png;base64,${TIMBRE_HEADER_B64}`}
-                    alt="Cabeçalho timbrado do escritório"
-                    className="block w-full"
-                  />
-                )}
+                {identidade === "padrao" &&
+                  faixasTopo.map((url) => (
+                    <img
+                      key={url}
+                      src={url}
+                      alt="Cabeçalho timbrado do escritório"
+                      className="block w-full"
+                    />
+                  ))}
                 <div
                   className="px-[64px] py-[36px] [&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
