@@ -940,44 +940,15 @@ Deno.serve(async (req) => {
 
           let attempt = 0;
           while (true) {
-            const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${LOVABLE_API_KEY}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                model,
-                // Modelos GPT-5.x não aceitam temperature nem max_tokens.
-                ...(model.startsWith("openai/gpt-5")
-                  ? {
-                      max_completion_tokens: maxTokens,
-                      ...(model.startsWith("openai/gpt-5.6") ? { reasoning_effort: "none" } : {}),
-                    }
-                  : { temperature, max_tokens: maxTokens }),
-                stream: true,
-                stream_options: { include_usage: true },
-                messages: [
-                  { role: "system", content: systemPrompt },
-                  ...workingMsgsLovable,
-                ],
-              }),
-
-            });
-
-            if (!aiResp.ok) {
-              const t = await aiResp.text();
-              console.error("AI gateway error:", aiResp.status, t);
-              const msg = aiResp.status === 429
-                ? "Limite de requisições. Tente em alguns instantes."
-                : aiResp.status === 402
-                ? "Créditos da IA esgotados. Adicione créditos no workspace."
-                : `Erro na IA (${aiResp.status})`;
-              emitObj({ error: msg });
+            const chamada = await chamarLLM(workingMsgsLovable);
+            if ("erro" in chamada) {
+              emitObj({ error: chamada.erro });
               break;
             }
+            console.log("[chat-with-agent] provedor usado:", chamada.provider);
 
-            const reader = aiResp.body!.getReader();
+            const reader = chamada.stream.getReader();
+
             const decoder = new TextDecoder();
             let buffer = "";
             let chunkText = "";
