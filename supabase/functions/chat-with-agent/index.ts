@@ -472,42 +472,44 @@ Deno.serve(async (req) => {
           .from("advbox_clients").select("name, document").eq("advbox_id", clientIdNum).maybeSingle();
         const nomeCliente = clienteDoc?.name || `Cliente ${clientIdNum}`;
 
-        // Leitura sob demanda: rodadas curtas e seguidas (cada invocação tem CPU própria)
-        // até a pasta do cliente terminar ou o tempo de leitura acabar.
+        // Leitura sob demanda NÃO bloqueante:
+        // - se já existe conteúdo indexado, responde já e indexa o resto em background;
+        // - se ainda não há nada indexado, faz no máximo 1 rodada curta (teto 25s).
+        const dispararLeituraBackground = () => {
+          const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
+            method: "POST",
+            headers: {
+              "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+              "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 35_000 } }),
+          }).then(async (r) => {
+            console.log(`[chat-with-agent] docai background:`, r.status, (await r.text()).slice(0, 200));
+          }).catch((e) => console.warn("[chat-with-agent] docai background falhou:", (e as Error).message));
+          return p;
+        };
+
         let pendencia = await pendenciaLeitura(clientIdNum);
         if (pendencia.pendentes > 0) {
-          const inicioLeitura = Date.now();
-          const TETO_LEITURA_MS = 150_000;
-          let rodada = 0;
-          while (pendencia.pendentes > 0 && Date.now() - inicioLeitura < TETO_LEITURA_MS && rodada < 12) {
-            rodada++;
+          const jaTemConteudo = (pendencia.total - pendencia.pendentes) > 0;
+          if (jaTemConteudo) {
+            // não espera: usa o que já está lido e continua a indexação em paralelo
+            dispararLeituraBackground();
+          } else {
             try {
-              const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
-                method: "POST",
-                headers: {
-                  "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-                  "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 35_000 } }),
-              });
-              const txt = (await r.text()).slice(0, 300);
-              console.log(`[chat-with-agent] docai rodada ${rodada}:`, r.status, txt);
-              if (r.status === 401 || r.status === 403) break;
-              if (txt.includes("outra execução")) {
-                // outro processo está lendo a mesma pasta: espera e checa o progresso dele
-                await new Promise((res) => setTimeout(res, 4000));
-                pendencia = await pendenciaLeitura(clientIdNum);
-                continue;
-              }
+              await Promise.race([
+                dispararLeituraBackground(),
+                new Promise((res) => setTimeout(res, 25_000)),
+              ]);
+              pendencia = await pendenciaLeitura(clientIdNum);
+              if (pendencia.pendentes > 0) dispararLeituraBackground();
             } catch (e) {
-              console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
+              console.warn("[chat-with-agent] leitura inicial falhou:", (e as Error).message);
             }
-            const antes = pendencia.pendentes;
-            pendencia = await pendenciaLeitura(clientIdNum);
-            if (pendencia.pendentes >= antes) break; // não avançou: para de insistir
           }
         }
+
 
 
         const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
