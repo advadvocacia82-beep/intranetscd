@@ -227,7 +227,9 @@ export function formatarMoedaExtenso(valor: unknown): string {
 
   const partes: string[] = [];
   if (reais > 0) {
-    partes.push(`${inteiroExtenso(reais)} ${reais === 1 ? "real" : "reais"}`);
+    // "um milhão de reais": escalas cheias a partir de milhão pedem a preposição.
+    const preposicao = reais >= 1_000_000 && reais % 1_000_000 === 0 ? "de " : "";
+    partes.push(`${inteiroExtenso(reais)} ${preposicao}${reais === 1 ? "real" : "reais"}`);
   }
   if (centavos > 0) {
     partes.push(`${inteiroExtenso(centavos)} ${centavos === 1 ? "centavo" : "centavos"}`);
