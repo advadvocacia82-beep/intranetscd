@@ -27,19 +27,22 @@ export interface Variavel {
   origem_expressao: string | null;
 }
 
-/** Registro genérico de cadastro (cliente, processo, etc.) vindo do Supabase/ADVBOX. */
+/** Registro genérico de cadastro (uma linha de uma tabela do Supabase). */
 export type RegistroContexto = Record<string, unknown>;
 
+/**
+ * Contexto de preenchimento. `registros` é indexado pelo NOME REAL da tabela
+ * (advbox_clients, advbox_lawsuits, doc_cliente_complemento, ...), porque o
+ * resolver lê exatamente a coluna gravada em doc_variaveis. Nada é adivinhado.
+ */
 export interface ContextoPreenchimento {
-  cliente?: RegistroContexto;
-  representante?: RegistroContexto;
-  processo?: RegistroContexto;
-  escritorio?: RegistroContexto;
-  usuario?: RegistroContexto;
+  registros: Record<string, RegistroContexto | undefined>;
+  /** Advogados do escritório, usados por escritorio.gestores/outorgados. */
+  advogados?: RegistroContexto[];
   manuais: Record<string, string>;
 }
 
-export type MotivoPendencia = "sem_dado" | "manual" | "desconhecida";
+export type MotivoPendencia = "sem_dado" | "sem_mapeamento" | "manual" | "desconhecida";
 
 export interface Pendencia {
   rotulo: string;
@@ -52,4 +55,14 @@ export interface Pendencia {
 export interface ResultadoPreenchimento {
   html: string;
   pendentes: Pendencia[];
+}
+
+/** Origem efetiva de um valor resolvido — usada na tela de mapeamento. */
+export type OrigemValor = "expressao" | "complemento" | "cadastro" | "manual" | "vazio";
+
+export interface ValorResolvido {
+  valor: string;
+  origem: OrigemValor;
+  /** true quando existe mapeamento (expressão ou tabela/coluna) para a variável. */
+  mapeada: boolean;
 }
