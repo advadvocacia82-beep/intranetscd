@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { slugificar } from "@/lib/modelos/texto";
-import { TIMBRE_HEADER_B64, TIMBRE_FOOTER_B64 } from "@/assets/timbre-scd";
+import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import {
   importarArquivoParaHtml,
   nomeSugerido,
@@ -41,10 +41,19 @@ const SUGESTOES = [
   "Mantenha o negrito onde já existia.",
 ];
 
+/** Extrai as URLs das faixas gráficas (<img>) do HTML do cabeçalho/rodapé global. */
+const faixasDe = (html: string) =>
+  [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
+
 export default function UploadModelo() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { config: configGlobal } = useDocConfigGlobal();
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Mesmo timbre usado nos modelos (doc_config_global): faixas oficiais do banco.
+  const faixasTopo = useMemo(() => faixasDe(configGlobal?.cabecalho_html ?? ""), [configGlobal]);
+  const faixasBase = useMemo(() => faixasDe(configGlobal?.rodape_html ?? ""), [configGlobal]);
 
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [importado, setImportado] = useState<ArquivoImportado | null>(null);
@@ -352,24 +361,28 @@ export default function UploadModelo() {
                 className="flex w-full max-w-[794px] flex-col overflow-hidden rounded-sm bg-white shadow-md"
                 style={{ fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#111" }}
               >
-                {identidade === "padrao" && (
-                  <img
-                    src={`data:image/png;base64,${TIMBRE_HEADER_B64}`}
-                    alt="Cabeçalho timbrado do escritório"
-                    className="block w-full"
-                  />
-                )}
+                {identidade === "padrao" &&
+                  faixasTopo.map((url) => (
+                    <img
+                      key={url}
+                      src={url}
+                      alt="Cabeçalho timbrado do escritório"
+                      className="block w-full"
+                    />
+                  ))}
                 <div
                   className="px-[64px] py-[36px] [&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
                 />
-                {identidade === "padrao" && (
-                  <img
-                    src={`data:image/png;base64,${TIMBRE_FOOTER_B64}`}
-                    alt="Rodapé timbrado do escritório"
-                    className="mt-auto block w-full"
-                  />
-                )}
+                {identidade === "padrao" &&
+                  faixasBase.map((url) => (
+                    <img
+                      key={url}
+                      src={url}
+                      alt="Rodapé timbrado do escritório"
+                      className="mt-auto block w-full"
+                    />
+                  ))}
               </div>
             </div>
           </ScrollArea>
