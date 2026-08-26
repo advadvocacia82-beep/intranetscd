@@ -447,7 +447,9 @@ function GeradorInterno({
     orientacao: orientacao as "retrato" | "paisagem",
     identidade,
     usarTimbrado,
+    config: configResolvida,
   });
+
 
   const salvarNaNuvem = async () => {
     if (!editor) return;
