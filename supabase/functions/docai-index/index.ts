@@ -495,6 +495,14 @@ Deno.serve(async (req) => {
       case "processar":
         return json(await processar(sb, params.clientId ? { clientId: Number(params.clientId) } : {}));
 
+      case "lerCliente": {
+        const clientId = Number(params.clientId || 0);
+        if (!clientId) return json({ error: "clientId é obrigatório" }, 400);
+        return json(await lerCliente(sb, clientId, Number(params.orcamentoMs ?? 90_000)));
+      }
+
+
+
       case "reprocessarArquivo": {
         const driveFileId = String(params.driveFileId || "");
         if (!driveFileId) return json({ error: "driveFileId é obrigatório" }, 400);
