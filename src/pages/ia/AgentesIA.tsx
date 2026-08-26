@@ -583,7 +583,7 @@ export default function AgentesIA() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 auto-rows-fr">
           {filtered.map((agent) => {
             const Icon = ICONS[agent.icon] ?? Bot;
             const isOwner = agent.owner_id === user?.id;
