@@ -311,27 +311,11 @@ export default function UploadModelo() {
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Label className="text-[11px] text-muted-foreground">Timbre:</Label>
-          <div className="flex gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={identidade === "original" ? "default" : "outline"}
-              className="h-6 rounded-full px-3 text-[11px]"
-              onClick={() => setIdentidade("original")}
-            >
-              Manter do arquivo
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={identidade === "padrao" ? "default" : "outline"}
-              className="h-6 rounded-full px-3 text-[11px]"
-              onClick={() => setIdentidade("padrao")}
-            >
-              Padrão do escritório
-            </Button>
-          </div>
+          <Badge variant="secondary" className="rounded-full text-[11px]">
+            Papel timbrado do escritório (padrão)
+          </Badge>
         </div>
+
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
