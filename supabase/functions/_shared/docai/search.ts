@@ -130,7 +130,7 @@ export function blocoContextoDocumental(
 ): string {
   if (!r.contexto) {
     return `\n\n### DOCUMENTOS DO CLIENTE: ${nomeCliente}\nNenhum documento indexado foi encontrado para este cliente. ` +
-      `Diga isso ao usuário com clareza e sugira abrir Documentos > Pasta Oficial do Escritório para indexar a pasta dele. Não invente conteúdo.\n`;
+      `Diga isso ao usuário com clareza e sugira abrir Documentos > Documentos dos Clientes para indexar a pasta dele. Não invente conteúdo.\n`;
   }
   return `
 ### DOCUMENTOS REAIS DO CLIENTE: ${nomeCliente}

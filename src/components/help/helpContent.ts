@@ -504,9 +504,9 @@ export const HELP_CONTENT: Record<string, HelpEntry> = {
     ],
   },
   "/documentos/arquivos-escritorio": {
-    title: "Arquivos do Escritório",
+    title: "Documentos dos Clientes",
     short:
-      "Pasta do Google Drive 'Escritório SCD' integrada aqui. Organize por cliente, suba documentos e busque por OCR.",
+      "Pasta oficial do Google Drive integrada aqui. Cada subpasta é um cliente — organize, suba documentos e busque por OCR.",
     steps: [
       "Crie subpastas por cliente ou processo.",
       "Upload aceita PDF, DOC, XLS, imagens (até 100MB cada).",

@@ -470,14 +470,14 @@ const SECTIONS: Section[] = [
   },
   {
     id: "arquivos",
-    title: "6. Arquivos do Escritório",
+    title: "6. Documentos dos Clientes",
     intro:
-      "A pasta 'Escritório SCD' do Google Drive aparece dentro da intranet — sem precisar abrir outra aba.",
+      "A pasta oficial de clientes do Google Drive aparece dentro da intranet — sem precisar abrir outra aba.",
     blocks: [
       {
         q: "Como subir um documento?",
         a: [
-          "Vá em Arquivos do Escritório.",
+          "Vá em Documentos > Documentos dos Clientes.",
           "Navegue até a pasta certa (clique pra entrar).",
           "Botão 'Upload' → escolha o arquivo (até 100MB).",
           "Marque 'Processar OCR' se for PDF escaneado — assim a busca acha o texto depois.",
