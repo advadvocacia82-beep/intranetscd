@@ -110,9 +110,10 @@ export default function EditorModelo() {
     staleTime: Infinity,
   });
 
-  // O lookup precisa existir antes do editor montar, senão as pílulas nascem sem cor.
-  useEffect(() => {
-    if (!catalogo) return;
+  // O lookup é registrado no próprio render (não em efeito): o editor é criado
+  // durante o render do filho, antes de qualquer useEffect rodar, e as pílulas
+  // nasceriam sem cor se o catálogo ainda não estivesse ligado.
+  if (catalogo) {
     definirLookupVariaveis((rotulo) => {
       const v = catalogo.get(normalizarRotulo(rotulo));
       if (!v) return { status: "desconhecida" as const };
@@ -122,7 +123,7 @@ export default function EditorModelo() {
         formato: v.formato,
       };
     });
-  }, [catalogo]);
+  }
 
   const carregando = !catalogo || (!!templateId && !templateQuery.isFetched);
 
