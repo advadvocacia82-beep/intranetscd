@@ -126,7 +126,10 @@ export default function GerarDocumento() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("doc_templates")
-        .select("id, nome, conteudo, margens, marca_dagua, orientacao, papel_timbrado")
+        .select(
+          "id, nome, conteudo, margens, marca_dagua, orientacao, papel_timbrado, usar_config_global, cabecalho_html, rodape_html, fonte_padrao, tamanho_fonte, numerar_paginas"
+        )
+
         .eq("id", templateId!)
         .is("deleted_at", null)
         .maybeSingle();
