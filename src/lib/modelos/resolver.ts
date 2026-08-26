@@ -263,12 +263,12 @@ function avaliarExpressao(expressao: string, ctx: ContextoPreenchimento): string
     case "escritorio.gestores":
     case "escritorio.outorgados":
       return qualificacaoAdvogados(ctx);
+    // Datas devolvem valor CRU (ISO/número). A formatação é do formatarValor.
     case "data.hoje":
-      return formatarData(agora);
     case "data.hoje_extenso":
-      return formatarDataExtenso(agora);
+      return agora.toISOString();
     case "data.dia":
-      return String(agora.getDate()).padStart(2, "0");
+      return String(agora.getDate());
     case "data.mes":
       return MESES[agora.getMonth()];
     case "data.ano":
