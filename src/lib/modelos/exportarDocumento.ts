@@ -141,13 +141,13 @@ const NIVEIS = {
   h3: HeadingLevel.HEADING_3,
 } as const;
 
-function paragrafo(el: HTMLElement, extras: Partial<ConstructorParameters<typeof Paragraph>[0]> = {}) {
+function paragrafo(el: HTMLElement, extras: Record<string, unknown> = {}) {
   const filhos = runs(el, {});
   return new Paragraph({
     alignment: alinhamento(el),
     spacing: { line: 360, after: 120 },
     children: filhos.length ? filhos : [new TextRun({ text: "", font: "Times New Roman", size: 24 })],
-    ...extras,
+    ...(extras as object),
   });
 }
 
