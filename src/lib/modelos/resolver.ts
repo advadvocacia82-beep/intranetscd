@@ -26,7 +26,7 @@ export const TABELAS_COMPLEMENTO = [TABELA_CLIENTE_COMPL, TABELA_PROCESSO_COMPL]
  * complemento, aquele valor passa a valer sempre — sem sobrescrever o dado
  * sincronizado do ADVBOX. Indexado pela chave da variável.
  */
-const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> = {
+export const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> = {
   cli_rg: { tabela: TABELA_CLIENTE_COMPL, coluna: "rg" },
   cli_nacionalidade: { tabela: TABELA_CLIENTE_COMPL, coluna: "nacionalidade" },
   cli_nome_mae: { tabela: TABELA_CLIENTE_COMPL, coluna: "nome_mae" },
@@ -42,6 +42,7 @@ const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> 
   prc_data_transito: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_transito" },
   prc_data_arquivamento: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_arquivamento" },
 };
+
 
 function limpar(valor: unknown): string {
   if (valor === null || valor === undefined) return "";
