@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { FolderOpen, Loader2, RefreshCw, X, FileText, AlertTriangle } from "lucide-react";
-import { toast } from "sonner";
+import { FolderOpen, Loader2, X, FileText } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/br-doc";
 
 export interface ClienteContexto {
