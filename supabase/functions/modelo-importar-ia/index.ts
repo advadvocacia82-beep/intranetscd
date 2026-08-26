@@ -1,0 +1,253 @@
+// Edge function: modelo-importar-ia
+//
+// Recebe o HTML de um documento importado (DOCX/PDF/TXT já convertido no
+// navegador) e devolve o MESMO HTML transformado em modelo: dados pessoais
+// substituídos por {{variaveis}} do catálogo do escritório.
+//
+// IA direta: OpenAI (principal) com fallback Anthropic/Claude. Sem gateway.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
+
+const MAX_HTML = 90_000;
+
+interface Corpo {
+  html: string;
+  instrucao?: string;
+  modo?: "converter" | "conversar";
+  historico?: Array<{ role: "user" | "assistant"; content: string }>;
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function catalogoVariaveis() {
+  const admin = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const [{ data: vars }, { data: aliases }] = await Promise.all([
+    admin.from("doc_variaveis").select("id, grupo, chave, rotulo"),
+    admin.from("doc_variavel_aliases").select("variavel_id, rotulo"),
+  ]);
+  const porId = new Map<string, { chave: string; grupo: string; rotulo: string; apelidos: string[] }>();
+  for (const v of vars ?? []) {
+    porId.set(v.id as string, {
+      chave: v.chave as string,
+      grupo: (v.grupo as string) ?? "",
+      rotulo: v.rotulo as string,
+      apelidos: [],
+    });
+  }
+  for (const a of aliases ?? []) {
+    const alvo = porId.get(a.variavel_id as string);
+    if (alvo && /^[a-z_]+\.[a-z_]+$/i.test(String(a.rotulo))) alvo.apelidos.push(String(a.rotulo));
+  }
+  const linhas: string[] = [];
+  const permitidas = new Set<string>();
+  for (const v of porId.values()) {
+    const preferida = v.apelidos[0] ?? v.chave;
+    permitidas.add(preferida);
+    v.apelidos.forEach((a) => permitidas.add(a));
+    permitidas.add(v.chave);
+    linhas.push(`{{${preferida}}} — ${v.rotulo} (grupo ${v.grupo})`);
+  }
+  return { lista: linhas.sort().join("\n"), permitidas };
+}
+
+const REGRAS = `Você é o Assistente de Modelos de um escritório de advocacia brasileiro.
+Trabalha SEMPRE sobre HTML de documento jurídico.
+
+REGRAS ABSOLUTAS
+1. Devolva o HTML COMPLETO alterado. Nunca devolva explicação no lugar do HTML.
+2. NÃO destrua a formatação: preserve exatamente as tags, atributos style, class,
+   <strong>, <em>, <u>, <s>, <table>, <tr>, <td>, <ul>, <ol>, <li>, <img> (mantenha
+   o src inteiro, inclusive data URI), alinhamentos, recuos e quebras de página.
+3. Não reescreva o texto jurídico salvo pedido explícito do usuário.
+4. Substitua APENAS dados variáveis (nome, CPF, RG, CNPJ, estado civil, profissão,
+   endereço, telefone, e-mail, processo, vara, comarca, tribunal, parte contrária,
+   advogado, OAB, dados do escritório, datas, valores, benefícios, contratos) por
+   marcadores {{variavel}} do catálogo abaixo.
+5. Use SOMENTE variáveis do catálogo. Nunca invente nomes novos de variável.
+   Se não existir equivalente, deixe o texto original inalterado.
+6. Não invente fatos, cláusulas, leis ou jurisprudência.
+7. Não inclua avisos genéricos, ressalvas éticas ou "consulte um advogado".
+
+FORMATO DE RESPOSTA: JSON puro, sem cercas de código:
+{"html":"<html do modelo>","variaveis":["cliente.nome","cliente.cpf"],"resumo":"o que foi feito, 1-3 frases"}`;
+
+function extrairJson(txt: string): { html?: string; variaveis?: string[]; resumo?: string } | null {
+  const limpo = txt.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(limpo);
+  } catch { /* tenta recortar */ }
+  const i = limpo.indexOf("{");
+  const f = limpo.lastIndexOf("}");
+  if (i >= 0 && f > i) {
+    try {
+      return JSON.parse(limpo.slice(i, f + 1));
+    } catch { /* falhou */ }
+  }
+  return null;
+}
+
+async function chamarOpenai(system: string, user: string, erros: string[]): Promise<string | null> {
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!key) {
+    erros.push("OPENAI_API_KEY ausente");
+    return null;
+  }
+  const candidatos = [
+    Deno.env.get("OPENAI_MODEL_TOP") || "gpt-5.6-sol",
+    Deno.env.get("OPENAI_MODEL_MID") || "gpt-5.6-terra",
+    "gpt-4o",
+  ];
+  for (const model of candidatos) {
+    try {
+      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          ...(/^gpt-5/i.test(model)
+            ? { max_completion_tokens: 32000, reasoning_effort: "none" }
+            : { max_tokens: 16000, temperature: 0.2 }),
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+        }),
+      });
+      if (!r.ok) {
+        erros.push(`openai ${model} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        continue;
+      }
+      const data = await r.json();
+      const txt = data?.choices?.[0]?.message?.content;
+      if (txt) return txt as string;
+      erros.push(`openai ${model}: resposta vazia`);
+    } catch (e) {
+      erros.push(`openai ${model}: ${(e as Error).message}`);
+    }
+  }
+  return null;
+}
+
+async function chamarClaude(system: string, user: string, erros: string[]): Promise<string | null> {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) {
+    erros.push("ANTHROPIC_API_KEY ausente");
+    return null;
+  }
+  const modelos = [Deno.env.get("DOCAI_CLAUDE_MODEL") || "claude-sonnet-4-6", "claude-3-5-sonnet-latest"];
+  for (const model of modelos) {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 16000,
+          system: `${system}\n\nResponda APENAS com o objeto JSON.`,
+          messages: [{ role: "user", content: user }],
+        }),
+      });
+      if (!r.ok) {
+        erros.push(`claude ${model} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        continue;
+      }
+      const data = await r.json();
+      const txt = (data?.content ?? []).map((b: any) => b?.text ?? "").join("");
+      if (txt.trim()) return txt;
+      erros.push(`claude ${model}: resposta vazia`);
+    } catch (e) {
+      erros.push(`claude ${model}: ${(e as Error).message}`);
+    }
+  }
+  return null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
+  let corpo: Corpo;
+  try {
+    corpo = await req.json();
+  } catch {
+    return json({ error: "Corpo inválido." }, 400);
+  }
+
+  const html = (corpo.html ?? "").trim();
+  if (!html) return json({ error: "Envie o conteúdo do documento." }, 400);
+  if (html.length > MAX_HTML) {
+    return json(
+      { error: `Documento muito grande (${html.length} caracteres). Divida o arquivo e importe por partes.` },
+      400,
+    );
+  }
+
+  const { lista, permitidas } = await catalogoVariaveis();
+  const instrucao = (corpo.instrucao ?? "").trim();
+  const tarefa =
+    corpo.modo === "conversar" && instrucao
+      ? instrucao
+      : "Transforme este documento em modelo: identifique todos os dados variáveis e substitua pelos marcadores do catálogo.";
+
+  const system = `${REGRAS}\n\nCATÁLOGO DE VARIÁVEIS DISPONÍVEIS:\n${lista}`;
+  const historico = (corpo.historico ?? [])
+    .slice(-6)
+    .map((m) => `${m.role === "user" ? "Usuário" : "Assistente"}: ${m.content}`)
+    .join("\n");
+
+  const user = [
+    historico ? `CONVERSA ANTERIOR:\n${historico}\n` : "",
+    `PEDIDO DO USUÁRIO:\n${tarefa}\n`,
+    `HTML ATUAL DO DOCUMENTO:\n${html}`,
+  ].join("\n");
+
+  const erros: string[] = [];
+  let bruto = await chamarOpenai(system, user, erros);
+  let provedor = "openai";
+  if (!bruto) {
+    bruto = await chamarClaude(system, user, erros);
+    provedor = "claude";
+  }
+  if (!bruto) return json({ error: "IA indisponível.", detalhes: erros.slice(0, 3) }, 502);
+
+  const parsed = extrairJson(bruto);
+  if (!parsed?.html) {
+    return json({ error: "A IA não devolveu o documento transformado. Tente novamente." }, 502);
+  }
+
+  const detectadas = Array.from(
+    new Set(
+      [...String(parsed.html).matchAll(/\{\{\s*([^{}\n]{1,80}?)\s*\}\}/g)].map((m) => m[1].trim()),
+    ),
+  );
+  const validas = detectadas.filter((v) => permitidas.has(v));
+  const desconhecidas = detectadas.filter((v) => !permitidas.has(v));
+
+  return json({
+    html: parsed.html,
+    variaveis: validas,
+    desconhecidas,
+    resumo: parsed.resumo ?? "Documento processado.",
+    provedor,
+  });
+});
