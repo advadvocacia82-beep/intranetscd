@@ -236,15 +236,12 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       .select("*")
       .eq("client_id", clientId)
       .in("status", ["pending", "error"])
-      .lt("metadata->>tentativas", "3")
       .order("size_bytes", { ascending: true })
-      .limit(limite);
+      .limit(limite * 3);
 
-    const alvos = (lote ?? []).length
-      ? lote!
-      : ((await sb.from("docai_files").select("*").eq("client_id", clientId)
-          .in("status", ["pending", "error"]).order("size_bytes", { ascending: true })
-          .limit(limite)).data ?? []);
+    const alvos = (lote ?? [])
+      .filter((a: any) => Number(a.metadata?.tentativas ?? 0) < 3)
+      .slice(0, limite);
 
     for (const arq of alvos) {
       if (Date.now() - inicio > ORCAMENTO_MS) break;
