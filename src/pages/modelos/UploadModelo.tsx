@@ -9,6 +9,7 @@ import {
   Sparkles,
   UploadCloud,
   Wand2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,7 +21,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { slugificar } from "@/lib/modelos/texto";
@@ -35,10 +35,9 @@ type Mensagem = { role: "user" | "assistant"; content: string };
 
 const SUGESTOES = [
   "Identifique todos os campos variáveis.",
-  "Troque os dados dessa pessoa por parâmetros do cliente.",
-  "Coloque os dados do processo automaticamente.",
-  "Corrija português e formatação.",
-  "Acrescente poderes para receber e dar quitação.",
+  "Troque só os dados da pessoa por parâmetros do cliente.",
+  "Coloque os dados do processo.",
+  "Mantenha o negrito onde já existia.",
 ];
 
 export default function UploadModelo() {
@@ -78,25 +77,28 @@ export default function UploadModelo() {
     }
   }, []);
 
+  const limpar = () => {
+    setArquivo(null);
+    setImportado(null);
+    setHtml("");
+    setNome("");
+    setVariaveis([]);
+    setMensagens([]);
+  };
+
   const chamarIa = async (instrucao: string, modo: "converter" | "conversar") => {
     if (!html) return;
     setProcessando(true);
     try {
       const { data, error } = await supabase.functions.invoke("modelo-importar-ia", {
-        body: {
-          html,
-          instrucao,
-          modo,
-          historico: mensagens.slice(-6),
-        },
+        body: { html, instrucao, modo, historico: mensagens.slice(-6) },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
 
       const novoHtml = String((data as any).html ?? "");
       if (novoHtml) setHtml(novoHtml);
-      const vars = ((data as any).variaveis ?? []) as string[];
-      setVariaveis(vars);
+      setVariaveis(((data as any).variaveis ?? []) as string[]);
       const resumo = String((data as any).resumo ?? "Documento atualizado.");
       const desconhecidas = ((data as any).desconhecidas ?? []) as string[];
       setMensagens((m) => [
@@ -161,189 +163,220 @@ export default function UploadModelo() {
     }
   };
 
-  const resumoArquivo = useMemo(() => {
-    if (!importado) return null;
-    const itens = [
+  const etiquetas = useMemo(() => {
+    if (!importado) return [] as string[];
+    return [
       `${importado.paragrafos} parágrafos`,
       importado.temImagem ? "imagens" : null,
       importado.temTabela ? "tabelas" : null,
       importado.temCabecalhoRodape ? "cabeçalho/rodapé" : null,
-    ].filter(Boolean);
-    return itens.join(" · ");
+    ].filter(Boolean) as string[];
   }, [importado]);
 
-  return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0 space-y-5">
-        <Card className="rounded-2xl p-5">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setArrastando(true);
-            }}
-            onDragLeave={() => setArrastando(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setArrastando(false);
-              const f = e.dataTransfer.files?.[0];
-              if (f) void receberArquivo(f);
-            }}
-            onClick={() => inputRef.current?.click()}
-            className={cn(
-              "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-8 text-center transition-colors",
-              arrastando ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
-            )}
-          >
+  /* ------------------------------------------------- estado inicial limpo */
+  if (!importado) {
+    return (
+      <div className="mx-auto max-w-3xl py-8">
+        <div className="mb-6 text-center">
+          <h1 className="font-display text-xl font-semibold">Upload de modelo</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Envie um documento pronto. A IA troca só os dados por parâmetros e mantém o texto e a
+            formatação originais.
+          </p>
+        </div>
+
+        <Card
+          onDragOver={(e) => {
+            e.preventDefault();
+            setArrastando(true);
+          }}
+          onDragLeave={() => setArrastando(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setArrastando(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) void receberArquivo(f);
+          }}
+          onClick={() => inputRef.current?.click()}
+          className={cn(
+            "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-14 text-center transition-colors",
+            arrastando ? "border-primary bg-primary/5" : "hover:bg-muted/40"
+          )}
+        >
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10">
             {lendo ? (
               <Loader2 className="animate-spin text-primary" size={22} />
             ) : (
               <UploadCloud className="text-primary" size={22} />
             )}
-            <p className="text-sm font-medium">Arraste DOCX, PDF ou TXT aqui</p>
-            <p className="text-xs text-muted-foreground">
-              DOCX preserva formatação, tabelas, imagens, cabeçalho e rodapé.
-            </p>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".docx,.pdf,.txt"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void receberArquivo(f);
-                e.target.value = "";
-              }}
+          </div>
+          <p className="text-sm font-medium">Arraste o arquivo aqui ou clique para escolher</p>
+          <p className="max-w-md text-xs text-muted-foreground">
+            DOCX, PDF ou TXT — até 25 MB. O DOCX preserva negrito, tabelas, imagens, cabeçalho e
+            rodapé.
+          </p>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".docx,.pdf,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void receberArquivo(f);
+              e.target.value = "";
+            }}
+          />
+        </Card>
+      </div>
+    );
+  }
+
+  /* ---------------------------------------- documento carregado: 2 colunas */
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      {/* Faixa de ações */}
+      <div className="sticky top-0 z-20 rounded-2xl border bg-card/95 px-3 py-2.5 backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
+          <FileText size={16} className="shrink-0 text-primary" />
+          <div className="min-w-[180px] flex-1">
+            <Input
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              className="h-7 border-none px-0 text-base font-semibold shadow-none focus-visible:ring-0"
+              aria-label="Nome do modelo"
             />
+            <p className="truncate text-[11px] text-muted-foreground">
+              {importado.nomeArquivo} · {etiquetas.join(" · ")}
+            </p>
           </div>
 
-          {importado && (
-            <div className="mt-4 space-y-4">
-              <div className="flex items-center gap-2 text-sm">
-                <FileText size={15} className="text-primary" />
-                <span className="font-medium">{importado.nomeArquivo}</span>
-                <span className="text-xs text-muted-foreground">{resumoArquivo}</span>
-              </div>
+          <Badge variant={variaveis.length ? "secondary" : "outline"} className="shrink-0">
+            {variaveis.length} variáveis
+          </Badge>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label className="text-[11px]">Nome do modelo</Label>
-                  <Input
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    className="h-9 text-sm"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px]">Identidade do documento</Label>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={identidade === "original" ? "default" : "outline"}
-                      className="flex-1 rounded-full"
-                      onClick={() => setIdentidade("original")}
-                    >
-                      Manter original
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={identidade === "padrao" ? "default" : "outline"}
-                      className="flex-1 rounded-full"
-                      onClick={() => setIdentidade("padrao")}
-                    >
-                      Padrão do escritório
-                    </Button>
-                  </div>
-                </div>
-              </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              size="sm"
+              className="h-8"
+              disabled={processando}
+              onClick={() =>
+                void chamarIa(
+                  "Troque apenas os dados variáveis pelos marcadores do catálogo, sem alterar o texto nem a formatação.",
+                  "converter"
+                )
+              }
+            >
+              {processando ? (
+                <Loader2 size={15} className="mr-1.5 animate-spin" />
+              ) : (
+                <Wand2 size={15} className="mr-1.5" />
+              )}
+              Gerar parâmetros
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8"
+              disabled={salvando}
+              onClick={() => void salvar(false)}
+            >
+              {salvando ? (
+                <Loader2 size={15} className="mr-1.5 animate-spin" />
+              ) : (
+                <Save size={15} className="mr-1.5" />
+              )}
+              Salvar
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 px-2"
+              disabled={salvando}
+              onClick={() => void salvar(true)}
+              title="Salvar e abrir no editor"
+            >
+              <Pencil size={15} />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-8"
+              onClick={limpar}
+              title="Trocar arquivo"
+            >
+              <X size={15} />
+            </Button>
+          </div>
+        </div>
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  className="rounded-full"
-                  disabled={processando}
-                  onClick={() =>
-                    void chamarIa(
-                      "Transforme esse documento em modelo, substituindo os dados variáveis pelos marcadores do catálogo.",
-                      "converter"
-                    )
-                  }
-                >
-                  {processando ? (
-                    <Loader2 size={15} className="mr-1.5 animate-spin" />
-                  ) : (
-                    <Wand2 size={15} className="mr-1.5" />
-                  )}
-                  Transformar em modelo com IA
-                </Button>
-                <Button
-                  variant="outline"
-                  className="rounded-full"
-                  disabled={salvando}
-                  onClick={() => void salvar(true)}
-                >
-                  <Pencil size={15} className="mr-1.5" />
-                  Editar no editor
-                </Button>
-                <Button
-                  variant="outline"
-                  className="rounded-full"
-                  disabled={salvando}
-                  onClick={() => void salvar(false)}
-                >
-                  {salvando ? (
-                    <Loader2 size={15} className="mr-1.5 animate-spin" />
-                  ) : (
-                    <Save size={15} className="mr-1.5" />
-                  )}
-                  Salvar como modelo
-                </Button>
-              </div>
-            </div>
-          )}
-        </Card>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Label className="text-[11px] text-muted-foreground">Timbre:</Label>
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={identidade === "original" ? "default" : "outline"}
+              className="h-6 rounded-full px-3 text-[11px]"
+              onClick={() => setIdentidade("original")}
+            >
+              Manter do arquivo
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={identidade === "padrao" ? "default" : "outline"}
+              className="h-6 rounded-full px-3 text-[11px]"
+              onClick={() => setIdentidade("padrao")}
+            >
+              Padrão do escritório
+            </Button>
+          </div>
+        </div>
+      </div>
 
-        {importado && (
-          <Card className="rounded-2xl p-0">
-            <div className="flex items-center justify-between border-b px-5 py-3">
-              <p className="text-sm font-medium">Prévia do modelo</p>
-              <span className="text-xs text-muted-foreground">
-                {variaveis.length} variáveis detectadas
+      <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
+        {/* Folha */}
+        <Card className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl p-0">
+          <div className="flex items-center justify-between border-b px-4 py-2">
+            <p className="text-xs font-medium text-muted-foreground">Prévia do documento</p>
+            {processando && (
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Loader2 size={12} className="animate-spin" /> a IA está trabalhando…
               </span>
-            </div>
-            <ScrollArea className="h-[560px]">
-              <div className="mx-auto my-6 w-full max-w-[794px] bg-card px-[60px] py-[48px] shadow-sm">
+            )}
+          </div>
+          <ScrollArea className="h-[calc(100vh-260px)]">
+            <div className="flex justify-center bg-muted/40 p-4">
+              <div
+                className="w-full max-w-[794px] rounded-sm bg-white px-[64px] py-[52px] shadow-md"
+                style={{ fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#111" }}
+              >
                 <div
-                  className="prose prose-sm max-w-none dark:prose-invert [&_img]:max-w-full [&_table]:w-full [&_td]:border [&_td]:p-1"
+                  className="[&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
                 />
               </div>
-            </ScrollArea>
-          </Card>
-        )}
-      </div>
+            </div>
+          </ScrollArea>
+        </Card>
 
-      <aside className="space-y-4">
-        <Card className="rounded-2xl p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Sparkles size={15} className="text-primary" />
-            <p className="text-sm font-medium">Assistente de Modelos</p>
-          </div>
+        {/* Painel IA */}
+        <aside className="w-full shrink-0 space-y-3 xl:w-[360px]">
+          <Card className="flex flex-col rounded-2xl p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Sparkles size={15} className="text-primary" />
+              <p className="text-sm font-medium">Assistente de Modelos</p>
+            </div>
 
-          {!importado ? (
-            <p className="text-xs text-muted-foreground">
-              Envie um documento para conversar com a IA sobre ele.
-            </p>
-          ) : (
-            <>
-              <ScrollArea className="max-h-[260px]">
-                <div className="space-y-2 pr-2">
-                  {mensagens.length === 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      Peça alterações reais no documento: a IA altera o arquivo, não só explica.
-                    </p>
-                  )}
-                  {mensagens.map((m, i) => (
+            <ScrollArea className="max-h-[240px]">
+              <div className="space-y-2 pr-2">
+                {mensagens.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    A IA altera o próprio documento: troca os dados por parâmetros, sem reescrever o
+                    texto nem tirar o negrito.
+                  </p>
+                ) : (
+                  mensagens.map((m, i) => (
                     <div
                       key={i}
                       className={cn(
@@ -355,68 +388,66 @@ export default function UploadModelo() {
                     >
                       {m.content}
                     </div>
-                  ))}
-                </div>
-              </ScrollArea>
-
-              <Separator className="my-3" />
-
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {SUGESTOES.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    disabled={processando}
-                    onClick={() => void chamarIa(s, "conversar")}
-                    className="rounded-full border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-
-              <Textarea
-                value={pergunta}
-                onChange={(e) => setPergunta(e.target.value)}
-                rows={3}
-                placeholder="Converse com a IA sobre este modelo…"
-                className="text-xs"
-              />
-              <Button
-                size="sm"
-                className="mt-2 w-full rounded-full"
-                disabled={processando || !pergunta.trim()}
-                onClick={() => {
-                  const texto = pergunta.trim();
-                  setPergunta("");
-                  void chamarIa(texto, "conversar");
-                }}
-              >
-                {processando ? (
-                  <Loader2 size={14} className="mr-1.5 animate-spin" />
-                ) : (
-                  <Sparkles size={14} className="mr-1.5" />
+                  ))
                 )}
-                Enviar para a IA
-              </Button>
-            </>
-          )}
-        </Card>
+              </div>
+            </ScrollArea>
 
-        {variaveis.length > 0 && (
-          <Card className="rounded-2xl p-4">
-            <p className="mb-2 text-sm font-medium">Variáveis detectadas</p>
-            <div className="flex flex-wrap gap-1.5">
-              {variaveis.map((v) => (
-                <Badge key={v} variant="secondary" className="gap-1 rounded-full text-[11px]">
-                  <CheckCircle2 size={11} className="text-emerald-500" />
-                  {v}
-                </Badge>
+            <div className="my-3 flex flex-wrap gap-1.5">
+              {SUGESTOES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  disabled={processando}
+                  onClick={() => void chamarIa(s, "conversar")}
+                  className="rounded-full border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                >
+                  {s}
+                </button>
               ))}
             </div>
+
+            <Textarea
+              value={pergunta}
+              onChange={(e) => setPergunta(e.target.value)}
+              rows={3}
+              placeholder="Converse com a IA sobre este modelo…"
+              className="text-xs"
+            />
+            <Button
+              size="sm"
+              className="mt-2 w-full rounded-full"
+              disabled={processando || !pergunta.trim()}
+              onClick={() => {
+                const texto = pergunta.trim();
+                setPergunta("");
+                void chamarIa(texto, "conversar");
+              }}
+            >
+              {processando ? (
+                <Loader2 size={14} className="mr-1.5 animate-spin" />
+              ) : (
+                <Sparkles size={14} className="mr-1.5" />
+              )}
+              Enviar para a IA
+            </Button>
           </Card>
-        )}
-      </aside>
+
+          {variaveis.length > 0 && (
+            <Card className="rounded-2xl p-4">
+              <p className="mb-2 text-sm font-medium">Parâmetros detectados</p>
+              <div className="flex flex-wrap gap-1.5">
+                {variaveis.map((v) => (
+                  <Badge key={v} variant="secondary" className="gap-1 rounded-full text-[11px]">
+                    <CheckCircle2 size={11} className="text-emerald-500" />
+                    {v}
+                  </Badge>
+                ))}
+              </div>
+            </Card>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
