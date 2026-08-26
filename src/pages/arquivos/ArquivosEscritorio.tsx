@@ -154,7 +154,7 @@ export default function ArquivosEscritorio() {
             <div className="mx-auto w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
               <FolderOpen className="h-8 w-8 text-primary" />
             </div>
-            <h1 className="text-2xl font-semibold">Arquivos do Escritório</h1>
+            <h1 className="text-2xl font-semibold">Documentos dos Clientes</h1>
             {isAdmin ? (
               <>
                 <p className="text-muted-foreground max-w-md mx-auto">
@@ -173,7 +173,7 @@ export default function ArquivosEscritorio() {
               <>
                 <p className="text-muted-foreground max-w-md mx-auto">
                   O Google Drive do escritório ainda não foi conectado. Peça a um administrador para
-                  conectar a conta global em <em>Arquivos do Escritório</em>.
+                  conectar a conta global em <em>Documentos dos Clientes</em>.
                 </p>
               </>
             )}
