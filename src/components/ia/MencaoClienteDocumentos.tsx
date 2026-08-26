@@ -129,59 +129,18 @@ export function BadgeClienteAtivo({
   cliente: ClienteContexto;
   onRemover: () => void;
 }) {
-  const [sincronizando, setSincronizando] = useState(false);
-
-  const { data: status, refetch } = useQuery({
-    queryKey: ["docai-status-cliente", cliente.advboxId],
-    refetchInterval: (q) => {
-      const d = q.state.data as StatusIndexacao | undefined;
-      return d && d.pendentes > 0 ? 8000 : false;
-    },
-    queryFn: async (): Promise<StatusIndexacao> => {
-      const [pasta, arquivos] = await Promise.all([
-        supabase.from("docai_client_folders").select("client_id, folder_name").eq("client_id", cliente.advboxId).maybeSingle(),
-        supabase.from("docai_files").select("status").eq("client_id", cliente.advboxId).limit(5000),
-      ]);
-      const lista = (arquivos.data ?? []) as { status: string }[];
-      return {
-        total: lista.length,
-        indexados: lista.filter((f) => f.status === "indexed").length,
-        pendentes: lista.filter((f) => f.status === "pending" || f.status === "processing").length,
-        erros: lista.filter((f) => f.status === "error").length,
-        naoSuportados: lista.filter((f) => f.status === "unsupported").length,
-        temPasta: !!pasta.data,
-      };
-    },
-  });
-
   // Leitura automática: ao selecionar o cliente, a pasta é varrida e enfileirada
-  // em background — sem botão e sem aviso para o usuário.
+  // em background — sem botão, sem loader e sem aviso na interface.
   const autoRef = useRef<number | null>(null);
   useEffect(() => {
     if (autoRef.current === cliente.advboxId) return;
     autoRef.current = cliente.advboxId;
-    setSincronizando(true);
     supabase.functions
       .invoke("docai-index", {
         body: { op: "enfileirar", params: { clientId: cliente.advboxId, prioridade: 1 } },
       })
-      .then(() => refetch())
-      .catch(() => {})
-      .finally(() => setSincronizando(false));
-  }, [cliente.advboxId, refetch]);
-
-  const resumo = useMemo(() => {
-    if (sincronizando || !status) return "lendo documentos...";
-    if (!status.temPasta) return "pasta não vinculada";
-    if (status.total === 0) return "nenhum arquivo encontrado";
-    const legiveis = Math.max(0, status.total - status.naoSuportados);
-    if (status.pendentes > 0) return `${status.indexados}/${legiveis} lidos · lendo o restante`;
-    if (legiveis === 0) return "nenhum arquivo com texto para ler";
-    return `${status.indexados} de ${legiveis} arquivos lidos`;
-  }, [status, sincronizando]);
-
-  const carregando = sincronizando || (status ? status.pendentes > 0 : true);
-
+      .catch(() => {});
+  }, [cliente.advboxId]);
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -189,9 +148,8 @@ export function BadgeClienteAtivo({
         variant="secondary"
         className="gap-1.5 py-1 pl-2 pr-1 rounded-lg border border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
       >
-        {carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+        <FileText className="h-3.5 w-3.5" />
         <span className="font-medium">{cliente.nome}</span>
-        <span className="text-[10px] opacity-80">· {resumo}</span>
         <button
           type="button"
           onClick={onRemover}
