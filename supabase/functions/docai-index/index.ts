@@ -66,6 +66,14 @@ async function descobrir(sb: SB, clientId: number) {
     const antigo = mapa.get(f.id);
     const inalterado = antigo && antigo.checksum === chk && ["indexed", "unsupported"].includes(antigo.status);
     if (inalterado) continue;
+
+    // Vídeo/áudio e arquivos gigantes não têm texto para ler: saem da fila na hora,
+    // sem download, para não atrasar a leitura dos documentos de verdade.
+    const mime = String(f.mimeType || "");
+    const bytes = f.size ? Number(f.size) : null;
+    const semTexto = mime.startsWith("video/") || mime.startsWith("audio/");
+    const grande = !!bytes && bytes > MAX_BYTES_ARQUIVO;
+
     upserts.push({
       client_id: clientId,
       drive_file_id: f.id,
@@ -75,15 +83,16 @@ async function descobrir(sb: SB, clientId: number) {
       file_path: f.path,
       mime_type: f.mimeType,
       file_type: tipoDeArquivo(f.name, f.mimeType),
-      size_bytes: f.size ? Number(f.size) : null,
+      size_bytes: bytes,
       web_view_link: f.webViewLink ?? null,
       drive_modified_time: f.modifiedTime ?? null,
       checksum: chk,
-      status: "pending",
-      error: null,
+      status: semTexto || grande ? "unsupported" : "pending",
+      error: semTexto ? "Arquivo de mídia (sem texto)" : grande ? "Arquivo maior que 25 MB" : null,
       updated_at: new Date().toISOString(),
     });
   }
+
   for (let i = 0; i < upserts.length; i += 200) {
     const { error } = await sb.from("docai_files").upsert(upserts.slice(i, i + 200), { onConflict: "drive_file_id" });
     if (error) throw new Error(error.message);
