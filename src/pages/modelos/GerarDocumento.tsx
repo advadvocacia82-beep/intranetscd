@@ -14,6 +14,8 @@ import {
   FileDown,
   FileText,
   Loader2,
+  Minus,
+  Plus,
   Printer,
   RefreshCw,
 } from "lucide-react";
@@ -181,7 +183,41 @@ function GeradorInterno({
   const margens = useMemo(() => lerMargens(template?.margens), [template?.margens]);
   const orientacao = template?.orientacao === "paisagem" ? "paisagem" : "retrato";
   const usarTimbrado = template?.papel_timbrado ?? true;
-  const larguraFolha = orientacao === "paisagem" ? "29.7cm" : "21cm";
+  /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
+  const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
+
+  /* Zoom: null = ajustar automaticamente à largura disponível. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [escalaAuto, setEscalaAuto] = useState(1);
+  const [alturaFolha, setAlturaFolha] = useState<number | null>(null);
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  const folhaRef = useRef<HTMLDivElement | null>(null);
+  const escala = zoom ?? escalaAuto;
+
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const medir = () => {
+      const disponivel = area.clientWidth - 32;
+      if (disponivel > 0) {
+        setEscalaAuto(Math.min(1, Math.max(0.45, disponivel / larguraFolhaPx)));
+      }
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(area);
+    return () => ro.disconnect();
+  }, [larguraFolhaPx]);
+
+  useEffect(() => {
+    const folha = folhaRef.current;
+    if (!folha) return;
+    const medir = () => setAlturaFolha(folha.offsetHeight);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(folha);
+    return () => ro.disconnect();
+  }, []);
 
   const [nome, setNome] = useState(template?.nome ? `${template.nome}` : "Documento em branco");
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
