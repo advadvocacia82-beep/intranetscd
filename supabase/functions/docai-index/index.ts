@@ -103,8 +103,11 @@ async function descobrir(sb: SB, clientId: number) {
   return { total: arquivos.length, novosOuAlterados: upserts.length, removidos: removidos.length };
 }
 
+interface EstadoIA { bloqueada: boolean; motivo: string | null }
+
 /** Lê o conteúdo real de um arquivo, classifica, divide em trechos e grava o índice. */
-async function indexarArquivo(sb: SB, registro: any, embeddingsAtivos: boolean) {
+async function indexarArquivo(sb: SB, registro: any, opts: { embeddings: boolean; ia: EstadoIA }) {
+  const { ia } = opts;
   await sb.from("docai_files").update({ status: "processing", error: null }).eq("id", registro.id);
 
   if (registro.size_bytes && registro.size_bytes > MAX_BYTES_ARQUIVO) {
@@ -120,6 +123,7 @@ async function indexarArquivo(sb: SB, registro: any, embeddingsAtivos: boolean) 
   });
   if (!baixado) throw new Error("Não foi possível baixar o arquivo");
 
+  // Extração: pode exigir IA (OCR de PDF escaneado/imagem).
   const extraido = await extrairConteudo(baixado.bytes, registro.file_name, baixado.mimeType);
 
   if (!extraido.suportado || !extraido.trechos.length) {
@@ -135,17 +139,41 @@ async function indexarArquivo(sb: SB, registro: any, embeddingsAtivos: boolean) 
   }
 
   const textoTodo = extraido.trechos.map((t) => t.text).join("\n\n");
-  const cls = await classificar(registro.file_name, registro.file_path ?? "", textoTodo);
+
+  // Classificação: enriquecimento opcional — nunca impede a indexação do texto.
+  let cls = { document_type: "outro", doc_date: null as string | null, resumo: "", partes: [] as string[], numero_processo: null as string | null };
+  let classificacaoPendente = true;
+  if (!ia.bloqueada) {
+    try {
+      cls = await classificar(registro.file_name, registro.file_path ?? "", textoTodo);
+      classificacaoPendente = false;
+    } catch (e) {
+      if (e instanceof GatewayBlocked) {
+        ia.bloqueada = true; ia.motivo = `IA bloqueada (${e.status}): ${e.message}`;
+      } else if (e instanceof GatewayTransient) {
+        ia.bloqueada = true; ia.motivo = `Limite de uso da IA (${e.status})`;
+      } else throw e;
+    }
+  }
+
   const chunks = gerarChunks(extraido.trechos);
 
+  // Embeddings: opcionais — sem eles a busca textual continua funcionando.
   let vetores: number[][] | null = null;
-  if (embeddingsAtivos && chunks.length) {
-    vetores = [];
-    for (let i = 0; i < chunks.length; i += 16) {
-      const lote = chunks.slice(i, i + 16).map((c) => c.content.slice(0, 8000));
-      const res = await embed(lote);
-      if (!res) { vetores = null; break; }
-      vetores.push(...res);
+  if (opts.embeddings && !ia.bloqueada && chunks.length) {
+    try {
+      vetores = [];
+      for (let i = 0; i < chunks.length; i += 16) {
+        const lote = chunks.slice(i, i + 16).map((c) => c.content.slice(0, 8000));
+        const res = await embed(lote);
+        if (!res) { vetores = null; break; }
+        vetores.push(...res);
+      }
+    } catch (e) {
+      vetores = null;
+      if (e instanceof GatewayBlocked) { ia.bloqueada = true; ia.motivo = `IA bloqueada (${e.status}): ${e.message}`; }
+      else if (e instanceof GatewayTransient) { ia.bloqueada = true; ia.motivo = `Limite de uso da IA (${e.status})`; }
+      else throw e;
     }
   }
 
@@ -180,7 +208,13 @@ async function indexarArquivo(sb: SB, registro: any, embeddingsAtivos: boolean) 
     chunks_count: Number(gravados ?? rows.length),
     document_type: cls.document_type,
     doc_date: cls.doc_date,
-    metadata: { resumo: cls.resumo, partes: cls.partes, numero_processo: cls.numero_processo, embeddings: !!vetores },
+    metadata: {
+      ...(registro.metadata ?? {}),
+      resumo: cls.resumo, partes: cls.partes, numero_processo: cls.numero_processo,
+      embeddings: !!vetores,
+      classificacao_pendente: classificacaoPendente,
+      enriquecer: classificacaoPendente || !vetores,
+    },
     indexed_at: new Date().toISOString(),
   }).eq("id", registro.id);
 
@@ -243,27 +277,34 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       .filter((a: any) => Number(a.metadata?.tentativas ?? 0) < 3)
       .slice(0, limite);
 
+    const ia: EstadoIA = { bloqueada: false, motivo: null };
+    let semOcr = 0;
+
     for (const arq of alvos) {
       if (Date.now() - inicio > ORCAMENTO_MS) break;
       try {
-        const r = await indexarArquivo(sb, arq, st?.embeddings_enabled !== false);
+        const r = await indexarArquivo(sb, arq, { embeddings: st?.embeddings_enabled !== false, ia });
         processados++;
         if (r.status === "indexed") indexados++;
-        if (pausadoCredito) {
-          // sondagem bem-sucedida → retoma o motor
+        if (pausadoCredito && !ia.bloqueada) {
+          // sondagem bem-sucedida → IA voltou, retoma o motor
           await retomarMotor(sb);
           break;
         }
       } catch (e) {
-        if (e instanceof GatewayBlocked) {
-          pausou = `IA bloqueada (${e.status}): ${e.message}`;
-          await sb.from("docai_files").update({ status: "pending", error: pausou }).eq("id", arq.id);
-          break;
-        }
-        if (e instanceof GatewayTransient) {
-          pausou = `Limite de uso da IA (${e.status}) — nova tentativa na próxima rodada`;
-          await sb.from("docai_files").update({ status: "pending", error: pausou }).eq("id", arq.id);
-          break;
+        if (e instanceof GatewayBlocked || e instanceof GatewayTransient) {
+          // Só a leitura por OCR depende da IA: devolve o arquivo à fila sem gastar tentativa
+          // e segue indexando o que não precisa de IA.
+          ia.bloqueada = true;
+          ia.motivo = e instanceof GatewayBlocked
+            ? `IA bloqueada (${e.status}): ${e.message}`
+            : `Limite de uso da IA (${e.status}) — nova tentativa na próxima rodada`;
+          semOcr++;
+          await sb.from("docai_files").update({
+            status: "pending",
+            error: `Aguardando IA para leitura por OCR — ${ia.motivo}`,
+          }).eq("id", arq.id);
+          continue;
         }
         erros++;
         const tentativas = Number(arq.metadata?.tentativas ?? 0) + 1;
@@ -275,6 +316,8 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
         console.error("[docai-index] erro no arquivo", arq.file_name, (e as Error).message);
       }
     }
+
+    if (ia.bloqueada) pausou = ia.motivo;
 
     if (pausou) await pausarMotor(sb, pausou);
 
@@ -295,11 +338,11 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       files_indexed: indexadosTotal ?? 0, files_error: errosTotal ?? 0,
     }).eq("client_id", clientId);
 
-    if (!restantes && !pausou) {
+    if (!restantes) {
       await sb.from("docai_queue").update({
         status: "done", finished_at: new Date().toISOString(), files_done: indexadosTotal ?? 0, last_error: null,
       }).eq("client_id", clientId);
-    } else if (pausou) {
+    } else {
       await sb.from("docai_queue").update({ status: "pending", last_error: pausou }).eq("client_id", clientId);
     }
 
@@ -400,7 +443,10 @@ Deno.serve(async (req) => {
         const { data: arq } = await sb.from("docai_files").select("*").eq("drive_file_id", driveFileId).maybeSingle();
         if (!arq) return json({ error: "Arquivo não indexado" }, 404);
         const st = await estado(sb);
-        const r = await indexarArquivo(sb, arq, st?.embeddings_enabled !== false);
+        const r = await indexarArquivo(sb, arq, {
+          embeddings: st?.embeddings_enabled !== false,
+          ia: { bloqueada: false, motivo: null },
+        });
         return json(r);
       }
 
