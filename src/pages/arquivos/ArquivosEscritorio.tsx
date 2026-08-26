@@ -437,19 +437,21 @@ export default function ArquivosEscritorio() {
                 >
                   <Sparkles className="mr-2 h-4 w-4" /> Organizar com IA
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={!!zipping || currentFolder.id === "root"}
-                  title="Baixa todos os arquivos desta pasta (e subpastas), do jeito que estão no Drive"
-                  onClick={() => baixarPasta(currentFolder)}
-                >
-                  {zipping ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="mr-2 h-4 w-4" />
-                  )}
-                  {zipping ? zipping : "Baixar tudo"}
-                </Button>
+                {stack.length === 2 && (
+                  <Button
+                    variant="outline"
+                    disabled={!!zipping}
+                    title="Baixa todos os arquivos deste cliente (incluindo subpastas), do jeito que estão no Drive"
+                    onClick={() => baixarPasta(currentFolder)}
+                  >
+                    {zipping ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="mr-2 h-4 w-4" />
+                    )}
+                    {zipping ? zipping : `Baixar tudo de ${currentFolder.name}`}
+                  </Button>
+                )}
                 <Button onClick={() => setOpenUpload(true)}>
                   <Upload className="mr-2 h-4 w-4" /> Upload
                 </Button>
