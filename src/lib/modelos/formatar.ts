@@ -203,7 +203,9 @@ export function inteiroExtenso(valor: number): string {
     }
     const [sing, plur] = ESCALAS[i - 1];
     const escala = i === 1 ? "mil" : g === 1 ? sing : plur;
-    const prefixo = i === 1 && g === 1 ? "" : `${grupoExtenso(g)} `;
+    // "mil" sozinho, mas "um mil, duzentos e trinta e quatro" quando há resto.
+    const milSozinho = i === 1 && g === 1 && grupos[0] === 0;
+    const prefixo = milSozinho ? "" : `${grupoExtenso(g)} `;
     partes.push(`${prefixo}${escala}`);
   }
 
