@@ -192,7 +192,7 @@ export default function VariaveisMapeamento() {
             ),
           });
         },
-        onError: (e: any) =>
+        onError: (e: Error) =>
           toast({ variant: "destructive", title: "Erro ao salvar", description: e?.message }),
       }
     );

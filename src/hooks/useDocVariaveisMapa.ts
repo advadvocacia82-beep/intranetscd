@@ -115,7 +115,7 @@ export function useClientesAmostra(busca: string) {
       if (busca.trim()) q = q.ilike("name", `%${busca.trim()}%`);
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []).map((c: any) => ({ id: c.advbox_id, rotulo: c.name ?? String(c.advbox_id) }));
+      return (data ?? []).map((c: { advbox_id: number; name: string | null }) => ({ id: c.advbox_id, rotulo: c.name ?? String(c.advbox_id) }));
     },
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -134,7 +134,7 @@ export function useProcessosAmostra(busca: string) {
       if (busca.trim()) q = q.ilike("number", `%${busca.trim()}%`);
       const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []).map((p: any) => ({
+      return (data ?? []).map((p: { advbox_id: number; number: string | null; customer_name: string | null }) => ({
         id: p.advbox_id,
         rotulo: `${p.number ?? p.advbox_id}${p.customer_name ? ` — ${p.customer_name}` : ""}`,
       }));

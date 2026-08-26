@@ -114,7 +114,7 @@ export default function Perfil() {
       neighborhood: form.neighborhood,
       city: form.city,
       state: form.state,
-    } as any);
+    } as Record<string, string>);
 
     if (error) {
       toast({ variant: "destructive", title: "Erro", description: "Não foi possível salvar." });
