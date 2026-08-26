@@ -312,9 +312,25 @@ export default function UploadModelo() {
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Label className="text-[11px] text-muted-foreground">Timbre:</Label>
-          <Badge variant="secondary" className="rounded-full text-[11px]">
-            Papel timbrado do escritório (padrão)
-          </Badge>
+          <div className="flex gap-1.5">
+            <Button
+              size="sm"
+              variant={identidade === "padrao" ? "default" : "outline"}
+              className="h-7 rounded-full px-3 text-[11px]"
+              onClick={() => setIdentidade("padrao")}
+            >
+              Papel do escritório
+            </Button>
+            <Button
+              size="sm"
+              variant={identidade === "original" ? "default" : "outline"}
+              className="h-7 rounded-full px-3 text-[11px]"
+              onClick={() => setIdentidade("original")}
+              title="Manter manualmente o cabeçalho/rodapé que já vem no arquivo"
+            >
+              Manter do arquivo (manual)
+            </Button>
+          </div>
         </div>
 
       </div>
@@ -333,23 +349,27 @@ export default function UploadModelo() {
           <ScrollArea className="h-[calc(100vh-260px)]">
             <div className="flex justify-center bg-muted/40 p-4">
               <div
-                className="w-full max-w-[794px] rounded-sm bg-white px-[64px] py-[52px] shadow-md"
+                className="flex w-full max-w-[794px] flex-col overflow-hidden rounded-sm bg-white shadow-md"
                 style={{ fontFamily: '"Times New Roman", serif', fontSize: "12pt", color: "#111" }}
               >
-                <img
-                  src={`data:image/png;base64,${TIMBRE_HEADER_B64}`}
-                  alt="Cabeçalho timbrado do escritório"
-                  className="mb-6 w-full"
-                />
+                {identidade === "padrao" && (
+                  <img
+                    src={`data:image/png;base64,${TIMBRE_HEADER_B64}`}
+                    alt="Cabeçalho timbrado do escritório"
+                    className="block w-full"
+                  />
+                )}
                 <div
-                  className="[&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
+                  className="px-[64px] py-[36px] [&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
                 />
-                <img
-                  src={`data:image/png;base64,${TIMBRE_FOOTER_B64}`}
-                  alt="Rodapé timbrado do escritório"
-                  className="mt-6 w-full"
-                />
+                {identidade === "padrao" && (
+                  <img
+                    src={`data:image/png;base64,${TIMBRE_FOOTER_B64}`}
+                    alt="Rodapé timbrado do escritório"
+                    className="mt-auto block w-full"
+                  />
+                )}
               </div>
             </div>
           </ScrollArea>

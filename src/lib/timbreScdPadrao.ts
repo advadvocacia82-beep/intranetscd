@@ -10,8 +10,8 @@ import { prepararTimbreDocx } from "@/lib/timbreDocx";
 const CM_TWIP = 566.9291338582677; // 1 cm em twips
 const cm = (v: number) => Math.round(v * CM_TWIP);
 
-/** 17 cm de largura, em pixels (96 dpi) usados pelo docx/ImageRun. */
-const LARGURA_PX = Math.round((17 / 2.54) * 96); // ≈ 643
+/** Faixa em largura TOTAL da folha A4 (21 cm), em pixels (96 dpi). */
+const LARGURA_PX = Math.round((21 / 2.54) * 96); // ≈ 794
 
 const alturaProporcional = (w: number, h: number) => (LARGURA_PX * h) / w;
 
@@ -27,6 +27,7 @@ const faixa = (b64: string, w: number, h: number) =>
   new Paragraph({
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 0 },
+    indent: { left: -cm(2), right: -cm(2) },
     children: [
       new ImageRun({
         type: "png",
@@ -50,8 +51,8 @@ export async function montarTimbrePadraoScD(): Promise<Blob> {
               bottom: cm(2.6),
               left: cm(2),
               right: cm(2),
-              header: cm(0.8),
-              footer: cm(0.8),
+              header: 0,
+              footer: 0,
             },
           },
         },
