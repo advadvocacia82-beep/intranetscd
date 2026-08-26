@@ -455,6 +455,15 @@ const App = () => (
                 <Route path="/documentos/cartas-notificacoes" element={<CartasNotificacoes />} />
                 <Route path="/documentos/termos-acordo" element={<TermosAcordo />} />
 
+                {/* Modelos de Documentos */}
+                <Route path="/modelos" element={<ModelosLayout />}>
+                  <Route index element={<MeusModelos />} />
+                  <Route path="publicos" element={<BibliotecaPublica />} />
+                  <Route path="gerados" element={<DocumentosGerados />} />
+                </Route>
+                <Route path="/modelos/editor/:id" element={<EditorModelo />} />
+                <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />
+
                 {/* Arquivos do Escritório */}
                 <Route path="/arquivos-escritorio" element={<ArquivosEscritorio />} />
 
