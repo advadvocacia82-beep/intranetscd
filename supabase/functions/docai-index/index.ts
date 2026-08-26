@@ -275,7 +275,24 @@ async function processar(sb: SB, opts: { clientId?: number; orcamentoMs?: number
       .in("status", ["pending", "error"]);
     if (!pendentesAntes) {
       await descobrir(sb, clientId);
+
+      // Retenta arquivos que ficaram de fora só por falta de IA (OCR), no máximo a cada 20 min.
+      const { data: marca } = await sb
+        .from("docai_internal_config").select("value").eq("key", `retry_ia_${clientId}`).maybeSingle();
+      const ultimo = marca?.value ? Date.parse(marca.value) : 0;
+      if (Date.now() - ultimo > 20 * 60 * 1000) {
+        await sb.from("docai_internal_config").upsert(
+          { key: `retry_ia_${clientId}`, value: new Date().toISOString(), updated_at: new Date().toISOString() },
+          { onConflict: "key" },
+        );
+        await sb.from("docai_files")
+          .update({ status: "pending", metadata: {}, error: null })
+          .eq("client_id", clientId)
+          .eq("status", "unsupported")
+          .ilike("error", "Aguardando IA%");
+      }
     }
+
 
     const { data: lote } = await sb
       .from("docai_files")
