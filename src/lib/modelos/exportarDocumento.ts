@@ -263,9 +263,39 @@ function tabela(el: HTMLTableElement, ctx: ContextoDocx, larguraUtil: number): T
   });
 }
 
+const TAGS_BLOCO = "p,div,table,ul,ol,h1,h2,h3,blockquote,section,article,figure,hr";
+
+/** div/wrapper que embrulha outros blocos precisa ser percorrido, não achatado. */
+function ehEmbrulho(el: HTMLElement): boolean {
+  return !!el.querySelector(":scope > " + TAGS_BLOCO.split(",").join(", :scope > "));
+}
+
 function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Array<Paragraph | Table> {
   const saida: Array<Paragraph | Table> = [];
-  for (const filho of [...raiz.children]) {
+
+  // Texto solto na raiz (HTML sem <p>) viraria documento em branco.
+  if (!raiz.children.length) {
+    const texto = (raiz.textContent ?? "").trim();
+    return [
+      texto
+        ? new Paragraph({ children: runs(raiz, {}, ctx) })
+        : new Paragraph({ children: [new TextRun({ text: "", font: ctx.fonte, size: ctx.tamanho })] }),
+    ];
+  }
+
+  for (const filho of [...raiz.childNodes]) {
+    if (filho.nodeType === Node.TEXT_NODE) {
+      if ((filho.textContent ?? "").trim()) {
+        saida.push(
+          new Paragraph({
+            spacing: { line: 360, after: 120 },
+            children: runs(filho, {}, ctx),
+          })
+        );
+      }
+      continue;
+    }
+    if (filho.nodeType !== Node.ELEMENT_NODE) continue;
     const el = filho as HTMLElement;
     const tag = el.tagName.toLowerCase();
 
@@ -280,6 +310,8 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
           children: runs(el, {}, ctx),
         })
       );
+    } else if (tag === "div" && ehEmbrulho(el)) {
+      saida.push(...blocos(el, ctx, larguraUtil));
     } else if (tag === "p" || tag === "div") {
       saida.push(paragrafo(el, ctx));
     } else if (tag in NIVEIS) {
@@ -311,6 +343,7 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
   if (!saida.length) saida.push(new Paragraph({ children: [new TextRun({ text: "" })] }));
   return saida;
 }
+
 
 async function bytesDeUrl(url?: string | null) {
   if (!url) return null;
@@ -577,24 +610,67 @@ export function htmlDeImpressao(saida: SaidaDocumento): string {
 <body>${cabecalho}<main>${html}</main>${rodape}</body></html>`;
 }
 
-/** Abre a folha em janela de impressão limpa (sem elemento de interface). */
+/**
+ * Imprime a folha num iframe oculto do próprio documento.
+ *
+ * Antes usávamos window.open + document.write: o Chrome disparava o print
+ * antes de carregar as imagens do timbre e o papel saía EM BRANCO. Agora o
+ * HTML entra por srcdoc e só mandamos imprimir depois que todas as imagens
+ * terminarem de carregar (com teto de tempo, para nunca travar).
+ */
 export function imprimirDocumento(saida: SaidaDocumento) {
-  const janela = window.open("", "_blank", "width=900,height=1000");
-  if (!janela) {
-    throw new Error("O navegador bloqueou a janela de impressão. Libere os pop-ups deste site.");
-  }
-  janela.document.open();
-  janela.document.write(htmlDeImpressao(saida));
-  janela.document.close();
-  janela.focus();
-  janela.onload = () => {
-    janela.print();
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText =
+    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+  iframe.srcdoc = htmlDeImpressao(saida);
+
+  const limpar = () => {
+    window.setTimeout(() => iframe.remove(), 1000);
   };
-  window.setTimeout(() => {
-    try {
-      janela.print();
-    } catch {
-      /* já impresso */
+
+  iframe.onload = () => {
+    const janela = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+    if (!janela || !doc) {
+      limpar();
+      return;
     }
-  }, 600);
+
+    const imagens = [...doc.images];
+    const pendentes = imagens.filter((img) => !img.complete || !img.naturalWidth);
+
+    let disparado = false;
+    const imprimir = () => {
+      if (disparado) return;
+      disparado = true;
+      try {
+        janela.focus();
+        janela.print();
+      } catch {
+        /* navegador bloqueou */
+      }
+      limpar();
+    };
+
+    if (!pendentes.length) {
+      window.setTimeout(imprimir, 120);
+      return;
+    }
+
+    let restantes = pendentes.length;
+    const conta = () => {
+      restantes -= 1;
+      if (restantes <= 0) window.setTimeout(imprimir, 120);
+    };
+    pendentes.forEach((img) => {
+      img.addEventListener("load", conta, { once: true });
+      img.addEventListener("error", conta, { once: true });
+    });
+    // Teto: mesmo com imagem travada, imprime.
+    window.setTimeout(imprimir, 4000);
+  };
+
+  document.body.appendChild(iframe);
 }
+

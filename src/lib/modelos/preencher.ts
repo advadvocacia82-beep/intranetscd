@@ -7,14 +7,32 @@ import type {
 } from "./catalogo";
 import type { ContextoPreenchimento, Pendencia, ResultadoPreenchimento } from "./types";
 
-function spanPreenchida(rotulo: string, valor: string): string {
-  return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${valor}</span>`;
+/**
+ * Dados de identificação saem em NEGRITO, como no papel do escritório:
+ * nomes, CPF/CNPJ, RG, OAB, número do processo e valores. O negrito é aplicado
+ * só no valor — o texto ao redor do modelo não é tocado.
+ */
+const PADRAO_DESTAQUE =
+  /(nome|razao_social|razão|cpf|cnpj|rg\b|identidade|oab|numero_processo|processo|valor|honorario|honorário|percentual)/i;
+
+function deveDestacar(chave: string | null, rotulo: string): boolean {
+  return PADRAO_DESTAQUE.test(chave ?? "") || PADRAO_DESTAQUE.test(rotulo);
 }
+
+function spanPreenchida(rotulo: string, valor: string, destacar = false): string {
+  // Só destaca valor curto e sem HTML: blocos e qualificações inteiras
+  // continuam com o negrito original do modelo.
+  const podeNegrito = destacar && !/[<>]/.test(valor) && valor.length <= 120;
+  const conteudo = podeNegrito ? `<strong>${valor}</strong>` : valor;
+  return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${conteudo}</span>`;
+}
+
 
 function spanVazia(rotulo: string): string {
   const seguro = escaparHtml(rotulo);
   return `<span class="var-vazia" data-var="${seguro}">[[${seguro}]]</span>`;
 }
+
 
 /**
  * Substitui as variáveis do modelo em uma única passagem sobre o HTML original
@@ -72,7 +90,7 @@ export function preencher(
         registrar({ rotulo, chave: null, grupo: null, formato: "texto", motivo: "desconhecida" });
         return spanVazia(rotulo);
       }
-      return spanPreenchida(rotulo, valor);
+      return spanPreenchida(rotulo, valor, deveDestacar(null, rotulo));
     }
 
     if (!variavel.automatica) {
@@ -91,11 +109,16 @@ export function preencher(
         });
         return spanVazia(rotulo);
       }
-      return spanPreenchida(rotulo, valor);
+      return spanPreenchida(rotulo, valor, deveDestacar(variavel.chave, rotulo));
     }
 
     const automatico = resolverDetalhado(variavel, contexto);
-    if (automatico.valor) return spanPreenchida(rotulo, tratarResiduos(automatico.valor));
+    if (automatico.valor)
+      return spanPreenchida(
+        rotulo,
+        tratarResiduos(automatico.valor),
+        deveDestacar(variavel.chave, rotulo)
+      );
 
     // Automática sem dado: aceita valor informado à mão, se houver.
     const manual =
@@ -103,7 +126,7 @@ export function preencher(
       contexto.manuais[variavel.chave] ??
       contexto.manuais[normalizarRotulo(rotulo)];
     const valor = manual ? formatarValor(manual, variavel.formato) : "";
-    if (valor) return spanPreenchida(rotulo, valor);
+    if (valor) return spanPreenchida(rotulo, valor, deveDestacar(variavel.chave, rotulo));
 
     registrar({
       rotulo,
