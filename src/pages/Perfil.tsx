@@ -100,6 +100,12 @@ export default function Perfil() {
   const handleSave = async () => {
     setSaving(true);
     const { error } = await updateProfile({
+      full_name: form.full_name,
+      cpf: form.cpf.replace(/\D/g, ""),
+      rg: form.rg,
+      oab: form.oab,
+      cargo: form.cargo,
+      celular: form.celular.replace(/\D/g, ""),
       phone: form.phone.replace(/\D/g, ""),
       cep: form.cep.replace(/\D/g, ""),
       address: form.address,
@@ -108,7 +114,7 @@ export default function Perfil() {
       neighborhood: form.neighborhood,
       city: form.city,
       state: form.state,
-    });
+    } as any);
 
     if (error) {
       toast({ variant: "destructive", title: "Erro", description: "Não foi possível salvar." });
