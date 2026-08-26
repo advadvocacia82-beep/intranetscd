@@ -36,7 +36,7 @@ export function useVariaveisMapa() {
         )
         .order("ordem", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((row: Record<string, any>) => ({
+      return (data ?? []).map((row: Record<string, unknown>) => ({ ...(row as any) }) as any => ({
         id: row.id,
         grupo: row.grupo,
         chave: row.chave,
