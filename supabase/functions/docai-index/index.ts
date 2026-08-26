@@ -303,9 +303,12 @@ async function processar(sb: SB, opts: { clientId?: number; orcamentoMs?: number
               ? `IA indisponível (${e.status}): ${e.message}`
               : `Limite de uso da IA (${e.status}) — nova tentativa depois`;
             semOcr++;
+            const tentIA = Number(arq.metadata?.tentativas_ia ?? 0) + 1;
             await sb.from("docai_files").update({
-              status: "pending",
+              // Após 2 tentativas sem IA, sai da fila para não travar a leitura dos demais.
+              status: tentIA >= 2 ? "unsupported" : "pending",
               error: `Aguardando IA para leitura por OCR — ${ia.motivo}`,
+              metadata: { ...(arq.metadata ?? {}), tentativas_ia: tentIA },
             }).eq("id", arq.id);
             continue;
           }
