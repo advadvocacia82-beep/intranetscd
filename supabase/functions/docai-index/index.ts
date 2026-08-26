@@ -351,7 +351,7 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       files_processed_total: (Number(st?.files_processed_total ?? 0) + processados),
     }).eq("id", true);
 
-    return { ok: true, clientId, processados, indexados, erros, restantes: restantes ?? 0, pausado: pausou };
+    return { ok: true, clientId, processados, indexados, erros, aguardandoIA: semOcr, restantes: restantes ?? 0, pausado: pausou };
   } finally {
     await sb.rpc("docai_unlock");
   }
