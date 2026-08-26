@@ -240,7 +240,7 @@ async function processar(sb: SB, opts: { clientId?: number; orcamentoMs?: number
   const limite = MAX_ARQUIVOS_POR_RODADA;
   const orcamento = opts.orcamentoMs ?? ORCAMENTO_MS;
 
-  const { data: travou } = await sb.rpc("docai_lock", { p_minutos: 5 });
+  const { data: travou } = await sb.rpc("docai_lock", { p_minutos: 1 });
   if (!travou) return { ok: true, pulado: "outra execução em andamento" };
 
   const inicio = Date.now();

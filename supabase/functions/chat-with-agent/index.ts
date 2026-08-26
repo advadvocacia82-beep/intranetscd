@@ -490,6 +490,12 @@ Deno.serve(async (req) => {
               const txt = (await r.text()).slice(0, 300);
               console.log(`[chat-with-agent] docai rodada ${rodada}:`, r.status, txt);
               if (r.status === 401 || r.status === 403) break;
+              if (txt.includes("outra execução")) {
+                // outro processo está lendo a mesma pasta: espera e checa o progresso dele
+                await new Promise((res) => setTimeout(res, 4000));
+                pendencia = await pendenciaLeitura(clientIdNum);
+                continue;
+              }
             } catch (e) {
               console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
             }
