@@ -281,10 +281,15 @@ html.portal-hc {
 }
 
 .modelo-timbre {
-  opacity: 0.5;
   pointer-events: none;
   user-select: none;
 }
+.modelo-timbre img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 
 .modelo-editor-prose {
   position: relative;
