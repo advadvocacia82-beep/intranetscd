@@ -296,9 +296,8 @@ export function resolverDetalhado(
 ): ValorResolvido {
   if (variavel.origem_expressao) {
     const cru = avaliarExpressao(variavel.origem_expressao, contexto);
-    const formato = variavel.formato === "bloco" ? "bloco" : "texto";
     return {
-      valor: cru ? formatarValor(cru, formato) : "",
+      valor: cru ? formatarValor(cru, variavel.formato) : "",
       origem: cru ? "expressao" : "vazio",
       mapeada: true,
     };
