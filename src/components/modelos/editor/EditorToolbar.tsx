@@ -11,6 +11,7 @@ import type {} from "@tiptap/extension-link";
 import type {} from "@tiptap/extension-list";
 import type {} from "@tiptap/extensions";
 import type {} from "@/lib/modelos/recuoExtension";
+import type {} from "@/lib/modelos/quebraPagina";
 import {
   Bold,
   Italic,
