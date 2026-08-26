@@ -1,7 +1,7 @@
 import { PADRAO_VARIAVEL } from "./extrair";
 import { escaparHtml, formatarValor } from "./formatar";
 import { normalizarRotulo } from "./normalizar";
-import { resolverVariavel } from "./resolver";
+import { resolverDetalhado } from "./resolver";
 import type {
   CatalogoVariaveis,
 } from "./catalogo";
