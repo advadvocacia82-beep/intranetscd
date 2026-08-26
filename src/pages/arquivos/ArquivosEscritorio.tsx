@@ -412,6 +412,19 @@ export default function ArquivosEscritorio() {
                 >
                   <Sparkles className="mr-2 h-4 w-4" /> Organizar com IA
                 </Button>
+                <Button
+                  variant="outline"
+                  disabled={!!zipping}
+                  title="Baixa todos os arquivos desta pasta (e subpastas) em um .zip"
+                  onClick={() => baixarPastaZip(currentFolder)}
+                >
+                  {zipping ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" />
+                  )}
+                  {zipping ? zipping : "Baixar tudo (.zip)"}
+                </Button>
                 <Button onClick={() => setOpenUpload(true)}>
                   <Upload className="mr-2 h-4 w-4" /> Upload
                 </Button>
