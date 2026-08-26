@@ -678,26 +678,26 @@ function GeradorInterno({
                 {template?.marca_dagua?.trim() && (
                   <div className="modelo-marca-dagua">{template.marca_dagua}</div>
                 )}
+                {cabecalhoFolha && (
+                  <div
+                    className="modelo-timbre modelo-timbre-sangria [&_img]:block [&_img]:w-full [&_p]:m-0"
+                    dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
+                  />
+                )}
                 <div
                   style={{
                     padding: `${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm`,
                   }}
                 >
-                  {cabecalhoFolha && (
-                    <div
-                      className="modelo-timbre mb-6"
-                      dangerouslySetInnerHTML={{ __html: cabecalhoFolha }}
-                    />
-                  )}
                   <EditorContent editor={editor} />
-                  {rodapeFolha && (
-                    <div
-                      className={cn("modelo-timbre", "mt-8 pt-3")}
-                      dangerouslySetInnerHTML={{ __html: rodapeFolha }}
-                    />
-                  )}
-
                 </div>
+                {rodapeFolha && (
+                  <div
+                    className="modelo-timbre modelo-timbre-sangria mt-auto [&_img]:block [&_img]:w-full [&_p]:m-0"
+                    dangerouslySetInnerHTML={{ __html: rodapeFolha }}
+                  />
+                )}
+
               </div>
             </div>
           </div>
