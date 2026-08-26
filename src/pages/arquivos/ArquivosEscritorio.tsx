@@ -509,6 +509,7 @@ export default function ArquivosEscritorio() {
                 onDeleteForever={setDeleteForeverTarget}
                 onClassify={handleClassify}
                 onMoveCategory={setMoveCategoryTarget}
+                onZipFolder={baixarPastaZip}
               />
             )}
           </div>
@@ -595,6 +596,7 @@ interface FilesAreaProps {
   onDeleteForever: (f: DriveFile) => void;
   onClassify: (f: DriveFile) => void;
   onMoveCategory: (f: DriveFile) => void;
+  onZipFolder: (f: DriveFile) => void;
 }
 
 function FilesArea(props: FilesAreaProps) {
@@ -627,6 +629,7 @@ function FilesArea(props: FilesAreaProps) {
     onDeleteForever: () => props.onDeleteForever(f),
     onClassify: () => props.onClassify(f),
     onMoveCategory: () => props.onMoveCategory(f),
+    onZipFolder: () => props.onZipFolder(f),
   });
 
   if (viewMode === "grid") {
@@ -658,11 +661,12 @@ interface FileItemProps {
   onDeleteForever: () => void;
   onClassify: () => void;
   onMoveCategory: () => void;
+  onZipFolder: () => void;
 }
 
 function FileCard({
   file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
-  onClassify, onMoveCategory,
+  onClassify, onMoveCategory, onZipFolder,
 }: FileItemProps) {
 
   const Icon = fileIcon(file.mimeType);
@@ -768,7 +772,7 @@ function FileCard({
 
 function FileRow({
   file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
-  onClassify, onMoveCategory,
+  onClassify, onMoveCategory, onZipFolder,
 }: FileItemProps) {
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
