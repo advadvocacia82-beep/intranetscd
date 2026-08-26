@@ -1,14 +1,13 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Library, FileStack, FolderOpen, Settings2, UploadCloud } from "lucide-react";
+import { FileStack, Settings2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const abas = [
   { to: "/modelos", label: "Meus modelos", icon: FileStack, end: true },
-  { to: "/modelos/publicos", label: "Biblioteca da equipe", icon: Library, end: false },
-  { to: "/modelos/gerados", label: "Documentos gerados", icon: FolderOpen, end: false },
   { to: "/modelos/variaveis", label: "Variáveis", icon: Settings2, end: false },
   { to: "/modelos/upload", label: "Upload de Modelo", icon: UploadCloud, end: false },
 ];
+
 
 
 export default function ModelosLayout() {
