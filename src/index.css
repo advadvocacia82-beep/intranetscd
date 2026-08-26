@@ -317,6 +317,57 @@ html.portal-hc {
 .modelo-editor-prose th { background: #f3f4f6; font-weight: 600; }
 .modelo-editor-prose .selectedCell { background: rgb(29 78 216 / 0.08); }
 
+/* Imagens: caixa com alça de redimensionamento e alinhamento próprio */
+.modelo-img-box {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 0.4rem 0;
+}
+.modelo-img-box[data-alinhamento="center"] { margin-left: auto; margin-right: auto; width: fit-content; }
+.modelo-img-box[data-alinhamento="right"] { margin-left: auto; width: fit-content; }
+.modelo-img-box img { display: block; max-width: 100%; height: auto; }
+.modelo-img-alca {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid hsl(var(--primary));
+  background: hsl(var(--background));
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.modelo-img-box:hover .modelo-img-alca,
+.ProseMirror-selectednode .modelo-img-alca { opacity: 1; }
+.modelo-img-box.ProseMirror-selectednode,
+.ProseMirror-selectednode > .modelo-img-box img { outline: 2px solid hsl(var(--primary) / 0.6); }
+
+/* Quebra de página explícita */
+.modelo-quebra-pagina {
+  position: relative;
+  height: 0;
+  margin: 1.1rem 0;
+  border-top: 1px dashed hsl(var(--primary) / 0.55);
+}
+.modelo-quebra-pagina::after {
+  content: "quebra de página";
+  position: absolute;
+  right: 0;
+  top: -0.7rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--primary) / 0.75);
+  background: #ffffff;
+  padding: 0 4px;
+}
+.modelo-quebra-pagina.ProseMirror-selectednode { border-top-color: hsl(var(--primary)); }
+
+
 /* Pílulas de variável — atômicas, coloridas pelo catálogo */
 .var-pill {
   display: inline-block;
