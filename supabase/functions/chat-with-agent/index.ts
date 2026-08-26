@@ -827,14 +827,25 @@ Deno.serve(async (req) => {
       });
     }
 
-    // ===== LOVABLE AI GATEWAY (Google / OpenAI) — com continuação automática =====
+    // ===== MODELOS OPENAI-COMPATÍVEIS — OpenAI direta, com fallback Claude =====
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    const ANTHROPIC_API_KEY_FB = Deno.env.get("ANTHROPIC_API_KEY");
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      return new Response(JSON.stringify({ error: "LOVABLE_API_KEY not configured" }), {
+    if (!OPENAI_API_KEY && !ANTHROPIC_API_KEY_FB && !LOVABLE_API_KEY) {
+      return new Response(JSON.stringify({ error: "Nenhuma chave de IA configurada (OPENAI_API_KEY / ANTHROPIC_API_KEY)" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // Modelos diretos da OpenAI (sem prefixo de gateway). Ajustável por secret.
+    const OPENAI_MODEL_MAP: Record<string, string> = {
+      "openai/gpt-5.6-sol": Deno.env.get("OPENAI_MODEL_TOP") || "gpt-4o",
+      "openai/gpt-5.6-terra": Deno.env.get("OPENAI_MODEL_MID") || "gpt-4o",
+      "openai/gpt-5.6-luna": Deno.env.get("OPENAI_MODEL_FAST") || "gpt-4o-mini",
+    };
+    const openaiDirectModel = OPENAI_MODEL_MAP[model] || model.replace(/^openai\//, "");
+    const claudeFallbackModel = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 
     if (webSearchEnabled && !webSearchSupported) {
       console.warn(
@@ -843,6 +854,69 @@ Deno.serve(async (req) => {
         "não oferece ferramenta nativa de busca pelo gateway.",
       );
     }
+
+    /**
+     * Chama a IA em cascata: OpenAI direta → OpenAI modelo econômico → Claude
+     * (convertido para SSE OpenAI) → Lovable Gateway (último recurso legado).
+     * Devolve sempre um stream SSE no formato OpenAI.
+     */
+    async function chamarLLM(msgs: any[]): Promise<{ stream: ReadableStream<Uint8Array>; provider: string } | { erro: string }> {
+      const erros: string[] = [];
+      const corpoOpenAI = (m: string) => JSON.stringify({
+        model: m,
+        ...(/^gpt-5/.test(m) ? { max_completion_tokens: maxTokens } : { temperature, max_tokens: maxTokens }),
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [{ role: "system", content: systemPrompt }, ...msgs],
+      });
+
+      if (OPENAI_API_KEY) {
+        for (const m of [openaiDirectModel, "gpt-4o-mini"]) {
+          try {
+            const r = await fetch("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+              body: corpoOpenAI(m),
+            });
+            if (r.ok && r.body) return { stream: r.body, provider: `openai:${m}` };
+            erros.push(`openai ${m} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+          } catch (e) {
+            erros.push(`openai ${m}: ${(e as Error).message}`);
+          }
+          if (openaiDirectModel === "gpt-4o-mini") break;
+        }
+      }
+
+      if (ANTHROPIC_API_KEY_FB) {
+        try {
+          const r = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "x-api-key": ANTHROPIC_API_KEY_FB,
+              "anthropic-version": "2023-06-01",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: claudeFallbackModel,
+              max_tokens: Math.min(maxTokens, 8192),
+              system: systemPrompt,
+              stream: true,
+              messages: msgs.map((m: any) => ({ role: m.role, content: m.content })),
+            }),
+          });
+          if (r.ok && r.body) {
+            return { stream: anthropicToOpenAIStream(r.body), provider: `anthropic:${claudeFallbackModel}` };
+          }
+          erros.push(`anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        } catch (e) {
+          erros.push(`anthropic: ${(e as Error).message}`);
+        }
+      }
+
+      console.error("[chat-with-agent] todas as IAs falharam:", erros.join(" | "));
+      return { erro: "Não foi possível gerar a resposta agora. Tente novamente em instantes." };
+    }
+
 
     const MAX_CONT_LOVABLE = isLegalDraft ? 12 : 2;
     const encoderL = new TextEncoder();
