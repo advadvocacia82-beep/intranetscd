@@ -30,7 +30,12 @@ export function definirLookupVariaveis(fn: LookupVariavel) {
   lookupAtual = fn;
 }
 
-export const MARCADOR_REGEX = /\[\[([^[\]]+)\]\]/g;
+export const MARCADOR_REGEX = /\[\[([^[\]]+)\]\]|\{\{([^{}\n]{1,80}?)\}\}/g;
+
+/** Serializa o marcador de volta na sintaxe em que ele foi escrito. */
+export function marcadorTexto(rotulo: string, sintaxe: string): string {
+  return sintaxe === "chaves" ? `{{${rotulo}}}` : `[[${rotulo}]]`;
+}
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -62,6 +67,11 @@ export const VariavelNode = Node.create({
 
   addAttributes() {
     return {
+      sintaxe: {
+        default: "colchete",
+        parseHTML: (element) => element.getAttribute("data-sintaxe") ?? "colchete",
+        renderHTML: (attrs) => ({ "data-sintaxe": String(attrs.sintaxe ?? "colchete") }),
+      },
       rotulo: {
         default: "",
         parseHTML: (element) =>
@@ -86,12 +96,15 @@ export const VariavelNode = Node.create({
         title: tituloPilula(rotulo, info),
         contenteditable: "false",
       }),
-      `[[${rotulo}]]`,
+      marcadorTexto(rotulo, String(node.attrs.sintaxe ?? "colchete")),
     ];
   },
 
   renderText({ node }) {
-    return `[[${String(node.attrs.rotulo ?? "")}]]`;
+    return marcadorTexto(
+      String(node.attrs.rotulo ?? ""),
+      String(node.attrs.sintaxe ?? "colchete")
+    );
   },
 
   addCommands() {
@@ -124,7 +137,7 @@ export function htmlParaEditor(html: string): string {
 
   for (const texto of textos) {
     const conteudo = texto.textContent ?? "";
-    if (!conteudo.includes("[[")) continue;
+    if (!conteudo.includes("[[") && !conteudo.includes("{{")) continue;
     const pai = texto.parentElement;
     if (!pai || pai.hasAttribute("data-variavel")) continue;
 
@@ -136,9 +149,12 @@ export function htmlParaEditor(html: string): string {
       if (match.index > ultimo) {
         fragmento.appendChild(doc.createTextNode(conteudo.slice(ultimo, match.index)));
       }
+      const chaves = match[2] !== undefined && match[1] === undefined;
+      const rotulo = (match[1] ?? match[2] ?? "").trim();
       const span = doc.createElement("span");
-      span.setAttribute("data-variavel", match[1].trim());
-      span.textContent = `[[${match[1].trim()}]]`;
+      span.setAttribute("data-variavel", rotulo);
+      span.setAttribute("data-sintaxe", chaves ? "chaves" : "colchete");
+      span.textContent = marcadorTexto(rotulo, chaves ? "chaves" : "colchete");
       fragmento.appendChild(span);
       ultimo = match.index + match[0].length;
       match = MARCADOR_REGEX.exec(conteudo);
@@ -161,7 +177,8 @@ export function editorParaHtml(html: string): string {
 
   raiz.querySelectorAll("span[data-variavel]").forEach((span) => {
     const rotulo = (span.getAttribute("data-variavel") ?? "").trim();
-    span.replaceWith(doc.createTextNode(`[[${rotulo}]]`));
+    const sintaxe = span.getAttribute("data-sintaxe") ?? "colchete";
+    span.replaceWith(doc.createTextNode(marcadorTexto(rotulo, sintaxe)));
   });
 
   return raiz.innerHTML;
