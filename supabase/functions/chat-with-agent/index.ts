@@ -472,42 +472,44 @@ Deno.serve(async (req) => {
           .from("advbox_clients").select("name, document").eq("advbox_id", clientIdNum).maybeSingle();
         const nomeCliente = clienteDoc?.name || `Cliente ${clientIdNum}`;
 
-        // Leitura sob demanda: rodadas curtas e seguidas (cada invocação tem CPU própria)
-        // até a pasta do cliente terminar ou o tempo de leitura acabar.
+        // Leitura sob demanda NÃO bloqueante:
+        // - se já existe conteúdo indexado, responde já e indexa o resto em background;
+        // - se ainda não há nada indexado, faz no máximo 1 rodada curta (teto 25s).
+        const dispararLeituraBackground = () => {
+          const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
+            method: "POST",
+            headers: {
+              "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+              "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 35_000 } }),
+          }).then(async (r) => {
+            console.log(`[chat-with-agent] docai background:`, r.status, (await r.text()).slice(0, 200));
+          }).catch((e) => console.warn("[chat-with-agent] docai background falhou:", (e as Error).message));
+          return p;
+        };
+
         let pendencia = await pendenciaLeitura(clientIdNum);
         if (pendencia.pendentes > 0) {
-          const inicioLeitura = Date.now();
-          const TETO_LEITURA_MS = 150_000;
-          let rodada = 0;
-          while (pendencia.pendentes > 0 && Date.now() - inicioLeitura < TETO_LEITURA_MS && rodada < 12) {
-            rodada++;
+          const jaTemConteudo = (pendencia.total - pendencia.pendentes) > 0;
+          if (jaTemConteudo) {
+            // não espera: usa o que já está lido e continua a indexação em paralelo
+            dispararLeituraBackground();
+          } else {
             try {
-              const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
-                method: "POST",
-                headers: {
-                  "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-                  "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 35_000 } }),
-              });
-              const txt = (await r.text()).slice(0, 300);
-              console.log(`[chat-with-agent] docai rodada ${rodada}:`, r.status, txt);
-              if (r.status === 401 || r.status === 403) break;
-              if (txt.includes("outra execução")) {
-                // outro processo está lendo a mesma pasta: espera e checa o progresso dele
-                await new Promise((res) => setTimeout(res, 4000));
-                pendencia = await pendenciaLeitura(clientIdNum);
-                continue;
-              }
+              await Promise.race([
+                dispararLeituraBackground(),
+                new Promise((res) => setTimeout(res, 25_000)),
+              ]);
+              pendencia = await pendenciaLeitura(clientIdNum);
+              if (pendencia.pendentes > 0) dispararLeituraBackground();
             } catch (e) {
-              console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
+              console.warn("[chat-with-agent] leitura inicial falhou:", (e as Error).message);
             }
-            const antes = pendencia.pendentes;
-            pendencia = await pendenciaLeitura(clientIdNum);
-            if (pendencia.pendentes >= antes) break; // não avançou: para de insistir
           }
         }
+
 
 
         const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
@@ -594,10 +596,18 @@ Deno.serve(async (req) => {
 
       const outStream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          const emitObj = (obj: any) =>
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
-          const emitRaw = (raw: string) =>
-            controller.enqueue(encoder.encode(`data: ${raw}\n\n`));
+          let fechado = false;
+          const emitObj = (obj: any) => {
+            if (fechado) return;
+            try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); }
+            catch { fechado = true; }
+          };
+          const emitRaw = (raw: string) => {
+            if (fechado) return;
+            try { controller.enqueue(encoder.encode(`data: ${raw}\n\n`)); }
+            catch { fechado = true; }
+          };
+
 
           let accumulatedText = "";
           const fontes: { title: string; url: string; page_age?: string | null }[] = [];
@@ -736,14 +746,12 @@ Deno.serve(async (req) => {
               emitObj({ sources: fontes });
             }
             emitRaw("[DONE]");
-            controller.close();
+            if (!fechado) { fechado = true; try { controller.close(); } catch { /* ignore */ } }
           } catch (e) {
             console.error("[chat-with-agent] anthropic stream error:", e);
-            try {
-              emitObj({ error: e instanceof Error ? e.message : String(e) });
-              emitRaw("[DONE]");
-              controller.close();
-            } catch { /* ignore */ }
+            emitObj({ error: e instanceof Error ? e.message : String(e) });
+            emitRaw("[DONE]");
+            if (!fechado) { fechado = true; try { controller.close(); } catch { /* ignore */ } }
           } finally {
             logUsage(supabaseAdmin, { ...usageBase, tokens_in: totalIn, tokens_out: totalOut });
             logAiUsage(supabaseAdmin, {
@@ -927,10 +935,17 @@ Deno.serve(async (req) => {
 
     const lovableStream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const emitObj = (obj: any) =>
-          controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`));
-        const emitRaw = (raw: string) =>
-          controller.enqueue(encoderL.encode(`data: ${raw}\n\n`));
+        let fechadoL = false;
+        const emitObj = (obj: any) => {
+          if (fechadoL) return;
+          try { controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`)); }
+          catch { fechadoL = true; }
+        };
+        const emitRaw = (raw: string) => {
+          if (fechadoL) return;
+          try { controller.enqueue(encoderL.encode(`data: ${raw}\n\n`)); }
+          catch { fechadoL = true; }
+        };
 
         let accumulated = "";
         try {
@@ -1012,14 +1027,12 @@ Deno.serve(async (req) => {
           }
 
           emitRaw("[DONE]");
-          controller.close();
+          if (!fechadoL) { fechadoL = true; try { controller.close(); } catch { /* ignore */ } }
         } catch (e) {
           console.error("[chat-with-agent] lovable stream error:", e);
-          try {
-            emitObj({ error: e instanceof Error ? e.message : String(e) });
-            emitRaw("[DONE]");
-            controller.close();
-          } catch { /* ignore */ }
+          emitObj({ error: e instanceof Error ? e.message : String(e) });
+          emitRaw("[DONE]");
+          if (!fechadoL) { fechadoL = true; try { controller.close(); } catch { /* ignore */ } }
         } finally {
           logUsage(supabaseAdmin, { ...usageBase, tokens_in: inTokLovable, tokens_out: outTokLovable });
           logAiUsage(supabaseAdmin, {
