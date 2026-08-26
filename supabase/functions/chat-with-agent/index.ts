@@ -7,6 +7,7 @@ import { logAiUsage } from "../_shared/ai-logger.ts";
 import { checkBudget } from "../_shared/ai-budget.ts";
 import { buscarDocumentos, blocoContextoDocumental, registrarConsulta, pendenciaLeitura } from "../_shared/docai/search.ts";
 import { MODO_ADVOGADO_BLOCK, blocoEspecialidade, sanitizarPromptAgente } from "../_shared/legal-agent-prompt.ts";
+import { resolveOpenaiModel, openaiCandidates, callOpenaiStream } from "../_shared/ai-orchestrator.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -686,9 +687,60 @@ Deno.serve(async (req) => {
               if (!aiResp.ok) {
                 const t = await aiResp.text();
                 console.error("Anthropic error:", aiResp.status, t);
-                emitObj({ error: `Anthropic ${aiResp.status}: ${t.slice(0, 240)}` });
+
+                // ===== FALLBACK BIDIRECIONAL: Claude falhou → tenta OpenAI =====
+                // Só na primeira tentativa (senão duplicaria texto já escrito).
+                const OPENAI_KEY_FB = Deno.env.get("OPENAI_API_KEY");
+                if (attempt === 0 && OPENAI_KEY_FB) {
+                  const errosFb: string[] = [];
+                  const fb = await callOpenaiStream({
+                    apiKey: OPENAI_KEY_FB,
+                    candidates: openaiCandidates(
+                      Deno.env.get("OPENAI_MODEL_MID") || "gpt-5.6-terra",
+                    ),
+                    systemPrompt,
+                    messages: messages.map((m: any) => ({ role: m.role, content: m.content })),
+                    maxTokens: Math.min(maxTokens, 16384),
+                    temperature,
+                    erros: errosFb,
+                  });
+                  if (fb) {
+                    console.log("[chat-with-agent] fallback Claude→OpenAI:", fb.provider);
+                    const fbReader = fb.stream.getReader();
+                    const fbDec = new TextDecoder();
+                    let fbBuf = "";
+                    let fbDone = false;
+                    while (!fbDone) {
+                      const { value, done } = await fbReader.read();
+                      if (done) break;
+                      fbBuf += fbDec.decode(value, { stream: true });
+                      let i;
+                      while ((i = fbBuf.indexOf("\n")) !== -1) {
+                        let line = fbBuf.slice(0, i);
+                        fbBuf = fbBuf.slice(i + 1);
+                        if (line.endsWith("\r")) line = line.slice(0, -1);
+                        if (!line.startsWith("data: ")) continue;
+                        const j = line.slice(6).trim();
+                        if (!j) continue;
+                        if (j === "[DONE]") { fbDone = true; break; }
+                        try {
+                          const evt = JSON.parse(j);
+                          const d = evt.choices?.[0]?.delta?.content;
+                          if (d) { emitObj({ choices: [{ delta: { content: d } }] }); accumulatedText += d; }
+                          if (typeof evt.usage?.prompt_tokens === "number") totalIn = evt.usage.prompt_tokens;
+                          if (typeof evt.usage?.completion_tokens === "number") totalOut += evt.usage.completion_tokens;
+                        } catch { /* ignore */ }
+                      }
+                    }
+                    if (accumulatedText.trim()) break;
+                  }
+                  console.error("[chat-with-agent] fallback OpenAI também falhou:", errosFb.join(" | "));
+                }
+
+                emitObj({ error: "Não foi possível gerar a resposta agora. Tente novamente em instantes." });
                 break;
               }
+
 
               const reader = aiResp.body!.getReader();
               const decoder = new TextDecoder();
@@ -871,13 +923,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Modelos diretos da OpenAI (sem prefixo de gateway). Ajustável por secret.
-    const OPENAI_MODEL_MAP: Record<string, string> = {
-      "openai/gpt-5.6-sol": Deno.env.get("OPENAI_MODEL_TOP") || "gpt-4o",
-      "openai/gpt-5.6-terra": Deno.env.get("OPENAI_MODEL_MID") || "gpt-4o",
-      "openai/gpt-5.6-luna": Deno.env.get("OPENAI_MODEL_FAST") || "gpt-4o-mini",
-    };
-    const openaiDirectModel = OPENAI_MODEL_MAP[model] || model.replace(/^openai\//, "");
+    // Modelo real da OpenAI resolvido pela camada de orquestração.
+    const openaiDirectModel = resolveOpenaiModel(model);
     const claudeFallbackModel = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
 
     if (webSearchEnabled && !webSearchSupported) {
@@ -889,36 +936,26 @@ Deno.serve(async (req) => {
     }
 
     /**
-     * Chama a IA em cascata: OpenAI direta → OpenAI modelo econômico → Claude
-     * (convertido para SSE OpenAI) → Lovable Gateway (último recurso legado).
+     * Chama a IA em cascata: OpenAI (modelo preferido → irmão econômico →
+     * gpt-4o-mini) → Claude (convertido para SSE OpenAI).
      * Devolve sempre um stream SSE no formato OpenAI.
      */
     async function chamarLLM(msgs: any[]): Promise<{ stream: ReadableStream<Uint8Array>; provider: string } | { erro: string }> {
       const erros: string[] = [];
-      const corpoOpenAI = (m: string) => JSON.stringify({
-        model: m,
-        ...(/^gpt-5/.test(m) ? { max_completion_tokens: maxTokens } : { temperature, max_tokens: maxTokens }),
-        stream: true,
-        stream_options: { include_usage: true },
-        messages: [{ role: "system", content: systemPrompt }, ...msgs],
-      });
 
       if (OPENAI_API_KEY) {
-        for (const m of [openaiDirectModel, "gpt-4o-mini"]) {
-          try {
-            const r = await fetch("https://api.openai.com/v1/chat/completions", {
-              method: "POST",
-              headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
-              body: corpoOpenAI(m),
-            });
-            if (r.ok && r.body) return { stream: r.body, provider: `openai:${m}` };
-            erros.push(`openai ${m} ${r.status}: ${(await r.text()).slice(0, 200)}`);
-          } catch (e) {
-            erros.push(`openai ${m}: ${(e as Error).message}`);
-          }
-          if (openaiDirectModel === "gpt-4o-mini") break;
-        }
+        const r = await callOpenaiStream({
+          apiKey: OPENAI_API_KEY,
+          candidates: openaiCandidates(openaiDirectModel),
+          systemPrompt,
+          messages: msgs,
+          maxTokens,
+          temperature,
+          erros,
+        });
+        if (r) return r;
       }
+
 
       if (ANTHROPIC_API_KEY_FB) {
         try {
