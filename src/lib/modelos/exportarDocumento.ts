@@ -380,15 +380,20 @@ function imagensDoHtml(html: string): string[] {
   return [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
 }
 
-/** Largura útil da faixa em px (docx usa 96 dpi): página menos margens. */
-const larguraFaixaPx = (margens: MargensCm) =>
-  Math.max(200, Math.round(((21 - margens.left - margens.right) / 2.54) * 96));
+/**
+ * A faixa do timbre ocupa a LARGURA TOTAL da folha A4 (sangria), não só a
+ * área útil: usamos a largura da página e recuos negativos iguais às margens
+ * para a imagem tocar as bordas, como no papel original do escritório.
+ */
+const larguraFaixaPx = (orientacao: "retrato" | "paisagem") =>
+  Math.round(((orientacao === "paisagem" ? 29.7 : 21) / 2.54) * 96);
 
 async function faixasDoHtml(
   html: string,
-  margens: MargensCm
+  margens: MargensCm,
+  orientacao: "retrato" | "paisagem" = "retrato"
 ): Promise<Paragraph[]> {
-  const largura = larguraFaixaPx(margens);
+  const largura = larguraFaixaPx(orientacao);
   const saida: Paragraph[] = [];
   for (const url of imagensDoHtml(html)) {
     const bruto = await bytesDeUrl(url);
@@ -398,6 +403,7 @@ async function faixasDoHtml(
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { before: 0, after: 0 },
+        indent: { left: -cmParaTwips(margens.left), right: -cmParaTwips(margens.right) },
         children: [
           new ImageRun({
             type: bruto.type,
@@ -437,8 +443,8 @@ export async function baixarDocx(saida: SaidaDocumento) {
   if (usarTimbrado) {
     const htmlCabecalho = config?.cabecalho_html ?? ident?.cabecalho_html ?? "";
     const htmlRodape = config?.rodape_html ?? ident?.rodape_html ?? "";
-    const faixasTopo = await faixasDoHtml(htmlCabecalho, margens);
-    const faixasBase = await faixasDoHtml(htmlRodape, margens);
+    const faixasTopo = await faixasDoHtml(htmlCabecalho, margens, orientacao);
+    const faixasBase = await faixasDoHtml(htmlRodape, margens, orientacao);
 
     // Faixa gráfica substitui a logo isolada, para não duplicar a marca.
     const logo = faixasTopo.length
@@ -547,6 +553,8 @@ export async function baixarDocx(saida: SaidaDocumento) {
               right: cmParaTwips(margens.right),
               bottom: cmParaTwips(margens.bottom),
               left: cmParaTwips(margens.left),
+              header: 0,
+              footer: 0,
             },
           },
         },
@@ -601,9 +609,19 @@ export function htmlDeImpressao(saida: SaidaDocumento): string {
   [data-alinhamento="center"] { display: block; margin: 0.4rem auto; }
   [data-alinhamento="right"] { display: block; margin: 0.4rem 0 0.4rem auto; }
   [data-quebra-pagina] { break-after: page; page-break-after: always; height: 0; border: 0; }
-  .timbre-topo { text-align: center; margin-bottom: 1rem; }
+  .timbre-topo {
+    text-align: center;
+    margin: -${margens.top}cm -${margens.right}cm 0.8rem -${margens.left}cm;
+  }
+  .timbre-topo img { width: 100%; max-width: none; display: block; }
   .timbre-logo { max-height: 2.4cm; width: auto; }
-  .timbre-base { text-align: center; margin-top: 1.5rem; border-top: 1px solid #ccc; padding-top: 0.4rem; font-size: 9pt; color: #444; }
+  .timbre-base {
+    text-align: center;
+    margin: 1.2rem -${margens.right}cm -${margens.bottom}cm -${margens.left}cm;
+    font-size: 9pt;
+    color: #444;
+  }
+  .timbre-base img { width: 100%; max-width: none; display: block; }
   thead { display: table-header-group; }
   tr, img, table { break-inside: avoid; }
 </style></head>
