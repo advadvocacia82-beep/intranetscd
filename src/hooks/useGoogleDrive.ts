@@ -291,6 +291,91 @@ export async function downloadDriveFile(file: DriveFile) {
 }
 
 /**
+ * Lista recursivamente todos os arquivos (não-pastas) de uma pasta do Drive,
+ * preservando o caminho relativo de subpastas.
+ */
+export interface DriveWalkItem {
+  file: DriveFile;
+  /** Caminho relativo dentro da pasta (ex.: "Contratos/Procuração") — vazio na raiz. */
+  path: string;
+}
+
+export async function walkDriveFolder(folderId: string, maxDepth = 8, maxFiles = 1500): Promise<DriveWalkItem[]> {
+  const itens: DriveWalkItem[] = [];
+  const fila: { id: string; path: string; depth: number }[] = [{ id: folderId, path: "", depth: 0 }];
+  const vistos = new Set([folderId]);
+  while (fila.length && itens.length < maxFiles) {
+    const no = fila.shift()!;
+    const res = (await callProxy("list", { folderId: no.id })) as { files: DriveFile[] };
+    for (const f of res.files ?? []) {
+      if (f.mimeType === FOLDER_MIME) {
+        if (no.depth < maxDepth && !vistos.has(f.id)) {
+          vistos.add(f.id);
+          fila.push({ id: f.id, path: no.path ? `${no.path}/${f.name}` : f.name, depth: no.depth + 1 });
+        }
+        continue;
+      }
+      itens.push({ file: f, path: no.path });
+    }
+  }
+  return itens;
+}
+
+/**
+ * Baixa TODOS os arquivos de uma pasta do Drive (incluindo subpastas) um a um,
+ * do jeito que estão no Drive — sem zip. Nomes levam o prefixo da subpasta.
+ * Arquivos nativos do Google (Docs/Sheets/Slides) são ignorados e reportados.
+ */
+export async function downloadDriveFolder(
+  folder: { id: string; name: string },
+  onProgress?: (info: { done: number; total: number; current: string }) => void,
+): Promise<{ arquivos: number; ignorados: string[] }> {
+  const itens = await walkDriveFolder(folder.id);
+  const ignorados: string[] = [];
+  let done = 0;
+  let baixados = 0;
+  const lote = 3;
+
+  for (let i = 0; i < itens.length; i += lote) {
+    await Promise.all(
+      itens.slice(i, i + lote).map(async ({ file, path }) => {
+        onProgress?.({ done, total: itens.length, current: file.name });
+        if (file.mimeType.startsWith("application/vnd.google-apps.")) {
+          ignorados.push(file.name);
+          done++;
+          return;
+        }
+        try {
+          const data = await callProxy("downloadUrl", { fileId: file.id });
+          const res = await fetch(data.url, { headers: { Authorization: `Bearer ${data.accessToken}` } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          const prefixo = path ? `${path.replace(/[\\/:*?"<>|]/g, "-").split("/").join(" - ")} - ` : "";
+          a.download = prefixo + file.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10_000);
+          baixados++;
+        } catch {
+          ignorados.push(file.name);
+        }
+        done++;
+        onProgress?.({ done, total: itens.length, current: file.name });
+      }),
+    );
+    // pequeno intervalo entre lotes para o navegador não descartar downloads
+    if (i + lote < itens.length) await new Promise((r) => setTimeout(r, 400));
+  }
+
+  if (baixados === 0) throw new Error("Nenhum arquivo pôde ser baixado desta pasta");
+  return { arquivos: baixados, ignorados };
+}
+
+/**
  * Baixa TODOS os arquivos de uma pasta do Drive (incluindo subpastas) em um único .zip.
  * Arquivos nativos do Google (Docs/Sheets/Slides) são ignorados e reportados.
  */
@@ -300,26 +385,7 @@ export async function zipDriveFolder(
 ): Promise<{ arquivos: number; ignorados: string[] }> {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
-
-  // 1) varre recursivamente
-  type Item = { file: DriveFile; path: string };
-  const itens: Item[] = [];
-  const fila: { id: string; path: string; depth: number }[] = [{ id: folder.id, path: "", depth: 0 }];
-  const vistos = new Set([folder.id]);
-  while (fila.length && itens.length < 1500) {
-    const no = fila.shift()!;
-    const res = (await callProxy("list", { folderId: no.id })) as { files: DriveFile[] };
-    for (const f of res.files ?? []) {
-      if (f.mimeType === FOLDER_MIME) {
-        if (no.depth < 8 && !vistos.has(f.id)) {
-          vistos.add(f.id);
-          fila.push({ id: f.id, path: no.path ? `${no.path}/${f.name}` : f.name, depth: no.depth + 1 });
-        }
-        continue;
-      }
-      itens.push({ file: f, path: no.path });
-    }
-  }
+  const itens = await walkDriveFolder(folder.id);
 
   // 2) baixa em lotes
   const ignorados: string[] = [];
