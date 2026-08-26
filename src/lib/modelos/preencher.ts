@@ -35,6 +35,29 @@ export function preencher(
     pendentes.push(p);
   };
 
+  /**
+   * Expressões compostas (qualificação, endereço) devolvem o marcador
+   * `[[Rótulo]]` no lugar do campo que falta no cadastro. Aqui esse resíduo vira
+   * marcador vazio destacado e pendência própria — o buraco fica visível no
+   * papel em vez de sumir no meio da frase.
+   */
+  const tratarResiduos = (valor: string): string => {
+    if (!valor.includes("[[")) return valor;
+    const regex = new RegExp(PADRAO_VARIAVEL.source, "g");
+    return valor.replace(regex, (_m, cru: string) => {
+      const rotulo = cru.trim();
+      const variavel = catalogo.get(normalizarRotulo(rotulo));
+      registrar({
+        rotulo,
+        chave: variavel?.chave ?? null,
+        grupo: variavel?.grupo ?? null,
+        formato: variavel?.formato ?? "texto",
+        motivo: variavel ? (variavel.automatica ? "sem_dado" : "manual") : "desconhecida",
+      });
+      return spanVazia(rotulo);
+    });
+  };
+
   const regex = new RegExp(PADRAO_VARIAVEL.source, "g");
   const resultado = (html ?? "").replace(regex, (_match, cru: string) => {
     const rotulo = cru.trim();
@@ -72,7 +95,7 @@ export function preencher(
     }
 
     const automatico = resolverDetalhado(variavel, contexto);
-    if (automatico.valor) return spanPreenchida(rotulo, automatico.valor);
+    if (automatico.valor) return spanPreenchida(rotulo, tratarResiduos(automatico.valor));
 
     // Automática sem dado: aceita valor informado à mão, se houver.
     const manual =

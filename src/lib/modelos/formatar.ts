@@ -265,8 +265,12 @@ export function formatarValor(valor: unknown, formato: Formato): string {
       return escaparHtml(formatarDataExtenso(valor));
     case "moeda":
       return escaparHtml(formatarMoeda(valor));
-    case "moeda_extenso":
+    case "moeda_extenso": {
+      // Aceita o texto já escrito à mão ("mil e duzentos reais"): quando não há
+      // número para converter, o que a advogada digitou vale.
+      if (paraNumero(valor) === null) return escaparHtml(bruto.trim());
       return escaparHtml(formatarMoedaExtenso(valor));
+    }
     case "numero":
       return escaparHtml(formatarNumero(valor));
     case "bloco":

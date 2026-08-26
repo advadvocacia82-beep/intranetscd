@@ -26,7 +26,7 @@ export const TABELAS_COMPLEMENTO = [TABELA_CLIENTE_COMPL, TABELA_PROCESSO_COMPL]
  * complemento, aquele valor passa a valer sempre — sem sobrescrever o dado
  * sincronizado do ADVBOX. Indexado pela chave da variável.
  */
-const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> = {
+export const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> = {
   cli_rg: { tabela: TABELA_CLIENTE_COMPL, coluna: "rg" },
   cli_nacionalidade: { tabela: TABELA_CLIENTE_COMPL, coluna: "nacionalidade" },
   cli_nome_mae: { tabela: TABELA_CLIENTE_COMPL, coluna: "nome_mae" },
@@ -42,6 +42,7 @@ const COMPLEMENTO_POR_CHAVE: Record<string, { tabela: string; coluna: string }> 
   prc_data_transito: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_transito" },
   prc_data_arquivamento: { tabela: TABELA_PROCESSO_COMPL, coluna: "data_arquivamento" },
 };
+
 
 function limpar(valor: unknown): string {
   if (valor === null || valor === undefined) return "";
@@ -162,33 +163,46 @@ function campoCliente(ctx: ContextoPreenchimento, compl: string, advbox: string)
   return lerColuna(complementoCliente(ctx), compl) || lerColuna(ctx.registros[TABELA_CLIENTE], advbox);
 }
 
-/** Parágrafo forense de qualificação, pulando campos vazios sem vírgula solta. */
+/**
+ * Parágrafo forense de qualificação.
+ *
+ * Campos que a qualificação exige e o cadastro não tem saem como o marcador
+ * `[[Rótulo]]` dentro do texto, em vez de desaparecerem em silêncio: o motor de
+ * preenchimento converte esses resíduos em marcador vazio destacado e em
+ * pendência de "Cadastro incompleto". É o que evita assinar procuração com
+ * qualificação pela metade.
+ */
 function qualificacaoCliente(ctx: ContextoPreenchimento): string {
   const nome = nomeCliente(ctx);
   if (!nome) return "";
   const partes: string[] = [];
+
   const nacionalidade = lerColuna(complementoCliente(ctx), "nacionalidade");
-  if (nacionalidade) partes.push(nacionalidade);
+  partes.push(nacionalidade || "[[Nacionalidade do cliente]]");
+
   const estadoCivil = campoCliente(ctx, "estado_civil", "raw->>'civil_status'");
   if (estadoCivil) partes.push(estadoCivil);
   const profissao = campoCliente(ctx, "profissao", "raw->>'occupation'");
   if (profissao) partes.push(profissao);
 
   const rg = lerColuna(complementoCliente(ctx), "rg");
-  if (rg) partes.push(`portador do RG nº ${rg}`);
+  partes.push(`portador do RG nº ${rg || "[[RG do cliente]]"}`);
 
   const doc = cpfCnpjCliente(ctx);
   if (doc) {
     const digitos = doc.replace(/\D/g, "");
     const rotulo = digitos.length === 14 ? "CNPJ" : "CPF";
     partes.push(`inscrito no ${rotulo} sob o nº ${formatarDocumento(doc)}`);
+  } else {
+    partes.push("inscrito no CPF sob o nº [[CPF/CNPJ do cliente]]");
   }
 
   const endereco = enderecoCliente(ctx);
-  if (endereco) partes.push(`residente e domiciliado na ${endereco}`);
+  partes.push(`residente e domiciliado na ${endereco || "[[Endereço do cliente]]"}`);
 
-  return partes.length ? `${nome.toUpperCase()}, ${partes.join(", ")}` : nome.toUpperCase();
+  return `${nome.toUpperCase()}, ${partes.join(", ")}`;
 }
+
 
 /** Parte contrária: itens de raw->'customers' com origin = 'PARTE CONTRÁRIA'. */
 function parteContraria(ctx: ContextoPreenchimento): string {
