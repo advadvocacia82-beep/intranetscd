@@ -263,9 +263,39 @@ function tabela(el: HTMLTableElement, ctx: ContextoDocx, larguraUtil: number): T
   });
 }
 
+const TAGS_BLOCO = "p,div,table,ul,ol,h1,h2,h3,blockquote,section,article,figure,hr";
+
+/** div/wrapper que embrulha outros blocos precisa ser percorrido, não achatado. */
+function ehEmbrulho(el: HTMLElement): boolean {
+  return !!el.querySelector(":scope > " + TAGS_BLOCO.split(",").join(", :scope > "));
+}
+
 function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Array<Paragraph | Table> {
   const saida: Array<Paragraph | Table> = [];
-  for (const filho of [...raiz.children]) {
+
+  // Texto solto na raiz (HTML sem <p>) viraria documento em branco.
+  if (!raiz.children.length) {
+    const texto = (raiz.textContent ?? "").trim();
+    return [
+      texto
+        ? new Paragraph({ children: runs(raiz, {}, ctx) })
+        : new Paragraph({ children: [new TextRun({ text: "", font: ctx.fonte, size: ctx.tamanho })] }),
+    ];
+  }
+
+  for (const filho of [...raiz.childNodes]) {
+    if (filho.nodeType === Node.TEXT_NODE) {
+      if ((filho.textContent ?? "").trim()) {
+        saida.push(
+          new Paragraph({
+            spacing: { line: 360, after: 120 },
+            children: runs(filho, {}, ctx),
+          })
+        );
+      }
+      continue;
+    }
+    if (filho.nodeType !== Node.ELEMENT_NODE) continue;
     const el = filho as HTMLElement;
     const tag = el.tagName.toLowerCase();
 
@@ -280,6 +310,8 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
           children: runs(el, {}, ctx),
         })
       );
+    } else if (tag === "div" && ehEmbrulho(el)) {
+      saida.push(...blocos(el, ctx, larguraUtil));
     } else if (tag === "p" || tag === "div") {
       saida.push(paragrafo(el, ctx));
     } else if (tag in NIVEIS) {
@@ -311,6 +343,7 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
   if (!saida.length) saida.push(new Paragraph({ children: [new TextRun({ text: "" })] }));
   return saida;
 }
+
 
 async function bytesDeUrl(url?: string | null) {
   if (!url) return null;
