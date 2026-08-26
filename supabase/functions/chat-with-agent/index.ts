@@ -5,11 +5,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { logAiUsage } from "../_shared/ai-logger.ts";
 import { checkBudget } from "../_shared/ai-budget.ts";
+import { buscarDocumentos, blocoContextoDocumental, registrarConsulta } from "../_shared/docai/search.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Expose-Headers": "X-Docai-Sources",
 };
 
 // USD per 1M tokens (input, output)
@@ -248,7 +250,7 @@ Deno.serve(async (req) => {
     }
     const userId = userData.user.id;
 
-    const { agentId, messages, conversationId } = await req.json();
+    const { agentId, messages, conversationId, docaiClientId } = await req.json();
     if (!agentId || !Array.isArray(messages)) {
       return new Response(JSON.stringify({ error: "agentId and messages are required" }), {
         status: 400,
@@ -448,6 +450,46 @@ Deno.serve(async (req) => {
         "Siga a mesma ordem de seções, o mesmo tom e a mesma diagramação, mas com o conteúdo do caso atual. " +
         "Não copie fatos, nomes, números ou valores do modelo.\n";
       console.log("[chat-with-agent] modelo de petição aplicado ao prompt");
+    }
+
+    // ─── Contexto documental do cliente selecionado com @ (leitura real dos arquivos) ───
+    let docaiHeaders: Record<string, string> = {};
+    if (docaiClientId) {
+      try {
+        const clientIdNum = Number(docaiClientId);
+        const ultima = [...messages].reverse().find((m: any) => m.role === "user");
+        const pergunta = typeof ultima?.content === "string"
+          ? ultima.content
+          : (Array.isArray(ultima?.content)
+              ? ultima.content.filter((p: any) => p.type === "text").map((p: any) => p.text).join(" ")
+              : "");
+
+        const { data: clienteDoc } = await supabase
+          .from("advbox_clients").select("name, document").eq("advbox_id", clientIdNum).maybeSingle();
+        const nomeCliente = clienteDoc?.name || `Cliente ${clientIdNum}`;
+
+        const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
+        systemPrompt += blocoContextoDocumental(nomeCliente, resultado);
+        console.log(`[chat-with-agent] docai: cliente ${clientIdNum} — ${resultado.trechosUsados} trechos de ${resultado.fontes.length} arquivos (vetorial=${resultado.vetorial})`);
+
+        docaiHeaders = {
+          "X-Docai-Sources": encodeURIComponent(JSON.stringify({
+            cliente: nomeCliente,
+            fontes: resultado.fontes,
+            trechosUsados: resultado.trechosUsados,
+            totalArquivosIndexados: resultado.totalArquivosIndexados,
+          })),
+          "Access-Control-Expose-Headers": "X-Docai-Sources",
+        };
+
+        await registrarConsulta({
+          userId, clientId: clientIdNum, agentId,
+          query: pergunta, fontes: resultado.fontes, trechos: resultado.trechosUsados,
+        });
+      } catch (e) {
+        console.error("[chat-with-agent] docai falhou:", (e as Error).message);
+        systemPrompt += `\n\n### DOCUMENTOS DO CLIENTE\nNão foi possível consultar os documentos agora (${(e as Error).message}). Informe isso ao usuário e não invente conteúdo.\n`;
+      }
     }
 
     // Helper: convert OpenAI-style content parts to Anthropic format
@@ -675,7 +717,7 @@ Deno.serve(async (req) => {
       });
 
       return new Response(outStream, {
-        headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+        headers: { ...corsHeaders, ...docaiHeaders, "Content-Type": "text/event-stream" },
       });
     }
 
@@ -737,7 +779,7 @@ Deno.serve(async (req) => {
         });
       }, webSearchActive);
       return new Response(stream, {
-        headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+        headers: { ...corsHeaders, ...docaiHeaders, "Content-Type": "text/event-stream" },
       });
     }
 
@@ -898,7 +940,7 @@ Deno.serve(async (req) => {
     });
 
     return new Response(lovableStream, {
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+      headers: { ...corsHeaders, ...docaiHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
     console.error("chat-with-agent error", e);
