@@ -117,7 +117,7 @@ export default function AgentesIA() {
   const { isAdmin } = useUserRole();
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [providerTab, setProviderTab] = useState<"intranet" | "chatgpt">("intranet");
+  
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
