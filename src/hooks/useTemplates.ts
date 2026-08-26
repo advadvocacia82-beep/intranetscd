@@ -30,7 +30,10 @@ export interface TemplateItem {
   updated_at: string;
   deleted_at: string | null;
   favorito: boolean;
+  autor_nome: string | null;
 }
+
+export type ModoVisualizacao = "grade" | "lista";
 
 export interface TemplateFiltros {
   busca: string;
@@ -102,7 +105,7 @@ export function useTemplates(filtros: TemplateFiltros) {
       let query = supabase
         .from("doc_templates")
         .select(
-          "id, nome, slug, conteudo, tipo_id, area_id, publico, papel_timbrado, versao, updated_at, deleted_at, doc_tipos(nome), doc_areas(nome)"
+          "id, nome, slug, conteudo, tipo_id, area_id, publico, papel_timbrado, versao, updated_at, deleted_at, created_by, doc_tipos(nome), doc_areas(nome)"
         )
         .order("updated_at", { ascending: false });
 
@@ -122,6 +125,19 @@ export function useTemplates(filtros: TemplateFiltros) {
 
       const favoritos = new Set((favoritosRes.data ?? []).map((f) => f.template_id));
 
+      // Nome do responsável: uma consulta só, para os autores presentes na lista.
+      const autoresIds = [...new Set((data ?? []).map((r) => r.created_by).filter(Boolean))] as string[];
+      const autores = new Map<string, string>();
+      if (autoresIds.length) {
+        const { data: perfis } = await supabase
+          .from("profiles")
+          .select("user_id, full_name")
+          .in("user_id", autoresIds);
+        (perfis ?? []).forEach((p) => {
+          if (p.full_name) autores.set(p.user_id, p.full_name);
+        });
+      }
+
       return (data ?? []).map((row): TemplateItem => {
         const tipo = row.doc_tipos as { nome: string } | null;
         const area = row.doc_areas as { nome: string } | null;
@@ -140,6 +156,7 @@ export function useTemplates(filtros: TemplateFiltros) {
           updated_at: row.updated_at,
           deleted_at: row.deleted_at,
           favorito: favoritos.has(row.id),
+          autor_nome: row.created_by ? autores.get(row.created_by) ?? null : null,
         };
       });
     },
@@ -150,8 +167,18 @@ export function useTemplates(filtros: TemplateFiltros) {
       const termo = normalizar(filtros.busca);
       return rows.filter((r) => {
         if (filtros.favoritos && !r.favorito) return false;
-        if (termo && !normalizar(r.nome).includes(termo)) return false;
-        return true;
+        if (!termo) return true;
+        // Busca em tempo real: nome, categoria, área, responsável e palavras do corpo.
+        const alvo = normalizar(
+          [
+            r.nome,
+            r.tipo_nome ?? "",
+            r.area_nome ?? "",
+            r.autor_nome ?? "",
+            (r.conteudo ?? "").replace(/<[^>]*>/g, " ").slice(0, 4000),
+          ].join(" ")
+        );
+        return termo.split(" ").every((parte) => alvo.includes(parte));
       });
     },
   });
