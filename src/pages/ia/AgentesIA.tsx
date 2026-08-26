@@ -381,7 +381,8 @@ export default function AgentesIA() {
   };
 
   const openNew = () => {
-    const model = providerTab === "chatgpt" ? "openai/gpt-5.6-sol" : "claude-sonnet-4-6";
+    // A infraestrutura decide o provedor; o padrão é o modelo mais estável.
+    const model = "claude-sonnet-4-6";
     setEditing({
       id: "",
       name: "",
