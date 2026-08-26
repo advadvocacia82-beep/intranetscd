@@ -65,6 +65,29 @@ function formatSize(bytes?: string) {
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
 }
 
+function NavRow({
+  icon: Icon, label, active, onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string; active: boolean; onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+        active
+          ? "bg-muted font-medium text-foreground"
+          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
 export default function ArquivosEscritorio() {
   const status = useDriveStatus();
   const connected = !!status.data?.connected;
