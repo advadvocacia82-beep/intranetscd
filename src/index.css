@@ -293,6 +293,16 @@ html.portal-hc {
   width: 100%;
   height: auto;
 }
+/* Timbre sangrado: ocupa a largura total da folha, colado no topo/base. */
+.modelo-timbre-sangria {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.modelo-timbre-sangria > * {
+  margin: 0;
+}
+
 
 
 .modelo-editor-prose {
