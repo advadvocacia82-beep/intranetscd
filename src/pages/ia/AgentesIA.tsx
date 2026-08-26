@@ -644,28 +644,28 @@ export default function AgentesIA() {
                     <>
                       <button
                         onClick={() => { setEditing(agent); setOpen(true); }}
-                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors"
+                        className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center justify-center"
                         title="Editar"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                       {isAdmin && (
                         <button
                           onClick={() => duplicateMutation.mutate(agent)}
                           disabled={duplicateMutation.isPending}
-                          className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors disabled:opacity-50"
+                          className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50 inline-flex items-center justify-center"
                           title="Duplicar agente (com timbre e arquivos)"
                         >
-                          {duplicateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
+                          {duplicateMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
                         </button>
                       )}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <button
-                            className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-destructive text-[11px] transition-colors"
+                            className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors inline-flex items-center justify-center"
                             title="Excluir"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
