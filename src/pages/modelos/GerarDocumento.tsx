@@ -14,6 +14,8 @@ import {
   FileDown,
   FileText,
   Loader2,
+  Minus,
+  Plus,
   Printer,
   RefreshCw,
 } from "lucide-react";
@@ -181,7 +183,41 @@ function GeradorInterno({
   const margens = useMemo(() => lerMargens(template?.margens), [template?.margens]);
   const orientacao = template?.orientacao === "paisagem" ? "paisagem" : "retrato";
   const usarTimbrado = template?.papel_timbrado ?? true;
-  const larguraFolha = orientacao === "paisagem" ? "29.7cm" : "21cm";
+  /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
+  const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
+
+  /* Zoom: null = ajustar automaticamente à largura disponível. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [escalaAuto, setEscalaAuto] = useState(1);
+  const [alturaFolha, setAlturaFolha] = useState<number | null>(null);
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  const folhaRef = useRef<HTMLDivElement | null>(null);
+  const escala = zoom ?? escalaAuto;
+
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const medir = () => {
+      const disponivel = area.clientWidth - 32;
+      if (disponivel > 0) {
+        setEscalaAuto(Math.min(1, Math.max(0.45, disponivel / larguraFolhaPx)));
+      }
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(area);
+    return () => ro.disconnect();
+  }, [larguraFolhaPx]);
+
+  useEffect(() => {
+    const folha = folhaRef.current;
+    if (!folha) return;
+    const medir = () => setAlturaFolha(folha.offsetHeight);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(folha);
+    return () => ro.disconnect();
+  }, []);
 
   const [nome, setNome] = useState(template?.nome ? `${template.nome}` : "Documento em branco");
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
@@ -444,73 +480,95 @@ function GeradorInterno({
   const totalPendencias = resultado.pendentes.length;
 
   return (
-    <div className="space-y-4 p-4 lg:p-6">
-      {/* Faixa 1 — identificação e ações */}
-      <div className="rounded-2xl border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/modelos")} aria-label="Voltar">
+    <div className="flex min-h-0 flex-col gap-3 p-3 lg:p-5">
+      {/* Faixa 1 — identificação e ações (compacta e fixa) */}
+      <div className="sticky top-0 z-20 rounded-2xl border bg-card/95 px-3 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0"
+            onClick={() => navigate("/modelos")}
+            aria-label="Voltar"
+          >
             <ArrowLeft className="size-4" />
           </Button>
+
           <div className="min-w-0 flex-1">
             <Input
               value={nome}
               onChange={(e) => setNome(e.target.value)}
-              className="h-9 border-none px-0 text-lg font-semibold shadow-none focus-visible:ring-0"
+              className="h-7 truncate border-none px-0 text-base font-semibold shadow-none focus-visible:ring-0"
               aria-label="Nome do documento"
             />
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              {template ? (
-                <>
-                  <FileText className="size-3" /> Modelo: {template.nome}
-                </>
-              ) : (
-                "Documento em branco"
-              )}
-              {isFetching && <Loader2 className="size-3 animate-spin" />}
+            <p className="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
+              <FileText className="size-3 shrink-0" />
+              <span className="truncate">
+                {template ? `Modelo: ${template.nome}` : "Documento em branco"}
+              </span>
+              {isFetching && <Loader2 className="size-3 shrink-0 animate-spin" />}
             </p>
           </div>
 
-          <Badge variant={totalPendencias ? "destructive" : "secondary"}>
+          <Badge
+            variant={totalPendencias ? "destructive" : "secondary"}
+            className="hidden shrink-0 sm:inline-flex"
+          >
             {totalPendencias
               ? `${totalPendencias} pendência${totalPendencias > 1 ? "s" : ""}`
               : "Sem pendências"}
           </Badge>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={salvarNaNuvem} disabled={salvando}>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 px-2"
+              onClick={salvarNaNuvem}
+              disabled={salvando}
+              title="Salvar em Documentos gerados"
+            >
               {salvando ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
               ) : (
-                <CloudUpload className="mr-2 size-4" />
+                <CloudUpload className="size-4" />
               )}
-              Salvar na nuvem
+              <span className="ml-1.5 hidden xl:inline">Salvar</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={exportarDocx} disabled={exportando === "docx"}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2"
+              onClick={exportarDocx}
+              disabled={exportando === "docx"}
+              title="Baixar .docx"
+            >
               {exportando === "docx" ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
               ) : (
-                <FileDown className="mr-2 size-4" />
+                <FileDown className="size-4" />
               )}
-              Baixar .docx
+              <span className="ml-1.5 hidden lg:inline">.docx</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={exportarPdf}>
-              <FileDown className="mr-2 size-4" />
-              Baixar .pdf
-            </Button>
-            <Button size="sm" onClick={exportarPdf}>
-              <Printer className="mr-2 size-4" />
-              Imprimir
+            <Button
+              size="sm"
+              className="h-8 px-2.5"
+              onClick={exportarPdf}
+              title="PDF ou impressão"
+            >
+              <Printer className="size-4" />
+              <span className="ml-1.5 hidden lg:inline">PDF / Imprimir</span>
             </Button>
           </div>
         </div>
 
         {sujo && (
-          <Alert className="mt-3">
-            <AlertTitle className="text-sm">Você editou o texto à mão</AlertTitle>
-            <AlertDescription className="flex flex-wrap items-center gap-3 text-xs">
+          <Alert className="mt-2 py-2">
+            <AlertTitle className="text-xs">Você editou o texto à mão</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center gap-2 text-[11px]">
               O preenchimento automático está pausado para não apagar suas alterações.
-              <Button size="sm" variant="outline" onClick={reaplicar}>
-                <RefreshCw className="mr-2 size-3.5" />
+              <Button size="sm" variant="outline" className="h-7" onClick={reaplicar}>
+                <RefreshCw className="mr-1.5 size-3.5" />
                 Reaplicar preenchimento
               </Button>
             </AlertDescription>
@@ -518,13 +576,66 @@ function GeradorInterno({
         )}
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card">
-          {editor && <EditorToolbar editor={editor} />}
+      <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card">
+          {editor && (
+            <div className="overflow-x-auto border-b [&::-webkit-scrollbar]:h-1.5 [&>div]:flex-nowrap [&>div]:border-b-0">
+              <EditorToolbar editor={editor} />
+            </div>
+          )}
 
-          <div className="max-h-[72vh] overflow-auto bg-muted/40 px-4 py-6">
-            <div className="mx-auto" style={{ width: larguraFolha }}>
-              <div className="modelo-folha" style={{ width: larguraFolha }}>
+          <div className="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-1.5">
+            <span className="text-[11px] text-muted-foreground">
+              Folha A4 {orientacao === "paisagem" ? "paisagem" : "retrato"} — visual igual ao arquivo
+              final
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
+                aria-label="Reduzir zoom"
+              >
+                <Minus className="size-3.5" />
+              </Button>
+              <button
+                type="button"
+                onClick={() => setZoom(null)}
+                className="min-w-[3.2rem] rounded-md px-1 text-[11px] font-medium tabular-nums text-muted-foreground hover:bg-muted"
+                title="Ajustar à largura"
+              >
+                {Math.round(escala * 100)}%
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={() => setZoom((z) => Math.min(1.6, Number(((z ?? escala) + 0.1).toFixed(2))))}
+                aria-label="Aumentar zoom"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <div ref={areaRef} className="max-h-[calc(100vh-14rem)] overflow-auto bg-muted/40 p-4">
+            <div
+              className="mx-auto"
+              style={{
+                width: `${larguraFolhaPx * escala}px`,
+                height: alturaFolha ? `${alturaFolha * escala}px` : undefined,
+              }}
+            >
+              <div
+                className="modelo-folha"
+                ref={folhaRef}
+                style={{
+                  width: `${larguraFolhaPx}px`,
+                  transform: `scale(${escala})`,
+                  transformOrigin: "top left",
+                }}
+              >
                 {template?.marca_dagua?.trim() && (
                   <div className="modelo-marca-dagua">{template.marca_dagua}</div>
                 )}
@@ -571,6 +682,7 @@ function GeradorInterno({
           carregando={isFetching}
         />
       </div>
+
 
       <CompletarCadastroDialog
         aberto={dialogComplemento}
