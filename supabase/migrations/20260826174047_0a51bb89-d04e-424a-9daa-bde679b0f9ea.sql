@@ -1,0 +1,12 @@
+GRANT SELECT ON public.docai_client_folders TO authenticated;
+GRANT ALL ON public.docai_client_folders TO service_role;
+GRANT SELECT ON public.docai_files TO authenticated;
+GRANT ALL ON public.docai_files TO service_role;
+GRANT SELECT ON public.docai_chunks TO authenticated;
+GRANT ALL ON public.docai_chunks TO service_role;
+GRANT SELECT ON public.docai_engine_state TO authenticated;
+GRANT ALL ON public.docai_engine_state TO service_role;
+GRANT SELECT, INSERT, UPDATE ON public.docai_queue TO authenticated;
+GRANT ALL ON public.docai_queue TO service_role;
+GRANT SELECT ON public.docai_query_log TO authenticated;
+GRANT ALL ON public.docai_query_log TO service_role;
