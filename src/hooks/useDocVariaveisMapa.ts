@@ -36,7 +36,19 @@ export function useVariaveisMapa() {
         )
         .order("ordem", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((row: Record<string, unknown>) => ({ ...(row as any) }) as any => ({
+      type LinhaVar = {
+        id: string;
+        grupo: string;
+        chave: string;
+        rotulo: string;
+        rotulo_norm: string | null;
+        formato: string | null;
+        automatica: boolean;
+        origem_tabela: string | null;
+        origem_coluna: string | null;
+        origem_expressao: string | null;
+      };
+      return ((data ?? []) as unknown as LinhaVar[]).map((row) => ({
         id: row.id,
         grupo: row.grupo,
         chave: row.chave,
