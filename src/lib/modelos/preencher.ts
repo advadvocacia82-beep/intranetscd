@@ -20,9 +20,13 @@ function deveDestacar(chave: string | null, rotulo: string): boolean {
 }
 
 function spanPreenchida(rotulo: string, valor: string, destacar = false): string {
-  const conteudo = destacar ? `<strong>${valor}</strong>` : valor;
+  // Só destaca valor curto e sem HTML: blocos e qualificações inteiras
+  // continuam com o negrito original do modelo.
+  const podeNegrito = destacar && !/[<>]/.test(valor) && valor.length <= 120;
+  const conteudo = podeNegrito ? `<strong>${valor}</strong>` : valor;
   return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${conteudo}</span>`;
 }
+
 
 function spanVazia(rotulo: string): string {
   const seguro = escaparHtml(rotulo);
