@@ -424,6 +424,44 @@ export default function ArquivosEscritorio() {
               </>
             )}
 
+            {/* Status Drive compacto + ações admin */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="ml-auto flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
+                  title={status.data?.email || "Drive conectado"}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Drive
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-medium text-emerald-600">
+                    <Plug className="h-3 w-3" /> Conectado
+                  </div>
+                  {status.data?.email && (
+                    <div className="mt-0.5 truncate" title={status.data.email}>{status.data.email}</div>
+                  )}
+                </div>
+                {status.data?.is_admin && !official.data?.configured && !official.isLoading && (
+                  <DropdownMenuItem onClick={() => refreshOfficial.mutate()} disabled={refreshOfficial.isPending}>
+                    <RefreshCw className={cn("mr-2 h-3.5 w-3.5", refreshOfficial.isPending && "animate-spin")} />
+                    Revalidar pasta oficial
+                  </DropdownMenuItem>
+                )}
+                {status.data?.is_admin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>
+                      <Unplug className="mr-2 h-3.5 w-3.5" /> Desconectar (admin)
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
           </div>
 
           {/* Breadcrumbs */}
