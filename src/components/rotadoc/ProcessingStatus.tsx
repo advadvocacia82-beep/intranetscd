@@ -3,6 +3,8 @@ import { Loader2, CheckCircle2, FileText, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ETA_TICK_MS, textoConcluidoEm, textoTempoRestante } from '@/lib/eta';
+import { Eye } from 'lucide-react';
+import { ResultadoPreviewDialog, type PreviewAlvo } from '@/components/rotadoc/ResultadoPreviewDialog';
 
 interface ProcessedDocument { name: string; url: string; pageCount: number; }
 
@@ -21,6 +23,7 @@ export const ProcessingStatus = ({
   isProcessing, processedDocuments, processingProgress, elapsedMs, onDownload, onDownloadAll, onReset,
 }: Props) => {
   const [agora, setAgora] = useState(() => Date.now());
+  const [previa, setPrevia] = useState<PreviewAlvo | null>(null);
 
   useEffect(() => {
     if (!isProcessing) return;
@@ -98,12 +101,23 @@ export const ProcessingStatus = ({
                 </p>
               </div>
             </div>
-            <Button onClick={() => onDownload(doc.url, doc.name)} variant="outline" size="sm">
-              Baixar
-            </Button>
+            <div className="flex gap-2 shrink-0">
+              <Button onClick={() => setPrevia({ name: doc.name, url: doc.url })} variant="secondary" size="sm">
+                <Eye className="w-4 h-4 mr-1.5" /> Ver prévia
+              </Button>
+              <Button onClick={() => onDownload(doc.url, doc.name)} variant="outline" size="sm">
+                Baixar
+              </Button>
+            </div>
           </div>
         ))}
       </div>
+
+      <ResultadoPreviewDialog
+        alvo={previa}
+        onClose={() => setPrevia(null)}
+        onDownload={(a) => onDownload(a.url!, a.name)}
+      />
     </div>
   );
 };

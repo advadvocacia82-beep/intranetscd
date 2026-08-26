@@ -14,8 +14,9 @@ import { saveAs } from "file-saver";
 import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
-  PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck,
+  PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck, Eye,
 } from "lucide-react";
+import { ResultadoPreviewDialog, type PreviewAlvo } from "@/components/rotadoc/ResultadoPreviewDialog";
 import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, type ResultFile } from "@/lib/rotadoc-ops";
@@ -61,6 +62,7 @@ export default function RotaDocFerramentas() {
   const [pct, setPct] = useState(0);
   const [etapa, setEtapa] = useState("");
   const [results, setResults] = useState<ResultFile[]>([]);
+  const [previa, setPrevia] = useState<PreviewAlvo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // opções
@@ -198,7 +200,9 @@ export default function RotaDocFerramentas() {
       }
       setResults(out);
       setPct(100);
-      toast.success("Pronto! Baixe o resultado abaixo.");
+      // Abre a prévia automaticamente para o usuário conferir antes de baixar
+      if (out.length === 1) setPrevia({ name: out[0].name, blob: out[0].blob });
+      toast.success("Pronto! Confira a prévia antes de baixar.");
     } catch (e: any) {
       console.error("[RotaDoc]", e);
       toast.error(e?.message || "Não foi possível concluir a operação");
@@ -552,9 +556,14 @@ export default function RotaDocFerramentas() {
                   {results.map((r, i) => (
                     <div key={i} className="flex items-center justify-between gap-3 rounded-xl border p-3">
                       <p className="text-sm truncate">{r.name}</p>
-                      <Button size="sm" variant="outline" onClick={() => saveAs(r.blob, r.name)}>
-                        <Download className="h-4 w-4 mr-1.5" /> Baixar
-                      </Button>
+                      <div className="flex gap-2 shrink-0">
+                        <Button size="sm" variant="secondary" onClick={() => setPrevia({ name: r.name, blob: r.blob })}>
+                          <Eye className="h-4 w-4 mr-1.5" /> Ver prévia
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => saveAs(r.blob, r.name)}>
+                          <Download className="h-4 w-4 mr-1.5" /> Baixar
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -572,6 +581,12 @@ export default function RotaDocFerramentas() {
           )}
         </div>
       )}
+
+      <ResultadoPreviewDialog
+        alvo={previa}
+        onClose={() => setPrevia(null)}
+        onDownload={(a) => a.blob && saveAs(a.blob, a.name)}
+      />
     </ModulePage>
   );
 }
