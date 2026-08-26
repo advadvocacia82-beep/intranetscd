@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Plus, Bot, MessageSquare, Pencil, Trash2, Search, Heart, Briefcase, Shield, Banknote, FileCheck, Languages, Sparkles, Loader2, Upload, X as XIcon, Copy, Globe } from "lucide-react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
 import { toast } from "sonner";
 import AgentFilesSection from "@/components/ia/AgentFilesSection";
 import { TagsInput } from "@/components/ui/tags-input";
@@ -117,7 +117,7 @@ export default function AgentesIA() {
   const { isAdmin } = useUserRole();
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [providerTab, setProviderTab] = useState<"intranet" | "chatgpt">("intranet");
+  
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [open, setOpen] = useState(false);
@@ -292,19 +292,16 @@ export default function AgentesIA() {
     onError: (e: any) => toast.error(e?.message || "Falha ao duplicar"),
   });
 
-  const isChatGPT = (a: Agent) => (a.provider ?? deriveProvider(a.model)) === "openai";
-  const filtered = agents.filter((a) => {
+  // Provedor de IA é decisão de infraestrutura — não separa nem aparece na lista.
+  const visiveis = agents.filter((a) => a.is_active || isAdmin || a.owner_id === user?.id);
+  const filtered = visiveis.filter((a) => {
     const matchesSearch =
       (a.name ?? "").toLowerCase().includes(search.toLowerCase()) ||
       (a.description ?? "").toLowerCase().includes(search.toLowerCase());
     const matchesCat = activeCategory === "all" || a.category === activeCategory;
-    const matchesProvider = providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a);
     const matchesTags = selectedTags.length === 0 || selectedTags.every((t) => (a.tags ?? []).includes(t));
-    const canSee = a.is_active || isAdmin || a.owner_id === user?.id;
-    return matchesSearch && matchesCat && matchesProvider && matchesTags && canSee;
+    return matchesSearch && matchesCat && matchesTags;
   });
-  const intranetCount = agents.filter((a) => !isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
-  const chatgptCount = agents.filter((a) => isChatGPT(a) && (a.is_active || isAdmin || a.owner_id === user?.id)).length;
   const allTags = Array.from(new Set(agents.flatMap((a) => a.tags ?? []))).sort();
 
   const handleGenerate = async () => {
@@ -384,7 +381,8 @@ export default function AgentesIA() {
   };
 
   const openNew = () => {
-    const model = providerTab === "chatgpt" ? "openai/gpt-5.6-sol" : "claude-sonnet-4-6";
+    // A infraestrutura decide o provedor; o padrão é o modelo mais estável.
+    const model = "claude-sonnet-4-6";
     setEditing({
       id: "",
       name: "",
@@ -493,166 +491,152 @@ export default function AgentesIA() {
 
   return (
     <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Bot className="h-8 w-8 text-primary" />
-            Agentes de IA
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            Especialistas virtuais com conhecimento focado em áreas jurídicas
-          </p>
+      {/* Cabeçalho */}
+      <div className="flex items-start justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+            <Bot className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Agentes de IA</h1>
+            <p className="text-sm text-muted-foreground">
+              {visiveis.length} especialistas jurídicos disponíveis
+            </p>
+          </div>
         </div>
-        <Button onClick={openNew}>
+        <Button onClick={openNew} className="bg-emerald-600 hover:bg-emerald-700 text-white">
           <Plus className="h-4 w-4 mr-2" /> Novo agente
         </Button>
       </div>
 
-
-      <div className="flex flex-col md:flex-row md:items-center gap-3">
-        <div className="relative flex-1 max-w-md">
+      {/* Busca + filtro de área */}
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="relative w-full lg:max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Buscar agente..."
+            placeholder="Buscar especialista..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-10"
+            className="pl-9 h-9 rounded-xl"
           />
         </div>
-      </div>
-
-      <Tabs value={providerTab} onValueChange={(v) => setProviderTab(v as "intranet" | "chatgpt")}>
-        <TabsList>
-          <TabsTrigger value="intranet">Intranet ({intranetCount})</TabsTrigger>
-          <TabsTrigger value="chatgpt">ChatGPT ({chatgptCount})</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      <Tabs value={activeCategory} onValueChange={setActiveCategory}>
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="all">Todos ({filtered.length})</TabsTrigger>
-          {CATEGORIES.map((c) => {
-            const count = agents.filter((a) => a.category === c.value && (providerTab === "chatgpt" ? isChatGPT(a) : !isChatGPT(a))).length;
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          {[{ value: "all", label: "Todos" }, ...CATEGORIES].map((c) => {
+            const count =
+              c.value === "all"
+                ? visiveis.length
+                : visiveis.filter((a) => a.category === c.value).length;
             if (count === 0) return null;
-            return (
-              <TabsTrigger key={c.value} value={c.value}>
-                {c.label} ({count})
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
-      </Tabs>
-
-      {allTags.length > 0 && (
-        <div className="flex items-center flex-wrap gap-1.5">
-          <span className="text-xs text-muted-foreground mr-1">Tags:</span>
-          {allTags.map((t) => {
-            const active = selectedTags.includes(t);
+            const active = activeCategory === c.value;
             return (
               <button
-                key={t}
+                key={c.value}
                 type="button"
-                onClick={() => setSelectedTags(active ? selectedTags.filter((x) => x !== t) : [...selectedTags, t])}
-                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${
+                onClick={() => setActiveCategory(c.value)}
+                className={`shrink-0 text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ${
                   active
-                    ? "bg-violet-600 text-white border-violet-600"
-                    : "bg-transparent text-muted-foreground border-border hover:border-violet-400"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-transparent text-muted-foreground border-border hover:border-emerald-500/50 hover:text-foreground"
                 }`}
               >
-                {t}
+                {c.label} <span className="opacity-60">{count}</span>
               </button>
             );
           })}
-          {selectedTags.length > 0 && (
+        </div>
+      </div>
+
+
+      {allTags.length > 0 && selectedTags.length > 0 && (
+        <div className="flex items-center flex-wrap gap-1.5">
+          {selectedTags.map((t) => (
             <button
+              key={t}
               type="button"
-              onClick={() => setSelectedTags([])}
-              className="text-[11px] px-2 py-0.5 rounded-full text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+              onClick={() => setSelectedTags(selectedTags.filter((x) => x !== t))}
+              className="text-[11px] px-2 py-0.5 rounded-full border bg-emerald-600 text-white border-emerald-600 inline-flex items-center gap-1"
             >
-              <XIcon className="h-3 w-3" /> limpar
+              #{t} <XIcon className="h-3 w-3" />
             </button>
-          )}
+          ))}
+          <button
+            type="button"
+            onClick={() => setSelectedTags([])}
+            className="text-[11px] px-2 py-0.5 text-muted-foreground hover:text-foreground"
+          >
+            limpar
+          </button>
         </div>
       )}
 
       {isLoading ? (
-        <p className="text-muted-foreground">Carregando...</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-[132px] rounded-2xl border border-border bg-card animate-pulse" />
+          ))}
+        </div>
       ) : filtered.length === 0 ? (
-        <Card>
-          <CardContent className="p-12 text-center text-muted-foreground">
-            Nenhum agente encontrado.
+        <Card className="rounded-2xl border-dashed">
+          <CardContent className="p-14 text-center">
+            <Bot className="h-8 w-8 mx-auto text-muted-foreground/40 mb-3" />
+            <p className="text-sm text-muted-foreground">Nenhum especialista encontrado.</p>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 auto-rows-fr">
           {filtered.map((agent) => {
             const Icon = ICONS[agent.icon] ?? Bot;
             const isOwner = agent.owner_id === user?.id;
             const canEdit = isOwner || isAdmin;
-            const circleClass = CATEGORY_CIRCLE[agent.category] ?? CATEGORY_CIRCLE.geral;
-            const pillClass = CATEGORY_PILL[agent.category] ?? CATEGORY_PILL.geral;
             const catLabel = CATEGORIES.find((c) => c.value === agent.category)?.label ?? agent.category;
             return (
               <div
                 key={agent.id}
-                className="flex flex-col items-center text-center gap-1 rounded-xl border border-border bg-card px-3.5 py-3 transition-all hover:border-violet-500 hover:-translate-y-0.5"
-                style={{ maxHeight: 220 }}
+                className="group relative flex h-full flex-col rounded-2xl border border-border bg-card p-4 transition-all hover:border-emerald-500/60 hover:shadow-sm"
               >
-                {/* Badge Público/Privado */}
-                <span
-                  className={`self-end text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
-                    agent.is_public
-                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                      : "bg-pink-100 text-pink-900 dark:bg-pink-900/40 dark:text-pink-300"
-                  }`}
-                >
-                  {agent.is_public ? "Público" : "Privado"}
-                </span>
-
-                {/* Avatar customizado OU ícone */}
-                {agent.avatar_url ? (
-                  <img
-                    src={agent.avatar_url}
-                    alt={agent.name}
-                    className="h-11 w-11 rounded-full object-cover mb-0.5 border border-border"
-                  />
-                ) : (
-                  <div
-                    className={`h-11 w-11 rounded-full flex items-center justify-center mb-0.5 ${circleClass}`}
-                    style={{ color: agent.color }}
-                  >
-                    <Icon className="h-5 w-5" />
+                {/* Cabeçalho: ícone + nome */}
+                <div className="flex items-start gap-3">
+                  {agent.avatar_url ? (
+                    <img
+                      src={agent.avatar_url}
+                      alt={agent.name}
+                      className="h-10 w-10 shrink-0 rounded-xl object-cover border border-border"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 shrink-0 rounded-xl bg-muted flex items-center justify-center text-muted-foreground group-hover:bg-emerald-500/10 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                      <Icon className="h-[18px] w-[18px]" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium leading-snug text-foreground line-clamp-2">
+                      {agent.name}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{catLabel}</div>
                   </div>
-                )}
-
-                {/* Nome */}
-                <div className="text-[13px] font-medium leading-snug text-foreground line-clamp-1">
-                  {agent.name}
+                  {agent.is_active ? (
+                    <span
+                      className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+                      title="Disponível"
+                    />
+                  ) : (
+                    <span
+                      className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/40"
+                      title="Inativo"
+                    />
+                  )}
                 </div>
 
                 {/* Descrição */}
-                <div className="text-[11px] text-muted-foreground leading-snug line-clamp-1">
-                  {agent.description || "—"}
-                </div>
+                <p className="mt-2.5 text-xs text-muted-foreground leading-relaxed line-clamp-2 min-h-[2rem]">
+                  {agent.description || "Especialista jurídico."}
+                </p>
 
-                {/* Categoria + tags */}
-                <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5 mb-2">
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${pillClass}`}>
-                    {catLabel}
-                  </span>
-                  {(agent.tags ?? []).slice(0, 3).map((t) => (
-                    <span key={t} className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                      #{t}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Botões */}
-                <div className="flex gap-1.5 w-full mt-auto">
+                {/* Ações */}
+                <div className="mt-auto pt-3.5 flex items-center gap-1.5">
                   <button
                     onClick={() => navigate(`/ia/agentes/${agent.id}`)}
                     disabled={!agent.is_active}
-                    className="flex-1 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center"
                   >
                     Conversar
                   </button>
@@ -660,28 +644,28 @@ export default function AgentesIA() {
                     <>
                       <button
                         onClick={() => { setEditing(agent); setOpen(true); }}
-                        className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors"
+                        className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center justify-center"
                         title="Editar"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                       {isAdmin && (
                         <button
                           onClick={() => duplicateMutation.mutate(agent)}
                           disabled={duplicateMutation.isPending}
-                          className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-foreground text-[11px] transition-colors disabled:opacity-50"
+                          className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50 inline-flex items-center justify-center"
                           title="Duplicar agente (com timbre e arquivos)"
                         >
-                          {duplicateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Copy className="h-3 w-3" />}
+                          {duplicateMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
                         </button>
                       )}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <button
-                            className="px-2.5 py-1.5 rounded-md border border-border bg-transparent text-muted-foreground hover:text-destructive text-[11px] transition-colors"
+                            className="h-8 w-8 shrink-0 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors inline-flex items-center justify-center"
                             title="Excluir"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
@@ -772,7 +756,12 @@ export default function AgentesIA() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Modelo <span className="text-[10px] text-muted-foreground">({editing.provider ?? deriveProvider(editing.model) ?? "—"})</span></Label>
+                  <Label>
+                    Motor de IA{" "}
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      (interno — não aparece para os usuários)
+                    </span>
+                  </Label>
                   <Select
                     value={editing.model}
                     onValueChange={handleModelChange}
