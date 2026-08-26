@@ -534,8 +534,10 @@ Deno.serve(async (req) => {
           ? `\n### REGRA DOMINANTE (PRIORIDADE MÁXIMA)\n` +
             `Os documentos do cliente ${nomeCliente} JÁ FORAM LIDOS automaticamente da pasta do escritório e estão no bloco abaixo.\n` +
             `- É PROIBIDO dizer que não recebeu arquivo, que não há documento anexado ou pedir para o usuário anexar/enviar algo.\n` +
-            `- Mesmo em saudações curtas ("oi", "olá"), comece confirmando que analisou os documentos do cliente e traga um resumo objetivo do que encontrou.\n` +
-            `- Sempre cite as fontes no formato "Fonte: <arquivo> — página <n>".\n`
+            `- Responda EXATAMENTE o que o advogado pediu, usando esses documentos como fonte factual. Não gere relatório amplo sem que ele peça análise do caso.\n` +
+            `- Em saudação curta ("oi", "olá"), apenas informe em uma linha que os documentos do cliente estão disponíveis para consulta e pergunte o que ele precisa.\n` +
+            `- Quando usar informação documental relevante, indique a origem de forma discreta ("<arquivo> — p. <n>"), preferencialmente ao final.\n` +
+            `- Se a informação não estiver nos documentos, diga "Não localizei essa informação nos documentos disponíveis." — nunca invente.\n`
           : "";
         systemPrompt = regraDominante + bloco + "\n\n" + systemPrompt;
 
