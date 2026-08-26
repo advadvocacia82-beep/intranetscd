@@ -38,6 +38,7 @@ import {
   ClipboardList,
   FileSignature,
   FileStack,
+  Library,
   GraduationCap,
 
 } from "lucide-react";
