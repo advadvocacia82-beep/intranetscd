@@ -32,7 +32,7 @@ import {
   useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
   useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
   useOfficialFolder, useRefreshOfficialFolder, useClassifyFile, useFileCategoryBadges,
-  downloadDriveFile, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
+  downloadDriveFile, zipDriveFolder, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
   type Classification,
 } from "@/hooks/useGoogleDrive";
 import {
@@ -107,6 +107,7 @@ export default function ArquivosEscritorio() {
   const [reviewState, setReviewState] = useState<{ file: DriveFile; result: Classification } | null>(null);
   const [moveCategoryTarget, setMoveCategoryTarget] = useState<DriveFile | null>(null);
   const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [zipping, setZipping] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // Diálogos
@@ -195,6 +196,29 @@ export default function ArquivosEscritorio() {
     : view === "files" ? list.isLoading
     : view === "recent" ? recent.isLoading
     : trash.isLoading;
+
+  async function baixarPastaZip(folder: { id: string; name: string }) {
+    if (folder.id === "root") {
+      toast.error("Abra uma pasta (ex.: a do cliente) para baixar tudo");
+      return;
+    }
+    setZipping("Preparando...");
+    const t = toast.loading(`Compactando "${folder.name}"...`);
+    try {
+      const { arquivos, ignorados } = await zipDriveFolder(folder, ({ done, total }) => {
+        setZipping(total ? `${done}/${total}` : "Lendo...");
+      });
+      toast.success(
+        `${arquivos} arquivo(s) baixados em .zip` +
+          (ignorados.length ? ` · ${ignorados.length} ignorado(s)` : ""),
+        { id: t },
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Falha ao baixar a pasta", { id: t });
+    } finally {
+      setZipping(null);
+    }
+  }
 
   function openFile(f: DriveFile) {
     if (f.mimeType === FOLDER_MIME) {
@@ -412,6 +436,19 @@ export default function ArquivosEscritorio() {
                 >
                   <Sparkles className="mr-2 h-4 w-4" /> Organizar com IA
                 </Button>
+                <Button
+                  variant="outline"
+                  disabled={!!zipping}
+                  title="Baixa todos os arquivos desta pasta (e subpastas) em um .zip"
+                  onClick={() => baixarPastaZip(currentFolder)}
+                >
+                  {zipping ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" />
+                  )}
+                  {zipping ? zipping : "Baixar tudo (.zip)"}
+                </Button>
                 <Button onClick={() => setOpenUpload(true)}>
                   <Upload className="mr-2 h-4 w-4" /> Upload
                 </Button>
@@ -472,6 +509,7 @@ export default function ArquivosEscritorio() {
                 onDeleteForever={setDeleteForeverTarget}
                 onClassify={handleClassify}
                 onMoveCategory={setMoveCategoryTarget}
+                onZipFolder={baixarPastaZip}
               />
             )}
           </div>
@@ -558,6 +596,7 @@ interface FilesAreaProps {
   onDeleteForever: (f: DriveFile) => void;
   onClassify: (f: DriveFile) => void;
   onMoveCategory: (f: DriveFile) => void;
+  onZipFolder: (f: DriveFile) => void;
 }
 
 function FilesArea(props: FilesAreaProps) {
@@ -590,6 +629,7 @@ function FilesArea(props: FilesAreaProps) {
     onDeleteForever: () => props.onDeleteForever(f),
     onClassify: () => props.onClassify(f),
     onMoveCategory: () => props.onMoveCategory(f),
+    onZipFolder: () => props.onZipFolder(f),
   });
 
   if (viewMode === "grid") {
@@ -621,11 +661,12 @@ interface FileItemProps {
   onDeleteForever: () => void;
   onClassify: () => void;
   onMoveCategory: () => void;
+  onZipFolder: () => void;
 }
 
 function FileCard({
   file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
-  onClassify, onMoveCategory,
+  onClassify, onMoveCategory, onZipFolder,
 }: FileItemProps) {
 
   const Icon = fileIcon(file.mimeType);
@@ -680,6 +721,11 @@ function FileCard({
                 <Download className="mr-2 h-4 w-4" /> Baixar
               </DropdownMenuItem>
             )}
+            {!inTrash && isFolder && (
+              <DropdownMenuItem onClick={onZipFolder}>
+                <Download className="mr-2 h-4 w-4" /> Baixar pasta (.zip)
+              </DropdownMenuItem>
+            )}
             {!inTrash && !isFolder && (
               <>
                 <DropdownMenuSeparator />
@@ -726,7 +772,7 @@ function FileCard({
 
 function FileRow({
   file, inTrash, badge, classifying, onOpen, onRename, onMove, onTrash, onDeleteForever,
-  onClassify, onMoveCategory,
+  onClassify, onMoveCategory, onZipFolder,
 }: FileItemProps) {
   const Icon = fileIcon(file.mimeType);
   const isFolder = file.mimeType === FOLDER_MIME;
@@ -763,6 +809,11 @@ function FileRow({
           {!inTrash && !isFolder && (
             <DropdownMenuItem onClick={() => downloadDriveFile(file)}>
               <Download className="mr-2 h-4 w-4" /> Baixar
+            </DropdownMenuItem>
+          )}
+          {!inTrash && isFolder && (
+            <DropdownMenuItem onClick={onZipFolder}>
+              <Download className="mr-2 h-4 w-4" /> Baixar pasta (.zip)
             </DropdownMenuItem>
           )}
           {!inTrash && !isFolder && <>
