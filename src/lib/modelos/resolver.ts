@@ -194,7 +194,7 @@ function qualificacaoCliente(ctx: ContextoPreenchimento): string {
     const rotulo = digitos.length === 14 ? "CNPJ" : "CPF";
     partes.push(`inscrito no ${rotulo} sob o nº ${formatarDocumento(doc)}`);
   } else {
-    partes.push("inscrito no CPF sob o nº [[CPF ou CNPJ do cliente]]");
+    partes.push("inscrito no CPF sob o nº [[CPF/CNPJ do cliente]]");
   }
 
   const endereco = enderecoCliente(ctx);
