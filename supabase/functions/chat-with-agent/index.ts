@@ -19,6 +19,10 @@ const PRICING: Record<string, { in: number; out: number }> = {
   "claude-opus-4-8": { in: 15, out: 75 },
   "claude-sonnet-4-6": { in: 3, out: 15 },
   "claude-haiku-4-5": { in: 1, out: 5 },
+  "openai/gpt-5.6-sol": { in: 1.25, out: 10 },
+  "openai/gpt-5.6-terra": { in: 0.4, out: 3.2 },
+  "openai/gpt-5.6-luna": { in: 0.1, out: 0.8 },
+  "openai/gpt-5.5": { in: 1.25, out: 10 },
   "openai/gpt-5": { in: 5, out: 15 },
   "google/gemini-2.5-pro": { in: 1.25, out: 10 },
   "google/gemini-2.5-flash": { in: 0.3, out: 2.5 },
@@ -870,15 +874,21 @@ Deno.serve(async (req) => {
               },
               body: JSON.stringify({
                 model,
-                temperature,
+                // Modelos GPT-5.x não aceitam temperature nem max_tokens.
+                ...(model.startsWith("openai/gpt-5")
+                  ? {
+                      max_completion_tokens: maxTokens,
+                      ...(model.startsWith("openai/gpt-5.6") ? { reasoning_effort: "none" } : {}),
+                    }
+                  : { temperature, max_tokens: maxTokens }),
                 stream: true,
-                max_tokens: maxTokens,
                 stream_options: { include_usage: true },
                 messages: [
                   { role: "system", content: systemPrompt },
                   ...workingMsgsLovable,
                 ],
               }),
+
             });
 
             if (!aiResp.ok) {

@@ -5,6 +5,7 @@
 // 3) Sempre faz upsert/update do crm_leads vinculado e registra crm_lead_interacoes
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { paramsModelo } from "../_shared/modelo-params.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -197,7 +198,7 @@ async function repairAudioRefusalReply(params: {
             content: leadText || "O lead enviou uma mensagem, mas o texto ficou muito curto. Continue qualificando com naturalidade.",
           },
         ],
-        temperature: 0.35,
+        ...paramsModelo(params.model, { temperature: 0.35 }),
       }),
     });
     if (!res.ok) return fallback;
@@ -724,10 +725,10 @@ serve(async (req) => {
                 body: JSON.stringify({
                   model: modelToUse,
                   messages: chatMessages,
-                  temperature:
-                    typeof agent.temperatura === "number"
-                      ? agent.temperatura
-                      : 0.6,
+                  ...paramsModelo(modelToUse, {
+                    temperature:
+                      typeof agent.temperatura === "number" ? agent.temperatura : 0.6,
+                  }),
                 }),
               },
             );

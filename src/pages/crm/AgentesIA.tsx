@@ -22,9 +22,9 @@ const AI_MODELS = [
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro (Avançado)" },
   { value: "google/gemini-3-flash-preview", label: "Gemini 3 Flash (Preview)" },
   { value: "google/gemini-3-pro-preview", label: "Gemini 3 Pro (Preview)" },
-  { value: "openai/gpt-5-mini", label: "GPT-5 Mini" },
-  { value: "openai/gpt-5", label: "GPT-5 (Premium)" },
-  { value: "openai/gpt-5-nano", label: "GPT-5 Nano (Econômico)" },
+  { value: "openai/gpt-5.6-terra", label: "GPT-5.6 Terra (Equilibrado)" },
+  { value: "openai/gpt-5.6-sol", label: "GPT-5.6 Sol (Premium)" },
+  { value: "openai/gpt-5.6-luna", label: "GPT-5.6 Luna (Econômico)" },
 ];
 
 const WEEKDAYS = [

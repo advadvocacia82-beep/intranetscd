@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { paramsModelo } from "../_shared/modelo-params.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -583,7 +584,7 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
     const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: aiModel, messages, max_tokens: aiMaxTokens, temperature: aiTemperature }),
+      body: JSON.stringify({ model: aiModel, messages, ...paramsModelo(aiModel, { temperature: aiTemperature, maxTokens: aiMaxTokens }) }),
     });
 
     if (!aiRes.ok) {

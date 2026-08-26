@@ -33,7 +33,9 @@ const MODELS = [
   { value: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", badge: "Poderoso" },
   { value: "perplexity/sonar-pro", label: "Perplexity Sonar Pro", badge: "Com busca web" },
   { value: "perplexity/sonar", label: "Perplexity Sonar", badge: "Busca web rápida" },
-  { value: "openai/gpt-5", label: "GPT-5", badge: "OpenAI" },
+  { value: "openai/gpt-5.6-sol", label: "GPT-5.6 Sol", badge: "OpenAI" },
+  { value: "openai/gpt-5.6-terra", label: "GPT-5.6 Terra", badge: "Equilibrado" },
+  { value: "openai/gpt-5.6-luna", label: "GPT-5.6 Luna", badge: "Rápido" },
 ];
 
 // Busca na web: só provedores com ferramenta nativa.
@@ -382,7 +384,7 @@ export default function AgentesIA() {
   };
 
   const openNew = () => {
-    const model = providerTab === "chatgpt" ? "openai/gpt-5" : "claude-sonnet-4-6";
+    const model = providerTab === "chatgpt" ? "openai/gpt-5.6-sol" : "claude-sonnet-4-6";
     setEditing({
       id: "",
       name: "",
