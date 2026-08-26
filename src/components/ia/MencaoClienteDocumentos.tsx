@@ -141,7 +141,7 @@ export function BadgeClienteAtivo({
     },
     queryFn: async (): Promise<StatusIndexacao> => {
       const [pasta, arquivos] = await Promise.all([
-        supabase.from("docai_client_folders").select("id").eq("client_id", cliente.advboxId).maybeSingle(),
+        supabase.from("docai_client_folders").select("client_id, folder_name").eq("client_id", cliente.advboxId).maybeSingle(),
         supabase.from("docai_files").select("status").eq("client_id", cliente.advboxId).limit(5000),
       ]);
       const lista = (arquivos.data ?? []) as { status: string }[];
