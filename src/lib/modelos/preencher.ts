@@ -7,14 +7,28 @@ import type {
 } from "./catalogo";
 import type { ContextoPreenchimento, Pendencia, ResultadoPreenchimento } from "./types";
 
-function spanPreenchida(rotulo: string, valor: string): string {
-  return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${valor}</span>`;
+/**
+ * Dados de identificação saem em NEGRITO, como no papel do escritório:
+ * nomes, CPF/CNPJ, RG, OAB, número do processo e valores. O negrito é aplicado
+ * só no valor — o texto ao redor do modelo não é tocado.
+ */
+const PADRAO_DESTAQUE =
+  /(nome|razao_social|razão|cpf|cnpj|rg\b|identidade|oab|numero_processo|processo|valor|honorario|honorário|percentual)/i;
+
+function deveDestacar(chave: string | null, rotulo: string): boolean {
+  return PADRAO_DESTAQUE.test(chave ?? "") || PADRAO_DESTAQUE.test(rotulo);
+}
+
+function spanPreenchida(rotulo: string, valor: string, destacar = false): string {
+  const conteudo = destacar ? `<strong>${valor}</strong>` : valor;
+  return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${conteudo}</span>`;
 }
 
 function spanVazia(rotulo: string): string {
   const seguro = escaparHtml(rotulo);
   return `<span class="var-vazia" data-var="${seguro}">[[${seguro}]]</span>`;
 }
+
 
 /**
  * Substitui as variáveis do modelo em uma única passagem sobre o HTML original
