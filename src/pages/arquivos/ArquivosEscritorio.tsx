@@ -597,7 +597,7 @@ interface FilesAreaProps {
   onDeleteForever: (f: DriveFile) => void;
   onClassify: (f: DriveFile) => void;
   onMoveCategory: (f: DriveFile) => void;
-  onZipFolder: (f: DriveFile) => void;
+  onZipFolder: (f: DriveFile, asZip?: boolean) => void;
 }
 
 function FilesArea(props: FilesAreaProps) {
@@ -630,7 +630,7 @@ function FilesArea(props: FilesAreaProps) {
     onDeleteForever: () => props.onDeleteForever(f),
     onClassify: () => props.onClassify(f),
     onMoveCategory: () => props.onMoveCategory(f),
-    onZipFolder: () => props.onZipFolder(f),
+    onZipFolder: (asZip?: boolean) => props.onZipFolder(f, asZip),
   });
 
   if (viewMode === "grid") {
@@ -662,7 +662,7 @@ interface FileItemProps {
   onDeleteForever: () => void;
   onClassify: () => void;
   onMoveCategory: () => void;
-  onZipFolder: () => void;
+  onZipFolder: (asZip?: boolean) => void;
 }
 
 function FileCard({
@@ -813,10 +813,10 @@ function FileRow({
             </DropdownMenuItem>
           )}
           {!inTrash && isFolder && (
-            <DropdownMenuItem onClick={() => onZipFolder(false as any)}>
+            <DropdownMenuItem onClick={() => onZipFolder(false)}>
               <Download className="mr-2 h-4 w-4" /> Baixar pasta
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onZipFolder(true as any)}>
+            <DropdownMenuItem onClick={() => onZipFolder(true)}>
               <Download className="mr-2 h-4 w-4" /> Baixar pasta (.zip)
             </DropdownMenuItem>
           )}
