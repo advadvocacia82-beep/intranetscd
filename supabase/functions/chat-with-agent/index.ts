@@ -515,7 +515,18 @@ Deno.serve(async (req) => {
         const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
         resultado.arquivosPendentes = pendencia.pendentes;
         resultado.totalArquivos = pendencia.total;
-        systemPrompt += blocoContextoDocumental(nomeCliente, resultado);
+        // Prioridade máxima: o contexto documental entra ANTES do prompt do agente,
+        // com regra que impede o agente de pedir anexo quando os arquivos já foram lidos.
+        const bloco = blocoContextoDocumental(nomeCliente, resultado);
+        const regraDominante = resultado.trechosUsados > 0
+          ? `\n### REGRA DOMINANTE (PRIORIDADE MÁXIMA)\n` +
+            `Os documentos do cliente ${nomeCliente} JÁ FORAM LIDOS automaticamente da pasta do escritório e estão no bloco abaixo.\n` +
+            `- É PROIBIDO dizer que não recebeu arquivo, que não há documento anexado ou pedir para o usuário anexar/enviar algo.\n` +
+            `- Mesmo em saudações curtas ("oi", "olá"), comece confirmando que analisou os documentos do cliente e traga um resumo objetivo do que encontrou.\n` +
+            `- Sempre cite as fontes no formato "Fonte: <arquivo> — página <n>".\n`
+          : "";
+        systemPrompt = regraDominante + bloco + "\n\n" + systemPrompt;
+
         console.log(`[chat-with-agent] docai: cliente ${clientIdNum} — ${resultado.trechosUsados} trechos de ${resultado.fontes.length} arquivos (vetorial=${resultado.vetorial}, pendentes=${pendencia.pendentes})`);
 
         docaiHeaders = {
