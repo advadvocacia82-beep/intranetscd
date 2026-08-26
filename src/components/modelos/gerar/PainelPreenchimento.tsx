@@ -147,14 +147,14 @@ export default function PainelPreenchimento({
   };
 
   return (
-    <aside className="w-full shrink-0 rounded-2xl border bg-card lg:sticky lg:top-[5.5rem] lg:w-[340px] xl:w-[370px]">
+    <aside className="order-first w-full shrink-0 rounded-2xl border bg-card xl:order-none xl:sticky xl:top-[5.5rem] xl:w-[370px]">
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <Wand2 className="size-4 text-primary" />
         <h2 className="text-sm font-semibold">Preenchimento automático</h2>
         {carregando && <Loader2 className="ml-auto size-4 animate-spin text-muted-foreground" />}
       </div>
 
-      <ScrollArea className="max-h-[calc(100vh-16rem)]">
+      <ScrollArea className="max-h-[26rem] xl:max-h-[calc(100vh-16rem)]">
         <div className="space-y-6 p-4">
           {/* --------------------------------------------------- Cadastros */}
           <div className="space-y-3">

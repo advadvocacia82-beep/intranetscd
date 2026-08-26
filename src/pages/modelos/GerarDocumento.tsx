@@ -576,7 +576,7 @@ function GeradorInterno({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start">
+      <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card">
           {editor && (
             <div className="overflow-x-auto border-b [&::-webkit-scrollbar]:h-1.5 [&>div]:flex-nowrap [&>div]:border-b-0">
