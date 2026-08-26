@@ -68,7 +68,7 @@ function formatSize(bytes?: string) {
 function NavRow({
   icon: Icon, label, active, onClick,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   label: string; active: boolean; onClick: () => void;
 }) {
   return (
