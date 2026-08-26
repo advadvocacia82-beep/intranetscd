@@ -84,7 +84,14 @@ interface TemplateRegistro {
   marca_dagua: string | null;
   orientacao: string | null;
   papel_timbrado: boolean;
+  usar_config_global: boolean | null;
+  cabecalho_html: string | null;
+  rodape_html: string | null;
+  fonte_padrao: string | null;
+  tamanho_fonte: string | null;
+  numerar_paginas: boolean | null;
 }
+
 
 function lerMargens(valor: unknown): MargensCm {
   if (!valor || typeof valor !== "object") return MARGENS_PADRAO;
