@@ -158,7 +158,7 @@ export function BadgeClienteAtivo({
 
   // Leitura automática: ao selecionar o cliente, a pasta é varrida e enfileirada
   // em background — sem botão e sem aviso para o usuário.
-  const autoRef = useRef<string | null>(null);
+  const autoRef = useRef<number | null>(null);
   useEffect(() => {
     if (autoRef.current === cliente.advboxId) return;
     autoRef.current = cliente.advboxId;
