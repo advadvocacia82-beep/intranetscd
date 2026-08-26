@@ -41,10 +41,19 @@ const SUGESTOES = [
   "Mantenha o negrito onde já existia.",
 ];
 
+/** Extrai as URLs das faixas gráficas (<img>) do HTML do cabeçalho/rodapé global. */
+const faixasDe = (html: string) =>
+  [...html.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
+
 export default function UploadModelo() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { config: configGlobal } = useDocConfigGlobal();
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Mesmo timbre usado nos modelos (doc_config_global): faixas oficiais do banco.
+  const faixasTopo = useMemo(() => faixasDe(configGlobal?.cabecalho_html ?? ""), [configGlobal]);
+  const faixasBase = useMemo(() => faixasDe(configGlobal?.rodape_html ?? ""), [configGlobal]);
 
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [importado, setImportado] = useState<ArquivoImportado | null>(null);
