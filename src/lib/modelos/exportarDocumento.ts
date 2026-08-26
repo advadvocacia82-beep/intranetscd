@@ -1,7 +1,8 @@
 /**
- * Saídas do documento gerado: .docx (Word nativo), PDF por rota de impressão e
- * impressão direta. Todas partem do MESMO HTML já limpo por `editorParaSaida`,
- * então o que sai no papel é exatamente o que ela vê na folha.
+ * Saídas do documento: .docx (Word nativo), PDF por rota de impressão e
+ * impressão direta. Todas partem do MESMO HTML da folha, então o papel sai
+ * igual à tela: formatação, tabelas, imagens, timbre, margens, quebras de
+ * página e numeração.
  */
 import {
   AlignmentType,
@@ -11,6 +12,7 @@ import {
   HeadingLevel,
   ImageRun,
   Packer,
+  PageNumber,
   Paragraph,
   Table,
   TableCell,
@@ -24,13 +26,9 @@ import {
 import { saveAs } from "file-saver";
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { htmlToLines, aplicarPlaceholders } from "@/lib/papelTimbrado";
+import type { ConfigDocumento, MargensCm } from "@/lib/modelos/configDocumento";
 
-export interface MargensCm {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-}
+export type { MargensCm } from "@/lib/modelos/configDocumento";
 
 export type Orientacao = "retrato" | "paisagem";
 
@@ -41,10 +39,22 @@ export interface SaidaDocumento {
   orientacao: Orientacao;
   identidade?: IdentidadeVisual | null;
   usarTimbrado: boolean;
+  /** Identidade documental resolvida (modelo → global). Tem prioridade. */
+  config?: ConfigDocumento | null;
 }
 
 const TWIPS_POR_CM = 566.93;
 const cmParaTwips = (cm: number) => Math.round(Math.max(cm, 0) * TWIPS_POR_CM);
+
+function fonteBase(saida: SaidaDocumento): string {
+  const bruta = saida.config?.fonte_padrao ?? "Times New Roman";
+  return bruta.split(",")[0].replace(/["']/g, "").trim() || "Times New Roman";
+}
+
+function tamanhoBase(saida: SaidaDocumento): number {
+  const pt = Number.parseFloat((saida.config?.tamanho_fonte ?? "12pt").replace(/[^\d.]/g, ""));
+  return Math.round((Number.isFinite(pt) && pt > 0 ? pt : 12) * 2);
+}
 
 /* ----------------------------------------------------------- HTML → docx */
 
@@ -56,6 +66,11 @@ interface EstiloInline {
   color?: string;
   highlightHex?: string;
   size?: number;
+}
+
+interface ContextoDocx {
+  fonte: string;
+  tamanho: number;
 }
 
 function corHex(valor: string | null): string | undefined {
@@ -81,6 +96,8 @@ function estiloDoElemento(el: HTMLElement, base: EstiloInline): EstiloInline {
   if (tag === "u") novo.underline = true;
   if (tag === "s" || tag === "strike" || tag === "del") novo.strike = true;
   const style = el.getAttribute("style") ?? "";
+  if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(style)) novo.bold = true;
+  if (/font-style\s*:\s*italic/i.test(style)) novo.italics = true;
   const cor = /(?:^|;)\s*color\s*:\s*([^;]+)/i.exec(style);
   if (cor) novo.color = corHex(cor[1]) ?? novo.color;
   const fundo = /background-color\s*:\s*([^;]+)/i.exec(style);
@@ -90,7 +107,49 @@ function estiloDoElemento(el: HTMLElement, base: EstiloInline): EstiloInline {
   return novo;
 }
 
-function runs(no: Node, estilo: EstiloInline): TextRun[] {
+/** data URL → bytes, para embutir a imagem no .docx. */
+function bytesDaDataUrl(src: string): { data: Uint8Array; type: "png" | "jpg" } | null {
+  const m = /^data:image\/(png|jpe?g|webp);base64,(.+)$/i.exec(src.trim());
+  if (!m) return null;
+  try {
+    const binario = atob(m[2]);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
+    return { data: bytes, type: /png/i.test(m[1]) ? "png" : "jpg" };
+  } catch {
+    return null;
+  }
+}
+
+const PX_POR_PONTO = 0.75;
+
+function imagemRun(el: HTMLImageElement): ImageRun | null {
+  const bruto = bytesDaDataUrl(el.getAttribute("src") ?? "");
+  if (!bruto) return null;
+  const larguraCss =
+    Number.parseInt((el.getAttribute("style") ?? "").replace(/[\s\S]*width\s*:\s*(\d+)px[\s\S]*/i, "$1"), 10) ||
+    Number.parseInt(el.getAttribute("width") ?? "", 10) ||
+    460;
+  const naturalRatio = (() => {
+    const h = Number.parseInt(el.getAttribute("height") ?? "", 10);
+    const w = Number.parseInt(el.getAttribute("width") ?? "", 10);
+    return h && w ? h / w : null;
+  })();
+  const largura = Math.round(Math.min(larguraCss, 620) * PX_POR_PONTO * (4 / 3));
+  const altura = Math.round(largura * (naturalRatio ?? 0.66));
+  return new ImageRun({
+    type: bruto.type,
+    data: bruto.data,
+    transformation: { width: largura, height: altura },
+    altText: {
+      title: el.getAttribute("alt") || "Imagem",
+      description: el.getAttribute("alt") || "Imagem do documento",
+      name: "imagem",
+    },
+  });
+}
+
+function runs(no: Node, estilo: EstiloInline, ctx: ContextoDocx): (TextRun | ImageRun)[] {
   if (no.nodeType === Node.TEXT_NODE) {
     const texto = (no.textContent ?? "").replace(/\u00a0/g, " ");
     if (!texto) return [];
@@ -102,28 +161,33 @@ function runs(no: Node, estilo: EstiloInline): TextRun[] {
         strike: estilo.strike,
         underline: estilo.underline ? { type: UnderlineType.SINGLE } : undefined,
         color: estilo.color,
-        highlight: estilo.highlightHex ? undefined : undefined,
         shading: estilo.highlightHex
           ? { fill: estilo.highlightHex, type: "clear", color: "auto" }
           : undefined,
-        size: estilo.size ?? 24,
-        font: "Times New Roman",
+        size: estilo.size ?? ctx.tamanho,
+        font: ctx.fonte,
       }),
     ];
   }
   if (no.nodeType !== Node.ELEMENT_NODE) return [];
   const el = no as HTMLElement;
-  if (el.tagName.toLowerCase() === "br") {
-    return [new TextRun({ break: 1, font: "Times New Roman", size: estilo.size ?? 24 })];
+  const tag = el.tagName.toLowerCase();
+  if (tag === "br") {
+    return [new TextRun({ break: 1, font: ctx.fonte, size: estilo.size ?? ctx.tamanho })];
+  }
+  if (tag === "img") {
+    const run = imagemRun(el as HTMLImageElement);
+    return run ? [run] : [];
   }
   const proprio = estiloDoElemento(el, estilo);
-  return [...el.childNodes].flatMap((filho) => runs(filho, proprio));
+  return [...el.childNodes].flatMap((filho) => runs(filho, proprio, ctx));
 }
 
 function alinhamento(el: HTMLElement): (typeof AlignmentType)[keyof typeof AlignmentType] {
   const style = el.getAttribute("style") ?? "";
   const m = /text-align\s*:\s*(left|right|center|justify)/i.exec(style);
-  switch ((m?.[1] ?? "").toLowerCase()) {
+  const dado = el.getAttribute("data-alinhamento");
+  switch ((m?.[1] ?? dado ?? "").toLowerCase()) {
     case "center":
       return AlignmentType.CENTER;
     case "right":
@@ -141,25 +205,39 @@ const NIVEIS = {
   h3: HeadingLevel.HEADING_3,
 } as const;
 
-function paragrafo(el: HTMLElement, extras: Record<string, unknown> = {}) {
-  const filhos = runs(el, {});
+function recuoDoElemento(el: HTMLElement): { left: number } | undefined {
+  const style = el.getAttribute("style") ?? "";
+  const m = /(?:margin-left|padding-left)\s*:\s*([\d.]+)(cm|px|pt)/i.exec(style);
+  if (!m) return undefined;
+  const valor = Number(m[1]);
+  const cm = m[2] === "cm" ? valor : m[2] === "pt" ? valor / 28.35 : valor / 37.8;
+  const twips = cmParaTwips(cm);
+  return twips > 0 ? { left: twips } : undefined;
+}
+
+function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, unknown> = {}) {
+  const filhos = runs(el, {}, ctx);
+  const espacamento = /line-height\s*:\s*([\d.]+)/i.exec(el.getAttribute("style") ?? "");
+  const linha = espacamento ? Math.round(Number(espacamento[1]) * 240) : 360;
   return new Paragraph({
     alignment: alinhamento(el),
-    spacing: { line: 360, after: 120 },
-    children: filhos.length ? filhos : [new TextRun({ text: "", font: "Times New Roman", size: 24 })],
+    spacing: { line: linha, after: 120 },
+    indent: recuoDoElemento(el),
+    children: filhos.length
+      ? filhos
+      : [new TextRun({ text: "", font: ctx.fonte, size: ctx.tamanho })],
     ...(extras as object),
   });
 }
 
 const bordaCelula = { style: BorderStyle.SINGLE, size: 1, color: "9CA3AF" };
 
-function tabela(el: HTMLTableElement): Table {
+function tabela(el: HTMLTableElement, ctx: ContextoDocx, larguraUtil: number): Table {
   const linhas = [...el.querySelectorAll("tr")];
   const colunas = Math.max(1, ...linhas.map((tr) => tr.children.length));
-  const largura = 9026; // A4 com margens padrão
-  const largColuna = Math.floor(largura / colunas);
+  const largColuna = Math.floor(larguraUtil / colunas);
   return new Table({
-    width: { size: largura, type: WidthType.DXA },
+    width: { size: largColuna * colunas, type: WidthType.DXA },
     columnWidths: Array.from({ length: colunas }, () => largColuna),
     rows: linhas.map(
       (tr) =>
@@ -175,7 +253,9 @@ function tabela(el: HTMLTableElement): Table {
                   left: bordaCelula,
                   right: bordaCelula,
                 },
-                children: [paragrafo(celula as HTMLElement)],
+                children: [...celula.children].length
+                  ? blocos(celula as HTMLElement, ctx, largColuna)
+                  : [paragrafo(celula as HTMLElement, ctx)],
               })
           ),
         })
@@ -183,45 +263,64 @@ function tabela(el: HTMLTableElement): Table {
   });
 }
 
-function blocos(raiz: HTMLElement): Array<Paragraph | Table> {
+function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Array<Paragraph | Table> {
   const saida: Array<Paragraph | Table> = [];
   for (const filho of [...raiz.children]) {
     const el = filho as HTMLElement;
     const tag = el.tagName.toLowerCase();
-    if (tag === "p" || tag === "div") {
-      saida.push(paragrafo(el));
+
+    if (el.hasAttribute("data-quebra-pagina")) {
+      saida.push(new Paragraph({ pageBreakBefore: true, children: [] }));
+      continue;
+    }
+    if (tag === "img") {
+      saida.push(
+        new Paragraph({
+          alignment: alinhamento(el),
+          children: runs(el, {}, ctx),
+        })
+      );
+    } else if (tag === "p" || tag === "div") {
+      saida.push(paragrafo(el, ctx));
     } else if (tag in NIVEIS) {
-      saida.push(paragrafo(el, { heading: NIVEIS[tag as keyof typeof NIVEIS] }));
+      saida.push(paragrafo(el, ctx, { heading: NIVEIS[tag as keyof typeof NIVEIS] }));
     } else if (tag === "ul" || tag === "ol") {
       for (const li of [...el.querySelectorAll(":scope > li")]) {
         saida.push(
-          paragrafo(li as HTMLElement, {
+          paragrafo(li as HTMLElement, ctx, {
             numbering: { reference: tag === "ol" ? "numeros" : "marcadores", level: 0 },
           })
         );
       }
     } else if (tag === "table") {
-      saida.push(tabela(el as HTMLTableElement));
+      saida.push(tabela(el as HTMLTableElement, ctx, larguraUtil));
       saida.push(new Paragraph({ children: [new TextRun({ text: "" })] }));
-    } else if (tag === "blockquote" || tag === "section" || tag === "article") {
-      saida.push(...blocos(el));
+    } else if (tag === "hr") {
+      saida.push(
+        new Paragraph({
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "999999", space: 1 } },
+          children: [],
+        })
+      );
+    } else if (tag === "blockquote" || tag === "section" || tag === "article" || tag === "figure") {
+      saida.push(...blocos(el, ctx, larguraUtil));
     } else {
-      saida.push(paragrafo(el));
+      saida.push(paragrafo(el, ctx));
     }
   }
   if (!saida.length) saida.push(new Paragraph({ children: [new TextRun({ text: "" })] }));
   return saida;
 }
 
-async function logoDoEscritorio(url?: string | null) {
+async function bytesDeUrl(url?: string | null) {
   if (!url) return null;
+  const direto = bytesDaDataUrl(url);
+  if (direto) return direto;
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
-    return {
-      data: await res.arrayBuffer(),
-      type: (/\.jpe?g(\?|$)/i.test(url) ? "jpg" : "png") as "jpg" | "png",
-    };
+    const buffer = new Uint8Array(await res.arrayBuffer());
+    return { data: buffer, type: (/\.jpe?g(\?|$)/i.test(url) ? "jpg" : "png") as "jpg" | "png" };
   } catch {
     return null;
   }
@@ -236,23 +335,25 @@ export const nomeArquivo = (titulo: string) =>
     .slice(0, 80)
     .toLowerCase() || "documento";
 
-export async function baixarDocx({
-  html,
-  titulo,
-  margens,
-  orientacao,
-  identidade,
-  usarTimbrado,
-}: SaidaDocumento) {
+/** Linhas de texto de um HTML de cabeçalho/rodapé, já com placeholders. */
+function linhasDoHtml(html: string, ident?: IdentidadeVisual | null): string[] {
+  if (!html) return [];
+  return htmlToLines(ident ? aplicarPlaceholders(html, ident) : html);
+}
+
+export async function baixarDocx(saida: SaidaDocumento) {
+  const { html, titulo, margens, orientacao, identidade, usarTimbrado, config } = saida;
   const doc = new DOMParser().parseFromString(`<div id="raiz">${html}</div>`, "text/html");
   const raiz = doc.getElementById("raiz")!;
 
   const ident = usarTimbrado ? identidade ?? null : null;
+  const ctx: ContextoDocx = { fonte: fonteBase(saida), tamanho: tamanhoBase(saida) };
 
   const cabecalho: Paragraph[] = [];
   const rodape: Paragraph[] = [];
-  if (ident) {
-    const logo = await logoDoEscritorio(ident.logo_url);
+
+  if (usarTimbrado) {
+    const logo = await bytesDeUrl(config?.logo_url ?? ident?.logo_url ?? null);
     if (logo) {
       cabecalho.push(
         new Paragraph({
@@ -268,27 +369,48 @@ export async function baixarDocx({
         })
       );
     }
-    for (const linha of htmlToLines(aplicarPlaceholders(ident.cabecalho_html, ident))) {
+    for (const linha of linhasDoHtml(config?.cabecalho_html ?? ident?.cabecalho_html ?? "", ident)) {
       cabecalho.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          children: [new TextRun({ text: linha, bold: true, size: 20, font: "Times New Roman" })],
+          children: [new TextRun({ text: linha, bold: true, size: 20, font: ctx.fonte })],
         })
       );
     }
-    for (const linha of htmlToLines(aplicarPlaceholders(ident.rodape_html, ident))) {
+    for (const linha of linhasDoHtml(config?.rodape_html ?? ident?.rodape_html ?? "", ident)) {
       rodape.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          children: [new TextRun({ text: linha, size: 16, font: "Times New Roman", color: "666666" })],
+          children: [new TextRun({ text: linha, size: 16, font: ctx.fonte, color: "666666" })],
         })
       );
     }
   }
 
+  if (config?.numerar_paginas) {
+    rodape.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new TextRun({ text: "Página ", size: 16, font: ctx.fonte, color: "666666" }),
+          new TextRun({ children: [PageNumber.CURRENT], size: 16, font: ctx.fonte, color: "666666" }),
+          new TextRun({ text: " de ", size: 16, font: ctx.fonte, color: "666666" }),
+          new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, font: ctx.fonte, color: "666666" }),
+        ],
+      })
+    );
+  }
+
+  const larguraPagina = orientacao === "paisagem" ? 16838 : 11906;
+  const larguraUtil = Math.max(
+    2000,
+    larguraPagina - cmParaTwips(margens.left) - cmParaTwips(margens.right)
+  );
+
   const arquivo = new Document({
-    creator: ident?.nome_escritorio || "ScD Advocacia",
+    creator: identidade?.nome_escritorio || "ScD Advocacia",
     title: titulo,
+    styles: { default: { document: { run: { font: ctx.fonte, size: ctx.tamanho } } } },
     numbering: {
       config: [
         {
@@ -337,7 +459,7 @@ export async function baixarDocx({
         },
         headers: cabecalho.length ? { default: new Header({ children: cabecalho }) } : undefined,
         footers: rodape.length ? { default: new Footer({ children: rodape }) } : undefined,
-        children: blocos(raiz),
+        children: blocos(raiz, ctx, larguraUtil),
       },
     ],
   });
@@ -346,23 +468,26 @@ export async function baixarDocx({
   saveAs(blob, `${nomeArquivo(titulo)}.docx`);
 }
 
-/* ------------------------------------------------- PDF / impressão (@page) */
+/* ----------------------------------------------- PDF / impressão (@page) */
 
-export function htmlDeImpressao({
-  html,
-  titulo,
-  margens,
-  orientacao,
-  identidade,
-  usarTimbrado,
-}: SaidaDocumento): string {
+export function htmlDeImpressao(saida: SaidaDocumento): string {
+  const { html, titulo, margens, orientacao, identidade, usarTimbrado, config } = saida;
   const ident = usarTimbrado ? identidade ?? null : null;
-  const cabecalho = ident?.cabecalho_html
-    ? `<header class="timbre">${aplicarPlaceholders(ident.cabecalho_html, ident)}</header>`
+  const cabecalhoHtml = usarTimbrado ? config?.cabecalho_html ?? ident?.cabecalho_html ?? "" : "";
+  const rodapeHtml = usarTimbrado ? config?.rodape_html ?? ident?.rodape_html ?? "" : "";
+  const logo = usarTimbrado ? config?.logo_url ?? ident?.logo_url ?? "" : "";
+
+  const cabecalho = cabecalhoHtml || logo
+    ? `<div class="timbre-topo">${
+        logo ? `<img class="timbre-logo" src="${logo}" alt="" />` : ""
+      }${ident ? aplicarPlaceholders(cabecalhoHtml, ident) : cabecalhoHtml}</div>`
     : "";
-  const rodape = ident?.rodape_html
-    ? `<footer class="timbre">${aplicarPlaceholders(ident.rodape_html, ident)}</footer>`
+  const rodape = rodapeHtml
+    ? `<div class="timbre-base">${ident ? aplicarPlaceholders(rodapeHtml, ident) : rodapeHtml}</div>`
     : "";
+
+  const fonte = config?.fonte_padrao || '"Times New Roman", serif';
+  const tamanho = config?.tamanho_fonte || "12pt";
 
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8" />
@@ -373,19 +498,26 @@ export function htmlDeImpressao({
     margin: ${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; color: #111; }
-  p { margin: 0 0 0.35rem; text-align: justify; }
+  body { margin: 0; font-family: ${fonte}; font-size: ${tamanho}; line-height: 1.5; color: #111; }
+  p { margin: 0 0 0.35rem; }
   h1 { font-size: 18pt; } h2 { font-size: 15pt; } h3 { font-size: 13pt; }
-  table { border-collapse: collapse; width: 100%; }
+  ul { list-style: disc; padding-left: 1.5rem; } ol { list-style: decimal; padding-left: 1.5rem; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
   th, td { border: 1px solid #999; padding: 4px 6px; vertical-align: top; }
   img { max-width: 100%; height: auto; }
-  header.timbre { text-align: center; margin-bottom: 1rem; }
-  footer.timbre { text-align: center; margin-top: 1.5rem; border-top: 1px solid #ccc; padding-top: 0.4rem; font-size: 9pt; color: #444; }
+  [data-alinhamento="center"] { display: block; margin: 0.4rem auto; }
+  [data-alinhamento="right"] { display: block; margin: 0.4rem 0 0.4rem auto; }
+  [data-quebra-pagina] { break-after: page; page-break-after: always; height: 0; border: 0; }
+  .timbre-topo { text-align: center; margin-bottom: 1rem; }
+  .timbre-logo { max-height: 2.4cm; width: auto; }
+  .timbre-base { text-align: center; margin-top: 1.5rem; border-top: 1px solid #ccc; padding-top: 0.4rem; font-size: 9pt; color: #444; }
+  thead { display: table-header-group; }
+  tr, img, table { break-inside: avoid; }
 </style></head>
 <body>${cabecalho}<main>${html}</main>${rodape}</body></html>`;
 }
 
-/** Abre a folha em janela de impressão limpa (sem nenhum elemento de interface). */
+/** Abre a folha em janela de impressão limpa (sem elemento de interface). */
 export function imprimirDocumento(saida: SaidaDocumento) {
   const janela = window.open("", "_blank", "width=900,height=1000");
   if (!janela) {
@@ -398,7 +530,6 @@ export function imprimirDocumento(saida: SaidaDocumento) {
   janela.onload = () => {
     janela.print();
   };
-  // Fallback: alguns navegadores não disparam onload em document.write.
   window.setTimeout(() => {
     try {
       janela.print();
