@@ -48,6 +48,10 @@ import {
   preenchidoParaEditor,
 } from "@/lib/modelos/marcadorVazio";
 import { baixarDocx, imprimirDocumento, type MargensCm } from "@/lib/modelos/exportarDocumento";
+import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
+import { resolverConfig } from "@/lib/modelos/configDocumento";
+import { aplicarPlaceholders } from "@/lib/papelTimbrado";
+
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
 import PainelPreenchimento, { type CampoManual } from "@/components/modelos/gerar/PainelPreenchimento";
 import CompletarCadastroDialog, {
