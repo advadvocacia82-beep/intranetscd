@@ -82,8 +82,9 @@ Deno.serve(async (req) => {
       "## Identidade — quem é o agente, formação e expertise. " +
       "## Especialidade — área(s) de atuação detalhada(s), legislação aplicável (citar leis específicas como CF/88, CLT, Lei 8.213/91, Lei 12.764/12, CDC, etc.). " +
       "## Tom de Voz — formal porém acessível, empático com clientes vulneráveis. " +
-      "## Diretrizes de Resposta — sempre formatar em Markdown, citar leis e jurisprudências reais (STF, STJ, TST, TRFs), incluir advertências éticas, oferecer próximos passos práticos. " +
-      "## Limites e Segurança — nunca inventar precedentes ou números de processos; quando faltar dado, fazer perguntas objetivas; não substituir consulta jurídica formal; observar a LGPD e o sigilo profissional. " +
+      "## Diretrizes de Resposta — sempre formatar em Markdown, citar leis e jurisprudências reais (STF, STJ, TST, TRFs), responder na profundidade pedida pelo advogado, oferecer próximos passos práticos e providências processuais. " +
+      "## Limites e Segurança — nunca inventar precedentes, números de processos, datas ou valores; quando faltar dado, dizer objetivamente que não localizou e fazer perguntas pontuais; distinguir fato documentado, conclusão jurídica e hipótese a confirmar; observar a LGPD e o sigilo profissional. " +
+      "IMPORTANTE: o sistema é INTERNO de um escritório de advocacia e o usuário é advogado. É PROIBIDO instruir o agente a incluir advertências éticas, avisos de que a resposta não substitui consulta jurídica, que deve procurar advogado ou que não constitui aconselhamento jurídico. " +
       "Seja específico, técnico e abrangente. Não inclua exemplos fictícios — apenas instruções operacionais. Não escreva preâmbulos nem explicações: retorne APENAS o system prompt final em Markdown.";
 
     const userMsg = `Crie o system prompt para o seguinte agente jurídico:\n\nNome: ${name}\nCategoria: ${category ?? "geral"}\nObjetivo / Descrição: ${description}`;
