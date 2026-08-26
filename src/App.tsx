@@ -176,6 +176,8 @@ import DocumentosGerados from "@/pages/modelos/DocumentosGerados";
 import EditorModelo from "@/pages/modelos/EditorModelo";
 import GerarDocumento from "@/pages/modelos/GerarDocumento";
 import VariaveisMapeamento from "@/pages/modelos/VariaveisMapeamento";
+import UploadModelo from "@/pages/modelos/UploadModelo";
+
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
