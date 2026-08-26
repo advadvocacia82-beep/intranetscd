@@ -156,36 +156,31 @@ export function BadgeClienteAtivo({
     },
   });
 
-  const sincronizar = async () => {
+  // Leitura automática: ao selecionar o cliente, a pasta é varrida e enfileirada
+  // em background — sem botão e sem aviso para o usuário.
+  const autoRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (autoRef.current === cliente.advboxId) return;
+    autoRef.current = cliente.advboxId;
     setSincronizando(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("docai-index", {
+    supabase.functions
+      .invoke("docai-index", {
         body: { op: "enfileirar", params: { clientId: cliente.advboxId, prioridade: 1 } },
-      });
-      if (error) throw error;
-      const enc = (data as any)?.arquivos ?? 0;
-      toast.success(
-        enc > 0
-          ? `${enc} arquivo(s) na fila de leitura de ${cliente.nome}.`
-          : "Pasta varrida — nenhum arquivo novo encontrado."
-      );
-      await refetch();
-    } catch (e: any) {
-      toast.error(e?.message || "Falha ao sincronizar a pasta do cliente");
-    } finally {
-      setSincronizando(false);
-    }
-  };
+      })
+      .then(() => refetch())
+      .catch(() => {})
+      .finally(() => setSincronizando(false));
+  }, [cliente.advboxId, refetch]);
 
   const resumo = useMemo(() => {
-    if (!status) return "verificando pasta...";
+    if (sincronizando || !status) return "lendo documentos...";
     if (!status.temPasta) return "pasta não vinculada";
     if (status.total === 0) return "nenhum arquivo encontrado";
     if (status.pendentes > 0) return `${status.indexados}/${status.total} lidos · lendo o restante`;
     return `${status.indexados} de ${status.total} arquivos lidos`;
-  }, [status]);
+  }, [status, sincronizando]);
 
-  const alerta = status && status.temPasta && status.indexados === 0;
+  const carregando = sincronizando || (status ? status.pendentes > 0 : true);
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -193,7 +188,7 @@ export function BadgeClienteAtivo({
         variant="secondary"
         className="gap-1.5 py-1 pl-2 pr-1 rounded-lg border border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
       >
-        <FileText className="h-3.5 w-3.5" />
+        {carregando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
         <span className="font-medium">{cliente.nome}</span>
         <span className="text-[10px] opacity-80">· {resumo}</span>
         <button
@@ -206,25 +201,6 @@ export function BadgeClienteAtivo({
           <X className="h-3 w-3" />
         </button>
       </Badge>
-
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="h-7 px-2 text-xs"
-        onClick={sincronizar}
-        disabled={sincronizando}
-      >
-        {sincronizando ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
-        Sincronizar pasta
-      </Button>
-
-      {alerta && (
-        <span className="inline-flex items-center gap-1 text-[11px] text-amber-600">
-          <AlertTriangle className="h-3 w-3" />
-          Nenhum documento lido ainda — clique em "Sincronizar pasta".
-        </span>
-      )}
     </div>
   );
 }
