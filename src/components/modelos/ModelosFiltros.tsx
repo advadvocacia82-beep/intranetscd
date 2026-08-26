@@ -1,25 +1,67 @@
 import { useEffect, useState } from "react";
-import { Search, Star, Trash2 } from "lucide-react";
+import { LayoutGrid, List, Search, Star, Trash2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
-import { useDocAreas, useDocTipos, type TemplateFiltros } from "@/hooks/useTemplates";
+import { cn } from "@/lib/utils";
+import { useDocAreas, useDocTipos, type ModoVisualizacao, type TemplateFiltros } from "@/hooks/useTemplates";
 
 interface Props {
   filtros: TemplateFiltros;
   onChange: (parcial: Partial<TemplateFiltros>) => void;
   mostrarLixeira?: boolean;
+  modo: ModoVisualizacao;
+  onModo: (modo: ModoVisualizacao) => void;
+  total?: number;
 }
 
-export default function ModelosFiltros({ filtros, onChange, mostrarLixeira = true }: Props) {
+function Chip({
+  ativo,
+  onClick,
+  children,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  ativo: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={ativo}
+      aria-label={ariaLabel}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        ativo
+          ? "border-primary/30 bg-primary/10 text-primary"
+          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+        className
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function ModelosFiltros({
+  filtros,
+  onChange,
+  mostrarLixeira = true,
+  modo,
+  onModo,
+  total,
+}: Props) {
   const { data: tipos } = useDocTipos();
   const { data: areas } = useDocAreas();
   const [buscaLocal, setBuscaLocal] = useState(filtros.busca);
 
-  // Debounce de 300ms antes de refletir na URL.
+  // Debounce curto: a busca acompanha a digitação sem recarregar a URL a cada tecla.
   useEffect(() => {
     if (buscaLocal === filtros.busca) return;
-    const t = setTimeout(() => onChange({ busca: buscaLocal }), 300);
+    const t = setTimeout(() => onChange({ busca: buscaLocal }), 180);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buscaLocal]);
@@ -30,69 +72,103 @@ export default function ModelosFiltros({ filtros, onChange, mostrarLixeira = tru
   }, [filtros.busca]);
 
   return (
-    <div className="sticky top-0 z-20 -mx-1 flex flex-col gap-3 border-b border-border bg-background/95 px-1 py-3 backdrop-blur md:flex-row md:items-center">
-      <div className="relative flex-1 md:max-w-sm">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={buscaLocal}
-          onChange={(e) => setBuscaLocal(e.target.value)}
-          placeholder="Buscar modelo"
-          aria-label="Buscar modelo"
-          className="pl-9"
-        />
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={buscaLocal}
+            onChange={(e) => setBuscaLocal(e.target.value)}
+            placeholder="Buscar por nome, categoria, área ou conteúdo do modelo"
+            aria-label="Buscar modelo"
+            className="h-11 rounded-full border-border bg-card pl-10 pr-10 text-sm shadow-sm"
+          />
+          {buscaLocal && (
+            <button
+              type="button"
+              onClick={() => setBuscaLocal("")}
+              aria-label="Limpar busca"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <Select value={filtros.areaId} onValueChange={(v) => onChange({ areaId: v })}>
+          <SelectTrigger className="h-11 rounded-full border-border bg-card px-4 text-sm shadow-sm sm:w-48" aria-label="Área">
+            <SelectValue placeholder="Área" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">Todas as áreas</SelectItem>
+            {areas?.map((a) => (
+              <SelectItem key={a.id} value={a.id}>
+                {a.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
+          <button
+            type="button"
+            onClick={() => onModo("grade")}
+            aria-label="Ver em grade"
+            aria-pressed={modo === "grade"}
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-full transition-colors",
+              modo === "grade" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <LayoutGrid size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onModo("lista")}
+            aria-label="Ver em lista"
+            aria-pressed={modo === "lista"}
+            className={cn(
+              "flex h-9 w-9 items-center justify-center rounded-full transition-colors",
+              modo === "lista" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <List size={16} />
+          </button>
+        </div>
       </div>
 
-      <Select value={filtros.tipoId} onValueChange={(v) => onChange({ tipoId: v })}>
-        <SelectTrigger className="md:w-48" aria-label="Tipo do documento">
-          <SelectValue placeholder="Tipo do documento" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__all__">Todos os tipos</SelectItem>
-          {tipos?.map((t) => (
-            <SelectItem key={t.id} value={t.id}>
-              {t.nome}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Chip ativo={filtros.tipoId === "__all__"} onClick={() => onChange({ tipoId: "__all__" })}>
+          Todos
+        </Chip>
+        {tipos?.map((t) => (
+          <Chip key={t.id} ativo={filtros.tipoId === t.id} onClick={() => onChange({ tipoId: t.id })}>
+            {t.nome}
+          </Chip>
+        ))}
 
-      <Select value={filtros.areaId} onValueChange={(v) => onChange({ areaId: v })}>
-        <SelectTrigger className="md:w-48" aria-label="Área">
-          <SelectValue placeholder="Área" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__all__">Todas as áreas</SelectItem>
-          {areas?.map((a) => (
-            <SelectItem key={a.id} value={a.id}>
-              {a.nome}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        <span className="mx-1 hidden h-5 w-px bg-border sm:block" />
 
-      <div className="flex items-center gap-2">
-        <Toggle
-          pressed={filtros.favoritos}
-          onPressedChange={(v) => onChange({ favoritos: v })}
+        <Chip
+          ativo={filtros.favoritos}
+          onClick={() => onChange({ favoritos: !filtros.favoritos })}
           aria-label="Somente favoritos"
-          variant="outline"
-          className="gap-1.5"
         >
-          <Star size={14} className={filtros.favoritos ? "fill-amber-400 text-amber-500" : ""} />
+          <Star size={13} className={cn(filtros.favoritos && "fill-amber-400 text-amber-500")} />
           Favoritos
-        </Toggle>
+        </Chip>
 
         {mostrarLixeira && (
-          <Toggle
-            pressed={filtros.lixeira}
-            onPressedChange={(v) => onChange({ lixeira: v })}
-            aria-label="Lixeira"
-            variant="outline"
-            className="gap-1.5"
-          >
-            <Trash2 size={14} />
+          <Chip ativo={filtros.lixeira} onClick={() => onChange({ lixeira: !filtros.lixeira })} aria-label="Lixeira">
+            <Trash2 size={13} />
             Lixeira
-          </Toggle>
+          </Chip>
+        )}
+
+        {typeof total === "number" && (
+          <span className="ml-auto text-xs text-muted-foreground">
+            {total} {total === 1 ? "modelo" : "modelos"}
+          </span>
         )}
       </div>
     </div>
