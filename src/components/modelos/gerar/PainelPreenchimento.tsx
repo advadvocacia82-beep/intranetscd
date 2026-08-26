@@ -154,10 +154,10 @@ export default function PainelPreenchimento({
         {carregando && <Loader2 className="ml-auto size-4 animate-spin text-muted-foreground" />}
       </div>
 
-      <ScrollArea className="max-h-[26rem] xl:max-h-[calc(100vh-16rem)]">
+      <ScrollArea className="max-h-[19rem] xl:max-h-[calc(100vh-16rem)]">
         <div className="space-y-6 p-4">
           {/* --------------------------------------------------- Cadastros */}
-          <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
             <div className="space-y-1.5">
               <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 <User className="size-3.5" /> Cliente
@@ -195,7 +195,7 @@ export default function PainelPreenchimento({
               </Select>
             </div>
 
-            <p className="flex items-start gap-1.5 rounded-xl bg-muted/60 p-2.5 text-xs text-muted-foreground">
+            <p className="flex items-start gap-1.5 rounded-xl bg-muted/60 p-2.5 text-xs text-muted-foreground sm:col-span-3 xl:col-span-1">
               <Building2 className="mt-0.5 size-3.5 shrink-0" />
               Dados do escritório entram automaticamente da identidade cadastrada.
             </p>
