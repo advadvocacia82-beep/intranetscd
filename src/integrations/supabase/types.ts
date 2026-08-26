@@ -4878,6 +4878,51 @@ export type Database = {
         }
         Relationships: []
       }
+      doc_config_global: {
+        Row: {
+          cabecalho_html: string | null
+          created_at: string
+          fonte_padrao: string
+          id: string
+          logo_url: string | null
+          margens: Json
+          numerar_paginas: boolean
+          rodape_html: string | null
+          tamanho_fonte: string
+          timbre_url: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          cabecalho_html?: string | null
+          created_at?: string
+          fonte_padrao?: string
+          id?: string
+          logo_url?: string | null
+          margens?: Json
+          numerar_paginas?: boolean
+          rodape_html?: string | null
+          tamanho_fonte?: string
+          timbre_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          cabecalho_html?: string | null
+          created_at?: string
+          fonte_padrao?: string
+          id?: string
+          logo_url?: string | null
+          margens?: Json
+          numerar_paginas?: boolean
+          rodape_html?: string | null
+          tamanho_fonte?: string
+          timbre_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       doc_documentos: {
         Row: {
           cliente_id: string | null
@@ -5093,62 +5138,80 @@ export type Database = {
       doc_templates: {
         Row: {
           area_id: string | null
+          cabecalho_html: string | null
           conteudo: string
           created_at: string
           created_by: string | null
           deleted_at: string | null
+          fonte_padrao: string | null
           id: string
           marca_dagua: string | null
           margens: Json
           nome: string
+          numerar_paginas: boolean
           orientacao: string
           origem: string
           papel_timbrado: boolean
           publico: boolean
+          rodape_html: string | null
           slug: string
+          tamanho_fonte: string | null
           tipo_id: string | null
           updated_at: string
           updated_by: string | null
+          usar_config_global: boolean
           versao: number
         }
         Insert: {
           area_id?: string | null
+          cabecalho_html?: string | null
           conteudo?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
+          fonte_padrao?: string | null
           id?: string
           marca_dagua?: string | null
           margens?: Json
           nome?: string
+          numerar_paginas?: boolean
           orientacao?: string
           origem?: string
           papel_timbrado?: boolean
           publico?: boolean
+          rodape_html?: string | null
           slug: string
+          tamanho_fonte?: string | null
           tipo_id?: string | null
           updated_at?: string
           updated_by?: string | null
+          usar_config_global?: boolean
           versao?: number
         }
         Update: {
           area_id?: string | null
+          cabecalho_html?: string | null
           conteudo?: string
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
+          fonte_padrao?: string | null
           id?: string
           marca_dagua?: string | null
           margens?: Json
           nome?: string
+          numerar_paginas?: boolean
           orientacao?: string
           origem?: string
           papel_timbrado?: boolean
           publico?: boolean
+          rodape_html?: string | null
           slug?: string
+          tamanho_fonte?: string | null
           tipo_id?: string | null
           updated_at?: string
           updated_by?: string | null
+          usar_config_global?: boolean
           versao?: number
         }
         Relationships: [
