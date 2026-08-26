@@ -221,18 +221,21 @@ async function indexarArquivo(sb: SB, registro: any, opts: { embeddings: boolean
   return { status: "indexed", chunks: Number(gravados ?? rows.length) };
 }
 
-/** Rodada limitada de trabalho: trava única, orçamento de arquivos e de tempo, disjuntor de IA. */
-async function processar(sb: SB, opts: { clientId?: number } = {}) {
+/**
+ * Rodada de trabalho: trava única, orçamento de arquivos/tempo e leitura em paralelo.
+ * A IA (classificação/embeddings/OCR) é opcional: se o gateway bloquear, o motor entra em
+ * MODO DEGRADADO e continua lendo texto normalmente — nunca para a leitura inteira.
+ */
+async function processar(sb: SB, opts: { clientId?: number; orcamentoMs?: number } = {}) {
   const st = await estado(sb);
-  const pausadoCredito = st?.status === "paused" && /402|403|cr[eé]dito|bloque/i.test(st?.paused_reason ?? "");
-  const limite = pausadoCredito ? MAX_ARQUIVOS_SONDAGEM : MAX_ARQUIVOS_POR_RODADA;
+  const limite = MAX_ARQUIVOS_POR_RODADA;
+  const orcamento = opts.orcamentoMs ?? ORCAMENTO_MS;
 
   const { data: travou } = await sb.rpc("docai_lock", { p_minutos: 5 });
   if (!travou) return { ok: true, pulado: "outra execução em andamento" };
 
   const inicio = Date.now();
   let processados = 0, erros = 0, indexados = 0;
-  let pausou: string | null = null;
 
   try {
     // cliente da vez
@@ -248,7 +251,7 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       clientId = fila?.[0]?.client_id ?? null;
     }
     if (!clientId) {
-      await sb.from("docai_engine_state").update({ status: st?.status === "paused" ? "paused" : "idle" }).eq("id", true);
+      await sb.from("docai_engine_state").update({ status: "idle", paused_reason: null }).eq("id", true);
       return { ok: true, fila: 0, mensagem: "Nada na fila" };
     }
 
@@ -271,7 +274,7 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
       .eq("client_id", clientId)
       .in("status", ["pending", "error"])
       .order("size_bytes", { ascending: true })
-      .limit(limite * 3);
+      .limit(limite * 2);
 
     const alvos = (lote ?? [])
       .filter((a: any) => Number(a.metadata?.tentativas ?? 0) < 3)
@@ -279,47 +282,46 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
 
     const ia: EstadoIA = { bloqueada: false, motivo: null };
     let semOcr = 0;
+    let indice = 0;
 
-    for (const arq of alvos) {
-      if (Date.now() - inicio > ORCAMENTO_MS) break;
-      try {
-        const r = await indexarArquivo(sb, arq, { embeddings: st?.embeddings_enabled !== false, ia });
-        processados++;
-        if (r.status === "indexed") indexados++;
-        if (pausadoCredito && !ia.bloqueada) {
-          // sondagem bem-sucedida → IA voltou, retoma o motor
-          await retomarMotor(sb);
-          break;
-        }
-      } catch (e) {
-        if (e instanceof GatewayBlocked || e instanceof GatewayTransient) {
-          // Só a leitura por OCR depende da IA: devolve o arquivo à fila sem gastar tentativa
-          // e segue indexando o que não precisa de IA.
-          ia.bloqueada = true;
-          ia.motivo = e instanceof GatewayBlocked
-            ? `IA bloqueada (${e.status}): ${e.message}`
-            : `Limite de uso da IA (${e.status}) — nova tentativa na próxima rodada`;
-          semOcr++;
+    // Leitura em paralelo (workers) — o gargalo é rede/Drive, não CPU.
+    const worker = async () => {
+      for (;;) {
+        if (Date.now() - inicio > orcamento) return;
+        const arq = alvos[indice++];
+        if (!arq) return;
+        try {
+          const r = await indexarArquivo(sb, arq, { embeddings: st?.embeddings_enabled !== false, ia });
+          processados++;
+          if (r.status === "indexed") indexados++;
+        } catch (e) {
+          if (e instanceof GatewayBlocked || e instanceof GatewayTransient) {
+            // Só a leitura por OCR depende da IA: devolve o arquivo à fila sem gastar tentativa
+            // e segue indexando o que não precisa de IA.
+            ia.bloqueada = true;
+            ia.motivo = e instanceof GatewayBlocked
+              ? `IA indisponível (${e.status}): ${e.message}`
+              : `Limite de uso da IA (${e.status}) — nova tentativa depois`;
+            semOcr++;
+            await sb.from("docai_files").update({
+              status: "pending",
+              error: `Aguardando IA para leitura por OCR — ${ia.motivo}`,
+            }).eq("id", arq.id);
+            continue;
+          }
+          erros++;
+          const tentativas = Number(arq.metadata?.tentativas ?? 0) + 1;
           await sb.from("docai_files").update({
-            status: "pending",
-            error: `Aguardando IA para leitura por OCR — ${ia.motivo}`,
+            status: tentativas >= 3 ? "error" : "pending",
+            error: String((e as Error).message).slice(0, 500),
+            metadata: { ...(arq.metadata ?? {}), tentativas },
           }).eq("id", arq.id);
-          continue;
+          console.error("[docai-index] erro no arquivo", arq.file_name, (e as Error).message);
         }
-        erros++;
-        const tentativas = Number(arq.metadata?.tentativas ?? 0) + 1;
-        await sb.from("docai_files").update({
-          status: tentativas >= 3 ? "error" : "pending",
-          error: String((e as Error).message).slice(0, 500),
-          metadata: { ...(arq.metadata ?? {}), tentativas },
-        }).eq("id", arq.id);
-        console.error("[docai-index] erro no arquivo", arq.file_name, (e as Error).message);
       }
-    }
+    };
 
-    if (ia.bloqueada) pausou = ia.motivo;
-
-    if (pausou) await pausarMotor(sb, pausou);
+    await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, alvos.length || 1) }, worker));
 
     // conclui o cliente quando não sobrou pendência
     const { count: restantes } = await sb
@@ -343,26 +345,57 @@ async function processar(sb: SB, opts: { clientId?: number } = {}) {
         status: "done", finished_at: new Date().toISOString(), files_done: indexadosTotal ?? 0, last_error: null,
       }).eq("client_id", clientId);
     } else {
-      // Cliente travado só por IA (OCR) → volta ao fim da fila para não bloquear os demais.
       const { data: filaAtual } = await sb.from("docai_queue").select("priority").eq("client_id", clientId).maybeSingle();
       await sb.from("docai_queue").update({
         status: "pending",
-        last_error: pausou,
+        last_error: ia.motivo,
         priority: ia.bloqueada && processados === 0
           ? Math.min(900, Number(filaAtual?.priority ?? 100) + 50)
           : Number(filaAtual?.priority ?? 100),
       }).eq("client_id", clientId);
     }
 
+    // Modo degradado: desliga embeddings, mas o motor segue rodando (nunca "paused" por crédito).
     await sb.from("docai_engine_state").update({
-      status: pausou ? "paused" : "idle",
+      status: "idle",
+      paused_reason: null,
+      paused_at: null,
+      last_error: ia.motivo,
+      embeddings_enabled: ia.bloqueada ? false : st?.embeddings_enabled !== false,
       files_processed_total: (Number(st?.files_processed_total ?? 0) + processados),
     }).eq("id", true);
 
-    return { ok: true, clientId, processados, indexados, erros, aguardandoIA: semOcr, restantes: restantes ?? 0, pausado: pausou };
+    return {
+      ok: true, clientId, processados, indexados, erros,
+      aguardandoIA: semOcr, restantes: restantes ?? 0,
+      degradado: ia.bloqueada ? ia.motivo : null,
+    };
   } finally {
     await sb.rpc("docai_unlock");
   }
+}
+
+/** Lê a pasta de UM cliente em rodadas seguidas até acabar a pendência ou o orçamento de tempo. */
+async function lerCliente(sb: SB, clientId: number, orcamentoMs = 90_000) {
+  const inicio = Date.now();
+  let processados = 0, indexados = 0, erros = 0, restantes = 0, rodadas = 0;
+  let degradado: string | null = null;
+
+  while (Date.now() - inicio < orcamentoMs) {
+    const restante = orcamentoMs - (Date.now() - inicio);
+    const r: any = await processar(sb, { clientId, orcamentoMs: Math.max(15_000, restante - 5_000) });
+    rodadas++;
+    if (r.pulado) break;
+    processados += Number(r.processados ?? 0);
+    indexados += Number(r.indexados ?? 0);
+    erros += Number(r.erros ?? 0);
+    restantes = Number(r.restantes ?? 0);
+    degradado = r.degradado ?? degradado;
+    if (!restantes) break;
+    if (!Number(r.processados ?? 0)) break; // nada avançou: evita laço infinito
+  }
+
+  return { ok: true, clientId, rodadas, processados, indexados, erros, restantes, degradado };
 }
 
 Deno.serve(async (req) => {
