@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, type ComponentType } from "react";
 import {
   FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
