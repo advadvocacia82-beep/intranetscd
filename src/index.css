@@ -258,12 +258,16 @@ html.portal-hc {
 
 .modelo-folha {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: #ffffff;
   color: #111827;
   box-shadow: 0 10px 30px -12px rgb(15 23 42 / 0.25), 0 2px 6px -2px rgb(15 23 42 / 0.12);
   border-radius: 2px;
   min-height: 29.7cm;
 }
+
 
 .modelo-marca-dagua {
   position: absolute;
@@ -289,6 +293,16 @@ html.portal-hc {
   width: 100%;
   height: auto;
 }
+/* Timbre sangrado: ocupa a largura total da folha, colado no topo/base. */
+.modelo-timbre-sangria {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.modelo-timbre-sangria > * {
+  margin: 0;
+}
+
 
 
 .modelo-editor-prose {
