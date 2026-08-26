@@ -592,7 +592,7 @@ export default function AgentesIA() {
             return (
               <div
                 key={agent.id}
-                className="group relative flex flex-col rounded-2xl border border-border bg-card p-4 transition-all hover:border-emerald-500/60 hover:shadow-sm"
+                className="group relative flex h-full flex-col rounded-2xl border border-border bg-card p-4 transition-all hover:border-emerald-500/60 hover:shadow-sm"
               >
                 {/* Cabeçalho: ícone + nome */}
                 <div className="flex items-start gap-3">
