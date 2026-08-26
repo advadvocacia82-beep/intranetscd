@@ -6,6 +6,7 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { logAiUsage } from "../_shared/ai-logger.ts";
 import { checkBudget } from "../_shared/ai-budget.ts";
 import { buscarDocumentos, blocoContextoDocumental, registrarConsulta, pendenciaLeitura } from "../_shared/docai/search.ts";
+import { MODO_ADVOGADO_BLOCK, blocoEspecialidade, sanitizarPromptAgente } from "../_shared/legal-agent-prompt.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -375,7 +376,7 @@ Deno.serve(async (req) => {
       "3. DOS FATOS — narrativa cronológica detalhada, com datas, valores e documentos referenciados (doc. 01, doc. 02...)",
       "4. DO DIREITO — fundamentação aprofundada, dividida em tópicos numerados por tese",
       "5. LEGISLAÇÃO APLICÁVEL — artigos da CF, CC, CPC, CLT, leis especiais, decretos, súmulas pertinentes (cite o artigo na íntegra ou o trecho relevante)",
-      "6. JURISPRUDÊNCIA — mínimo 3 julgados pertinentes (STF/STJ/TST/TRF/TJ conforme a matéria), com tribunal, número, relator, data e ementa resumida; sinalize entre colchetes [CONFERIR EMENTA] quando a citação não puder ser verificada literalmente",
+      "6. JURISPRUDÊNCIA — cite apenas julgados/teses que possa verificar (busca na web habilitada ou material no contexto). NUNCA invente número de processo, REsp/AREsp, Tema, relator, data ou ementa: quando não for verificável, indique apenas o entendimento consolidado e marque [CONFERIR REFERÊNCIA]",
       "7. DOUTRINA — quando útil, cite ao menos 1-2 autores de referência (nome, obra, página/capítulo)",
       "8. TESES JURÍDICAS — argumentação construída, ligando fatos + direito + jurisprudência",
       "9. DOS PEDIDOS — lista completa, em itens, incluindo pedidos principais, sucessivos, liminares, antecipação de tutela, produção de provas, citação, intimação, etc.",
@@ -402,7 +403,18 @@ Deno.serve(async (req) => {
       "",
     ].join("\n") : "";
 
-    let systemPrompt: string = CAPABILITIES_BLOCK + "\n" + (agent.system_prompt || "") + LEGAL_COMPLETENESS_BLOCK + WEB_SEARCH_BLOCK;
+    // Modo advogado: regras globais centralizadas + prioridades da especialidade,
+    // com as instruções do agente limpas de avisos genéricos ("procure um advogado").
+    const promptAgente = sanitizarPromptAgente(agent.system_prompt);
+    let systemPrompt: string =
+      MODO_ADVOGADO_BLOCK +
+      blocoEspecialidade(agent.name, agent.category) +
+      "\n" +
+      CAPABILITIES_BLOCK +
+      "\n" +
+      promptAgente +
+      LEGAL_COMPLETENESS_BLOCK +
+      WEB_SEARCH_BLOCK;
     try {
       const { data: docs } = await supabase
         .from("ai_training_documents")
@@ -522,8 +534,10 @@ Deno.serve(async (req) => {
           ? `\n### REGRA DOMINANTE (PRIORIDADE MÁXIMA)\n` +
             `Os documentos do cliente ${nomeCliente} JÁ FORAM LIDOS automaticamente da pasta do escritório e estão no bloco abaixo.\n` +
             `- É PROIBIDO dizer que não recebeu arquivo, que não há documento anexado ou pedir para o usuário anexar/enviar algo.\n` +
-            `- Mesmo em saudações curtas ("oi", "olá"), comece confirmando que analisou os documentos do cliente e traga um resumo objetivo do que encontrou.\n` +
-            `- Sempre cite as fontes no formato "Fonte: <arquivo> — página <n>".\n`
+            `- Responda EXATAMENTE o que o advogado pediu, usando esses documentos como fonte factual. Não gere relatório amplo sem que ele peça análise do caso.\n` +
+            `- Em saudação curta ("oi", "olá"), apenas informe em uma linha que os documentos do cliente estão disponíveis para consulta e pergunte o que ele precisa.\n` +
+            `- Quando usar informação documental relevante, indique a origem de forma discreta ("<arquivo> — p. <n>"), preferencialmente ao final.\n` +
+            `- Se a informação não estiver nos documentos, diga "Não localizei essa informação nos documentos disponíveis." — nunca invente.\n`
           : "";
         systemPrompt = regraDominante + bloco + "\n\n" + systemPrompt;
 
