@@ -476,6 +476,7 @@ Deno.serve(async (req) => {
               method: "POST",
               headers: {
                 "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+                "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 80_000 } }),
