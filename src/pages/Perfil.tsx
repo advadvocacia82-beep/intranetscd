@@ -35,6 +35,12 @@ export default function Perfil() {
   };
 
   const [form, setForm] = useState({
+    full_name: "",
+    cpf: "",
+    rg: "",
+    oab: "",
+    cargo: "",
+    celular: "",
     phone: "",
     cep: "",
     address: "",
@@ -47,7 +53,19 @@ export default function Perfil() {
 
   useEffect(() => {
     if (profile) {
+      const p = profile as typeof profile & {
+        rg?: string | null;
+        oab?: string | null;
+        cargo?: string | null;
+        celular?: string | null;
+      };
       setForm({
+        full_name: profile.full_name || "",
+        cpf: profile.cpf || "",
+        rg: p.rg || "",
+        oab: p.oab || "",
+        cargo: p.cargo || "",
+        celular: p.celular || "",
         phone: profile.phone || "",
         cep: profile.cep || "",
         address: profile.address || "",
