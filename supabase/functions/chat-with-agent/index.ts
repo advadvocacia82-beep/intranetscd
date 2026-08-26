@@ -475,7 +475,7 @@ Deno.serve(async (req) => {
             const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
               method: "POST",
               headers: {
-                Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+                "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 80_000 } }),
