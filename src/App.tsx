@@ -470,6 +470,8 @@ const App = () => (
                   <Route path="publicos" element={<BibliotecaPublica />} />
                   <Route path="gerados" element={<DocumentosGerados />} />
                   <Route path="variaveis" element={<VariaveisMapeamento />} />
+                  <Route path="upload" element={<UploadModelo />} />
+
                 </Route>
                 <Route path="/modelos/editor/:id" element={<EditorModelo />} />
                 <Route path="/modelos/gerar" element={<GerarDocumento />} />
