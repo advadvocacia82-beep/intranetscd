@@ -746,14 +746,12 @@ Deno.serve(async (req) => {
               emitObj({ sources: fontes });
             }
             emitRaw("[DONE]");
-            controller.close();
+            if (!fechado) { fechado = true; try { controller.close(); } catch { /* ignore */ } }
           } catch (e) {
             console.error("[chat-with-agent] anthropic stream error:", e);
-            try {
-              emitObj({ error: e instanceof Error ? e.message : String(e) });
-              emitRaw("[DONE]");
-              controller.close();
-            } catch { /* ignore */ }
+            emitObj({ error: e instanceof Error ? e.message : String(e) });
+            emitRaw("[DONE]");
+            if (!fechado) { fechado = true; try { controller.close(); } catch { /* ignore */ } }
           } finally {
             logUsage(supabaseAdmin, { ...usageBase, tokens_in: totalIn, tokens_out: totalOut });
             logAiUsage(supabaseAdmin, {
@@ -937,10 +935,17 @@ Deno.serve(async (req) => {
 
     const lovableStream = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const emitObj = (obj: any) =>
-          controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`));
-        const emitRaw = (raw: string) =>
-          controller.enqueue(encoderL.encode(`data: ${raw}\n\n`));
+        let fechadoL = false;
+        const emitObj = (obj: any) => {
+          if (fechadoL) return;
+          try { controller.enqueue(encoderL.encode(`data: ${JSON.stringify(obj)}\n\n`)); }
+          catch { fechadoL = true; }
+        };
+        const emitRaw = (raw: string) => {
+          if (fechadoL) return;
+          try { controller.enqueue(encoderL.encode(`data: ${raw}\n\n`)); }
+          catch { fechadoL = true; }
+        };
 
         let accumulated = "";
         try {
@@ -1022,14 +1027,12 @@ Deno.serve(async (req) => {
           }
 
           emitRaw("[DONE]");
-          controller.close();
+          if (!fechadoL) { fechadoL = true; try { controller.close(); } catch { /* ignore */ } }
         } catch (e) {
           console.error("[chat-with-agent] lovable stream error:", e);
-          try {
-            emitObj({ error: e instanceof Error ? e.message : String(e) });
-            emitRaw("[DONE]");
-            controller.close();
-          } catch { /* ignore */ }
+          emitObj({ error: e instanceof Error ? e.message : String(e) });
+          emitRaw("[DONE]");
+          if (!fechadoL) { fechadoL = true; try { controller.close(); } catch { /* ignore */ } }
         } finally {
           logUsage(supabaseAdmin, { ...usageBase, tokens_in: inTokLovable, tokens_out: outTokLovable });
           logAiUsage(supabaseAdmin, {
