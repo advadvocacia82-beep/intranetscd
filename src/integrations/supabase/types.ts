@@ -15146,6 +15146,7 @@ export type Database = {
         Args: { _categoria: string; _descricao: string }
         Returns: Database["public"]["Enums"]["tipo_recebimento_enum"]
       }
+      doc_exec_import: { Args: { p_sql: string }; Returns: undefined }
       doc_rotulo_norm: { Args: { p: string }; Returns: string }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_conferencia_clientes: { Args: never; Returns: Json }
