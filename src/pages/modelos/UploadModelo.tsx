@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { slugificar } from "@/lib/modelos/texto";
-import { TIMBRE_HEADER_B64, TIMBRE_FOOTER_B64 } from "@/assets/timbre-scd";
+import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import {
   importarArquivoParaHtml,
   nomeSugerido,
