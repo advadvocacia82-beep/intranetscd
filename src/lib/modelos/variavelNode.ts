@@ -76,7 +76,7 @@ export const VariavelNode = Node.create({
         default: "",
         parseHTML: (element) =>
           element.getAttribute("data-variavel") ??
-          (element.textContent ?? "").replace(/^\[\[/, "").replace(/\]\]$/, ""),
+          (element.textContent ?? "").replace(/^\[\[|^\{\{/, "").replace(/\]\]$|\}\}$/, ""),
         renderHTML: (attrs) => ({ "data-variavel": String(attrs.rotulo ?? "") }),
       },
     };
