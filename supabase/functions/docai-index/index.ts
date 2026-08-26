@@ -401,14 +401,36 @@ async function lerCliente(sb: SB, clientId: number, orcamentoMs = 90_000) {
   return { ok: true, clientId, rodadas, processados, indexados, erros, restantes, degradado };
 }
 
+/** Publica o token de cron numa tabela interna (só service_role lê) para o agendador autenticar. */
+async function publicarTokenCron(sb: SB) {
+  const token = Deno.env.get("DOCAI_CRON_SECRET");
+  if (!token) return;
+  try {
+    await sb.from("docai_internal_config").upsert(
+      { key: "cron_token", value: token, updated_at: new Date().toISOString() },
+      { onConflict: "key" },
+    );
+  } catch { /* não bloqueia a execução */ }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  const cronToken = Deno.env.get("DOCAI_CRON_SECRET");
+  const cronHeader = req.headers.get("x-docai-cron");
+  const viaCron = !!cronToken && cronHeader === cronToken;
+
   let ctx;
-  try { ctx = await requireApprovedUser(req); }
-  catch (resp) { if (resp instanceof Response) return resp; throw resp; }
+  if (viaCron) {
+    ctx = { userId: "service-role", email: null, isAdmin: true, approved: true, isServiceRole: true };
+  } else {
+    try { ctx = await requireApprovedUser(req); }
+    catch (resp) { if (resp instanceof Response) return resp; throw resp; }
+  }
 
   const sb = adminClient();
+  await publicarTokenCron(sb);
+
 
   try {
     const { op, params = {} } = await req.json().catch(() => ({ op: "processar", params: {} }));
