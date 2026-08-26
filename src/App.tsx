@@ -175,6 +175,7 @@ import BibliotecaPublica from "@/pages/modelos/BibliotecaPublica";
 import DocumentosGerados from "@/pages/modelos/DocumentosGerados";
 import EditorModelo from "@/pages/modelos/EditorModelo";
 import GerarDocumento from "@/pages/modelos/GerarDocumento";
+import VariaveisMapeamento from "@/pages/modelos/VariaveisMapeamento";
 
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
