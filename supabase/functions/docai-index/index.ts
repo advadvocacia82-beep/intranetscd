@@ -404,9 +404,26 @@ Deno.serve(async (req) => {
         }
         const { error } = await sb.from("docai_queue").upsert(linhas, { onConflict: "client_id" });
         if (error) throw new Error(error.message);
+
+        // Varre a pasta do Drive antes de processar (vincula a pasta se preciso e
+        // detecta arquivos novos, alterados e removidos).
+        const descobertas: any[] = [];
+        for (const id of ids.slice(0, 20)) {
+          try {
+            descobertas.push({ clientId: id, ...(await descobrir(sb, id)) });
+          } catch (e) {
+            descobertas.push({ clientId: id, erro: (e as Error).message });
+          }
+        }
         // primeira rodada imediata para o cliente pedido
         const rodada = ids.length === 1 ? await processar(sb, { clientId: ids[0] }) : null;
-        return json({ enfileirados: linhas.length, rodada });
+        return json({
+          enfileirados: linhas.length,
+          arquivos: descobertas.reduce((s, d) => s + Number(d.total ?? 0), 0),
+          novosOuAlterados: descobertas.reduce((s, d) => s + Number(d.novosOuAlterados ?? 0), 0),
+          descobertas,
+          rodada,
+        });
       }
 
       case "descobrirTodos": {
