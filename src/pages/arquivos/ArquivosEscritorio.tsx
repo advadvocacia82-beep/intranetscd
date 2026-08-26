@@ -78,7 +78,7 @@ export default function ArquivosEscritorio() {
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState("");
 
-  const list = useDriveList(currentFolder.id, mimeKey, "", connected);
+  const list = useDriveList(currentFolder.id, mimeKey, "", connected && currentFolder.id !== "__oficial__");
   const recent = useDriveRecent(connected);
   const trash = useDriveTrash(connected);
   const searched = useDriveSearch(searchActive, mimeKey, connected);
@@ -89,6 +89,19 @@ export default function ArquivosEscritorio() {
   // Pasta oficial + IA
   const official = useOfficialFolder(connected);
   const refreshOfficial = useRefreshOfficialFolder();
+
+  // Abre diretamente na pasta oficial (Documentos dos Clientes) — sem expor o Drive inteiro.
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    const id = official.data?.folderId;
+    if (!id || bootedRef.current) return;
+    bootedRef.current = true;
+    setStack((s) =>
+      s[0]?.id === "__oficial__"
+        ? [{ id, name: official.data?.folderName || "Documentos dos Clientes" }, ...s.slice(1)]
+        : s,
+    );
+  }, [official.data?.folderId, official.data?.folderName]);
   const classify = useClassifyFile();
   const [categoryFilter, setCategoryFilter] = useState<string>("__all__");
   const [reviewState, setReviewState] = useState<{ file: DriveFile; result: Classification } | null>(null);
@@ -226,7 +239,7 @@ export default function ArquivosEscritorio() {
         >
           <Star className="mr-2 h-4 w-4 shrink-0 text-amber-500 fill-amber-500" />
           <span className="text-xs font-semibold leading-tight">
-            Pasta Oficial do Escritório
+            Documentos dos Clientes
             <span className="block font-normal text-[10px] text-muted-foreground truncate">
               {official.isLoading ? "verificando..." : official.data?.configured
                 ? official.data.folderName
@@ -263,9 +276,16 @@ export default function ArquivosEscritorio() {
         <Button
           variant="ghost"
           className="justify-start"
-          onClick={() => { setView("files"); setStack([{ id: "root", name: "Meu Drive" }]); setSearchActive(""); }}
+          onClick={() => {
+            setView("files");
+            setSearchActive("");
+            setSearch("");
+            const id = official.data?.folderId;
+            if (id) setStack([{ id, name: official.data?.folderName || "Documentos dos Clientes" }]);
+            else refreshOfficial.mutate();
+          }}
         >
-          <FolderTree className="mr-2 h-4 w-4" /> Pastas (raiz)
+          <FolderTree className="mr-2 h-4 w-4" /> Início da pasta
         </Button>
         <Button
           variant={view === "trash" ? "secondary" : "ghost"}
