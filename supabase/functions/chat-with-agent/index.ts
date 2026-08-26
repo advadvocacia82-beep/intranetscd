@@ -5,7 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { logAiUsage } from "../_shared/ai-logger.ts";
 import { checkBudget } from "../_shared/ai-budget.ts";
-import { buscarDocumentos, blocoContextoDocumental, registrarConsulta } from "../_shared/docai/search.ts";
+import { buscarDocumentos, blocoContextoDocumental, registrarConsulta, pendenciaLeitura } from "../_shared/docai/search.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
