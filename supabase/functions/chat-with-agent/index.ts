@@ -468,25 +468,37 @@ Deno.serve(async (req) => {
           .from("advbox_clients").select("name, document").eq("advbox_id", clientIdNum).maybeSingle();
         const nomeCliente = clienteDoc?.name || `Cliente ${clientIdNum}`;
 
-        // Leitura sob demanda: se ainda há arquivos na fila, lê agora (em paralelo) antes de responder.
+        // Leitura sob demanda: rodadas curtas e seguidas (cada invocação tem CPU própria)
+        // até a pasta do cliente terminar ou o tempo de leitura acabar.
         let pendencia = await pendenciaLeitura(clientIdNum);
         if (pendencia.pendentes > 0) {
-          try {
-            const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
-              method: "POST",
-              headers: {
-                "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-                "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 80_000 } }),
-            });
-            console.log("[chat-with-agent] docai leitura sob demanda:", r.status, (await r.text()).slice(0, 300));
-          } catch (e) {
-            console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
+          const inicioLeitura = Date.now();
+          const TETO_LEITURA_MS = 150_000;
+          let rodada = 0;
+          while (pendencia.pendentes > 0 && Date.now() - inicioLeitura < TETO_LEITURA_MS && rodada < 12) {
+            rodada++;
+            try {
+              const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/docai-index`, {
+                method: "POST",
+                headers: {
+                  "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+                  "x-docai-cron": Deno.env.get("DOCAI_CRON_SECRET") ?? "",
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ op: "lerCliente", params: { clientId: clientIdNum, orcamentoMs: 35_000 } }),
+              });
+              const txt = (await r.text()).slice(0, 300);
+              console.log(`[chat-with-agent] docai rodada ${rodada}:`, r.status, txt);
+              if (r.status === 401 || r.status === 403) break;
+            } catch (e) {
+              console.warn("[chat-with-agent] leitura sob demanda falhou:", (e as Error).message);
+            }
+            const antes = pendencia.pendentes;
+            pendencia = await pendenciaLeitura(clientIdNum);
+            if (pendencia.pendentes >= antes) break; // não avançou: para de insistir
           }
-          pendencia = await pendenciaLeitura(clientIdNum);
         }
+
 
         const resultado = await buscarDocumentos(clientIdNum, pergunta || "resumo geral do caso", { limite: 26 });
         resultado.arquivosPendentes = pendencia.pendentes;
