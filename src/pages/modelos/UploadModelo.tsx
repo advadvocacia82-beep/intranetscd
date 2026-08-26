@@ -374,13 +374,15 @@ export default function UploadModelo() {
                   className="px-[64px] py-[36px] [&_h1]:mb-2 [&_h1]:text-[16pt] [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:text-[14pt] [&_h2]:font-bold [&_img]:max-w-full [&_p]:mb-2 [&_p]:leading-relaxed [&_table]:w-full [&_td]:border [&_td]:border-neutral-300 [&_td]:p-1"
                   dangerouslySetInnerHTML={{ __html: html }}
                 />
-                {identidade === "padrao" && (
-                  <img
-                    src={`data:image/png;base64,${TIMBRE_FOOTER_B64}`}
-                    alt="Rodapé timbrado do escritório"
-                    className="mt-auto block w-full"
-                  />
-                )}
+                {identidade === "padrao" &&
+                  faixasBase.map((url) => (
+                    <img
+                      key={url}
+                      src={url}
+                      alt="Rodapé timbrado do escritório"
+                      className="mt-auto block w-full"
+                    />
+                  ))}
               </div>
             </div>
           </ScrollArea>
