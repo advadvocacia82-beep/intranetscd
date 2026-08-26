@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   FolderOpen, Folder, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon,
   Upload, FolderPlus, UserPlus, Search, Trash2, Download, ExternalLink, Pencil,
@@ -72,7 +72,7 @@ export default function ArquivosEscritorio() {
 
   const [view, setView] = useState<View>("files");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [stack, setStack] = useState<{ id: string; name: string }[]>([{ id: "root", name: "Meu Drive" }]);
+  const [stack, setStack] = useState<{ id: string; name: string }[]>([{ id: "__oficial__", name: "Documentos dos Clientes" }]);
   const currentFolder = stack[stack.length - 1];
   const [mimeKey, setMimeKey] = useState<MimeFilterKey>("todos");
   const [search, setSearch] = useState("");
