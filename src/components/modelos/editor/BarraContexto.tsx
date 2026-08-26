@@ -8,7 +8,7 @@ import {
   type ClienteResumo,
   type ProcessoResumo,
 } from "@/hooks/useContextoPreenchimento";
-import { formatarDocumento } from "@/lib/br-doc";
+import { formatCpfCnpj } from "@/lib/br-doc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -43,7 +43,7 @@ export interface Props {
 
 function documentoDoCliente(c: ClienteResumo): string {
   const doc = c.cpf || c.cnpj || "";
-  return doc ? formatarDocumento(doc) : "documento pendente";
+  return doc ? formatCpfCnpj(doc) : "documento pendente";
 }
 
 /** Faixa compacta de contexto: cliente, processo e advogado responsável. */
