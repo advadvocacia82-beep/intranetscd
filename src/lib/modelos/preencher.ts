@@ -1,0 +1,96 @@
+import { PADRAO_VARIAVEL } from "./extrair";
+import { escaparHtml, formatarValor } from "./formatar";
+import { normalizarRotulo } from "./normalizar";
+import { resolverVariavel } from "./resolver";
+import type {
+  CatalogoVariaveis,
+} from "./catalogo";
+import type { ContextoPreenchimento, Pendencia, ResultadoPreenchimento } from "./types";
+
+function spanPreenchida(rotulo: string, valor: string): string {
+  return `<span class="var-preenchida" data-var="${escaparHtml(rotulo)}">${valor}</span>`;
+}
+
+function spanVazia(rotulo: string): string {
+  const seguro = escaparHtml(rotulo);
+  return `<span class="var-vazia" data-var="${seguro}">[[${seguro}]]</span>`;
+}
+
+/**
+ * Substitui as variáveis do modelo em uma única passagem sobre o HTML original
+ * (nunca sobre o resultado de uma substituição anterior).
+ */
+export function preencher(
+  html: string,
+  contexto: ContextoPreenchimento,
+  catalogo: CatalogoVariaveis
+): ResultadoPreenchimento {
+  const pendentes: Pendencia[] = [];
+  const registrados = new Set<string>();
+
+  const registrar = (p: Pendencia) => {
+    const id = `${normalizarRotulo(p.rotulo)}|${p.motivo}`;
+    if (registrados.has(id)) return;
+    registrados.add(id);
+    pendentes.push(p);
+  };
+
+  const regex = new RegExp(PADRAO_VARIAVEL.source, "g");
+  const resultado = (html ?? "").replace(regex, (_match, cru: string) => {
+    const rotulo = cru.trim();
+    if (!rotulo) return spanVazia(rotulo);
+    const variavel = catalogo.get(normalizarRotulo(rotulo));
+
+    // Fora do catálogo: tratada como manual.
+    if (!variavel) {
+      const manual = contexto.manuais[rotulo] ?? contexto.manuais[normalizarRotulo(rotulo)];
+      const valor = manual ? formatarValor(manual, "texto") : "";
+      if (!valor) {
+        registrar({ rotulo, chave: null, grupo: null, formato: "texto", motivo: "desconhecida" });
+        return spanVazia(rotulo);
+      }
+      return spanPreenchida(rotulo, valor);
+    }
+
+    if (!variavel.automatica) {
+      const manual =
+        contexto.manuais[rotulo] ??
+        contexto.manuais[variavel.chave] ??
+        contexto.manuais[normalizarRotulo(rotulo)];
+      const valor = manual ? formatarValor(manual, variavel.formato) : "";
+      if (!valor) {
+        registrar({
+          rotulo,
+          chave: variavel.chave,
+          grupo: variavel.grupo,
+          formato: variavel.formato,
+          motivo: "manual",
+        });
+        return spanVazia(rotulo);
+      }
+      return spanPreenchida(rotulo, valor);
+    }
+
+    const automatico = resolverVariavel(variavel, contexto);
+    if (automatico) return spanPreenchida(rotulo, automatico);
+
+    // Automática sem dado: aceita valor informado à mão, se houver.
+    const manual =
+      contexto.manuais[rotulo] ??
+      contexto.manuais[variavel.chave] ??
+      contexto.manuais[normalizarRotulo(rotulo)];
+    const valor = manual ? formatarValor(manual, variavel.formato) : "";
+    if (valor) return spanPreenchida(rotulo, valor);
+
+    registrar({
+      rotulo,
+      chave: variavel.chave,
+      grupo: variavel.grupo,
+      formato: variavel.formato,
+      motivo: "sem_dado",
+    });
+    return spanVazia(rotulo);
+  });
+
+  return { html: resultado, pendentes };
+}
