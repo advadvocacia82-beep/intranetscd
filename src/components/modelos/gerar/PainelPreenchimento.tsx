@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -11,6 +11,7 @@ import {
   User,
   UserCog,
   Wand2,
+  ChevronDown,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -151,10 +152,21 @@ export default function PainelPreenchimento({
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <Wand2 className="size-4 text-primary" />
         <h2 className="text-sm font-semibold">Preenchimento automático</h2>
-        {carregando && <Loader2 className="ml-auto size-4 animate-spin text-muted-foreground" />}
+        {carregando && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto h-7 px-2 text-xs xl:hidden"
+          onClick={() => setRecolhido((v) => !v)}
+        >
+          {recolhido ? "Mostrar" : "Recolher"}
+          <ChevronDown
+            className={cn("ml-1 size-3.5 transition-transform", recolhido && "-rotate-90")}
+          />
+        </Button>
       </div>
 
-      <ScrollArea className="max-h-[19rem] xl:max-h-[calc(100vh-16rem)]">
+      <ScrollArea className={cn("max-h-[19rem] xl:max-h-[calc(100vh-16rem)]", recolhido && "hidden xl:block")}>
         <div className="space-y-6 p-4">
           {/* --------------------------------------------------- Cadastros */}
           <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
