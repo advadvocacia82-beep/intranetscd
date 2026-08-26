@@ -5,9 +5,10 @@ import { PDFDocument, degrees, rgb, StandardFonts } from "@cantoo/pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 // @ts-ignore - vite resolve o worker como URL
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Document, ImageRun, Packer, PageBreak, PageOrientation, Paragraph } from "docx";
+import { Document, ImageRun, Packer, PageOrientation, Paragraph } from "docx";
 import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
+import JSZip from "jszip";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
 
@@ -45,6 +46,22 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
   const b64 = dataUrl.split(",")[1];
   if (!b64) throw new Error("Imagem renderizada inválida");
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+async function normalizeDocxPageBreaks(source: ArrayBuffer): Promise<ArrayBuffer> {
+  const zip = await JSZip.loadAsync(source);
+  const entry = zip.file("word/document.xml");
+  if (!entry) return source;
+
+  const xml = await entry.async("string");
+  const normalized = xml.replace(/<w:p([\s\S]*?)<w:pPr>([\s\S]*?)<w:pageBreakBefore(?:\s+w:val="(?!0|false|off)[^"]*")?\s*\/?>([\s\S]*?)<\/w:pPr>([\s\S]*?)<\/w:p>/g, (match, before, pPrBefore, pPrAfter, body) => {
+    if (body.includes('w:type="page"')) return match;
+    return `<w:p${before}<w:pPr>${pPrBefore}${pPrAfter}</w:pPr><w:r><w:br w:type="page"/></w:r>${body}</w:p>`;
+  });
+
+  if (normalized === xml) return source;
+  zip.file("word/document.xml", normalized);
+  return await zip.generateAsync({ type: "arraybuffer" });
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
@@ -128,7 +145,8 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
 
   try {
     onProgress?.(10, "Renderizando Word original");
-    await renderAsync(await buf(file), wrapper, undefined, {
+    const normalizedDocx = await normalizeDocxPageBreaks(await buf(file));
+    await renderAsync(normalizedDocx, wrapper, undefined, {
       className: "docx",
       inWrapper: true,
       ignoreWidth: false,
