@@ -870,15 +870,21 @@ Deno.serve(async (req) => {
               },
               body: JSON.stringify({
                 model,
-                temperature,
+                // Modelos GPT-5.x não aceitam temperature nem max_tokens.
+                ...(model.startsWith("openai/gpt-5")
+                  ? {
+                      max_completion_tokens: maxTokens,
+                      ...(model.startsWith("openai/gpt-5.6") ? { reasoning_effort: "none" } : {}),
+                    }
+                  : { temperature, max_tokens: maxTokens }),
                 stream: true,
-                max_tokens: maxTokens,
                 stream_options: { include_usage: true },
                 messages: [
                   { role: "system", content: systemPrompt },
                   ...workingMsgsLovable,
                 ],
               }),
+
             });
 
             if (!aiResp.ok) {
