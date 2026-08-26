@@ -86,7 +86,7 @@ export function preencher(
         registrar({ rotulo, chave: null, grupo: null, formato: "texto", motivo: "desconhecida" });
         return spanVazia(rotulo);
       }
-      return spanPreenchida(rotulo, valor);
+      return spanPreenchida(rotulo, valor, deveDestacar(null, rotulo));
     }
 
     if (!variavel.automatica) {
@@ -105,11 +105,16 @@ export function preencher(
         });
         return spanVazia(rotulo);
       }
-      return spanPreenchida(rotulo, valor);
+      return spanPreenchida(rotulo, valor, deveDestacar(variavel.chave, rotulo));
     }
 
     const automatico = resolverDetalhado(variavel, contexto);
-    if (automatico.valor) return spanPreenchida(rotulo, tratarResiduos(automatico.valor));
+    if (automatico.valor)
+      return spanPreenchida(
+        rotulo,
+        tratarResiduos(automatico.valor),
+        deveDestacar(variavel.chave, rotulo)
+      );
 
     // Automática sem dado: aceita valor informado à mão, se houver.
     const manual =
@@ -117,7 +122,7 @@ export function preencher(
       contexto.manuais[variavel.chave] ??
       contexto.manuais[normalizarRotulo(rotulo)];
     const valor = manual ? formatarValor(manual, variavel.formato) : "";
-    if (valor) return spanPreenchida(rotulo, valor);
+    if (valor) return spanPreenchida(rotulo, valor, deveDestacar(variavel.chave, rotulo));
 
     registrar({
       rotulo,
