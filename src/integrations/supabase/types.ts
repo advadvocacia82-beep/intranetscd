@@ -5138,6 +5138,8 @@ export type Database = {
       doc_templates: {
         Row: {
           area_id: string | null
+          arquivo_original_nome: string | null
+          arquivo_original_url: string | null
           cabecalho_html: string | null
           conteudo: string
           created_at: string
@@ -5160,10 +5162,13 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           usar_config_global: boolean
+          variaveis_detectadas: Json | null
           versao: number
         }
         Insert: {
           area_id?: string | null
+          arquivo_original_nome?: string | null
+          arquivo_original_url?: string | null
           cabecalho_html?: string | null
           conteudo?: string
           created_at?: string
@@ -5186,10 +5191,13 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           usar_config_global?: boolean
+          variaveis_detectadas?: Json | null
           versao?: number
         }
         Update: {
           area_id?: string | null
+          arquivo_original_nome?: string | null
+          arquivo_original_url?: string | null
           cabecalho_html?: string | null
           conteudo?: string
           created_at?: string
@@ -5212,6 +5220,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           usar_config_global?: boolean
+          variaveis_detectadas?: Json | null
           versao?: number
         }
         Relationships: [
