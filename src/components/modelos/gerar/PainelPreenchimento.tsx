@@ -130,6 +130,7 @@ export default function PainelPreenchimento({
   carregando,
 }: Props) {
   const pares = useMemo(() => paresMoedaExtenso(camposManuais), [camposManuais]);
+  const [recolhido, setRecolhido] = useState(false);
 
   const semMapeamento = pendencias.filter((p) => MOTIVOS_SEM_MAPA.has(p.motivo));
   const cadastroIncompleto = pendencias.filter((p) => p.motivo === "sem_dado");
