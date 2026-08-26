@@ -71,8 +71,8 @@ export function preencher(
       return spanPreenchida(rotulo, valor);
     }
 
-    const automatico = resolverVariavel(variavel, contexto);
-    if (automatico) return spanPreenchida(rotulo, automatico);
+    const automatico = resolverDetalhado(variavel, contexto);
+    if (automatico.valor) return spanPreenchida(rotulo, automatico.valor);
 
     // Automática sem dado: aceita valor informado à mão, se houver.
     const manual =
@@ -87,7 +87,7 @@ export function preencher(
       chave: variavel.chave,
       grupo: variavel.grupo,
       formato: variavel.formato,
-      motivo: "sem_dado",
+      motivo: automatico.mapeada ? "sem_dado" : "sem_mapeamento",
     });
     return spanVazia(rotulo);
   });
