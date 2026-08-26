@@ -21,9 +21,21 @@ export interface ResultadoBusca {
   totalArquivosIndexados: number;
   totalTrechos: number;
   vetorial: boolean;
+  arquivosPendentes?: number;
+  totalArquivos?: number;
 }
 
 const MAX_CHARS_CONTEXTO = 90_000;
+
+/** Quantos arquivos da pasta do cliente ainda faltam ler. */
+export async function pendenciaLeitura(clientId: number): Promise<{ pendentes: number; total: number }> {
+  const sb = adminClient();
+  const [{ count: pendentes }, { count: total }] = await Promise.all([
+    sb.from("docai_files").select("id", { count: "exact", head: true }).eq("client_id", clientId).in("status", ["pending", "processing", "error"]),
+    sb.from("docai_files").select("id", { count: "exact", head: true }).eq("client_id", clientId),
+  ]);
+  return { pendentes: pendentes ?? 0, total: total ?? 0 };
+}
 
 /** Consulta os documentos indexados do cliente e devolve o contexto pronto para o prompt. */
 export async function buscarDocumentos(
