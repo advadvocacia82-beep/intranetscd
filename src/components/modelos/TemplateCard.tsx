@@ -139,21 +139,10 @@ export default function TemplateCard({ template, ...a }: Props) {
 
   return (
     <div className="group relative flex h-full flex-col rounded-2xl border border-border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-within:ring-2 focus-within:ring-ring">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <FileText size={18} />
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <FileText size={17} />
         </span>
-
-        <Link
-          to={destino}
-          aria-label={`Gerar documento com o modelo ${template.nome}`}
-          className={cn("min-w-0 flex-1 pt-0.5", a.naLixeira && "pointer-events-none opacity-70")}
-          tabIndex={a.naLixeira ? -1 : 0}
-        >
-          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:text-primary">
-            {template.nome}
-          </h3>
-        </Link>
 
         <div className="flex shrink-0 items-center">
           {!a.naLixeira && <BotaoFavorito template={template} onFavoritar={a.onFavoritar} />}
@@ -161,7 +150,21 @@ export default function TemplateCard({ template, ...a }: Props) {
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+      <Link
+        to={destino}
+        aria-label={`Gerar documento com o modelo ${template.nome}`}
+        className={cn("mt-3 block", a.naLixeira && "pointer-events-none opacity-70")}
+        tabIndex={a.naLixeira ? -1 : 0}
+      >
+        <h3
+          title={template.nome}
+          className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-foreground group-hover:text-primary"
+        >
+          {template.nome}
+        </h3>
+      </Link>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
         {template.tipo_nome && (
           <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground/70">{template.tipo_nome}</span>
         )}
