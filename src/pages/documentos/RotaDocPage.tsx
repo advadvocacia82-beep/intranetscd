@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertTriangle, FileStack, Wrench, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { imagesToPdf, wordToPdf } from '@/lib/rotadoc-ops';
 
 const MAX_BYTES = 100 * 1024 * 1024;
 
@@ -26,7 +27,7 @@ interface ProcessedDocument { name: string; url: string; pageCount: number }
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const isDocx = (f: File) => /\.docx?$/i.test(f.name);
+const isDocx = (f: File) => /\.docx$/i.test(f.name);
 const isImage = (f: File) => !isDocx(f) && (f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
@@ -188,11 +189,13 @@ export default function RotaDocPage() {
         });
 
         try {
-          // Word entra como PDF automaticamente (nada de "formato não suportado").
+          // Todas as conversões passam pelo motor central do RotaDoc para preservar layout.
           let atual = file;
           if (isDocx(file)) {
-            const { wordToPdf } = await import('@/lib/rotadoc-ops');
             const conv = await wordToPdf(file);
+            atual = new File([conv.blob], conv.name, { type: 'application/pdf' });
+          } else if (isImage(file)) {
+            const conv = await imagesToPdf([file]);
             atual = new File([conv.blob], conv.name, { type: 'application/pdf' });
           }
           if (isPdf(atual)) {
@@ -208,22 +211,8 @@ export default function RotaDocPage() {
                 pageCount: src.getPageCount(),
               });
             }
-          } else if (isImage(atual)) {
-            const { bytes, width, height } = await imageToJpeg(atual);
-            const target = mode === 'merge' ? merged : await PDFDocument.create();
-            const jpg = await target.embedJpg(bytes);
-            const page = target.addPage([width, height]);
-            page.drawImage(jpg, { x: 0, y: 0, width, height });
-            if (mode === 'separate') {
-              const out = await target.save();
-              singles.push({
-                name: atual.name.replace(/\.[^.]+$/, '') + '.pdf',
-                url: `data:application/pdf;base64,${bytesToBase64(new Uint8Array(out))}`,
-                pageCount: 1,
-              });
-            }
           } else {
-            errs.push(`${file.name}: formato não suportado (envie imagem, PDF ou Word).`);
+            errs.push(`${file.name}: formato não suportado (envie imagem, PDF ou Word .docx).`);
           }
 
         } catch (e) {
@@ -320,7 +309,7 @@ export default function RotaDocPage() {
                   type="file"
                   multiple
                   className="hidden"
-                  accept="image/*,application/pdf,.heic,.heif,.doc,.docx"
+                  accept="image/*,application/pdf,.heic,.heif,.docx"
                   onChange={(e) => { if (e.target.files) addFiles(Array.from(e.target.files)); e.target.value = ''; }}
                 />
                 <Button size="sm" variant="secondary" asChild><span>Adicionar mais</span></Button>
