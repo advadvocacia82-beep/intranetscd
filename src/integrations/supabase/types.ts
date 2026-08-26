@@ -5313,6 +5313,311 @@ export type Database = {
           },
         ]
       }
+      docai_chunks: {
+        Row: {
+          chunk_index: number
+          client_id: number
+          content: string
+          created_at: string
+          document_type: string | null
+          drive_file_id: string
+          embedding: string | null
+          file_id: string
+          file_name: string | null
+          file_path: string | null
+          file_type: string | null
+          id: string
+          page_number: number | null
+          sheet_name: string | null
+          tsv: unknown
+          web_view_link: string | null
+        }
+        Insert: {
+          chunk_index: number
+          client_id: number
+          content: string
+          created_at?: string
+          document_type?: string | null
+          drive_file_id: string
+          embedding?: string | null
+          file_id: string
+          file_name?: string | null
+          file_path?: string | null
+          file_type?: string | null
+          id?: string
+          page_number?: number | null
+          sheet_name?: string | null
+          tsv?: unknown
+          web_view_link?: string | null
+        }
+        Update: {
+          chunk_index?: number
+          client_id?: number
+          content?: string
+          created_at?: string
+          document_type?: string | null
+          drive_file_id?: string
+          embedding?: string | null
+          file_id?: string
+          file_name?: string | null
+          file_path?: string | null
+          file_type?: string | null
+          id?: string
+          page_number?: number | null
+          sheet_name?: string | null
+          tsv?: unknown
+          web_view_link?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "docai_chunks_file_id_fkey"
+            columns: ["file_id"]
+            isOneToOne: false
+            referencedRelation: "docai_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      docai_client_folders: {
+        Row: {
+          client_cpf: string | null
+          client_id: number
+          client_name: string
+          created_at: string
+          files_error: number
+          files_indexed: number
+          files_total: number
+          folder_id: string
+          folder_name: string | null
+          last_walk_at: string | null
+          matched_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          client_cpf?: string | null
+          client_id: number
+          client_name: string
+          created_at?: string
+          files_error?: number
+          files_indexed?: number
+          files_total?: number
+          folder_id: string
+          folder_name?: string | null
+          last_walk_at?: string | null
+          matched_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          client_cpf?: string | null
+          client_id?: number
+          client_name?: string
+          created_at?: string
+          files_error?: number
+          files_indexed?: number
+          files_total?: number
+          folder_id?: string
+          folder_name?: string | null
+          last_walk_at?: string | null
+          matched_by?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      docai_engine_state: {
+        Row: {
+          embeddings_enabled: boolean
+          files_processed_total: number
+          id: boolean
+          last_error: string | null
+          last_run_at: string | null
+          locked_until: string | null
+          paused_at: string | null
+          paused_reason: string | null
+          status: string
+        }
+        Insert: {
+          embeddings_enabled?: boolean
+          files_processed_total?: number
+          id?: boolean
+          last_error?: string | null
+          last_run_at?: string | null
+          locked_until?: string | null
+          paused_at?: string | null
+          paused_reason?: string | null
+          status?: string
+        }
+        Update: {
+          embeddings_enabled?: boolean
+          files_processed_total?: number
+          id?: boolean
+          last_error?: string | null
+          last_run_at?: string | null
+          locked_until?: string | null
+          paused_at?: string | null
+          paused_reason?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
+      docai_files: {
+        Row: {
+          chars: number
+          checksum: string | null
+          chunks_count: number
+          client_folder_id: string
+          client_id: number
+          created_at: string
+          doc_date: string | null
+          document_type: string | null
+          drive_file_id: string
+          drive_modified_time: string | null
+          error: string | null
+          file_name: string
+          file_path: string | null
+          file_type: string | null
+          id: string
+          indexed_at: string | null
+          metadata: Json
+          mime_type: string | null
+          ocr_used: boolean
+          pages: number | null
+          parent_folder_id: string | null
+          size_bytes: number | null
+          status: string
+          updated_at: string
+          web_view_link: string | null
+        }
+        Insert: {
+          chars?: number
+          checksum?: string | null
+          chunks_count?: number
+          client_folder_id: string
+          client_id: number
+          created_at?: string
+          doc_date?: string | null
+          document_type?: string | null
+          drive_file_id: string
+          drive_modified_time?: string | null
+          error?: string | null
+          file_name: string
+          file_path?: string | null
+          file_type?: string | null
+          id?: string
+          indexed_at?: string | null
+          metadata?: Json
+          mime_type?: string | null
+          ocr_used?: boolean
+          pages?: number | null
+          parent_folder_id?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          web_view_link?: string | null
+        }
+        Update: {
+          chars?: number
+          checksum?: string | null
+          chunks_count?: number
+          client_folder_id?: string
+          client_id?: number
+          created_at?: string
+          doc_date?: string | null
+          document_type?: string | null
+          drive_file_id?: string
+          drive_modified_time?: string | null
+          error?: string | null
+          file_name?: string
+          file_path?: string | null
+          file_type?: string | null
+          id?: string
+          indexed_at?: string | null
+          metadata?: Json
+          mime_type?: string | null
+          ocr_used?: boolean
+          pages?: number | null
+          parent_folder_id?: string | null
+          size_bytes?: number | null
+          status?: string
+          updated_at?: string
+          web_view_link?: string | null
+        }
+        Relationships: []
+      }
+      docai_query_log: {
+        Row: {
+          agent_id: string | null
+          chunks_used: number
+          client_id: number | null
+          created_at: string
+          files_accessed: Json
+          id: string
+          query: string | null
+          user_id: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          chunks_used?: number
+          client_id?: number | null
+          created_at?: string
+          files_accessed?: Json
+          id?: string
+          query?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          chunks_used?: number
+          client_id?: number | null
+          created_at?: string
+          files_accessed?: Json
+          id?: string
+          query?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      docai_queue: {
+        Row: {
+          attempts: number
+          client_id: number
+          client_name: string | null
+          created_at: string
+          files_done: number
+          finished_at: string | null
+          last_error: string | null
+          priority: number
+          requested_by: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          client_id: number
+          client_name?: string | null
+          created_at?: string
+          files_done?: number
+          finished_at?: string | null
+          last_error?: string | null
+          priority?: number
+          requested_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          client_id?: number
+          client_name?: string | null
+          created_at?: string
+          files_done?: number
+          finished_at?: string | null
+          last_error?: string | null
+          priority?: number
+          requested_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       documentos_marcados: {
         Row: {
           codigo_verificacao: string
@@ -15286,6 +15591,31 @@ export type Database = {
       }
       doc_norm: { Args: { t: string }; Returns: string }
       doc_rotulo_norm: { Args: { p: string }; Returns: string }
+      docai_buscar: {
+        Args: {
+          p_client_id: number
+          p_embedding?: string
+          p_limit?: number
+          p_query: string
+          p_tipos?: string[]
+        }
+        Returns: {
+          chunk_id: string
+          chunk_index: number
+          content: string
+          document_type: string
+          drive_file_id: string
+          file_name: string
+          file_path: string
+          file_type: string
+          page_number: number
+          score_final: number
+          score_texto: number
+          score_vetor: number
+          sheet_name: string
+          web_view_link: string
+        }[]
+      }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_conferencia_clientes: { Args: never; Returns: Json }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
