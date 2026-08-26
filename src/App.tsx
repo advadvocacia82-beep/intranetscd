@@ -168,6 +168,14 @@ import RecibosNotas from "@/pages/documentos/RecibosNotas";
 import CartasNotificacoes from "@/pages/documentos/CartasNotificacoes";
 import TermosAcordo from "@/pages/documentos/TermosAcordo";
 
+// Modelos de Documentos
+import ModelosLayout from "@/pages/modelos/ModelosLayout";
+import MeusModelos from "@/pages/modelos/MeusModelos";
+import BibliotecaPublica from "@/pages/modelos/BibliotecaPublica";
+import DocumentosGerados from "@/pages/modelos/DocumentosGerados";
+import EditorModelo from "@/pages/modelos/EditorModelo";
+import GerarDocumento from "@/pages/modelos/GerarDocumento";
+
 // Admin
 import AdminUsers from "@/pages/admin/AdminUsers";
 import PortalAdmin from "@/pages/admin/PortalAdmin";
