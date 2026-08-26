@@ -288,49 +288,42 @@ export async function wordToPdf(file: File, onProgress?: Progress): Promise<Resu
 /* ---------------------------- 5. PDF → Word ------------------------------ */
 export async function pdfToWord(file: File, onProgress?: Progress): Promise<ResultFile> {
   const renderedPages = await renderPdfPagesToCanvases(file, 2.5, onProgress, "Preservando página");
-  const children: Paragraph[] = [];
-  for (let i = 0; i < renderedPages.length; i++) {
-    const page = renderedPages[i];
+  const sections = await Promise.all(renderedPages.map(async (page, i) => {
     const blob = await canvasToBlob(page.canvas, "image/png");
     const widthPx = Math.round(page.widthPt * PX_PER_POINT);
     const heightPx = Math.round(page.heightPt * PX_PER_POINT);
-    children.push(
-      new Paragraph({
-        spacing: { before: 0, after: 0 },
-        children: [
-          new ImageRun({
-            type: "png",
-            data: new Uint8Array(await blob.arrayBuffer()),
-            transformation: { width: widthPx, height: heightPx },
-            altText: {
-              title: `Página ${i + 1}`,
-              description: `Imagem fiel da página ${i + 1} do PDF original`,
-              name: `pagina-${i + 1}.png`,
-            },
-          }),
-        ],
-      }),
-    );
-    if (i < renderedPages.length - 1) children.push(new Paragraph({ children: [new PageBreak()] }));
-  }
-  const doc = new Document({
-    sections: [
-      {
-        properties: {
-          page: {
-            size: {
-              width: Math.round((renderedPages[0]?.widthPt ?? A4_PORTRAIT.width) * TWIPS_PER_POINT),
-              height: Math.round((renderedPages[0]?.heightPt ?? A4_PORTRAIT.height) * TWIPS_PER_POINT),
-              orientation: (renderedPages[0]?.widthPt ?? 0) > (renderedPages[0]?.heightPt ?? 1)
-                ? PageOrientation.LANDSCAPE
-                : PageOrientation.PORTRAIT,
-            },
-            margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    return {
+      properties: {
+        page: {
+          size: {
+            width: Math.round(page.widthPt * TWIPS_PER_POINT),
+            height: Math.round(page.heightPt * TWIPS_PER_POINT),
+            orientation: page.widthPt > page.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
           },
+          margin: { top: 0, right: 0, bottom: 0, left: 0 },
         },
-        children,
       },
-    ],
+      children: [
+        new Paragraph({
+          spacing: { before: 0, after: 0 },
+          children: [
+            new ImageRun({
+              type: "png",
+              data: new Uint8Array(await blob.arrayBuffer()),
+              transformation: { width: widthPx, height: heightPx },
+              altText: {
+                title: `Página ${i + 1}`,
+                description: `Imagem fiel da página ${i + 1} do PDF original`,
+                name: `pagina-${i + 1}.png`,
+              },
+            }),
+          ],
+        }),
+      ],
+    };
+  }));
+  const doc = new Document({
+    sections,
   });
   onProgress?.(100, "Word visualmente fiel gerado");
   return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
