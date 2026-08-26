@@ -632,14 +632,13 @@ export default function AgentesIA() {
                 </p>
 
                 {/* Ações */}
-                <div className="mt-3.5 flex items-center gap-1.5">
-
+                <div className="mt-auto pt-3.5 flex items-center gap-1.5">
                   <button
                     onClick={() => navigate(`/ia/agentes/${agent.id}`)}
                     disabled={!agent.is_active}
-                    className="flex-1 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5"
+                    className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center"
                   >
-                    <MessageSquare className="h-3.5 w-3.5" /> Conversar
+                    Conversar
                   </button>
                   {canEdit && (
                     <>
