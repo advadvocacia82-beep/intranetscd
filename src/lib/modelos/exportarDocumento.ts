@@ -577,24 +577,67 @@ export function htmlDeImpressao(saida: SaidaDocumento): string {
 <body>${cabecalho}<main>${html}</main>${rodape}</body></html>`;
 }
 
-/** Abre a folha em janela de impressão limpa (sem elemento de interface). */
+/**
+ * Imprime a folha num iframe oculto do próprio documento.
+ *
+ * Antes usávamos window.open + document.write: o Chrome disparava o print
+ * antes de carregar as imagens do timbre e o papel saía EM BRANCO. Agora o
+ * HTML entra por srcdoc e só mandamos imprimir depois que todas as imagens
+ * terminarem de carregar (com teto de tempo, para nunca travar).
+ */
 export function imprimirDocumento(saida: SaidaDocumento) {
-  const janela = window.open("", "_blank", "width=900,height=1000");
-  if (!janela) {
-    throw new Error("O navegador bloqueou a janela de impressão. Libere os pop-ups deste site.");
-  }
-  janela.document.open();
-  janela.document.write(htmlDeImpressao(saida));
-  janela.document.close();
-  janela.focus();
-  janela.onload = () => {
-    janela.print();
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText =
+    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
+  iframe.srcdoc = htmlDeImpressao(saida);
+
+  const limpar = () => {
+    window.setTimeout(() => iframe.remove(), 1000);
   };
-  window.setTimeout(() => {
-    try {
-      janela.print();
-    } catch {
-      /* já impresso */
+
+  iframe.onload = () => {
+    const janela = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+    if (!janela || !doc) {
+      limpar();
+      return;
     }
-  }, 600);
+
+    const imagens = [...doc.images];
+    const pendentes = imagens.filter((img) => !img.complete || !img.naturalWidth);
+
+    let disparado = false;
+    const imprimir = () => {
+      if (disparado) return;
+      disparado = true;
+      try {
+        janela.focus();
+        janela.print();
+      } catch {
+        /* navegador bloqueou */
+      }
+      limpar();
+    };
+
+    if (!pendentes.length) {
+      window.setTimeout(imprimir, 120);
+      return;
+    }
+
+    let restantes = pendentes.length;
+    const conta = () => {
+      restantes -= 1;
+      if (restantes <= 0) window.setTimeout(imprimir, 120);
+    };
+    pendentes.forEach((img) => {
+      img.addEventListener("load", conta, { once: true });
+      img.addEventListener("error", conta, { once: true });
+    });
+    // Teto: mesmo com imagem travada, imprime.
+    window.setTimeout(imprimir, 4000);
+  };
+
+  document.body.appendChild(iframe);
 }
+
