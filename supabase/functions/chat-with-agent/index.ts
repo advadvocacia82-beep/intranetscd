@@ -6,6 +6,7 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { logAiUsage } from "../_shared/ai-logger.ts";
 import { checkBudget } from "../_shared/ai-budget.ts";
 import { buscarDocumentos, blocoContextoDocumental, registrarConsulta, pendenciaLeitura } from "../_shared/docai/search.ts";
+import { MODO_ADVOGADO_BLOCK, blocoEspecialidade, sanitizarPromptAgente } from "../_shared/legal-agent-prompt.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
