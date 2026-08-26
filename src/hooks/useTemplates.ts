@@ -30,7 +30,10 @@ export interface TemplateItem {
   updated_at: string;
   deleted_at: string | null;
   favorito: boolean;
+  autor_nome: string | null;
 }
+
+export type ModoVisualizacao = "grade" | "lista";
 
 export interface TemplateFiltros {
   busca: string;
