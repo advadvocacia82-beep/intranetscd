@@ -177,8 +177,8 @@ export default function TemplateCard({ template, ...a }: Props) {
       </div>
 
       <div className="mt-auto flex items-center justify-between gap-2 pt-4 text-[11px] text-muted-foreground">
-        <span className="truncate">{template.autor_nome ?? "—"}</span>
-        <span className="shrink-0">{dataCurtaPtBr(template.updated_at)}</span>
+        <span className="truncate">{template.autor_nome ?? ""}</span>
+        <span className="shrink-0">Atualizado {dataCurtaPtBr(template.updated_at)}</span>
       </div>
     </div>
   );
