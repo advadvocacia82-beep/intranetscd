@@ -70,6 +70,8 @@ import ConfigDocumentoDialog, {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -553,6 +555,20 @@ function EditorCarregado({
             </SelectContent>
           </Select>
 
+          <div className="flex items-center gap-2 rounded-lg border px-2 py-1">
+            <Switch
+              id="publico"
+              checked={publico}
+              onCheckedChange={(v) => {
+                setPublico(v);
+                setSujo(true);
+              }}
+            />
+            <Label htmlFor="publico" className="text-[11px]">
+              Biblioteca da equipe
+            </Label>
+          </div>
+
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {salvando ? (
@@ -726,8 +742,6 @@ function EditorCarregado({
         onModelo={alterarConf}
         podeEditarGlobal={!!isAdmin}
       />
-
-      {publico ? null : null}
     </div>
   );
 }
