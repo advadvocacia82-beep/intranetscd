@@ -82,7 +82,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Variavel } from "@/lib/modelos/types";
-import { cn } from "@/lib/utils";
 
 const SEM_TIPO = "__none__";
 
