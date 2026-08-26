@@ -813,12 +813,14 @@ function FileRow({
             </DropdownMenuItem>
           )}
           {!inTrash && isFolder && (
-            <DropdownMenuItem onClick={() => onZipFolder(false)}>
-              <Download className="mr-2 h-4 w-4" /> Baixar pasta
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onZipFolder(true)}>
-              <Download className="mr-2 h-4 w-4" /> Baixar pasta (.zip)
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem onClick={() => onZipFolder(false)}>
+                <Download className="mr-2 h-4 w-4" /> Baixar pasta
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onZipFolder(true)}>
+                <Download className="mr-2 h-4 w-4" /> Baixar pasta (.zip)
+              </DropdownMenuItem>
+            </>
           )}
           {!inTrash && !isFolder && <>
             <DropdownMenuSeparator />
