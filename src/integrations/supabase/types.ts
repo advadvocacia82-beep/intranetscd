@@ -4732,6 +4732,30 @@ export type Database = {
         }
         Relationships: []
       }
+      doc_areas: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          ordem: number
+          slug: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          ordem?: number
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          ordem?: number
+          slug?: string
+        }
+        Relationships: []
+      }
       doc_arquivos: {
         Row: {
           conteudo: string | null
@@ -4791,6 +4815,68 @@ export type Database = {
           },
         ]
       }
+      doc_documentos: {
+        Row: {
+          cliente_id: string | null
+          cliente_nome: string | null
+          conteudo_final: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          nome: string
+          processo_id: string | null
+          processo_numero: string | null
+          status: string
+          template_id: string | null
+          template_nome: string | null
+          updated_at: string
+          valores_manuais: Json
+        }
+        Insert: {
+          cliente_id?: string | null
+          cliente_nome?: string | null
+          conteudo_final?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          nome: string
+          processo_id?: string | null
+          processo_numero?: string | null
+          status?: string
+          template_id?: string | null
+          template_nome?: string | null
+          updated_at?: string
+          valores_manuais?: Json
+        }
+        Update: {
+          cliente_id?: string | null
+          cliente_nome?: string | null
+          conteudo_final?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          nome?: string
+          processo_id?: string | null
+          processo_numero?: string | null
+          status?: string
+          template_id?: string | null
+          template_nome?: string | null
+          updated_at?: string
+          valores_manuais?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_documentos_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "doc_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       doc_pastas: {
         Row: {
           created_at: string
@@ -4822,6 +4908,255 @@ export type Database = {
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "doc_pastas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_template_favoritos: {
+        Row: {
+          created_at: string
+          template_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          template_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          template_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_template_favoritos_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "doc_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_template_versoes: {
+        Row: {
+          autor_id: string | null
+          conteudo: string | null
+          created_at: string
+          id: string
+          margens: Json | null
+          nome: string | null
+          template_id: string
+          versao: number
+        }
+        Insert: {
+          autor_id?: string | null
+          conteudo?: string | null
+          created_at?: string
+          id?: string
+          margens?: Json | null
+          nome?: string | null
+          template_id: string
+          versao: number
+        }
+        Update: {
+          autor_id?: string | null
+          conteudo?: string | null
+          created_at?: string
+          id?: string
+          margens?: Json | null
+          nome?: string | null
+          template_id?: string
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_template_versoes_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "doc_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_templates: {
+        Row: {
+          area_id: string | null
+          conteudo: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          marca_dagua: string | null
+          margens: Json
+          nome: string
+          orientacao: string
+          origem: string
+          papel_timbrado: boolean
+          publico: boolean
+          slug: string
+          tipo_id: string | null
+          updated_at: string
+          updated_by: string | null
+          versao: number
+        }
+        Insert: {
+          area_id?: string | null
+          conteudo?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          marca_dagua?: string | null
+          margens?: Json
+          nome?: string
+          orientacao?: string
+          origem?: string
+          papel_timbrado?: boolean
+          publico?: boolean
+          slug: string
+          tipo_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          versao?: number
+        }
+        Update: {
+          area_id?: string | null
+          conteudo?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: string
+          marca_dagua?: string | null
+          margens?: Json
+          nome?: string
+          orientacao?: string
+          origem?: string
+          papel_timbrado?: boolean
+          publico?: boolean
+          slug?: string
+          tipo_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_templates_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "doc_areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "doc_templates_tipo_id_fkey"
+            columns: ["tipo_id"]
+            isOneToOne: false
+            referencedRelation: "doc_tipos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      doc_tipos: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          ordem: number
+          slug: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          ordem?: number
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          ordem?: number
+          slug?: string
+        }
+        Relationships: []
+      }
+      doc_variaveis: {
+        Row: {
+          automatica: boolean
+          chave: string
+          created_at: string
+          formato: string
+          grupo: string
+          id: string
+          ordem: number
+          origem_coluna: string | null
+          origem_expressao: string | null
+          origem_tabela: string | null
+          rotulo: string
+          rotulo_norm: string
+          updated_at: string
+        }
+        Insert: {
+          automatica?: boolean
+          chave: string
+          created_at?: string
+          formato?: string
+          grupo: string
+          id?: string
+          ordem?: number
+          origem_coluna?: string | null
+          origem_expressao?: string | null
+          origem_tabela?: string | null
+          rotulo: string
+          rotulo_norm: string
+          updated_at?: string
+        }
+        Update: {
+          automatica?: boolean
+          chave?: string
+          created_at?: string
+          formato?: string
+          grupo?: string
+          id?: string
+          ordem?: number
+          origem_coluna?: string | null
+          origem_expressao?: string | null
+          origem_tabela?: string | null
+          rotulo?: string
+          rotulo_norm?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      doc_variavel_aliases: {
+        Row: {
+          created_at: string
+          id: string
+          rotulo: string
+          rotulo_norm: string
+          variavel_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          rotulo: string
+          rotulo_norm: string
+          variavel_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          rotulo?: string
+          rotulo_norm?: string
+          variavel_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doc_variavel_aliases_variavel_id_fkey"
+            columns: ["variavel_id"]
+            isOneToOne: false
+            referencedRelation: "doc_variaveis"
             referencedColumns: ["id"]
           },
         ]
@@ -14811,6 +15146,7 @@ export type Database = {
         Args: { _categoria: string; _descricao: string }
         Returns: Database["public"]["Enums"]["tipo_recebimento_enum"]
       }
+      doc_rotulo_norm: { Args: { p: string }; Returns: string }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_conferencia_clientes: { Args: never; Returns: Json }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
