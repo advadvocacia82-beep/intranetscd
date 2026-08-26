@@ -468,6 +468,7 @@ const App = () => (
                   <Route index element={<MeusModelos />} />
                   <Route path="publicos" element={<BibliotecaPublica />} />
                   <Route path="gerados" element={<DocumentosGerados />} />
+                  <Route path="variaveis" element={<VariaveisMapeamento />} />
                 </Route>
                 <Route path="/modelos/editor/:id" element={<EditorModelo />} />
                 <Route path="/modelos/gerar/:templateId" element={<GerarDocumento />} />
