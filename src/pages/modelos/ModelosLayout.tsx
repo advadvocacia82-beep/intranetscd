@@ -4,31 +4,31 @@ import { cn } from "@/lib/utils";
 
 const abas = [
   { to: "/modelos", label: "Meus modelos", icon: FileStack, end: true },
-  { to: "/modelos/publicos", label: "Biblioteca pública", icon: Library, end: false },
+  { to: "/modelos/publicos", label: "Biblioteca da equipe", icon: Library, end: false },
   { to: "/modelos/gerados", label: "Documentos gerados", icon: FolderOpen, end: false },
-  { to: "/modelos/variaveis", label: "Variáveis (gestor)", icon: Settings2, end: false },
+  { to: "/modelos/variaveis", label: "Variáveis", icon: Settings2, end: false },
 ];
 
 export default function ModelosLayout() {
   return (
-    <div className="mx-auto flex max-w-[1500px] flex-col gap-6 lg:flex-row">
-      <nav aria-label="Seções de modelos" className="lg:w-56 lg:shrink-0">
-        <ul className="flex gap-2 overflow-x-auto lg:sticky lg:top-4 lg:flex-col lg:overflow-visible">
+    <div className="mx-auto flex max-w-[1500px] flex-col gap-5">
+      <nav aria-label="Seções de modelos">
+        <ul className="flex gap-1 overflow-x-auto rounded-full border border-border bg-card p-1 shadow-sm">
           {abas.map((aba) => (
-            <li key={aba.to}>
+            <li key={aba.to} className="flex-1">
               <NavLink
                 to={aba.to}
                 end={aba.end}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
-                      ? "bg-primary/10 text-primary"
+                      ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )
                 }
               >
-                <aba.icon size={16} />
+                <aba.icon size={15} />
                 {aba.label}
               </NavLink>
             </li>
@@ -36,7 +36,7 @@ export default function ModelosLayout() {
         </ul>
       </nav>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <Outlet />
       </div>
     </div>
