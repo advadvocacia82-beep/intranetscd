@@ -358,6 +358,39 @@ Deno.serve(async (req) => {
         return json({ enfileirados: linhas.length, rodada });
       }
 
+      case "descobrirTodos": {
+        // Varre as pastas vinculadas, sincroniza a lista de arquivos e enfileira quem tem pendência.
+        const inicio = Date.now();
+        const { data: pastas } = await sb
+          .from("docai_client_folders")
+          .select("client_id, client_name")
+          .order("last_walk_at", { ascending: true, nullsFirst: true })
+          .limit(Number(params.limite ?? 60));
+        const relatorio: any[] = [];
+        for (const p of pastas ?? []) {
+          if (Date.now() - inicio > 120_000) break;
+          try {
+            const r = await descobrir(sb, p.client_id);
+            relatorio.push({ client_id: p.client_id, cliente: p.client_name, ...r });
+            if (r.novosOuAlterados > 0) {
+              await sb.from("docai_queue").upsert({
+                client_id: p.client_id, client_name: p.client_name, status: "pending",
+                priority: params.prioridade ?? 100, last_error: null, finished_at: null,
+                updated_at: new Date().toISOString(),
+              }, { onConflict: "client_id" });
+            }
+          } catch (e) {
+            relatorio.push({ client_id: p.client_id, cliente: p.client_name, erro: (e as Error).message });
+          }
+        }
+        return json({
+          clientes: relatorio.length,
+          comArquivos: relatorio.filter((r) => (r.total ?? 0) > 0).length,
+          enfileirados: relatorio.filter((r) => (r.novosOuAlterados ?? 0) > 0).length,
+          detalhe: relatorio,
+        });
+      }
+
       case "processar":
         return json(await processar(sb, params.clientId ? { clientId: Number(params.clientId) } : {}));
 
