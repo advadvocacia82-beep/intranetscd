@@ -387,26 +387,6 @@ export async function zipDriveFolder(
   const zip = new JSZip();
   const itens = await walkDriveFolder(folder.id);
 
-  // 1) varre recursivamente
-  type Item = { file: DriveFile; path: string };
-  const itens: Item[] = [];
-  const fila: { id: string; path: string; depth: number }[] = [{ id: folder.id, path: "", depth: 0 }];
-  const vistos = new Set([folder.id]);
-  while (fila.length && itens.length < 1500) {
-    const no = fila.shift()!;
-    const res = (await callProxy("list", { folderId: no.id })) as { files: DriveFile[] };
-    for (const f of res.files ?? []) {
-      if (f.mimeType === FOLDER_MIME) {
-        if (no.depth < 8 && !vistos.has(f.id)) {
-          vistos.add(f.id);
-          fila.push({ id: f.id, path: no.path ? `${no.path}/${f.name}` : f.name, depth: no.depth + 1 });
-        }
-        continue;
-      }
-      itens.push({ file: f, path: no.path });
-    }
-  }
-
   // 2) baixa em lotes
   const ignorados: string[] = [];
   let done = 0;
