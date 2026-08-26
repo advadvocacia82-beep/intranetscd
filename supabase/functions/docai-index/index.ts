@@ -9,9 +9,9 @@ import { classificar } from "../_shared/docai/classify.ts";
 import { embed, vetorParaSql, GatewayBlocked, GatewayTransient } from "../_shared/docai/ai.ts";
 import { sincronizarPastas, pastaDoCliente } from "../_shared/docai/clientFolder.ts";
 
-const MAX_ARQUIVOS_POR_RODADA = 24;
-const CONCORRENCIA = 3;
-const ORCAMENTO_MS = 110_000;
+const MAX_ARQUIVOS_POR_RODADA = 8;
+const CONCORRENCIA = 2;
+const ORCAMENTO_MS = 45_000;
 const MAX_BYTES_ARQUIVO = 25 * 1024 * 1024;
 
 type SB = ReturnType<typeof adminClient>;
@@ -387,27 +387,10 @@ async function processar(sb: SB, opts: { clientId?: number; orcamentoMs?: number
   }
 }
 
-/** Lê a pasta de UM cliente em rodadas seguidas até acabar a pendência ou o orçamento de tempo. */
-async function lerCliente(sb: SB, clientId: number, orcamentoMs = 90_000) {
-  const inicio = Date.now();
-  let processados = 0, indexados = 0, erros = 0, restantes = 0, rodadas = 0;
-  let degradado: string | null = null;
-
-  while (Date.now() - inicio < orcamentoMs) {
-    const restante = orcamentoMs - (Date.now() - inicio);
-    const r: any = await processar(sb, { clientId, orcamentoMs: Math.max(15_000, restante - 5_000) });
-    rodadas++;
-    if (r.pulado) break;
-    processados += Number(r.processados ?? 0);
-    indexados += Number(r.indexados ?? 0);
-    erros += Number(r.erros ?? 0);
-    restantes = Number(r.restantes ?? 0);
-    degradado = r.degradado ?? degradado;
-    if (!restantes) break;
-    if (!Number(r.processados ?? 0)) break; // nada avançou: evita laço infinito
-  }
-
-  return { ok: true, clientId, rodadas, processados, indexados, erros, restantes, degradado };
+/** Lê a pasta de UM cliente: uma rodada por invocação (o runtime limita CPU por requisição). */
+async function lerCliente(sb: SB, clientId: number, orcamentoMs = 45_000) {
+  const r: any = await processar(sb, { clientId, orcamentoMs: Math.min(orcamentoMs, ORCAMENTO_MS) });
+  return { ok: true, ...r };
 }
 
 /** Publica o token de cron numa tabela interna (só service_role lê) para o agendador autenticar. */
