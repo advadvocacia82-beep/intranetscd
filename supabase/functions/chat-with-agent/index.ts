@@ -376,7 +376,7 @@ Deno.serve(async (req) => {
       "3. DOS FATOS — narrativa cronológica detalhada, com datas, valores e documentos referenciados (doc. 01, doc. 02...)",
       "4. DO DIREITO — fundamentação aprofundada, dividida em tópicos numerados por tese",
       "5. LEGISLAÇÃO APLICÁVEL — artigos da CF, CC, CPC, CLT, leis especiais, decretos, súmulas pertinentes (cite o artigo na íntegra ou o trecho relevante)",
-      "6. JURISPRUDÊNCIA — mínimo 3 julgados pertinentes (STF/STJ/TST/TRF/TJ conforme a matéria), com tribunal, número, relator, data e ementa resumida; sinalize entre colchetes [CONFERIR EMENTA] quando a citação não puder ser verificada literalmente",
+      "6. JURISPRUDÊNCIA — cite apenas julgados/teses que possa verificar (busca na web habilitada ou material no contexto). NUNCA invente número de processo, REsp/AREsp, Tema, relator, data ou ementa: quando não for verificável, indique apenas o entendimento consolidado e marque [CONFERIR REFERÊNCIA]",
       "7. DOUTRINA — quando útil, cite ao menos 1-2 autores de referência (nome, obra, página/capítulo)",
       "8. TESES JURÍDICAS — argumentação construída, ligando fatos + direito + jurisprudência",
       "9. DOS PEDIDOS — lista completa, em itens, incluindo pedidos principais, sucessivos, liminares, antecipação de tutela, produção de provas, citação, intimação, etc.",
