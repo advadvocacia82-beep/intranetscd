@@ -203,6 +203,3 @@ verify_jwt = false
 
 [functions.send-password-reset-wa]
 verify_jwt = false
-
-[functions.doc-import-modelos]
-verify_jwt = false
