@@ -32,7 +32,7 @@ import {
   useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
   useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
   useOfficialFolder, useRefreshOfficialFolder, useClassifyFile, useFileCategoryBadges,
-  downloadDriveFile, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
+  downloadDriveFile, zipDriveFolder, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
   type Classification,
 } from "@/hooks/useGoogleDrive";
 import {
