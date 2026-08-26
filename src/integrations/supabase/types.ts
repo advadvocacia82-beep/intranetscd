@@ -15616,6 +15616,12 @@ export type Database = {
           web_view_link: string
         }[]
       }
+      docai_inserir_chunks: {
+        Args: { p_file_id: string; p_rows: Json }
+        Returns: number
+      }
+      docai_lock: { Args: { p_minutos?: number }; Returns: boolean }
+      docai_unlock: { Args: never; Returns: undefined }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_conferencia_clientes: { Args: never; Returns: Json }
       fin_consolidar_duplicacao: { Args: { p_ids: string[] }; Returns: Json }
