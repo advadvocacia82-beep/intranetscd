@@ -757,7 +757,12 @@ export default function AgentesIA() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Modelo <span className="text-[10px] text-muted-foreground">({editing.provider ?? deriveProvider(editing.model) ?? "—"})</span></Label>
+                  <Label>
+                    Motor de IA{" "}
+                    <span className="text-[10px] font-normal text-muted-foreground">
+                      (interno — não aparece para os usuários)
+                    </span>
+                  </Label>
                   <Select
                     value={editing.model}
                     onValueChange={handleModelChange}
