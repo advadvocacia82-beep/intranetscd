@@ -35,6 +35,16 @@ export interface SheetOverrides {
 export interface SheetRegistro {
   id: string;
   categoria: CategoriaSheet;
+  /** "planilha" = importado automaticamente; "manual" = lançado na intranet. */
+  origem?: "planilha" | "manual";
+  tribunal?: string | null;
+  vara?: string | null;
+  honorarios_contratuais?: number | null;
+  honorarios_sucumbenciais?: number | null;
+  percentual_honorarios?: number | null;
+  data_expedicao?: string | null;
+  forma_recebimento?: string | null;
+  telefone?: string | null;
   aba: string;
   linha: number | null;
   numero_processo: string | null;
