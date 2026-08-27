@@ -1296,7 +1296,7 @@ function TxTable({
               {showOrigem && <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Origem</TableHead>}
               <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right">Valor</TableHead>
               <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground">Status</TableHead>
-              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right w-[110px]">Ações</TableHead>
+              <TableHead className="text-[11px] uppercase tracking-wide text-muted-foreground text-right w-[180px]">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
