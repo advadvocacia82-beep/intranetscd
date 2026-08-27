@@ -27,6 +27,7 @@ import { saveAs } from "file-saver";
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { htmlToLines, aplicarPlaceholders } from "@/lib/papelTimbrado";
 import type { ConfigDocumento, MargensCm } from "@/lib/modelos/configDocumento";
+import { htmlFolha, aguardarRecursos } from "@/lib/modelos/folhaImpressao";
 
 export type { MargensCm } from "@/lib/modelos/configDocumento";
 
