@@ -31,11 +31,13 @@ export default function PortalProcessos() {
         .eq("arquivado", false)
         .order("updated_at", { ascending: false });
       if (error) throw error;
+      // Basta o CNJ válido: processos recém-vinculados podem ainda não ter
+      // andamentos publicados e devem aparecer com a situação atual.
       return ((data || []) as any[]).filter((p) => {
         const cnj = String(p.numero_processo || "").replace(/\D/g, "");
-        const movs = p.portal_movimentacoes?.[0]?.count ?? 0;
-        return cnj.length === 20 && movs > 0;
+        return cnj.length === 20;
       });
+
     },
   });
 
