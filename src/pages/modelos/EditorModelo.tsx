@@ -58,7 +58,8 @@ import {
   resolverConfig,
   type MargensCm,
 } from "@/lib/modelos/configDocumento";
-import { baixarDocx, imprimirDocumento } from "@/lib/modelos/exportarDocumento";
+import { baixarDocx, type SaidaDocumento } from "@/lib/modelos/exportarDocumento";
+import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
 import MenusVariaveis from "@/components/modelos/editor/MenusVariaveis";
