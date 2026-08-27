@@ -505,14 +505,11 @@ function GeradorInterno({
   };
 
   const exportarPdf = () => {
-    setExportando("pdf");
     try {
-      imprimirDocumento(saida());
-      toast.info("Na janela de impressão, escolha “Salvar como PDF”.");
+      setSaidaPrevia(saida());
+      setPreviaAberta(true);
     } catch (e) {
-      toast.error("Falha ao abrir a impressão", { description: (e as Error).message });
-    } finally {
-      setExportando(null);
+      toast.error("Falha ao abrir a prévia", { description: (e as Error).message });
     }
   };
 
