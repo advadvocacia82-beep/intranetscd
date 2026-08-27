@@ -452,6 +452,10 @@ async function syncCliente(sb: any, portalClienteId: string) {
   // 4) Andamentos por lawsuit_id
   const lawsuitIds = Array.from(processoIdsPorLawsuit.keys());
   if (lawsuitIds.length) {
+    // Processos recém-vinculados podem não ter andamentos no cache local
+    // (o /last_movements global tem hard block). Buscamos direto no ADVBox.
+    await garantirAndamentosNoCache(sb, lawsuitIds);
+
     // Busca todos os movements em lote (paginado, sem cortar em 1000).
     const movs = await fetchAllPages<any>(sb, (from, to) =>
       sb
