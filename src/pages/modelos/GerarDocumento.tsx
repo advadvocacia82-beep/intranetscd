@@ -517,6 +517,7 @@ function GeradorInterno({
 
   const exportarPdf = () => {
     try {
+      setHtmlPrevia(null);
       setSaidaPrevia(saida());
       setPreviaAberta(true);
     } catch (e) {
