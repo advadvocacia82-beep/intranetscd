@@ -1,6 +1,10 @@
-// Botões de ação por linha de lançamento (Pencil/Trash) com confirmação.
-import { Pencil, Trash2, Loader2 } from "lucide-react";
+// Botões de ação por linha de lançamento (2ª via / Pencil / Trash) com confirmação.
+import { useState } from "react";
+import { Pencil, Trash2, Loader2, Barcode } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { obterSegundaViaBoleto } from "@/lib/asaas-segunda-via";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,8 +27,52 @@ interface Props {
 
 export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }: Props) {
   const hasAsaas = !!row?.asaas_charge_id;
+  const [loadingBoleto, setLoadingBoleto] = useState(false);
+
+  const abrirSegundaVia = async () => {
+    if (!hasAsaas || loadingBoleto) return;
+    setLoadingBoleto(true);
+    // Abre a aba antes do await para não ser bloqueada pelo navegador.
+    const aba = window.open("", "_blank", "noopener,noreferrer");
+    try {
+      const { url } = await obterSegundaViaBoleto(String(row.asaas_charge_id));
+      if (aba) aba.location.href = url;
+      else window.open(url, "_blank", "noopener,noreferrer");
+      toast.success("2ª via do boleto aberta em nova aba.");
+    } catch (e: any) {
+      aba?.close();
+      toast.error(e?.message || "Não foi possível abrir a 2ª via do boleto.");
+    } finally {
+      setLoadingBoleto(false);
+    }
+  };
+
   return (
     <div className="flex items-center justify-end gap-1">
+      {hasAsaas && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1 rounded-lg border-emerald-300 bg-emerald-50 px-2 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+              onClick={abrirSegundaVia}
+              disabled={loadingBoleto}
+            >
+              {loadingBoleto ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Barcode className="h-3.5 w-3.5" />
+              )}
+              <span className="text-[11px] font-medium">2ª via</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p className="text-xs">2ª via do boleto (atualizada no Asaas)</p>
+          </TooltipContent>
+        </Tooltip>
+      )}
+
       <Button
         size="icon"
         variant="ghost"
