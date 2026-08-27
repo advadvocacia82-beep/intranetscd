@@ -327,7 +327,7 @@ async function garantirAndamentosNoCache(sb: any, lawsuitIds: number[]) {
           description: m?.description ?? m?.text ?? null,
           user_id: m?.user_id ?? null,
           user_name: m?.user ?? m?.user_name ?? null,
-          source: 'portal-sync',
+          source: 'backfill',
           raw: m,
         });
       }
