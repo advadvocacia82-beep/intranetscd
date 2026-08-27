@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
 async function syncCliente(sb: any, portalClienteId: string) {
   const { data: pc, error: pcErr } = await sb
     .from('portal_clientes')
-    .select('id, nome, cpf, advbox_client_id')
+    .select('id, nome, cpf, cpf_digits, whatsapp, advbox_client_id')
     .eq('id', portalClienteId)
     .single();
   if (pcErr || !pc) throw new Error('Cliente não encontrado no Portal');
