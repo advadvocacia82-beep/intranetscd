@@ -503,7 +503,16 @@ export default function PrecatoriosSheetPanel({
                 ["Observações", detalhe.observacoes],
                 ["Dados bancários", detalhe.dados_bancarios],
                 ["Chave PIX", detalhe.chave_pix],
-                ["Origem do dado", `Google Sheets · ${detalhe.aba.trim()}${detalhe.linha ? ` (linha ${detalhe.linha})` : ""}${detalhe.editado ? " · editado na intranet" : ""}`],
+                ["Origem", detalhe.origem === "manual" ? "Manual (lançado na intranet)" : "Automático (planilha)"],
+                ["Tribunal", detalhe.tribunal],
+                ["Vara", detalhe.vara],
+                ["Honorários contratuais", detalhe.honorarios_contratuais != null ? BRL(detalhe.honorarios_contratuais) : null],
+                ["Honorários sucumbenciais", detalhe.honorarios_sucumbenciais != null ? BRL(detalhe.honorarios_sucumbenciais) : null],
+                ["Percentual de honorários", detalhe.percentual_honorarios != null ? `${detalhe.percentual_honorarios}%` : null],
+                ["Data de expedição", detalhe.data_expedicao ? fmtDate(detalhe.data_expedicao) : null],
+                ["Forma de recebimento", detalhe.forma_recebimento],
+                ["Telefone", detalhe.telefone],
+                ["Origem do dado", detalhe.origem === "manual" ? "Lançamento manual da intranet" : `Google Sheets · ${detalhe.aba.trim()}${detalhe.linha ? ` (linha ${detalhe.linha})` : ""}${detalhe.editado ? " · editado na intranet" : ""}`],
                 ["Última atualização", detalhe.edited_at ? fmtDateTime(detalhe.edited_at) : fmtDateTime(detalhe.synced_at)],
               ] as Array<[string, any]>).map(([k, v]) => (
                 <div key={k} className="grid grid-cols-3 py-1.5 gap-2">
@@ -515,6 +524,9 @@ export default function PrecatoriosSheetPanel({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Lançamento manual */}
+      <PrecatorioManualDialog open={manual} onOpenChange={setManual} categoriaPadrao={categoria} />
 
       {/* Edição */}
       <PrecatorioSheetEditDialog
