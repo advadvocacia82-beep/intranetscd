@@ -394,6 +394,11 @@ export default function PrecatoriosSheetPanel({
                                 <PenLine className="h-3 w-3 text-primary" />
                               </span>
                             )}
+                            {r.origem === "manual" && (
+                              <Badge variant="outline" className="shrink-0 text-[10px] font-normal text-muted-foreground">
+                                Manual
+                              </Badge>
+                            )}
                           </div>
                           {r.beneficiario && r.cliente && r.beneficiario !== r.cliente && (
                             <div className="text-[11px] text-muted-foreground truncate" title={r.beneficiario}>
