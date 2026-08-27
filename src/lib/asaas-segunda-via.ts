@@ -18,10 +18,11 @@ export async function obterSegundaViaBoleto(asaasChargeId: string): Promise<Segu
   }
 
   // 1) Atualiza os dados/URLs da cobrança na API do Asaas (não altera status manualmente).
-  try {
-    await supabase.functions.invoke("asaas-sync-charges", { body: { payment_ids: [chargeId] } });
-  } catch {
-    // Segue com os últimos dados salvos se a API estiver limitada/indisponível.
+  const { error: syncError } = await supabase.functions.invoke("asaas-sync-charges", {
+    body: { payment_ids: [chargeId], force_refresh: true },
+  });
+  if (syncError) {
+    console.warn("[segunda-via] atualização da cobrança falhou; usando URL salva", syncError.message);
   }
 
   // 2) Lê a URL oficial da própria cobrança (garante a parcela correta).
@@ -47,5 +48,15 @@ export async function obterSegundaViaBoleto(asaasChargeId: string): Promise<Segu
     throw new Error("Boleto não disponível: esta cobrança não possui 2ª via no Asaas.");
   }
 
-  return { url: String(url), status: (data?.status as string) ?? null };
+  let officialUrl: URL;
+  try {
+    officialUrl = new URL(String(url));
+  } catch {
+    throw new Error("O Asaas retornou um endereço inválido para este boleto.");
+  }
+  if (officialUrl.protocol !== "https:") {
+    throw new Error("O Asaas retornou um endereço inseguro para este boleto.");
+  }
+
+  return { url: officialUrl.toString(), status: (data?.status as string) ?? null };
 }

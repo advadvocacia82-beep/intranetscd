@@ -58,9 +58,10 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const fullMode = body.full === true || url.searchParams.get("full") === "1";
   const onlyOpen = body.only_open !== false; // default true
+  const forceRefresh = body.force_refresh === true;
   const paymentIds: string[] = Array.isArray(body.payment_ids) ? body.payment_ids.filter(Boolean) : [];
 
-  console.log("[asaas-sync-charges] mode", { fullMode, onlyOpen, paymentIds: paymentIds.length });
+  console.log("[asaas-sync-charges] mode", { fullMode, onlyOpen, forceRefresh, paymentIds: paymentIds.length });
 
   // Determina quais IDs revalidar
   let targetIds: string[] = [];
@@ -76,6 +77,7 @@ Deno.serve(async (req) => {
       if (error) throw error;
       const byId = new Map<string, any>((data ?? []).map((r: any) => [r.asaas_id, r]));
       targetIds = paymentIds.filter((id) => {
+        if (forceRefresh) return true;
         const row = byId.get(id);
         if (!row) return true; // nunca sincronizado → permitir
         if (FINAL_STATUSES.has(row.status)) return false;
