@@ -26,7 +26,7 @@ export default function PortalProcessos() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_processos_vinculados" as any)
-        .select("*, portal_movimentacoes(texto_original, texto_simplificado, data_movimentacao)")
+        .select("*, portal_movimentacoes(texto_original, texto_traduzido, data_movimentacao)")
         .eq("portal_cliente_id", cliente!.id)
         .eq("arquivado", false)
         .order("updated_at", { ascending: false });
