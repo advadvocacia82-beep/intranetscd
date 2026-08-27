@@ -26,16 +26,24 @@ export default function PortalProcessos() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_processos_vinculados" as any)
-        .select("*, portal_movimentacoes(count)")
+        .select("*, portal_movimentacoes(texto_original, texto_traduzido, data_movimentacao)")
         .eq("portal_cliente_id", cliente!.id)
         .eq("arquivado", false)
         .order("updated_at", { ascending: false });
       if (error) throw error;
-      return ((data || []) as any[]).filter((p) => {
-        const cnj = String(p.numero_processo || "").replace(/\D/g, "");
-        const movs = p.portal_movimentacoes?.[0]?.count ?? 0;
-        return cnj.length === 20 && movs > 0;
-      });
+      // Basta o CNJ válido: processos recém-vinculados podem ainda não ter
+      // andamentos publicados e devem aparecer com a situação atual.
+      return ((data || []) as any[])
+        .filter((p) => String(p.numero_processo || "").replace(/\D/g, "").length === 20)
+        .map((p) => {
+          const movs = [...(p.portal_movimentacoes || [])].sort(
+            (a: any, b: any) =>
+              new Date(b.data_movimentacao || 0).getTime() - new Date(a.data_movimentacao || 0).getTime(),
+          );
+          return { ...p, ultimoAndamento: movs[0] ?? null, totalAndamentos: movs.length };
+        });
+
+
     },
   });
 
@@ -161,6 +169,18 @@ export default function PortalProcessos() {
                       )}
                       {p.tribunal && <Badge variant="outline" className="text-[10px] h-5">{p.tribunal}</Badge>}
                     </div>
+                    {p.ultimoAndamento ? (
+                      <p className="text-[11px] text-muted-foreground line-clamp-2">
+                        Último andamento
+                        {p.ultimoAndamento.data_movimentacao
+                          ? ` (${format(new Date(p.ultimoAndamento.data_movimentacao), "dd/MM/yy", { locale: ptBR })})`
+                          : ""}
+                        : {p.ultimoAndamento.texto_traduzido || p.ultimoAndamento.texto_original || "—"}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">Sem andamentos publicados ainda.</p>
+                    )}
+
                     {p.updated_at && (
                       <p className="text-[10px] text-muted-foreground">
                         Atualizado {format(new Date(p.updated_at), "dd/MM/yy", { locale: ptBR })}
