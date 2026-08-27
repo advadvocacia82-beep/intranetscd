@@ -300,7 +300,10 @@ async function syncCliente(sb: any, portalClienteId: string) {
     const raw: any = l.raw ?? {};
     const advboxProcessId = asText(l.advbox_id);
     if (!advboxProcessId) continue;
-    const numeroProcesso = firstText(l.number, raw?.process_number, raw?.protocol_number);
+    const numeroProcesso =
+      cnjPorLawsuit.get(advboxProcessId) ??
+      firstText(l.number, raw?.process_number, raw?.protocol_number);
+
     const nomeSimples = firstText(
       raw?.folder,
       l.name,
