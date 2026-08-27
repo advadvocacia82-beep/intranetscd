@@ -437,9 +437,10 @@ function EditorCarregado({
 
   const imprimir = () => {
     try {
-      imprimirDocumento(saida());
+      setSaidaPrevia(saida());
+      setPreviaAberta(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a impressão.");
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a prévia.");
     }
   };
 
