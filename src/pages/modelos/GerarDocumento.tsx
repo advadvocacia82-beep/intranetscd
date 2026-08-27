@@ -47,7 +47,12 @@ import {
   editorParaSaida,
   preenchidoParaEditor,
 } from "@/lib/modelos/marcadorVazio";
-import { baixarDocx, imprimirDocumento, type MargensCm } from "@/lib/modelos/exportarDocumento";
+import {
+  baixarDocx,
+  type MargensCm,
+  type SaidaDocumento,
+} from "@/lib/modelos/exportarDocumento";
+import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import { resolverConfig } from "@/lib/modelos/configDocumento";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
