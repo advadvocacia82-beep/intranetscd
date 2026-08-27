@@ -231,6 +231,8 @@ function GeradorInterno({
   /* Prévia de impressão (mesma renderização do PDF). */
   const [previaAberta, setPreviaAberta] = useState(false);
   const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
+  /** Edições feitas direto na folha da prévia — vencem o conteúdo do editor. */
+  const [htmlPrevia, setHtmlPrevia] = useState<string | null>(null);
 
   /* Zoom: null = ajustar automaticamente à largura disponível. */
   const [zoom, setZoom] = useState<number | null>(null);
@@ -450,7 +452,7 @@ function GeradorInterno({
   /* ----------------------------------------------------------- ações */
 
   const saida = () => ({
-    html: editorParaSaida(editor?.getHTML() ?? ""),
+    html: htmlPrevia ?? editorParaSaida(editor?.getHTML() ?? ""),
     titulo: nome.trim() || "documento",
     margens,
     orientacao: orientacao as "retrato" | "paisagem",
@@ -472,7 +474,7 @@ function GeradorInterno({
         cliente_nome: cliente?.name ?? null,
         processo_id: processo ? String(processo.advbox_id) : null,
         processo_numero: processo?.number ?? null,
-        conteudo_final: editorParaSaida(editor.getHTML()),
+        conteudo_final: htmlPrevia ?? editorParaSaida(editor.getHTML()),
         valores_manuais: manuais as unknown as Record<string, string>,
         status: "rascunho",
         created_by: user?.id ?? null,
@@ -515,6 +517,7 @@ function GeradorInterno({
 
   const exportarPdf = () => {
     try {
+      setHtmlPrevia(null);
       setSaidaPrevia(saida());
       setPreviaAberta(true);
     } catch (e) {
@@ -737,6 +740,9 @@ function GeradorInterno({
           setPreviaAberta(v);
           if (!v) setSaidaPrevia(null);
         }}
+        onAlterado={setHtmlPrevia}
+        onSalvar={salvarNaNuvem}
+        salvando={salvando}
       />
 
       <CompletarCadastroDialog
