@@ -169,6 +169,18 @@ export default function PortalProcessos() {
                       )}
                       {p.tribunal && <Badge variant="outline" className="text-[10px] h-5">{p.tribunal}</Badge>}
                     </div>
+                    {p.ultimoAndamento ? (
+                      <p className="text-[11px] text-muted-foreground line-clamp-2">
+                        Último andamento
+                        {p.ultimoAndamento.data_movimentacao
+                          ? ` (${format(new Date(p.ultimoAndamento.data_movimentacao), "dd/MM/yy", { locale: ptBR })})`
+                          : ""}
+                        : {p.ultimoAndamento.texto_traduzido || p.ultimoAndamento.texto_original || "—"}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">Sem andamentos publicados ainda.</p>
+                    )}
+
                     {p.updated_at && (
                       <p className="text-[10px] text-muted-foreground">
                         Atualizado {format(new Date(p.updated_at), "dd/MM/yy", { locale: ptBR })}
