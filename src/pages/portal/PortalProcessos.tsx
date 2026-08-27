@@ -26,17 +26,23 @@ export default function PortalProcessos() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("portal_processos_vinculados" as any)
-        .select("*, portal_movimentacoes(count)")
+        .select("*, portal_movimentacoes(texto_original, texto_simplificado, data_movimentacao)")
         .eq("portal_cliente_id", cliente!.id)
         .eq("arquivado", false)
         .order("updated_at", { ascending: false });
       if (error) throw error;
       // Basta o CNJ válido: processos recém-vinculados podem ainda não ter
       // andamentos publicados e devem aparecer com a situação atual.
-      return ((data || []) as any[]).filter((p) => {
-        const cnj = String(p.numero_processo || "").replace(/\D/g, "");
-        return cnj.length === 20;
-      });
+      return ((data || []) as any[])
+        .filter((p) => String(p.numero_processo || "").replace(/\D/g, "").length === 20)
+        .map((p) => {
+          const movs = [...(p.portal_movimentacoes || [])].sort(
+            (a: any, b: any) =>
+              new Date(b.data_movimentacao || 0).getTime() - new Date(a.data_movimentacao || 0).getTime(),
+          );
+          return { ...p, ultimoAndamento: movs[0] ?? null, totalAndamentos: movs.length };
+        });
+
 
     },
   });
