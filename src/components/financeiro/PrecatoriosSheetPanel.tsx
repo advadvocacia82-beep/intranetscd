@@ -319,6 +319,12 @@ export default function PrecatoriosSheetPanel({
 
             <div className="flex-1" />
 
+            {canEdit && (
+              <Button size="sm" className="h-9 text-[13px]" onClick={() => setManual(true)}>
+                <Plus className="h-4 w-4 mr-1.5" /> Lançamento Manual
+              </Button>
+            )}
+
             {canExport && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
