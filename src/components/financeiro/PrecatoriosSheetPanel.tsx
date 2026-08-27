@@ -103,6 +103,7 @@ export default function PrecatoriosSheetPanel({
   const [detalhe, setDetalhe] = useState<SheetRegistro | null>(null);
   const [editar, setEditar] = useState<SheetRegistro | null>(null);
   const [excluir, setExcluir] = useState<SheetRegistro | null>(null);
+  const [manual, setManual] = useState(false);
 
   const abas = useMemo(() => [...new Set(data.map((r) => r.aba))].sort(), [data]);
   const statusList = useMemo(() => [...new Set(data.map((r) => r.status))].sort(), [data]);
