@@ -730,6 +730,15 @@ function GeradorInterno({
       </div>
 
 
+      <PreviaImpressaoDialog
+        saida={saidaPrevia}
+        open={previaAberta}
+        onOpenChange={(v) => {
+          setPreviaAberta(v);
+          if (!v) setSaidaPrevia(null);
+        }}
+      />
+
       <CompletarCadastroDialog
         aberto={dialogComplemento}
         onFechar={() => setDialogComplemento(false)}
