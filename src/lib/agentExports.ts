@@ -1,6 +1,5 @@
-import { Document, Packer, Paragraph, HeadingLevel, AlignmentType, TextRun, convertInchesToTwip } from "docx";
-import jsPDF from "jspdf";
 import { saveAs } from "file-saver";
+import { baixarDocxAgente, imprimirDocumentoAgente } from "@/lib/agentDocumento";
 
 interface ExportPayload {
   title: string;
