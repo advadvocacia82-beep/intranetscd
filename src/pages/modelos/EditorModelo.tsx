@@ -745,6 +745,16 @@ function EditorCarregado({
         onModelo={alterarConf}
         podeEditarGlobal={!!isAdmin}
       />
+
+      <PreviaImpressaoDialog
+        saida={saidaPrevia}
+        open={previaAberta}
+        onOpenChange={(v) => {
+          setPreviaAberta(v);
+          if (!v) setSaidaPrevia(null);
+        }}
+      />
+
     </div>
   );
 }
