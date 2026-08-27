@@ -21,7 +21,7 @@ import {
 import {
   Search, RefreshCw, SlidersHorizontal, X, AlertTriangle, Download, FileSpreadsheet, FileDown,
   Eye, Pencil, Trash2, MoreVertical, Hash, Wallet, Scale, Banknote, CheckCircle2, Clock,
-  Sheet as SheetIcon, PenLine,
+  Sheet as SheetIcon, PenLine, Plus,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/hooks/usePrecatoriosSheet";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import PrecatorioSheetEditDialog from "./PrecatorioSheetEditDialog";
+import PrecatorioManualDialog from "./PrecatorioManualDialog";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (s?: string | null) => {
