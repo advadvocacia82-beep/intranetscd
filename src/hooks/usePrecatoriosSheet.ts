@@ -35,6 +35,16 @@ export interface SheetOverrides {
 export interface SheetRegistro {
   id: string;
   categoria: CategoriaSheet;
+  /** "planilha" = importado automaticamente; "manual" = lançado na intranet. */
+  origem?: "planilha" | "manual";
+  tribunal?: string | null;
+  vara?: string | null;
+  honorarios_contratuais?: number | null;
+  honorarios_sucumbenciais?: number | null;
+  percentual_honorarios?: number | null;
+  data_expedicao?: string | null;
+  forma_recebimento?: string | null;
+  telefone?: string | null;
   aba: string;
   linha: number | null;
   numero_processo: string | null;
@@ -215,5 +225,88 @@ export function useSheetDelete() {
       toast.success("Registro excluído");
     },
     onError: (e: any) => toast.error(e?.message || "Não foi possível excluir o registro"),
+  });
+}
+
+/** Campos de um lançamento manual de Precatório / RPV / Alvará. */
+export interface NovoLancamentoManual {
+  categoria: CategoriaSheet;
+  cliente: string;
+  cpf?: string | null;
+  telefone?: string | null;
+  numero_processo?: string | null;
+  numero_documento?: string | null;
+  tribunal?: string | null;
+  vara?: string | null;
+  valor_bruto?: number | null;
+  honorarios_contratuais?: number | null;
+  honorarios_sucumbenciais?: number | null;
+  percentual_honorarios?: number | null;
+  valor_liquido?: number | null;
+  data_expedicao?: string | null;
+  data_vencimento?: string | null;
+  data_pagamento?: string | null;
+  status: string;
+  banco?: string | null;
+  forma_recebimento?: string | null;
+  observacoes?: string | null;
+}
+
+/**
+ * Cria um lançamento manual na MESMA base dos registros importados
+ * (`precat_sheet_registros`), marcado com `origem = 'manual'` para que a
+ * sincronização da planilha nunca o sobrescreva nem o apague.
+ */
+export function useSheetCreateManual() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: NovoLancamentoManual) => {
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth?.user?.id ?? null;
+      const honorarios =
+        (Number(input.honorarios_contratuais ?? 0) || 0) + (Number(input.honorarios_sucumbenciais ?? 0) || 0);
+      const payload: any = {
+        categoria: input.categoria,
+        origem: "manual",
+        aba: "LANÇAMENTO MANUAL",
+        linha: null,
+        dedupe_key: `manual:${crypto.randomUUID()}`,
+        cliente: input.cliente.trim(),
+        beneficiario: input.cliente.trim(),
+        cpf: input.cpf || null,
+        telefone: input.telefone || null,
+        numero_processo: input.numero_processo || null,
+        numero_documento: input.numero_documento || null,
+        tribunal: input.tribunal || null,
+        vara: input.vara || null,
+        orgao_julgador: input.tribunal || null,
+        valor_bruto: input.valor_bruto ?? null,
+        honorarios: honorarios || null,
+        honorarios_contratuais: input.honorarios_contratuais ?? null,
+        honorarios_sucumbenciais: input.honorarios_sucumbenciais ?? null,
+        percentual_honorarios: input.percentual_honorarios ?? null,
+        valor_liquido: input.valor_liquido ?? null,
+        data_expedicao: input.data_expedicao || null,
+        data_vencimento: input.data_vencimento || null,
+        data_pagamento: input.data_pagamento || null,
+        status: input.status,
+        situacao: "Lançamento manual",
+        dados_bancarios: input.banco || null,
+        forma_recebimento: input.forma_recebimento || null,
+        observacoes: input.observacoes || null,
+        client_name_source: "manual",
+        client_name_resolution_reason: "Lançamento manual criado na intranet",
+        created_by: uid,
+        edited_by: uid,
+        edited_at: new Date().toISOString(),
+      };
+      const { error } = await supabase.from("precat_sheet_registros").insert(payload as any);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["precat-sheet"] });
+      toast.success("Lançamento manual cadastrado");
+    },
+    onError: (e: any) => toast.error(e?.message || "Não foi possível salvar o lançamento manual"),
   });
 }

@@ -21,7 +21,7 @@ import {
 import {
   Search, RefreshCw, SlidersHorizontal, X, AlertTriangle, Download, FileSpreadsheet, FileDown,
   Eye, Pencil, Trash2, MoreVertical, Hash, Wallet, Scale, Banknote, CheckCircle2, Clock,
-  Sheet as SheetIcon, PenLine,
+  Sheet as SheetIcon, PenLine, Plus,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -29,6 +29,7 @@ import {
 } from "@/hooks/usePrecatoriosSheet";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import PrecatorioSheetEditDialog from "./PrecatorioSheetEditDialog";
+import PrecatorioManualDialog from "./PrecatorioManualDialog";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDate = (s?: string | null) => {
@@ -44,12 +45,18 @@ const STATUS_LABEL: Record<string, string> = {
   pago: "Pago",
   pendente: "Pendente",
   aguardando_pagamento: "Aguardando pagamento",
+  aguardando_expedicao: "Aguardando expedição",
+  expedido: "Expedido",
+  disponivel_saque: "Disponível para saque",
   cancelado: "Cancelado",
 };
 const STATUS_CLASS: Record<string, string> = {
   recebido: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
   pago: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
   aguardando_pagamento: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  aguardando_expedicao: "bg-muted text-muted-foreground border-border",
+  expedido: "bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/30",
+  disponivel_saque: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30",
   pendente: "bg-muted text-muted-foreground border-border",
   cancelado: "bg-destructive/15 text-destructive border-destructive/30",
 };
@@ -96,6 +103,7 @@ export default function PrecatoriosSheetPanel({
   const [detalhe, setDetalhe] = useState<SheetRegistro | null>(null);
   const [editar, setEditar] = useState<SheetRegistro | null>(null);
   const [excluir, setExcluir] = useState<SheetRegistro | null>(null);
+  const [manual, setManual] = useState(false);
 
   const abas = useMemo(() => [...new Set(data.map((r) => r.aba))].sort(), [data]);
   const statusList = useMemo(() => [...new Set(data.map((r) => r.status))].sort(), [data]);
@@ -311,6 +319,12 @@ export default function PrecatoriosSheetPanel({
 
             <div className="flex-1" />
 
+            {canEdit && (
+              <Button size="sm" className="h-9 text-[13px]" onClick={() => setManual(true)}>
+                <Plus className="h-4 w-4 mr-1.5" /> Lançamento Manual
+              </Button>
+            )}
+
             {canExport && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -379,6 +393,11 @@ export default function PrecatoriosSheetPanel({
                               <span title="Editado na intranet" className="shrink-0 inline-flex">
                                 <PenLine className="h-3 w-3 text-primary" />
                               </span>
+                            )}
+                            {r.origem === "manual" && (
+                              <Badge variant="outline" className="shrink-0 text-[10px] font-normal text-muted-foreground">
+                                Manual
+                              </Badge>
                             )}
                           </div>
                           {r.beneficiario && r.cliente && r.beneficiario !== r.cliente && (
@@ -484,7 +503,16 @@ export default function PrecatoriosSheetPanel({
                 ["Observações", detalhe.observacoes],
                 ["Dados bancários", detalhe.dados_bancarios],
                 ["Chave PIX", detalhe.chave_pix],
-                ["Origem do dado", `Google Sheets · ${detalhe.aba.trim()}${detalhe.linha ? ` (linha ${detalhe.linha})` : ""}${detalhe.editado ? " · editado na intranet" : ""}`],
+                ["Origem", detalhe.origem === "manual" ? "Manual (lançado na intranet)" : "Automático (planilha)"],
+                ["Tribunal", detalhe.tribunal],
+                ["Vara", detalhe.vara],
+                ["Honorários contratuais", detalhe.honorarios_contratuais != null ? BRL(detalhe.honorarios_contratuais) : null],
+                ["Honorários sucumbenciais", detalhe.honorarios_sucumbenciais != null ? BRL(detalhe.honorarios_sucumbenciais) : null],
+                ["Percentual de honorários", detalhe.percentual_honorarios != null ? `${detalhe.percentual_honorarios}%` : null],
+                ["Data de expedição", detalhe.data_expedicao ? fmtDate(detalhe.data_expedicao) : null],
+                ["Forma de recebimento", detalhe.forma_recebimento],
+                ["Telefone", detalhe.telefone],
+                ["Origem do dado", detalhe.origem === "manual" ? "Lançamento manual da intranet" : `Google Sheets · ${detalhe.aba.trim()}${detalhe.linha ? ` (linha ${detalhe.linha})` : ""}${detalhe.editado ? " · editado na intranet" : ""}`],
                 ["Última atualização", detalhe.edited_at ? fmtDateTime(detalhe.edited_at) : fmtDateTime(detalhe.synced_at)],
               ] as Array<[string, any]>).map(([k, v]) => (
                 <div key={k} className="grid grid-cols-3 py-1.5 gap-2">
@@ -496,6 +524,9 @@ export default function PrecatoriosSheetPanel({
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Lançamento manual */}
+      <PrecatorioManualDialog open={manual} onOpenChange={setManual} categoriaPadrao={categoria} />
 
       {/* Edição */}
       <PrecatorioSheetEditDialog

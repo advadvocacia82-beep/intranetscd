@@ -10376,7 +10376,9 @@ export type Database = {
           cliente: string | null
           cpf: string | null
           created_at: string
+          created_by: string | null
           dados_bancarios: string | null
+          data_expedicao: string | null
           data_pagamento: string | null
           data_pagamento_texto: string | null
           data_vencimento: string | null
@@ -10385,23 +10387,31 @@ export type Database = {
           edited_by: string | null
           excluido_em: string | null
           excluido_por: string | null
+          forma_recebimento: string | null
           honorarios: number | null
+          honorarios_contratuais: number | null
+          honorarios_sucumbenciais: number | null
           id: string
           linha: number | null
           numero_documento: string | null
           numero_processo: string | null
           observacoes: string | null
           orgao_julgador: string | null
+          origem: string
           overrides: Json
+          percentual_honorarios: number | null
           raw: Json | null
           situacao: string | null
           status: string
           sync_id: string | null
           synced_at: string
+          telefone: string | null
           tipo_beneficio: string | null
+          tribunal: string | null
           updated_at: string
           valor_bruto: number | null
           valor_liquido: number | null
+          vara: string | null
         }
         Insert: {
           aba: string
@@ -10413,7 +10423,9 @@ export type Database = {
           cliente?: string | null
           cpf?: string | null
           created_at?: string
+          created_by?: string | null
           dados_bancarios?: string | null
+          data_expedicao?: string | null
           data_pagamento?: string | null
           data_pagamento_texto?: string | null
           data_vencimento?: string | null
@@ -10422,23 +10434,31 @@ export type Database = {
           edited_by?: string | null
           excluido_em?: string | null
           excluido_por?: string | null
+          forma_recebimento?: string | null
           honorarios?: number | null
+          honorarios_contratuais?: number | null
+          honorarios_sucumbenciais?: number | null
           id?: string
           linha?: number | null
           numero_documento?: string | null
           numero_processo?: string | null
           observacoes?: string | null
           orgao_julgador?: string | null
+          origem?: string
           overrides?: Json
+          percentual_honorarios?: number | null
           raw?: Json | null
           situacao?: string | null
           status?: string
           sync_id?: string | null
           synced_at?: string
+          telefone?: string | null
           tipo_beneficio?: string | null
+          tribunal?: string | null
           updated_at?: string
           valor_bruto?: number | null
           valor_liquido?: number | null
+          vara?: string | null
         }
         Update: {
           aba?: string
@@ -10450,7 +10470,9 @@ export type Database = {
           cliente?: string | null
           cpf?: string | null
           created_at?: string
+          created_by?: string | null
           dados_bancarios?: string | null
+          data_expedicao?: string | null
           data_pagamento?: string | null
           data_pagamento_texto?: string | null
           data_vencimento?: string | null
@@ -10459,23 +10481,31 @@ export type Database = {
           edited_by?: string | null
           excluido_em?: string | null
           excluido_por?: string | null
+          forma_recebimento?: string | null
           honorarios?: number | null
+          honorarios_contratuais?: number | null
+          honorarios_sucumbenciais?: number | null
           id?: string
           linha?: number | null
           numero_documento?: string | null
           numero_processo?: string | null
           observacoes?: string | null
           orgao_julgador?: string | null
+          origem?: string
           overrides?: Json
+          percentual_honorarios?: number | null
           raw?: Json | null
           situacao?: string | null
           status?: string
           sync_id?: string | null
           synced_at?: string
+          telefone?: string | null
           tipo_beneficio?: string | null
+          tribunal?: string | null
           updated_at?: string
           valor_bruto?: number | null
           valor_liquido?: number | null
+          vara?: string | null
         }
         Relationships: []
       }
