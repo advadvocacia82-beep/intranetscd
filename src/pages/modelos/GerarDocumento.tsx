@@ -231,6 +231,8 @@ function GeradorInterno({
   /* Prévia de impressão (mesma renderização do PDF). */
   const [previaAberta, setPreviaAberta] = useState(false);
   const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
+  /** Edições feitas direto na folha da prévia — vencem o conteúdo do editor. */
+  const [htmlPrevia, setHtmlPrevia] = useState<string | null>(null);
 
   /* Zoom: null = ajustar automaticamente à largura disponível. */
   const [zoom, setZoom] = useState<number | null>(null);
