@@ -32,18 +32,25 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   const abrirSegundaVia = async () => {
     if (!hasAsaas || loadingBoleto) return;
     setLoadingBoleto(true);
-    // A aba precisa nascer durante o clique para não ser bloqueada. Usamos uma
-    // página blob visível em vez de about:blank, que alguns navegadores mantêm
-    // congelada depois de uma chamada assíncrona.
+    // A aba precisa nascer durante o clique para não ser bloqueada. Não use URL
+    // blob aqui: ela é temporária e pode resultar em ERR_FILE_NOT_FOUND quando
+    // o navegador posterga/recarrega a nova aba antes do redirecionamento.
     const loadingHtml = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>2ª via do boleto</title></head><body style="margin:0;display:grid;min-height:100vh;place-items:center;background:#f8fafc;color:#0f172a;font:16px system-ui"><main style="text-align:center"><strong>Buscando a 2ª via do boleto…</strong><p style="color:#64748b">Aguarde enquanto consultamos o Asaas.</p></main></body></html>`;
-    const loadingUrl = URL.createObjectURL(new Blob([loadingHtml], { type: "text/html" }));
-    const aba = window.open(loadingUrl, "_blank");
+    const aba = window.open("about:blank", "_blank");
+    if (aba) {
+      try {
+        aba.document.open();
+        aba.document.write(loadingHtml);
+        aba.document.close();
+      } catch {
+        // A consulta continua; se a escrita for bloqueada, a aba será
+        // redirecionada normalmente assim que a URL oficial estiver pronta.
+      }
+    }
     try {
       const { url } = await obterSegundaViaBoleto(String(row.asaas_charge_id));
       if (aba && !aba.closed) {
-        // Não anulamos opener antes da navegação: em Chrome/Edge isso pode
-        // invalidar a referência e deixar a aba intermediária parada.
-        aba.location.href = url;
+        aba.location.replace(url);
       } else {
         const nova = window.open(url, "_blank");
         if (!nova) {
@@ -56,7 +63,6 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
       try { aba?.close(); } catch { /* ignore */ }
       toast.error(e?.message || "Não foi possível abrir a 2ª via do boleto.");
     } finally {
-      window.setTimeout(() => URL.revokeObjectURL(loadingUrl), 30_000);
       setLoadingBoleto(false);
     }
   };
