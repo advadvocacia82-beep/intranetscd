@@ -33,19 +33,38 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
     if (!hasAsaas || loadingBoleto) return;
     setLoadingBoleto(true);
     // Abre a aba antes do await para não ser bloqueada pelo navegador.
-    const aba = window.open("", "_blank", "noopener,noreferrer");
+    // ATENÇÃO: não usar "noopener" aqui — com essa flag window.open() devolve
+    // null e a aba fica em about:blank para sempre.
+    const aba = window.open("about:blank", "_blank");
+    if (aba) {
+      try {
+        aba.document.write(
+          "<title>2ª via do boleto</title><p style='font-family:system-ui;padding:24px'>Buscando a 2ª via do boleto no Asaas…</p>",
+        );
+        aba.document.close();
+      } catch { /* ignore */ }
+    }
     try {
       const { url } = await obterSegundaViaBoleto(String(row.asaas_charge_id));
-      if (aba) aba.location.href = url;
-      else window.open(url, "_blank", "noopener,noreferrer");
+      if (aba && !aba.closed) {
+        aba.opener = null;
+        aba.location.replace(url);
+      } else {
+        const nova = window.open(url, "_blank");
+        if (!nova) {
+          // Popup bloqueado — navega na própria aba como último recurso.
+          window.location.assign(url);
+        }
+      }
       toast.success("2ª via do boleto aberta em nova aba.");
     } catch (e: any) {
-      aba?.close();
+      try { aba?.close(); } catch { /* ignore */ }
       toast.error(e?.message || "Não foi possível abrir a 2ª via do boleto.");
     } finally {
       setLoadingBoleto(false);
     }
   };
+
 
   return (
     <div className="flex items-center justify-end gap-1">
