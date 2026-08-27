@@ -452,7 +452,7 @@ function GeradorInterno({
   /* ----------------------------------------------------------- ações */
 
   const saida = () => ({
-    html: editorParaSaida(editor?.getHTML() ?? ""),
+    html: htmlPrevia ?? editorParaSaida(editor?.getHTML() ?? ""),
     titulo: nome.trim() || "documento",
     margens,
     orientacao: orientacao as "retrato" | "paisagem",
