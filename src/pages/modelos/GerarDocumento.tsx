@@ -474,7 +474,7 @@ function GeradorInterno({
         cliente_nome: cliente?.name ?? null,
         processo_id: processo ? String(processo.advbox_id) : null,
         processo_numero: processo?.number ?? null,
-        conteudo_final: editorParaSaida(editor.getHTML()),
+        conteudo_final: htmlPrevia ?? editorParaSaida(editor.getHTML()),
         valores_manuais: manuais as unknown as Record<string, string>,
         status: "rascunho",
         created_by: user?.id ?? null,
