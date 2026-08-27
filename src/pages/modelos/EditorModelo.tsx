@@ -230,6 +230,8 @@ function EditorCarregado({
   const [exportando, setExportando] = useState(false);
   const [configAberta, setConfigAberta] = useState(false);
   const [avisoAdvbox, setAvisoAdvbox] = useState(false);
+  const [previaAberta, setPreviaAberta] = useState(false);
+  const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
   const [preVisualizar, setPreVisualizar] = useState(true);
   const [, forcarRender] = useState(0);
 
