@@ -180,6 +180,113 @@ Deno.serve(async (req) => {
 
 });
 
+/**
+ * Extrai e valida o CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO) de um processo interno do
+ * ADVBox. Procura nas colunas conhecidas e, se não achar, varre TODO o payload
+ * `raw` (descrição, título, pasta, observações, campos personalizados e dados
+ * processuais). Devolve o CNJ formatado ou null.
+ */
+const RE_CNJ = /(\d{7})[.\-\s]?(\d{2})[.\-\s]?(\d{4})[.\-\s]?(\d)[.\-\s]?(\d{2})[.\-\s]?(\d{4})/;
+
+function formatarCnj(digitos: string): string | null {
+  if (digitos.length !== 20) return null;
+  return `${digitos.slice(0, 7)}-${digitos.slice(7, 9)}.${digitos.slice(9, 13)}.${digitos.slice(13, 14)}.${digitos.slice(14, 16)}.${digitos.slice(16, 20)}`;
+}
+
+export function extrairCnj(lawsuit: any): string | null {
+  const raw: any = lawsuit?.raw ?? {};
+  const diretos = [
+    lawsuit?.number,
+    raw?.process_number,
+    raw?.protocol_number,
+    raw?.number,
+    raw?.cnj,
+    raw?.lawsuit_number,
+  ];
+  for (const v of diretos) {
+    const cnj = formatarCnj(norm(v));
+    if (cnj) return cnj;
+  }
+  // Varredura profunda: qualquer campo textual do processo interno.
+  let texto = '';
+  try {
+    texto = JSON.stringify(raw ?? {});
+  } catch {
+    texto = '';
+  }
+  texto = `${asText(lawsuit?.name)} ${texto}`;
+  const m = RE_CNJ.exec(texto);
+  if (m) {
+    const cnj = formatarCnj(m.slice(1).join(''));
+    if (cnj) return cnj;
+  }
+  return null;
+}
+
+/**
+ * Cascata de identificação do cliente no ADVBox:
+ * 1) CPF  2) ID já vinculado  3) telefone  4) nome completo normalizado.
+ * Devolve todos os IDs candidatos (o cliente pode ter mais de um cadastro).
+ */
+async function localizarClientesAdvbox(sb: any, pc: any) {
+  const cpfNorm = norm(pc.cpf_digits || pc.cpf);
+  const ids = new Set<string>();
+  let origem = 'nenhum';
+  let duplicado = false;
+
+  const coletar = (rows: any[] | null | undefined) => {
+    for (const r of rows ?? []) {
+      const id = asText(r?.advbox_id);
+      if (id) ids.add(id);
+    }
+  };
+
+  if (cpfNorm.length === 11) {
+    const { data } = await sb
+      .from('advbox_clients')
+      .select('advbox_id, name, cpf, cpf_digits, document, phone')
+      .or(`cpf.eq.${cpfNorm},cpf_digits.eq.${cpfNorm},document.eq.${cpfNorm}`)
+      .limit(20);
+    coletar(data);
+    if (ids.size) {
+      origem = 'cpf';
+      duplicado = ids.size > 1;
+    }
+  }
+
+  if (!ids.size && pc.advbox_client_id) {
+    ids.add(asText(pc.advbox_client_id));
+    origem = 'id_vinculado';
+  }
+
+  const fone = norm(pc.whatsapp);
+  if (!ids.size && fone.length >= 10) {
+    const sufixo = fone.slice(-8);
+    const { data } = await sb
+      .from('advbox_clients')
+      .select('advbox_id, name, phone')
+      .ilike('phone', `%${sufixo}%`)
+      .limit(20);
+    coletar(data);
+    if (ids.size) origem = 'telefone';
+  }
+
+  if (!ids.size && asText(pc.nome)) {
+    const { data } = await sb
+      .from('advbox_clients')
+      .select('advbox_id, name')
+      .ilike('name', `%${asText(pc.nome).replace(/[%,]/g, ' ')}%`)
+      .limit(50);
+    const alvo = semAcento(pc.nome);
+    coletar((data ?? []).filter((c: any) => semAcento(c.name) === alvo));
+    if (ids.size) origem = 'nome';
+  }
+
+  return { ids: Array.from(ids), origem, duplicado };
+}
+
+
+
 async function syncCliente(sb: any, portalClienteId: string) {
   const { data: pc, error: pcErr } = await sb
     .from('portal_clientes')
