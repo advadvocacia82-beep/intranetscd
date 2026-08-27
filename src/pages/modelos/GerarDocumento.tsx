@@ -740,6 +740,9 @@ function GeradorInterno({
           setPreviaAberta(v);
           if (!v) setSaidaPrevia(null);
         }}
+        onAlterado={setHtmlPrevia}
+        onSalvar={salvarNaNuvem}
+        salvando={salvando}
       />
 
       <CompletarCadastroDialog
