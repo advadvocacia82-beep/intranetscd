@@ -199,33 +199,12 @@ async function syncCliente(sb: any, portalClienteId: string) {
     mensagem: '' as string,
   };
 
-  // 1) Localizar advbox_client_id prioritariamente por CPF/document normalizado.
-  // Mesmo que já exista um vínculo antigo, revalidamos pelo CPF para corrigir vínculos vazios/obsoletos.
-  let advboxClientId: string | null = null;
-  let duplicado = false;
-  if (cpfNorm.length === 11) {
-    const { data: matches } = await sb
-      .from('advbox_clients')
-      .select('advbox_id, name, cpf, document, raw')
-      .or(`cpf.eq.${cpfNorm},document.eq.${cpfNorm}`)
-      .limit(20);
+  // 1) Localizar o(s) cadastros do cliente no ADVBox pela cascata:
+  //    CPF -> ID já vinculado -> telefone -> nome completo normalizado.
+  const { ids: candidatos, origem, duplicado } = await localizarClientesAdvbox(sb, pc);
+  result.match_origem = origem;
 
-    const distintos = Array.from(
-      new Set((matches ?? []).map((m: any) => asText(m.advbox_id)).filter(Boolean)),
-    );
-    if (distintos.length === 1) {
-      advboxClientId = distintos[0];
-    } else if (distintos.length > 1) {
-      duplicado = true;
-    }
-  }
-
-  // Fallback: usa vínculo persistido apenas se o CPF não encontrou duplicidade.
-  if (!advboxClientId && !duplicado && pc.advbox_client_id) {
-    advboxClientId = asText(pc.advbox_client_id);
-  }
-
-  if (!advboxClientId) {
+  if (!candidatos.length) {
     result.status = duplicado ? 'duplicado' : 'nao_encontrado';
     result.mensagem = duplicado
       ? 'Duplicidade encontrada no ADVBox para este CPF'
@@ -233,57 +212,66 @@ async function syncCliente(sb: any, portalClienteId: string) {
     await marcarSync(sb, pc.id, result);
     return result;
   }
+
+  const advboxClientId = candidatos[0];
   result.advbox_client_id = advboxClientId;
+  result.advbox_client_ids = candidatos;
 
   await sb
     .from('portal_clientes')
     .update({ advbox_client_id: advboxClientId })
     .eq('id', pc.id);
 
-  // 2) Buscar todos os processos deste cliente no cache local do ADVBox.
-  // Fonte única = ADVBox. Paginamos para nunca cortar em 1000 resultados.
-  const cid = Number(advboxClientId);
+  // 2) Buscar os processos internos do cliente no cache do ADVBox.
+  // Não olhamos só o cadastro principal: varremos todos os IDs candidatos e
+  // também os processos cujo customer_name bate com o nome normalizado.
+  const cids = candidatos.map((c) => Number(c)).filter((n) => Number.isFinite(n));
   const lawsuits = await fetchAllPages<any>(sb, (from, to) =>
     sb
       .from('advbox_lawsuits')
       .select('*')
-      .eq('customer_id', cid)
+      .in('customer_id', cids)
       .order('updated_at', { ascending: false })
       .range(from, to),
   );
 
-  const uniqueLawsuits = uniqueByAdvboxId(lawsuits ?? []);
+  const porNome = pc.nome
+    ? await fetchAllPages<any>(sb, (from, to) =>
+        sb
+          .from('advbox_lawsuits')
+          .select('*')
+          .ilike('customer_name', `%${asText(pc.nome).replace(/[%,]/g, ' ')}%`)
+          .order('updated_at', { ascending: false })
+          .range(from, to),
+      ).catch(() => [])
+    : [];
 
-  // Filtro obrigatório: só processos com número CNJ válido (20 dígitos).
-  const cnjValidos = uniqueLawsuits.filter((l: any) => {
-    const raw: any = l.raw ?? {};
-    return isCnjValido(l.number || raw?.process_number || raw?.protocol_number);
-  });
+  const uniqueLawsuits = uniqueByAdvboxId([
+    ...(lawsuits ?? []),
+    ...(porNome ?? []).filter((l: any) => semAcento(l.customer_name) === semAcento(pc.nome)),
+  ]);
+
+  // Filtro obrigatório: só processos com número CNJ válido. O CNJ é procurado em
+  // TODOS os campos do processo (número, protocolo, título, pasta, observações,
+  // campos personalizados e dados processuais dentro de raw).
+  const cnjPorLawsuit = new Map<string, string>();
+  for (const l of uniqueLawsuits) {
+    const cnj = extrairCnj(l);
+    if (cnj) cnjPorLawsuit.set(asText(l.advbox_id), cnj);
+  }
+  const cnjValidos = uniqueLawsuits.filter((l: any) => cnjPorLawsuit.has(asText(l.advbox_id)));
 
   if (!cnjValidos.length) {
     result.status = 'sem_processos';
-    result.mensagem = 'Nenhum processo com CNJ válido encontrado para este CPF';
+    result.mensagem = 'Nenhum processo com CNJ válido encontrado para este cliente no ADVBox';
     await marcarSync(sb, pc.id, result);
     return result;
   }
 
-  // Só mantém processos que possuem pelo menos 1 andamento no ADVBox.
-  const lawsuitIdsCandidatos = cnjValidos
-    .map((l: any) => Number(l.advbox_id))
-    .filter((n) => Number.isFinite(n));
-  const movsCount = await fetchAllPages<any>(sb, (from, to) =>
-    sb
-      .from('advbox_movements')
-      .select('lawsuit_id')
-      .in('lawsuit_id', lawsuitIdsCandidatos)
-      .range(from, to),
-  );
-  const lawsuitsComMov = new Set(movsCount.map((m: any) => Number(m.lawsuit_id)));
-  const comMovimento = cnjValidos.filter((l: any) => lawsuitsComMov.has(Number(l.advbox_id)));
-
   // Regra obrigatória: processos arquivados/encerrados NÃO vão para o Portal do Cliente.
-  const arquivados = comMovimento.filter((l: any) => isArquivado(l));
-  const processosComMov = comMovimento.filter((l: any) => !isArquivado(l));
+  // Processos sem andamentos AINDA são vinculados (o Portal mostra situação e histórico vazio).
+  const arquivados = cnjValidos.filter((l: any) => isArquivado(l));
+  const processosComMov = cnjValidos.filter((l: any) => !isArquivado(l));
   result.arquivados_ocultos = arquivados.length;
 
   // Marca como arquivado o que já estava vinculado e hoje está encerrado.
@@ -298,13 +286,12 @@ async function syncCliente(sb: any, portalClienteId: string) {
   }
 
   if (!processosComMov.length) {
-    result.status = 'sem_andamentos';
-    result.mensagem = arquivados.length
-      ? 'Cliente possui apenas processos arquivados/encerrados'
-      : 'Nenhum processo com andamentos encontrado no ADVBox';
+    result.status = 'sem_processos';
+    result.mensagem = 'Cliente possui apenas processos arquivados/encerrados';
     await marcarSync(sb, pc.id, result);
     return result;
   }
+
 
   // 3) Upsert em portal_processos_vinculados
   const processoIdsPorLawsuit = new Map<number, string>(); // advbox_lawsuit_id -> portal_processos_vinculados.id
