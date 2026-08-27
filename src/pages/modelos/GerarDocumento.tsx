@@ -47,7 +47,12 @@ import {
   editorParaSaida,
   preenchidoParaEditor,
 } from "@/lib/modelos/marcadorVazio";
-import { baixarDocx, imprimirDocumento, type MargensCm } from "@/lib/modelos/exportarDocumento";
+import {
+  baixarDocx,
+  type MargensCm,
+  type SaidaDocumento,
+} from "@/lib/modelos/exportarDocumento";
+import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import { resolverConfig } from "@/lib/modelos/configDocumento";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
@@ -222,6 +227,10 @@ function GeradorInterno({
 
   /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
   const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
+
+  /* Prévia de impressão (mesma renderização do PDF). */
+  const [previaAberta, setPreviaAberta] = useState(false);
+  const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
 
   /* Zoom: null = ajustar automaticamente à largura disponível. */
   const [zoom, setZoom] = useState<number | null>(null);
@@ -505,14 +514,11 @@ function GeradorInterno({
   };
 
   const exportarPdf = () => {
-    setExportando("pdf");
     try {
-      imprimirDocumento(saida());
-      toast.info("Na janela de impressão, escolha “Salvar como PDF”.");
+      setSaidaPrevia(saida());
+      setPreviaAberta(true);
     } catch (e) {
-      toast.error("Falha ao abrir a impressão", { description: (e as Error).message });
-    } finally {
-      setExportando(null);
+      toast.error("Falha ao abrir a prévia", { description: (e as Error).message });
     }
   };
 
@@ -723,6 +729,15 @@ function GeradorInterno({
         />
       </div>
 
+
+      <PreviaImpressaoDialog
+        saida={saidaPrevia}
+        open={previaAberta}
+        onOpenChange={(v) => {
+          setPreviaAberta(v);
+          if (!v) setSaidaPrevia(null);
+        }}
+      />
 
       <CompletarCadastroDialog
         aberto={dialogComplemento}

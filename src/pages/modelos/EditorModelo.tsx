@@ -58,7 +58,8 @@ import {
   resolverConfig,
   type MargensCm,
 } from "@/lib/modelos/configDocumento";
-import { baixarDocx, imprimirDocumento } from "@/lib/modelos/exportarDocumento";
+import { baixarDocx, type SaidaDocumento } from "@/lib/modelos/exportarDocumento";
+import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
 import MenusVariaveis from "@/components/modelos/editor/MenusVariaveis";
@@ -229,6 +230,8 @@ function EditorCarregado({
   const [exportando, setExportando] = useState(false);
   const [configAberta, setConfigAberta] = useState(false);
   const [avisoAdvbox, setAvisoAdvbox] = useState(false);
+  const [previaAberta, setPreviaAberta] = useState(false);
+  const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
   const [preVisualizar, setPreVisualizar] = useState(true);
   const [, forcarRender] = useState(0);
 
@@ -436,9 +439,10 @@ function EditorCarregado({
 
   const imprimir = () => {
     try {
-      imprimirDocumento(saida());
+      setSaidaPrevia(saida());
+      setPreviaAberta(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a impressão.");
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a prévia.");
     }
   };
 
@@ -741,6 +745,16 @@ function EditorCarregado({
         onModelo={alterarConf}
         podeEditarGlobal={!!isAdmin}
       />
+
+      <PreviaImpressaoDialog
+        saida={saidaPrevia}
+        open={previaAberta}
+        onOpenChange={(v) => {
+          setPreviaAberta(v);
+          if (!v) setSaidaPrevia(null);
+        }}
+      />
+
     </div>
   );
 }

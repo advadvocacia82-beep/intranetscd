@@ -27,6 +27,7 @@ import { saveAs } from "file-saver";
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { htmlToLines, aplicarPlaceholders } from "@/lib/papelTimbrado";
 import type { ConfigDocumento, MargensCm } from "@/lib/modelos/configDocumento";
+import { htmlFolha, aguardarRecursos } from "@/lib/modelos/folhaImpressao";
 
 export type { MargensCm } from "@/lib/modelos/configDocumento";
 
@@ -571,124 +572,43 @@ export async function baixarDocx(saida: SaidaDocumento) {
 
 /* ----------------------------------------------- PDF / impressão (@page) */
 
+/**
+ * HTML de impressão = MESMA folha do editor (ver folhaImpressao.ts).
+ * Mantido aqui só como reexport para não quebrar quem já importava.
+ */
 export function htmlDeImpressao(saida: SaidaDocumento): string {
-  const { html, titulo, margens, orientacao, identidade, usarTimbrado, config } = saida;
-  const ident = usarTimbrado ? identidade ?? null : null;
-  const cabecalhoHtml = usarTimbrado ? config?.cabecalho_html ?? ident?.cabecalho_html ?? "" : "";
-  const rodapeHtml = usarTimbrado ? config?.rodape_html ?? ident?.rodape_html ?? "" : "";
-  const logo = usarTimbrado ? config?.logo_url ?? ident?.logo_url ?? "" : "";
-
-  const cabecalho = cabecalhoHtml || logo
-    ? `<div class="timbre-topo">${
-        logo ? `<img class="timbre-logo" src="${logo}" alt="" />` : ""
-      }${ident ? aplicarPlaceholders(cabecalhoHtml, ident) : cabecalhoHtml}</div>`
-    : "";
-  const rodape = rodapeHtml
-    ? `<div class="timbre-base">${ident ? aplicarPlaceholders(rodapeHtml, ident) : rodapeHtml}</div>`
-    : "";
-
-  const fonte = config?.fonte_padrao || '"Times New Roman", serif';
-  const tamanho = config?.tamanho_fonte || "12pt";
-
-  return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8" />
-<title>${titulo.replace(/[<>&]/g, "")}</title>
-<style>
-  @page {
-    size: A4 ${orientacao === "paisagem" ? "landscape" : "portrait"};
-    margin: ${margens.top}cm ${margens.right}cm ${margens.bottom}cm ${margens.left}cm;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: ${fonte}; font-size: ${tamanho}; line-height: 1.5; color: #111; }
-  p { margin: 0 0 0.35rem; }
-  h1 { font-size: 18pt; } h2 { font-size: 15pt; } h3 { font-size: 13pt; }
-  ul { list-style: disc; padding-left: 1.5rem; } ol { list-style: decimal; padding-left: 1.5rem; }
-  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
-  th, td { border: 1px solid #999; padding: 4px 6px; vertical-align: top; }
-  img { max-width: 100%; height: auto; }
-  [data-alinhamento="center"] { display: block; margin: 0.4rem auto; }
-  [data-alinhamento="right"] { display: block; margin: 0.4rem 0 0.4rem auto; }
-  [data-quebra-pagina] { break-after: page; page-break-after: always; height: 0; border: 0; }
-  .timbre-topo {
-    text-align: center;
-    margin: -${margens.top}cm -${margens.right}cm 0.8rem -${margens.left}cm;
-  }
-  .timbre-topo img { width: 100%; max-width: none; display: block; }
-  .timbre-logo { max-height: 2.4cm; width: auto; }
-  .timbre-base {
-    text-align: center;
-    margin: 1.2rem -${margens.right}cm -${margens.bottom}cm -${margens.left}cm;
-    font-size: 9pt;
-    color: #444;
-  }
-  .timbre-base img { width: 100%; max-width: none; display: block; }
-  thead { display: table-header-group; }
-  tr, img, table { break-inside: avoid; }
-</style></head>
-<body>${cabecalho}<main>${html}</main>${rodape}</body></html>`;
+  return htmlFolha(saida, "impressao");
 }
 
 /**
- * Imprime a folha num iframe oculto do próprio documento.
- *
- * Antes usávamos window.open + document.write: o Chrome disparava o print
- * antes de carregar as imagens do timbre e o papel saía EM BRANCO. Agora o
- * HTML entra por srcdoc e só mandamos imprimir depois que todas as imagens
- * terminarem de carregar (com teto de tempo, para nunca travar).
+ * Imprime a folha num iframe oculto, com o HTML/CSS idêntico ao editor.
+ * Só dispara o print depois que fontes e imagens estiverem carregadas — assim
+ * o timbre nunca sai em branco nem reduzido.
  */
-export function imprimirDocumento(saida: SaidaDocumento) {
+export async function imprimirDocumento(saida: SaidaDocumento) {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.cssText =
     "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
-  iframe.srcdoc = htmlDeImpressao(saida);
+  iframe.srcdoc = htmlFolha(saida, "impressao");
 
-  const limpar = () => {
-    window.setTimeout(() => iframe.remove(), 1000);
-  };
+  await new Promise<void>((resolve) => {
+    iframe.onload = () => resolve();
+    document.body.appendChild(iframe);
+  });
 
-  iframe.onload = () => {
-    const janela = iframe.contentWindow;
-    const doc = iframe.contentDocument;
-    if (!janela || !doc) {
-      limpar();
-      return;
+  const janela = iframe.contentWindow;
+  const doc = iframe.contentDocument;
+  if (janela && doc) {
+    await aguardarRecursos(doc);
+    try {
+      janela.focus();
+      janela.print();
+    } catch {
+      /* navegador bloqueou */
     }
-
-    const imagens = [...doc.images];
-    const pendentes = imagens.filter((img) => !img.complete || !img.naturalWidth);
-
-    let disparado = false;
-    const imprimir = () => {
-      if (disparado) return;
-      disparado = true;
-      try {
-        janela.focus();
-        janela.print();
-      } catch {
-        /* navegador bloqueou */
-      }
-      limpar();
-    };
-
-    if (!pendentes.length) {
-      window.setTimeout(imprimir, 120);
-      return;
-    }
-
-    let restantes = pendentes.length;
-    const conta = () => {
-      restantes -= 1;
-      if (restantes <= 0) window.setTimeout(imprimir, 120);
-    };
-    pendentes.forEach((img) => {
-      img.addEventListener("load", conta, { once: true });
-      img.addEventListener("error", conta, { once: true });
-    });
-    // Teto: mesmo com imagem travada, imprime.
-    window.setTimeout(imprimir, 4000);
-  };
-
-  document.body.appendChild(iframe);
+  }
+  window.setTimeout(() => iframe.remove(), 1500);
 }
+
 
