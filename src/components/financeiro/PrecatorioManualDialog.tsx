@@ -15,7 +15,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Loader2, Check, ChevronsUpDown, UserSearch } from "lucide-react";
 import { maskBRLInput, parseBRL, formatBRL } from "@/lib/currency-brl";
-import { formatCpfCnpj, isValidCpfCnpj } from "@/lib/br-doc";
+import { formatCpfCnpj, validateDoc } from "@/lib/br-doc";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
@@ -135,7 +135,7 @@ export default function PrecatorioManualDialog({
   function validar() {
     const e: Record<string, string> = {};
     if (!f.cliente.trim()) e.cliente = "Informe o cliente";
-    if (f.cpf && !isValidCpfCnpj(f.cpf)) e.cpf = "CPF/CNPJ inválido";
+    if (f.cpf && validateDoc(f.cpf).status !== "valid") e.cpf = "CPF/CNPJ inválido";
     const bruto = f.valor_bruto ? parseBRL(f.valor_bruto) : null;
     if (bruto == null || bruto <= 0) e.valor_bruto = "Informe o valor bruto";
     if (f.status === "pago" && !f.data_pagamento) e.data_pagamento = "Informe a data do pagamento";
