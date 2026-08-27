@@ -287,7 +287,61 @@ async function localizarClientesAdvbox(sb: any, pc: any) {
 
 
 
+/**
+ * Garante que os processos vinculados tenham andamentos no cache local.
+ * Para os que estão sem nenhum movimento, busca direto no ADVBox
+ * (`last_movements?lawsuit_id=`) e grava em advbox_movements — sem duplicar,
+ * pois o upsert usa advbox_id como chave.
+ */
+async function garantirAndamentosNoCache(sb: any, lawsuitIds: number[]) {
+  const token = Deno.env.get('ADVBOX_API_TOKEN');
+  if (!token || !lawsuitIds.length) return;
+
+  const { data: existentes } = await sb
+    .from('advbox_movements')
+    .select('lawsuit_id')
+    .in('lawsuit_id', lawsuitIds);
+  const comCache = new Set((existentes ?? []).map((m: any) => Number(m.lawsuit_id)));
+  const faltando = lawsuitIds.filter((id) => !comCache.has(Number(id))).slice(0, 25);
+  if (!faltando.length) return;
+
+  for (const lid of faltando) {
+    try {
+      const resp = await fetch(`${ADVBOX_BASE}/last_movements?lawsuit_id=${lid}&limit=500`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      });
+      if (!resp.ok) continue;
+      const json = await resp.json().catch(() => ({}));
+      const items: any[] = json?.data ?? [];
+      if (!items.length) continue;
+      const porId = new Map<string, any>();
+      for (const m of items) {
+        const aid = m?.id ? String(m.id) : `pp-${lid}-${m?.date}-${asText(m?.description).slice(0, 32)}`;
+        porId.set(aid, {
+          advbox_id: aid,
+          lawsuit_id: lid,
+          date: m?.date ?? m?.created_at ?? null,
+          type: m?.type ?? null,
+          description: m?.description ?? m?.text ?? null,
+          user_id: m?.user_id ?? null,
+          user_name: m?.user ?? m?.user_name ?? null,
+          source: 'portal-sync',
+          raw: m,
+        });
+      }
+      const { error } = await sb
+        .from('advbox_movements')
+        .upsert(Array.from(porId.values()), { onConflict: 'advbox_id' });
+      if (error) console.error('[portal-sync-processos] cache andamentos', lid, error.message);
+    } catch (e) {
+      console.error('[portal-sync-processos] buscar andamentos no ADVBox', lid, (e as Error)?.message);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
 async function syncCliente(sb: any, portalClienteId: string) {
+
   const { data: pc, error: pcErr } = await sb
     .from('portal_clientes')
     .select('id, nome, cpf, cpf_digits, whatsapp, advbox_client_id')
