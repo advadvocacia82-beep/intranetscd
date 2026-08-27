@@ -223,6 +223,10 @@ function GeradorInterno({
   /* 96dpi: A4 retrato = 21cm ≈ 794px; paisagem = 29,7cm ≈ 1123px. */
   const larguraFolhaPx = orientacao === "paisagem" ? 1123 : 794;
 
+  /* Prévia de impressão (mesma renderização do PDF). */
+  const [previaAberta, setPreviaAberta] = useState(false);
+  const [saidaPrevia, setSaidaPrevia] = useState<SaidaDocumento | null>(null);
+
   /* Zoom: null = ajustar automaticamente à largura disponível. */
   const [zoom, setZoom] = useState<number | null>(null);
   const [escalaAuto, setEscalaAuto] = useState(1);
