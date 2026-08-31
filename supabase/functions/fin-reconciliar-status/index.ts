@@ -87,8 +87,7 @@ Deno.serve(async (req) => {
     try {
       await admin.from("fin_audit_log").insert({
         action: "reconciliar_status_asaas",
-        user_id: userId,
-        details: { updated, at: new Date().toISOString() } as any,
+        details: { updated, cron: isCron, at: new Date().toISOString() } as any,
       });
     } catch (_) { /* tabela pode não aceitar o shape; ignore */ }
 

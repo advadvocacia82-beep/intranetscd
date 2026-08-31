@@ -126,6 +126,9 @@ Deno.serve(async (req) => {
   // Atualiza a cobrança (upsert por asaas_id)
   if (asaasPaymentId) {
     const newStatus = mapEventToStatus(eventType) ?? payment.status ?? "PENDING";
+    const PAGOS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+    const MORTOS = ["DELETED", "REFUNDED", "CHARGEBACK", "REPROVED"];
+    const ABERTOS = ["pendente", "atrasado", "vencido", "a_vencer"];
 
     // Sanitiza nome: rejeita placeholders (—, -, null, cus_*, customer_*, vazio).
     const rawName = (payment.customerName ?? "").toString().trim();
@@ -136,10 +139,17 @@ Deno.serve(async (req) => {
       /^customer_[0-9a-z]+$/i.test(rawName);
     const cleanName = isPlaceholder ? null : rawName;
 
+    // Estado anterior (para histórico e idempotência de baixa)
+    const { data: antes } = await supabase
+      .from("asaas_charges")
+      .select("status, customer_name")
+      .eq("asaas_id", asaasPaymentId)
+      .maybeSingle();
+
     const update = {
       asaas_id: asaasPaymentId,
       asaas_customer_id: payment.customer ?? null,
-      customer_name: cleanName,
+      customer_name: cleanName ?? antes?.customer_name ?? null,
       billing_type: payment.billingType ?? "UNDEFINED",
       value: payment.value ?? 0,
       net_value: payment.netValue ?? null,
@@ -149,16 +159,20 @@ Deno.serve(async (req) => {
       status: newStatus,
       last_synced_status: newStatus,
       last_sync_at: new Date().toISOString(),
-      payment_date: payment.paymentDate ?? null,
+      last_validated_at: new Date().toISOString(),
+      generation_state: MORTOS.includes(newStatus) ? "CANCELADA" : "CONFIRMADA",
+      gateway_missing: false,
+      payment_date: payment.paymentDate ?? payment.confirmedDate ?? null,
       client_payment_date: payment.clientPaymentDate ?? null,
-      paid_value:
-        payment.netValue ?? payment.value ?? null,
+      paid_value: payment.netValue ?? payment.value ?? null,
       invoice_url: payment.invoiceUrl ?? null,
       bank_slip_url: payment.bankSlipUrl ?? null,
       transaction_receipt_url: payment.transactionReceiptUrl ?? null,
       pix_qr_code: payment.pix?.payload ?? payment.pixQrCode ?? null,
+      pix_copia_cola: payment.pix?.payload ?? payment.pixQrCode ?? null,
       pix_qr_image: payment.pix?.encodedImage ?? null,
       bank_slip_barcode: payment.identificationField ?? payment.nossoNumero ?? null,
+      digitable_line: payment.identificationField ?? null,
       raw_payload: payment,
     };
 
@@ -170,6 +184,66 @@ Deno.serve(async (req) => {
       if (upsertErr) {
         console.error("[asaas-webhook] upsert error", upsertErr);
       } else {
+        // Histórico da mudança de status (idempotente: só quando muda)
+        const { data: lanc } = await supabase
+          .from("fin_lancamentos")
+          .select("id, status, data_pagamento")
+          .eq("asaas_charge_id", asaasPaymentId)
+          .maybeSingle();
+
+        if (antes?.status !== newStatus) {
+          await supabase.from("asaas_charge_status_history").insert({
+            asaas_id: asaasPaymentId,
+            lancamento_id: lanc?.id ?? null,
+            status_anterior: antes?.status ?? null,
+            status_novo: newStatus,
+            origem: "webhook",
+            payment_date: payment.paymentDate ?? payment.confirmedDate ?? null,
+            paid_value: payment.netValue ?? payment.value ?? null,
+            payment_method: payment.billingType ?? null,
+            transaction_id: asaasPaymentId,
+            detalhes: { event_type: eventType, event_id: eventId },
+          });
+        }
+
+        // Baixa automática (inclui dinheiro/RECEIVED_IN_CASH)
+        if (PAGOS.includes(newStatus) && lanc && ABERTOS.includes(String(lanc.status))) {
+          const pagamento =
+            payment.paymentDate ??
+            payment.clientPaymentDate ??
+            payment.confirmedDate ??
+            new Date().toISOString().slice(0, 10);
+          const { error: baixaErr } = await supabase
+            .from("fin_lancamentos")
+            .update({
+              status: "recebido",
+              data_pagamento: lanc.data_pagamento || pagamento,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", lanc.id);
+          if (baixaErr) {
+            console.error("[asaas-webhook] baixa error", baixaErr.code);
+          } else {
+            await supabase.from("asaas_charge_status_history").insert({
+              asaas_id: asaasPaymentId,
+              lancamento_id: lanc.id,
+              status_anterior: lanc.status,
+              status_novo: "recebido",
+              origem: "webhook:baixa",
+              payment_date: pagamento,
+              paid_value: payment.netValue ?? payment.value ?? null,
+              payment_method: payment.billingType ?? null,
+              transaction_id: asaasPaymentId,
+            });
+            await supabase
+              .from("fin_inconsistencias")
+              .update({ situacao: "resolvida", resolvido_em: new Date().toISOString() })
+              .eq("asaas_id", asaasPaymentId)
+              .eq("situacao", "aberta")
+              .in("tipo", ["parcela_paga_pendente", "pagamento_sem_baixa"]);
+          }
+        }
+
         await supabase
           .from("asaas_webhook_events")
           .update({ processed: true })

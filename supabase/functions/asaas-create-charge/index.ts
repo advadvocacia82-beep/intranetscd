@@ -4,6 +4,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import {
+  validarCobranca,
+  buscarLinhaDigitavel,
+  registrarHistorico,
+  registrarInconsistencia,
+  mask,
+} from "../_shared/asaas-cobranca.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,13 +65,118 @@ Deno.serve(async (req) => {
     discount_due_days,
     installment_count,
     installment_value,
+    lancamento_id,
   } = body || {};
 
   if (!customer_name || !value || !due_date) {
     return json({ error: "Campos obrigatórios: customer_name, value, due_date" }, 400);
   }
 
-  console.log("[asaas-create-charge] start", { customer_name, value, due_date, billing_type });
+  console.log("[asaas-create-charge] start", { value, due_date, billing_type, lancamento: mask(lancamento_id) });
+
+  const service = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } }
+  );
+
+  // ── TRAVA DE SEGURANÇA ────────────────────────────────────────────────────
+  // Nunca gerar cobrança nova para parcela já paga, e reaproveitar cobrança
+  // pendente válida em vez de duplicar no provedor.
+  const cpfDigitsTrava = String(customer_cpf_cnpj ?? "").replace(/\D+/g, "");
+  const idempotencyKey = [
+    lancamento_id || `${cpfDigitsTrava}|${description ?? ""}`,
+    Number(value).toFixed(2),
+    due_date,
+    String(billing_type),
+    installment_count ? `x${installment_count}` : "x1",
+  ].join("::").slice(0, 200);
+
+  if (lancamento_id) {
+    const { data: parcela } = await service
+      .from("fin_lancamentos")
+      .select("id, status, asaas_charge_id")
+      .eq("id", lancamento_id)
+      .maybeSingle();
+
+    if (parcela && ["recebido", "pago"].includes(String(parcela.status))) {
+      console.warn("[asaas-create-charge] bloqueado: parcela já paga", mask(lancamento_id));
+      return json({
+        error: "Esta parcela já está paga. Não é possível gerar uma nova cobrança.",
+        code: "PARCELA_JA_PAGA",
+      }, 409);
+    }
+
+    if (parcela?.asaas_charge_id) {
+      const validacao = await validarCobranca(service, {
+        asaasId: parcela.asaas_charge_id,
+        lancamentoId: parcela.id,
+        origem: "create-charge:trava",
+        userId,
+      });
+      if (validacao.paga) {
+        return json({
+          error: "O provedor financeiro confirmou o pagamento desta parcela. A baixa foi aplicada.",
+          code: "PARCELA_JA_PAGA",
+        }, 409);
+      }
+      if (validacao.valida && validacao.pode_pagar) {
+        console.log("[asaas-create-charge] reaproveitando cobrança válida", mask(parcela.asaas_charge_id));
+        return json({
+          ok: true,
+          reused: true,
+          installment_charges: [],
+          charge: {
+            asaas_id: parcela.asaas_charge_id,
+            status: validacao.status_gateway,
+            value: validacao.value,
+            due_date: validacao.due_date,
+            invoice_url: validacao.url,
+            pix_payload: validacao.pix_copia_cola,
+            pix_image: validacao.pix_qr_image,
+            digitable_line: validacao.linha_digitavel,
+          },
+        });
+      }
+      // Cobrança antiga inválida/cancelada → segue para regeneração vinculada.
+      console.warn("[asaas-create-charge] cobrança anterior inválida, regenerando", mask(parcela.asaas_charge_id));
+    }
+  }
+
+  // Idempotência: mesma solicitação repetida não cria cobrança nova.
+  {
+    const { data: jaExiste } = await service
+      .from("asaas_charges")
+      .select("asaas_id, status")
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (jaExiste?.asaas_id) {
+      const validacao = await validarCobranca(service, {
+        asaasId: jaExiste.asaas_id,
+        lancamentoId: lancamento_id ?? null,
+        origem: "create-charge:idempotencia",
+        userId,
+      });
+      if (validacao.valida) {
+        console.log("[asaas-create-charge] idempotência: devolvendo cobrança existente");
+        return json({
+          ok: true,
+          reused: true,
+          installment_charges: [],
+          charge: {
+            asaas_id: jaExiste.asaas_id,
+            status: validacao.status_gateway,
+            value: validacao.value,
+            due_date: validacao.due_date,
+            invoice_url: validacao.url,
+            pix_payload: validacao.pix_copia_cola,
+            pix_image: validacao.pix_qr_image,
+            digitable_line: validacao.linha_digitavel,
+          },
+        });
+      }
+    }
+  }
 
   // 1. Buscar/criar cliente — evita duplicar cadastro no Asaas.
   //    Prioridade de identidade: CPF/CNPJ → e-mail → nome exato.
@@ -148,8 +260,22 @@ Deno.serve(async (req) => {
   });
 
   if (!charge.ok) {
-    console.error("[asaas-create-charge] charge failed", charge);
-    return json({ error: "Falha ao criar cobrança", detail: charge.data }, 400);
+    console.error("[asaas-create-charge] charge failed", charge.status);
+    await registrarInconsistencia(service, {
+      tipo: "falha_na_geracao",
+      lancamento_id: lancamento_id ?? null,
+      cliente_nome: customer_name,
+      descricao: description ?? null,
+      vencimento: due_date ?? null,
+      valor_sistema: Number(value) || null,
+      divergencia: "Provedor financeiro recusou a criação da cobrança",
+      detalhes: { gateway_status: charge.status },
+    });
+    return json({
+      error: "FALHA NA GERAÇÃO: o provedor financeiro não criou a cobrança. Não envie boleto/Pix ao cliente.",
+      code: "FALHA_NA_GERACAO",
+      detail: charge.data,
+    }, 400);
   }
 
   const p = charge.data;
@@ -170,13 +296,16 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 4. Salvar no banco
-  const service = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    { auth: { persistSession: false } }
-  );
+  // 3.1 Linha digitável / código de barras reais (boleto)
+  let linhaDigitavel: string | null = null;
+  let codigoBarras: string | null = null;
+  if (billing_type === "BOLETO" || billing_type === "UNDEFINED") {
+    const slip = await buscarLinhaDigitavel(p.id);
+    linhaDigitavel = slip.identificationField;
+    codigoBarras = slip.barCode;
+  }
 
+  // 4. Salvar no banco
   const installmentId = p.installment ?? null;
   // PDF nativo do carnê do Asaas (quando há parcelamento)
   const paymentBookUrl = installmentId
@@ -199,11 +328,19 @@ Deno.serve(async (req) => {
     status: p.status ?? "PENDING",
     last_synced_status: p.status ?? "PENDING",
     last_sync_at: new Date().toISOString(),
+    last_validated_at: new Date().toISOString(),
     payment_date: p.paymentDate ?? p.confirmedDate ?? null,
     invoice_url: p.invoiceUrl ?? null,
     bank_slip_url: p.bankSlipUrl ?? null,
     pix_qr_code: pixPayload,
+    pix_copia_cola: pixPayload,
     pix_qr_image: pixEncodedImage,
+    digitable_line: linhaDigitavel,
+    bank_slip_barcode: codigoBarras ?? p.identificationField ?? null,
+    generation_state: "CONFIRMADA",
+    generation_error: null,
+    gateway_missing: false,
+    idempotency_key: installmentId ? null : idempotencyKey,
     raw_payload: p,
     created_by: userId,
   };
@@ -213,8 +350,58 @@ Deno.serve(async (req) => {
     .upsert(row, { onConflict: "asaas_id" });
 
   if (dbErr) {
-    console.error("[asaas-create-charge] db error", dbErr);
+    // A cobrança existe no Asaas, mas não conseguimos confirmar o registro local.
+    // Não liberamos boleto/Pix sem confirmação: marcamos FALHA NA GERAÇÃO.
+    console.error("[asaas-create-charge] db error", dbErr.code, dbErr.message);
+    await registrarInconsistencia(service, {
+      tipo: "falha_na_geracao",
+      asaas_id: p.id,
+      lancamento_id: lancamento_id ?? null,
+      cliente_nome: customer_name,
+      descricao: description ?? null,
+      vencimento: p.dueDate ?? null,
+      valor_gateway: p.value ?? null,
+      status_gateway: p.status ?? null,
+      divergencia: "Cobrança criada no provedor mas não confirmada na Intranet",
+      detalhes: { db_error_code: dbErr.code },
+    });
+    return json({
+      error:
+        "A cobrança foi criada no provedor, mas não foi possível confirmar o registro na Intranet. " +
+        "Ela está marcada como FALHA NA GERAÇÃO — sincronize antes de enviar ao cliente.",
+      code: "FALHA_NA_GERACAO",
+      asaas_id: p.id,
+    }, 502);
   }
+
+  // Confirmação obrigatória: o registro precisa existir de fato no banco.
+  {
+    const { data: confirmada } = await service
+      .from("asaas_charges")
+      .select("asaas_id, status")
+      .eq("asaas_id", p.id)
+      .maybeSingle();
+    if (!confirmada?.asaas_id) {
+      console.error("[asaas-create-charge] confirmação local ausente", mask(p.id));
+      return json({
+        error: "Não foi possível confirmar o registro da cobrança. Sincronize com o gateway antes de imprimir.",
+        code: "FALHA_NA_GERACAO",
+        asaas_id: p.id,
+      }, 502);
+    }
+  }
+
+  await registrarHistorico(service, {
+    asaas_id: p.id,
+    lancamento_id: lancamento_id ?? null,
+    status_anterior: null,
+    status_novo: p.status ?? "PENDING",
+    origem: "criacao",
+    payment_method: p.billingType ?? null,
+    detalhes: { installment_id: installmentId },
+    created_by: userId,
+  });
+
 
   // 5. Parcelamento (carnê): grava TODAS as parcelas reais do Asaas.
   //    Cada boleto entra com o SEU valor e o SEU vencimento — nunca o total.
@@ -292,6 +479,7 @@ Deno.serve(async (req) => {
       bank_slip_url: p.bankSlipUrl,
       pix_payload: pixPayload,
       pix_image: pixEncodedImage,
+      digitable_line: linhaDigitavel,
       installment_id: installmentId,
       payment_book_url: paymentBookUrl,
     },
