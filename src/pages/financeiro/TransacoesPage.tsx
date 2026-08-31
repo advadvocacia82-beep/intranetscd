@@ -758,30 +758,56 @@ export default function TransacoesPage() {
     try {
       const cobranca = await garantirCobrancaAsaas(t);
       if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
+
+      // Nunca imprimimos dados locais: a cobrança é confirmada ao vivo no provedor.
+      const { url, validacao } = await obterCobrancaParaImpressao(
+        cobranca.asaas_id,
+        (t as any)?.id ?? null,
+      );
+
       try {
         await openAsaasBankSlipPdf(cobranca.asaas_id, `boleto-${t.cliente_nome || "cliente"}.pdf`);
-        toast.success("Boleto baixado — abra o PDF para imprimir.");
+        toast.success(
+          validacao.paga
+            ? "Cobrança já paga — baixamos o documento apenas para consulta."
+            : "Boleto validado no provedor e baixado — abra o PDF para imprimir.",
+        );
       } catch (pdfErr: any) {
         // Fallback: abre o documento oficial do Asaas (boleto ou fatura online).
-        const fallback = cobranca.bank_slip_url || cobranca.invoice_url;
-        if (!fallback) throw pdfErr;
-        window.open(fallback, "_blank", "noopener,noreferrer");
+        window.open(url, "_blank", "noopener,noreferrer");
         toast.info("Abrimos o boleto oficial do Asaas em nova aba.");
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao abrir boleto.");
+      if (e instanceof CobrancaInvalidaError) {
+        toast.error(`${e.message} Use a aba Inconsistências para corrigir.`, { duration: 9000 });
+      } else {
+        toast.error(e?.message || "Falha ao abrir boleto.");
+      }
     } finally {
       setBusyId(null);
     }
   };
 
-  // Somente o link oficial de pagamento do Asaas (invoiceUrl) é enviado ao cliente.
+  // Somente o link oficial de pagamento do Asaas (invoiceUrl) é enviado ao cliente,
+  // e apenas depois de o provedor confirmar que a cobrança está ativa e pagável.
   const obterLinkPagamento = async (t: UnifiedTx) => {
     const cobranca = await garantirCobrancaAsaas(t);
-    const url = cobranca.invoice_url || t.invoice_url;
-    if (!url) throw new Error("Esta cobrança não possui link de pagamento no Asaas.");
+    if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
+    const { url, validacao } = await obterCobrancaParaImpressao(
+      cobranca.asaas_id,
+      (t as any)?.id ?? null,
+    );
+    if (validacao.paga) {
+      throw new Error("Esta parcela já está paga — não envie nova cobrança ao cliente.");
+    }
+    if (!validacao.pode_pagar) {
+      throw new Error(
+        "Esta cobrança não está pagável no provedor. Regenere a cobrança na aba Inconsistências.",
+      );
+    }
     return url;
   };
+
 
   const copiarLink = async (t: UnifiedTx) => {
     setBusyId(t.id);
