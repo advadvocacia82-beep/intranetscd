@@ -479,6 +479,7 @@ Deno.serve(async (req) => {
       bank_slip_url: p.bankSlipUrl,
       pix_payload: pixPayload,
       pix_image: pixEncodedImage,
+      digitable_line: linhaDigitavel,
       installment_id: installmentId,
       payment_book_url: paymentBookUrl,
     },
