@@ -58,13 +58,118 @@ Deno.serve(async (req) => {
     discount_due_days,
     installment_count,
     installment_value,
+    lancamento_id,
   } = body || {};
 
   if (!customer_name || !value || !due_date) {
     return json({ error: "Campos obrigatórios: customer_name, value, due_date" }, 400);
   }
 
-  console.log("[asaas-create-charge] start", { customer_name, value, due_date, billing_type });
+  console.log("[asaas-create-charge] start", { value, due_date, billing_type, lancamento: mask(lancamento_id) });
+
+  const service = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false } }
+  );
+
+  // ── TRAVA DE SEGURANÇA ────────────────────────────────────────────────────
+  // Nunca gerar cobrança nova para parcela já paga, e reaproveitar cobrança
+  // pendente válida em vez de duplicar no provedor.
+  const cpfDigitsTrava = String(customer_cpf_cnpj ?? "").replace(/\D+/g, "");
+  const idempotencyKey = [
+    lancamento_id || `${cpfDigitsTrava}|${description ?? ""}`,
+    Number(value).toFixed(2),
+    due_date,
+    String(billing_type),
+    installment_count ? `x${installment_count}` : "x1",
+  ].join("::").slice(0, 200);
+
+  if (lancamento_id) {
+    const { data: parcela } = await service
+      .from("fin_lancamentos")
+      .select("id, status, asaas_charge_id")
+      .eq("id", lancamento_id)
+      .maybeSingle();
+
+    if (parcela && ["recebido", "pago"].includes(String(parcela.status))) {
+      console.warn("[asaas-create-charge] bloqueado: parcela já paga", mask(lancamento_id));
+      return json({
+        error: "Esta parcela já está paga. Não é possível gerar uma nova cobrança.",
+        code: "PARCELA_JA_PAGA",
+      }, 409);
+    }
+
+    if (parcela?.asaas_charge_id) {
+      const validacao = await validarCobranca(service, {
+        asaasId: parcela.asaas_charge_id,
+        lancamentoId: parcela.id,
+        origem: "create-charge:trava",
+        userId,
+      });
+      if (validacao.paga) {
+        return json({
+          error: "O provedor financeiro confirmou o pagamento desta parcela. A baixa foi aplicada.",
+          code: "PARCELA_JA_PAGA",
+        }, 409);
+      }
+      if (validacao.valida && validacao.pode_pagar) {
+        console.log("[asaas-create-charge] reaproveitando cobrança válida", mask(parcela.asaas_charge_id));
+        return json({
+          ok: true,
+          reused: true,
+          installment_charges: [],
+          charge: {
+            asaas_id: parcela.asaas_charge_id,
+            status: validacao.status_gateway,
+            value: validacao.value,
+            due_date: validacao.due_date,
+            invoice_url: validacao.url,
+            pix_payload: validacao.pix_copia_cola,
+            pix_image: validacao.pix_qr_image,
+            digitable_line: validacao.linha_digitavel,
+          },
+        });
+      }
+      // Cobrança antiga inválida/cancelada → segue para regeneração vinculada.
+      console.warn("[asaas-create-charge] cobrança anterior inválida, regenerando", mask(parcela.asaas_charge_id));
+    }
+  }
+
+  // Idempotência: mesma solicitação repetida não cria cobrança nova.
+  {
+    const { data: jaExiste } = await service
+      .from("asaas_charges")
+      .select("asaas_id, status")
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (jaExiste?.asaas_id) {
+      const validacao = await validarCobranca(service, {
+        asaasId: jaExiste.asaas_id,
+        lancamentoId: lancamento_id ?? null,
+        origem: "create-charge:idempotencia",
+        userId,
+      });
+      if (validacao.valida) {
+        console.log("[asaas-create-charge] idempotência: devolvendo cobrança existente");
+        return json({
+          ok: true,
+          reused: true,
+          installment_charges: [],
+          charge: {
+            asaas_id: jaExiste.asaas_id,
+            status: validacao.status_gateway,
+            value: validacao.value,
+            due_date: validacao.due_date,
+            invoice_url: validacao.url,
+            pix_payload: validacao.pix_copia_cola,
+            pix_image: validacao.pix_qr_image,
+            digitable_line: validacao.linha_digitavel,
+          },
+        });
+      }
+    }
+  }
 
   // 1. Buscar/criar cliente — evita duplicar cadastro no Asaas.
   //    Prioridade de identidade: CPF/CNPJ → e-mail → nome exato.
