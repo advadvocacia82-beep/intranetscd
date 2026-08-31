@@ -1149,6 +1149,9 @@ export default function TransacoesPage() {
             <TabsTrigger value="boletos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-violet-700 dark:data-[state=active]:text-violet-400 font-medium">
               Boletos <span className="ml-1.5 text-[10px] opacity-60">{boletosMes.length}</span>
             </TabsTrigger>
+            <TabsTrigger value="inconsistencias" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-amber-700 dark:data-[state=active]:text-amber-400 font-medium">
+              Inconsistências
+            </TabsTrigger>
           </TabsList>
         </div>
 
