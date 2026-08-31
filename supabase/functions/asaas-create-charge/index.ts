@@ -4,6 +4,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import {
+  validarCobranca,
+  buscarLinhaDigitavel,
+  registrarHistorico,
+  registrarInconsistencia,
+  mask,
+} from "../_shared/asaas-cobranca.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
