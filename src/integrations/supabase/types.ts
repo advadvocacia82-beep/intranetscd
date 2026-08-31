@@ -422,6 +422,13 @@ export type Database = {
             referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "advbox_financial_sync_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "v_fin_cobrancas_problematicas"
+            referencedColumns: ["lancamento_id"]
+          },
         ]
       }
       advbox_lawsuits: {
@@ -1822,6 +1829,54 @@ export type Database = {
         }
         Relationships: []
       }
+      asaas_charge_status_history: {
+        Row: {
+          asaas_id: string
+          created_at: string
+          created_by: string | null
+          detalhes: Json | null
+          id: string
+          lancamento_id: string | null
+          origem: string
+          paid_value: number | null
+          payment_date: string | null
+          payment_method: string | null
+          status_anterior: string | null
+          status_novo: string
+          transaction_id: string | null
+        }
+        Insert: {
+          asaas_id: string
+          created_at?: string
+          created_by?: string | null
+          detalhes?: Json | null
+          id?: string
+          lancamento_id?: string | null
+          origem: string
+          paid_value?: number | null
+          payment_date?: string | null
+          payment_method?: string | null
+          status_anterior?: string | null
+          status_novo: string
+          transaction_id?: string | null
+        }
+        Update: {
+          asaas_id?: string
+          created_at?: string
+          created_by?: string | null
+          detalhes?: Json | null
+          id?: string
+          lancamento_id?: string | null
+          origem?: string
+          paid_value?: number | null
+          payment_date?: string | null
+          payment_method?: string | null
+          status_anterior?: string | null
+          status_novo?: string
+          transaction_id?: string | null
+        }
+        Relationships: []
+      }
       asaas_charges: {
         Row: {
           asaas_customer_id: string | null
@@ -1837,23 +1892,32 @@ export type Database = {
           customer_name: string | null
           customer_phone: string | null
           description: string | null
+          digitable_line: string | null
           due_date: string
           external_reference: string | null
+          gateway_missing: boolean
+          generation_error: string | null
+          generation_state: string
           id: string
+          idempotency_key: string | null
           internal_customer_id: string | null
           internal_invoice_ref: string | null
           invoice_url: string | null
           last_sync_at: string | null
           last_synced_status: string | null
+          last_validated_at: string | null
           net_value: number | null
           observations: string | null
           paid_value: number | null
           payment_date: string | null
           pdf_storage_path: string | null
+          pix_copia_cola: string | null
           pix_payload: string | null
           pix_qr_code: string | null
           pix_qr_image: string | null
           raw_payload: Json | null
+          replaced_by_charge_id: string | null
+          replaces_charge_id: string | null
           status: string
           transaction_receipt_url: string | null
           updated_at: string
@@ -1873,23 +1937,32 @@ export type Database = {
           customer_name?: string | null
           customer_phone?: string | null
           description?: string | null
+          digitable_line?: string | null
           due_date: string
           external_reference?: string | null
+          gateway_missing?: boolean
+          generation_error?: string | null
+          generation_state?: string
           id?: string
+          idempotency_key?: string | null
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
           last_sync_at?: string | null
           last_synced_status?: string | null
+          last_validated_at?: string | null
           net_value?: number | null
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
           pdf_storage_path?: string | null
+          pix_copia_cola?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null
           raw_payload?: Json | null
+          replaced_by_charge_id?: string | null
+          replaces_charge_id?: string | null
           status?: string
           transaction_receipt_url?: string | null
           updated_at?: string
@@ -1909,23 +1982,32 @@ export type Database = {
           customer_name?: string | null
           customer_phone?: string | null
           description?: string | null
+          digitable_line?: string | null
           due_date?: string
           external_reference?: string | null
+          gateway_missing?: boolean
+          generation_error?: string | null
+          generation_state?: string
           id?: string
+          idempotency_key?: string | null
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
           last_sync_at?: string | null
           last_synced_status?: string | null
+          last_validated_at?: string | null
           net_value?: number | null
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
           pdf_storage_path?: string | null
+          pix_copia_cola?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null
           raw_payload?: Json | null
+          replaced_by_charge_id?: string | null
+          replaces_charge_id?: string | null
           status?: string
           transaction_receipt_url?: string | null
           updated_at?: string
@@ -6450,6 +6532,13 @@ export type Database = {
             referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "fin_alerts_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "v_fin_cobrancas_problematicas"
+            referencedColumns: ["lancamento_id"]
+          },
         ]
       }
       fin_audit_log: {
@@ -6572,6 +6661,78 @@ export type Database = {
           pdf_seq?: number
           pdf_tipo?: string
           pdf_valor?: number
+        }
+        Relationships: []
+      }
+      fin_inconsistencias: {
+        Row: {
+          asaas_id: string | null
+          cliente_cpf_cnpj: string | null
+          cliente_nome: string | null
+          correcao: string | null
+          created_at: string
+          data_pagamento: string | null
+          descricao: string | null
+          detalhes: Json | null
+          detectado_em: string
+          divergencia: string | null
+          id: string
+          lancamento_id: string | null
+          resolvido_em: string | null
+          situacao: string
+          status_gateway: string | null
+          status_sistema: string | null
+          tipo: string
+          updated_at: string
+          valor_gateway: number | null
+          valor_sistema: number | null
+          vencimento: string | null
+        }
+        Insert: {
+          asaas_id?: string | null
+          cliente_cpf_cnpj?: string | null
+          cliente_nome?: string | null
+          correcao?: string | null
+          created_at?: string
+          data_pagamento?: string | null
+          descricao?: string | null
+          detalhes?: Json | null
+          detectado_em?: string
+          divergencia?: string | null
+          id?: string
+          lancamento_id?: string | null
+          resolvido_em?: string | null
+          situacao?: string
+          status_gateway?: string | null
+          status_sistema?: string | null
+          tipo: string
+          updated_at?: string
+          valor_gateway?: number | null
+          valor_sistema?: number | null
+          vencimento?: string | null
+        }
+        Update: {
+          asaas_id?: string | null
+          cliente_cpf_cnpj?: string | null
+          cliente_nome?: string | null
+          correcao?: string | null
+          created_at?: string
+          data_pagamento?: string | null
+          descricao?: string | null
+          detalhes?: Json | null
+          detectado_em?: string
+          divergencia?: string | null
+          id?: string
+          lancamento_id?: string | null
+          resolvido_em?: string | null
+          situacao?: string
+          status_gateway?: string | null
+          status_sistema?: string | null
+          tipo?: string
+          updated_at?: string
+          valor_gateway?: number | null
+          valor_sistema?: number | null
+          vencimento?: string | null
         }
         Relationships: []
       }
@@ -6795,6 +6956,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "fin_lancamentos"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_lancamentos_parent_lancamento_id_fkey"
+            columns: ["parent_lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "v_fin_cobrancas_problematicas"
+            referencedColumns: ["lancamento_id"]
           },
         ]
       }
@@ -15444,6 +15612,25 @@ export type Database = {
           updated_at: string | null
           valor: number | null
           valor_juros: number | null
+        }
+        Relationships: []
+      }
+      v_fin_cobrancas_problematicas: {
+        Row: {
+          asaas_id: string | null
+          billing_type: string | null
+          customer_cpf_cnpj: string | null
+          customer_name: string | null
+          description: string | null
+          due_date: string | null
+          generation_state: string | null
+          lancamento_id: string | null
+          payment_date: string | null
+          status_gateway: string | null
+          status_sistema: string | null
+          tipo: string | null
+          valor_sistema: number | null
+          value: number | null
         }
         Relationships: []
       }
