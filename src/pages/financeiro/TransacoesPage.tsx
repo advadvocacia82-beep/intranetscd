@@ -70,6 +70,7 @@ import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import { exportToPDF, exportToCSV, type ExportColumn } from "@/lib/export-utils";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
 import InconsistenciasFinanceiras from "@/components/financeiro/InconsistenciasFinanceiras";
+import SyncStatusHeader from "@/components/financeiro/SyncStatusHeader";
 import { obterCobrancaParaImpressao, CobrancaInvalidaError } from "@/lib/asaas-cobranca";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
@@ -920,6 +921,8 @@ export default function TransacoesPage() {
       description="Tudo o que entrou, saiu, está em aberto e os boletos emitidos no mês."
       headerAction={<ManualHelpButton section="fin-lancamentos" />}
     >
+      <SyncStatusHeader />
+
       {/* KPIs — ordem fintech fixa: Recebido, Pendente, Despesas pagas,
           Despesas pendentes. Recebido sempre à esquerda. */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-4">

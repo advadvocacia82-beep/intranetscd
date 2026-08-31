@@ -6541,6 +6541,141 @@ export type Database = {
           },
         ]
       }
+      fin_asaas_sync_runs: {
+        Row: {
+          clientes_sincronizados: number
+          cobrancas_atualizadas: number
+          cobrancas_consultadas: number
+          cobrancas_novas: number
+          created_at: string
+          detalhes: Json
+          duplicidades: number
+          duracao_ms: number | null
+          erro_detalhe: string | null
+          erros: number
+          finalizado_em: string | null
+          id: string
+          inconsistencias_abertas: number
+          inconsistencias_resolvidas: number
+          iniciado_em: string
+          janela_fim: string | null
+          janela_inicio: string | null
+          modo: string
+          origem: string | null
+          pagamentos_conciliados: number
+          situacao: string
+          tentativa: number
+          updated_at: string
+        }
+        Insert: {
+          clientes_sincronizados?: number
+          cobrancas_atualizadas?: number
+          cobrancas_consultadas?: number
+          cobrancas_novas?: number
+          created_at?: string
+          detalhes?: Json
+          duplicidades?: number
+          duracao_ms?: number | null
+          erro_detalhe?: string | null
+          erros?: number
+          finalizado_em?: string | null
+          id?: string
+          inconsistencias_abertas?: number
+          inconsistencias_resolvidas?: number
+          iniciado_em?: string
+          janela_fim?: string | null
+          janela_inicio?: string | null
+          modo?: string
+          origem?: string | null
+          pagamentos_conciliados?: number
+          situacao?: string
+          tentativa?: number
+          updated_at?: string
+        }
+        Update: {
+          clientes_sincronizados?: number
+          cobrancas_atualizadas?: number
+          cobrancas_consultadas?: number
+          cobrancas_novas?: number
+          created_at?: string
+          detalhes?: Json
+          duplicidades?: number
+          duracao_ms?: number | null
+          erro_detalhe?: string | null
+          erros?: number
+          finalizado_em?: string | null
+          id?: string
+          inconsistencias_abertas?: number
+          inconsistencias_resolvidas?: number
+          iniciado_em?: string
+          janela_fim?: string | null
+          janela_inicio?: string | null
+          modo?: string
+          origem?: string | null
+          pagamentos_conciliados?: number
+          situacao?: string
+          tentativa?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      fin_asaas_sync_state: {
+        Row: {
+          consecutive_failures: number
+          created_at: string
+          id: boolean
+          last_error: string | null
+          last_run_id: string | null
+          last_status: string | null
+          last_successful_sync_at: string | null
+          last_sync_at: string | null
+          running_run_id: string | null
+          running_since: string | null
+          updated_at: string
+        }
+        Insert: {
+          consecutive_failures?: number
+          created_at?: string
+          id?: boolean
+          last_error?: string | null
+          last_run_id?: string | null
+          last_status?: string | null
+          last_successful_sync_at?: string | null
+          last_sync_at?: string | null
+          running_run_id?: string | null
+          running_since?: string | null
+          updated_at?: string
+        }
+        Update: {
+          consecutive_failures?: number
+          created_at?: string
+          id?: boolean
+          last_error?: string | null
+          last_run_id?: string | null
+          last_status?: string | null
+          last_successful_sync_at?: string | null
+          last_sync_at?: string | null
+          running_run_id?: string | null
+          running_since?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_asaas_sync_state_last_run_id_fkey"
+            columns: ["last_run_id"]
+            isOneToOne: false
+            referencedRelation: "fin_asaas_sync_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_asaas_sync_state_running_run_id_fkey"
+            columns: ["running_run_id"]
+            isOneToOne: false
+            referencedRelation: "fin_asaas_sync_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_audit_log: {
         Row: {
           acao: string
