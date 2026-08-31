@@ -1193,6 +1193,9 @@ export default function TransacoesPage() {
             deletingId={deletingId}
           />
         </TabsContent>
+        <TabsContent value="inconsistencias">
+          <InconsistenciasFinanceiras />
+        </TabsContent>
       </Tabs>
       <EditarLancamentoDialog
         open={!!editar}
