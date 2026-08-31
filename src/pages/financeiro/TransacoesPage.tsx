@@ -69,6 +69,7 @@ import { resolveCustomerName } from "@/lib/customer-name";
 import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import { exportToPDF, exportToCSV, type ExportColumn } from "@/lib/export-utils";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
+import InconsistenciasFinanceiras from "@/components/financeiro/InconsistenciasFinanceiras";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import { useLancamentoActions } from "@/hooks/useLancamentoActions";
