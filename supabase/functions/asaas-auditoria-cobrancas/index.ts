@@ -25,17 +25,18 @@ Deno.serve(async (req) => {
   let body: any = {};
   try { body = await req.clone().json(); } catch { /* corpo opcional */ }
 
-  const isCron = body?.cron === true || req.headers.get("x-cron-source") === "pg_cron";
-
+  // Autenticação obrigatória. Chamadas de cron usam o header interno
+  // `x-service-role-key`, já validado pelo guardião compartilhado — não existe
+  // bypass por corpo da requisição.
   let userId: string | null = null;
-  if (!isCron) {
-    try {
-      const ctx = await requireApprovedUser(req);
-      userId = ctx.userId;
-    } catch (resp) {
-      if (resp instanceof Response) return resp;
-      throw resp;
-    }
+  let isCron = false;
+  try {
+    const ctx = await requireApprovedUser(req);
+    isCron = ctx.isServiceRole;
+    userId = ctx.isServiceRole ? null : ctx.userId;
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
   }
 
   const service = createClient(
