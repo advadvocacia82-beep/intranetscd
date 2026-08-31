@@ -620,6 +620,13 @@ Deno.serve(async (req) => {
       }
     }
 
+    console.log("[sync-engine] processadas", {
+      total: pagamentos.length,
+      ignoradas,
+      novas: contadores.cobrancas_novas,
+      atualizadas: contadores.cobrancas_atualizadas,
+    });
+
     // ── 5. DUPLICIDADES (mesma parcela com duas cobranças ativas) ──────────
     if (modo !== "incremental" || body.checar_duplicidades === true) {
       const { data: dups } = await service
