@@ -260,8 +260,22 @@ Deno.serve(async (req) => {
   });
 
   if (!charge.ok) {
-    console.error("[asaas-create-charge] charge failed", charge);
-    return json({ error: "Falha ao criar cobrança", detail: charge.data }, 400);
+    console.error("[asaas-create-charge] charge failed", charge.status);
+    await registrarInconsistencia(service, {
+      tipo: "falha_na_geracao",
+      lancamento_id: lancamento_id ?? null,
+      cliente_nome: customer_name,
+      descricao: description ?? null,
+      vencimento: due_date ?? null,
+      valor_sistema: Number(value) || null,
+      divergencia: "Provedor financeiro recusou a criação da cobrança",
+      detalhes: { gateway_status: charge.status },
+    });
+    return json({
+      error: "FALHA NA GERAÇÃO: o provedor financeiro não criou a cobrança. Não envie boleto/Pix ao cliente.",
+      code: "FALHA_NA_GERACAO",
+      detail: charge.data,
+    }, 400);
   }
 
   const p = charge.data;
