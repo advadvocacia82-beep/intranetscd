@@ -332,18 +332,54 @@ Deno.serve(async (req) => {
     // Estado local atual das cobranças listadas
     const ids = pagamentos.map((p) => p.id);
     const locais = new Map<string, any>();
+    const lancPorCobranca = new Map<string, any>();
     for (let i = 0; i < ids.length; i += 300) {
+      const fatia = ids.slice(i, i + 300);
       const { data } = await service
         .from("asaas_charges")
-        .select("asaas_id, status, customer_name, customer_cpf_cnpj, value, due_date, pix_qr_code, pix_qr_image, digitable_line")
-        .in("asaas_id", ids.slice(i, i + 300));
+        .select("asaas_id, status, customer_name, customer_cpf_cnpj, value, due_date, last_sync_at, pix_qr_code, pix_qr_image, digitable_line")
+        .in("asaas_id", fatia);
       for (const r of data ?? []) locais.set(r.asaas_id, r);
+      const { data: lancs } = await service
+        .from("fin_lancamentos")
+        .select("id, status, valor, asaas_charge_id")
+        .in("asaas_charge_id", fatia)
+        .is("deleted_at", null);
+      for (const l of lancs ?? []) lancPorCobranca.set(l.asaas_charge_id, l);
+    }
+
+    // Registro já conferido e coerente → não gasta tempo de execução com ele.
+    // (o Asaas continua sendo a fonte de verdade: qualquer divergência cai fora
+    //  deste atalho e é reprocessada normalmente)
+    function jaConferida(p: any, statusGateway: string) {
+      const local = locais.get(p.id);
+      if (!local) return false;
+      if (local.status !== statusGateway) return false;
+      if (Math.abs(Number(local.value ?? 0) - Number(p.value ?? 0)) > 0.01) return false;
+      if (String(local.due_date ?? "") !== String(p.dueDate ?? "")) return false;
+      if (!local.last_sync_at) return false;
+      if (Date.now() - new Date(local.last_sync_at).getTime() > 12 * 3600_000) return false;
+      const lanc = lancPorCobranca.get(p.id);
+      const paga = PAID_GATEWAY.includes(statusGateway);
+      const morta = DEAD_GATEWAY.includes(statusGateway);
+      if (paga) {
+        if (!lanc) return false;
+        if (!PAID_LOCAL.includes(String(lanc.status))) return false;
+      } else if (morta) {
+        if (lanc && OPEN_LOCAL.includes(String(lanc.status))) return false;
+      } else if (lanc) {
+        if (PAID_LOCAL.includes(String(lanc.status))) return false;
+        if (Math.abs(Number(lanc.valor ?? 0) - Number(p.value ?? 0)) > 0.01) return false;
+      }
+      return true;
     }
 
     // ── 3. UPSERT IDEMPOTENTE + STATUS DO ASAAS PREVALECE ─────────────────
+    let ignoradas = 0;
     for (const p of pagamentos) {
       if (aborta()) { completo = false; break; }
       const statusGateway = String(p.status ?? "PENDING").toUpperCase();
+      if (jaConferida(p, statusGateway)) { ignoradas += 1; continue; }
       const local = locais.get(p.id);
       const novo = !local;
       const mudou = !local || local.status !== statusGateway;
