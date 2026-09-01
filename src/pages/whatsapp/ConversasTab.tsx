@@ -1092,7 +1092,7 @@ export function ChatPanel({
               <React.Fragment key={item.id}>
                 {showSep && <DateSeparator date={curDate} />}
                 {item.kind === "message" ? (
-                  <MessageBubble msg={item.data} />
+                  <MessageBubble msg={item.data} sector={(conv as any).sector} />
                 ) : (
                   <InternalNoteBubble note={item.data} />
                 )}
