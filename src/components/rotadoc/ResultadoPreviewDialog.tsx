@@ -109,8 +109,15 @@ export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
               <FileWarning className="h-8 w-8 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">{erro}</p>
             </div>
-          ) : isPdf && objectUrl ? (
-            <iframe src={objectUrl} title="Prévia do PDF" className="w-full h-full rounded-xl" />
+          ) : isPdf ? (
+            blobPdf ? (
+              <PdfPreview arquivo={blobPdf} altura="h-full" titulo={alvo?.name} />
+            ) : (
+              <div className="h-full flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Montando a prévia do PDF…
+              </div>
+            )
+
           ) : isImagem && objectUrl ? (
             <div className="p-4 flex justify-center">
               <img src={objectUrl} alt={alvo?.name} className="max-w-full rounded-lg shadow" />
