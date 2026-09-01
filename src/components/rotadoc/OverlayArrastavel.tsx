@@ -66,12 +66,13 @@ export function OverlayArrastavel({
     <div
       ref={ref}
       onPointerDown={iniciarArraste}
-      className="absolute select-none cursor-move rounded ring-2 ring-primary/70 ring-offset-1 ring-offset-transparent"
+      className="absolute flex select-none cursor-move items-center justify-center rounded ring-2 ring-primary/70 ring-offset-1 ring-offset-transparent"
       style={{
-        left: `${(ancoraCentro ? x - (largura ?? 0) / 2 : x) * 100}%`,
-        top: `${(ancoraCentro ? y - (altura ?? 0) / 2 : y) * 100}%`,
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
         width: largura !== undefined ? `${largura * 100}%` : undefined,
         height: altura !== undefined ? `${altura * 100}%` : undefined,
+        transform: ancoraCentro ? "translate(-50%, -50%)" : undefined,
       }}
     >
       {children}

@@ -918,8 +918,17 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
       const s = Math.min((w * escala) / img.width, (h * escala) / img.height);
       const iw = img.width * s;
       const ih = img.height * s;
+      // pdf-lib rotaciona em torno de (x, y): compensamos para o CENTRO visual
+      // cair exatamente onde o usuário posicionou na prévia.
+      const rad = (rotacao * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sen = Math.sin(rad);
       const desenhar = (cx: number, cy: number) =>
-        page.drawImage(img, { x: cx - iw / 2, y: cy - ih / 2, width: iw, height: ih, opacity: opts.opacity, rotate: degrees(rotacao) });
+        page.drawImage(img, {
+          x: cx - ((iw / 2) * cos - (ih / 2) * sen),
+          y: cy - ((iw / 2) * sen + (ih / 2) * cos),
+          width: iw, height: ih, opacity: opts.opacity, rotate: degrees(rotacao),
+        });
       if (posicao === "ladrilho") {
         for (let y = ih / 2; y < h + ih; y += ih * 1.6) for (let x = iw / 2; x < w + iw; x += iw * 1.6) desenhar(x, y);
       } else {
@@ -931,10 +940,13 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
     const texto = opts.text!.trim();
     const size = Math.max(8, Math.min(140, (w * escala * 1.9) / Math.max(texto.length, 5)));
     const tw = font.widthOfTextAtSize(texto, size);
+    const radT = (rotacao * Math.PI) / 180;
+    const cosT = Math.cos(radT);
+    const senT = Math.sin(radT);
     const desenhar = (cx: number, cy: number) =>
       page.drawText(texto, {
-        x: cx - tw / 2,
-        y: cy - size / 2,
+        x: cx - ((tw / 2) * cosT - (size / 2) * senT),
+        y: cy - ((tw / 2) * senT + (size / 2) * cosT),
         size,
         font,
         color: rgb(0.5, 0.5, 0.5),

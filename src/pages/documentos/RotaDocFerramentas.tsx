@@ -19,7 +19,7 @@ import {
   FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick,
 } from "lucide-react";
 import { ResultadoPreviewDialog, type PreviewAlvo } from "@/components/rotadoc/ResultadoPreviewDialog";
-import { PdfPreview } from "@/components/rotadoc/PdfPreview";
+import { PdfPreview, type ContextoOverlay } from "@/components/rotadoc/PdfPreview";
 import { ComparativoResultado } from "@/components/rotadoc/ComparativoResultado";
 import { OverlayArrastavel } from "@/components/rotadoc/OverlayArrastavel";
 import { Link } from "react-router-dom";
@@ -591,7 +591,7 @@ export default function RotaDocFerramentas() {
               </div>
               <div>
                 <Label>Ou imagem (PNG/JPG)</Label>
-                <Input type="file" accept="image/png,image/jpeg" onChange={(e) => setWmImage(e.target.files?.[0] ?? null)} />
+                <Input type="file" accept="image/png,image/jpeg" className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-xs file:font-medium file:text-primary" onChange={(e) => setWmImage(e.target.files?.[0] ?? null)} />
               </div>
               <div>
                 <Label>Posição</Label>
@@ -675,7 +675,7 @@ export default function RotaDocFerramentas() {
           <div className="space-y-4">
             <div>
               <Label>Imagem da assinatura (PNG com fundo transparente é o ideal)</Label>
-              <Input type="file" accept="image/png,image/jpeg" onChange={(e) => setAssinatura(e.target.files?.[0] ?? null)} />
+              <Input type="file" accept="image/png,image/jpeg" className="cursor-pointer file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-xs file:font-medium file:text-primary" onChange={(e) => setAssinatura(e.target.files?.[0] ?? null)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -702,25 +702,32 @@ export default function RotaDocFerramentas() {
       selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas]);
 
   /* ------------------------------ overlays vivos --------------------------- */
-  const overlay = useMemo(() => {
+  const overlay = useMemo<((ctx: ContextoOverlay) => React.ReactNode) | undefined>(() => {
     if (!tool) return undefined;
     if (tool.id === "marca-dagua") {
       const ponto = wmPonto ?? {
         x: 0.5,
         y: wmPosicao === "topo" ? 0.18 : wmPosicao === "rodape" ? 0.88 : 0.5,
       };
+      // mesma fórmula usada em watermarkPdf, para o preview refletir o PDF final
+      const fonte = (px: number) =>
+        Math.max(8, Math.min(140, (px * wmEscala * 1.9) / Math.max((wmText || "").length, 5)));
       if (wmPosicao === "ladrilho" && !wmPonto) {
-        return () => (
+        return ({ largura }: ContextoOverlay) => (
           <div className="pointer-events-none absolute inset-0 flex flex-wrap items-center justify-center gap-6 overflow-hidden">
             {Array.from({ length: 12 }).map((_, i) => (
-              <span key={i} style={{ opacity: wmOpacity, transform: `rotate(-${wmRotacao}deg)` }} className="text-sm font-bold text-muted-foreground">
+              <span
+                key={i}
+                style={{ opacity: wmOpacity, transform: `rotate(-${wmRotacao}deg)`, fontSize: `${fonte(largura) * 0.5}px` }}
+                className="font-bold text-muted-foreground"
+              >
                 {wmImage ? "IMAGEM" : wmText}
               </span>
             ))}
           </div>
         );
       }
-      return () => (
+      return ({ largura }: ContextoOverlay) => (
         <OverlayArrastavel
           x={ponto.x}
           y={ponto.y}
@@ -734,7 +741,7 @@ export default function RotaDocFerramentas() {
             {wmImageUrl ? (
               <img src={wmImageUrl} alt="marca d'água" className="w-full" />
             ) : (
-              <span className="whitespace-nowrap font-bold text-muted-foreground" style={{ fontSize: `${Math.max(10, wmEscala * 42)}px` }}>
+              <span className="whitespace-nowrap font-bold text-muted-foreground" style={{ fontSize: `${fonte(largura)}px` }}>
                 {wmText}
               </span>
             )}
@@ -1015,7 +1022,7 @@ export default function RotaDocFerramentas() {
                 titulo={results.length ? "Arquivo original" : "Prévia do arquivo"}
                 paginaAtual={paginaPreview}
                 onPaginaChange={setPaginaPreview}
-                overlay={overlay as never}
+                overlay={overlay}
                 onClicarPagina={tool.id === "numerar" ? (rel) => setNumPonto(rel) : undefined}
                 rotacaoVisual={
                   tool.id === "girar"
