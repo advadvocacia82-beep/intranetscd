@@ -282,6 +282,20 @@ export default function JuridicoTarefas() {
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
 
+  /* somente tarefas de colaboradores válidos (ativos no ADVBox) */
+  const nomesAtivos = useMemo(
+    () => new Set(activeColabs.map((c) => norm(c.nome || "")).filter(Boolean)),
+    [activeColabs],
+  );
+  const validTasks = useMemo(() => {
+    if (nomesAtivos.size === 0) return allTasks;
+    return allTasks.filter((t) => {
+      if (!t.responsible) return false;
+      return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
+    });
+  }, [allTasks, nomesAtivos]);
+
+
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
   const myColab = useMemo(() => {
     if (!user) return null;
