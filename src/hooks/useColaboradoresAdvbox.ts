@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAdvboxUsers } from "@/hooks/useAdvbox";
 import { toast } from "sonner";
 
 export interface ColaboradorAdvbox {
@@ -12,9 +11,35 @@ export interface ColaboradorAdvbox {
   cargo: string | null;
   whatsapp: string | null;
   ativo: boolean;
+  advbox_ativo: boolean;
+  intranet_user_id: string | null;
+  intranet_ativo: boolean;
+  vinculo_origem: string | null;
+  whatsapp_origem: string | null;
+  last_sync_at: string | null;
   receber_alertas: boolean;
   created_at: string;
   updated_at: string;
+}
+
+/** Colaborador válido = ativo, ativo no ADVBox e ativo (aprovado) na Intranet. */
+export function isColaboradorValido(c: ColaboradorAdvbox) {
+  return Boolean(c.ativo && c.advbox_ativo && c.intranet_ativo);
+}
+
+/** Normaliza telefone brasileiro para 55 + DDD + número. */
+export function normalizarTelefoneBR(raw: string | null | undefined): string | null {
+  let d = (raw || "").replace(/\D/g, "");
+  if (!d) return null;
+  d = d.replace(/^0+/, "");
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) d = d.slice(2);
+  if (d.length === 10) {
+    const ddd = d.slice(0, 2);
+    const rest = d.slice(2);
+    if (/^[6-9]/.test(rest)) d = `${ddd}9${rest}`;
+  }
+  if (d.length !== 10 && d.length !== 11) return null;
+  return `55${d}`;
 }
 
 export function useColaboradoresAdvbox() {
@@ -26,7 +51,7 @@ export function useColaboradoresAdvbox() {
         .select("*")
         .order("nome");
       if (error) throw error;
-      return data as ColaboradorAdvbox[];
+      return (data || []) as unknown as ColaboradorAdvbox[];
     },
   });
 }
@@ -35,9 +60,14 @@ export function useUpdateColaborador() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...updates }: Partial<ColaboradorAdvbox> & { id: string }) => {
+      const patch: Record<string, unknown> = { ...updates };
+      if (typeof patch.whatsapp === "string") {
+        patch.whatsapp = normalizarTelefoneBR(patch.whatsapp as string) ?? (patch.whatsapp || null);
+        patch.whatsapp_origem = "manual";
+      }
       const { error } = await supabase
         .from("colaboradores_advbox")
-        .update(updates)
+        .update(patch)
         .eq("id", id);
       if (error) throw error;
     },
@@ -49,66 +79,42 @@ export function useUpdateColaborador() {
   });
 }
 
+type SyncResumo = {
+  advbox_users: number;
+  criados: number;
+  atualizados: number;
+  desativados: number;
+  visiveis: number;
+  vinculo: { por_email: number; por_nome: number; sem_vinculo: number };
+  telefones: { intranet: number; advbox: number; invalidos: number; ausentes: number };
+};
+
+/** Sincroniza colaboradores (ADVBox + Intranet + telefones) via Edge Function. */
 export function useSyncColaboradoresAdvbox() {
   const qc = useQueryClient();
-  const { data: advboxUsers } = useAdvboxUsers();
 
   return useMutation({
     mutationFn: async () => {
-      if (!advboxUsers || advboxUsers.length === 0) {
-        throw new Error("Nenhum colaborador encontrado no ADVBOX");
+      const { data, error } = await supabase.functions.invoke("tarefas-colaboradores-sync");
+      if (error) {
+        const ctx = (error as unknown as { context?: { text?: () => Promise<string> } })?.context;
+        const body = await ctx?.text?.().catch(() => null);
+        throw new Error(`${error.message}${body ? ` — ${body}` : ""}`);
       }
-
-      const idsAtuais: number[] = [];
-
-      for (const user of advboxUsers) {
-        const advboxId = user.id || user.user_id;
-        if (!advboxId) continue;
-        idsAtuais.push(Number(advboxId));
-
-        const { data: existing } = await supabase
-          .from("colaboradores_advbox")
-          .select("id")
-          .eq("advbox_user_id", advboxId)
-          .maybeSingle();
-
-        if (existing) {
-          await supabase
-            .from("colaboradores_advbox")
-            .update({ nome: user.name || user.user_name, email: user.email || null, ativo: true })
-            .eq("id", existing.id);
-        } else {
-          await supabase.from("colaboradores_advbox").insert({
-            advbox_user_id: advboxId,
-            nome: user.name || user.user_name || "",
-            email: user.email || null,
-          });
-        }
-      }
-
-      // Desativa quem não existe mais no ADVBox (evita ex-colaborador em Tarefas/relatórios)
-      let desativados = 0;
-      if (idsAtuais.length > 0) {
-        const { data } = await supabase
-          .from("colaboradores_advbox")
-          .update({ ativo: false })
-          .eq("ativo", true)
-          .not("advbox_user_id", "in", `(${idsAtuais.join(",")})`)
-          .select("id");
-        desativados = data?.length ?? 0;
-      }
-
-      return { total: advboxUsers.length, desativados };
+      const d = data as SyncResumo & { error?: string };
+      if (d?.error) throw new Error(d.error);
+      return d;
     },
-    onSuccess: ({ total, desativados }) => {
+    onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: ["colaboradores-advbox"] });
-      toast.success(
-        desativados > 0
-          ? `${total} colaboradores sincronizados · ${desativados} desativado(s)`
-          : `${total} colaboradores sincronizados`,
-      );
+      const parts = [
+        `${d.visiveis} ativo(s) nos dois sistemas`,
+        `${d.telefones.intranet + d.telefones.advbox} telefone(s)`,
+      ];
+      if (d.desativados > 0) parts.push(`${d.desativados} desativado(s)`);
+      if (d.vinculo.sem_vinculo > 0) parts.push(`${d.vinculo.sem_vinculo} sem vínculo Intranet`);
+      toast.success(`Sincronização: ${parts.join(" · ")}`);
     },
     onError: (e) => toast.error(e.message),
   });
 }
-
