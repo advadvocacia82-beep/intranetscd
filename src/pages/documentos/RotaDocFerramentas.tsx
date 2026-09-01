@@ -4,7 +4,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 import { ETA_TICK_MS, textoConcluidoEm, textoTempoRestante } from "@/lib/eta";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,9 +16,12 @@ import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
   PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck, Eye,
-  FileArchive, AlertTriangle,
+  FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick,
 } from "lucide-react";
 import { ResultadoPreviewDialog, type PreviewAlvo } from "@/components/rotadoc/ResultadoPreviewDialog";
+import { PdfPreview } from "@/components/rotadoc/PdfPreview";
+import { ComparativoResultado } from "@/components/rotadoc/ComparativoResultado";
+import { OverlayArrastavel } from "@/components/rotadoc/OverlayArrastavel";
 import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, formatarBytes, type InfoArquivo, type ResultFile } from "@/lib/rotadoc-ops";
@@ -26,6 +31,8 @@ type ToolId =
   | "pdf-img" | "girar" | "remover" | "reordenar" | "numerar" | "marca-dagua"
   | "senha" | "ocr" | "assinar";
 
+type Grupo = "organizar" | "converter" | "marcar" | "seguranca";
+
 interface Tool {
   id: ToolId;
   nome: string;
@@ -34,31 +41,48 @@ interface Tool {
   accept: string;
   multiple?: boolean;
   cor: string;
+  grupo: Grupo;
 }
 
 const TOOLS: Tool[] = [
-  { id: "juntar", nome: "Juntar PDFs", descricao: "Une vários PDFs em um único arquivo. Você pode arrastar para mudar a ordem.", icon: Combine, accept: "application/pdf,.pdf", multiple: true, cor: "text-blue-500" },
-  { id: "dividir", nome: "Dividir PDF", descricao: "Separe páginas ou extraia só os intervalos que você precisa.", icon: Scissors, accept: "application/pdf,.pdf", cor: "text-amber-500" },
-  { id: "comprimir", nome: "Comprimir PDF", descricao: "Deixa o arquivo mais leve para enviar por e-mail ou anexar no processo.", icon: Minimize2, accept: "application/pdf,.pdf", cor: "text-emerald-500" },
-  { id: "word-pdf", nome: "Word para PDF", descricao: "Transforma um arquivo .docx em PDF preservando timbre, tabelas e imagens.", icon: FileType2, accept: ".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword", cor: "text-sky-500" },
-  { id: "pdf-word", nome: "PDF para Word", descricao: "Gera um .docx editável (com OCR quando o PDF é escaneado) ou uma cópia fiel.", icon: FileText, accept: "application/pdf,.pdf", cor: "text-indigo-500" },
-  { id: "img-pdf", nome: "Imagem para PDF", descricao: "Junta fotos JPG/PNG em um só PDF (uma imagem por página).", icon: ImageIcon, accept: "image/jpeg,image/png,.jpg,.jpeg,.png", multiple: true, cor: "text-pink-500" },
-  { id: "pdf-img", nome: "PDF para Imagem", descricao: "Salva as páginas do PDF como JPG ou PNG, com opção de ZIP.", icon: Images, accept: "application/pdf,.pdf", cor: "text-fuchsia-500" },
-  { id: "girar", nome: "Girar páginas", descricao: "Gira 90°, 180° ou 270° — selecione as páginas nas miniaturas.", icon: RotateCw, accept: "application/pdf,.pdf", cor: "text-orange-500" },
-  { id: "remover", nome: "Remover páginas", descricao: "Selecione nas miniaturas as páginas que devem sair do documento.", icon: Trash2, accept: "application/pdf,.pdf", cor: "text-red-500" },
-  { id: "reordenar", nome: "Reordenar páginas", descricao: "Veja as miniaturas e arraste para colocar na ordem certa.", icon: ArrowLeftRight, accept: "application/pdf,.pdf", cor: "text-cyan-500" },
-  { id: "numerar", nome: "Numerar páginas", descricao: "Número na posição escolhida, com página inicial, número inicial e tamanho.", icon: Hash, accept: "application/pdf,.pdf", cor: "text-violet-500" },
-  { id: "marca-dagua", nome: "Marca d'água", descricao: "Texto ou imagem com posição, tamanho, rotação e páginas selecionadas.", icon: Droplets, accept: "application/pdf,.pdf", cor: "text-teal-500" },
-  { id: "senha", nome: "Proteger / remover senha", descricao: "Coloca senha no PDF ou retira a senha existente.", icon: Lock, accept: "application/pdf,.pdf", cor: "text-yellow-600" },
-  { id: "ocr", nome: "OCR (PDF pesquisável)", descricao: "Lê documentos escaneados em português e deixa o texto pesquisável.", icon: ScanText, accept: "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png", cor: "text-lime-600" },
-  { id: "assinar", nome: "Assinar PDF", descricao: "Envie a imagem da sua assinatura e posicione na página.", icon: PenLine, accept: "application/pdf,.pdf", cor: "text-rose-500" },
+  { id: "juntar", nome: "Juntar PDFs", descricao: "Une vários PDFs em um único arquivo, com a ordem que você definir.", icon: Combine, accept: "application/pdf,.pdf", multiple: true, cor: "text-blue-500", grupo: "organizar" },
+  { id: "dividir", nome: "Dividir PDF", descricao: "Escolha páginas nas miniaturas, extraia, exclua ou monte grupos.", icon: Scissors, accept: "application/pdf,.pdf", cor: "text-amber-500", grupo: "organizar" },
+  { id: "girar", nome: "Girar páginas", descricao: "Gira 90°, 180° ou 270° com prévia na hora.", icon: RotateCw, accept: "application/pdf,.pdf", cor: "text-orange-500", grupo: "organizar" },
+  { id: "remover", nome: "Remover páginas", descricao: "Selecione nas miniaturas o que deve sair do documento.", icon: Trash2, accept: "application/pdf,.pdf", cor: "text-red-500", grupo: "organizar" },
+  { id: "reordenar", nome: "Reordenar páginas", descricao: "Arraste as miniaturas para colocar na ordem certa.", icon: ArrowLeftRight, accept: "application/pdf,.pdf", cor: "text-cyan-500", grupo: "organizar" },
+  { id: "comprimir", nome: "Comprimir PDF", descricao: "Deixa o arquivo mais leve para peticionar ou enviar por e-mail.", icon: Minimize2, accept: "application/pdf,.pdf", cor: "text-emerald-500", grupo: "organizar" },
+
+  { id: "word-pdf", nome: "Word para PDF", descricao: "Converte .docx preservando timbre, tabelas e imagens.", icon: FileType2, accept: ".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword", cor: "text-sky-500", grupo: "converter" },
+  { id: "pdf-word", nome: "PDF para Word", descricao: "Gera .docx editável (com OCR quando escaneado) ou cópia fiel.", icon: FileText, accept: "application/pdf,.pdf", cor: "text-indigo-500", grupo: "converter" },
+  { id: "img-pdf", nome: "Imagem para PDF", descricao: "Junta fotos JPG/PNG em um PDF, uma imagem por página.", icon: ImageIcon, accept: "image/jpeg,image/png,.jpg,.jpeg,.png", multiple: true, cor: "text-pink-500", grupo: "converter" },
+  { id: "pdf-img", nome: "PDF para Imagem", descricao: "Salva as páginas como JPG ou PNG, com opção de ZIP.", icon: Images, accept: "application/pdf,.pdf", cor: "text-fuchsia-500", grupo: "converter" },
+  { id: "ocr", nome: "OCR (PDF pesquisável)", descricao: "Lê documentos escaneados em português e deixa o texto pesquisável.", icon: ScanText, accept: "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png", cor: "text-lime-600", grupo: "converter" },
+
+  { id: "numerar", nome: "Numerar páginas", descricao: "Clique na página para definir a posição exata do número.", icon: Hash, accept: "application/pdf,.pdf", cor: "text-violet-500", grupo: "marcar" },
+  { id: "marca-dagua", nome: "Marca d'água", descricao: "Texto ou imagem arrastando direto sobre a prévia da página.", icon: Droplets, accept: "application/pdf,.pdf", cor: "text-teal-500", grupo: "marcar" },
+  { id: "assinar", nome: "Assinar PDF", descricao: "Posicione e redimensione sua assinatura na página.", icon: PenLine, accept: "application/pdf,.pdf", cor: "text-rose-500", grupo: "marcar" },
+
+  { id: "senha", nome: "Proteger / remover senha", descricao: "Coloca senha no PDF ou retira a senha existente.", icon: Lock, accept: "application/pdf,.pdf", cor: "text-yellow-600", grupo: "seguranca" },
 ];
 
-/** Ferramentas que exibem miniaturas para seleção/ordenação de páginas. */
-const COM_MINIATURAS: ToolId[] = ["girar", "remover", "reordenar"];
+const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
+  { id: "organizar", titulo: "Organizar páginas", descricao: "Juntar, dividir, girar, remover, reordenar e comprimir." },
+  { id: "converter", titulo: "Converter formatos", descricao: "Word, PDF, imagens e OCR." },
+  { id: "marcar", titulo: "Marcar e assinar", descricao: "Numeração, marca d'água e assinatura." },
+  { id: "seguranca", titulo: "Segurança", descricao: "Senha e proteção do documento." },
+];
+
+/** Ferramentas que exibem grade de miniaturas para seleção/ordenação. */
+const COM_MINIATURAS: ToolId[] = ["girar", "remover", "reordenar", "dividir"];
+/** Ferramentas com preview do arquivo de entrada. */
+const SEM_PREVIEW_ENTRADA: ToolId[] = ["word-pdf"];
+
+type DividirModo = "extrair" | "separar" | "excluir" | "grupos";
+interface GrupoPaginas { id: string; inicio: number; fim: number }
 
 export default function RotaDocFerramentas() {
   const [tool, setTool] = useState<Tool | null>(null);
+  const [busca, setBusca] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [infos, setInfos] = useState<Record<string, InfoArquivo>>({});
   const [dragging, setDragging] = useState(false);
@@ -71,7 +95,8 @@ export default function RotaDocFerramentas() {
 
   // opções
   const [ranges, setRanges] = useState("");
-  const [splitMode, setSplitMode] = useState<"extrair" | "separar">("extrair");
+  const [dividirModo, setDividirModo] = useState<DividirModo>("extrair");
+  const [grupos, setGrupos] = useState<GrupoPaginas[]>([]);
   const [quality, setQuality] = useState(0.6);
   const [imgFormat, setImgFormat] = useState<"jpeg" | "png">("jpeg");
   const [modoWord, setModoWord] = useState<ops.ModoPdfWord>("editavel");
@@ -80,12 +105,15 @@ export default function RotaDocFerramentas() {
   const [numDe, setNumDe] = useState(1);
   const [numInicial, setNumInicial] = useState(1);
   const [numTamanho, setNumTamanho] = useState(10);
+  const [numPonto, setNumPonto] = useState<{ x: number; y: number } | null>(null);
   const [wmText, setWmText] = useState("CÓPIA");
   const [wmImage, setWmImage] = useState<File | null>(null);
+  const [wmImageUrl, setWmImageUrl] = useState<string | null>(null);
   const [wmOpacity, setWmOpacity] = useState(0.25);
   const [wmRotacao, setWmRotacao] = useState(45);
   const [wmEscala, setWmEscala] = useState(0.5);
   const [wmPosicao, setWmPosicao] = useState<ops.PosicaoMarca>("centro");
+  const [wmPonto, setWmPonto] = useState<{ x: number; y: number } | null>(null);
   const [senha, setSenha] = useState("");
   const [senhaModo, setSenhaModo] = useState<"proteger" | "remover">("proteger");
   const [thumbs, setThumbs] = useState<string[]>([]);
@@ -93,12 +121,31 @@ export default function RotaDocFerramentas() {
   const [selecionadas, setSelecionadas] = useState<number[]>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [assinatura, setAssinatura] = useState<File | null>(null);
+  const [assinaturaUrl, setAssinaturaUrl] = useState<string | null>(null);
   const [assPagina, setAssPagina] = useState(1);
   const [assX, setAssX] = useState(0.55);
   const [assY, setAssY] = useState(0.8);
   const [assLargura, setAssLargura] = useState(0.28);
   const [zipando, setZipando] = useState(false);
-  const [gerandoPrevia, setGerandoPrevia] = useState(false);
+  const [paginaPreview, setPaginaPreview] = useState(0);
+
+  const arquivoBase = files[0] ?? null;
+  const infoBase = arquivoBase ? infos[`${arquivoBase.name}-${arquivoBase.size}`] : undefined;
+  const totalPaginas = thumbs.length || infoBase?.paginas || 0;
+
+  // ObjectURLs liberados após o uso
+  useEffect(() => {
+    if (!wmImage) { setWmImageUrl(null); return; }
+    const u = URL.createObjectURL(wmImage);
+    setWmImageUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [wmImage]);
+  useEffect(() => {
+    if (!assinatura) { setAssinaturaUrl(null); return; }
+    const u = URL.createObjectURL(assinatura);
+    setAssinaturaUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [assinatura]);
 
   const reset = () => {
     setFiles([]);
@@ -113,9 +160,13 @@ export default function RotaDocFerramentas() {
     setSenha("");
     setAssinatura(null);
     setWmImage(null);
+    setWmPonto(null);
+    setNumPonto(null);
+    setGrupos([]);
+    setPaginaPreview(0);
   };
 
-  // Miniaturas para girar / remover / reordenar
+  // Miniaturas para seleção/ordenação
   useEffect(() => {
     if (!tool || !COM_MINIATURAS.includes(tool.id) || !files[0]) return;
     let cancelado = false;
@@ -137,7 +188,7 @@ export default function RotaDocFerramentas() {
 
   // Seleção nas miniaturas alimenta o campo de páginas
   useEffect(() => {
-    if (!tool || !["girar", "remover"].includes(tool.id)) return;
+    if (!tool || !["girar", "remover", "dividir"].includes(tool.id)) return;
     if (!selecionadas.length) return;
     setRanges([...selecionadas].sort((a, b) => a - b).map((i) => i + 1).join(", "));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,7 +207,6 @@ export default function RotaDocFerramentas() {
     const proximos = tool.multiple ? [...files, ...validos] : [validos[0]];
     setFiles(proximos);
 
-    // metadados (páginas / proteção) para exibir na lista
     for (const f of validos) {
       const info = await ops.inspecionarArquivo(f);
       setInfos((prev) => ({ ...prev, [`${f.name}-${f.size}`]: info }));
@@ -179,13 +229,33 @@ export default function RotaDocFerramentas() {
     return () => clearInterval(id);
   }, [busy]);
 
+  const rangesEfetivo = selecionadas.length
+    ? [...selecionadas].sort((a, b) => a - b).map((i) => i + 1).join(", ")
+    : ranges;
+
   const rodar = async (arquivo: File): Promise<ResultFile[]> => {
     if (!tool) return [];
     switch (tool.id) {
       case "juntar":
         return [await ops.mergePdfs(files, onProgress)];
-      case "dividir":
-        return await ops.splitPdf(arquivo, ranges, splitMode, onProgress);
+      case "dividir": {
+        if (dividirModo === "excluir") {
+          if (!rangesEfetivo.trim()) throw new Error("Selecione as páginas que devem sair");
+          return [await ops.removePages(arquivo, rangesEfetivo)];
+        }
+        if (dividirModo === "grupos") {
+          if (!grupos.length) throw new Error("Crie pelo menos um grupo de páginas");
+          const saida: ResultFile[] = [];
+          for (let i = 0; i < grupos.length; i++) {
+            const g = grupos[i];
+            const [r] = await ops.splitPdf(arquivo, `${g.inicio}-${g.fim}`, "extrair", undefined);
+            saida.push({ ...r, name: `${ops.baseName(arquivo.name)}-grupo-${i + 1}-p${g.inicio}-${g.fim}.pdf` });
+            onProgress(((i + 1) / grupos.length) * 100, `Grupo ${i + 1}/${grupos.length}`);
+          }
+          return saida;
+        }
+        return await ops.splitPdf(arquivo, rangesEfetivo, dividirModo, onProgress);
+      }
       case "comprimir":
         return [await ops.compressPdf(arquivo, quality, onProgress)];
       case "word-pdf":
@@ -197,9 +267,9 @@ export default function RotaDocFerramentas() {
       case "pdf-img":
         return await ops.pdfToImages(arquivo, imgFormat, ranges, onProgress);
       case "girar":
-        return [await ops.rotatePdf(arquivo, parseInt(angle, 10), ranges)];
+        return [await ops.rotatePdf(arquivo, parseInt(angle, 10), rangesEfetivo)];
       case "remover":
-        return [await ops.removePages(arquivo, ranges)];
+        return [await ops.removePages(arquivo, rangesEfetivo)];
       case "reordenar":
         if (!order.length) throw new Error("Aguarde as miniaturas carregarem");
         return [await ops.reorderPages(arquivo, order)];
@@ -209,6 +279,7 @@ export default function RotaDocFerramentas() {
           aPartirDe: numDe,
           numeroInicial: numInicial,
           tamanho: numTamanho,
+          ponto: numPonto ?? undefined,
         })];
       case "marca-dagua":
         return [await ops.watermarkPdf(arquivo, {
@@ -219,6 +290,7 @@ export default function RotaDocFerramentas() {
           escala: wmEscala,
           posicao: wmPosicao,
           ranges,
+          ponto: wmPonto ?? undefined,
         })];
       case "senha":
         return [senhaModo === "proteger" ? await ops.protectPdf(arquivo, senha) : await ops.unlockPdf(arquivo, senha)];
@@ -234,13 +306,10 @@ export default function RotaDocFerramentas() {
 
   const executar = async () => {
     if (!tool || !files.length) return;
-    if (tool.id === "remover") {
-      const alvo = ops.parsePageRanges(ranges, thumbs.length || 9999);
+    if (tool.id === "remover" || (tool.id === "dividir" && dividirModo === "excluir")) {
+      const alvo = ops.parsePageRanges(rangesEfetivo, totalPaginas || 9999);
       if (!alvo.length) { toast.error("Selecione as páginas que devem ser removidas."); return; }
-      const ok = window.confirm(
-        `Confirmar a remoção de ${alvo.length} página(s): ${alvo.map((i) => i + 1).join(", ")}?`,
-      );
-      if (!ok) return;
+      if (!window.confirm(`Confirmar a remoção de ${alvo.length} página(s): ${alvo.map((i) => i + 1).join(", ")}?`)) return;
     }
     setBusy(true);
     setPct(1);
@@ -255,8 +324,7 @@ export default function RotaDocFerramentas() {
       }
       setResults(out);
       setPct(100);
-      if (out.length === 1) setPrevia({ name: out[0].name, blob: out[0].blob });
-      toast.success("Pronto! Confira a prévia antes de baixar.");
+      toast.success("Pronto! Confira o resultado antes de baixar.");
     } catch (e) {
       console.error("[RotaDoc]", e);
       toast.error((e as { message?: string })?.message || "Não foi possível concluir a operação");
@@ -264,21 +332,6 @@ export default function RotaDocFerramentas() {
       setDuracaoMs(Date.now() - inicio);
       setBusy(false);
       setEtapa("");
-    }
-  };
-
-  /** Prévia rápida (1ª página) para numeração e marca d'água, antes de gerar tudo. */
-  const previaPrimeiraPagina = async () => {
-    if (!tool || !files[0]) return;
-    setGerandoPrevia(true);
-    try {
-      const uma = await ops.extrairPaginaParaPrevia(files[0], 0);
-      const out = await rodar(uma);
-      if (out[0]) setPrevia({ name: `previa-${out[0].name}`, blob: out[0].blob });
-    } catch (e) {
-      toast.error((e as { message?: string })?.message || "Não foi possível gerar a prévia");
-    } finally {
-      setGerandoPrevia(false);
     }
   };
 
@@ -306,64 +359,104 @@ export default function RotaDocFerramentas() {
   const alternarSelecao = (idx: number) =>
     setSelecionadas((prev) => (prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]));
 
+  /* --------------------------- grade de miniaturas -------------------------- */
   const gridSelecao = (destaque: string) => (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-sm text-muted-foreground">
-          {thumbs.length ? "Clique nas miniaturas para selecionar as páginas." : "Carregando miniaturas…"}
+        <p className="text-xs text-muted-foreground">
+          {thumbs.length ? "Clique nas páginas para selecionar." : "Carregando miniaturas…"}
         </p>
         {thumbs.length > 0 && (
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setSelecionadas(thumbs.map((_, i) => i))}>
-              Selecionar todas
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSelecionadas(thumbs.map((_, i) => i))}>
+              Todas
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => { setSelecionadas([]); setRanges(""); }}>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setSelecionadas([]); setRanges(""); }}>
               Limpar
             </Button>
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[340px] overflow-y-auto pr-1">
         {thumbs.map((src, i) => {
           const ativa = selecionadas.includes(i);
           return (
             <button
               type="button"
               key={i}
-              onClick={() => alternarSelecao(i)}
-              className={`w-24 rounded-lg border-2 p-1 text-left transition-all ${
-                ativa ? destaque : "border-border hover:border-primary/40"
-              }`}
+              onClick={() => { alternarSelecao(i); setPaginaPreview(i); }}
+              className={`rounded-lg border-2 p-1 text-left transition-colors ${ativa ? destaque : "border-border hover:border-primary/40"}`}
             >
               <img src={src} alt={`Página ${i + 1}`} className="w-full rounded" />
               <p className="text-[10px] text-center text-muted-foreground mt-1">pág. {i + 1}</p>
             </button>
           );
         })}
+        {!thumbs.length && Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="aspect-[1/1.41] rounded-lg bg-muted animate-pulse" />
+        ))}
       </div>
     </div>
   );
 
+  /* ------------------------------ configurações ---------------------------- */
   const opcoes = useMemo(() => {
     if (!tool) return null;
     switch (tool.id) {
       case "dividir":
         return (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label>Páginas / intervalos (ex.: 1-3, 5, 8-12)</Label>
-              <Input value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="deixe vazio para todas" />
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label>O que fazer</Label>
+                <Select value={dividirModo} onValueChange={(v) => setDividirModo(v as DividirModo)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="extrair">Extrair selecionadas em 1 PDF</SelectItem>
+                    <SelectItem value="excluir">Excluir selecionadas do PDF</SelectItem>
+                    <SelectItem value="separar">Gerar 1 PDF por página</SelectItem>
+                    <SelectItem value="grupos">Criar vários grupos</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Páginas (ou use as miniaturas)</Label>
+                <Input value={ranges} onChange={(e) => { setRanges(e.target.value); setSelecionadas([]); }} placeholder="ex.: 1-3, 5, 8-12" />
+              </div>
             </div>
-            <div>
-              <Label>O que fazer</Label>
-              <Select value={splitMode} onValueChange={(v) => setSplitMode(v as typeof splitMode)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="extrair">Gerar 1 PDF só com essas páginas</SelectItem>
-                  <SelectItem value="separar">Gerar 1 PDF por página</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+
+            {dividirModo === "grupos" ? (
+              <div className="space-y-2">
+                {grupos.map((g, i) => (
+                  <div key={g.id} className="flex items-end gap-2">
+                    <Badge variant="secondary" className="mb-2">Grupo {i + 1}</Badge>
+                    <div className="w-24">
+                      <Label className="text-xs">De</Label>
+                      <Input type="number" min={1} value={g.inicio}
+                        onChange={(e) => setGrupos((p) => p.map((x) => x.id === g.id ? { ...x, inicio: Math.max(1, Number(e.target.value) || 1) } : x))} />
+                    </div>
+                    <div className="w-24">
+                      <Label className="text-xs">Até</Label>
+                      <Input type="number" min={1} value={g.fim}
+                        onChange={(e) => setGrupos((p) => p.map((x) => x.id === g.id ? { ...x, fim: Math.max(1, Number(e.target.value) || 1) } : x))} />
+                    </div>
+                    <Button size="icon" variant="ghost" onClick={() => setGrupos((p) => p.filter((x) => x.id !== g.id))}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button size="sm" variant="outline" onClick={() => {
+                  const ini = selecionadas.length ? Math.min(...selecionadas) + 1 : 1;
+                  const fim = selecionadas.length ? Math.max(...selecionadas) + 1 : Math.min(5, totalPaginas || 5);
+                  setGrupos((p) => [...p, { id: `${Date.now()}-${p.length}`, inicio: ini, fim }]);
+                }}>
+                  <Plus className="h-4 w-4 mr-1.5" /> Adicionar grupo {selecionadas.length ? "com a seleção" : ""}
+                </Button>
+                <p className="text-xs text-muted-foreground">Cada grupo gera um PDF próprio (ex.: 1–5, 6–10, 15–18).</p>
+              </div>
+            ) : (
+              gridSelecao("border-amber-500 bg-amber-500/10")
+            )}
           </div>
         );
       case "comprimir":
@@ -379,7 +472,7 @@ export default function RotaDocFerramentas() {
         );
       case "pdf-word":
         return (
-          <div className="max-w-md space-y-2">
+          <div className="space-y-2">
             <Label>Tipo de conversão</Label>
             <Select value={modoWord} onValueChange={(v) => setModoWord(v as ops.ModoPdfWord)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -392,7 +485,7 @@ export default function RotaDocFerramentas() {
         );
       case "pdf-img":
         return (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label>Formato das imagens</Label>
               <Select value={imgFormat} onValueChange={(v) => setImgFormat(v as typeof imgFormat)}>
@@ -412,7 +505,7 @@ export default function RotaDocFerramentas() {
       case "girar":
         return (
           <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label>Girar</Label>
                 <Select value={angle} onValueChange={setAngle}>
@@ -426,7 +519,7 @@ export default function RotaDocFerramentas() {
               </div>
               <div>
                 <Label>Páginas (vazio = todas)</Label>
-                <Input value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="ex.: 1, 4-6" />
+                <Input value={ranges} onChange={(e) => { setRanges(e.target.value); setSelecionadas([]); }} placeholder="ex.: 1, 4-6" />
               </div>
             </div>
             {gridSelecao("border-orange-500 bg-orange-500/10")}
@@ -437,7 +530,7 @@ export default function RotaDocFerramentas() {
           <div className="space-y-4">
             <div>
               <Label>Páginas a remover</Label>
-              <Input value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="ex.: 2, 5-7" />
+              <Input value={ranges} onChange={(e) => { setRanges(e.target.value); setSelecionadas([]); }} placeholder="ex.: 2, 5-7" />
             </div>
             {gridSelecao("border-red-500 bg-red-500/10")}
           </div>
@@ -445,10 +538,19 @@ export default function RotaDocFerramentas() {
       case "numerar":
         return (
           <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground flex items-start gap-2">
+              <MousePointerClick className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                Clique na prévia para posicionar o número exatamente onde quiser.{" "}
+                {numPonto ? (
+                  <button className="underline" onClick={() => setNumPonto(null)}>voltar para a posição padrão</button>
+                ) : "Ou escolha uma posição pronta abaixo."}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Posição do número</Label>
-                <Select value={posicao} onValueChange={(v) => setPosicao(v as ops.Posicao)}>
+                <Label>Posição pronta</Label>
+                <Select value={posicao} onValueChange={(v) => { setPosicao(v as ops.Posicao); setNumPonto(null); }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="rodape-centro">Inferior — centro</SelectItem>
@@ -473,16 +575,16 @@ export default function RotaDocFerramentas() {
                 <Slider value={[numTamanho]} min={6} max={24} step={1} onValueChange={(v) => setNumTamanho(v[0])} />
               </div>
             </div>
-            <Button variant="outline" size="sm" disabled={!files.length || gerandoPrevia} onClick={previaPrimeiraPagina}>
-              {gerandoPrevia ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Eye className="h-4 w-4 mr-1.5" />}
-              Ver prévia da 1ª página
-            </Button>
           </div>
         );
       case "marca-dagua":
         return (
           <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">
+              Arraste a marca sobre a prévia para posicionar.{" "}
+              {wmPonto && <button className="underline" onClick={() => setWmPonto(null)}>voltar à posição padrão</button>}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label>Texto da marca d'água</Label>
                 <Input value={wmText} onChange={(e) => setWmText(e.target.value)} placeholder="ex.: CÓPIA" disabled={!!wmImage} />
@@ -491,11 +593,9 @@ export default function RotaDocFerramentas() {
                 <Label>Ou imagem (PNG/JPG)</Label>
                 <Input type="file" accept="image/png,image/jpeg" onChange={(e) => setWmImage(e.target.files?.[0] ?? null)} />
               </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <Label>Posição</Label>
-                <Select value={wmPosicao} onValueChange={(v) => setWmPosicao(v as ops.PosicaoMarca)}>
+                <Select value={wmPosicao} onValueChange={(v) => { setWmPosicao(v as ops.PosicaoMarca); setWmPonto(null); }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="centro">Centro da página</SelectItem>
@@ -522,15 +622,11 @@ export default function RotaDocFerramentas() {
                 <Slider value={[wmRotacao]} min={0} max={90} step={15} onValueChange={(v) => setWmRotacao(v[0])} />
               </div>
             </div>
-            <Button variant="outline" size="sm" disabled={!files.length || gerandoPrevia} onClick={previaPrimeiraPagina}>
-              {gerandoPrevia ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Eye className="h-4 w-4 mr-1.5" />}
-              Ver prévia da 1ª página
-            </Button>
           </div>
         );
       case "senha":
         return (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label>O que fazer</Label>
               <Select value={senhaModo} onValueChange={(v) => setSenhaModo(v as typeof senhaModo)}>
@@ -549,9 +645,9 @@ export default function RotaDocFerramentas() {
         );
       case "reordenar":
         return (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">Arraste as miniaturas para a ordem desejada.</p>
-            <div className="flex flex-wrap gap-3">
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">Arraste as miniaturas para a ordem desejada.</p>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[360px] overflow-y-auto pr-1">
               {order.map((pageIdx, i) => (
                 <div
                   key={pageIdx}
@@ -559,138 +655,266 @@ export default function RotaDocFerramentas() {
                   onDragStart={() => setDragIdx(i)}
                   onDragOver={(e) => { e.preventDefault(); if (dragIdx !== null && dragIdx !== i) { moverThumb(dragIdx, i); setDragIdx(i); } }}
                   onDragEnd={() => setDragIdx(null)}
-                  className="w-24 rounded-lg border bg-card p-1 cursor-grab active:cursor-grabbing"
+                  onClick={() => setPaginaPreview(pageIdx)}
+                  className="rounded-lg border bg-card p-1 cursor-grab active:cursor-grabbing hover:border-primary/40"
                 >
                   <img src={thumbs[pageIdx]} alt={`Página ${pageIdx + 1}`} className="w-full rounded" />
-                  <p className="text-[10px] text-center text-muted-foreground mt-1">pág. {pageIdx + 1}</p>
+                  <p className="text-[10px] text-center text-muted-foreground mt-1">
+                    {i + 1}ª · pág. {pageIdx + 1}
+                  </p>
                 </div>
               ))}
-              {!thumbs.length && <p className="text-sm text-muted-foreground">Carregando miniaturas…</p>}
+              {!thumbs.length && Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="aspect-[1/1.41] rounded-lg bg-muted animate-pulse" />
+              ))}
             </div>
           </div>
         );
       case "assinar":
         return (
           <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <Label>Imagem da assinatura (PNG com fundo transparente é o ideal)</Label>
-                <Input type="file" accept="image/png,image/jpeg" onChange={(e) => setAssinatura(e.target.files?.[0] ?? null)} />
-              </div>
+            <div>
+              <Label>Imagem da assinatura (PNG com fundo transparente é o ideal)</Label>
+              <Input type="file" accept="image/png,image/jpeg" onChange={(e) => setAssinatura(e.target.files?.[0] ?? null)} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label>Página</Label>
-                <Input type="number" min={1} value={assPagina} onChange={(e) => setAssPagina(Math.max(1, Number(e.target.value) || 1))} />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <Label>Posição horizontal: {Math.round(assX * 100)}%</Label>
-                <Slider value={[assX * 100]} min={0} max={90} step={1} onValueChange={(v) => setAssX(v[0] / 100)} />
-              </div>
-              <div>
-                <Label>Posição vertical: {Math.round(assY * 100)}%</Label>
-                <Slider value={[assY * 100]} min={0} max={95} step={1} onValueChange={(v) => setAssY(v[0] / 100)} />
+                <Input type="number" min={1} value={assPagina}
+                  onChange={(e) => { const p = Math.max(1, Number(e.target.value) || 1); setAssPagina(p); setPaginaPreview(p - 1); }} />
               </div>
               <div>
                 <Label>Tamanho: {Math.round(assLargura * 100)}% da largura</Label>
                 <Slider value={[assLargura * 100]} min={10} max={60} step={1} onValueChange={(v) => setAssLargura(v[0] / 100)} />
               </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              {assinatura ? "Arraste a assinatura na prévia e use o ponto no canto para redimensionar." : "Envie a imagem para posicionar direto na prévia."}
+            </p>
           </div>
         );
       default:
         return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, ranges, splitMode, quality, imgFormat, modoWord, angle, posicao, numDe, numInicial, numTamanho,
-      wmText, wmImage, wmOpacity, wmRotacao, wmEscala, wmPosicao, senha, senhaModo, thumbs, order,
-      selecionadas, dragIdx, assinatura, assPagina, assX, assY, assLargura, files, gerandoPrevia]);
+  }, [tool, ranges, dividirModo, grupos, quality, imgFormat, modoWord, angle, posicao, numDe, numInicial, numTamanho,
+      numPonto, wmText, wmImage, wmOpacity, wmRotacao, wmEscala, wmPosicao, wmPonto, senha, senhaModo, thumbs, order,
+      selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas]);
+
+  /* ------------------------------ overlays vivos --------------------------- */
+  const overlay = useMemo(() => {
+    if (!tool) return undefined;
+    if (tool.id === "marca-dagua") {
+      const ponto = wmPonto ?? {
+        x: 0.5,
+        y: wmPosicao === "topo" ? 0.18 : wmPosicao === "rodape" ? 0.88 : 0.5,
+      };
+      if (wmPosicao === "ladrilho" && !wmPonto) {
+        return () => (
+          <div className="pointer-events-none absolute inset-0 flex flex-wrap items-center justify-center gap-6 overflow-hidden">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <span key={i} style={{ opacity: wmOpacity, transform: `rotate(-${wmRotacao}deg)` }} className="text-sm font-bold text-muted-foreground">
+                {wmImage ? "IMAGEM" : wmText}
+              </span>
+            ))}
+          </div>
+        );
+      }
+      return () => (
+        <OverlayArrastavel
+          x={ponto.x}
+          y={ponto.y}
+          largura={wmEscala}
+          ancoraCentro
+          rotulo="marca d'água"
+          onMover={setWmPonto}
+          onRedimensionar={(l) => setWmEscala(Math.min(1, l))}
+        >
+          <div className="flex items-center justify-center" style={{ opacity: wmOpacity, transform: `rotate(-${wmRotacao}deg)` }}>
+            {wmImageUrl ? (
+              <img src={wmImageUrl} alt="marca d'água" className="w-full" />
+            ) : (
+              <span className="whitespace-nowrap font-bold text-muted-foreground" style={{ fontSize: `${Math.max(10, wmEscala * 42)}px` }}>
+                {wmText}
+              </span>
+            )}
+          </div>
+        </OverlayArrastavel>
+      );
+    }
+    if (tool.id === "assinar" && assinaturaUrl) {
+      return ({ indice }: { indice: number }) =>
+        indice + 1 === assPagina ? (
+          <OverlayArrastavel
+            x={assX}
+            y={assY}
+            largura={assLargura}
+            rotulo="assinatura"
+            onMover={({ x, y }) => { setAssX(x); setAssY(y); }}
+            onRedimensionar={(l) => setAssLargura(Math.min(0.6, Math.max(0.1, l)))}
+          >
+            <img src={assinaturaUrl} alt="assinatura" className="w-full" />
+          </OverlayArrastavel>
+        ) : null;
+    }
+    if (tool.id === "numerar") {
+      const ponto = numPonto ?? { x: posicao.endsWith("direita") ? 0.9 : posicao.endsWith("esquerda") ? 0.1 : 0.5, y: posicao.startsWith("topo") ? 0.05 : 0.955 };
+      return ({ indice }: { indice: number }) =>
+        indice + 1 >= numDe ? (
+          <OverlayArrastavel x={ponto.x} y={ponto.y} ancoraCentro rotulo="número" onMover={setNumPonto}>
+            <span className="whitespace-nowrap rounded bg-background/70 px-1 text-muted-foreground" style={{ fontSize: `${numTamanho}px` }}>
+              {numInicial + Math.max(0, indice + 1 - numDe)} / {numInicial + Math.max(0, (totalPaginas || 1) - numDe)}
+            </span>
+          </OverlayArrastavel>
+        ) : null;
+    }
+    return undefined;
+  }, [tool, wmPonto, wmPosicao, wmEscala, wmOpacity, wmRotacao, wmText, wmImage, wmImageUrl,
+      assinaturaUrl, assX, assY, assLargura, assPagina, numPonto, posicao, numDe, numInicial, numTamanho, totalPaginas]);
+
+  const listaFiltrada = TOOLS.filter((t) =>
+    `${t.nome} ${t.descricao}`.toLowerCase().includes(busca.trim().toLowerCase()));
+
+  /* ------------------------------- galeria -------------------------------- */
+  if (!tool) {
+    return (
+      <ModulePage
+        title="RotaDoc"
+        description="Central de ferramentas de PDF do escritório. Tudo acontece no seu computador — nenhum arquivo é enviado para a internet."
+        icon={Wrench}
+      >
+        <div className="space-y-6">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Link to="/documentos/rotadoc/editar" className="block">
+              <Card className="h-full rounded-2xl border-primary/30 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent transition-colors hover:border-primary/60">
+                <CardContent className="p-6 flex gap-4 items-start">
+                  <div className="rounded-xl bg-primary/15 p-3 shrink-0">
+                    <PencilRuler className="h-6 w-6 text-primary" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-lg">Editar PDF</h3>
+                      <Badge className="rounded-full">novo</Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Edite páginas e conteúdo do PDF em um único ambiente: texto, imagens, formas,
+                      assinatura, marca d'água, numeração e reorganização.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link to="/documentos/rotadoc/marcar-cliente" className="block">
+              <Card className="h-full rounded-2xl transition-colors hover:border-primary/50">
+                <CardContent className="p-6 flex gap-4 items-start">
+                  <div className="rounded-xl bg-muted/60 p-3 shrink-0">
+                    <ShieldCheck className="h-6 w-6 text-primary" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-lg">Marcar documento do cliente</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Marca de origem com marca d'água em ladrilho, rodapé com hash e QR de verificação antes de juntar aos autos.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          </div>
+
+          <div className="relative max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar ferramenta…" className="pl-9" />
+          </div>
+
+          {GRUPOS.map((g) => {
+            const itens = listaFiltrada.filter((t) => t.grupo === g.id);
+            if (!itens.length) return null;
+            return (
+              <div key={g.id} className="space-y-3">
+                <div>
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{g.titulo}</h3>
+                  <p className="text-xs text-muted-foreground">{g.descricao}</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {itens.map((t) => (
+                    <Card
+                      key={t.id}
+                      onClick={() => { reset(); setTool(t); }}
+                      className="cursor-pointer rounded-2xl transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md"
+                    >
+                      <CardContent className="p-4 flex gap-3 items-start">
+                        <div className="rounded-xl bg-muted/60 p-2.5 shrink-0">
+                          <t.icon className={`h-5 w-5 ${t.cor}`} />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-medium leading-tight">{t.nome}</h4>
+                          <p className="text-xs text-muted-foreground mt-1">{t.descricao}</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {!listaFiltrada.length && (
+            <p className="text-sm text-muted-foreground">Nenhuma ferramenta encontrada para “{busca}”.</p>
+          )}
+        </div>
+      </ModulePage>
+    );
+  }
+
+  /* ------------------------------- workspace ------------------------------- */
+  const mostrarPreviewEntrada = !!arquivoBase && !SEM_PREVIEW_ENTRADA.includes(tool.id) && !infoBase?.erro;
+  const primeiro = results[0];
 
   return (
     <ModulePage
       title="RotaDoc"
-      description="Central de ferramentas de PDF do escritório. Tudo acontece no seu computador — nenhum arquivo é enviado para a internet."
+      description="Central de ferramentas de PDF do escritório. Tudo acontece no seu computador."
       icon={Wrench}
     >
-      {!tool ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Link to="/documentos/rotadoc/marcar-cliente" className="block">
-            <Card className="h-full cursor-pointer rounded-2xl hover:shadow-lg hover:border-primary/40 transition-all">
-              <CardContent className="p-5 flex gap-4 items-start">
-                <div className="p-3 rounded-xl bg-muted/60 shrink-0">
-                  <ShieldCheck className="h-6 w-6 text-primary" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-semibold">Marcar documento do cliente</h3>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Aplica marca de origem (marca d'água em ladrilho, rodapé com hash e QR de verificação) antes de juntar aos autos.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-
-          {TOOLS.map((t) => (
-            <Card
-              key={t.id}
-              onClick={() => { reset(); setTool(t); }}
-              className="cursor-pointer rounded-2xl hover:shadow-lg hover:border-primary/40 transition-all"
-            >
-              <CardContent className="p-5 flex gap-4 items-start">
-                <div className="p-3 rounded-xl bg-muted/60 shrink-0">
-                  <t.icon className={`h-6 w-6 ${t.cor}`} />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-semibold">{t.nome}</h3>
-                  <p className="text-sm text-muted-foreground mt-1">{t.descricao}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-5 max-w-4xl">
-          <Button variant="ghost" onClick={() => { reset(); setTool(null); }}>
-            <ArrowLeft className="h-4 w-4 mr-2" /> Voltar para as ferramentas
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => { reset(); setTool(null); }}>
+            <ArrowLeft className="h-4 w-4 mr-1.5" /> Ferramentas
           </Button>
-
-          <div className="flex items-start gap-3">
-            <div className="p-3 rounded-xl bg-muted/60"><tool.icon className={`h-6 w-6 ${tool.cor}`} /></div>
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-muted/60 p-2.5"><tool.icon className={`h-5 w-5 ${tool.cor}`} /></div>
             <div>
-              <h2 className="text-xl font-semibold">{tool.nome}</h2>
-              <p className="text-sm text-muted-foreground">{tool.descricao}</p>
+              <h2 className="font-semibold leading-tight">{tool.nome}</h2>
+              <p className="text-xs text-muted-foreground">{tool.descricao}</p>
             </div>
           </div>
+        </div>
 
-          {!results.length && (
-            <>
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] items-start">
+          {/* Coluna de trabalho */}
+          <div className="space-y-4">
+            {!files.length ? (
               <div
                 onDragEnter={(e) => { e.preventDefault(); setDragging(true); }}
                 onDragOver={(e) => e.preventDefault()}
                 onDragLeave={() => setDragging(false)}
                 onDrop={(e) => { e.preventDefault(); setDragging(false); void addFiles(Array.from(e.dataTransfer.files)); }}
-                className={`relative rounded-2xl border-2 border-dashed p-10 text-center transition-all ${
-                  dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                className={`rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+                  dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 bg-muted/20"
                 }`}
               >
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept={tool.accept}
-                  multiple={tool.multiple}
-                  className="hidden"
-                  onChange={(e) => { if (e.target.files) void addFiles(Array.from(e.target.files)); e.target.value = ""; }}
-                />
-                <Upload className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-                <p className="font-medium">Arraste o arquivo aqui</p>
-                <p className="text-sm text-muted-foreground mb-4">Limite de 100 MB por arquivo</p>
+                <div className="mx-auto mb-3 w-fit rounded-2xl bg-background p-3 shadow-sm">
+                  <Upload className="h-6 w-6 text-primary" />
+                </div>
+                <p className="font-medium">Arraste {tool.multiple ? "os arquivos" : "o arquivo"} aqui</p>
+                <p className="text-xs text-muted-foreground mb-4">Até {formatarBytes(MAX_FILE_BYTES)} por arquivo</p>
                 <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
-                  Selecionar arquivo
+                  Selecionar {tool.multiple ? "arquivos" : "arquivo"}
                 </Button>
               </div>
-
-              {files.length > 0 && (
-                <div className="space-y-2">
+            ) : (
+              <Card className="rounded-2xl">
+                <CardContent className="p-3 space-y-2">
                   {files.map((f, i) => {
                     const info = infos[`${f.name}-${f.size}`];
                     return (
@@ -707,7 +931,7 @@ export default function RotaDocFerramentas() {
                           }
                         }}
                         onDragEnd={() => setDragIdx(null)}
-                        className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3"
+                        className={`flex items-center justify-between gap-3 rounded-xl border bg-card p-2.5 ${tool.multiple ? "cursor-grab" : ""}`}
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-medium truncate">{f.name}</p>
@@ -722,19 +946,43 @@ export default function RotaDocFerramentas() {
                             </p>
                           )}
                         </div>
-                        <Button size="icon" variant="ghost" onClick={() => setFiles((p) => p.filter((_, x) => x !== i))}>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setFiles((p) => p.filter((_, x) => x !== i))}>
                           <X className="h-4 w-4" />
                         </Button>
                       </div>
                     );
                   })}
-                </div>
-              )}
+                  <div className="flex gap-2 pt-1">
+                    <Button size="sm" variant="outline" onClick={() => inputRef.current?.click()}>
+                      {tool.multiple ? "Adicionar arquivos" : "Trocar arquivo"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={reset}>Limpar</Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
-              {files.length > 0 && opcoes && <Card><CardContent className="p-4 space-y-4">{opcoes}</CardContent></Card>}
+            <input
+              ref={inputRef}
+              type="file"
+              accept={tool.accept}
+              multiple={tool.multiple}
+              className="hidden"
+              onChange={(e) => { if (e.target.files) void addFiles(Array.from(e.target.files)); e.target.value = ""; }}
+            />
 
-              {busy && (
-                <div className="space-y-2">
+            {files.length > 0 && opcoes && (
+              <Card className="rounded-2xl">
+                <CardContent className="p-4 space-y-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Configurações</p>
+                  {opcoes}
+                </CardContent>
+              </Card>
+            )}
+
+            {busy && (
+              <Card className="rounded-2xl border-primary/40">
+                <CardContent className="p-4 space-y-2">
                   <Progress value={pct} className="h-2" />
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{etapa || `${Math.round(pct)}% concluído`}</span>
@@ -742,70 +990,114 @@ export default function RotaDocFerramentas() {
                       {textoTempoRestante(inicioMs > 0 ? agora - inicioMs : 0, Math.min(pct / 100, 1))}
                     </span>
                   </div>
-                </div>
-              )}
+                </CardContent>
+              </Card>
+            )}
 
-              <Button size="lg" disabled={!files.length || busy} onClick={executar}>
+            <div className="flex flex-wrap gap-2">
+              <Button size="lg" className="flex-1 min-w-[180px]" disabled={!files.length || busy} onClick={executar}>
                 {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-                {busy ? "Processando..." : "Processar"}
+                {busy ? "Processando…" : results.length ? "Processar novamente" : "Processar"}
               </Button>
-            </>
-          )}
+              {results.length > 0 && primeiro && (
+                <Button size="lg" variant="secondary" onClick={() => saveAs(primeiro.blob, primeiro.name)}>
+                  <Download className="h-4 w-4 mr-1.5" /> Baixar resultado
+                </Button>
+              )}
+            </div>
+          </div>
 
-          {results.length > 0 && (
-            <Card>
-              <CardContent className="p-5 space-y-4">
-                <div className="flex items-center gap-2 flex-wrap text-emerald-600">
-                  <CheckCircle2 className="h-5 w-5" />
-                  <p className="font-semibold">Operação concluída</p>
-                  {duracaoMs > 0 && (
-                    <span className="text-xs text-muted-foreground">{textoConcluidoEm(duracaoMs)}</span>
-                  )}
-                </div>
+          {/* Coluna de prévia */}
+          <div className="space-y-4 xl:sticky xl:top-4">
+            {mostrarPreviewEntrada ? (
+              <PdfPreview
+                arquivo={arquivoBase}
+                titulo={results.length ? "Arquivo original" : "Prévia do arquivo"}
+                paginaAtual={paginaPreview}
+                onPaginaChange={setPaginaPreview}
+                overlay={overlay as never}
+                onClicarPagina={tool.id === "numerar" ? (rel) => setNumPonto(rel) : undefined}
+                rotacaoVisual={
+                  tool.id === "girar"
+                    ? (i) => (!selecionadas.length || selecionadas.includes(i) ? parseInt(angle, 10) : 0)
+                    : undefined
+                }
+                rodapeMiniatura={
+                  tool.id === "reordenar"
+                    ? (i) => `pos. ${order.indexOf(i) + 1}`
+                    : undefined
+                }
+                altura="h-[560px]"
+              />
+            ) : (
+              <div className="rounded-2xl border bg-muted/20 h-[240px] flex flex-col items-center justify-center gap-2 text-center px-6">
+                <Eye className="h-6 w-6 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  {files.length
+                    ? "Este formato não tem prévia antes da conversão — o resultado será exibido lado a lado."
+                    : "Selecione um arquivo para ver a prévia das páginas."}
+                </p>
+              </div>
+            )}
 
-                <div className="space-y-2">
-                  {results.map((r, i) => (
-                    <div key={i} className="flex items-center justify-between gap-3 rounded-xl border p-3">
-                      <div className="min-w-0">
-                        <p className="text-sm truncate">{r.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {r.bytesOriginal
-                            ? `${formatarBytes(r.bytesOriginal)} → ${formatarBytes(r.blob.size)} (${Math.max(0, Math.round((1 - r.blob.size / r.bytesOriginal) * 100))}% menor)`
-                            : formatarBytes(r.blob.size)}
-                        </p>
-                        {r.nota && <p className="text-xs text-muted-foreground mt-0.5">{r.nota}</p>}
+            {results.length > 0 && primeiro && (
+              <Card className="rounded-2xl border-emerald-500/40">
+                <CardContent className="p-4 space-y-4">
+                  <div className="flex items-center gap-2 flex-wrap text-emerald-600">
+                    <CheckCircle2 className="h-5 w-5" />
+                    <p className="font-semibold">Arquivo gerado</p>
+                    {duracaoMs > 0 && <span className="text-xs text-muted-foreground">{textoConcluidoEm(duracaoMs)}</span>}
+                  </div>
+
+                  <ComparativoResultado
+                    original={files.length === 1 ? files[0] : null}
+                    resultadoNome={primeiro.name}
+                    resultadoBlob={primeiro.blob}
+                  />
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    {results.map((r, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3 rounded-xl border p-2.5">
+                        <div className="min-w-0">
+                          <p className="text-sm truncate">{r.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {r.bytesOriginal
+                              ? `${formatarBytes(r.bytesOriginal)} → ${formatarBytes(r.blob.size)} (${Math.max(0, Math.round((1 - r.blob.size / r.bytesOriginal) * 100))}% menor)`
+                              : formatarBytes(r.blob.size)}
+                          </p>
+                          {r.nota && <p className="text-xs text-muted-foreground mt-0.5">{r.nota}</p>}
+                        </div>
+                        <div className="flex gap-2 shrink-0">
+                          <Button size="sm" variant="ghost" onClick={() => setPrevia({ name: r.name, blob: r.blob })}>
+                            <Eye className="h-4 w-4 mr-1.5" /> Ampliar
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => saveAs(r.blob, r.name)}>
+                            <Download className="h-4 w-4 mr-1.5" /> Baixar
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex gap-2 shrink-0">
-                        <Button size="sm" variant="secondary" onClick={() => setPrevia({ name: r.name, blob: r.blob })}>
-                          <Eye className="h-4 w-4 mr-1.5" /> Ver prévia
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => saveAs(r.blob, r.name)}>
-                          <Download className="h-4 w-4 mr-1.5" /> Baixar
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
+                    ))}
+                  </div>
+
                   {results.length > 1 && (
-                    <>
+                    <div className="flex flex-wrap gap-2">
                       <Button onClick={baixarZip} disabled={zipando}>
                         {zipando ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <FileArchive className="h-4 w-4 mr-1.5" />}
                         Baixar tudo em ZIP
                       </Button>
                       <Button variant="outline" onClick={() => results.forEach((r) => saveAs(r.blob, r.name))}>
-                        Baixar arquivos separados
+                        Baixar separados
                       </Button>
-                    </>
+                    </div>
                   )}
-                  <Button variant="outline" onClick={reset}>Fazer outra operação</Button>
-                  <Button variant="ghost" onClick={() => { reset(); setTool(null); }}>Escolher outra ferramenta</Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
-      )}
+      </div>
 
       <ResultadoPreviewDialog
         alvo={previa}

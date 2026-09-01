@@ -160,7 +160,7 @@ function workerProprio(): pdfjs.PDFWorker {
     workerRotaDoc = new pdfjs.PDFWorker({
       name: `rotadoc-${Date.now()}`,
       port: new Worker(workerUrl as string, { type: "module" }),
-    });
+    } as unknown as ConstructorParameters<typeof pdfjs.PDFWorker>[0]);
   }
   return workerRotaDoc as pdfjs.PDFWorker;
 }
@@ -740,6 +740,70 @@ export async function renderThumbnails(file: File, onProgress?: Progress): Promi
   return thumbs;
 }
 
+/* ------------------- Visualizador reutilizável (preview) ----------------- */
+
+export interface DocumentoPreview {
+  numPages: number;
+  /** Renderiza uma página (0-based) em data URL JPEG. */
+  renderPagina(indice: number, escala?: number): Promise<string>;
+  /** Tamanho da página em pontos, já considerando rotação. */
+  tamanhoPagina(indice: number): Promise<{ largura: number; altura: number }>;
+  destroy(): Promise<void>;
+}
+
+/**
+ * Abre um PDF (ou imagem) uma única vez e permite renderizar páginas sob demanda,
+ * sem duplicar o documento inteiro na memória a cada zoom/navegação.
+ */
+export async function abrirPreview(file: File | Blob, password?: string): Promise<DocumentoPreview> {
+  const tipo = (file as File).type || "";
+  const nome = (file as File).name || "";
+  const ehImagem = /^image\//.test(tipo) || /\.(png|jpe?g|webp)$/i.test(nome);
+
+  if (ehImagem) {
+    const img = await imageBitmapFromFile(file);
+    const url = await new Promise<string>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => reject(new Error("Não foi possível ler a imagem"));
+      fr.readAsDataURL(file);
+    });
+    return {
+      numPages: 1,
+      renderPagina: async () => url,
+      tamanhoPagina: async () => ({ largura: img.width, altura: img.height }),
+      destroy: async () => {},
+    };
+  }
+
+  const pdf = await abrirPdfJs(file, password);
+  return {
+    numPages: pdf.numPages,
+    async renderPagina(indice: number, escala = 1) {
+      const page = await pdf.getPage(Math.min(Math.max(indice, 0), pdf.numPages - 1) + 1);
+      const viewport = page.getViewport({ scale: escala });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.ceil(viewport.width));
+      canvas.height = Math.max(1, Math.ceil(viewport.height));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas indisponível para renderizar o PDF");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
+      const url = canvas.toDataURL("image/jpeg", 0.82);
+      liberarCanvas(canvas);
+      return url;
+    },
+    async tamanhoPagina(indice: number) {
+      const page = await pdf.getPage(Math.min(Math.max(indice, 0), pdf.numPages - 1) + 1);
+      const vp = page.getViewport({ scale: 1 });
+      return { largura: vp.width, altura: vp.height };
+    },
+    destroy: async () => { await pdf.destroy(); },
+  };
+}
+
+
 /* --------------------------- 11. Numerar páginas ------------------------- */
 export type Posicao =
   | "rodape-centro"
@@ -766,6 +830,8 @@ export interface OpcoesNumeracao {
   tamanho?: number;
   /** Exibir "3 / 12" em vez de apenas "3". */
   comTotal?: boolean;
+  /** Posição livre (0..1 medida do topo-esquerda) definida arrastando no preview. */
+  ponto?: { x: number; y: number };
 }
 
 export async function numberPages(file: File, opts: OpcoesNumeracao): Promise<ResultFile> {
@@ -783,7 +849,12 @@ export async function numberPages(file: File, opts: OpcoesNumeracao): Promise<Re
     const numero = inicio + (i + 1 - aPartirDe);
     const label = comTotal ? `${numero} / ${ultimoNumero}` : `${numero}`;
     const tw = font.widthOfTextAtSize(label, size);
-    const { x, y } = coords(opts.posicao, page.getWidth(), page.getHeight(), tw, size);
+    const { x, y } = opts.ponto
+      ? {
+          x: Math.max(0, Math.min(page.getWidth() - tw, opts.ponto.x * page.getWidth() - tw / 2)),
+          y: Math.max(0, Math.min(page.getHeight() - size, (1 - opts.ponto.y) * page.getHeight() - size / 2)),
+        }
+      : coords(opts.posicao, page.getWidth(), page.getHeight(), tw, size);
     page.drawText(label, { x, y, size, font, color: rgb(0.35, 0.35, 0.35) });
   });
   return {
@@ -806,6 +877,8 @@ export interface OpcoesMarcaDagua {
   posicao?: PosicaoMarca;
   /** Páginas alvo, vazio = todas. */
   ranges?: string;
+  /** Centro livre (0..1 medido do topo-esquerda) definido arrastando no preview. */
+  ponto?: { x: number; y: number };
 }
 
 export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<ResultFile> {
@@ -836,7 +909,10 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
     const page = pages[i];
     const w = page.getWidth();
     const h = page.getHeight();
-    const yBase = posicao === "topo" ? h * 0.82 : posicao === "rodape" ? h * 0.12 : h / 2;
+    const yBase = opts.ponto
+      ? (1 - opts.ponto.y) * h
+      : posicao === "topo" ? h * 0.82 : posicao === "rodape" ? h * 0.12 : h / 2;
+    const xBase = opts.ponto ? opts.ponto.x * w : w / 2;
 
     if (img) {
       const s = Math.min((w * escala) / img.width, (h * escala) / img.height);
@@ -847,7 +923,7 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
       if (posicao === "ladrilho") {
         for (let y = ih / 2; y < h + ih; y += ih * 1.6) for (let x = iw / 2; x < w + iw; x += iw * 1.6) desenhar(x, y);
       } else {
-        desenhar(w / 2, yBase);
+        desenhar(xBase, yBase);
       }
       continue;
     }
@@ -870,7 +946,7 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
       const stepY = size * 5;
       for (let y = 0; y < h + stepY; y += stepY) for (let x = 0; x < w + stepX; x += stepX) desenhar(x, y);
     } else {
-      desenhar(w / 2, yBase);
+      desenhar(xBase, yBase);
     }
   }
 
