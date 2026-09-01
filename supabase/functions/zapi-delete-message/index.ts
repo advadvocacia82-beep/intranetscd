@@ -84,7 +84,7 @@ serve(async (req) => {
       const digits = String(conv.contact_phone).replace(/\D/g, "");
       const isGroup = digits.length > 15;
       const phones = isGroup ? [digits, `${digits}-group`] : [digits];
-      const owners = msg.is_from_contact ? ["false", "true"] : ["true", "false"];
+      const owners = msg!.is_from_contact ? ["false", "true"] : ["true", "false"];
       const base = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
 
       outer: for (const phone of phones) {
