@@ -127,7 +127,7 @@ serve(async (req) => {
       );
     }
 
-    await supabase.from("whatsapp_messages").delete().eq("id", messageId);
+    if (messageId) await supabase.from("whatsapp_messages").delete().eq("id", messageId);
 
     return json({ ok: true, deleted_for_everyone: true, attempts });
   } catch (e) {
