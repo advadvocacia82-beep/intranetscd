@@ -36,10 +36,9 @@ serve(async (req) => {
     const sector = sectorRaw === "comercial" ? "comercial" : "atendimento";
     if (!messageId) return json({ error: "messageId obrigatório" }, 400);
 
-    // Mensagem local + telefone da conversa
     const { data: msg, error: msgErr } = await supabase
       .from("whatsapp_messages")
-      .select("id, zapi_message_id, is_from_contact, conversation_id")
+      .select("id, zapi_message_id, channel_message_id, is_from_contact, conversation_id")
       .eq("id", messageId)
       .maybeSingle();
     if (msgErr) throw msgErr;
@@ -51,42 +50,69 @@ serve(async (req) => {
       .eq("id", msg.conversation_id)
       .maybeSingle();
 
-    let zapi: { ok: boolean; status?: number; body?: unknown } = { ok: false };
+    const zapiId = msg.zapi_message_id || msg.channel_message_id;
+    const attempts: unknown[] = [];
+    let deletedForEveryone = false;
 
-    if (msg.zapi_message_id && conv?.contact_phone) {
+    if (zapiId && conv?.contact_phone) {
       const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
       const INSTANCE_ID = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);
       const TOKEN = Deno.env.get(`ZAPI_TOKEN${SUFFIX}`);
       const CLIENT_TOKEN = Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
 
-      if (INSTANCE_ID && TOKEN && CLIENT_TOKEN) {
-        const phone = String(conv.contact_phone).replace(/\D/g, "");
-        const url =
-          `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}/messages` +
-          `?messageId=${encodeURIComponent(msg.zapi_message_id)}&phone=${phone}` +
-          `&owner=${msg.is_from_contact ? "false" : "true"}`;
-        try {
-          const res = await fetch(url, {
-            method: "DELETE",
-            headers: { "Client-Token": CLIENT_TOKEN },
-          });
-          const text = await res.text();
-          zapi = { ok: res.ok, status: res.status, body: text.slice(0, 300) };
-          console.log("[zapi-delete-message]", res.status, text.slice(0, 200));
-        } catch (e) {
-          console.error("[zapi-delete-message] falha Z-API", e);
+      if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
+        return json({ error: "Credenciais Z-API não configuradas" }, 503);
+      }
+
+      const digits = String(conv.contact_phone).replace(/\D/g, "");
+      const isGroup = digits.length > 15;
+      const phones = isGroup ? [digits, `${digits}-group`] : [digits];
+      const owners = msg.is_from_contact ? ["false", "true"] : ["true", "false"];
+      const base = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
+
+      outer: for (const phone of phones) {
+        for (const owner of owners) {
+          const url = `${base}/messages?messageId=${encodeURIComponent(zapiId)}&phone=${encodeURIComponent(phone)}&owner=${owner}`;
+          try {
+            const res = await fetch(url, {
+              method: "DELETE",
+              headers: { "Client-Token": CLIENT_TOKEN, "Content-Type": "application/json" },
+            });
+            const text = await res.text();
+            const ok = res.ok && /"value"\s*:\s*true/.test(text);
+            attempts.push({ phone, owner, status: res.status, body: text.slice(0, 200) });
+            console.log(`[zapi-delete-message] phone=${phone} owner=${owner} status=${res.status} body=${text.slice(0, 200)}`);
+            if (ok) {
+              deletedForEveryone = true;
+              break outer;
+            }
+          } catch (e) {
+            attempts.push({ phone, owner, error: String(e) });
+            console.error("[zapi-delete-message] falha Z-API", e);
+          }
         }
       }
+    } else {
+      attempts.push({ skipped: "sem zapi_message_id ou telefone" });
     }
 
-    // Remove localmente sempre (mensagem sai da conversa na intranet)
-    const { error: delErr } = await supabase
-      .from("whatsapp_messages")
-      .delete()
-      .eq("id", messageId);
-    if (delErr) throw delErr;
+    if (!deletedForEveryone) {
+      // Não remove localmente: mantém o histórico coerente com o WhatsApp
+      return json(
+        {
+          ok: false,
+          deleted_for_everyone: false,
+          error:
+            "O WhatsApp não permitiu apagar esta mensagem para todos (pode ter passado do prazo ou não ter sido enviada por este número).",
+          attempts,
+        },
+        409,
+      );
+    }
 
-    return json({ ok: true, deleted_local: true, zapi });
+    await supabase.from("whatsapp_messages").delete().eq("id", messageId);
+
+    return json({ ok: true, deleted_for_everyone: true, attempts });
   } catch (e) {
     console.error("[zapi-delete-message]", e);
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
