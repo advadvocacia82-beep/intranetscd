@@ -250,6 +250,11 @@ export default function JuridicoTarefas() {
   const [reportEnabled, setReportEnabled] = useState(false);
   const [reportConfigId, setReportConfigId] = useState<string | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewData, setPreviewData] = useState<any | null>(null);
+  const [previewColabId, setPreviewColabId] = useState<string>("");
+
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [sendTime, setSendTime] = useState("09:00");
   const [reprocessando, setReprocessando] = useState(false);
