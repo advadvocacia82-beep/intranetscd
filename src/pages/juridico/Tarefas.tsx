@@ -287,7 +287,7 @@ export default function JuridicoTarefas() {
     [activeColabs],
   );
   const validTasks = useMemo(() => {
-    if (nomesAtivos.size === 0) return allTasks;
+    if (colaboradores.length === 0) return allTasks; // ainda sem sincronização
     return allTasks.filter((t) => {
       if (!t.responsible) return false;
       return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
