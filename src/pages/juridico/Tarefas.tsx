@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
+import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox, isColaboradorValido, normalizarTelefoneBR } from "@/hooks/useColaboradoresAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
