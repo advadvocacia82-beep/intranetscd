@@ -142,18 +142,42 @@ Deno.serve(async (req) => {
       .map((t: any) => ({ ...t, responsible_user_ids: (t.responsible_user_ids || []).filter((id: number) => idsValidos.has(id)) }))
       .filter((t: any) => t.responsible_user_ids.length > 0);
 
-    const now = new Date();
-    const overdue: any[] = [];
-    const pending: any[] = [];
-    for (const t of validas) {
-      if (t.date_deadline && new Date(t.date_deadline) < now) overdue.push(t);
-      else pending.push(t);
-    }
-    overdue.sort((a, b) => new Date(a.date_deadline).getTime() - new Date(b.date_deadline).getTime());
-    pending.sort((a, b) => (a.date_deadline ? new Date(a.date_deadline).getTime() : Infinity)
-      - (b.date_deadline ? new Date(b.date_deadline).getTime() : Infinity));
+    // ── motor de prioridades (dedup por ID + ordenação determinística) ──
+    const classificadas = prepararTarefas(validas as any, hoje);
+    const totais = contar(classificadas);
+    const overdue = classificadas.filter((t) => t.dias !== null && t.dias < 0);
+    const pending = classificadas.filter((t) => !(t.dias !== null && t.dias < 0));
 
-    const { msg } = buildMessage(overdue, pending, nomePorId);
+    const msg = montarRelatorioGrupo(classificadas, nomePorId, hoje);
+
+    if (preview) {
+      // previews individuais (uma fila de trabalho por colaborador)
+      const individuais = validos.map((c) => {
+        const minhas = classificadas.filter((t) => t.responsaveis.includes(c.advbox_user_id));
+        return {
+          advbox_user_id: c.advbox_user_id,
+          nome: c.nome || `ID ${c.advbox_user_id}`,
+          total: minhas.length,
+          mensagem: minhas.length
+            ? montarRelatorioIndividual(c.nome || `ID ${c.advbox_user_id}`, minhas, hoje)
+            : "",
+        };
+      }).filter((i) => i.total > 0);
+      const escolhido = previewColab
+        ? individuais.find((i) => i.nome.toLowerCase().includes(previewColab.toLowerCase()))
+        : individuais[0];
+      return json({
+        preview: true,
+        data: hoje,
+        grupo: msg,
+        individual: escolhido || null,
+        individuais,
+        totais,
+        tarefas_consideradas: classificadas.length,
+        colaboradores_validos: validos.length,
+      });
+    }
+
 
     // ── envio ──
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
