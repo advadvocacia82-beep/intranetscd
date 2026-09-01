@@ -2,6 +2,13 @@
 // Sempre gera o relatório na hora do envio — nunca reaproveita conteúdo antigo.
 // Modos: { manual: true, groupId? } | { auto: true } (cron) | (sem body = manual da config)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  prepararTarefas,
+  contar,
+  montarRelatorioGrupo,
+  montarRelatorioIndividual,
+} from "../_shared/tarefas-prioridades.ts";
+
 
 const TZ = "America/Fortaleza";
 
