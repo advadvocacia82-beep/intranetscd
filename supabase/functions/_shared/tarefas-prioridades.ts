@@ -42,7 +42,7 @@ const RE_ESPERA =
   /aguard|acompanh|monitor|lembrete|coment[áa]rio|verificar andamento|ci[êe]ncia|arquiv|informa[cç][ãa]o do cliente/i;
 const RE_URGENTE = /urgent|imediat|prioridade m[áa]xima|hoje/i;
 
-const LIMITE_REVISAO = 120; // dias de atraso a partir dos quais a tarefa vai para revisão
+const LIMITE_REVISAO = 365; // atraso acima disso = registro histórico suspeito (revisão)
 
 export const NIVEL_META: Record<Nivel, { emoji: string; label: string }> = {
   critica: { emoji: "🔴", label: "Crítica" },
@@ -54,6 +54,16 @@ export const NIVEL_META: Record<Nivel, { emoji: string; label: string }> = {
 
 function limpar(v?: string | null): string {
   return (v || "").replace(/\s+/g, " ").trim();
+}
+
+/** Remove menções @usuario, prefixos de encaminhamento e traços iniciais. */
+function limparRuido(v: string): string {
+  return v
+    .replace(/@[\w.\-]+\s+encaminhou para\s+@?[\w.\-]+\s+em\s+[\d/: ]+/gi, " ")
+    .replace(/@[\w.\-]+/g, " ")
+    .replace(/^[\s\-–—:,.]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function diaLocal(iso: string, tz = "America/Fortaleza"): string {
@@ -83,7 +93,7 @@ export function rotuloTarefa(t: TarefaBruta): { rotulo: string; derivado: boolea
   const generico = !titulo || /^(coment[áa]rio|comment|obs|observa[cç][ãa]o|tarefa|andamento)s?\.?$/i.test(titulo);
   if (!generico) return { rotulo: titulo, derivado: false };
 
-  const texto = limpar(t.comments);
+  const texto = limparRuido(limpar(t.comments));
   if (texto) {
     const frase = texto.split(/(?<=[.;!?])\s|\n/)[0] || texto;
     const curto = frase.length > 110 ? `${frase.slice(0, 107).trim()}…` : frase;
