@@ -1058,7 +1058,7 @@ export default function JuridicoTarefas() {
                 const comProc = allTasks.filter((t) => t.process).length;
                 const semProc = allTasks.length - comProc;
                 const items = [
-                  { k: "Colaboradores ADVBOX", v: totalColabs },
+                  { k: "Colaboradores ativos (Intranet + ADVBOX)", v: totalColabs },
                   { k: "WhatsApp cadastrado", v: comWhats, danger: false },
                   { k: "WhatsApp ausente", v: semWhats, danger: semWhats > 0 },
                   { k: "Seu vínculo ADVBOX", v: myColab ? (myColab.nome || "OK") : "Sem vínculo", danger: !myColab },
@@ -1097,24 +1097,36 @@ export default function JuridicoTarefas() {
                   {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
                 </Button>
               </div>
-              {colaboradores.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-6 text-center">Sincronize com a ADVBOX para carregar colaboradores.</p>
+              {activeColabs.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">Sincronize para carregar os colaboradores ativos na Intranet e no ADVBOX.</p>
               ) : (
-                <Table>
-                  <TableHeader><TableRow className="text-xs">
-                    <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
-                  </TableRow></TableHeader>
-                  <TableBody>
-                    {colaboradores.map((c) => (
-                      <TableRow key={c.id} className="text-sm">
-                        <TableCell className="font-medium">{c.nome || "—"}</TableCell>
-                        <TableCell>{c.whatsapp ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{c.whatsapp}</Badge> : <span className="text-xs text-destructive">Não cadastrado</span>}</TableCell>
-                        <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
-                        <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <>
+                  <Table>
+                    <TableHeader><TableRow className="text-xs">
+                      <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
+                      <TableHead>Vínculo</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {activeColabs.map((c) => (
+                        <TableRow key={c.id} className="text-sm">
+                          <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                          <TableCell>{validatePhone(c.whatsapp).ok
+                            ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{validatePhone(c.whatsapp).normalized}</Badge>
+                            : <span className="text-xs text-destructive">{validatePhone(c.whatsapp).reason}</span>}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{c.whatsapp_origem || "—"}</TableCell>
+                          <TableCell><Badge variant="secondary" className="text-xs">Intranet + ADVBOX</Badge></TableCell>
+                          <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
+                          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {colaboradores.length > activeColabs.length && (
+                    <p className="text-xs text-muted-foreground">
+                      {colaboradores.length - activeColabs.length} registro(s) ocultos (inativos no ADVBOX ou sem usuário ativo na Intranet). O histórico é preservado.
+                    </p>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
