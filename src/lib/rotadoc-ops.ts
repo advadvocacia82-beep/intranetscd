@@ -1,11 +1,21 @@
 /**
  * RotaDoc — operações de PDF 100% no navegador (nenhum arquivo sai do computador).
+ *
+ * Todas as funções retornam um {@link ResultFile} com Blob real já gerado.
+ * Nenhuma operação devolve "sucesso" sem bytes válidos.
  */
 import { PDFDocument, degrees, rgb, StandardFonts } from "@cantoo/pdf-lib";
 import * as pdfjs from "pdfjs-dist";
 // @ts-ignore - vite resolve o worker como URL
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Document, ImageRun, Packer, PageOrientation, Paragraph } from "docx";
+import {
+  Document,
+  ImageRun,
+  Packer,
+  PageOrientation,
+  Paragraph,
+  TextRun,
+} from "docx";
 import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
@@ -19,6 +29,10 @@ export type Progress = (pct: number, label?: string) => void;
 export interface ResultFile {
   name: string;
   blob: Blob;
+  /** Tamanho do arquivo de entrada, quando relevante (ex.: compressão). */
+  bytesOriginal?: number;
+  /** Observação exibida ao usuário (ex.: motivo de não comprimir mais). */
+  nota?: string;
 }
 
 const buf = (f: File | Blob) => f.arrayBuffer();
@@ -33,13 +47,20 @@ const A4_PORTRAIT = { width: 595.28, height: 841.89 };
 const A4_LANDSCAPE = { width: 841.89, height: 595.28 };
 const IMAGE_MARGIN_PT = 24;
 
-function uint8ToBinary(bytes: Uint8Array): string {
-  let out = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    out += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return out;
+export function formatarBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+/** Remove caracteres perigosos/inválidos do nome do arquivo gerado. */
+export function sanitizarNome(nome: string): string {
+  return (nome || "documento")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120) || "documento";
 }
 
 function dataUrlToBytes(dataUrl: string): Uint8Array {
@@ -73,7 +94,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
   });
 }
 
-function imageBitmapFromFile(file: File): Promise<HTMLImageElement> {
+function imageBitmapFromFile(file: File | Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -83,7 +104,7 @@ function imageBitmapFromFile(file: File): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error(`Não foi possível ler a imagem ${file.name}`));
+      reject(new Error(`Não foi possível ler a imagem ${(file as File).name || ""}`.trim()));
     };
     img.src = url;
   });
@@ -113,12 +134,40 @@ async function normalizeImageForPdf(file: File): Promise<{ bytes: Uint8Array; wi
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, kind: "jpg" };
 }
 
-async function renderPdfPagesToCanvases(file: File, scale: number, onProgress?: Progress, label = "Renderizando página") {
+async function abrirPdfJs(file: File | Blob, password?: string) {
   const data = new Uint8Array(await buf(file));
-  const pdf = await pdfjs.getDocument({ data }).promise;
-  const pages: { canvas: HTMLCanvasElement; widthPt: number; heightPt: number }[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
+  try {
+    return await pdfjs.getDocument({ data, password }).promise;
+  } catch (e: any) {
+    throw traduzirErroPdf(e);
+  }
+}
+
+function traduzirErroPdf(e: any): Error {
+  const nome = String(e?.name || "");
+  const msg = String(e?.message || e || "");
+  if (nome === "PasswordException" || /password/i.test(msg)) {
+    return new Error("Este PDF está protegido por senha. Use a ferramenta “Proteger / remover senha” para desbloquear antes.");
+  }
+  if (nome === "InvalidPDFException" || /invalid pdf|Failed to parse|corrupt/i.test(msg)) {
+    return new Error("O arquivo não é um PDF válido ou está corrompido.");
+  }
+  return e instanceof Error ? e : new Error(msg || "Falha ao processar o arquivo");
+}
+
+async function renderPdfPagesToCanvases(
+  file: File,
+  scale: number,
+  onProgress?: Progress,
+  label = "Renderizando página",
+  indices?: number[],
+) {
+  const pdf = await abrirPdfJs(file);
+  const alvo = indices?.length ? indices : Array.from({ length: pdf.numPages }, (_, i) => i);
+  const pages: { canvas: HTMLCanvasElement; widthPt: number; heightPt: number; pageNumber: number }[] = [];
+  for (let k = 0; k < alvo.length; k++) {
+    const num = alvo[k] + 1;
+    const page = await pdf.getPage(num);
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
@@ -128,8 +177,8 @@ async function renderPdfPagesToCanvases(file: File, scale: number, onProgress?: 
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-    pages.push({ canvas, widthPt: viewport.width / scale, heightPt: viewport.height / scale });
-    onProgress?.((i / pdf.numPages) * 100, `${label} ${i}/${pdf.numPages}`);
+    pages.push({ canvas, widthPt: viewport.width / scale, heightPt: viewport.height / scale, pageNumber: num });
+    onProgress?.(((k + 1) / alvo.length) * 100, `${label} ${k + 1}/${alvo.length}`);
   }
   return pages;
 }
@@ -194,13 +243,13 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
 }
 
 export function baseName(name: string) {
-  return name.replace(/\.[^.]+$/, "");
+  return sanitizarNome(name.replace(/\.[^.]+$/, ""));
 }
 
 /** "1-3, 5, 8-10" → [0,1,2,4,7,8,9] (índices 0-based) */
 export function parsePageRanges(input: string, totalPages: number): number[] {
   const out = new Set<number>();
-  for (const part of input.split(/[,;]/)) {
+  for (const part of (input || "").split(/[,;]/)) {
     const t = part.trim();
     if (!t) continue;
     const m = t.match(/^(\d+)\s*-\s*(\d+)$/);
@@ -217,7 +266,12 @@ export function parsePageRanges(input: string, totalPages: number): number[] {
 }
 
 async function loadPdf(file: File | Blob, password?: string) {
-  return PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
+  if (file.size === 0) throw new Error("O arquivo está vazio.");
+  try {
+    return await PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
+  } catch (e: any) {
+    throw traduzirErroPdf(e);
+  }
 }
 
 export async function countPages(file: File) {
@@ -225,8 +279,53 @@ export async function countPages(file: File) {
   return doc.getPageCount();
 }
 
+export interface InfoArquivo {
+  paginas?: number;
+  protegido?: boolean;
+  erro?: string;
+}
+
+/** Metadados exibidos na interface: páginas e proteção por senha. */
+export async function inspecionarArquivo(file: File): Promise<InfoArquivo> {
+  const ehPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!ehPdf) return {};
+  if (file.size === 0) return { erro: "Arquivo vazio" };
+  try {
+    const doc = await PDFDocument.load(await buf(file), { ignoreEncryption: true });
+    return { paginas: doc.getPageCount(), protegido: (doc as any).isEncrypted === true };
+  } catch (e: any) {
+    const msg = traduzirErroPdf(e).message;
+    return { erro: msg, protegido: /senha/i.test(msg) };
+  }
+}
+
+/** Valida MIME/extensão contra a lista aceita pela ferramenta. */
+export function validarArquivo(file: File, accept: string): string | null {
+  if (file.size === 0) return `"${file.name}" está vazio.`;
+  if (file.size > MAX_FILE_BYTES) return `"${file.name}" tem mais de 100 MB.`;
+  const tokens = accept.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (!tokens.length) return null;
+  const tipo = (file.type || "").toLowerCase();
+  const nome = file.name.toLowerCase();
+  const ok = tokens.some((t) => {
+    if (t.startsWith(".")) return nome.endsWith(t);
+    if (t.endsWith("/*")) return tipo.startsWith(t.slice(0, -1));
+    return tipo === t;
+  });
+  return ok ? null : `"${file.name}" não é um formato aceito por esta ferramenta.`;
+}
+
+/** Empacota vários resultados em um único ZIP. */
+export async function zipResults(results: ResultFile[], nome: string): Promise<ResultFile> {
+  const zip = new JSZip();
+  results.forEach((r) => zip.file(sanitizarNome(r.name), r.blob));
+  const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  return { name: sanitizarNome(nome.endsWith(".zip") ? nome : `${nome}.zip`), blob };
+}
+
 /* ------------------------------- 1. Juntar ------------------------------- */
 export async function mergePdfs(files: File[], onProgress?: Progress): Promise<ResultFile> {
+  if (files.length < 2) throw new Error("Selecione pelo menos 2 PDFs");
   const out = await PDFDocument.create();
   for (let i = 0; i < files.length; i++) {
     const src = await loadPdf(files[i]);
@@ -234,6 +333,7 @@ export async function mergePdfs(files: File[], onProgress?: Progress): Promise<R
     pages.forEach((p) => out.addPage(p));
     onProgress?.(((i + 1) / files.length) * 100, `Juntando ${i + 1}/${files.length}`);
   }
+  if (out.getPageCount() === 0) throw new Error("Nenhuma página foi encontrada nos PDFs enviados");
   return { name: "documentos-juntos.pdf", blob: pdfBlob(await out.save()) };
 }
 
@@ -242,26 +342,24 @@ export async function splitPdf(
   file: File,
   ranges: string,
   mode: "extrair" | "separar",
+  onProgress?: Progress,
 ): Promise<ResultFile[]> {
   const src = await loadPdf(file);
   const total = src.getPageCount();
   const indices = ranges.trim() ? parsePageRanges(ranges, total) : src.getPageIndices();
-  if (!indices.length) throw new Error("Nenhuma página válida foi informada");
+  if (!indices.length) throw new Error(`Nenhuma página válida foi informada (o documento tem ${total} página(s))`);
 
   if (mode === "extrair") {
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, indices);
     pages.forEach((p) => out.addPage(p));
-    return [
-      {
-        name: `${baseName(file.name)}-paginas.pdf`,
-        blob: pdfBlob(await out.save()),
-      },
-    ];
+    onProgress?.(100, "Páginas extraídas");
+    return [{ name: `${baseName(file.name)}-paginas.pdf`, blob: pdfBlob(await out.save()) }];
   }
 
   const results: ResultFile[] = [];
-  for (const idx of indices) {
+  for (let i = 0; i < indices.length; i++) {
+    const idx = indices[i];
     const out = await PDFDocument.create();
     const [page] = await out.copyPages(src, [idx]);
     out.addPage(page);
@@ -269,29 +367,78 @@ export async function splitPdf(
       name: `${baseName(file.name)}-pagina-${idx + 1}.pdf`,
       blob: pdfBlob(await out.save()),
     });
+    onProgress?.(((i + 1) / indices.length) * 100, `Separando página ${i + 1}/${indices.length}`);
   }
   return results;
 }
 
 /* ------------------------------ 3. Comprimir ----------------------------- */
+/**
+ * Compressão real em duas etapas:
+ * 1. reestruturação sem perdas (object streams);
+ * 2. quando a qualidade escolhida permite, rasteriza as páginas em JPEG
+ *    reamostrado — o que reduz de fato PDFs digitalizados/com imagens.
+ * Sempre devolve o MENOR arquivo válido e informa os tamanhos.
+ */
 export async function compressPdf(
   file: File,
   quality: number,
   onProgress?: Progress,
 ): Promise<ResultFile> {
-  onProgress?.(15, "Preservando páginas originais");
+  const bytesOriginal = file.size;
+  onProgress?.(10, "Analisando estrutura do PDF");
   const src = await loadPdf(file);
-  onProgress?.(55, quality < 0.5 ? "Compressão segura ativada" : "Otimizando estrutura do PDF");
-  const bytes = await src.save({ useObjectStreams: true });
-  onProgress?.(100, "PDF preservado e otimizado");
+  const lossless = await src.save({ useObjectStreams: true });
+
+  let melhor: Uint8Array = lossless;
+  let nota = "Otimização sem perdas (texto e vetores preservados).";
+
+  if (quality < 0.9) {
+    try {
+      onProgress?.(25, "Reamostrando páginas");
+      // escala de renderização proporcional à qualidade escolhida
+      const escala = Math.max(0.7, Math.min(1.6, 0.7 + quality));
+      const pages = await renderPdfPagesToCanvases(file, escala, (p, l) => onProgress?.(25 + p * 0.55, l), "Comprimindo página");
+      const out = await PDFDocument.create();
+      for (const p of pages) {
+        const blob = await canvasToBlob(p.canvas, "image/jpeg", Math.max(0.3, Math.min(0.92, quality)));
+        const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+        const page = out.addPage([p.widthPt, p.heightPt]);
+        page.drawImage(img, { x: 0, y: 0, width: p.widthPt, height: p.heightPt });
+      }
+      if (out.getPageCount() > 0) {
+        const raster = await out.save({ useObjectStreams: true });
+        if (raster.byteLength < melhor.byteLength) {
+          melhor = raster;
+          nota = "Páginas reamostradas em JPEG para reduzir o tamanho.";
+        }
+      }
+    } catch (e) {
+      console.warn("[RotaDoc] rasterização não aplicada:", e);
+    }
+  }
+
+  onProgress?.(95, "Finalizando");
+  if (melhor.byteLength >= bytesOriginal) {
+    nota = "Este PDF já estava otimizado — mantivemos o arquivo íntegro para não perder qualidade.";
+  }
+  const final = melhor.byteLength < bytesOriginal ? melhor : new Uint8Array(await buf(file));
+  onProgress?.(100, "Concluído");
   return {
     name: `${baseName(file.name)}-comprimido.pdf`,
-    blob: pdfBlob(bytes),
+    blob: pdfBlob(final),
+    bytesOriginal,
+    nota,
   };
 }
 
 /* ---------------------------- 4. Word → PDF ------------------------------ */
 export async function wordToPdf(file: File, onProgress?: Progress): Promise<ResultFile> {
+  if (/\.doc$/i.test(file.name) && !/\.docx$/i.test(file.name)) {
+    throw new Error(
+      "Arquivos .doc (formato antigo do Word) não podem ser convertidos no navegador. Abra no Word e salve como .docx para converter aqui.",
+    );
+  }
   const pages = await renderDocxPages(file, onProgress);
   const pdf = await PDFDocument.create();
   for (const pageImage of pages) {
@@ -299,12 +446,81 @@ export async function wordToPdf(file: File, onProgress?: Progress): Promise<Resu
     const image = await pdf.embedPng(pageImage.bytes);
     page.drawImage(image, { x: 0, y: 0, width: pageImage.widthPt, height: pageImage.heightPt });
   }
+  if (pdf.getPageCount() === 0) throw new Error("O documento Word não gerou nenhuma página");
   onProgress?.(100, "PDF visualmente fiel gerado");
   return { name: `${baseName(file.name)}.pdf`, blob: pdfBlob(await pdf.save()) };
 }
 
 /* ---------------------------- 5. PDF → Word ------------------------------ */
-export async function pdfToWord(file: File, onProgress?: Progress): Promise<ResultFile> {
+export type ModoPdfWord = "editavel" | "fiel";
+
+interface LinhaTexto {
+  y: number;
+  x: number;
+  texto: string;
+}
+
+async function extrairLinhas(file: File, onProgress?: Progress): Promise<string[][]> {
+  const pdf = await abrirPdfJs(file);
+  const paginas: string[][] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const linhas: LinhaTexto[] = [];
+    for (const item of content.items as any[]) {
+      const texto = String(item.str ?? "");
+      if (!texto.trim()) continue;
+      const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
+      const x = item.transform?.[4] ?? 0;
+      const anterior = linhas.find((l) => Math.abs(l.y - y) < 3);
+      if (anterior) anterior.texto += (item.hasEOL ? " " : "") + texto;
+      else linhas.push({ y, x, texto });
+    }
+    linhas.sort((a, b) => b.y - a.y);
+    paginas.push(linhas.map((l) => l.texto.replace(/\s+/g, " ").trim()).filter(Boolean));
+    onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
+  }
+  return paginas;
+}
+
+export async function pdfToWord(
+  file: File,
+  modo: ModoPdfWord = "editavel",
+  onProgress?: Progress,
+): Promise<ResultFile> {
+  if (modo === "editavel") {
+    let paginas = await extrairLinhas(file, onProgress);
+    const temTexto = paginas.some((p) => p.join("").trim().length > 20);
+
+    if (!temTexto) {
+      // PDF escaneado → OCR em português para produzir texto editável
+      onProgress?.(20, "PDF escaneado detectado — aplicando OCR");
+      paginas = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.6, l));
+    }
+
+    const conteudoTotal = paginas.flat().join("").trim();
+    if (!conteudoTotal) {
+      throw new Error("Não foi possível extrair texto deste PDF. Use o modo “Cópia fiel (imagem)”.");
+    }
+
+    const sections = paginas.map((linhas, idx) => ({
+      properties: idx > 0 ? { page: {} } : {},
+      children: (linhas.length ? linhas : [""]).map(
+        (t) =>
+          new Paragraph({
+            spacing: { after: 120 },
+            children: [new TextRun({ text: t, font: "Arial", size: 24 })],
+          }),
+      ),
+    }));
+    const doc = new Document({
+      styles: { default: { document: { run: { font: "Arial", size: 24 } } } },
+      sections,
+    });
+    onProgress?.(100, "Word editável gerado");
+    return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
+  }
+
   const renderedPages = await renderPdfPagesToCanvases(file, 2.5, onProgress, "Preservando página");
   const sections = await Promise.all(renderedPages.map(async (page, i) => {
     const blob = await canvasToBlob(page.canvas, "image/png");
@@ -340,9 +556,7 @@ export async function pdfToWord(file: File, onProgress?: Progress): Promise<Resu
       ],
     };
   }));
-  const doc = new Document({
-    sections,
-  });
+  const doc = new Document({ sections });
   onProgress?.(100, "Word visualmente fiel gerado");
   return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
 }
@@ -366,6 +580,7 @@ export async function imagesToPdf(files: File[], onProgress?: Progress): Promise
     page.drawImage(img, { x: (page.getWidth() - w) / 2, y: (page.getHeight() - h) / 2, width: w, height: h });
     onProgress?.(((i + 1) / files.length) * 100, `Imagem ${i + 1}/${files.length}`);
   }
+  if (out.getPageCount() === 0) throw new Error("Nenhuma imagem válida foi enviada");
   return { name: "imagens.pdf", blob: pdfBlob(await out.save()) };
 }
 
@@ -373,13 +588,19 @@ export async function imagesToPdf(files: File[], onProgress?: Progress): Promise
 export async function pdfToImages(
   file: File,
   format: "jpeg" | "png",
+  ranges = "",
   onProgress?: Progress,
 ): Promise<ResultFile[]> {
-  const data = new Uint8Array(await buf(file));
-  const pdf = await pdfjs.getDocument({ data }).promise;
+  const pdf = await abrirPdfJs(file);
+  const alvo = ranges.trim()
+    ? parsePageRanges(ranges, pdf.numPages)
+    : Array.from({ length: pdf.numPages }, (_, i) => i);
+  if (!alvo.length) throw new Error(`Nenhuma página válida informada (o PDF tem ${pdf.numPages} página(s))`);
+
   const results: ResultFile[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
+  for (let k = 0; k < alvo.length; k++) {
+    const num = alvo[k] + 1;
+    const page = await pdf.getPage(num);
     const viewport = page.getViewport({ scale: format === "png" ? 3 : 2.5 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
@@ -390,8 +611,8 @@ export async function pdfToImages(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
     const blob = await canvasToBlob(canvas, `image/${format}`, format === "jpeg" ? 0.95 : undefined);
-    results.push({ name: `${baseName(file.name)}-pagina-${i}.${format === "jpeg" ? "jpg" : "png"}`, blob });
-    onProgress?.((i / pdf.numPages) * 100, `Página ${i}/${pdf.numPages}`);
+    results.push({ name: `${baseName(file.name)}-pagina-${num}.${format === "jpeg" ? "jpg" : "png"}`, blob });
+    onProgress?.(((k + 1) / alvo.length) * 100, `Página ${k + 1}/${alvo.length}`);
   }
   return results;
 }
@@ -401,9 +622,10 @@ export async function rotatePdf(file: File, angle: number, ranges: string): Prom
   const doc = await loadPdf(file);
   const total = doc.getPageCount();
   const targets = ranges.trim() ? parsePageRanges(ranges, total) : doc.getPageIndices();
+  if (!targets.length) throw new Error("Selecione ao menos uma página para girar");
   targets.forEach((i) => {
     const page = doc.getPage(i);
-    page.setRotation(degrees((page.getRotation().angle + angle) % 360));
+    page.setRotation(degrees(((page.getRotation().angle + angle) % 360 + 360) % 360));
   });
   return {
     name: `${baseName(file.name)}-girado.pdf`,
@@ -428,6 +650,9 @@ export async function removePages(file: File, ranges: string): Promise<ResultFil
 /* -------------------------- 10. Reordenar páginas ------------------------ */
 export async function reorderPages(file: File, order: number[]): Promise<ResultFile> {
   const src = await loadPdf(file);
+  if (!order.length) throw new Error("Ordem das páginas não definida");
+  const total = src.getPageCount();
+  if (order.some((i) => i < 0 || i >= total)) throw new Error("Ordem das páginas inválida");
   const out = await PDFDocument.create();
   const pages = await out.copyPages(src, order);
   pages.forEach((p) => out.addPage(p));
@@ -438,8 +663,7 @@ export async function reorderPages(file: File, order: number[]): Promise<ResultF
 }
 
 export async function renderThumbnails(file: File, onProgress?: Progress): Promise<string[]> {
-  const data = new Uint8Array(await buf(file));
-  const pdf = await pdfjs.getDocument({ data }).promise;
+  const pdf = await abrirPdfJs(file);
   const thumbs: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
@@ -466,23 +690,42 @@ export type Posicao =
   | "topo-direita"
   | "topo-esquerda";
 
-function coords(pos: Posicao, w: number, h: number, textWidth: number) {
+function coords(pos: Posicao, w: number, h: number, textWidth: number, size: number) {
   const m = 28;
   const x =
     pos.endsWith("centro") ? (w - textWidth) / 2 : pos.endsWith("direita") ? w - m - textWidth : m;
-  const y = pos.startsWith("topo") ? h - m : m / 1.4;
+  const y = pos.startsWith("topo") ? h - m - size * 0.2 : m / 1.4;
   return { x, y };
 }
 
-export async function numberPages(file: File, pos: Posicao): Promise<ResultFile> {
+export interface OpcoesNumeracao {
+  posicao: Posicao;
+  /** Primeira página que recebe número (1-based). */
+  aPartirDe?: number;
+  /** Número impresso na primeira página numerada. */
+  numeroInicial?: number;
+  tamanho?: number;
+  /** Exibir "3 / 12" em vez de apenas "3". */
+  comTotal?: boolean;
+}
+
+export async function numberPages(file: File, opts: OpcoesNumeracao): Promise<ResultFile> {
   const doc = await loadPdf(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const total = doc.getPageCount();
+  const aPartirDe = Math.min(Math.max(opts.aPartirDe ?? 1, 1), total);
+  const inicio = opts.numeroInicial ?? 1;
+  const size = Math.min(Math.max(opts.tamanho ?? 10, 6), 28);
+  const comTotal = opts.comTotal ?? true;
+  const ultimoNumero = inicio + (total - aPartirDe);
+
   doc.getPages().forEach((page, i) => {
-    const label = `${i + 1} / ${total}`;
-    const tw = font.widthOfTextAtSize(label, 10);
-    const { x, y } = coords(pos, page.getWidth(), page.getHeight(), tw);
-    page.drawText(label, { x, y, size: 10, font, color: rgb(0.35, 0.35, 0.35) });
+    if (i + 1 < aPartirDe) return;
+    const numero = inicio + (i + 1 - aPartirDe);
+    const label = comTotal ? `${numero} / ${ultimoNumero}` : `${numero}`;
+    const tw = font.widthOfTextAtSize(label, size);
+    const { x, y } = coords(opts.posicao, page.getWidth(), page.getHeight(), tw, size);
+    page.drawText(label, { x, y, size, font, color: rgb(0.35, 0.35, 0.35) });
   });
   return {
     name: `${baseName(file.name)}-numerado.pdf`,
@@ -491,43 +734,87 @@ export async function numberPages(file: File, pos: Posicao): Promise<ResultFile>
 }
 
 /* ---------------------------- 12. Marca d'água --------------------------- */
-export async function watermarkPdf(
-  file: File,
-  opts: { text?: string; image?: File | null; opacity: number; diagonal: boolean },
-): Promise<ResultFile> {
+export type PosicaoMarca = "centro" | "topo" | "rodape" | "ladrilho";
+
+export interface OpcoesMarcaDagua {
+  text?: string;
+  image?: File | null;
+  opacity: number;
+  /** Rotação em graus (0, 30, 45, 90…). */
+  rotacao?: number;
+  /** Escala relativa à largura da página (0.1 – 1). */
+  escala?: number;
+  posicao?: PosicaoMarca;
+  /** Páginas alvo, vazio = todas. */
+  ranges?: string;
+}
+
+export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<ResultFile> {
+  if (!opts.text?.trim() && !opts.image) throw new Error("Informe um texto ou envie uma imagem");
   const doc = await loadPdf(file);
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const total = doc.getPageCount();
+  const alvo = new Set(opts.ranges?.trim() ? parsePageRanges(opts.ranges, total) : doc.getPageIndices());
+  if (!alvo.size) throw new Error("Nenhuma página válida foi informada");
+
+  const rotacao = opts.rotacao ?? 45;
+  const escala = Math.min(Math.max(opts.escala ?? 0.5, 0.1), 1);
+  const posicao = opts.posicao ?? "centro";
+
   let img: any = null;
   if (opts.image) {
     const bytes = new Uint8Array(await buf(opts.image));
-    img = /png/i.test(opts.image.type) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+    try {
+      img = /png/i.test(opts.image.type) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+    } catch {
+      throw new Error("A imagem da marca d'água deve ser PNG ou JPG válido");
+    }
   }
-  for (const page of doc.getPages()) {
+
+  const pages = doc.getPages();
+  for (let i = 0; i < pages.length; i++) {
+    if (!alvo.has(i)) continue;
+    const page = pages[i];
     const w = page.getWidth();
     const h = page.getHeight();
+    const yBase = posicao === "topo" ? h * 0.82 : posicao === "rodape" ? h * 0.12 : h / 2;
+
     if (img) {
-      const scale = Math.min((w * 0.5) / img.width, (h * 0.5) / img.height);
-      page.drawImage(img, {
-        x: (w - img.width * scale) / 2,
-        y: (h - img.height * scale) / 2,
-        width: img.width * scale,
-        height: img.height * scale,
-        opacity: opts.opacity,
-      });
-    } else if (opts.text) {
-      const size = Math.min(60, (w * 1.2) / Math.max(opts.text.length, 6));
-      const tw = font.widthOfTextAtSize(opts.text, size);
-      page.drawText(opts.text, {
-        x: (w - tw) / 2,
-        y: h / 2,
+      const s = Math.min((w * escala) / img.width, (h * escala) / img.height);
+      const iw = img.width * s;
+      const ih = img.height * s;
+      const desenhar = (cx: number, cy: number) =>
+        page.drawImage(img, { x: cx - iw / 2, y: cy - ih / 2, width: iw, height: ih, opacity: opts.opacity, rotate: degrees(rotacao) });
+      if (posicao === "ladrilho") {
+        for (let y = ih / 2; y < h + ih; y += ih * 1.6) for (let x = iw / 2; x < w + iw; x += iw * 1.6) desenhar(x, y);
+      } else {
+        desenhar(w / 2, yBase);
+      }
+      continue;
+    }
+
+    const texto = opts.text!.trim();
+    const size = Math.max(8, Math.min(140, (w * escala * 1.9) / Math.max(texto.length, 5)));
+    const tw = font.widthOfTextAtSize(texto, size);
+    const desenhar = (cx: number, cy: number) =>
+      page.drawText(texto, {
+        x: cx - tw / 2,
+        y: cy - size / 2,
         size,
         font,
         color: rgb(0.5, 0.5, 0.5),
         opacity: opts.opacity,
-        rotate: opts.diagonal ? degrees(45) : degrees(0),
+        rotate: degrees(rotacao),
       });
+    if (posicao === "ladrilho") {
+      const stepX = tw * 0.75 + size;
+      const stepY = size * 5;
+      for (let y = 0; y < h + stepY; y += stepY) for (let x = 0; x < w + stepX; x += stepX) desenhar(x, y);
+    } else {
+      desenhar(w / 2, yBase);
     }
   }
+
   return {
     name: `${baseName(file.name)}-marca-dagua.pdf`,
     blob: pdfBlob(await doc.save()),
@@ -536,19 +823,31 @@ export async function watermarkPdf(
 
 /* ------------------------- 13. Senha (proteger/remover) ------------------ */
 export async function protectPdf(file: File, password: string): Promise<ResultFile> {
+  if (!password || password.length < 4) throw new Error("Use uma senha com pelo menos 4 caracteres");
   const doc = await loadPdf(file);
-  doc.encrypt({ userPassword: password, ownerPassword: password });
+  (doc as any).encrypt({ userPassword: password, ownerPassword: password });
+  const bytes = await doc.save();
+  if (!bytes.byteLength) throw new Error("Falha ao gerar o PDF protegido");
   return {
     name: `${baseName(file.name)}-protegido.pdf`,
-    blob: pdfBlob(await doc.save()),
+    blob: pdfBlob(bytes),
   };
 }
 
 export async function unlockPdf(file: File, password: string): Promise<ResultFile> {
-  const src = await PDFDocument.load(await buf(file), { password });
+  if (!password) throw new Error("Informe a senha atual do PDF");
+  let src: PDFDocument;
+  try {
+    src = await PDFDocument.load(await buf(file), { password });
+  } catch (e: any) {
+    const msg = String(e?.message || "");
+    if (/password|encrypt/i.test(msg)) throw new Error("Senha incorreta. Confira e tente novamente.");
+    throw traduzirErroPdf(e);
+  }
   const out = await PDFDocument.create();
   const pages = await out.copyPages(src, src.getPageIndices());
   pages.forEach((p) => out.addPage(p));
+  if (out.getPageCount() === 0) throw new Error("Não foi possível ler as páginas do PDF");
   return {
     name: `${baseName(file.name)}-sem-senha.pdf`,
     blob: pdfBlob(await out.save()),
@@ -556,47 +855,147 @@ export async function unlockPdf(file: File, password: string): Promise<ResultFil
 }
 
 /* --------------------------------- 14. OCR ------------------------------- */
-export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultFile> {
+interface PalavraOcr {
+  texto: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function extrairPalavras(data: any): PalavraOcr[] {
+  const palavras: PalavraOcr[] = [];
+  const push = (w: any) => {
+    const texto = String(w?.text ?? "").trim();
+    const bbox = w?.bbox;
+    if (!texto || !bbox) return;
+    palavras.push({ texto, x0: bbox.x0, y0: bbox.y0, x1: bbox.x1, y1: bbox.y1 });
+  };
+  if (Array.isArray(data?.words) && data.words.length) data.words.forEach(push);
+  else {
+    for (const block of data?.blocks ?? []) {
+      for (const par of block?.paragraphs ?? []) {
+        for (const line of par?.lines ?? []) {
+          for (const w of line?.words ?? []) push(w);
+        }
+      }
+    }
+  }
+  return palavras;
+}
+
+async function paginasComoImagens(
+  file: File,
+  onProgress?: Progress,
+): Promise<{ blob: Blob; widthPt: number; heightPt: number; pxWidth: number; pxHeight: number }[]> {
+  const ehPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
+  if (!ehPdf) {
+    const img = await imageBitmapFromFile(file);
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0);
+    const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
+    onProgress?.(100, "Imagem preparada");
+    return [{ blob, widthPt: w * POINTS_PER_CSS_PX, heightPt: h * POINTS_PER_CSS_PX, pxWidth: w, pxHeight: h }];
+  }
+
+  const pages = await renderPdfPagesToCanvases(file, 2, onProgress, "Preparando página");
+  return await Promise.all(
+    pages.map(async (p) => ({
+      blob: await canvasToBlob(p.canvas, "image/jpeg", 0.9),
+      widthPt: p.widthPt,
+      heightPt: p.heightPt,
+      pxWidth: p.canvas.width,
+      pxHeight: p.canvas.height,
+    })),
+  );
+}
+
+/** OCR devolvendo apenas o texto (usado no PDF → Word de documentos escaneados). */
+async function ocrTextoPorPagina(file: File, onProgress?: Progress): Promise<string[][]> {
   const { createWorker } = await import("tesseract.js");
+  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.3, l));
   const worker = await createWorker("por");
   try {
-    const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
-    const images: string[] = [];
-    if (isPdf) {
-      const data = new Uint8Array(await buf(file));
-      const pdf = await pdfjs.getDocument({ data }).promise;
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        const viewport = page.getViewport({ scale: 2 });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext("2d")!;
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-        images.push(canvas.toDataURL("image/jpeg", 0.9));
-        onProgress?.((i / pdf.numPages) * 40, `Preparando página ${i}/${pdf.numPages}`);
+    const out: string[][] = [];
+    for (let i = 0; i < imagens.length; i++) {
+      const res: any = await worker.recognize(imagens[i].blob);
+      const texto = String(res?.data?.text ?? "");
+      out.push(texto.split(/\n+/).map((l) => l.trim()).filter(Boolean));
+      onProgress?.(30 + ((i + 1) / imagens.length) * 70, `Reconhecendo texto ${i + 1}/${imagens.length}`);
+    }
+    return out;
+  } finally {
+    await worker.terminate();
+  }
+}
+
+/**
+ * PDF pesquisável: mantém a imagem original de cada página e desenha por cima
+ * uma camada de texto invisível (opacidade 0) posicionada nas coordenadas
+ * reconhecidas — permite selecionar, copiar e pesquisar sem alterar o visual.
+ */
+export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultFile> {
+  const { createWorker } = await import("tesseract.js");
+  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.35, l));
+  const worker = await createWorker("por");
+  try {
+    const out = await PDFDocument.create();
+    const font = await out.embedFont(StandardFonts.Helvetica);
+    let totalPalavras = 0;
+
+    for (let i = 0; i < imagens.length; i++) {
+      const img = imagens[i];
+      const page = out.addPage([img.widthPt, img.heightPt]);
+      const embedded = await out.embedJpg(new Uint8Array(await img.blob.arrayBuffer()));
+      page.drawImage(embedded, { x: 0, y: 0, width: img.widthPt, height: img.heightPt });
+
+      const res: any = await worker.recognize(img.blob, {}, { blocks: true, text: true } as any);
+      const palavras = extrairPalavras(res?.data);
+      const escalaX = img.widthPt / img.pxWidth;
+      const escalaY = img.heightPt / img.pxHeight;
+
+      if (palavras.length) {
+        totalPalavras += palavras.length;
+        for (const p of palavras) {
+          const alturaPt = Math.max(4, (p.y1 - p.y0) * escalaY);
+          const larguraPt = Math.max(1, (p.x1 - p.x0) * escalaX);
+          const limpo = p.texto.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
+          if (!limpo) continue;
+          let size = alturaPt * 0.85;
+          const medida = font.widthOfTextAtSize(limpo, size) || 1;
+          size = Math.max(2, Math.min(size, (size * larguraPt) / medida));
+          page.drawText(limpo, {
+            x: p.x0 * escalaX,
+            y: img.heightPt - p.y1 * escalaY + alturaPt * 0.15,
+            size,
+            font,
+            color: rgb(0, 0, 0),
+            opacity: 0,
+          });
+        }
+      } else {
+        const texto = String(res?.data?.text ?? "").replace(/[^\x20-\x7E\u00A0-\u00FF\s]/g, "").trim();
+        if (texto) {
+          totalPalavras += texto.split(/\s+/).length;
+          page.drawText(texto, { x: 4, y: 4, size: 6, font, color: rgb(0, 0, 0), opacity: 0, maxWidth: img.widthPt - 8 });
+        }
       }
-    } else {
-      images.push(URL.createObjectURL(file));
+      onProgress?.(35 + ((i + 1) / imagens.length) * 65, `Reconhecendo texto ${i + 1}/${imagens.length}`);
     }
 
-    const merged = await PDFDocument.create();
-    for (let i = 0; i < images.length; i++) {
-      const res: any = await worker.recognize(images[i], {}, { pdf: true } as any);
-      const pdfBytes: number[] | Uint8Array | undefined = res?.data?.pdf;
-      if (pdfBytes) {
-        const part = await PDFDocument.load(new Uint8Array(pdfBytes as any));
-        const pages = await merged.copyPages(part, part.getPageIndices());
-        pages.forEach((p) => merged.addPage(p));
-      }
-      onProgress?.(40 + ((i + 1) / images.length) * 60, `Reconhecendo texto ${i + 1}/${images.length}`);
-    }
-    if (merged.getPageCount() === 0) throw new Error("Não foi possível reconhecer texto no arquivo");
+    if (out.getPageCount() === 0) throw new Error("Não foi possível processar as páginas do arquivo");
+    if (totalPalavras === 0) throw new Error("Nenhum texto foi reconhecido neste documento");
     return {
       name: `${baseName(file.name)}-pesquisavel.pdf`,
-      blob: pdfBlob(await merged.save()),
+      blob: pdfBlob(await out.save()),
+      nota: `${totalPalavras} palavras reconhecidas e pesquisáveis.`,
     };
   } finally {
     await worker.terminate();
@@ -614,7 +1013,12 @@ export async function signPdf(
 ): Promise<ResultFile> {
   const doc = await loadPdf(file);
   const bytes = new Uint8Array(await buf(signature));
-  const img = /png/i.test(signature.type) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  let img: any;
+  try {
+    img = /png/i.test(signature.type) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  } catch {
+    throw new Error("A assinatura deve ser uma imagem PNG ou JPG válida");
+  }
   const target = doc.getPage(Math.min(Math.max(page - 1, 0), doc.getPageCount() - 1));
   const pw = target.getWidth();
   const ph = target.getHeight();
@@ -625,4 +1029,15 @@ export async function signPdf(
     name: `${baseName(file.name)}-assinado.pdf`,
     blob: pdfBlob(await doc.save()),
   };
+}
+
+/** Extrai apenas 1 página para gerar prévias rápidas de numeração/marca d'água. */
+export async function extrairPaginaParaPrevia(file: File, indice = 0): Promise<File> {
+  const src = await loadPdf(file);
+  const out = await PDFDocument.create();
+  const idx = Math.min(Math.max(indice, 0), src.getPageCount() - 1);
+  const [p] = await out.copyPages(src, [idx]);
+  out.addPage(p);
+  const bytes = await out.save();
+  return new File([bytes as unknown as BlobPart], file.name, { type: "application/pdf" });
 }
