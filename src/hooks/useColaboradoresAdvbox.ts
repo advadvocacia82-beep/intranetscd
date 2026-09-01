@@ -15,6 +15,9 @@ export interface ColaboradorAdvbox {
   intranet_user_id: string | null;
   intranet_ativo: boolean;
   vinculo_origem: string | null;
+  advbox_vinculo_origem: string | null;
+  vinculo_confirmado: boolean | null;
+  cpf: string | null;
   whatsapp_origem: string | null;
   last_sync_at: string | null;
   receber_alertas: boolean;

@@ -1334,7 +1334,7 @@ export default function JuridicoTarefas() {
           <DiagnosticoEnvioWhatsapp
             colaboradores={activeColabs}
             allTasks={allTasks}
-            findColab={findColab}
+            findColabForTask={findColabForTask}
           />
 
           {/* Logs Individuais por Colaborador */}
@@ -1537,8 +1537,8 @@ export default function JuridicoTarefas() {
 
 /* ── Diagnóstico de Envio WhatsApp ── */
 function DiagnosticoEnvioWhatsapp({
-  colaboradores, allTasks, findColab,
-}: { colaboradores: any[]; allTasks: Task[]; findColab: (name: string) => any }) {
+  colaboradores, allTasks, findColabForTask,
+}: { colaboradores: any[]; allTasks: Task[]; findColabForTask: (t: Task) => any }) {
   const stats = useMemo(() => {
     const totalColabs = colaboradores.length;
     const comWpp = colaboradores.filter((c) => validatePhone(c.whatsapp).ok).length;
@@ -1559,7 +1559,7 @@ function DiagnosticoEnvioWhatsapp({
       if (c) tasksPerColab.set(c.id, (tasksPerColab.get(c.id) || 0) + 1);
     });
     return { totalColabs, comWpp, semWpp, totalTasks, semResp, taskColabIssues, tasksPerColab };
-  }, [colaboradores, allTasks, findColab]);
+  }, [colaboradores, allTasks, findColabForTask]);
 
   const { data: enviosStats } = useQuery({
     queryKey: ["diag-envios-stats"],
