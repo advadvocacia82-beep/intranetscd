@@ -1688,7 +1688,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
             <SelectTrigger className="w-[220px] h-9 text-sm"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os colaboradores</SelectItem>
-              {activeColabs.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome || "Sem nome"}</SelectItem>)}
+              {colaboradores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome || "Sem nome"}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
