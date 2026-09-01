@@ -60,7 +60,7 @@ export function PdfPreview({
 
   const indice = paginaAtual ?? interna;
   const irPara = useCallback(
-    (i: number) => { onPaginaChange ? onPaginaChange(i) : setInterna(i); },
+    (i: number) => { if (onPaginaChange) onPaginaChange(i); else setInterna(i); },
     [onPaginaChange],
   );
 
@@ -84,7 +84,6 @@ export function PdfPreview({
       .catch((e) => { if (ativo) setErro((e as { message?: string })?.message || "Não foi possível abrir a prévia"); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; void atual?.destroy(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arquivo, senha, versao]);
 
   // Garante índice válido
