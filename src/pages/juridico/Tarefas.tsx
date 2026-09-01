@@ -27,6 +27,32 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { UserCheck, ListFilter, Activity } from "lucide-react";
+import {
+  prepararTarefas,
+  montarRelatorioIndividual,
+  hojeLocalISO,
+  type TarefaBruta,
+} from "@/lib/tarefas/prioridades";
+
+/** Converte a Task da tela para o formato do motor de prioridades. */
+const toBruta = (t: Task): TarefaBruta => ({
+  advbox_task_id: t.advboxTaskId || t.id,
+  task: t.task,
+  comments: t.comments,
+  customers_display: t.customer,
+  process_number: t.process,
+  date_deadline: t.deadline ? t.deadline.toISOString() : null,
+  status: t.status,
+  responsible: t.responsible,
+  responsible_user_ids: t.responsibleIds,
+});
+
+/** Relatório operacional (PV) de um colaborador a partir das tarefas da tela. */
+export function montarMensagemColaborador(nome: string, tarefas: Task[]): string {
+  const hoje = hojeLocalISO();
+  return montarRelatorioIndividual(nome, prepararTarefas(tarefas.map(toBruta), hoje), hoje);
+}
+
 
 /* ── types ── */
 type Task = {
