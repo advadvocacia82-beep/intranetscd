@@ -467,7 +467,7 @@ export default function JuridicoTarefas() {
     }
     setSendingId(t.id);
     const mensagem = buildMsg(t);
-    const r = await sendWppRaw(c.whatsapp, mensagem);
+    const r = await sendWppRaw(phoneCheck.normalized, mensagem);
     const result = buildResult(t, c, r.ok ? "enviado" : "erro", {
       httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
       payload: r.payload, response: r.body,
@@ -511,7 +511,7 @@ export default function JuridicoTarefas() {
         }
       }
       const mensagem = buildMsg(t);
-      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       results.push(buildResult(t, c, r.ok ? "enviado" : "erro", {
         httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
         payload: r.payload, response: r.body,
@@ -626,7 +626,7 @@ export default function JuridicoTarefas() {
       ].filter(Boolean).join("\n")).join("\n\n");
       const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
 
-      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       const baseExtra = {
         httpStatus: r.status, httpStatusText: r.statusText,
         errorMessage: r.errorMessage || undefined,
