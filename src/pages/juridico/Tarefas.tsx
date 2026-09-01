@@ -445,7 +445,7 @@ export default function JuridicoTarefas() {
       const c = colabPorAdvId.get(id);
       if (c) return c;
     }
-    return findColabForTask(t);
+    return findColab(t.responsible);
   };
 
   const buildResult = (t: Task, c: any, status: SendResult["status"], extra: Partial<SendResult> = {}): SendResult => ({
