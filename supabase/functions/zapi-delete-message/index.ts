@@ -87,7 +87,7 @@ serve(async (req) => {
         }
         results.push({ id, ok, preview: text.slice(0, 60), body: dt.slice(0, 120) });
       }
-      return json({ ok: true, mode: "purge", scanned: list.length, results });
+      return json({ ok: true, mode: "purge", scanned: list.length, results, fetchDebug });
     }
 
     if (!messageId && !(rawZapiId && rawPhone)) {
