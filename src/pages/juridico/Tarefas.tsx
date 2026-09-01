@@ -398,13 +398,23 @@ export default function JuridicoTarefas() {
     } finally {
       setSyncing(false);
     }
-  }, [qc]);
+  }, [qc, syncColab]);
 
   const toggle = (id: string) => setCheckedIds((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  /** Resolve o colaborador VÁLIDO do responsável da tarefa (nome exato → primeiro+último nome). */
   const findColab = (name: string) => {
-    const n = norm(name); if (!n) return null;
-    return colaboradores.find((c) => { const cn = norm(c.nome || ""); return cn && (cn.includes(n) || n.includes(cn)); });
+    const n = norm(name);
+    if (!n) return null;
+    const exact = activeColabs.find((c) => norm(c.nome || "") === n);
+    if (exact) return exact;
+    const key = (v: string) => {
+      const parts = norm(v).split(" ").filter((p) => p.length > 2);
+      return parts.length ? `${parts[0]}|${parts[parts.length - 1]}` : "";
+    };
+    const k = key(name);
+    if (!k) return null;
+    return activeColabs.find((c) => key(c.nome || "") === k) || null;
   };
 
   const buildResult = (t: Task, c: any, status: SendResult["status"], extra: Partial<SendResult> = {}): SendResult => ({
