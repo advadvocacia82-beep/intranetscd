@@ -1236,13 +1236,13 @@ export default function JuridicoTarefas() {
 
           {/* Diagnóstico de Envio WhatsApp */}
           <DiagnosticoEnvioWhatsapp
-            colaboradores={colaboradores}
+            colaboradores={activeColabs}
             allTasks={allTasks}
             findColab={findColab}
           />
 
           {/* Logs Individuais por Colaborador */}
-          <EnviosPorColaboradorCard colaboradores={colaboradores} />
+          <EnviosPorColaboradorCard colaboradores={activeColabs} />
         </TabsContent>
 
       </Tabs>
@@ -1688,7 +1688,7 @@ function EnviosPorColaboradorCard({ colaboradores }: { colaboradores: any[] }) {
             <SelectTrigger className="w-[220px] h-9 text-sm"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os colaboradores</SelectItem>
-              {colaboradores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome || "Sem nome"}</SelectItem>)}
+              {activeColabs.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome || "Sem nome"}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
