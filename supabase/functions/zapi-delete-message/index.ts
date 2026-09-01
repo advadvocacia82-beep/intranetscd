@@ -83,7 +83,8 @@ serve(async (req) => {
 
       const digits = String(conv.contact_phone).replace(/\D/g, "");
       const isGroup = digits.length > 15;
-      const phones = isGroup ? [digits, `${digits}-group`] : [digits];
+      // Grupos exigem o sufixo "-group" no parâmetro phone da Z-API
+      const phones = isGroup ? [`${digits}-group`, digits] : [digits];
       const owners = msg!.is_from_contact ? ["false", "true"] : ["true", "false"];
       const base = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
 
