@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox } from "@/hooks/useColaboradoresAdvbox";
+import { useColaboradoresAdvbox, useUpdateColaborador, useSyncColaboradoresAdvbox, isColaboradorValido, normalizarTelefoneBR } from "@/hooks/useColaboradoresAdvbox";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, type ExportColumn } from "@/lib/export-utils";
@@ -68,14 +68,13 @@ function dlMeta(d: Date | null) {
   return { label: `${diff}d`, cls: "bg-muted text-muted-foreground", overdue: false };
 }
 
-/** Validates a Brazilian-style WhatsApp number. Returns normalized digits or a reason for failure. */
+/** Valida e normaliza um WhatsApp brasileiro para o padrão 55 + DDD + número. */
 function validatePhone(raw: string | null | undefined): { ok: boolean; normalized: string; reason: string } {
   const digits = (raw || "").replace(/\D/g, "");
   if (!digits) return { ok: false, normalized: "", reason: "Telefone vazio" };
-  if (digits.length < 10) return { ok: false, normalized: digits, reason: `Telefone muito curto (${digits.length} dígitos)` };
-  if (digits.length > 13) return { ok: false, normalized: digits, reason: `Telefone muito longo (${digits.length} dígitos)` };
-  // Brazilian numbers should start with 55 when full; if 10-11 digits, accept (DDD+number)
-  return { ok: true, normalized: digits, reason: "" };
+  const norm55 = normalizarTelefoneBR(raw);
+  if (!norm55) return { ok: false, normalized: digits, reason: `Telefone inválido (${digits.length} dígitos)` };
+  return { ok: true, normalized: norm55, reason: "" };
 }
 
 /** Sends a WhatsApp message via the edge function and returns the FULL raw HTTP response details. Never throws. */
@@ -270,9 +269,9 @@ export default function JuridicoTarefas() {
     })),
   [cachedData]);
 
-  /* active collaborators from DB for the dropdown */
+  /* colaboradores válidos = ativos na Intranet E ativos no ADVBox */
   const activeColabs = useMemo(() =>
-    colaboradores.filter((c) => c.ativo).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
+    colaboradores.filter(isColaboradorValido).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
   [colaboradores]);
 
   /* helper: check if a task's responsible field contains a given collaborator name */
@@ -288,12 +287,12 @@ export default function JuridicoTarefas() {
     [activeColabs],
   );
   const validTasks = useMemo(() => {
-    if (nomesAtivos.size === 0) return allTasks;
+    if (colaboradores.length === 0) return allTasks; // ainda sem sincronização
     return allTasks.filter((t) => {
       if (!t.responsible) return false;
       return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
     });
-  }, [allTasks, nomesAtivos]);
+  }, [allTasks, nomesAtivos, colaboradores.length]);
 
 
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
@@ -369,6 +368,13 @@ export default function JuridicoTarefas() {
   const syncFromAdvbox = useCallback(async () => {
     setSyncing(true);
     try {
+      // 1) colaboradores (vínculo Intranet ↔ ADVBox, telefones, inativos)
+      try {
+        await syncColab.mutateAsync();
+      } catch (e) {
+        console.error("[Tarefas] sync colaboradores:", e);
+      }
+      // 2) tarefas
       const { data, error } = await supabase.functions.invoke("advbox-sync-history");
       if (error) {
         const ctxStatus = (error as any)?.context?.status;
@@ -392,13 +398,23 @@ export default function JuridicoTarefas() {
     } finally {
       setSyncing(false);
     }
-  }, [qc]);
+  }, [qc, syncColab]);
 
   const toggle = (id: string) => setCheckedIds((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  /** Resolve o colaborador VÁLIDO do responsável da tarefa (nome exato → primeiro+último nome). */
   const findColab = (name: string) => {
-    const n = norm(name); if (!n) return null;
-    return colaboradores.find((c) => { const cn = norm(c.nome || ""); return cn && (cn.includes(n) || n.includes(cn)); });
+    const n = norm(name);
+    if (!n) return null;
+    const exact = activeColabs.find((c) => norm(c.nome || "") === n);
+    if (exact) return exact;
+    const key = (v: string) => {
+      const parts = norm(v).split(" ").filter((p) => p.length > 2);
+      return parts.length ? `${parts[0]}|${parts[parts.length - 1]}` : "";
+    };
+    const k = key(name);
+    if (!k) return null;
+    return activeColabs.find((c) => key(c.nome || "") === k) || null;
   };
 
   const buildResult = (t: Task, c: any, status: SendResult["status"], extra: Partial<SendResult> = {}): SendResult => ({
@@ -468,7 +484,7 @@ export default function JuridicoTarefas() {
     }
     setSendingId(t.id);
     const mensagem = buildMsg(t);
-    const r = await sendWppRaw(c.whatsapp, mensagem);
+    const r = await sendWppRaw(phoneCheck.normalized, mensagem);
     const result = buildResult(t, c, r.ok ? "enviado" : "erro", {
       httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
       payload: r.payload, response: r.body,
@@ -512,7 +528,7 @@ export default function JuridicoTarefas() {
         }
       }
       const mensagem = buildMsg(t);
-      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       results.push(buildResult(t, c, r.ok ? "enviado" : "erro", {
         httpStatus: r.status, httpStatusText: r.statusText, errorMessage: r.errorMessage || undefined,
         payload: r.payload, response: r.body,
@@ -627,7 +643,7 @@ export default function JuridicoTarefas() {
       ].filter(Boolean).join("\n")).join("\n\n");
       const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
 
-      const r = await sendWppRaw(c.whatsapp, mensagem);
+      const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       const baseExtra = {
         httpStatus: r.status, httpStatusText: r.statusText,
         errorMessage: r.errorMessage || undefined,
@@ -1032,8 +1048,8 @@ export default function JuridicoTarefas() {
                 <p className="text-xs text-muted-foreground mt-0.5">Vínculo Intranet ↔ ADVBOX, qualidade das tarefas e WhatsApp</p>
               </div>
               {(() => {
-                const totalColabs = colaboradores.length;
-                const comWhats = colaboradores.filter((c) => c.whatsapp && c.whatsapp.replace(/\D/g, "").length >= 10).length;
+                const totalColabs = activeColabs.length;
+                const comWhats = activeColabs.filter((c) => validatePhone(c.whatsapp).ok).length;
                 const semWhats = totalColabs - comWhats;
                 const comResp = allTasks.filter((t) => t.responsible).length;
                 const semResp = allTasks.length - comResp;
@@ -1042,7 +1058,7 @@ export default function JuridicoTarefas() {
                 const comProc = allTasks.filter((t) => t.process).length;
                 const semProc = allTasks.length - comProc;
                 const items = [
-                  { k: "Colaboradores ADVBOX", v: totalColabs },
+                  { k: "Colaboradores ativos (Intranet + ADVBOX)", v: totalColabs },
                   { k: "WhatsApp cadastrado", v: comWhats, danger: false },
                   { k: "WhatsApp ausente", v: semWhats, danger: semWhats > 0 },
                   { k: "Seu vínculo ADVBOX", v: myColab ? (myColab.nome || "OK") : "Sem vínculo", danger: !myColab },
@@ -1081,24 +1097,36 @@ export default function JuridicoTarefas() {
                   {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
                 </Button>
               </div>
-              {colaboradores.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-6 text-center">Sincronize com a ADVBOX para carregar colaboradores.</p>
+              {activeColabs.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-6 text-center">Sincronize para carregar os colaboradores ativos na Intranet e no ADVBOX.</p>
               ) : (
-                <Table>
-                  <TableHeader><TableRow className="text-xs">
-                    <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
-                  </TableRow></TableHeader>
-                  <TableBody>
-                    {colaboradores.map((c) => (
-                      <TableRow key={c.id} className="text-sm">
-                        <TableCell className="font-medium">{c.nome || "—"}</TableCell>
-                        <TableCell>{c.whatsapp ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{c.whatsapp}</Badge> : <span className="text-xs text-destructive">Não cadastrado</span>}</TableCell>
-                        <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
-                        <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <>
+                  <Table>
+                    <TableHeader><TableRow className="text-xs">
+                      <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
+                      <TableHead>Vínculo</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {activeColabs.map((c) => (
+                        <TableRow key={c.id} className="text-sm">
+                          <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                          <TableCell>{validatePhone(c.whatsapp).ok
+                            ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{validatePhone(c.whatsapp).normalized}</Badge>
+                            : <span className="text-xs text-destructive">{validatePhone(c.whatsapp).reason}</span>}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{c.whatsapp_origem || "—"}</TableCell>
+                          <TableCell><Badge variant="secondary" className="text-xs">Intranet + ADVBOX</Badge></TableCell>
+                          <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
+                          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {colaboradores.length > activeColabs.length && (
+                    <p className="text-xs text-muted-foreground">
+                      {colaboradores.length - activeColabs.length} registro(s) ocultos (inativos no ADVBOX ou sem usuário ativo na Intranet). O histórico é preservado.
+                    </p>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -1208,13 +1236,13 @@ export default function JuridicoTarefas() {
 
           {/* Diagnóstico de Envio WhatsApp */}
           <DiagnosticoEnvioWhatsapp
-            colaboradores={colaboradores}
+            colaboradores={activeColabs}
             allTasks={allTasks}
             findColab={findColab}
           />
 
           {/* Logs Individuais por Colaborador */}
-          <EnviosPorColaboradorCard colaboradores={colaboradores} />
+          <EnviosPorColaboradorCard colaboradores={activeColabs} />
         </TabsContent>
 
       </Tabs>

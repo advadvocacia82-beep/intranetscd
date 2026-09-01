@@ -3247,43 +3247,61 @@ export type Database = {
       }
       colaboradores_advbox: {
         Row: {
+          advbox_ativo: boolean
           advbox_user_id: number | null
           ativo: boolean | null
           cargo: string | null
           created_at: string | null
           email: string | null
           id: string
+          intranet_ativo: boolean
+          intranet_user_id: string | null
+          last_sync_at: string | null
           nome: string | null
           receber_alertas: boolean | null
           setor: string | null
           updated_at: string | null
+          vinculo_origem: string | null
           whatsapp: string | null
+          whatsapp_origem: string | null
         }
         Insert: {
+          advbox_ativo?: boolean
           advbox_user_id?: number | null
           ativo?: boolean | null
           cargo?: string | null
           created_at?: string | null
           email?: string | null
           id?: string
+          intranet_ativo?: boolean
+          intranet_user_id?: string | null
+          last_sync_at?: string | null
           nome?: string | null
           receber_alertas?: boolean | null
           setor?: string | null
           updated_at?: string | null
+          vinculo_origem?: string | null
           whatsapp?: string | null
+          whatsapp_origem?: string | null
         }
         Update: {
+          advbox_ativo?: boolean
           advbox_user_id?: number | null
           ativo?: boolean | null
           cargo?: string | null
           created_at?: string | null
           email?: string | null
           id?: string
+          intranet_ativo?: boolean
+          intranet_user_id?: string | null
+          last_sync_at?: string | null
           nome?: string | null
           receber_alertas?: boolean | null
           setor?: string | null
           updated_at?: string | null
+          vinculo_origem?: string | null
           whatsapp?: string | null
+          whatsapp_origem?: string | null
         }
         Relationships: []
       }
