@@ -1,3 +1,4 @@
+import { applyCrop } from '@/lib/rotadoc-crop';
 import { useState, useEffect } from 'react';
 import { GripVertical, X, Wand2, Loader2, RotateCw, Crop, FileText, Sparkles, ZoomIn, ArrowUp, ArrowDown, Scissors, FileType } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -70,37 +71,6 @@ function getDimensions(file: File): Promise<{ width: number; height: number }> {
   });
 }
 
-export function applyCrop(file: File, cxP: number, cyP: number, cwP: number, chP: number, rotation: number): Promise<File> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const { width, height } = img;
-      const cx = Math.round((cxP / 100) * width);
-      const cy = Math.round((cyP / 100) * height);
-      const cw = Math.round((cwP / 100) * width);
-      const ch = Math.round((chP / 100) * height);
-      if (rotation === 90 || rotation === 270) { canvas.width = ch; canvas.height = cw; }
-      else { canvas.width = cw; canvas.height = ch; }
-      if (!ctx) { reject(new Error('canvas')); return; }
-      ctx.save();
-      if (rotation === 90) { ctx.translate(canvas.width, 0); ctx.rotate(Math.PI / 2); }
-      else if (rotation === 180) { ctx.translate(canvas.width, canvas.height); ctx.rotate(Math.PI); }
-      else if (rotation === 270) { ctx.translate(0, canvas.height); ctx.rotate(3 * Math.PI / 2); }
-      ctx.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch);
-      ctx.restore();
-      canvas.toBlob((blob) => {
-        if (blob) resolve(new File([blob], file.name, { type: 'image/jpeg' }));
-        else reject(new Error('blob'));
-      }, 'image/jpeg', 0.92);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
-    img.src = url;
-  });
-}
 
 function rotate90(file: File): Promise<File> {
   return new Promise((resolve, reject) => {
