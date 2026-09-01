@@ -145,9 +145,9 @@ export default function MarcarDocumentoCliente() {
 
       setResults(out);
       toast.success(`${out.length} documento(s) marcado(s).`);
-    } catch (e: any) {
+    } catch (e) {
       console.error('[MarcarDocumento]', e);
-      toast.error(e?.message || 'Não foi possível marcar o documento.');
+      toast.error((e as { message?: string })?.message || 'Não foi possível marcar o documento.');
     } finally {
       setBusy(false);
     }

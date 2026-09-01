@@ -4,9 +4,8 @@
  * Todas as funções retornam um {@link ResultFile} com Blob real já gerado.
  * Nenhuma operação devolve "sucesso" sem bytes válidos.
  */
-import { PDFDocument, degrees, rgb, StandardFonts } from "@cantoo/pdf-lib";
+import { PDFDocument, degrees, rgb, StandardFonts, type PDFImage } from "@cantoo/pdf-lib";
 import * as pdfjs from "pdfjs-dist";
-// @ts-ignore - vite resolve o worker como URL
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   Document,
@@ -56,6 +55,7 @@ export function formatarBytes(bytes: number): string {
 /** Remove caracteres perigosos/inválidos do nome do arquivo gerado. */
 export function sanitizarNome(nome: string): string {
   return (nome || "documento")
+    // eslint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
     .replace(/\.{2,}/g, ".")
     .replace(/\s+/g, " ")
@@ -83,6 +83,15 @@ async function normalizeDocxPageBreaks(source: ArrayBuffer): Promise<ArrayBuffer
   if (normalized === xml) return source;
   zip.file("word/document.xml", normalized);
   return await zip.generateAsync({ type: "arraybuffer" });
+}
+
+/** Devolve o controle ao navegador entre páginas: a aba não congela. */
+const respirar = () => new Promise<void>((r) => window.setTimeout(r, 0));
+
+/** Libera a memória de um canvas grande imediatamente após o uso. */
+function liberarCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
@@ -136,16 +145,26 @@ async function normalizeImageForPdf(file: File): Promise<{ bytes: Uint8Array; wi
 
 async function abrirPdfJs(file: File | Blob, password?: string) {
   const data = new Uint8Array(await buf(file));
+  // Outros módulos da intranet (leitura de anexos com unpdf, importação de
+  // modelos) trocam o worker global por uma versão diferente do pdf.js.
+  // Reafirmamos o nosso worker a cada abertura para nunca cair no erro
+  // "API version does not match the Worker version".
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
+  // unpdf/outros pacotes podem deixar um workerPort de outra versão ativo;
+  // workerPort tem prioridade sobre workerSrc, então o zeramos.
+  const globalOpts = pdfjs.GlobalWorkerOptions as unknown as { workerPort?: Worker | null };
+  if (globalOpts.workerPort) globalOpts.workerPort = null;
   try {
     return await pdfjs.getDocument({ data, password }).promise;
-  } catch (e: any) {
+  } catch (e) {
     throw traduzirErroPdf(e);
   }
 }
 
-function traduzirErroPdf(e: any): Error {
-  const nome = String(e?.name || "");
-  const msg = String(e?.message || e || "");
+function traduzirErroPdf(e: unknown): Error {
+  const err = (e ?? {}) as { name?: string; message?: string };
+  const nome = String(err.name || "");
+  const msg = String(err.message || e || "");
   if (nome === "PasswordException" || /password/i.test(msg)) {
     return new Error("Este PDF está protegido por senha. Use a ferramenta “Proteger / remover senha” para desbloquear antes.");
   }
@@ -155,32 +174,47 @@ function traduzirErroPdf(e: any): Error {
   return e instanceof Error ? e : new Error(msg || "Falha ao processar o arquivo");
 }
 
-async function renderPdfPagesToCanvases(
+/**
+ * Renderiza o PDF PÁGINA POR PÁGINA e libera cada canvas logo após o uso.
+ * Nunca mantém todas as páginas na memória ao mesmo tempo (arquivos grandes
+ * não derrubam a aba) e cede o controle ao navegador entre páginas.
+ */
+async function comCadaPaginaRenderizada<T>(
   file: File,
   scale: number,
+  cb: (p: { canvas: HTMLCanvasElement; widthPt: number; heightPt: number; pageNumber: number }) => Promise<T>,
   onProgress?: Progress,
   label = "Renderizando página",
   indices?: number[],
-) {
+): Promise<T[]> {
   const pdf = await abrirPdfJs(file);
-  const alvo = indices?.length ? indices : Array.from({ length: pdf.numPages }, (_, i) => i);
-  const pages: { canvas: HTMLCanvasElement; widthPt: number; heightPt: number; pageNumber: number }[] = [];
-  for (let k = 0; k < alvo.length; k++) {
-    const num = alvo[k] + 1;
-    const page = await pdf.getPage(num);
-    const viewport = page.getViewport({ scale });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas indisponível para renderizar PDF");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-    pages.push({ canvas, widthPt: viewport.width / scale, heightPt: viewport.height / scale, pageNumber: num });
-    onProgress?.(((k + 1) / alvo.length) * 100, `${label} ${k + 1}/${alvo.length}`);
+  try {
+    const alvo = indices?.length ? indices : Array.from({ length: pdf.numPages }, (_, i) => i);
+    const saida: T[] = [];
+    for (let k = 0; k < alvo.length; k++) {
+      const num = alvo[k] + 1;
+      const page = await pdf.getPage(num);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas indisponível para renderizar PDF");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
+      try {
+        saida.push(await cb({ canvas, widthPt: viewport.width / scale, heightPt: viewport.height / scale, pageNumber: num }));
+      } finally {
+        liberarCanvas(canvas);
+      }
+      onProgress?.(((k + 1) / alvo.length) * 100, `${label} ${k + 1}/${alvo.length}`);
+      await respirar();
+    }
+    return saida;
+  } finally {
+    await pdf.destroy();
   }
-  return pages;
 }
 
 async function renderDocxPages(file: File, onProgress?: Progress) {
@@ -269,7 +303,7 @@ async function loadPdf(file: File | Blob, password?: string) {
   if (file.size === 0) throw new Error("O arquivo está vazio.");
   try {
     return await PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
-  } catch (e: any) {
+  } catch (e) {
     throw traduzirErroPdf(e);
   }
 }
@@ -292,8 +326,8 @@ export async function inspecionarArquivo(file: File): Promise<InfoArquivo> {
   if (file.size === 0) return { erro: "Arquivo vazio" };
   try {
     const doc = await PDFDocument.load(await buf(file), { ignoreEncryption: true });
-    return { paginas: doc.getPageCount(), protegido: (doc as any).isEncrypted === true };
-  } catch (e: any) {
+    return { paginas: doc.getPageCount(), protegido: (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true };
+  } catch (e) {
     const msg = traduzirErroPdf(e).message;
     return { erro: msg, protegido: /senha/i.test(msg) };
   }
@@ -398,14 +432,19 @@ export async function compressPdf(
       onProgress?.(25, "Reamostrando páginas");
       // escala de renderização proporcional à qualidade escolhida
       const escala = Math.max(0.7, Math.min(1.6, 0.7 + quality));
-      const pages = await renderPdfPagesToCanvases(file, escala, (p, l) => onProgress?.(25 + p * 0.55, l), "Comprimindo página");
       const out = await PDFDocument.create();
-      for (const p of pages) {
-        const blob = await canvasToBlob(p.canvas, "image/jpeg", Math.max(0.3, Math.min(0.92, quality)));
-        const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
-        const page = out.addPage([p.widthPt, p.heightPt]);
-        page.drawImage(img, { x: 0, y: 0, width: p.widthPt, height: p.heightPt });
-      }
+      await comCadaPaginaRenderizada(
+        file,
+        escala,
+        async (p) => {
+          const blob = await canvasToBlob(p.canvas, "image/jpeg", Math.max(0.3, Math.min(0.92, quality)));
+          const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+          const page = out.addPage([p.widthPt, p.heightPt]);
+          page.drawImage(img, { x: 0, y: 0, width: p.widthPt, height: p.heightPt });
+        },
+        (p, l) => onProgress?.(25 + p * 0.55, l),
+        "Comprimindo página",
+      );
       if (out.getPageCount() > 0) {
         const raster = await out.save({ useObjectStreams: true });
         if (raster.byteLength < melhor.byteLength) {
@@ -467,7 +506,7 @@ async function extrairLinhas(file: File, onProgress?: Progress): Promise<string[
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
     const linhas: LinhaTexto[] = [];
-    for (const item of content.items as any[]) {
+    for (const item of content.items as Array<{ str?: string; transform?: number[]; hasEOL?: boolean }>) {
       const texto = String(item.str ?? "");
       if (!texto.trim()) continue;
       const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
@@ -521,8 +560,9 @@ export async function pdfToWord(
     return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
   }
 
-  const renderedPages = await renderPdfPagesToCanvases(file, 2.5, onProgress, "Preservando página");
-  const sections = await Promise.all(renderedPages.map(async (page, i) => {
+  let indice = 0;
+  const sections = await comCadaPaginaRenderizada(file, 2.5, async (page) => {
+    const i = indice++;
     const blob = await canvasToBlob(page.canvas, "image/png");
     const widthPx = Math.round(page.widthPt * PX_PER_POINT);
     const heightPx = Math.round(page.heightPt * PX_PER_POINT);
@@ -555,7 +595,7 @@ export async function pdfToWord(
         }),
       ],
     };
-  }));
+  }, onProgress, "Preservando página");
   const doc = new Document({ sections });
   onProgress?.(100, "Word visualmente fiel gerado");
   return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
@@ -609,11 +649,14 @@ export async function pdfToImages(
     if (!ctx) throw new Error("Canvas indisponível para exportar imagem");
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+    await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
     const blob = await canvasToBlob(canvas, `image/${format}`, format === "jpeg" ? 0.95 : undefined);
+    liberarCanvas(canvas);
     results.push({ name: `${baseName(file.name)}-pagina-${num}.${format === "jpeg" ? "jpg" : "png"}`, blob });
     onProgress?.(((k + 1) / alvo.length) * 100, `Página ${k + 1}/${alvo.length}`);
+    await respirar();
   }
+  await pdf.destroy();
   return results;
 }
 
@@ -674,10 +717,13 @@ export async function renderThumbnails(file: File, onProgress?: Progress): Promi
     const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+    await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
     thumbs.push(canvas.toDataURL("image/jpeg", 0.7));
+    liberarCanvas(canvas);
     onProgress?.((i / pdf.numPages) * 100, `Miniatura ${i}/${pdf.numPages}`);
+    await respirar();
   }
+  await pdf.destroy();
   return thumbs;
 }
 
@@ -761,7 +807,7 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
   const escala = Math.min(Math.max(opts.escala ?? 0.5, 0.1), 1);
   const posicao = opts.posicao ?? "centro";
 
-  let img: any = null;
+  let img: PDFImage | null = null;
   if (opts.image) {
     const bytes = new Uint8Array(await buf(opts.image));
     try {
@@ -825,7 +871,7 @@ export async function watermarkPdf(file: File, opts: OpcoesMarcaDagua): Promise<
 export async function protectPdf(file: File, password: string): Promise<ResultFile> {
   if (!password || password.length < 4) throw new Error("Use uma senha com pelo menos 4 caracteres");
   const doc = await loadPdf(file);
-  (doc as any).encrypt({ userPassword: password, ownerPassword: password });
+  (doc as unknown as { encrypt: (o: { userPassword: string; ownerPassword: string }) => void }).encrypt({ userPassword: password, ownerPassword: password });
   const bytes = await doc.save();
   if (!bytes.byteLength) throw new Error("Falha ao gerar o PDF protegido");
   return {
@@ -839,8 +885,8 @@ export async function unlockPdf(file: File, password: string): Promise<ResultFil
   let src: PDFDocument;
   try {
     src = await PDFDocument.load(await buf(file), { password });
-  } catch (e: any) {
-    const msg = String(e?.message || "");
+  } catch (e) {
+    const msg = String((e as { message?: string })?.message || "");
     if (/password|encrypt/i.test(msg)) throw new Error("Senha incorreta. Confira e tente novamente.");
     throw traduzirErroPdf(e);
   }
@@ -863,9 +909,12 @@ interface PalavraOcr {
   y1: number;
 }
 
-function extrairPalavras(data: any): PalavraOcr[] {
+type OcrBloco = { text?: string; bbox?: { x0: number; y0: number; x1: number; y1: number }; words?: OcrBloco[]; lines?: OcrBloco[]; paragraphs?: OcrBloco[]; blocks?: OcrBloco[] };
+
+function extrairPalavras(bruto: unknown): PalavraOcr[] {
+  const data = (bruto ?? {}) as OcrBloco;
   const palavras: PalavraOcr[] = [];
-  const push = (w: any) => {
+  const push = (w: OcrBloco | undefined) => {
     const texto = String(w?.text ?? "").trim();
     const bbox = w?.bbox;
     if (!texto || !bbox) return;
@@ -905,15 +954,18 @@ async function paginasComoImagens(
     return [{ blob, widthPt: w * POINTS_PER_CSS_PX, heightPt: h * POINTS_PER_CSS_PX, pxWidth: w, pxHeight: h }];
   }
 
-  const pages = await renderPdfPagesToCanvases(file, 2, onProgress, "Preparando página");
-  return await Promise.all(
-    pages.map(async (p) => ({
+  return await comCadaPaginaRenderizada(
+    file,
+    2,
+    async (p) => ({
       blob: await canvasToBlob(p.canvas, "image/jpeg", 0.9),
       widthPt: p.widthPt,
       heightPt: p.heightPt,
       pxWidth: p.canvas.width,
       pxHeight: p.canvas.height,
-    })),
+    }),
+    onProgress,
+    "Preparando página",
   );
 }
 
@@ -925,7 +977,7 @@ async function ocrTextoPorPagina(file: File, onProgress?: Progress): Promise<str
   try {
     const out: string[][] = [];
     for (let i = 0; i < imagens.length; i++) {
-      const res: any = await worker.recognize(imagens[i].blob);
+      const res = (await worker.recognize(imagens[i].blob)) as { data?: { text?: string } };
       const texto = String(res?.data?.text ?? "");
       out.push(texto.split(/\n+/).map((l) => l.trim()).filter(Boolean));
       onProgress?.(30 + ((i + 1) / imagens.length) * 70, `Reconhecendo texto ${i + 1}/${imagens.length}`);
@@ -956,7 +1008,7 @@ export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultF
       const embedded = await out.embedJpg(new Uint8Array(await img.blob.arrayBuffer()));
       page.drawImage(embedded, { x: 0, y: 0, width: img.widthPt, height: img.heightPt });
 
-      const res: any = await worker.recognize(img.blob, {}, { blocks: true, text: true } as any);
+      const res = (await worker.recognize(img.blob, {}, { blocks: true, text: true } as Record<string, boolean>)) as { data?: { text?: string } };
       const palavras = extrairPalavras(res?.data);
       const escalaX = img.widthPt / img.pxWidth;
       const escalaY = img.heightPt / img.pxHeight;
@@ -1013,7 +1065,7 @@ export async function signPdf(
 ): Promise<ResultFile> {
   const doc = await loadPdf(file);
   const bytes = new Uint8Array(await buf(signature));
-  let img: any;
+  let img: PDFImage;
   try {
     img = /png/i.test(signature.type) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
   } catch {

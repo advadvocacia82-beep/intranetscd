@@ -104,7 +104,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 async function toJpeg(file: File): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   let atual: Blob = file;
   if (isHeic(file)) {
-    const heic2any = (await import('heic2any')).default as any;
+    const heic2any = (await import('heic2any')).default as (o: { blob: Blob; toType: string; quality: number }) => Promise<Blob | Blob[]>;
     const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
     atual = Array.isArray(out) ? out[0] : out;
   }

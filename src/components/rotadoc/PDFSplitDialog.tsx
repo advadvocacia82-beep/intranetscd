@@ -34,7 +34,7 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
       // pdfjs em import dinâmico para não pesar o bundle inicial.
       // Worker vem do próprio pacote instalado — CDN fixo causava
       // "API version does not match the Worker version".
-      const pdfjs: any = await import('pdfjs-dist');
+      const pdfjs = await import('pdfjs-dist');
       const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
       const pdf = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
@@ -46,7 +46,7 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
         const canvas = document.createElement('canvas');
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        await page.render({ canvasContext: canvas.getContext('2d')!, viewport, canvas }).promise;
+        await page.render({ canvasContext: canvas.getContext('2d')!, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
         out.push(canvas.toDataURL('image/jpeg', 0.7));
         setThumbs([...out]);
       }
