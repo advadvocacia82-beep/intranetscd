@@ -923,7 +923,56 @@ export default function JuridicoTarefas() {
         </div>
       </div>
 
+      {/* Preview do relatório inteligente */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Preview do relatório de prioridades</DialogTitle>
+            <DialogDescription>
+              {previewData
+                ? `${previewData.tarefas_consideradas} tarefas consideradas · 🔴 ${previewData.totais?.critica ?? 0} · 🟠 ${previewData.totais?.alta ?? 0} · 🟡 ${previewData.totais?.normal ?? 0} · ⚪ ${previewData.totais?.acompanhamento ?? 0} · 🗂️ ${previewData.totais?.revisao ?? 0}`
+                : "Nada gerado ainda."}
+            </DialogDescription>
+          </DialogHeader>
+          <Tabs defaultValue="grupo">
+            <TabsList>
+              <TabsTrigger value="grupo">Grupo (executivo)</TabsTrigger>
+              <TabsTrigger value="colab">Colaborador (PV)</TabsTrigger>
+            </TabsList>
+            <TabsContent value="grupo">
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                {previewData?.grupo || "—"}
+              </pre>
+            </TabsContent>
+            <TabsContent value="colab" className="space-y-2">
+              <Select
+                value={previewColabId || String(previewData?.individuais?.[0]?.advbox_user_id || "")}
+                onValueChange={setPreviewColabId}
+              >
+                <SelectTrigger className="w-72"><SelectValue placeholder="Colaborador" /></SelectTrigger>
+                <SelectContent>
+                  {(previewData?.individuais || []).map((i: any) => (
+                    <SelectItem key={i.advbox_user_id} value={String(i.advbox_user_id)}>
+                      {i.nome} ({i.total})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                {(previewData?.individuais || []).find(
+                  (i: any) => String(i.advbox_user_id) === (previewColabId || String(previewData?.individuais?.[0]?.advbox_user_id || "")),
+                )?.mensagem || "—"}
+              </pre>
+            </TabsContent>
+          </Tabs>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Bulk send confirm dialog */}
+
       <Dialog open={bulkConfirmOpen} onOpenChange={setBulkConfirmOpen}>
         <DialogContent>
           <DialogHeader>
