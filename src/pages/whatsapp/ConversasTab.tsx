@@ -35,7 +35,7 @@ import {
   useConversations, useMessages, useSendMessage, useMarkAsRead, useToggleFavorite,
   useToggleAiDisabled, useCreateConversation, useTemplates, useAssignees,
   useAgents, useSetConversationAgent, useUpdateLeadStatus, LEAD_STATUS_OPTIONS,
-  useConversationActions, useToggleMessageStar,
+  useConversationActions, useToggleMessageStar, useDeleteMessage,
   WConversation, WMessage, WhatsappAgent,
 } from "@/hooks/useWhatsapp";
 import { Dialog as NewAgentDialogWrapper, DialogContent as NewAgentDC, DialogHeader as NewAgentDH, DialogTitle as NewAgentDT, DialogFooter as NewAgentDF } from "@/components/ui/dialog";
