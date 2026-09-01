@@ -36,6 +36,7 @@ serve(async (req) => {
     const rawPhone = String(body?.phone || "").trim();
     const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
     const sector = sectorRaw === "comercial" ? "comercial" : "atendimento";
+
     if (!messageId && !(rawZapiId && rawPhone)) {
       return json({ error: "messageId obrigatório" }, 400);
     }
