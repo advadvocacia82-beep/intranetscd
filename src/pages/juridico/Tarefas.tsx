@@ -292,7 +292,7 @@ export default function JuridicoTarefas() {
       if (!t.responsible) return false;
       return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
     });
-  }, [allTasks, nomesAtivos]);
+  }, [allTasks, nomesAtivos, colaboradores.length]);
 
 
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
