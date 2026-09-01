@@ -130,13 +130,54 @@ function DateSeparator({ date }: { date: Date }) {
 }
 
 // Message bubble
-function MessageBubble({ msg }: { msg: WMessage }) {
+function MessageBubble({ msg, sector }: { msg: WMessage; sector?: "atendimento" | "comercial" }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const del = useDeleteMessage();
   const isLong = msg.content.length > 300;
   const isAudio = msg.message_type === "audio" || msg.message_type === "ptt";
 
   return (
-    <div className={cn("flex mb-2", msg.is_from_contact ? "justify-start" : "justify-end")}>
+    <div className={cn("group flex mb-2 items-center gap-1", msg.is_from_contact ? "justify-start" : "justify-end")}>
+      {!msg.is_from_contact && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={() => setConfirmDel(true)}
+              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-full text-[hsl(var(--wa-text-muted))] hover:text-destructive hover:bg-destructive/10"
+              aria-label="Apagar mensagem"
+            >
+              <Trash2 size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Apagar mensagem</TooltipContent>
+        </Tooltip>
+      )}
+      <Dialog open={confirmDel} onOpenChange={setConfirmDel}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Apagar mensagem?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            A mensagem será apagada no WhatsApp e removida desta conversa. Esta ação não pode ser desfeita.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDel(false)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              disabled={del.isPending}
+              onClick={() =>
+                del.mutate(
+                  { messageId: msg.id, conversationId: msg.conversation_id, sector },
+                  { onSuccess: () => setConfirmDel(false) },
+                )
+              }
+            >
+              {del.isPending ? "Apagando..." : "Apagar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div
         className={cn(
           "max-w-[70%] rounded-2xl px-4 py-2 text-sm relative",
