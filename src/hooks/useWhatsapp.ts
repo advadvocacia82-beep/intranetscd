@@ -994,6 +994,32 @@ export function useToggleMessageStar() {
   });
 }
 
+// ---- Apagar mensagem (Z-API + local) ----
+export function useDeleteMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      messageId: string;
+      conversationId: string;
+      sector?: "atendimento" | "comercial";
+    }) => {
+      const { data, error } = await supabase.functions.invoke("zapi-delete-message", {
+        body: { messageId: params.messageId, sector: params.sector || "atendimento" },
+      });
+      if (error) throw error;
+      if ((data as any)?.error) throw new Error((data as any).error);
+      return data;
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", vars.conversationId] });
+      queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+      toast({ title: "Mensagem apagada" });
+    },
+    onError: (err: any) =>
+      toast({ title: "Erro ao apagar mensagem", description: err.message, variant: "destructive" }),
+  });
+}
+
 // ---- Send Message ----
 export function useSendMessage() {
   const { user } = useAuth();
