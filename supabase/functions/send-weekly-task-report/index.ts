@@ -236,6 +236,34 @@ Deno.serve(async (req) => {
         if (ok && cfg.id) {
           await supabase.from("weekly_task_report_config").update({ last_sent_date: hoje }).eq("id", cfg.id);
         }
+
+        // Persiste a mensagem na conversa do grupo para permitir apagar pela intranet
+        if (ok) {
+          try {
+            const digits = String(groupId).replace(/\D/g, "");
+            const zapiId = data?.messageId || data?.id || null;
+            const { data: conv } = await supabase
+              .from("whatsapp_conversations")
+              .select("id")
+              .eq("contact_phone", digits)
+              .maybeSingle();
+            if (conv?.id && zapiId) {
+              await supabase.from("whatsapp_messages").insert({
+                conversation_id: conv.id,
+                content: msg,
+                is_from_contact: false,
+                zapi_message_id: zapiId,
+                channel_message_id: zapiId,
+              });
+              await supabase
+                .from("whatsapp_conversations")
+                .update({ last_message_at: new Date().toISOString() })
+                .eq("id", conv.id);
+            }
+          } catch (persistErr) {
+            console.error("persist report message error:", persistErr);
+          }
+        }
         results.push({ group: groupName, ok, data });
       } catch (sendErr: any) {
         await supabase.from("weekly_report_logs").insert({
