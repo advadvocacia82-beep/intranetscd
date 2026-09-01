@@ -160,7 +160,7 @@ function workerProprio(): pdfjs.PDFWorker {
     workerRotaDoc = new pdfjs.PDFWorker({
       name: `rotadoc-${Date.now()}`,
       port: new Worker(workerUrl as string, { type: "module" }),
-    });
+    } as unknown as ConstructorParameters<typeof pdfjs.PDFWorker>[0]);
   }
   return workerRotaDoc as pdfjs.PDFWorker;
 }
