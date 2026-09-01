@@ -244,12 +244,15 @@ Deno.serve(async (req) => {
             const zapiId = data?.messageId || data?.id || null;
             const { data: conv } = await supabase
               .from("whatsapp_conversations")
-              .select("id")
+              .select("id, user_id")
               .eq("contact_phone", digits)
+              .order("last_message_at", { ascending: false })
+              .limit(1)
               .maybeSingle();
             if (conv?.id && zapiId) {
               await supabase.from("whatsapp_messages").insert({
                 conversation_id: conv.id,
+                user_id: conv.user_id,
                 content: msg,
                 is_from_contact: false,
                 zapi_message_id: zapiId,
