@@ -37,6 +37,7 @@ type Task = {
   customer: string;
   process: string;
   responsible: string;
+  responsibleIds: number[];
   author: string;
   local: string;
   created: Date | null;
@@ -223,6 +224,9 @@ export default function JuridicoTarefas() {
   const [reportEnabled, setReportEnabled] = useState(false);
   const [reportConfigId, setReportConfigId] = useState<string | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
+  const [autoEnabled, setAutoEnabled] = useState(false);
+  const [sendTime, setSendTime] = useState("09:00");
+  const [reprocessando, setReprocessando] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
 
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
@@ -246,6 +250,8 @@ export default function JuridicoTarefas() {
           setReportGroupId(cfg.group_id || "");
           setReportGroupName(cfg.group_name || "");
           setReportEnabled(cfg.enabled ?? false);
+          setAutoEnabled(cfg.auto_enabled ?? cfg.enabled ?? false);
+          setSendTime((cfg.send_time || "09:00").slice(0, 5));
         }
       });
   }, [user?.id]);
@@ -260,6 +266,7 @@ export default function JuridicoTarefas() {
       customer: txt(item.customers_display),
       process: txt(item.process_number),
       responsible: txt(item.responsible),
+      responsibleIds: Array.isArray(item.responsible_user_ids) ? item.responsible_user_ids.map(Number).filter(Boolean) : [],
       author: txt(item.author),
       local: txt(item.local),
       created: toDate(item.created_at_advbox),
@@ -274,12 +281,25 @@ export default function JuridicoTarefas() {
     colaboradores.filter(isColaboradorValido).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
   [colaboradores]);
 
+  const colabPorAdvId = useMemo(
+    () => new Map(activeColabs.map((c) => [Number(c.advbox_user_id), c])),
+    [activeColabs],
+  );
+  const idsValidos = useMemo(() => new Set(colabPorAdvId.keys()), [colabPorAdvId]);
+
   /* helper: check if a task's responsible field contains a given collaborator name */
   const matchesColab = useCallback((taskResp: string, colabName: string) => {
     if (!colabName || !taskResp) return false;
     const cn = norm(colabName);
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
+
+  /** Vínculo tarefa ↔ colaborador: preferência absoluta pelo ID do ADVBox. */
+  const taskBelongsTo = useCallback((t: Task, c: any | null | undefined) => {
+    if (!c) return false;
+    if (t.responsibleIds.length > 0) return t.responsibleIds.includes(Number(c.advbox_user_id));
+    return matchesColab(t.responsible, c.nome || "");
+  }, [matchesColab]);
 
   /* somente tarefas de colaboradores válidos (ativos no ADVBox) */
   const nomesAtivos = useMemo(
@@ -289,10 +309,11 @@ export default function JuridicoTarefas() {
   const validTasks = useMemo(() => {
     if (colaboradores.length === 0) return allTasks; // ainda sem sincronização
     return allTasks.filter((t) => {
+      if (t.responsibleIds.length > 0) return t.responsibleIds.some((id) => idsValidos.has(id));
       if (!t.responsible) return false;
       return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
     });
-  }, [allTasks, nomesAtivos, colaboradores.length]);
+  }, [allTasks, nomesAtivos, idsValidos, colaboradores.length]);
 
 
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
@@ -301,12 +322,13 @@ export default function JuridicoTarefas() {
     const email = norm(user.email || "");
     const fullName = norm(profile?.full_name || "");
     const phoneDigits = (profile?.phone || "").replace(/\D/g, "");
-    return colaboradores.find((c) => {
-      if (email && norm(c.email || "") === email) return true;
-      if (fullName && c.nome && norm(c.nome) === fullName) return true;
-      if (phoneDigits && c.whatsapp && c.whatsapp.replace(/\D/g, "").endsWith(phoneDigits.slice(-10))) return true;
-      return false;
-    }) || null;
+    const cpf = (profile?.cpf || "").replace(/\D/g, "");
+    return colaboradores.find((c) => c.intranet_user_id === user.id)
+      || colaboradores.find((c) => email && norm(c.email || "") === email)
+      || colaboradores.find((c) => cpf && (c.cpf || "").replace(/\D/g, "") === cpf)
+      || colaboradores.find((c) => phoneDigits.length >= 10 && c.whatsapp && c.whatsapp.replace(/\D/g, "").endsWith(phoneDigits.slice(-10)))
+      || colaboradores.find((c) => fullName && c.nome && norm(c.nome) === fullName)
+      || null;
   }, [user, profile, colaboradores]);
 
   const effectiveScopeMine = isAdmin ? scopeMine : true;
@@ -318,7 +340,7 @@ export default function JuridicoTarefas() {
     return validTasks
       .filter((t) => {
         if (effectiveScopeMine) {
-          if (!myName || !matchesColab(t.responsible, myName)) return false;
+          if (myColab ? !taskBelongsTo(t, myColab) : !(myName && matchesColab(t.responsible, myName))) return false;
         }
         if (status === "pending" && t.status !== "pending") return false;
         if (status === "completed" && t.status !== "completed") return false;
@@ -333,12 +355,12 @@ export default function JuridicoTarefas() {
           if (diff < 0 || diff > 7) return false;
         }
         if (status === "no_deadline" && t.deadline) return false;
-        if (!effectiveScopeMine && respFilter !== "all" && !matchesColab(t.responsible, respFilter)) return false;
+        if (!effectiveScopeMine && respFilter !== "all" && !taskBelongsTo(t, colabPorAdvId.get(Number(respFilter)))) return false;
         if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [validTasks, search, status, respFilter, matchesColab, effectiveScopeMine, myName]);
+  }, [validTasks, search, status, respFilter, matchesColab, taskBelongsTo, colabPorAdvId, myColab, effectiveScopeMine, myName]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -348,10 +370,10 @@ export default function JuridicoTarefas() {
   /* metrics — base respects scoping */
   const baseForMetrics = useMemo(() => {
     let base = validTasks;
-    if (effectiveScopeMine && myName) base = base.filter((t) => matchesColab(t.responsible, myName));
-    else if (respFilter !== "all") base = base.filter((t) => matchesColab(t.responsible, respFilter));
+    if (effectiveScopeMine && (myColab || myName)) base = base.filter((t) => (myColab ? taskBelongsTo(t, myColab) : matchesColab(t.responsible, myName)));
+    else if (respFilter !== "all") base = base.filter((t) => taskBelongsTo(t, colabPorAdvId.get(Number(respFilter))));
     return base;
-  }, [validTasks, respFilter, matchesColab, effectiveScopeMine, myName]);
+  }, [validTasks, respFilter, matchesColab, taskBelongsTo, colabPorAdvId, myColab, effectiveScopeMine, myName]);
   const total = baseForMetrics.length;
   const pending = baseForMetrics.filter((t) => t.status === "pending").length;
   const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
@@ -417,6 +439,15 @@ export default function JuridicoTarefas() {
     return activeColabs.find((c) => key(c.nome || "") === k) || null;
   };
 
+  /** Colaborador da tarefa: ID ADVBox primeiro, texto do responsável como último recurso. */
+  const findColabForTask = (t: Task) => {
+    for (const id of t.responsibleIds) {
+      const c = colabPorAdvId.get(id);
+      if (c) return c;
+    }
+    return findColab(t.responsible);
+  };
+
   const buildResult = (t: Task, c: any, status: SendResult["status"], extra: Partial<SendResult> = {}): SendResult => ({
     task: t.task || "—",
     process: t.process || "—",
@@ -452,7 +483,7 @@ export default function JuridicoTarefas() {
   };
 
   const send = async (t: Task) => {
-    const c = findColab(t.responsible);
+    const c = findColabForTask(t);
     if (!c) {
       const r = buildResult(t, null, "sem_colab", { errorMessage: `Responsável "${t.responsible}" não vinculado a um colaborador ADVBOX.` });
       setSendResults([r]); toast.error(r.errorMessage!); return;
@@ -466,7 +497,7 @@ export default function JuridicoTarefas() {
       const r = buildResult(t, c, "telefone_invalido", { errorMessage: phoneCheck.reason });
       setSendResults([r]); toast.error(`Telefone inválido (${c.nome}): ${phoneCheck.reason}`); return;
     }
-    if (!isAdmin && myName && !matchesColab(t.responsible, myName)) {
+    if (!isAdmin && (myColab || myName) && !(myColab ? taskBelongsTo(t, myColab) : matchesColab(t.responsible, myName))) {
       toast.error("Você só pode enviar lembretes das suas próprias tarefas");
       return;
     }
@@ -507,7 +538,7 @@ export default function JuridicoTarefas() {
     type Pending = { t: Task; c: any };
     const pending: Pending[] = [];
     for (const t of filtered) {
-      const c = findColab(t.responsible);
+      const c = findColabForTask(t);
       if (!c) { results.push(buildResult(t, null, "sem_colab", { errorMessage: `Responsável "${t.responsible}" não vinculado a colaborador ADVBOX.` })); continue; }
       if (!c.whatsapp) { results.push(buildResult(t, c, "sem_whatsapp", { errorMessage: `${c.nome} não possui WhatsApp cadastrado.` })); continue; }
       const v = validatePhone(c.whatsapp);
@@ -561,9 +592,7 @@ export default function JuridicoTarefas() {
     const targets = activeColabs
       .map((c) => {
         const v = validatePhone(c.whatsapp);
-        const myTasks = allTasks.filter(
-          (t) => t.status === "pending" && matchesColab(t.responsible, c.nome || "")
-        );
+        const myTasks = validTasks.filter((t) => t.status === "pending" && taskBelongsTo(t, c));
         return { c, v, myTasks };
       });
 
@@ -674,7 +703,7 @@ export default function JuridicoTarefas() {
 
   const schedule = async () => {
     if (!scheduleTask || !scheduleDate || !scheduleTime) { toast.error("Preencha data e hora"); return; }
-    const c = findColab(scheduleTask.responsible);
+    const c = findColabForTask(scheduleTask);
     if (!c?.whatsapp) { toast.error(`WhatsApp não cadastrado para ${scheduleTask.responsible}`); return; }
     try {
       const { error } = await supabase.from("whatsapp_scheduled_messages" as any).insert({
@@ -686,6 +715,24 @@ export default function JuridicoTarefas() {
       toast.success("Agendado com sucesso");
       setScheduleTask(null); setScheduleDate(""); setScheduleTime("09:00"); setScheduleMsg("");
     } catch (e: any) { toast.error(e.message || "Erro"); }
+  };
+
+  /** Refaz o cruzamento Intranet ↔ ADVBox e regrava os IDs nas tarefas. */
+  const reprocessarVinculos = async () => {
+    setReprocessando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("tarefas-colaboradores-sync", { body: { reprocessar: true } });
+      if (error) throw error;
+      await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {} });
+      await qc.invalidateQueries({ queryKey: ["colaboradores-advbox"] });
+      await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
+      const d: any = data || {};
+      toast.success(`Vínculos reprocessados: ${d.visiveis ?? "?"} colaborador(es) sincronizado(s)`);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao reprocessar vínculos");
+    } finally {
+      setReprocessando(false);
+    }
   };
 
   /* weekly report helpers */
@@ -710,12 +757,12 @@ export default function JuridicoTarefas() {
     try {
       if (reportConfigId) {
         const { error } = await supabase.from("weekly_task_report_config" as any)
-          .update({ group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .update({ group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled, auto_enabled: autoEnabled, send_time: sendTime, frequency: "daily", timezone: "America/Fortaleza" } as any)
           .eq("id", reportConfigId);
         if (error) throw error;
       } else {
         const { data, error } = await supabase.from("weekly_task_report_config" as any)
-          .insert({ user_id: user.id, group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .insert({ user_id: user.id, group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled, auto_enabled: autoEnabled, send_time: sendTime, frequency: "daily", timezone: "America/Fortaleza" } as any)
           .select()
           .single();
         if (error) throw error;
@@ -749,11 +796,12 @@ export default function JuridicoTarefas() {
   useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
 
   const sendReportNow = async () => {
-    if (!reportGroupId) { toast.error("Selecione um grupo primeiro"); return; }
     setSendingReport(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
-        body: { manual: true, groupId: reportGroupId, groupName: reportGroupName },
+        body: reportGroupId
+          ? { manual: true, groupId: reportGroupId, groupName: reportGroupName }
+          : { manual: true },
       });
       if (error) throw error;
       const res = data as any;
@@ -801,6 +849,16 @@ export default function JuridicoTarefas() {
               >
                 {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
                 Enviar para Colaboradores
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={sendReportNow}
+                disabled={sendingReport}
+                title="Sincroniza, gera um relatório novo e envia para o grupo configurado"
+              >
+                {sendingReport ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar relatório para o grupo
               </Button>
               <Button
                 variant="outline"
@@ -951,7 +1009,7 @@ export default function JuridicoTarefas() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos os colaboradores</SelectItem>
-                  {activeColabs.map((c) => <SelectItem key={c.id} value={c.nome || ""}>{c.nome || "Sem nome"}</SelectItem>)}
+                  {activeColabs.map((c) => <SelectItem key={c.id} value={String(c.advbox_user_id)}>{c.nome || "Sem nome"}</SelectItem>)}
                 </SelectContent>
               </Select>
             )}
@@ -1093,9 +1151,14 @@ export default function JuridicoTarefas() {
                   <p className="font-semibold text-foreground flex items-center gap-2"><Users className="h-4 w-4 text-primary" />Colaboradores</p>
                   <p className="text-xs text-muted-foreground mt-0.5">WhatsApp para recebimento de tarefas</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
-                  {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={reprocessarVinculos} disabled={reprocessando}>
+                    {reprocessando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Activity className="mr-1.5 h-3.5 w-3.5" />}Reprocessar vínculos
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
+                    {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
+                  </Button>
+                </div>
               </div>
               {activeColabs.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-6 text-center">Sincronize para carregar os colaboradores ativos na Intranet e no ADVBOX.</p>
@@ -1103,20 +1166,45 @@ export default function JuridicoTarefas() {
                 <>
                   <Table>
                     <TableHeader><TableRow className="text-xs">
-                      <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
-                      <TableHead>Vínculo</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
+                      <TableHead>Usuário Intranet</TableHead><TableHead>Usuário ADVBox</TableHead>
+                      <TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
+                      <TableHead>Critério</TableHead><TableHead>Status</TableHead>
+                      <TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
                     </TableRow></TableHeader>
                     <TableBody>
                       {activeColabs.map((c) => (
                         <TableRow key={c.id} className="text-sm">
-                          <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                          <TableCell className="font-medium">
+                            {c.nome || "—"}
+                            {c.email && <p className="text-[11px] text-muted-foreground">{c.email}</p>}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <span className="text-foreground">{c.nome || "—"}</span>
+                            <p className="text-[11px] text-muted-foreground font-mono">ID {c.advbox_user_id}</p>
+                          </TableCell>
                           <TableCell>{validatePhone(c.whatsapp).ok
                             ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{validatePhone(c.whatsapp).normalized}</Badge>
                             : <span className="text-xs text-destructive">{validatePhone(c.whatsapp).reason}</span>}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{c.whatsapp_origem || "—"}</TableCell>
-                          <TableCell><Badge variant="secondary" className="text-xs">Intranet + ADVBOX</Badge></TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[10px] uppercase">{c.advbox_vinculo_origem || c.vinculo_origem || "—"}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            {c.intranet_user_id
+                              ? <Badge variant="secondary" className="text-xs">Sincronizado</Badge>
+                              : <Badge variant="destructive" className="text-xs">Conflito de vínculo</Badge>}
+                          </TableCell>
                           <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
-                          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {!c.intranet_user_id && (
+                                <Button variant="outline" size="sm" className="h-7 text-xs" onClick={reprocessarVinculos} disabled={reprocessando}>
+                                  Corrigir vínculo
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button>
+                            </div>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1135,8 +1223,8 @@ export default function JuridicoTarefas() {
           <Card>
             <CardContent className="p-4 space-y-4">
               <div>
-                <p className="font-semibold text-foreground flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Relatório Semanal via WhatsApp</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Envie automaticamente um resumo de tarefas atrasadas e pendentes para um grupo toda segunda-feira</p>
+                <p className="font-semibold text-foreground flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Relatório de Tarefas via WhatsApp</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Relatório diário de tarefas atrasadas e pendentes dos colaboradores ativos, enviado ao grupo escolhido</p>
               </div>
 
               {/* Group selector */}
@@ -1166,12 +1254,20 @@ export default function JuridicoTarefas() {
                 )}
               </div>
 
-              {/* Toggle + actions */}
-              <div className="flex items-center justify-between">
+              {/* Envio automático */}
+              <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
                 <div className="flex items-center gap-3">
-                  <Switch checked={reportEnabled} onCheckedChange={setReportEnabled} />
-                  <Label className="text-sm">Envio automático toda segunda-feira às 09:00</Label>
+                  <Switch checked={autoEnabled} onCheckedChange={(v) => { setAutoEnabled(v); setReportEnabled(v); }} />
+                  <Label className="text-sm">Envio automático diário</Label>
+                  <Badge variant="outline" className="text-[10px]">America/Fortaleza</Badge>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm w-20">Horário</Label>
+                  <Input type="time" value={sendTime} onChange={(e) => setSendTime(e.target.value)} className="h-9 w-[120px] text-sm" />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  No horário definido o sistema sincroniza colaboradores e tarefas, gera um relatório novo e envia ao grupo. Há trava para não enviar duas vezes no mesmo dia.
+                </p>
               </div>
 
               <div className="flex gap-2">
@@ -1238,7 +1334,7 @@ export default function JuridicoTarefas() {
           <DiagnosticoEnvioWhatsapp
             colaboradores={activeColabs}
             allTasks={allTasks}
-            findColab={findColab}
+            findColabForTask={findColabForTask}
           />
 
           {/* Logs Individuais por Colaborador */}
@@ -1441,8 +1537,8 @@ export default function JuridicoTarefas() {
 
 /* ── Diagnóstico de Envio WhatsApp ── */
 function DiagnosticoEnvioWhatsapp({
-  colaboradores, allTasks, findColab,
-}: { colaboradores: any[]; allTasks: Task[]; findColab: (name: string) => any }) {
+  colaboradores, allTasks, findColabForTask,
+}: { colaboradores: any[]; allTasks: Task[]; findColabForTask: (t: Task) => any }) {
   const stats = useMemo(() => {
     const totalColabs = colaboradores.length;
     const comWpp = colaboradores.filter((c) => validatePhone(c.whatsapp).ok).length;
@@ -1450,7 +1546,7 @@ function DiagnosticoEnvioWhatsapp({
     const totalTasks = allTasks.length;
     const semResp = allTasks.filter((t) => !t.responsible);
     const taskColabIssues = allTasks.map((t) => {
-      const c = t.responsible ? findColab(t.responsible) : null;
+      const c = t.responsible ? findColabForTask(t) : null;
       if (!t.responsible) return { t, kind: "sem_resp" as const };
       if (!c) return { t, kind: "sem_vinculo" as const };
       if (!validatePhone(c.whatsapp).ok) return { t, kind: "sem_wpp" as const, c };
@@ -1459,11 +1555,11 @@ function DiagnosticoEnvioWhatsapp({
     // tasks-per-colaborador (for the audit table)
     const tasksPerColab = new Map<string, number>();
     allTasks.forEach((t) => {
-      const c = t.responsible ? findColab(t.responsible) : null;
+      const c = t.responsible ? findColabForTask(t) : null;
       if (c) tasksPerColab.set(c.id, (tasksPerColab.get(c.id) || 0) + 1);
     });
     return { totalColabs, comWpp, semWpp, totalTasks, semResp, taskColabIssues, tasksPerColab };
-  }, [colaboradores, allTasks, findColab]);
+  }, [colaboradores, allTasks, findColabForTask]);
 
   const { data: enviosStats } = useQuery({
     queryKey: ["diag-envios-stats"],

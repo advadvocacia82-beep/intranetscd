@@ -754,6 +754,7 @@ export type Database = {
           local: string | null
           process_number: string | null
           responsible: string | null
+          responsible_user_ids: number[]
           start: string | null
           status: string | null
           synced_at: string
@@ -772,6 +773,7 @@ export type Database = {
           local?: string | null
           process_number?: string | null
           responsible?: string | null
+          responsible_user_ids?: number[]
           start?: string | null
           status?: string | null
           synced_at?: string
@@ -790,6 +792,7 @@ export type Database = {
           local?: string | null
           process_number?: string | null
           responsible?: string | null
+          responsible_user_ids?: number[]
           start?: string | null
           status?: string | null
           synced_at?: string
@@ -3249,8 +3252,10 @@ export type Database = {
         Row: {
           advbox_ativo: boolean
           advbox_user_id: number | null
+          advbox_vinculo_origem: string | null
           ativo: boolean | null
           cargo: string | null
+          cpf: string | null
           created_at: string | null
           email: string | null
           id: string
@@ -3261,6 +3266,7 @@ export type Database = {
           receber_alertas: boolean | null
           setor: string | null
           updated_at: string | null
+          vinculo_confirmado: boolean
           vinculo_origem: string | null
           whatsapp: string | null
           whatsapp_origem: string | null
@@ -3268,8 +3274,10 @@ export type Database = {
         Insert: {
           advbox_ativo?: boolean
           advbox_user_id?: number | null
+          advbox_vinculo_origem?: string | null
           ativo?: boolean | null
           cargo?: string | null
+          cpf?: string | null
           created_at?: string | null
           email?: string | null
           id?: string
@@ -3280,6 +3288,7 @@ export type Database = {
           receber_alertas?: boolean | null
           setor?: string | null
           updated_at?: string | null
+          vinculo_confirmado?: boolean
           vinculo_origem?: string | null
           whatsapp?: string | null
           whatsapp_origem?: string | null
@@ -3287,8 +3296,10 @@ export type Database = {
         Update: {
           advbox_ativo?: boolean
           advbox_user_id?: number | null
+          advbox_vinculo_origem?: string | null
           ativo?: boolean | null
           cargo?: string | null
+          cpf?: string | null
           created_at?: string | null
           email?: string | null
           id?: string
@@ -3299,6 +3310,7 @@ export type Database = {
           receber_alertas?: boolean | null
           setor?: string | null
           updated_at?: string | null
+          vinculo_confirmado?: boolean
           vinculo_origem?: string | null
           whatsapp?: string | null
           whatsapp_origem?: string | null
@@ -14131,35 +14143,47 @@ export type Database = {
       }
       weekly_task_report_config: {
         Row: {
+          auto_enabled: boolean
           created_at: string
           day_of_week: number
           enabled: boolean
+          frequency: string
           group_id: string
           group_name: string | null
           id: string
+          last_sent_date: string | null
           send_time: string
+          timezone: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          auto_enabled?: boolean
           created_at?: string
           day_of_week?: number
           enabled?: boolean
+          frequency?: string
           group_id: string
           group_name?: string | null
           id?: string
+          last_sent_date?: string | null
           send_time?: string
+          timezone?: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          auto_enabled?: boolean
           created_at?: string
           day_of_week?: number
           enabled?: boolean
+          frequency?: string
           group_id?: string
           group_name?: string | null
           id?: string
+          last_sent_date?: string | null
           send_time?: string
+          timezone?: string
           updated_at?: string
           user_id?: string
         }
