@@ -224,6 +224,9 @@ export default function JuridicoTarefas() {
   const [reportEnabled, setReportEnabled] = useState(false);
   const [reportConfigId, setReportConfigId] = useState<string | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
+  const [autoEnabled, setAutoEnabled] = useState(false);
+  const [sendTime, setSendTime] = useState("09:00");
+  const [reprocessando, setReprocessando] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
 
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
@@ -247,6 +250,8 @@ export default function JuridicoTarefas() {
           setReportGroupId(cfg.group_id || "");
           setReportGroupName(cfg.group_name || "");
           setReportEnabled(cfg.enabled ?? false);
+          setAutoEnabled(cfg.auto_enabled ?? cfg.enabled ?? false);
+          setSendTime((cfg.send_time || "09:00").slice(0, 5));
         }
       });
   }, [user?.id]);
@@ -712,6 +717,24 @@ export default function JuridicoTarefas() {
     } catch (e: any) { toast.error(e.message || "Erro"); }
   };
 
+  /** Refaz o cruzamento Intranet ↔ ADVBox e regrava os IDs nas tarefas. */
+  const reprocessarVinculos = async () => {
+    setReprocessando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("tarefas-colaboradores-sync", { body: { reprocessar: true } });
+      if (error) throw error;
+      await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {} });
+      await qc.invalidateQueries({ queryKey: ["colaboradores-advbox"] });
+      await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
+      const d: any = data || {};
+      toast.success(`Vínculos reprocessados: ${d.visiveis ?? "?"} colaborador(es) sincronizado(s)`);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao reprocessar vínculos");
+    } finally {
+      setReprocessando(false);
+    }
+  };
+
   /* weekly report helpers */
   const fetchGroups = async () => {
     setLoadingGroups(true);
@@ -734,12 +757,12 @@ export default function JuridicoTarefas() {
     try {
       if (reportConfigId) {
         const { error } = await supabase.from("weekly_task_report_config" as any)
-          .update({ group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .update({ group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled, auto_enabled: autoEnabled, send_time: sendTime, frequency: "daily", timezone: "America/Fortaleza" } as any)
           .eq("id", reportConfigId);
         if (error) throw error;
       } else {
         const { data, error } = await supabase.from("weekly_task_report_config" as any)
-          .insert({ user_id: user.id, group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled } as any)
+          .insert({ user_id: user.id, group_id: reportGroupId, group_name: reportGroupName, enabled: reportEnabled, auto_enabled: autoEnabled, send_time: sendTime, frequency: "daily", timezone: "America/Fortaleza" } as any)
           .select()
           .single();
         if (error) throw error;
@@ -773,11 +796,12 @@ export default function JuridicoTarefas() {
   useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
 
   const sendReportNow = async () => {
-    if (!reportGroupId) { toast.error("Selecione um grupo primeiro"); return; }
     setSendingReport(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
-        body: { manual: true, groupId: reportGroupId, groupName: reportGroupName },
+        body: reportGroupId
+          ? { manual: true, groupId: reportGroupId, groupName: reportGroupName }
+          : { manual: true },
       });
       if (error) throw error;
       const res = data as any;
@@ -825,6 +849,16 @@ export default function JuridicoTarefas() {
               >
                 {broadcastSending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Users className="mr-1.5 h-3.5 w-3.5" />}
                 Enviar para Colaboradores
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={sendReportNow}
+                disabled={sendingReport}
+                title="Sincroniza, gera um relatório novo e envia para o grupo configurado"
+              >
+                {sendingReport ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="mr-1.5 h-3.5 w-3.5" />}
+                Enviar relatório para o grupo
               </Button>
               <Button
                 variant="outline"
@@ -1159,8 +1193,8 @@ export default function JuridicoTarefas() {
           <Card>
             <CardContent className="p-4 space-y-4">
               <div>
-                <p className="font-semibold text-foreground flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Relatório Semanal via WhatsApp</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Envie automaticamente um resumo de tarefas atrasadas e pendentes para um grupo toda segunda-feira</p>
+                <p className="font-semibold text-foreground flex items-center gap-2"><MessageSquare className="h-4 w-4 text-primary" />Relatório de Tarefas via WhatsApp</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Relatório diário de tarefas atrasadas e pendentes dos colaboradores ativos, enviado ao grupo escolhido</p>
               </div>
 
               {/* Group selector */}
@@ -1190,12 +1224,20 @@ export default function JuridicoTarefas() {
                 )}
               </div>
 
-              {/* Toggle + actions */}
-              <div className="flex items-center justify-between">
+              {/* Envio automático */}
+              <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
                 <div className="flex items-center gap-3">
-                  <Switch checked={reportEnabled} onCheckedChange={setReportEnabled} />
-                  <Label className="text-sm">Envio automático toda segunda-feira às 09:00</Label>
+                  <Switch checked={autoEnabled} onCheckedChange={(v) => { setAutoEnabled(v); setReportEnabled(v); }} />
+                  <Label className="text-sm">Envio automático diário</Label>
+                  <Badge variant="outline" className="text-[10px]">America/Fortaleza</Badge>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm w-20">Horário</Label>
+                  <Input type="time" value={sendTime} onChange={(e) => setSendTime(e.target.value)} className="h-9 w-[120px] text-sm" />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  No horário definido o sistema sincroniza colaboradores e tarefas, gera um relatório novo e envia ao grupo. Há trava para não enviar duas vezes no mesmo dia.
+                </p>
               </div>
 
               <div className="flex gap-2">
