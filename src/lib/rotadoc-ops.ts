@@ -143,19 +143,32 @@ async function normalizeImageForPdf(file: File): Promise<{ bytes: Uint8Array; wi
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, kind: "jpg" };
 }
 
+/**
+ * Worker DEDICADO do RotaDoc.
+ *
+ * Outros módulos da intranet (leitura de anexos do chat com unpdf, importação
+ * de modelos) sobrescrevem `GlobalWorkerOptions` com um pdf.js de outra versão
+ * e derrubavam as ferramentas com "API version does not match the Worker
+ * version". Passando o worker explicitamente por documento, a versão nunca
+ * pode divergir.
+ */
+let workerRotaDoc: pdfjs.PDFWorker | null = null;
+
+function workerProprio(): pdfjs.PDFWorker {
+  const atual = workerRotaDoc as (pdfjs.PDFWorker & { destroyed?: boolean }) | null;
+  if (!atual || atual.destroyed) {
+    workerRotaDoc = new pdfjs.PDFWorker({
+      name: `rotadoc-${Date.now()}`,
+      port: new Worker(workerUrl as string, { type: "module" }),
+    });
+  }
+  return workerRotaDoc as pdfjs.PDFWorker;
+}
+
 async function abrirPdfJs(file: File | Blob, password?: string) {
   const data = new Uint8Array(await buf(file));
-  // Outros módulos da intranet (leitura de anexos com unpdf, importação de
-  // modelos) trocam o worker global por uma versão diferente do pdf.js.
-  // Reafirmamos o nosso worker a cada abertura para nunca cair no erro
-  // "API version does not match the Worker version".
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
-  // unpdf/outros pacotes podem deixar um workerPort de outra versão ativo;
-  // workerPort tem prioridade sobre workerSrc, então o zeramos.
-  const globalOpts = pdfjs.GlobalWorkerOptions as unknown as { workerPort?: Worker | null };
-  if (globalOpts.workerPort) globalOpts.workerPort = null;
   try {
-    return await pdfjs.getDocument({ data, password }).promise;
+    return await pdfjs.getDocument({ data, password, worker: workerProprio() }).promise;
   } catch (e) {
     throw traduzirErroPdf(e);
   }
