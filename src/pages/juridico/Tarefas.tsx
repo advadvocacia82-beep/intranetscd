@@ -368,6 +368,13 @@ export default function JuridicoTarefas() {
   const syncFromAdvbox = useCallback(async () => {
     setSyncing(true);
     try {
+      // 1) colaboradores (vínculo Intranet ↔ ADVBox, telefones, inativos)
+      try {
+        await syncColab.mutateAsync();
+      } catch (e) {
+        console.error("[Tarefas] sync colaboradores:", e);
+      }
+      // 2) tarefas
       const { data, error } = await supabase.functions.invoke("advbox-sync-history");
       if (error) {
         const ctxStatus = (error as any)?.context?.status;
