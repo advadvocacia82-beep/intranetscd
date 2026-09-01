@@ -68,14 +68,13 @@ function dlMeta(d: Date | null) {
   return { label: `${diff}d`, cls: "bg-muted text-muted-foreground", overdue: false };
 }
 
-/** Validates a Brazilian-style WhatsApp number. Returns normalized digits or a reason for failure. */
+/** Valida e normaliza um WhatsApp brasileiro para o padrão 55 + DDD + número. */
 function validatePhone(raw: string | null | undefined): { ok: boolean; normalized: string; reason: string } {
   const digits = (raw || "").replace(/\D/g, "");
   if (!digits) return { ok: false, normalized: "", reason: "Telefone vazio" };
-  if (digits.length < 10) return { ok: false, normalized: digits, reason: `Telefone muito curto (${digits.length} dígitos)` };
-  if (digits.length > 13) return { ok: false, normalized: digits, reason: `Telefone muito longo (${digits.length} dígitos)` };
-  // Brazilian numbers should start with 55 when full; if 10-11 digits, accept (DDD+number)
-  return { ok: true, normalized: digits, reason: "" };
+  const norm55 = normalizarTelefoneBR(raw);
+  if (!norm55) return { ok: false, normalized: digits, reason: `Telefone inválido (${digits.length} dígitos)` };
+  return { ok: true, normalized: norm55, reason: "" };
 }
 
 /** Sends a WhatsApp message via the edge function and returns the FULL raw HTTP response details. Never throws. */
