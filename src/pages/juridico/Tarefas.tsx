@@ -683,20 +683,9 @@ export default function JuridicoTarefas() {
 
       if (toSend.length === 0) continue;
 
-      // Build consolidated message
-      const header = [
-        `📋 *Suas tarefas pendentes — ${c.nome || ""}*`,
-        `Total: *${toSend.length}* tarefa(s)`,
-        "",
-      ].join("\n");
-      const body = toSend.map((t, i) => [
-        `*${i + 1}.* ${show(t.task)}`,
-        `   👤 Cliente: ${show(t.customer)}`,
-        `   ⚖️ Processo: ${show(t.process)}`,
-        `   ⏰ Prazo: ${fmt(t.deadline)}`,
-        t.comments ? `   📝 Obs: ${show(t.comments)}` : null,
-      ].filter(Boolean).join("\n")).join("\n\n");
-      const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
+      // Relatório operacional (fila de trabalho priorizada)
+      const mensagem = montarMensagemColaborador(c.nome || "", toSend);
+
 
       const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       const baseExtra = {
