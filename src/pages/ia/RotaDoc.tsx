@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { FileUpload } from '@/components/rotadoc/FileUpload';
 import { ProcessingStatus } from '@/components/rotadoc/ProcessingStatus';
-import { RotaDocFileCard, applyCrop } from '@/components/rotadoc/RotaDocFileCard';
+import { RotaDocFileCard } from '@/components/rotadoc/RotaDocFileCard';
+import { applyCrop } from '@/lib/rotadoc-crop';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
