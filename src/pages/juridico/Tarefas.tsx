@@ -890,6 +890,17 @@ export default function JuridicoTarefas() {
               <Button
                 variant="outline"
                 size="sm"
+                onClick={gerarPreview}
+                disabled={previewLoading}
+                title="Gera o preview do relatório do grupo e do relatório individual, sem enviar nada"
+              >
+                {previewLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <ListFilter className="mr-1.5 h-3.5 w-3.5" />}
+                Pré-visualizar relatório
+              </Button>
+              <Button
+
+                variant="outline"
+                size="sm"
                 onClick={sendReportNow}
                 disabled={sendingReport}
                 title="Sincroniza, gera um relatório novo e envia para o grupo configurado"
