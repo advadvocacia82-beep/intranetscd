@@ -282,6 +282,20 @@ export default function JuridicoTarefas() {
     return taskResp.split(",").some((part) => norm(part) === cn);
   }, []);
 
+  /* somente tarefas de colaboradores válidos (ativos no ADVBox) */
+  const nomesAtivos = useMemo(
+    () => new Set(activeColabs.map((c) => norm(c.nome || "")).filter(Boolean)),
+    [activeColabs],
+  );
+  const validTasks = useMemo(() => {
+    if (nomesAtivos.size === 0) return allTasks;
+    return allTasks.filter((t) => {
+      if (!t.responsible) return false;
+      return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
+    });
+  }, [allTasks, nomesAtivos]);
+
+
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
   const myColab = useMemo(() => {
     if (!user) return null;
@@ -302,7 +316,7 @@ export default function JuridicoTarefas() {
   /* filter */
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allTasks
+    return validTasks
       .filter((t) => {
         if (effectiveScopeMine) {
           if (!myName || !matchesColab(t.responsible, myName)) return false;
@@ -325,7 +339,7 @@ export default function JuridicoTarefas() {
         return true;
       })
       .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [allTasks, search, status, respFilter, matchesColab, effectiveScopeMine, myName]);
+  }, [validTasks, search, status, respFilter, matchesColab, effectiveScopeMine, myName]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -334,11 +348,11 @@ export default function JuridicoTarefas() {
 
   /* metrics — base respects scoping */
   const baseForMetrics = useMemo(() => {
-    let base = allTasks;
+    let base = validTasks;
     if (effectiveScopeMine && myName) base = base.filter((t) => matchesColab(t.responsible, myName));
     else if (respFilter !== "all") base = base.filter((t) => matchesColab(t.responsible, respFilter));
     return base;
-  }, [allTasks, respFilter, matchesColab, effectiveScopeMine, myName]);
+  }, [validTasks, respFilter, matchesColab, effectiveScopeMine, myName]);
   const total = baseForMetrics.length;
   const pending = baseForMetrics.filter((t) => t.status === "pending").length;
   const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;

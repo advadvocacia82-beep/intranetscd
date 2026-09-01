@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Download, Loader2, FileWarning } from 'lucide-react';
+import { PdfPreview } from '@/components/rotadoc/PdfPreview';
+
 
 export interface PreviewAlvo {
   name: string;
@@ -25,6 +27,7 @@ const ext = (nome: string) => (nome.split('.').pop() ?? '').toLowerCase();
  */
 export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [blobPdf, setBlobPdf] = useState<Blob | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const docxRef = useRef<HTMLDivElement>(null);
@@ -34,7 +37,7 @@ export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
   const isImagem = ['jpg', 'jpeg', 'png', 'webp'].includes(tipo);
   const isDocx = tipo === 'docx';
 
-  // Fonte do arquivo (blob ou url) → URL utilizável no iframe/img
+  // Fonte do arquivo (blob ou url) → URL utilizável na imagem
   useEffect(() => {
     setErro(null);
     if (!alvo) { setObjectUrl(null); return; }
@@ -45,6 +48,25 @@ export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
     }
     setObjectUrl(alvo.url ?? null);
   }, [alvo]);
+
+  // PDF: renderizado com pdf.js (o visualizador nativo do navegador não abre
+  // dentro de iframes aninhados/sandbox, o que deixava a prévia em branco).
+  useEffect(() => {
+    let cancelado = false;
+    setBlobPdf(null);
+    if (!alvo || !isPdf) return;
+    if (alvo.blob) { setBlobPdf(alvo.blob); return; }
+    if (!alvo.url) return;
+    setCarregando(true);
+    fetch(alvo.url)
+      .then((r) => r.blob())
+      .then((b) => { if (!cancelado) setBlobPdf(b); })
+      .catch(() => { if (!cancelado) setErro('Não foi possível carregar o PDF gerado. Baixe o arquivo para conferir.'); })
+      .finally(() => { if (!cancelado) setCarregando(false); });
+    return () => { cancelado = true; };
+  }, [alvo, isPdf]);
+
+
 
   // Renderização fiel do .docx
   useEffect(() => {
@@ -87,8 +109,15 @@ export function ResultadoPreviewDialog({ alvo, onClose, onDownload }: Props) {
               <FileWarning className="h-8 w-8 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">{erro}</p>
             </div>
-          ) : isPdf && objectUrl ? (
-            <iframe src={objectUrl} title="Prévia do PDF" className="w-full h-full rounded-xl" />
+          ) : isPdf ? (
+            blobPdf ? (
+              <PdfPreview arquivo={blobPdf} altura="h-full" titulo={alvo?.name} />
+            ) : (
+              <div className="h-full flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Montando a prévia do PDF…
+              </div>
+            )
+
           ) : isImagem && objectUrl ? (
             <div className="p-4 flex justify-center">
               <img src={objectUrl} alt={alvo?.name} className="max-w-full rounded-lg shadow" />

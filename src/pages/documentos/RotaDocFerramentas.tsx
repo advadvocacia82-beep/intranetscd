@@ -791,7 +791,7 @@ export default function RotaDocFerramentas() {
         icon={Wrench}
       >
         <div className="space-y-6">
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-3">
             <Link to="/documentos/rotadoc/editar" className="block">
               <Card className="h-full rounded-2xl border-primary/30 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent transition-colors hover:border-primary/60">
                 <CardContent className="p-6 flex gap-4 items-start">
@@ -827,7 +827,24 @@ export default function RotaDocFerramentas() {
                 </CardContent>
               </Card>
             </Link>
+
+            <Link to="/documentos/rotadoc/processar" className="block">
+              <Card className="h-full rounded-2xl transition-colors hover:border-primary/50">
+                <CardContent className="p-6 flex gap-4 items-start">
+                  <div className="rounded-xl bg-muted/60 p-3 shrink-0">
+                    <Wrench className="h-6 w-6 text-primary" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-lg">Processar em lote</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Envie vários arquivos de uma vez para converter, recortar e organizar em sequência.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
           </div>
+
 
           <div className="relative max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

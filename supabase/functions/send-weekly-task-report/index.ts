@@ -1,6 +1,16 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const TZ = "America/Fortaleza";
+
+/** Data local (Fortaleza) no formato YYYY-MM-DD */
+function hojeLocal(d = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+const norm = (s: string) =>
+  (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -64,6 +74,43 @@ serve(async (req) => {
       });
     }
 
+    // Atualiza o cache antes de montar o relatório (evita enviar dado antigo)
+    try {
+      const rs = await supabase.functions.invoke("advbox-sync-history", { body: { motivo: "relatorio-tarefas" } });
+      console.log("Resync cache antes do relatório:", rs.error ? `falhou: ${rs.error.message}` : "ok");
+    } catch (e) {
+      console.error("Resync cache falhou (segue com cache atual):", (e as Error).message);
+    }
+
+    // Colaboradores válidos (ativos) — só tarefas deles entram no relatório
+    const { data: colabs } = await supabase
+      .from("colaboradores_advbox")
+      .select("nome, ativo")
+      .eq("ativo", true);
+    const nomesAtivos = new Set((colabs || []).map((c: any) => norm(c.nome || "")).filter(Boolean));
+    console.log(`Colaboradores ativos: ${nomesAtivos.size}`);
+
+    // Idempotência: no modo automático, não reenvia se já houve envio hoje
+    const hoje = hojeLocal();
+    if (!manual) {
+      const { data: enviadosHoje } = await supabase
+        .from("weekly_report_logs")
+        .select("group_id, sent_at, status")
+        .eq("status", "sent")
+        .gte("sent_at", `${hoje}T00:00:00`);
+      const jaEnviados = new Set(
+        (enviadosHoje || []).filter((l: any) => hojeLocal(new Date(l.sent_at)) === hoje).map((l: any) => l.group_id),
+      );
+      const antes = configs.length;
+      configs = configs.filter((c: any) => !jaEnviados.has(c.group_id));
+      console.log(`Idempotência: ${antes - configs.length} grupo(s) já receberam o relatório hoje (${hoje})`);
+      if (configs.length === 0) {
+        return new Response(JSON.stringify({ message: "Relatório já enviado hoje", sent: 0, skipped: antes }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // Get all pending tasks from cache
     // Get ALL pending tasks (overdue + pending)
     const { data: tasks, error: taskErr } = await supabase
@@ -75,11 +122,21 @@ serve(async (req) => {
     if (taskErr) throw taskErr;
     console.log(`Found ${(tasks || []).length} pending tasks`);
 
+    // Só tarefas de responsáveis que são colaboradores ativos
+    const tarefasValidas = nomesAtivos.size
+      ? (tasks || []).filter((t: any) => {
+          const resp = norm(t.responsible || "");
+          if (!resp) return false;
+          return resp.split(/[,;\/]+/).some((nome) => nomesAtivos.has(nome.trim()));
+        })
+      : (tasks || []);
+    console.log(`Tarefas de colaboradores ativos: ${tarefasValidas.length}`);
+
     const now = new Date();
     const overdue: any[] = [];
     const pendingTasks: any[] = [];
 
-    for (const t of tasks || []) {
+    for (const t of tarefasValidas) {
       if (!t.date_deadline) {
         pendingTasks.push(t);
         continue;
@@ -120,7 +177,7 @@ serve(async (req) => {
     // Build clean formatted message
     const fmtDate = (d: string | null) => {
       if (!d) return "sem prazo";
-      return new Date(d).toLocaleDateString("pt-BR");
+      return new Date(d).toLocaleDateString("pt-BR", { timeZone: TZ });
     };
 
     const fmtDaysLate = (d: string) => {
@@ -131,7 +188,7 @@ serve(async (req) => {
     let msg = "";
     msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
     msg += `📊 *RELATÓRIO DE TAREFAS*\n`;
-    msg += `📅 ${now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}\n`;
+    msg += `📅 ${now.toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", year: "numeric" })}\n`;
     msg += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
     // Summary

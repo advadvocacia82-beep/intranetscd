@@ -59,9 +59,12 @@ export function useSyncColaboradoresAdvbox() {
         throw new Error("Nenhum colaborador encontrado no ADVBOX");
       }
 
+      const idsAtuais: number[] = [];
+
       for (const user of advboxUsers) {
         const advboxId = user.id || user.user_id;
         if (!advboxId) continue;
+        idsAtuais.push(Number(advboxId));
 
         const { data: existing } = await supabase
           .from("colaboradores_advbox")
@@ -72,7 +75,7 @@ export function useSyncColaboradoresAdvbox() {
         if (existing) {
           await supabase
             .from("colaboradores_advbox")
-            .update({ nome: user.name || user.user_name, email: user.email || null })
+            .update({ nome: user.name || user.user_name, email: user.email || null, ativo: true })
             .eq("id", existing.id);
         } else {
           await supabase.from("colaboradores_advbox").insert({
@@ -83,12 +86,29 @@ export function useSyncColaboradoresAdvbox() {
         }
       }
 
-      return advboxUsers.length;
+      // Desativa quem não existe mais no ADVBox (evita ex-colaborador em Tarefas/relatórios)
+      let desativados = 0;
+      if (idsAtuais.length > 0) {
+        const { data } = await supabase
+          .from("colaboradores_advbox")
+          .update({ ativo: false })
+          .eq("ativo", true)
+          .not("advbox_user_id", "in", `(${idsAtuais.join(",")})`)
+          .select("id");
+        desativados = data?.length ?? 0;
+      }
+
+      return { total: advboxUsers.length, desativados };
     },
-    onSuccess: (count) => {
+    onSuccess: ({ total, desativados }) => {
       qc.invalidateQueries({ queryKey: ["colaboradores-advbox"] });
-      toast.success(`${count} colaboradores sincronizados`);
+      toast.success(
+        desativados > 0
+          ? `${total} colaboradores sincronizados · ${desativados} desativado(s)`
+          : `${total} colaboradores sincronizados`,
+      );
     },
     onError: (e) => toast.error(e.message),
   });
 }
+
