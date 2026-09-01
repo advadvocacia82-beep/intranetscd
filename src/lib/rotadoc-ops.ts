@@ -740,6 +740,70 @@ export async function renderThumbnails(file: File, onProgress?: Progress): Promi
   return thumbs;
 }
 
+/* ------------------- Visualizador reutilizável (preview) ----------------- */
+
+export interface DocumentoPreview {
+  numPages: number;
+  /** Renderiza uma página (0-based) em data URL JPEG. */
+  renderPagina(indice: number, escala?: number): Promise<string>;
+  /** Tamanho da página em pontos, já considerando rotação. */
+  tamanhoPagina(indice: number): Promise<{ largura: number; altura: number }>;
+  destroy(): Promise<void>;
+}
+
+/**
+ * Abre um PDF (ou imagem) uma única vez e permite renderizar páginas sob demanda,
+ * sem duplicar o documento inteiro na memória a cada zoom/navegação.
+ */
+export async function abrirPreview(file: File | Blob, password?: string): Promise<DocumentoPreview> {
+  const tipo = (file as File).type || "";
+  const nome = (file as File).name || "";
+  const ehImagem = /^image\//.test(tipo) || /\.(png|jpe?g|webp)$/i.test(nome);
+
+  if (ehImagem) {
+    const img = await imageBitmapFromFile(file);
+    const url = await new Promise<string>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result));
+      fr.onerror = () => reject(new Error("Não foi possível ler a imagem"));
+      fr.readAsDataURL(file);
+    });
+    return {
+      numPages: 1,
+      renderPagina: async () => url,
+      tamanhoPagina: async () => ({ largura: img.width, altura: img.height }),
+      destroy: async () => {},
+    };
+  }
+
+  const pdf = await abrirPdfJs(file, password);
+  return {
+    numPages: pdf.numPages,
+    async renderPagina(indice: number, escala = 1) {
+      const page = await pdf.getPage(Math.min(Math.max(indice, 0), pdf.numPages - 1) + 1);
+      const viewport = page.getViewport({ scale: escala });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.ceil(viewport.width));
+      canvas.height = Math.max(1, Math.ceil(viewport.height));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas indisponível para renderizar o PDF");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
+      const url = canvas.toDataURL("image/jpeg", 0.82);
+      liberarCanvas(canvas);
+      return url;
+    },
+    async tamanhoPagina(indice: number) {
+      const page = await pdf.getPage(Math.min(Math.max(indice, 0), pdf.numPages - 1) + 1);
+      const vp = page.getViewport({ scale: 1 });
+      return { largura: vp.width, altura: vp.height };
+    },
+    destroy: async () => { await pdf.destroy(); },
+  };
+}
+
+
 /* --------------------------- 11. Numerar páginas ------------------------- */
 export type Posicao =
   | "rodape-centro"
