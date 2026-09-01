@@ -1048,8 +1048,8 @@ export default function JuridicoTarefas() {
                 <p className="text-xs text-muted-foreground mt-0.5">Vínculo Intranet ↔ ADVBOX, qualidade das tarefas e WhatsApp</p>
               </div>
               {(() => {
-                const totalColabs = colaboradores.length;
-                const comWhats = colaboradores.filter((c) => c.whatsapp && c.whatsapp.replace(/\D/g, "").length >= 10).length;
+                const totalColabs = activeColabs.length;
+                const comWhats = activeColabs.filter((c) => validatePhone(c.whatsapp).ok).length;
                 const semWhats = totalColabs - comWhats;
                 const comResp = allTasks.filter((t) => t.responsible).length;
                 const semResp = allTasks.length - comResp;
