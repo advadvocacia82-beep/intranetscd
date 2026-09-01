@@ -270,9 +270,9 @@ export default function JuridicoTarefas() {
     })),
   [cachedData]);
 
-  /* active collaborators from DB for the dropdown */
+  /* colaboradores válidos = ativos na Intranet E ativos no ADVBox */
   const activeColabs = useMemo(() =>
-    colaboradores.filter((c) => c.ativo).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
+    colaboradores.filter(isColaboradorValido).sort((a, b) => (a.nome || "").localeCompare(b.nome || "")),
   [colaboradores]);
 
   /* helper: check if a task's responsible field contains a given collaborator name */
