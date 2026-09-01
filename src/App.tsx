@@ -44,6 +44,7 @@ import AgenteChat from "@/pages/ia/AgenteChat";
 import AgentUsageHistoryPage from "@/pages/ia/AgentUsageHistoryPage";
 import RotaDoc from "@/pages/ia/RotaDoc";
 import RotaDocFerramentas from "@/pages/documentos/RotaDocFerramentas";
+import EditarPdf from "@/pages/documentos/EditarPdf";
 import RotaDocPage from "@/pages/documentos/RotaDocPage";
 import AtasReuniao from "@/pages/documentos/AtasReuniao";
 import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
@@ -452,6 +453,7 @@ const App = () => (
                 <Route path="/documentos/rotadoc" element={<RotaDocPage />} />
                 <Route path="/rotadoc" element={<RotaDocPage />} />
                 <Route path="/documentos/rotadoc/ferramentas" element={<RotaDocFerramentas />} />
+                <Route path="/documentos/rotadoc/editar" element={<EditarPdf />} />
                 <Route path="/documentos/rotadoc/marcar-cliente" element={<MarcarDocumentoCliente />} />
                 <Route path="/documentos/atas-reuniao" element={<AtasReuniao />} />
                 <Route path="/configuracoes/identidade-visual" element={<IdentidadeVisual />} />
