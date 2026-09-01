@@ -55,9 +55,19 @@ serve(async (req) => {
       const phoneParam = isGroup ? `${digits}-group` : digits;
       const base = `https://api.z-api.io/instances/${CREDS.INSTANCE_ID}/token/${CREDS.TOKEN}`;
       const headers = { "Client-Token": CREDS.CLIENT_TOKEN, "Content-Type": "application/json" };
-      const res = await fetch(`${base}/chat-messages/${digits}?amount=100`, { headers });
-      const data = await res.json().catch(() => []);
-      const list = Array.isArray(data) ? data : (data.messages || []);
+      let list: Record<string, unknown>[] = [];
+      const fetchDebug: unknown[] = [];
+      for (const p of isGroup ? [`${digits}-group`, digits] : [digits]) {
+        const res = await fetch(`${base}/chat-messages/${p}?amount=100`, { headers });
+        const raw = await res.text();
+        let data: unknown = [];
+        try { data = JSON.parse(raw); } catch { /* ignore */ }
+        const arr = Array.isArray(data)
+          ? data
+          : ((data as Record<string, unknown>)?.messages as Record<string, unknown>[]) || [];
+        fetchDebug.push({ p, status: res.status, count: arr.length, sample: raw.slice(0, 200) });
+        if (arr.length) { list = arr as Record<string, unknown>[]; break; }
+      }
       const needle = contains.toLowerCase();
       const results: unknown[] = [];
       for (const m of list) {
