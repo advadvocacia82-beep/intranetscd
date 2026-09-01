@@ -36,6 +36,50 @@ serve(async (req) => {
     const rawPhone = String(body?.phone || "").trim();
     const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
     const sector = sectorRaw === "comercial" ? "comercial" : "atendimento";
+    const contains = String(body?.contains || "").trim();
+
+    const SUFFIX0 = sector === "comercial" ? "_COMERCIAL" : "";
+    const CREDS = {
+      INSTANCE_ID: Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX0}`),
+      TOKEN: Deno.env.get(`ZAPI_TOKEN${SUFFIX0}`),
+      CLIENT_TOKEN: Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX0}`),
+    };
+
+    // Modo "purge": apaga para todos as mensagens enviadas por nós que contenham um texto
+    if (!messageId && !rawZapiId && rawPhone && contains) {
+      if (!CREDS.INSTANCE_ID || !CREDS.TOKEN || !CREDS.CLIENT_TOKEN) {
+        return json({ error: "Credenciais Z-API não configuradas" }, 503);
+      }
+      const digits = rawPhone.replace(/\D/g, "");
+      const isGroup = digits.length > 15;
+      const phoneParam = isGroup ? `${digits}-group` : digits;
+      const base = `https://api.z-api.io/instances/${CREDS.INSTANCE_ID}/token/${CREDS.TOKEN}`;
+      const headers = { "Client-Token": CREDS.CLIENT_TOKEN, "Content-Type": "application/json" };
+      const res = await fetch(`${base}/chat-messages/${digits}?amount=100`, { headers });
+      const data = await res.json().catch(() => []);
+      const list = Array.isArray(data) ? data : (data.messages || []);
+      const needle = contains.toLowerCase();
+      const results: unknown[] = [];
+      for (const m of list) {
+        const text = String(
+          m?.text?.message || m?.message || m?.body || m?.caption || "",
+        );
+        const fromMe = m?.fromMe === true || m?.fromApi === true;
+        if (!fromMe || !text.toLowerCase().includes(needle)) continue;
+        const id = m?.messageId || m?.id;
+        if (!id) continue;
+        const url = `${base}/messages?messageId=${encodeURIComponent(id)}&phone=${encodeURIComponent(phoneParam)}&owner=true`;
+        const dr = await fetch(url, { method: "DELETE", headers });
+        const dt = await dr.text();
+        const ok = dr.ok && /"value"\s*:\s*true/.test(dt);
+        if (ok && m?.messageId) {
+          await supabase.from("whatsapp_messages").delete().eq("zapi_message_id", m.messageId);
+        }
+        results.push({ id, ok, preview: text.slice(0, 60), body: dt.slice(0, 120) });
+      }
+      return json({ ok: true, mode: "purge", scanned: list.length, results });
+    }
+
     if (!messageId && !(rawZapiId && rawPhone)) {
       return json({ error: "messageId obrigatório" }, 400);
     }
