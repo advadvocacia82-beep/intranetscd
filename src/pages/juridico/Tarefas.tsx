@@ -1151,9 +1151,14 @@ export default function JuridicoTarefas() {
                   <p className="font-semibold text-foreground flex items-center gap-2"><Users className="h-4 w-4 text-primary" />Colaboradores</p>
                   <p className="text-xs text-muted-foreground mt-0.5">WhatsApp para recebimento de tarefas</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
-                  {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={reprocessarVinculos} disabled={reprocessando}>
+                    {reprocessando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Activity className="mr-1.5 h-3.5 w-3.5" />}Reprocessar vínculos
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => syncColab.mutate()} disabled={syncColab.isPending}>
+                    {syncColab.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}Sincronizar
+                  </Button>
+                </div>
               </div>
               {activeColabs.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-6 text-center">Sincronize para carregar os colaboradores ativos na Intranet e no ADVBOX.</p>
@@ -1161,20 +1166,45 @@ export default function JuridicoTarefas() {
                 <>
                   <Table>
                     <TableHeader><TableRow className="text-xs">
-                      <TableHead>Nome</TableHead><TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
-                      <TableHead>Vínculo</TableHead><TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
+                      <TableHead>Usuário Intranet</TableHead><TableHead>Usuário ADVBox</TableHead>
+                      <TableHead>WhatsApp</TableHead><TableHead>Origem</TableHead>
+                      <TableHead>Critério</TableHead><TableHead>Status</TableHead>
+                      <TableHead>Alertas</TableHead><TableHead className="text-right">Ação</TableHead>
                     </TableRow></TableHeader>
                     <TableBody>
                       {activeColabs.map((c) => (
                         <TableRow key={c.id} className="text-sm">
-                          <TableCell className="font-medium">{c.nome || "—"}</TableCell>
+                          <TableCell className="font-medium">
+                            {c.nome || "—"}
+                            {c.email && <p className="text-[11px] text-muted-foreground">{c.email}</p>}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <span className="text-foreground">{c.nome || "—"}</span>
+                            <p className="text-[11px] text-muted-foreground font-mono">ID {c.advbox_user_id}</p>
+                          </TableCell>
                           <TableCell>{validatePhone(c.whatsapp).ok
                             ? <Badge variant="outline" className="gap-1 text-xs"><Phone className="h-3 w-3" />{validatePhone(c.whatsapp).normalized}</Badge>
                             : <span className="text-xs text-destructive">{validatePhone(c.whatsapp).reason}</span>}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{c.whatsapp_origem || "—"}</TableCell>
-                          <TableCell><Badge variant="secondary" className="text-xs">Intranet + ADVBOX</Badge></TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[10px] uppercase">{c.advbox_vinculo_origem || c.vinculo_origem || "—"}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            {c.intranet_user_id
+                              ? <Badge variant="secondary" className="text-xs">Sincronizado</Badge>
+                              : <Badge variant="destructive" className="text-xs">Conflito de vínculo</Badge>}
+                          </TableCell>
                           <TableCell>{c.receber_alertas ? <Check className="h-3.5 w-3.5 text-primary" /> : <X className="h-3.5 w-3.5 text-muted-foreground" />}</TableCell>
-                          <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button></TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {!c.intranet_user_id && (
+                                <Button variant="outline" size="sm" className="h-7 text-xs" onClick={reprocessarVinculos} disabled={reprocessando}>
+                                  Corrigir vínculo
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditColab({ id: c.id, nome: c.nome || "", whatsapp: c.whatsapp || "" })}>Editar</Button>
+                            </div>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
