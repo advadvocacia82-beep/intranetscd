@@ -50,13 +50,15 @@ Deno.serve(async (req) => {
       return json({ error: "Z-API secrets not configured" }, 500);
     }
 
-    let manual = false, auto = false, manualGroupId = "", manualGroupName = "";
+    let manual = false, auto = false, preview = false, manualGroupId = "", manualGroupName = "", previewColab = "";
     try {
       const body = await req.json();
       manual = body?.manual === true;
       auto = body?.auto === true;
+      preview = body?.preview === true;
       manualGroupId = body?.groupId || "";
       manualGroupName = body?.groupName || "";
+      previewColab = body?.colaborador || "";
     } catch { /* sem body */ }
 
     const hoje = hojeLocal();
@@ -64,7 +66,9 @@ Deno.serve(async (req) => {
 
     // ── configs de destino ──
     let configs: any[] = [];
-    if (manual && manualGroupId) {
+    if (preview) {
+      configs = [{ group_id: "preview", group_name: "preview", id: null }];
+    } else if (manual && manualGroupId) {
       configs = [{ group_id: manualGroupId, group_name: manualGroupName || manualGroupId, id: null }];
     } else {
       const { data, error } = await supabase.from("weekly_task_report_config").select("*");
@@ -87,8 +91,8 @@ Deno.serve(async (req) => {
 
     if (configs.length === 0) return json({ message: "Nenhum destino elegível", sent: 0 });
 
-    // trava anti-duplicidade no mesmo dia (exceto envio manual explícito)
-    if (!manual) {
+    // trava anti-duplicidade no mesmo dia (exceto envio manual explícito / preview)
+    if (!manual && !preview) {
       const { data: logsHoje } = await supabase
         .from("weekly_report_logs")
         .select("group_id, sent_at, status")
@@ -103,16 +107,19 @@ Deno.serve(async (req) => {
     }
 
     // ── sincroniza colaboradores e tarefas antes de gerar ──
-    const svcHeaders = { "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")! };
-    for (const fn of ["tarefas-colaboradores-sync", "advbox-sync-history"]) {
+    if (!preview) {
+      const svcHeaders = { "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")! };
+      for (const fn of ["tarefas-colaboradores-sync", "advbox-sync-history"]) {
+        try {
+          const r = await supabase.functions.invoke(fn, { body: { motivo: "relatorio-tarefas" }, headers: svcHeaders });
+          console.log(`${fn}: ${r.error ? `falhou ${r.error.message}` : "ok"}`);
+        } catch (e) { console.error(`${fn} falhou`, (e as Error).message); }
+      }
       try {
-        const r = await supabase.functions.invoke(fn, { body: { motivo: "relatorio-tarefas" }, headers: svcHeaders });
-        console.log(`${fn}: ${r.error ? `falhou ${r.error.message}` : "ok"}`);
-      } catch (e) { console.error(`${fn} falhou`, (e as Error).message); }
+        await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {}, headers: svcHeaders });
+      } catch (e) { console.error("vincular responsáveis", (e as Error).message); }
     }
-    try {
-      await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {}, headers: svcHeaders });
-    } catch (e) { console.error("vincular responsáveis", (e as Error).message); }
+
 
     // ── colaboradores válidos (ativos nos dois sistemas) ──
     const { data: colabs } = await supabase
