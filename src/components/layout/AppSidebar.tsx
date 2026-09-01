@@ -155,7 +155,7 @@ const navSections: NavSection[] = [
     icon: FileStack,
     children: [
       { label: "Modelos", path: "/modelos", icon: Library, synonyms: ["modelo","modelos","template","templates","peticao","petição","contrato","procuracao","procuração","variavel","variáveis","biblioteca"] },
-      { label: "RotaDoc", path: "/rotadoc", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar"] },
+      { label: "RotaDoc", path: "/documentos/rotadoc/ferramentas", icon: Wrench, synonyms: ["pdf","juntar","dividir","comprimir","ocr","ilovepdf","converter","assinar","ferramentas"] },
       { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
       { label: "Documentos dos Clientes", path: "/documentos/arquivos-escritorio", icon: HardDrive, synonyms: ["drive","google drive","arquivos","pasta","pastas","arquivos do escritório","nuvem","documentos dos clientes","pasta oficial"] },
     ],

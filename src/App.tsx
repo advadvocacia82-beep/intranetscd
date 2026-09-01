@@ -450,8 +450,10 @@ const App = () => (
                 <Route path="/comunicacao/portal" element={<Portal />} />
 
                 {/* Documentos */}
-                <Route path="/documentos/rotadoc" element={<RotaDocPage />} />
-                <Route path="/rotadoc" element={<RotaDocPage />} />
+                <Route path="/documentos/rotadoc" element={<Navigate to="/documentos/rotadoc/ferramentas" replace />} />
+                <Route path="/rotadoc" element={<Navigate to="/documentos/rotadoc/ferramentas" replace />} />
+                <Route path="/documentos/rotadoc/processar" element={<RotaDocPage />} />
+
                 <Route path="/documentos/rotadoc/ferramentas" element={<RotaDocFerramentas />} />
                 <Route path="/documentos/rotadoc/editar" element={<EditarPdf />} />
                 <Route path="/documentos/rotadoc/marcar-cliente" element={<MarcarDocumentoCliente />} />
