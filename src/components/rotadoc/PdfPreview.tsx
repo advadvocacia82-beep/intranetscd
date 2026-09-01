@@ -33,6 +33,8 @@ interface Props {
   /** renderiza um rótulo/ação extra em cada miniatura */
   rodapeMiniatura?: (indice: number) => React.ReactNode;
   titulo?: string;
+  /** rotação apenas visual (graus) aplicada à página exibida — usada pelo "girar" */
+  rotacaoVisual?: (indice: number) => number;
 }
 
 const ESCALAS = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5];
@@ -44,7 +46,7 @@ const ESCALAS = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5];
  */
 export function PdfPreview({
   arquivo, senha, compacto, altura = "h-[520px]", versao, overlay,
-  onClicarPagina, paginaAtual, onPaginaChange, rodapeMiniatura, titulo,
+  onClicarPagina, paginaAtual, onPaginaChange, rodapeMiniatura, titulo, rotacaoVisual,
 }: Props) {
   const [doc, setDoc] = useState<DocumentoPreview | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -206,7 +208,7 @@ export function PdfPreview({
         )}
 
         <div className="flex-1 min-w-0 overflow-auto bg-muted/40 p-4">
-          <div className="mx-auto w-fit">
+          <div className="mx-auto w-fit" style={{ transform: `rotate(${rotacaoVisual?.(indice) ?? 0}deg)`, transition: "transform 150ms ease" }}>
             <div
               ref={paginaRef}
               className={`relative shadow-lg bg-white ${onClicarPagina ? "cursor-crosshair" : ""}`}
