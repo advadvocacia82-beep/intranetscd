@@ -130,8 +130,9 @@ export default function RotaDocFerramentas() {
         setPct(0);
         setEtapa("");
       })
-      .catch((e) => toast.error(e?.message || "Não foi possível gerar as miniaturas"));
+      .catch((e) => toast.error((e as { message?: string })?.message || "Não foi possível gerar as miniaturas"));
     return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool?.id, files]);
 
   // Seleção nas miniaturas alimenta o campo de páginas
@@ -139,6 +140,7 @@ export default function RotaDocFerramentas() {
     if (!tool || !["girar", "remover"].includes(tool.id)) return;
     if (!selecionadas.length) return;
     setRanges([...selecionadas].sort((a, b) => a - b).map((i) => i + 1).join(", "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selecionadas, tool?.id]);
 
   const addFiles = async (list: File[]) => {
@@ -255,9 +257,9 @@ export default function RotaDocFerramentas() {
       setPct(100);
       if (out.length === 1) setPrevia({ name: out[0].name, blob: out[0].blob });
       toast.success("Pronto! Confira a prévia antes de baixar.");
-    } catch (e: any) {
+    } catch (e) {
       console.error("[RotaDoc]", e);
-      toast.error(e?.message || "Não foi possível concluir a operação");
+      toast.error((e as { message?: string })?.message || "Não foi possível concluir a operação");
     } finally {
       setDuracaoMs(Date.now() - inicio);
       setBusy(false);
@@ -273,8 +275,8 @@ export default function RotaDocFerramentas() {
       const uma = await ops.extrairPaginaParaPrevia(files[0], 0);
       const out = await rodar(uma);
       if (out[0]) setPrevia({ name: `previa-${out[0].name}`, blob: out[0].blob });
-    } catch (e: any) {
-      toast.error(e?.message || "Não foi possível gerar a prévia");
+    } catch (e) {
+      toast.error((e as { message?: string })?.message || "Não foi possível gerar a prévia");
     } finally {
       setGerandoPrevia(false);
     }
@@ -285,8 +287,8 @@ export default function RotaDocFerramentas() {
     try {
       const zip = await ops.zipResults(results, `${tool?.id ?? "rotadoc"}-resultados`);
       saveAs(zip.blob, zip.name);
-    } catch (e: any) {
-      toast.error(e?.message || "Não foi possível gerar o ZIP");
+    } catch (e) {
+      toast.error((e as { message?: string })?.message || "Não foi possível gerar o ZIP");
     } finally {
       setZipando(false);
     }
@@ -354,7 +356,7 @@ export default function RotaDocFerramentas() {
             </div>
             <div>
               <Label>O que fazer</Label>
-              <Select value={splitMode} onValueChange={(v) => setSplitMode(v as any)}>
+              <Select value={splitMode} onValueChange={(v) => setSplitMode(v as typeof splitMode)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="extrair">Gerar 1 PDF só com essas páginas</SelectItem>
@@ -393,7 +395,7 @@ export default function RotaDocFerramentas() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>Formato das imagens</Label>
-              <Select value={imgFormat} onValueChange={(v) => setImgFormat(v as any)}>
+              <Select value={imgFormat} onValueChange={(v) => setImgFormat(v as typeof imgFormat)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="jpeg">JPG</SelectItem>
@@ -531,7 +533,7 @@ export default function RotaDocFerramentas() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>O que fazer</Label>
-              <Select value={senhaModo} onValueChange={(v) => setSenhaModo(v as any)}>
+              <Select value={senhaModo} onValueChange={(v) => setSenhaModo(v as typeof senhaModo)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="proteger">Proteger com senha</SelectItem>
