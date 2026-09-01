@@ -810,7 +810,24 @@ export default function JuridicoTarefas() {
 
   useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
 
+  const gerarPreview = async () => {
+    setPreviewLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
+        body: { preview: true },
+      });
+      if (error) throw error;
+      setPreviewData(data as any);
+      setPreviewOpen(true);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao gerar preview");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
   const sendReportNow = async () => {
+
     setSendingReport(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
