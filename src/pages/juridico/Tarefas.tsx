@@ -27,6 +27,32 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { UserCheck, ListFilter, Activity } from "lucide-react";
+import {
+  prepararTarefas,
+  montarRelatorioIndividual,
+  hojeLocalISO,
+  type TarefaBruta,
+} from "@/lib/tarefas/prioridades";
+
+/** Converte a Task da tela para o formato do motor de prioridades. */
+const toBruta = (t: Task): TarefaBruta => ({
+  advbox_task_id: t.advboxTaskId || t.id,
+  task: t.task,
+  comments: t.comments,
+  customers_display: t.customer,
+  process_number: t.process,
+  date_deadline: t.deadline ? t.deadline.toISOString() : null,
+  status: t.status,
+  responsible: t.responsible,
+  responsible_user_ids: t.responsibleIds,
+});
+
+/** Relatório operacional (PV) de um colaborador a partir das tarefas da tela. */
+export function montarMensagemColaborador(nome: string, tarefas: Task[]): string {
+  const hoje = hojeLocalISO();
+  return montarRelatorioIndividual(nome, prepararTarefas(tarefas.map(toBruta), hoje), hoje);
+}
+
 
 /* ── types ── */
 type Task = {
@@ -224,6 +250,11 @@ export default function JuridicoTarefas() {
   const [reportEnabled, setReportEnabled] = useState(false);
   const [reportConfigId, setReportConfigId] = useState<string | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewData, setPreviewData] = useState<any | null>(null);
+  const [previewColabId, setPreviewColabId] = useState<string>("");
+
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [sendTime, setSendTime] = useState("09:00");
   const [reprocessando, setReprocessando] = useState(false);
@@ -657,20 +688,9 @@ export default function JuridicoTarefas() {
 
       if (toSend.length === 0) continue;
 
-      // Build consolidated message
-      const header = [
-        `📋 *Suas tarefas pendentes — ${c.nome || ""}*`,
-        `Total: *${toSend.length}* tarefa(s)`,
-        "",
-      ].join("\n");
-      const body = toSend.map((t, i) => [
-        `*${i + 1}.* ${show(t.task)}`,
-        `   👤 Cliente: ${show(t.customer)}`,
-        `   ⚖️ Processo: ${show(t.process)}`,
-        `   ⏰ Prazo: ${fmt(t.deadline)}`,
-        t.comments ? `   📝 Obs: ${show(t.comments)}` : null,
-      ].filter(Boolean).join("\n")).join("\n\n");
-      const mensagem = `${header}${body}\n\nVerifique e execute conforme lançado.`;
+      // Relatório operacional (fila de trabalho priorizada)
+      const mensagem = montarMensagemColaborador(c.nome || "", toSend);
+
 
       const r = await sendWppRaw(validatePhone(c.whatsapp).normalized, mensagem);
       const baseExtra = {
@@ -795,7 +815,24 @@ export default function JuridicoTarefas() {
 
   useEffect(() => { if (tab === "config") fetchReportLogs(); }, [tab]);
 
+  const gerarPreview = async () => {
+    setPreviewLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
+        body: { preview: true },
+      });
+      if (error) throw error;
+      setPreviewData(data as any);
+      setPreviewOpen(true);
+    } catch (e: any) {
+      toast.error(e.message || "Erro ao gerar preview");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
   const sendReportNow = async () => {
+
     setSendingReport(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-weekly-task-report", {
@@ -853,6 +890,17 @@ export default function JuridicoTarefas() {
               <Button
                 variant="outline"
                 size="sm"
+                onClick={gerarPreview}
+                disabled={previewLoading}
+                title="Gera o preview do relatório do grupo e do relatório individual, sem enviar nada"
+              >
+                {previewLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <ListFilter className="mr-1.5 h-3.5 w-3.5" />}
+                Pré-visualizar relatório
+              </Button>
+              <Button
+
+                variant="outline"
+                size="sm"
                 onClick={sendReportNow}
                 disabled={sendingReport}
                 title="Sincroniza, gera um relatório novo e envia para o grupo configurado"
@@ -875,7 +923,56 @@ export default function JuridicoTarefas() {
         </div>
       </div>
 
+      {/* Preview do relatório inteligente */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Preview do relatório de prioridades</DialogTitle>
+            <DialogDescription>
+              {previewData
+                ? `${previewData.tarefas_consideradas} tarefas consideradas · 🔴 ${previewData.totais?.critica ?? 0} · 🟠 ${previewData.totais?.alta ?? 0} · 🟡 ${previewData.totais?.normal ?? 0} · ⚪ ${previewData.totais?.acompanhamento ?? 0} · 🗂️ ${previewData.totais?.revisao ?? 0}`
+                : "Nada gerado ainda."}
+            </DialogDescription>
+          </DialogHeader>
+          <Tabs defaultValue="grupo">
+            <TabsList>
+              <TabsTrigger value="grupo">Grupo (executivo)</TabsTrigger>
+              <TabsTrigger value="colab">Colaborador (PV)</TabsTrigger>
+            </TabsList>
+            <TabsContent value="grupo">
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                {previewData?.grupo || "—"}
+              </pre>
+            </TabsContent>
+            <TabsContent value="colab" className="space-y-2">
+              <Select
+                value={previewColabId || String(previewData?.individuais?.[0]?.advbox_user_id || "")}
+                onValueChange={setPreviewColabId}
+              >
+                <SelectTrigger className="w-72"><SelectValue placeholder="Colaborador" /></SelectTrigger>
+                <SelectContent>
+                  {(previewData?.individuais || []).map((i: any) => (
+                    <SelectItem key={i.advbox_user_id} value={String(i.advbox_user_id)}>
+                      {i.nome} ({i.total})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                {(previewData?.individuais || []).find(
+                  (i: any) => String(i.advbox_user_id) === (previewColabId || String(previewData?.individuais?.[0]?.advbox_user_id || "")),
+                )?.mensagem || "—"}
+              </pre>
+            </TabsContent>
+          </Tabs>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewOpen(false)}>Fechar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Bulk send confirm dialog */}
+
       <Dialog open={bulkConfirmOpen} onOpenChange={setBulkConfirmOpen}>
         <DialogContent>
           <DialogHeader>

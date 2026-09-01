@@ -2,6 +2,13 @@
 // Sempre gera o relatório na hora do envio — nunca reaproveita conteúdo antigo.
 // Modos: { manual: true, groupId? } | { auto: true } (cron) | (sem body = manual da config)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  prepararTarefas,
+  contar,
+  montarRelatorioGrupo,
+  montarRelatorioIndividual,
+} from "../_shared/tarefas-prioridades.ts";
+
 
 const TZ = "America/Fortaleza";
 
@@ -33,70 +40,6 @@ const json = (b: unknown, status = 200) =>
 
 type Colab = { advbox_user_id: number; nome: string | null };
 
-function buildMessage(overdue: any[], pending: any[], nomePorId: Map<number, string>) {
-  const now = new Date();
-  const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: TZ }) : "sem prazo");
-  const fmtDaysLate = (d: string) =>
-    `${Math.floor((now.getTime() - new Date(d).getTime()) / 86400000)}d atraso`;
-
-  const groupBy = (arr: any[]) => {
-    const map: Record<string, any[]> = {};
-    for (const t of arr) {
-      for (const id of (t.responsible_user_ids || []) as number[]) {
-        const nome = nomePorId.get(id) || `ID ${id}`;
-        (map[nome] ||= []).push(t);
-      }
-    }
-    return map;
-  };
-  const overdueByResp = groupBy(overdue);
-  const pendingByResp = groupBy(pending);
-  const allResps = new Set([...Object.keys(overdueByResp), ...Object.keys(pendingByResp)]);
-
-  let msg = "";
-  msg += `━━━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `📊 *RELATÓRIO DE TAREFAS*\n`;
-  msg += `📅 ${now.toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "long", year: "numeric" })}\n`;
-  msg += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
-  msg += `📋 *RESUMO GERAL*\n`;
-  msg += `├ 🔴 Atrasadas: *${overdue.length}*\n`;
-  msg += `├ 🟡 Pendentes: *${pending.length}*\n`;
-  msg += `└ 👥 Colaboradores: *${allResps.size}*\n\n`;
-
-  if (overdue.length > 0) {
-    msg += `🔴 *TAREFAS ATRASADAS (${overdue.length})*\n─────────────────────\n`;
-    for (const [resp, rTasks] of Object.entries(overdueByResp)) {
-      msg += `\n👤 *${resp}* — ${rTasks.length} tarefa${rTasks.length > 1 ? "s" : ""}\n`;
-      for (const t of rTasks.slice(0, 8)) {
-        msg += `  ⚠️ ${t.task || "Tarefa"}\n`;
-        msg += `     📁 ${t.customers_display || "—"}\n`;
-        msg += `     📅 ${fmtDate(t.date_deadline)} _(${fmtDaysLate(t.date_deadline)})_\n`;
-      }
-      if (rTasks.length > 8) msg += `  _... e mais ${rTasks.length - 8} tarefas_\n`;
-    }
-    msg += "\n";
-  }
-
-  if (pending.length > 0) {
-    msg += `🟡 *TAREFAS PENDENTES (${pending.length})*\n─────────────────────\n`;
-    for (const [resp, rTasks] of Object.entries(pendingByResp)) {
-      msg += `\n👤 *${resp}* — ${rTasks.length} tarefa${rTasks.length > 1 ? "s" : ""}\n`;
-      for (const t of rTasks.slice(0, 8)) {
-        msg += `  📌 ${t.task || "Tarefa"}\n`;
-        msg += `     📁 ${t.customers_display || "—"}\n`;
-        msg += `     📅 Prazo: ${fmtDate(t.date_deadline)}\n`;
-      }
-      if (rTasks.length > 8) msg += `  _... e mais ${rTasks.length - 8} tarefas_\n`;
-    }
-    msg += "\n";
-  }
-
-  if (overdue.length === 0 && pending.length === 0) {
-    msg += "✅ *Parabéns!* Nenhuma tarefa atrasada ou pendente.\n\n";
-  }
-  msg += `━━━━━━━━━━━━━━━━━━━━━━\n_Relatório gerado automaticamente_`;
-  return { msg, resps: allResps.size };
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -114,13 +57,15 @@ Deno.serve(async (req) => {
       return json({ error: "Z-API secrets not configured" }, 500);
     }
 
-    let manual = false, auto = false, manualGroupId = "", manualGroupName = "";
+    let manual = false, auto = false, preview = false, manualGroupId = "", manualGroupName = "", previewColab = "";
     try {
       const body = await req.json();
       manual = body?.manual === true;
       auto = body?.auto === true;
+      preview = body?.preview === true;
       manualGroupId = body?.groupId || "";
       manualGroupName = body?.groupName || "";
+      previewColab = body?.colaborador || "";
     } catch { /* sem body */ }
 
     const hoje = hojeLocal();
@@ -128,7 +73,9 @@ Deno.serve(async (req) => {
 
     // ── configs de destino ──
     let configs: any[] = [];
-    if (manual && manualGroupId) {
+    if (preview) {
+      configs = [{ group_id: "preview", group_name: "preview", id: null }];
+    } else if (manual && manualGroupId) {
       configs = [{ group_id: manualGroupId, group_name: manualGroupName || manualGroupId, id: null }];
     } else {
       const { data, error } = await supabase.from("weekly_task_report_config").select("*");
@@ -151,8 +98,8 @@ Deno.serve(async (req) => {
 
     if (configs.length === 0) return json({ message: "Nenhum destino elegível", sent: 0 });
 
-    // trava anti-duplicidade no mesmo dia (exceto envio manual explícito)
-    if (!manual) {
+    // trava anti-duplicidade no mesmo dia (exceto envio manual explícito / preview)
+    if (!manual && !preview) {
       const { data: logsHoje } = await supabase
         .from("weekly_report_logs")
         .select("group_id, sent_at, status")
@@ -167,16 +114,19 @@ Deno.serve(async (req) => {
     }
 
     // ── sincroniza colaboradores e tarefas antes de gerar ──
-    const svcHeaders = { "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")! };
-    for (const fn of ["tarefas-colaboradores-sync", "advbox-sync-history"]) {
+    if (!preview) {
+      const svcHeaders = { "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")! };
+      for (const fn of ["tarefas-colaboradores-sync", "advbox-sync-history"]) {
+        try {
+          const r = await supabase.functions.invoke(fn, { body: { motivo: "relatorio-tarefas" }, headers: svcHeaders });
+          console.log(`${fn}: ${r.error ? `falhou ${r.error.message}` : "ok"}`);
+        } catch (e) { console.error(`${fn} falhou`, (e as Error).message); }
+      }
       try {
-        const r = await supabase.functions.invoke(fn, { body: { motivo: "relatorio-tarefas" }, headers: svcHeaders });
-        console.log(`${fn}: ${r.error ? `falhou ${r.error.message}` : "ok"}`);
-      } catch (e) { console.error(`${fn} falhou`, (e as Error).message); }
+        await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {}, headers: svcHeaders });
+      } catch (e) { console.error("vincular responsáveis", (e as Error).message); }
     }
-    try {
-      await supabase.functions.invoke("tarefas-responsaveis-vincular", { body: {}, headers: svcHeaders });
-    } catch (e) { console.error("vincular responsáveis", (e as Error).message); }
+
 
     // ── colaboradores válidos (ativos nos dois sistemas) ──
     const { data: colabs } = await supabase
@@ -199,18 +149,42 @@ Deno.serve(async (req) => {
       .map((t: any) => ({ ...t, responsible_user_ids: (t.responsible_user_ids || []).filter((id: number) => idsValidos.has(id)) }))
       .filter((t: any) => t.responsible_user_ids.length > 0);
 
-    const now = new Date();
-    const overdue: any[] = [];
-    const pending: any[] = [];
-    for (const t of validas) {
-      if (t.date_deadline && new Date(t.date_deadline) < now) overdue.push(t);
-      else pending.push(t);
-    }
-    overdue.sort((a, b) => new Date(a.date_deadline).getTime() - new Date(b.date_deadline).getTime());
-    pending.sort((a, b) => (a.date_deadline ? new Date(a.date_deadline).getTime() : Infinity)
-      - (b.date_deadline ? new Date(b.date_deadline).getTime() : Infinity));
+    // ── motor de prioridades (dedup por ID + ordenação determinística) ──
+    const classificadas = prepararTarefas(validas as any, hoje);
+    const totais = contar(classificadas);
+    const overdue = classificadas.filter((t) => t.dias !== null && t.dias < 0);
+    const pending = classificadas.filter((t) => !(t.dias !== null && t.dias < 0));
 
-    const { msg } = buildMessage(overdue, pending, nomePorId);
+    const msg = montarRelatorioGrupo(classificadas, nomePorId, hoje);
+
+    if (preview) {
+      // previews individuais (uma fila de trabalho por colaborador)
+      const individuais = validos.map((c) => {
+        const minhas = classificadas.filter((t) => t.responsaveis.includes(c.advbox_user_id));
+        return {
+          advbox_user_id: c.advbox_user_id,
+          nome: c.nome || `ID ${c.advbox_user_id}`,
+          total: minhas.length,
+          mensagem: minhas.length
+            ? montarRelatorioIndividual(c.nome || `ID ${c.advbox_user_id}`, minhas, hoje)
+            : "",
+        };
+      }).filter((i) => i.total > 0);
+      const escolhido = previewColab
+        ? individuais.find((i) => i.nome.toLowerCase().includes(previewColab.toLowerCase()))
+        : individuais[0];
+      return json({
+        preview: true,
+        data: hoje,
+        grupo: msg,
+        individual: escolhido || null,
+        individuais,
+        totais,
+        tarefas_consideradas: classificadas.length,
+        colaboradores_validos: validos.length,
+      });
+    }
+
 
     // ── envio ──
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
