@@ -12,6 +12,7 @@ import type {} from "@tiptap/extension-list";
 import type {} from "@tiptap/extensions";
 import type {} from "@/lib/modelos/recuoExtension";
 import type {} from "@/lib/modelos/quebraPagina";
+import type {} from "@/lib/modelos/paragrafoExtensions";
 import {
   Bold,
   Italic,
@@ -57,25 +58,27 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { FONTES_DOCUMENTO, TAMANHOS_PT, fontesIndisponiveis } from "@/lib/modelos/fontes";
+import {
+  ENTRELINHAS,
+  ESPACAMENTOS_PT,
+  RECUOS_PRIMEIRA_LINHA_CM,
+  atributosParagrafo,
+} from "@/lib/modelos/paragrafoExtensions";
 import { cn } from "@/lib/utils";
 
 interface Props {
   editor: Editor;
 }
 
-const FONTES = [
-  { valor: "Times New Roman, serif", nome: "Times New Roman" },
-  { valor: "Arial, sans-serif", nome: "Arial" },
-  { valor: "Calibri, sans-serif", nome: "Calibri" },
-  { valor: "Georgia, serif", nome: "Georgia" },
-  { valor: "Verdana, sans-serif", nome: "Verdana" },
-  { valor: "Courier New, monospace", nome: "Courier New" },
-];
-
-const TAMANHOS = ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "16pt", "18pt", "24pt", "32pt"];
-const ESPACAMENTOS = ["1", "1.15", "1.5", "2"];
+/** Catálogo único de fontes/tamanhos (src/lib/modelos/fontes.ts). */
+const FONTES = FONTES_DOCUMENTO.map((f) => ({ valor: f.valor, nome: f.nome }));
+const TAMANHOS = TAMANHOS_PT.map((t) => `${t}pt`);
 const CORES = [
   "#111827",
   "#374151",
@@ -139,6 +142,9 @@ export default function EditorToolbar({ editor }: Props) {
   const fonteAtual =
     FONTES.find((f) => editor.getAttributes("textStyle").fontFamily === f.valor)?.valor ?? "";
   const tamanhoAtual = (editor.getAttributes("textStyle").fontSize as string) ?? "";
+  const paragrafo = atributosParagrafo(editor.state);
+  /** Fonte pedida no conteúdo que o navegador não tem: tela e PDF divergiriam. */
+  const faltando = fontesIndisponiveis(editor.getHTML());
 
   const entradaArquivo = useRef<HTMLInputElement | null>(null);
 
@@ -232,6 +238,25 @@ export default function EditorToolbar({ editor }: Props) {
           ))}
         </SelectContent>
       </Select>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Input
+            aria-label="Tamanho livre em pt"
+            className="h-8 w-[64px] text-xs"
+            placeholder="pt"
+            defaultValue=""
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              const pt = Number.parseFloat(e.currentTarget.value.replace(",", "."));
+              if (Number.isFinite(pt) && pt > 0 && pt <= 200) {
+                editor.chain().focus().setFontSize(`${pt}pt`).run();
+              }
+            }}
+          />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Tamanho livre (digite e pressione Enter)</TooltipContent>
+      </Tooltip>
 
       <Separator orientation="vertical" className="mx-1 h-6" />
 
@@ -420,29 +445,83 @@ export default function EditorToolbar({ editor }: Props) {
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                size="icon"
+                size="sm"
                 variant="ghost"
-                className="h-8 w-8"
-                aria-label="Espaçamento entre linhas"
+                className="h-8 gap-1 px-2 text-xs"
+                aria-label="Parágrafo: entrelinha, espaços e recuo da primeira linha"
               >
-                <Type size={15} />
+                <Type size={15} /> Parágrafo
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="bottom">Espaçamento entre linhas</TooltipContent>
+          <TooltipContent side="bottom">
+            Entrelinha, espaço antes/depois e recuo da primeira linha
+          </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent>
-          {ESPACAMENTOS.map((e) => (
+        <DropdownMenuContent className="w-64">
+          <DropdownMenuLabel className="text-xs">Entrelinha</DropdownMenuLabel>
+          {ENTRELINHAS.map((e) => (
             <DropdownMenuItem
               key={e}
+              className={cn("text-xs", paragrafo.lineHeight === e && "font-semibold text-primary")}
               onClick={() => editor.chain().focus().setLineHeight(e).run()}
             >
               {e.replace(".", ",")}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem onClick={() => editor.chain().focus().unsetLineHeight().run()}>
-            Padrão
+          <DropdownMenuItem
+            className="text-xs"
+            onClick={() => editor.chain().focus().unsetLineHeight().run()}
+          >
+            Padrão do escritório
           </DropdownMenuItem>
+
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs">Recuo da 1ª linha</DropdownMenuLabel>
+          {RECUOS_PRIMEIRA_LINHA_CM.map((cm) => (
+            <DropdownMenuItem
+              key={cm}
+              className={cn(
+                "text-xs",
+                paragrafo.recuoPrimeiraLinha === cm && "font-semibold text-primary"
+              )}
+              onClick={() => editor.chain().focus().setRecuoPrimeiraLinha(cm).run()}
+            >
+              {cm === 0 ? "Sem recuo" : `${String(cm).replace(".", ",")} cm`}
+            </DropdownMenuItem>
+          ))}
+
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs">Espaço antes (pt)</DropdownMenuLabel>
+          <div className="flex flex-wrap gap-1 px-2 pb-1">
+            {ESPACAMENTOS_PT.map((pt) => (
+              <Button
+                key={`antes-${pt}`}
+                type="button"
+                size="sm"
+                variant={paragrafo.espacoAntes === pt ? "secondary" : "ghost"}
+                className="h-6 px-2 text-xs"
+                onClick={() => editor.chain().focus().setEspacoAntes(pt).run()}
+              >
+                {pt}
+              </Button>
+            ))}
+          </div>
+          <DropdownMenuLabel className="text-xs">Espaço depois (pt)</DropdownMenuLabel>
+          <div className="flex flex-wrap gap-1 px-2 pb-2">
+            {ESPACAMENTOS_PT.map((pt) => (
+              <Button
+                key={`depois-${pt}`}
+                type="button"
+                size="sm"
+                variant={paragrafo.espacoDepois === pt ? "secondary" : "ghost"}
+                className="h-6 px-2 text-xs"
+                onClick={() => editor.chain().focus().setEspacoDepois(pt).run()}
+              >
+                {pt}
+              </Button>
+            ))}
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -489,6 +568,17 @@ export default function EditorToolbar({ editor }: Props) {
           <DropdownMenuItem onClick={() => editor.chain().focus().deleteColumn().run()}>
             Excluir coluna
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => editor.chain().focus().mergeCells().run()}>
+            Mesclar células
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => editor.chain().focus().splitCell().run()}>
+            Dividir célula
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => editor.chain().focus().toggleHeaderRow().run()}>
+            Alternar linha de cabeçalho
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => editor.chain().focus().deleteTable().run()}>
             Excluir tabela
           </DropdownMenuItem>
@@ -578,6 +668,20 @@ export default function EditorToolbar({ editor }: Props) {
       >
         <RemoveFormatting size={15} />
       </Acao>
+
+      {faltando.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="ml-auto cursor-help rounded-md bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900">
+              Fonte sem equivalente: {faltando.join(", ")}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            O navegador não tem essa fonte nem substituta metricamente compatível; o PDF pode sair
+            com outro desenho. Prefira uma fonte da lista.
+          </TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
 }

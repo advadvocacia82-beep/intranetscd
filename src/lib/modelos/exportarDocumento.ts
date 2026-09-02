@@ -26,7 +26,7 @@ import {
 import { saveAs } from "file-saver";
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { htmlToLines, aplicarPlaceholders } from "@/lib/papelTimbrado";
-import type { ConfigDocumento, MargensCm } from "@/lib/modelos/configDocumento";
+import { padraoDoConfig, type ConfigDocumento, type MargensCm } from "@/lib/modelos/configDocumento";
 import { CONVERSOES, docxDefaults } from "@/lib/modelos/estiloDocumento";
 import { htmlFolha, aguardarRecursos } from "@/lib/modelos/folhaImpressao";
 
@@ -47,8 +47,15 @@ export interface SaidaDocumento {
 
 const TWIPS_POR_CM = CONVERSOES.cmParaTwip;
 const cmParaTwips = (cm: number) => Math.round(Math.max(cm, 0) * TWIPS_POR_CM);
-/** Entrelinha e espaço depois do parágrafo vêm da fonte única de tipografia. */
-const DOCX_PADRAO = docxDefaults();
+/**
+ * Entrelinha, espaços e recuo vêm da fonte única de tipografia. O padrão do
+ * escritório é aplicado por documento (definidoPor `aplicarPadrao`), então
+ * mudar a configuração global reflete no .docx sem reescrever nenhum modelo.
+ */
+let DOCX_PADRAO = docxDefaults();
+function aplicarPadrao(config: ConfigDocumento | null | undefined) {
+  DOCX_PADRAO = docxDefaults(undefined, padraoDoConfig(config));
+}
 
 /** Famílias genéricas do CSS → família real que o Word conhece. */
 const FAMILIAS_DOCX: Record<string, string> = {
@@ -231,7 +238,8 @@ function alinhamento(el: HTMLElement): (typeof AlignmentType)[keyof typeof Align
   const style = el.getAttribute("style") ?? "";
   const m = /text-align\s*:\s*(left|right|center|justify)/i.exec(style);
   const dado = el.getAttribute("data-alinhamento");
-  switch ((m?.[1] ?? dado ?? "").toLowerCase()) {
+  // Sem alinhamento explícito no HTML, herda o padrão do escritório.
+  switch ((m?.[1] ?? dado ?? DOCX_PADRAO.alinhamento).toLowerCase()) {
     case "center":
       return AlignmentType.CENTER;
     case "right":
@@ -249,22 +257,47 @@ const NIVEIS = {
   h3: HeadingLevel.HEADING_3,
 } as const;
 
-function recuoDoElemento(el: HTMLElement): { left: number } | undefined {
-  const style = el.getAttribute("style") ?? "";
-  const m = /(?:margin-left|padding-left)\s*:\s*([\d.]+)(cm|px|pt)/i.exec(style);
-  if (!m) return undefined;
+function medidaCm(bruto: string): number | null {
+  const m = /([\d.]+)\s*(cm|px|pt)/i.exec(bruto);
+  if (!m) return null;
   const valor = Number(m[1]);
-  const cm = m[2] === "cm" ? valor : m[2] === "pt" ? valor / 28.35 : valor / 37.8;
-  const twips = cmParaTwips(cm);
-  return twips > 0 ? { left: twips } : undefined;
+  if (!Number.isFinite(valor)) return null;
+  const unidade = m[2].toLowerCase();
+  return unidade === "cm" ? valor : unidade === "pt" ? valor / 28.3465 : valor / 37.795;
+}
+
+/** Recuo esquerdo e recuo de PRIMEIRA LINHA (Fase 3), ambos em twips. */
+function recuoDoElemento(el: HTMLElement): { left?: number; firstLine?: number } | undefined {
+  const style = el.getAttribute("style") ?? "";
+  const esquerda = /(?:margin-left|padding-left)\s*:\s*([\d.]+(?:cm|px|pt))/i.exec(style);
+  const primeira = /text-indent\s*:\s*([\d.]+(?:cm|px|pt))/i.exec(style);
+  const left = esquerda ? cmParaTwips(medidaCm(esquerda[1]) ?? 0) : 0;
+  const firstLine = primeira
+    ? cmParaTwips(medidaCm(primeira[1]) ?? 0)
+    : DOCX_PADRAO.firstLine;
+  const saida: { left?: number; firstLine?: number } = {};
+  if (left > 0) saida.left = left;
+  if (firstLine > 0) saida.firstLine = firstLine;
+  return Object.keys(saida).length ? saida : undefined;
+}
+
+/** pt/px/cm declarado no style → twips (espaço antes/depois do parágrafo). */
+function espacoTwips(style: string, prop: "margin-top" | "margin-bottom"): number | null {
+  const m = new RegExp(`${prop}\\s*:\\s*([\\d.]+)\\s*(pt|px|cm)`, "i").exec(style);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const pt = m[2].toLowerCase() === "pt" ? n : m[2].toLowerCase() === "px" ? n * 0.75 : n * 28.3465;
+  return Math.round(pt * CONVERSOES.ptParaTwip);
 }
 
 function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, unknown> = {}) {
   const filhos = runs(el, {}, ctx);
+  const style = el.getAttribute("style") ?? "";
   /**
-   * O TipTap grava a entrelinha no <span> interno, não no parágrafo. Enquanto a
-   * correção definitiva da extensão não vem (Fase 3), lemos o parágrafo e, se
-   * ele não declarar nada, o primeiro span/filho com line-height.
+   * Fase 3: entrelinha, espaço antes e espaço depois são atributos do PRÓPRIO
+   * parágrafo (extensões de paragrafoExtensions.ts). Ainda aceitamos o formato
+   * legado (line-height no primeiro span) para modelos gravados antes disso.
    */
   const linhaDeclarada = (alvo: Element | null): number | null => {
     const m = /line-height\s*:\s*([\d.]+)/i.exec(alvo?.getAttribute("style") ?? "");
@@ -276,7 +309,11 @@ function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, un
     DOCX_PADRAO.line;
   return new Paragraph({
     alignment: alinhamento(el),
-    spacing: { line: linha, after: DOCX_PADRAO.after },
+    spacing: {
+      line: linha,
+      before: espacoTwips(style, "margin-top") ?? DOCX_PADRAO.before,
+      after: espacoTwips(style, "margin-bottom") ?? DOCX_PADRAO.after,
+    },
     indent: recuoDoElemento(el),
     children: filhos.length
       ? filhos
@@ -286,37 +323,111 @@ function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, un
 }
 
 const bordaCelula = { style: BorderStyle.SINGLE, size: 1, color: "9CA3AF" };
+const semBorda = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+
+/** Larguras declaradas nas células da primeira linha, proporcionais à área útil. */
+function larguraColunas(linhas: HTMLTableRowElement[], colunas: number, larguraUtil: number) {
+  const primeira = linhas[0];
+  const declaradas = primeira
+    ? [...primeira.children].map((c) => {
+        const style = (c as HTMLElement).getAttribute("style") ?? "";
+        const pct = /width\s*:\s*([\d.]+)%/i.exec(style);
+        if (pct) return Number(pct[1]) / 100;
+        const cm = /width\s*:\s*([\d.]+)(cm|px|pt)/i.exec(style);
+        if (cm) return (medidaCm(cm[0]) ?? 0) / 21;
+        const attr = Number.parseFloat((c as HTMLElement).getAttribute("width") ?? "");
+        return Number.isFinite(attr) ? attr / 600 : 0;
+      })
+    : [];
+  const soma = declaradas.reduce((a, b) => a + b, 0);
+  if (declaradas.length === colunas && soma > 0.2) {
+    const fatias = declaradas.map((f) => Math.max(0.02, f / soma));
+    return fatias.map((f) => Math.floor(larguraUtil * f));
+  }
+  const igual = Math.floor(larguraUtil / colunas);
+  return Array.from({ length: colunas }, () => igual);
+}
 
 function tabela(el: HTMLTableElement, ctx: ContextoDocx, larguraUtil: number): Table {
-  const linhas = [...el.querySelectorAll("tr")];
-  const colunas = Math.max(1, ...linhas.map((tr) => tr.children.length));
-  const largColuna = Math.floor(larguraUtil / colunas);
+  const linhas = [...el.querySelectorAll("tr")] as HTMLTableRowElement[];
+  const colunas = Math.max(
+    1,
+    ...linhas.map((tr) =>
+      [...tr.children].reduce(
+        (t, c) => t + Math.max(1, Number.parseInt(c.getAttribute("colspan") ?? "1", 10) || 1),
+        0
+      )
+    )
+  );
+  const larguras = larguraColunas(linhas, colunas, larguraUtil);
+  const total = larguras.reduce((a, b) => a + b, 0);
+  const semBordas = /border\s*:\s*(0|none)/i.test(el.getAttribute("style") ?? "");
+  const borda = semBordas ? semBorda : bordaCelula;
+
   return new Table({
-    width: { size: largColuna * colunas, type: WidthType.DXA },
-    columnWidths: Array.from({ length: colunas }, () => largColuna),
-    rows: linhas.map(
-      (tr) =>
-        new TableRow({
-          children: [...tr.children].map(
-            (celula) =>
-              new TableCell({
-                width: { size: largColuna, type: WidthType.DXA },
-                margins: { top: 80, bottom: 80, left: 120, right: 120 },
-                borders: {
-                  top: bordaCelula,
-                  bottom: bordaCelula,
-                  left: bordaCelula,
-                  right: bordaCelula,
-                },
-                children: [...celula.children].length
-                  ? blocos(celula as HTMLElement, ctx, largColuna)
-                  : [paragrafo(celula as HTMLElement, ctx)],
-              })
-          ),
-        })
-    ),
+    width: { size: total, type: WidthType.DXA },
+    columnWidths: larguras,
+    rows: linhas.map((tr) => {
+      let coluna = 0;
+      const celulas = [...tr.children].map((celula) => {
+        const el2 = celula as HTMLElement;
+        const colSpan = Math.max(1, Number.parseInt(el2.getAttribute("colspan") ?? "1", 10) || 1);
+        const rowSpan = Math.max(1, Number.parseInt(el2.getAttribute("rowspan") ?? "1", 10) || 1);
+        const largura = larguras.slice(coluna, coluna + colSpan).reduce((a, b) => a + b, 0);
+        coluna += colSpan;
+        const style = el2.getAttribute("style") ?? "";
+        const fundo = /background(?:-color)?\s*:\s*([^;]+)/i.exec(style);
+        const fill =
+          corHex(fundo?.[1] ?? null) ?? (el2.tagName.toLowerCase() === "th" ? "F3F4F6" : undefined);
+        return new TableCell({
+          width: { size: largura || larguras[0], type: WidthType.DXA },
+          columnSpan: colSpan > 1 ? colSpan : undefined,
+          rowSpan: rowSpan > 1 ? rowSpan : undefined,
+          margins: { top: 80, bottom: 80, left: 120, right: 120 },
+          shading: fill ? { fill, type: "clear", color: "auto" } : undefined,
+          borders: { top: borda, bottom: borda, left: borda, right: borda },
+          children: [...el2.children].length
+            ? blocos(el2, ctx, largura || larguraUtil)
+            : [paragrafo(el2, ctx)],
+        });
+      });
+      return new TableRow({ children: celulas });
+    }),
   });
 }
+
+/** Nível da lista: <ul> dentro de <ul> vira nível 1, 2… (Word aninha de verdade). */
+function nivelDaLista(el: HTMLElement): number {
+  let nivel = 0;
+  let atual: HTMLElement | null = el.parentElement;
+  while (atual) {
+    const tag = atual.tagName.toLowerCase();
+    if (tag === "ul" || tag === "ol") nivel += 1;
+    atual = atual.parentElement;
+  }
+  return Math.min(nivel, 2);
+}
+
+/** Itens de uma lista, já com aninhamento e sem duplicar o texto dos filhos. */
+function itensDaLista(el: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Paragraph[] {
+  const tag = el.tagName.toLowerCase();
+  const referencia = tag === "ol" ? "numeros" : "marcadores";
+  const nivel = nivelDaLista(el);
+  const saida: Paragraph[] = [];
+  for (const li of [...el.children]) {
+    if (li.tagName.toLowerCase() !== "li") continue;
+    const item = li as HTMLElement;
+    const sublistas = [...item.children].filter((c) =>
+      ["ul", "ol"].includes(c.tagName.toLowerCase())
+    ) as HTMLElement[];
+    const clone = item.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("ul,ol").forEach((n) => n.remove());
+    saida.push(paragrafo(clone, ctx, { numbering: { reference: referencia, level: nivel } }));
+    for (const sub of sublistas) saida.push(...itensDaLista(sub, ctx, larguraUtil));
+  }
+  return saida;
+}
+
 
 const TAGS_BLOCO = "p,div,table,ul,ol,h1,h2,h3,blockquote,section,article,figure,hr";
 
@@ -372,13 +483,7 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
     } else if (tag in NIVEIS) {
       saida.push(paragrafo(el, ctx, { heading: NIVEIS[tag as keyof typeof NIVEIS] }));
     } else if (tag === "ul" || tag === "ol") {
-      for (const li of [...el.querySelectorAll(":scope > li")]) {
-        saida.push(
-          paragrafo(li as HTMLElement, ctx, {
-            numbering: { reference: tag === "ol" ? "numeros" : "marcadores", level: 0 },
-          })
-        );
-      }
+      saida.push(...itensDaLista(el, ctx, larguraUtil));
     } else if (tag === "table") {
       saida.push(tabela(el as HTMLTableElement, ctx, larguraUtil));
       saida.push(new Paragraph({ children: [new TextRun({ text: "" })] }));
@@ -486,8 +591,32 @@ function proporcaoImagem(url: string): Promise<number> {
 
 export async function baixarDocx(saida: SaidaDocumento) {
   const { html, titulo, margens, orientacao, identidade, usarTimbrado, config } = saida;
+  aplicarPadrao(config);
   const doc = new DOMParser().parseFromString(`<div id="raiz">${html}</div>`, "text/html");
   const raiz = doc.getElementById("raiz")!;
+
+  /**
+   * Imagens em http(s) (logo, assinatura digitalizada) não podiam ir para o
+   * .docx porque o ImageRun só aceita bytes. Buscamos antes da conversão e
+   * embutimos como data URL — se falhar, a imagem é ignorada, nunca quebra.
+   */
+  await Promise.all(
+    [...raiz.querySelectorAll("img")].map(async (img) => {
+      const src = img.getAttribute("src") ?? "";
+      if (!src || src.startsWith("data:")) return;
+      const bytes = await bytesDeUrl(src);
+      if (!bytes) return;
+      let binario = "";
+      bytes.data.forEach((b) => {
+        binario += String.fromCharCode(b);
+      });
+      img.setAttribute(
+        "src",
+        `data:image/${bytes.type === "jpg" ? "jpeg" : "png"};base64,${btoa(binario)}`
+      );
+    })
+  );
+
 
   const ident = usarTimbrado ? identidade ?? null : null;
   const ctx: ContextoDocx = { fonte: fonteBase(saida), tamanho: tamanhoBase(saida) };
@@ -566,33 +695,35 @@ export async function baixarDocx(saida: SaidaDocumento) {
     title: titulo,
     styles: { default: { document: { run: { font: ctx.fonte, size: ctx.tamanho } } } },
     numbering: {
+      // Três níveis: listas aninhadas do editor viram listas aninhadas no Word.
       config: [
         {
           reference: "marcadores",
-          levels: [
-            {
-              level: 0,
-              format: "bullet",
-              text: "•",
-              alignment: AlignmentType.LEFT,
-              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+          levels: [0, 1, 2].map((level) => ({
+            level,
+            format: "bullet" as const,
+            text: ["•", "◦", "▪"][level],
+            alignment: AlignmentType.LEFT,
+            style: {
+              paragraph: { indent: { left: 720 + level * 360, hanging: 360 } },
             },
-          ],
+          })),
         },
         {
           reference: "numeros",
-          levels: [
-            {
-              level: 0,
-              format: "decimal",
-              text: "%1.",
-              alignment: AlignmentType.LEFT,
-              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+          levels: [0, 1, 2].map((level) => ({
+            level,
+            format: (["decimal", "lowerLetter", "lowerRoman"] as const)[level],
+            text: `%${level + 1}.`,
+            alignment: AlignmentType.LEFT,
+            style: {
+              paragraph: { indent: { left: 720 + level * 360, hanging: 360 } },
             },
-          ],
+          })),
         },
       ],
     },
+
     sections: [
       {
         properties: {

@@ -112,6 +112,11 @@ export default function ConfigDocumentoDialog({
     if (config) {
       setRascunho({
         formatacao_v2: config.formatacao_v2,
+        alinhamento_padrao: config.alinhamento_padrao,
+        entrelinha_padrao: config.entrelinha_padrao,
+        espaco_antes_pt: config.espaco_antes_pt,
+        espaco_depois_pt: config.espaco_depois_pt,
+        recuo_primeira_linha_cm: config.recuo_primeira_linha_cm,
         cabecalho_html: config.cabecalho_html,
         rodape_html: config.rodape_html,
         timbre_url: config.timbre_url,
@@ -366,6 +371,104 @@ export default function ConfigDocumentoDialog({
                   valor={rascunho.margens ?? MARGENS_PADRAO}
                   onValor={(m) => setRascunho((r) => ({ ...r, margens: m }))}
                 />
+
+                {/* Padrão de parágrafo do escritório: vale como herança, nunca
+                    reescreve o conteúdo dos modelos já gravados. */}
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Alinhamento</Label>
+                    <Select
+                      value={rascunho.alinhamento_padrao}
+                      onValueChange={(v) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          alinhamento_padrao: v as ConfigDocumento["alinhamento_padrao"],
+                        }))
+                      }
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="justify">Justificado</SelectItem>
+                        <SelectItem value="left">Esquerda</SelectItem>
+                        <SelectItem value="center">Centro</SelectItem>
+                        <SelectItem value="right">Direita</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Entrelinha</Label>
+                    <Select
+                      value={String(rascunho.entrelinha_padrao)}
+                      onValueChange={(v) =>
+                        setRascunho((r) => ({ ...r, entrelinha_padrao: Number(v) }))
+                      }
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {["1", "1.15", "1.5", "2"].map((e) => (
+                          <SelectItem key={e} value={e}>
+                            {e.replace(".", ",")}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Espaço antes (pt)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="72"
+                      step="1"
+                      value={rascunho.espaco_antes_pt}
+                      onChange={(e) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          espaco_antes_pt: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Espaço depois (pt)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="72"
+                      step="1"
+                      value={rascunho.espaco_depois_pt}
+                      onChange={(e) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          espaco_depois_pt: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Recuo 1ª linha (cm)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="5"
+                      step="0.25"
+                      value={rascunho.recuo_primeira_linha_cm}
+                      onChange={(e) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          recuo_primeira_linha_cm: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
 
                 <div className="flex items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
                   <div>

@@ -7,7 +7,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
 import Image from "@tiptap/extension-image";
 import Highlight from "@tiptap/extension-highlight";
-import { TextStyle, Color, FontFamily, FontSize, LineHeight } from "@tiptap/extension-text-style";
+import { TextStyle, Color, FontFamily, FontSize } from "@tiptap/extension-text-style";
 import {
   ArrowLeft,
   CloudUpload,
@@ -42,6 +42,12 @@ import {
 } from "@/lib/modelos/resolver";
 import { RecuoExtension } from "@/lib/modelos/recuoExtension";
 import {
+  EntrelinhaParagrafo,
+  EspacamentoParagrafo,
+  RecuoPrimeiraLinha,
+} from "@/lib/modelos/paragrafoExtensions";
+import { limparHtmlColado } from "@/lib/modelos/colar";
+import {
   ATRIBUTO_VAZIO,
   MarcadorVazioNode,
   editorParaSaida,
@@ -54,7 +60,7 @@ import {
 } from "@/lib/modelos/exportarDocumento";
 import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
-import { resolverConfig } from "@/lib/modelos/configDocumento";
+import { padraoDoConfig, resolverConfig } from "@/lib/modelos/configDocumento";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
@@ -324,13 +330,18 @@ function GeradorInterno({
       Color,
       FontFamily,
       FontSize,
-      LineHeight,
+      // Fase 3: entrelinha/espaços/recuo passam a ser atributos do parágrafo.
+      EntrelinhaParagrafo,
+      EspacamentoParagrafo,
+      RecuoPrimeiraLinha,
       RecuoExtension,
       MarcadorVazioNode,
     ],
     content: conteudoInicial.current,
     editorProps: {
       attributes: { class: "modelo-editor-prose focus:outline-none", spellcheck: "true" },
+      // Colar do Word/Docs mantendo formatação, sem o lixo `mso-*`.
+      transformPastedHTML: (html) => limparHtmlColado(html),
     },
     onUpdate: () => setSujo(true),
   });
@@ -533,7 +544,7 @@ function GeradorInterno({
 
   return (
     <div className="flex min-h-0 flex-col gap-3 p-3 lg:p-5">
-      <EstiloDocumentoCss />
+      <EstiloDocumentoCss padrao={padraoDoConfig(configResolvida)} />
       {/* Faixa 1 — identificação e ações (compacta e fixa) */}
       <div className="sticky top-0 z-20 rounded-2xl border bg-card/95 px-3 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="flex items-center gap-2">

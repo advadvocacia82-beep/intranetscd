@@ -8,8 +8,9 @@
  */
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
-import type { MargensCm } from "@/lib/modelos/configDocumento";
+import { padraoDoConfig, type MargensCm } from "@/lib/modelos/configDocumento";
 import { cssConteudo as cssBase } from "@/lib/modelos/estiloDocumento";
+import { LINK_WEBFONTS } from "@/lib/modelos/fontes";
 import type { SaidaDocumento } from "@/lib/modelos/exportarDocumento";
 
 export type ModoFolha = "previa" | "impressao";
@@ -33,8 +34,12 @@ function paginaCm(orientacao: SaidaDocumento["orientacao"]) {
 }
 
 /** CSS do conteúdo — vem da fonte única de tipografia (estiloDocumento.ts). */
-function cssConteudo(fonte: string, tamanho: string) {
-  return `${cssBase(".doc-conteudo", { fonte, tamanho })}
+function cssConteudo(
+  fonte: string,
+  tamanho: string,
+  padrao: ReturnType<typeof padraoDoConfig>
+) {
+  return `${cssBase(".doc-conteudo", { fonte, tamanho, padrao })}
   .doc-conteudo .modelo-img-box { position: relative; display: block; max-width: 100%; margin: 0.4rem 0; }
   .doc-conteudo .modelo-img-box[data-alinhamento="center"] { margin-left: auto; margin-right: auto; width: fit-content; }
   .doc-conteudo .modelo-img-box[data-alinhamento="right"] { margin-left: auto; width: fit-content; }
@@ -77,8 +82,14 @@ function cssConteudo(fonte: string, tamanho: string) {
 
 
 /**
- * Documento completo da folha. `modo="impressao"` é idêntico a `"previa"`,
- * apenas sem sombra/fundo cinza da tela.
+ * Documento completo da folha.
+ *
+ * `modo="impressao"` usa paginação REAL do navegador: as margens do modelo vão
+ * para `@page`, e timbre/rodapé são elementos fixos repetidos em toda página
+ * (Chrome repete `position: fixed` em cada folha impressa). O corpo reserva a
+ * altura medida do timbre, então o texto nunca fica por baixo dele.
+ * `modo="previa"` mostra a mesma folha em fluxo contínuo na tela, com guias de
+ * quebra a cada página.
  */
 export function htmlFolha(saida: SaidaDocumento, modo: ModoFolha = "impressao"): string {
   const { html, titulo, margens, orientacao } = saida;
@@ -92,10 +103,11 @@ export function htmlFolha(saida: SaidaDocumento, modo: ModoFolha = "impressao"):
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8" />
 <title>${escapar(titulo || "Documento")}</title>
+<link rel="stylesheet" href="${LINK_WEBFONTS}" />
 <style>
   @page {
-    size: A4 ${orientacao === "paisagem" ? "landscape" : "portrait"};
-    margin: 0;
+    size: ${orientacao === "paisagem" ? "A4 landscape" : "A4 portrait"};
+    margin: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -106,44 +118,89 @@ export function htmlFolha(saida: SaidaDocumento, modo: ModoFolha = "impressao"):
     print-color-adjust: exact;
   }
 
-  /* Folha A4 física — mesmas medidas do editor, escala 1:1. */
-  #print-document {
-    width: ${pagina.largura}cm;
-    min-height: ${pagina.altura}cm;
-    margin: ${previa ? "16px auto" : "0 auto"};
-    background: #ffffff;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    ${previa ? "box-shadow: 0 10px 30px -12px rgba(15,23,42,.35);" : ""}
-  }
-
   /* Timbre em sangria: largura total da folha, colado no topo/base. */
   .doc-timbre { width: 100%; margin: 0; padding: 0; }
   .doc-timbre > * { margin: 0; }
   .doc-timbre img { display: block; width: 100%; height: auto; max-width: none; }
-  .doc-timbre-base { margin-top: auto; }
 
-  .doc-corpo {
-    flex: 1 1 auto;
-    padding: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm;
+  /* --------------------------- TELA (prévia) --------------------------- */
+  @media screen {
+    #print-document {
+      width: ${pagina.largura}cm;
+      min-height: ${pagina.altura}cm;
+      margin: 16px auto;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      ${previa ? "box-shadow: 0 10px 30px -12px rgba(15,23,42,.35);" : ""}
+    }
+    .doc-corpo {
+      flex: 1 1 auto;
+      padding: ${m.top}cm ${m.right}cm ${m.bottom}cm ${m.left}cm;
+      /* Guias de quebra: uma linha a cada folha. */
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(${pagina.altura}cm - 1px),
+        rgba(148,163,184,.55) calc(${pagina.altura}cm - 1px),
+        rgba(148,163,184,.55) ${pagina.altura}cm
+      );
+    }
+    .doc-timbre-base { margin-top: auto; }
   }
-${cssConteudo(fonte, tamanho)}
 
+  /* ------------------------ IMPRESSÃO / PDF --------------------------- */
   @media print {
-    html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
-    #print-document { margin: 0 auto !important; box-shadow: none !important; }
+    html, body { background: #fff !important; }
     .no-print { display: none !important; }
+    #print-document { width: auto; margin: 0; }
+
+    /* Repetidos em TODA página, em sangria até a borda do papel. */
+    .doc-timbre-topo,
+    .doc-timbre-base {
+      position: fixed;
+      left: -${m.left}cm;
+      width: ${pagina.largura}cm;
+    }
+    .doc-timbre-topo { top: -${m.top}cm; }
+    .doc-timbre-base { bottom: -${m.bottom}cm; }
+
+    /* Espaço reservado para o timbre (medido em tempo de execução). */
+    .doc-corpo {
+      padding-top: var(--altura-cabecalho, 0px);
+      padding-bottom: var(--altura-rodape, 0px);
+    }
   }
+${cssConteudo(fonte, tamanho, padraoDoConfig(saida.config))}
 </style></head>
 <body>
   <div id="print-document">
-    ${cabecalho ? `<div class="doc-timbre">${cabecalho}</div>` : ""}
+    ${cabecalho ? `<div class="doc-timbre doc-timbre-topo">${cabecalho}</div>` : ""}
     <div class="doc-corpo"><div class="doc-conteudo">${html}</div></div>
     ${rodape ? `<div class="doc-timbre doc-timbre-base">${rodape}</div>` : ""}
   </div>
+  <script>
+    // Reserva a altura real do timbre para o corpo nunca ficar por baixo dele.
+    (function () {
+      function medir() {
+        var raiz = document.documentElement;
+        var cab = document.querySelector('.doc-timbre-topo');
+        var rod = document.querySelector('.doc-timbre-base');
+        raiz.style.setProperty('--altura-cabecalho', (cab ? cab.offsetHeight : 0) + 'px');
+        raiz.style.setProperty('--altura-rodape', (rod ? rod.offsetHeight : 0) + 'px');
+      }
+      medir();
+      window.addEventListener('load', medir);
+      window.addEventListener('beforeprint', medir);
+      if (window.matchMedia) {
+        var mm = window.matchMedia('print');
+        if (mm.addEventListener) mm.addEventListener('change', medir);
+      }
+    })();
+  </script>
 </body></html>`;
 }
+
 
 /** Espera fontes e imagens do documento do iframe antes de imprimir. */
 export async function aguardarRecursos(doc: Document, tetoMs = 6000): Promise<void> {
