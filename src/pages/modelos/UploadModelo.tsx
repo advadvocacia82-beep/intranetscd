@@ -193,8 +193,10 @@ export default function UploadModelo() {
       importado.temImagem ? "imagens" : null,
       importado.temTabela ? "tabelas" : null,
       importado.temCabecalhoRodape ? "cabeçalho/rodapé" : null,
+      importado.ocrAplicado ? "texto por OCR" : null,
     ].filter(Boolean) as string[];
   }, [importado]);
+
 
   /* ------------------------------------------------- estado inicial limpo */
   if (!importado) {
