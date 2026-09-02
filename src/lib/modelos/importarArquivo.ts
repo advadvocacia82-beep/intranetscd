@@ -14,7 +14,15 @@ export interface ArquivoImportado {
   temTabela: boolean;
   temCabecalhoRodape: boolean;
   paragrafos: number;
+  /** Texto foi reconhecido por OCR (PDF escaneado, sem camada de texto). */
+  ocrAplicado?: boolean;
 }
+
+export const MAX_BYTES_MODELO = 25 * 1024 * 1024;
+
+/** Progresso opcional (usado no OCR, que é demorado). */
+export type ProgressoImportacao = (pct: number, label?: string) => void;
+
 
 const MAPA_ESTILOS = [
   "p[style-name='Title'] => h1.titulo:fresh",
