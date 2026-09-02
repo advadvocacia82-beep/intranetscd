@@ -235,11 +235,26 @@ export default function UploadModelo() {
               <UploadCloud className="text-primary" size={22} />
             )}
           </div>
-          <p className="text-sm font-medium">Arraste o arquivo aqui ou clique para escolher</p>
+          <p className="text-sm font-medium">
+            {lendo
+              ? (progresso?.label ?? "Lendo o arquivo…")
+              : "Arraste o arquivo aqui ou clique para escolher"}
+          </p>
+          {lendo && progresso ? (
+            <div className="w-full max-w-xs">
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${Math.min(100, progresso.pct)}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
           <p className="max-w-md text-xs text-muted-foreground">
             DOCX, PDF ou TXT — até 25 MB. O DOCX preserva negrito, tabelas, imagens, cabeçalho e
-            rodapé.
+            rodapé. PDF escaneado passa por OCR automático.
           </p>
+
           <input
             ref={inputRef}
             type="file"
