@@ -64,14 +64,18 @@ export default function UploadModelo() {
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [pergunta, setPergunta] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [progresso, setProgresso] = useState<{ pct: number; label: string } | null>(null);
   const [processando, setProcessando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [arrastando, setArrastando] = useState(false);
 
   const receberArquivo = useCallback(async (file: File) => {
     setLendo(true);
+    setProgresso(null);
     try {
-      const r = await importarArquivoParaHtml(file);
+      const r = await importarArquivoParaHtml(file, (pct, label) =>
+        setProgresso({ pct: Math.round(pct), label: label ?? "Processando" })
+      );
       setArquivo(file);
       setImportado(r);
       setHtml(r.html);
@@ -79,13 +83,19 @@ export default function UploadModelo() {
       setVariaveis([]);
       setMensagens([]);
       setIdentidade("padrao");
-      toast.success("Documento importado com a formatação preservada.");
+      toast.success(
+        r.ocrAplicado
+          ? "PDF escaneado reconhecido por OCR. Confira o texto antes de gerar os parâmetros."
+          : "Documento importado com a formatação preservada."
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
     } finally {
       setLendo(false);
+      setProgresso(null);
     }
   }, []);
+
 
   const limpar = () => {
     setArquivo(null);
@@ -125,7 +135,10 @@ export default function UploadModelo() {
       ]);
       toast.success("A IA atualizou o documento.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "A IA não respondeu. Tente novamente.");
+      const msg = e instanceof Error ? e.message : "A IA não respondeu. Tente novamente.";
+      toast.error(msg);
+      setMensagens((m) => [...m, { role: "assistant", content: `Falhou: ${msg}` }]);
+
     } finally {
       setProcessando(false);
     }
@@ -180,8 +193,10 @@ export default function UploadModelo() {
       importado.temImagem ? "imagens" : null,
       importado.temTabela ? "tabelas" : null,
       importado.temCabecalhoRodape ? "cabeçalho/rodapé" : null,
+      importado.ocrAplicado ? "texto por OCR" : null,
     ].filter(Boolean) as string[];
   }, [importado]);
+
 
   /* ------------------------------------------------- estado inicial limpo */
   if (!importado) {
@@ -220,11 +235,26 @@ export default function UploadModelo() {
               <UploadCloud className="text-primary" size={22} />
             )}
           </div>
-          <p className="text-sm font-medium">Arraste o arquivo aqui ou clique para escolher</p>
+          <p className="text-sm font-medium">
+            {lendo
+              ? (progresso?.label ?? "Lendo o arquivo…")
+              : "Arraste o arquivo aqui ou clique para escolher"}
+          </p>
+          {lendo && progresso ? (
+            <div className="w-full max-w-xs">
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${Math.min(100, progresso.pct)}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
           <p className="max-w-md text-xs text-muted-foreground">
             DOCX, PDF ou TXT — até 25 MB. O DOCX preserva negrito, tabelas, imagens, cabeçalho e
-            rodapé.
+            rodapé. PDF escaneado passa por OCR automático.
           </p>
+
           <input
             ref={inputRef}
             type="file"

@@ -1071,7 +1071,7 @@ async function paginasComoImagens(
 }
 
 /** OCR devolvendo apenas o texto (usado no PDF → Word de documentos escaneados). */
-async function ocrTextoPorPagina(file: File, onProgress?: Progress): Promise<string[][]> {
+export async function ocrTextoPorPagina(file: File, onProgress?: Progress): Promise<string[][]> {
   const { createWorker } = await import("tesseract.js");
   const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.3, l));
   const worker = await createWorker("por");
