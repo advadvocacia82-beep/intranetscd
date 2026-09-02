@@ -305,35 +305,13 @@ html.portal-hc {
 
 
 
+/* Tipografia do documento (fonte, tamanho, entrelinha, cor, parágrafos,
+   títulos, listas e tabelas) vem de src/lib/modelos/estiloDocumento.ts,
+   injetada por <EstiloDocumentoCss />. Aqui ficam só regras de interface. */
 .modelo-editor-prose {
   position: relative;
-  font-family: "Times New Roman", serif;
-  font-size: 12pt;
-  line-height: 1.5;
-  color: #111827;
   min-height: 12cm;
 }
-.modelo-editor-prose p { margin: 0 0 0.35rem; }
-.modelo-editor-prose h1 { font-size: 18pt; font-weight: 700; margin: 0.6rem 0 0.4rem; }
-.modelo-editor-prose h2 { font-size: 15pt; font-weight: 700; margin: 0.5rem 0 0.35rem; }
-.modelo-editor-prose h3 { font-size: 13pt; font-weight: 700; margin: 0.4rem 0 0.3rem; }
-.modelo-editor-prose ul { list-style: disc; padding-left: 1.5rem; }
-.modelo-editor-prose ol { list-style: decimal; padding-left: 1.5rem; }
-.modelo-editor-prose a { color: #1d4ed8; text-decoration: underline; }
-.modelo-editor-prose img { max-width: 100%; height: auto; }
-.modelo-editor-prose table {
-  border-collapse: collapse;
-  width: 100%;
-  margin: 0.5rem 0;
-  table-layout: fixed;
-}
-.modelo-editor-prose th,
-.modelo-editor-prose td {
-  border: 1px solid #9ca3af;
-  padding: 4px 6px;
-  vertical-align: top;
-}
-.modelo-editor-prose th { background: #f3f4f6; font-weight: 600; }
 .modelo-editor-prose .selectedCell { background: rgb(29 78 216 / 0.08); }
 
 /* Imagens: caixa com alça de redimensionamento e alinhamento próprio */
