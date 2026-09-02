@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Loader2, Search, Type } from "lucide-react";
+import { Download, Loader2, Search, Type } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -7,6 +7,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import { useSalvarFormatacao, useVariaveisMapa } from "@/hooks/useDocVariaveisMapa";
@@ -71,6 +73,42 @@ export default function CatalogoFormatacao() {
   const salvar = useSalvarFormatacao();
   const { config, salvar: salvarConfig } = useDocConfigGlobal();
   const [busca, setBusca] = useState("");
+  const [baixando, setBaixando] = useState(false);
+
+  /**
+   * Backup administrativo: todos os modelos ativos em JSON, do jeito que estão
+   * no banco. Rede de segurança antes de mexer em formatação — o histórico de
+   * versões do modelo continua sendo gravado automaticamente a cada alteração.
+   */
+  const baixarBackup = async () => {
+    setBaixando(true);
+    try {
+      const { data, error } = await supabase
+        .from("doc_templates")
+        .select("*")
+        .is("deleted_at", null)
+        .order("nome");
+      if (error) throw error;
+      const arquivo = new Blob([JSON.stringify(data ?? [], null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(arquivo);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `backup-modelos-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast({ title: "Backup gerado", description: `${(data ?? []).length} modelos exportados.` });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível gerar o backup",
+        description: e instanceof Error ? e.message : undefined,
+      });
+    } finally {
+      setBaixando(false);
+    }
+  };
 
   const filtradas = useMemo(() => {
     const termo = normalizarRotulo(busca.trim());
@@ -116,6 +154,15 @@ export default function CatalogoFormatacao() {
           <CardTitle className="flex items-center gap-2 text-lg">
             <Type size={18} /> Formatação das variáveis
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={baixarBackup} disabled={baixando}>
+              {baixando ? (
+                <Loader2 size={14} className="mr-2 animate-spin" />
+              ) : (
+                <Download size={14} className="mr-2" />
+              )}
+              Backup dos modelos (JSON)
+            </Button>
           <div className="flex items-center gap-2 rounded-xl border px-3 py-2">
             <Switch
               id="formatacao-v2"
@@ -128,6 +175,7 @@ export default function CatalogoFormatacao() {
             <Label htmlFor="formatacao-v2" className="text-xs font-medium">
               Usar catálogo de formatação nos documentos
             </Label>
+          </div>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
