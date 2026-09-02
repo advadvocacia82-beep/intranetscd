@@ -222,10 +222,12 @@ function recuoDoElemento(el: HTMLElement): { left: number } | undefined {
 function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, unknown> = {}) {
   const filhos = runs(el, {}, ctx);
   const espacamento = /line-height\s*:\s*([\d.]+)/i.exec(el.getAttribute("style") ?? "");
-  const linha = espacamento ? Math.round(Number(espacamento[1]) * 240) : 360;
+  const linha = espacamento
+    ? Math.round(Number(espacamento[1]) * CONVERSOES.entrelinhaParaLine)
+    : DOCX_PADRAO.line;
   return new Paragraph({
     alignment: alinhamento(el),
-    spacing: { line: linha, after: 120 },
+    spacing: { line: linha, after: DOCX_PADRAO.after },
     indent: recuoDoElemento(el),
     children: filhos.length
       ? filhos
@@ -292,7 +294,7 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
       if ((filho.textContent ?? "").trim()) {
         saida.push(
           new Paragraph({
-            spacing: { line: 360, after: 120 },
+            spacing: { line: DOCX_PADRAO.line, after: DOCX_PADRAO.after },
             children: runs(filho, {}, ctx),
           })
         );
