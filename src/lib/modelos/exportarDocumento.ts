@@ -238,7 +238,8 @@ function alinhamento(el: HTMLElement): (typeof AlignmentType)[keyof typeof Align
   const style = el.getAttribute("style") ?? "";
   const m = /text-align\s*:\s*(left|right|center|justify)/i.exec(style);
   const dado = el.getAttribute("data-alinhamento");
-  switch ((m?.[1] ?? dado ?? "").toLowerCase()) {
+  // Sem alinhamento explícito no HTML, herda o padrão do escritório.
+  switch ((m?.[1] ?? dado ?? DOCX_PADRAO.alinhamento).toLowerCase()) {
     case "center":
       return AlignmentType.CENTER;
     case "right":
