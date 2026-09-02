@@ -6,7 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
 import Highlight from "@tiptap/extension-highlight";
-import { TextStyle, Color, FontFamily, FontSize, LineHeight } from "@tiptap/extension-text-style";
+import { TextStyle, Color, FontFamily, FontSize } from "@tiptap/extension-text-style";
 import {
   ArrowLeft,
   Check,
@@ -45,6 +45,12 @@ import {
   htmlParaEditor,
 } from "@/lib/modelos/variavelNode";
 import { RecuoExtension } from "@/lib/modelos/recuoExtension";
+import {
+  EntrelinhaParagrafo,
+  EspacamentoParagrafo,
+  RecuoPrimeiraLinha,
+} from "@/lib/modelos/paragrafoExtensions";
+import { limparHtmlColado } from "@/lib/modelos/colar";
 import { ImagemNode } from "@/lib/modelos/imagemNode";
 import { QuebraPaginaNode } from "@/lib/modelos/quebraPagina";
 import { chavesParaMarcadores } from "@/lib/modelos/campos";
@@ -53,6 +59,7 @@ import { normalizarRotulo } from "@/lib/modelos/normalizar";
 import { slugificar } from "@/lib/modelos/texto";
 import {
   CONFIG_PADRAO,
+  padraoDoConfig,
   MARGENS_PADRAO,
   lerMargens,
   resolverConfig,
@@ -299,13 +306,18 @@ function EditorCarregado({
       Color,
       FontFamily,
       FontSize,
-      LineHeight,
+      // Fase 3: entrelinha/espaços/recuo passam a ser atributos do parágrafo.
+      EntrelinhaParagrafo,
+      EspacamentoParagrafo,
+      RecuoPrimeiraLinha,
       RecuoExtension,
       VariavelNode,
     ],
     content: conteudoInicial.current,
     editorProps: {
       attributes: { class: "modelo-editor-prose focus:outline-none", spellcheck: "true" },
+      // Colar do Word/Docs mantendo formatação, sem o lixo `mso-*`.
+      transformPastedHTML: (html) => limparHtmlColado(html),
     },
     onUpdate: () => {
       setSujo(true);
@@ -493,7 +505,7 @@ function EditorCarregado({
 
   return (
     <div className="space-y-4">
-      <EstiloDocumentoCss />
+      <EstiloDocumentoCss padrao={padraoDoConfig(configResolvida)} />
       {/* Faixa 1 — título e ações */}
       <div className="rounded-2xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">

@@ -96,13 +96,23 @@ export async function carregarConfigOficial(): Promise<ConfigDocumento> {
   const { data, error } = await supabase
     .from("doc_config_global")
     .select(
-      "cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2"
+      "cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2, alinhamento_padrao, entrelinha_padrao, espaco_antes_pt, espaco_depois_pt, recuo_primeira_linha_cm"
     )
     .order("created_at")
     .limit(1)
     .maybeSingle();
   if (error || !data) return { ...CONFIG_PADRAO };
   return {
+    // Padrão de parágrafo do escritório (Fase 3) entra junto do timbre.
+    alinhamento_padrao:
+      (data.alinhamento_padrao as ConfigDocumento["alinhamento_padrao"]) ||
+      CONFIG_PADRAO.alinhamento_padrao,
+    entrelinha_padrao: Number(data.entrelinha_padrao ?? CONFIG_PADRAO.entrelinha_padrao),
+    espaco_antes_pt: Number(data.espaco_antes_pt ?? CONFIG_PADRAO.espaco_antes_pt),
+    espaco_depois_pt: Number(data.espaco_depois_pt ?? CONFIG_PADRAO.espaco_depois_pt),
+    recuo_primeira_linha_cm: Number(
+      data.recuo_primeira_linha_cm ?? CONFIG_PADRAO.recuo_primeira_linha_cm
+    ),
     cabecalho_html: data.cabecalho_html ?? "",
     rodape_html: data.rodape_html ?? "",
     timbre_url: data.timbre_url ?? null,

@@ -28,6 +28,12 @@ export interface ConfigDocumento {
   numerar_paginas: boolean;
   /** Catálogo de formatação de variáveis (Fase 2). Desligado = Fase 1. */
   formatacao_v2: boolean;
+  /** Padrão do escritório (Fase 3): vale como CSS/default, nunca reescreve modelo. */
+  alinhamento_padrao: "left" | "center" | "right" | "justify";
+  entrelinha_padrao: number;
+  espaco_antes_pt: number;
+  espaco_depois_pt: number;
+  recuo_primeira_linha_cm: number;
 }
 
 export const CONFIG_PADRAO: ConfigDocumento = {
@@ -40,7 +46,25 @@ export const CONFIG_PADRAO: ConfigDocumento = {
   tamanho_fonte: "12pt",
   numerar_paginas: false,
   formatacao_v2: false,
+  alinhamento_padrao: "justify",
+  entrelinha_padrao: 1.5,
+  espaco_antes_pt: 0,
+  espaco_depois_pt: 6,
+  recuo_primeira_linha_cm: 0,
 };
+
+/** Padrão do escritório em forma consumível pela tipografia (estiloDocumento). */
+export function padraoDoConfig(config: ConfigDocumento | null | undefined) {
+  const c = config ?? CONFIG_PADRAO;
+  return {
+    alinhamento: c.alinhamento_padrao ?? CONFIG_PADRAO.alinhamento_padrao,
+    entrelinha: Number(c.entrelinha_padrao ?? CONFIG_PADRAO.entrelinha_padrao),
+    espacoAntesPt: Number(c.espaco_antes_pt ?? CONFIG_PADRAO.espaco_antes_pt),
+    espacoDepoisPt: Number(c.espaco_depois_pt ?? CONFIG_PADRAO.espaco_depois_pt),
+    recuoPrimeiraLinhaCm: Number(c.recuo_primeira_linha_cm ?? CONFIG_PADRAO.recuo_primeira_linha_cm),
+    cor: "#111827",
+  };
+}
 
 export function lerMargens(valor: unknown, padrao: MargensCm = MARGENS_PADRAO): MargensCm {
   if (!valor || typeof valor !== "object") return padrao;
@@ -84,5 +108,11 @@ export function resolverConfig(
     tamanho_fonte: modelo.tamanho_fonte || base.tamanho_fonte,
     numerar_paginas: modelo.numerar_paginas,
     formatacao_v2: base.formatacao_v2,
+    alinhamento_padrao: base.alinhamento_padrao ?? CONFIG_PADRAO.alinhamento_padrao,
+    entrelinha_padrao: base.entrelinha_padrao ?? CONFIG_PADRAO.entrelinha_padrao,
+    espaco_antes_pt: base.espaco_antes_pt ?? CONFIG_PADRAO.espaco_antes_pt,
+    espaco_depois_pt: base.espaco_depois_pt ?? CONFIG_PADRAO.espaco_depois_pt,
+    recuo_primeira_linha_cm:
+      base.recuo_primeira_linha_cm ?? CONFIG_PADRAO.recuo_primeira_linha_cm,
   };
 }

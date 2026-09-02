@@ -25,7 +25,7 @@ export function useDocConfigGlobal() {
       const { data, error } = await supabase
         .from("doc_config_global")
         .select(
-          "id, cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2"
+          "id, cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2, alinhamento_padrao, entrelinha_padrao, espaco_antes_pt, espaco_depois_pt, recuo_primeira_linha_cm"
         )
         .order("created_at")
         .limit(1)
@@ -43,6 +43,15 @@ export function useDocConfigGlobal() {
         tamanho_fonte: data.tamanho_fonte || CONFIG_PADRAO.tamanho_fonte,
         numerar_paginas: !!data.numerar_paginas,
         formatacao_v2: !!data.formatacao_v2,
+        alinhamento_padrao:
+          (data.alinhamento_padrao as ConfigDocumento["alinhamento_padrao"]) ||
+          CONFIG_PADRAO.alinhamento_padrao,
+        entrelinha_padrao: Number(data.entrelinha_padrao ?? CONFIG_PADRAO.entrelinha_padrao),
+        espaco_antes_pt: Number(data.espaco_antes_pt ?? CONFIG_PADRAO.espaco_antes_pt),
+        espaco_depois_pt: Number(data.espaco_depois_pt ?? CONFIG_PADRAO.espaco_depois_pt),
+        recuo_primeira_linha_cm: Number(
+          data.recuo_primeira_linha_cm ?? CONFIG_PADRAO.recuo_primeira_linha_cm
+        ),
       };
     },
   });
@@ -59,6 +68,11 @@ export function useDocConfigGlobal() {
         tamanho_fonte: valores.tamanho_fonte,
         numerar_paginas: valores.numerar_paginas,
         formatacao_v2: valores.formatacao_v2,
+        alinhamento_padrao: valores.alinhamento_padrao,
+        entrelinha_padrao: valores.entrelinha_padrao,
+        espaco_antes_pt: valores.espaco_antes_pt,
+        espaco_depois_pt: valores.espaco_depois_pt,
+        recuo_primeira_linha_cm: valores.recuo_primeira_linha_cm,
         updated_by: user?.id ?? null,
       };
 

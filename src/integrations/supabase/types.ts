@@ -4992,14 +4992,19 @@ export type Database = {
       }
       doc_config_global: {
         Row: {
+          alinhamento_padrao: string
           cabecalho_html: string | null
           created_at: string
+          entrelinha_padrao: number
+          espaco_antes_pt: number
+          espaco_depois_pt: number
           fonte_padrao: string
           formatacao_v2: boolean
           id: string
           logo_url: string | null
           margens: Json
           numerar_paginas: boolean
+          recuo_primeira_linha_cm: number
           rodape_html: string | null
           tamanho_fonte: string
           timbre_url: string | null
@@ -5007,14 +5012,19 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          alinhamento_padrao?: string
           cabecalho_html?: string | null
           created_at?: string
+          entrelinha_padrao?: number
+          espaco_antes_pt?: number
+          espaco_depois_pt?: number
           fonte_padrao?: string
           formatacao_v2?: boolean
           id?: string
           logo_url?: string | null
           margens?: Json
           numerar_paginas?: boolean
+          recuo_primeira_linha_cm?: number
           rodape_html?: string | null
           tamanho_fonte?: string
           timbre_url?: string | null
@@ -5022,14 +5032,19 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          alinhamento_padrao?: string
           cabecalho_html?: string | null
           created_at?: string
+          entrelinha_padrao?: number
+          espaco_antes_pt?: number
+          espaco_depois_pt?: number
           fonte_padrao?: string
           formatacao_v2?: boolean
           id?: string
           logo_url?: string | null
           margens?: Json
           numerar_paginas?: boolean
+          recuo_primeira_linha_cm?: number
           rodape_html?: string | null
           tamanho_fonte?: string
           timbre_url?: string | null
