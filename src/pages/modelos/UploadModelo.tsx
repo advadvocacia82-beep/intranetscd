@@ -64,14 +64,18 @@ export default function UploadModelo() {
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [pergunta, setPergunta] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [progresso, setProgresso] = useState<{ pct: number; label: string } | null>(null);
   const [processando, setProcessando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [arrastando, setArrastando] = useState(false);
 
   const receberArquivo = useCallback(async (file: File) => {
     setLendo(true);
+    setProgresso(null);
     try {
-      const r = await importarArquivoParaHtml(file);
+      const r = await importarArquivoParaHtml(file, (pct, label) =>
+        setProgresso({ pct: Math.round(pct), label: label ?? "Processando" })
+      );
       setArquivo(file);
       setImportado(r);
       setHtml(r.html);
@@ -79,13 +83,19 @@ export default function UploadModelo() {
       setVariaveis([]);
       setMensagens([]);
       setIdentidade("padrao");
-      toast.success("Documento importado com a formatação preservada.");
+      toast.success(
+        r.ocrAplicado
+          ? "PDF escaneado reconhecido por OCR. Confira o texto antes de gerar os parâmetros."
+          : "Documento importado com a formatação preservada."
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
     } finally {
       setLendo(false);
+      setProgresso(null);
     }
   }, []);
+
 
   const limpar = () => {
     setArquivo(null);
