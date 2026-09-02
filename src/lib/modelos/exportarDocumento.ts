@@ -44,8 +44,10 @@ export interface SaidaDocumento {
   config?: ConfigDocumento | null;
 }
 
-const TWIPS_POR_CM = 566.93;
+const TWIPS_POR_CM = CONVERSOES.cmParaTwip;
 const cmParaTwips = (cm: number) => Math.round(Math.max(cm, 0) * TWIPS_POR_CM);
+/** Entrelinha e espaço depois do parágrafo vêm da fonte única de tipografia. */
+const DOCX_PADRAO = docxDefaults();
 
 function fonteBase(saida: SaidaDocumento): string {
   const bruta = saida.config?.fonte_padrao ?? "Times New Roman";
