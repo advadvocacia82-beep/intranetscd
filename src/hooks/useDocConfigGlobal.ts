@@ -25,7 +25,7 @@ export function useDocConfigGlobal() {
       const { data, error } = await supabase
         .from("doc_config_global")
         .select(
-          "id, cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas"
+          "id, cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2"
         )
         .order("created_at")
         .limit(1)
@@ -42,6 +42,7 @@ export function useDocConfigGlobal() {
         fonte_padrao: data.fonte_padrao || CONFIG_PADRAO.fonte_padrao,
         tamanho_fonte: data.tamanho_fonte || CONFIG_PADRAO.tamanho_fonte,
         numerar_paginas: !!data.numerar_paginas,
+        formatacao_v2: !!data.formatacao_v2,
       };
     },
   });
@@ -57,6 +58,7 @@ export function useDocConfigGlobal() {
         fonte_padrao: valores.fonte_padrao,
         tamanho_fonte: valores.tamanho_fonte,
         numerar_paginas: valores.numerar_paginas,
+        formatacao_v2: valores.formatacao_v2,
         updated_by: user?.id ?? null,
       };
 

@@ -4,7 +4,12 @@ import type { CatalogoVariaveis } from "@/lib/modelos/catalogo";
 import { normalizarRotulo } from "@/lib/modelos/normalizar";
 import type { ContextoPreenchimento, Formato, Variavel } from "@/lib/modelos/types";
 
-function variavel(rotulo: string, chave: string, formato: Formato): Variavel {
+function variavel(
+  rotulo: string,
+  chave: string,
+  formato: Formato,
+  extra: Partial<Variavel> = {}
+): Variavel {
   return {
     id: chave,
     grupo: "cliente",
@@ -16,6 +21,14 @@ function variavel(rotulo: string, chave: string, formato: Formato): Variavel {
     origem_tabela: null,
     origem_coluna: null,
     origem_expressao: null,
+    negrito: false,
+    caixa: "nenhuma",
+    prefixo: null,
+    sufixo: null,
+    fallback: null,
+    obrigatoria: false,
+    papel: null,
+    ...extra,
   };
 }
 

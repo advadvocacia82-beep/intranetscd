@@ -96,7 +96,7 @@ export async function carregarConfigOficial(): Promise<ConfigDocumento> {
   const { data, error } = await supabase
     .from("doc_config_global")
     .select(
-      "cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas"
+      "cabecalho_html, rodape_html, timbre_url, logo_url, margens, fonte_padrao, tamanho_fonte, numerar_paginas, formatacao_v2"
     )
     .order("created_at")
     .limit(1)
@@ -110,6 +110,7 @@ export async function carregarConfigOficial(): Promise<ConfigDocumento> {
     margens: lerMargens(data.margens, MARGENS_PADRAO),
     fonte_padrao: data.fonte_padrao || CONFIG_PADRAO.fonte_padrao,
     tamanho_fonte: data.tamanho_fonte || CONFIG_PADRAO.tamanho_fonte,
+    formatacao_v2: !!data.formatacao_v2,
     numerar_paginas: !!data.numerar_paginas,
   };
 }

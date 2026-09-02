@@ -4995,6 +4995,7 @@ export type Database = {
           cabecalho_html: string | null
           created_at: string
           fonte_padrao: string
+          formatacao_v2: boolean
           id: string
           logo_url: string | null
           margens: Json
@@ -5009,6 +5010,7 @@ export type Database = {
           cabecalho_html?: string | null
           created_at?: string
           fonte_padrao?: string
+          formatacao_v2?: boolean
           id?: string
           logo_url?: string | null
           margens?: Json
@@ -5023,6 +5025,7 @@ export type Database = {
           cabecalho_html?: string | null
           created_at?: string
           fonte_padrao?: string
+          formatacao_v2?: boolean
           id?: string
           logo_url?: string | null
           margens?: Json
@@ -5379,47 +5382,68 @@ export type Database = {
       doc_variaveis: {
         Row: {
           automatica: boolean
+          caixa: string
           chave: string
           created_at: string
+          fallback: string | null
           formato: string
           grupo: string
           id: string
+          negrito: boolean
+          obrigatoria: boolean
           ordem: number
           origem_coluna: string | null
           origem_expressao: string | null
           origem_tabela: string | null
+          papel: string | null
+          prefixo: string | null
           rotulo: string
           rotulo_norm: string
+          sufixo: string | null
           updated_at: string
         }
         Insert: {
           automatica?: boolean
+          caixa?: string
           chave: string
           created_at?: string
+          fallback?: string | null
           formato?: string
           grupo: string
           id?: string
+          negrito?: boolean
+          obrigatoria?: boolean
           ordem?: number
           origem_coluna?: string | null
           origem_expressao?: string | null
           origem_tabela?: string | null
+          papel?: string | null
+          prefixo?: string | null
           rotulo: string
           rotulo_norm: string
+          sufixo?: string | null
           updated_at?: string
         }
         Update: {
           automatica?: boolean
+          caixa?: string
           chave?: string
           created_at?: string
+          fallback?: string | null
           formato?: string
           grupo?: string
           id?: string
+          negrito?: boolean
+          obrigatoria?: boolean
           ordem?: number
           origem_coluna?: string | null
           origem_expressao?: string | null
           origem_tabela?: string | null
+          papel?: string | null
+          prefixo?: string | null
           rotulo?: string
           rotulo_norm?: string
+          sufixo?: string | null
           updated_at?: string
         }
         Relationships: []
