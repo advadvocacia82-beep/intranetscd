@@ -200,7 +200,7 @@ export async function importarArquivoParaHtml(
   };
 }
 
-}
+
 
 /** Nome sugerido do modelo a partir do arquivo. */
 export function nomeSugerido(nomeArquivo: string): string {
