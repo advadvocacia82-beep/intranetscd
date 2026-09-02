@@ -83,6 +83,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Variavel } from "@/lib/modelos/types";
+import EstiloDocumentoCss from "@/components/modelos/editor/EstiloDocumentoCss";
 
 const SEM_TIPO = "__none__";
 
@@ -488,7 +489,9 @@ function EditorCarregado({
   }
 
   return (
-    <div className="space-y-4">
+    <>
+      <EstiloDocumentoCss />
+      <div className="space-y-4">
       {/* Faixa 1 — título e ações */}
       <div className="rounded-2xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-2">

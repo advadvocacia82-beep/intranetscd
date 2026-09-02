@@ -78,6 +78,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import EstiloDocumentoCss from "@/components/modelos/editor/EstiloDocumentoCss";
 
 const MARGENS_PADRAO: MargensCm = { top: 2.5, right: 2, bottom: 2.5, left: 3 };
 
@@ -528,7 +529,9 @@ function GeradorInterno({
   const totalPendencias = resultado.pendentes.length;
 
   return (
-    <div className="flex min-h-0 flex-col gap-3 p-3 lg:p-5">
+    <>
+      <EstiloDocumentoCss />
+      <div className="flex min-h-0 flex-col gap-3 p-3 lg:p-5">
       {/* Faixa 1 — identificação e ações (compacta e fixa) */}
       <div className="sticky top-0 z-20 rounded-2xl border bg-card/95 px-3 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-card/80">
         <div className="flex items-center gap-2">
