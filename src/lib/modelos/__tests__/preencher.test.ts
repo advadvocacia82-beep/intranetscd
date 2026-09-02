@@ -34,14 +34,15 @@ const contexto = (manuais: Record<string, string>): ContextoPreenchimento => ({
 });
 
 describe("preencher", () => {
-  const qualificacao = variavel("Qualificação do cliente", "cli_qualificacao", "bloco");
+  // Formato `bloco` (o valor vem com <br>): antes, o negrito era descartado.
+  const qualificacao = variavel("Nome e qualificação do cliente", "cli_nome_qualificacao", "bloco");
   const nome = variavel("Nome completo do cliente", "cli_nome_completo", "texto");
   const mae = variavel("Nome da mãe do cliente", "cli_nome_mae", "texto");
 
   it("aplica negrito em valor de formato bloco com quebras de linha", () => {
     const { html } = preencher(
-      "<p>OUTORGANTE: [[Qualificação do cliente]]</p>",
-      contexto({ "Qualificação do cliente": "MARIA DA SILVA\nbrasileira, solteira" }),
+      "<p>OUTORGANTE: [[Nome e qualificação do cliente]]</p>",
+      contexto({ "Nome e qualificação do cliente": "MARIA DA SILVA\nbrasileira, solteira" }),
       catalogo(qualificacao)
     );
     expect(html).toContain("<strong>");
