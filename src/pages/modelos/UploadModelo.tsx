@@ -135,7 +135,10 @@ export default function UploadModelo() {
       ]);
       toast.success("A IA atualizou o documento.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "A IA não respondeu. Tente novamente.");
+      const msg = e instanceof Error ? e.message : "A IA não respondeu. Tente novamente.";
+      toast.error(msg);
+      setMensagens((m) => [...m, { role: "assistant", content: `Falhou: ${msg}` }]);
+
     } finally {
       setProcessando(false);
     }
