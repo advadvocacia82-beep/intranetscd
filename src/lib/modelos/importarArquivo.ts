@@ -73,12 +73,24 @@ async function importarDocx(file: File): Promise<{ html: string; temCabecalhoRod
   return { html: resultado.value || "", temCabecalhoRodape };
 }
 
-async function importarPdf(file: File): Promise<string> {
+const linhasParaHtml = (linhas: string[]) =>
+  linhas.map((l) => (l ? `<p>${escaparHtml(l)}</p>` : "<p><br></p>")).join("");
+
+/** Quantidade de texto real (sem tags) — usada para detectar PDF escaneado. */
+function textoUtil(html: string): number {
+  return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().length;
+}
+
+async function importarPdf(
+  file: File,
+  onProgress?: ProgressoImportacao,
+): Promise<{ html: string; ocrAplicado: boolean }> {
   const pdfjs: any = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = (worker as any).default;
 
-  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  onProgress?.(5, "Lendo o PDF");
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const blocos: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);
@@ -98,11 +110,32 @@ async function importarPdf(file: File): Promise<string> {
     if (linha.trim()) linhas.push(linha.trim());
     blocos.push(...linhas);
     if (p < doc.numPages) blocos.push("");
+    onProgress?.(5 + (p / doc.numPages) * 15, `Extraindo texto ${p}/${doc.numPages}`);
   }
-  return blocos
-    .map((l) => (l ? `<p>${escaparHtml(l)}</p>` : "<p><br></p>"))
-    .join("");
+
+  const html = linhasParaHtml(blocos);
+  // PDF escaneado (imagem): não há camada de texto — cai para OCR no navegador.
+  if (textoUtil(html) >= 40) return { html, ocrAplicado: false };
+
+  onProgress?.(20, "PDF sem texto: reconhecendo por OCR…");
+  const { ocrTextoPorPagina } = await import("@/lib/rotadoc-ops");
+  const paginas = await ocrTextoPorPagina(file, (pct, label) =>
+    onProgress?.(20 + pct * 0.8, label),
+  );
+  const ocrLinhas: string[] = [];
+  paginas.forEach((linhas, i) => {
+    ocrLinhas.push(...linhas);
+    if (i < paginas.length - 1) ocrLinhas.push("");
+  });
+  const htmlOcr = linhasParaHtml(ocrLinhas);
+  if (textoUtil(htmlOcr) < 20) {
+    throw new Error(
+      "Este PDF não tem texto reconhecível (parece uma imagem de baixa qualidade). Envie o arquivo em DOCX ou um PDF com texto.",
+    );
+  }
+  return { html: htmlOcr, ocrAplicado: true };
 }
+
 
 async function importarTxt(file: File): Promise<string> {
   const texto = await file.text();
