@@ -9,6 +9,7 @@
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import type { MargensCm } from "@/lib/modelos/configDocumento";
+import { cssConteudo as cssBase } from "@/lib/modelos/estiloDocumento";
 import type { SaidaDocumento } from "@/lib/modelos/exportarDocumento";
 
 export type ModoFolha = "previa" | "impressao";
