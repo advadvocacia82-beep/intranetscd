@@ -153,24 +153,40 @@ export function extensaoDoArquivo(nome: string): "docx" | "pdf" | "txt" | null {
   return null;
 }
 
-export async function importarArquivoParaHtml(file: File): Promise<ArquivoImportado> {
+export async function importarArquivoParaHtml(
+  file: File,
+  onProgress?: ProgressoImportacao,
+): Promise<ArquivoImportado> {
   const extensao = extensaoDoArquivo(file.name);
   if (!extensao) throw new Error("Formato não suportado. Envie DOCX, PDF ou TXT.");
+  if (file.size > MAX_BYTES_MODELO) {
+    throw new Error(
+      `Arquivo muito grande (${(file.size / 1024 / 1024).toFixed(1)} MB). O limite é 25 MB.`,
+    );
+  }
 
   let html = "";
   let temCabecalhoRodape = false;
+  let ocrAplicado = false;
 
   if (extensao === "docx") {
     const r = await importarDocx(file);
     html = r.html;
     temCabecalhoRodape = r.temCabecalhoRodape;
   } else if (extensao === "pdf") {
-    html = await importarPdf(file);
+    const r = await importarPdf(file, onProgress);
+    html = r.html;
+    ocrAplicado = r.ocrAplicado;
   } else {
     html = await importarTxt(file);
   }
 
-  html = html.trim() || "<p></p>";
+  html = html.trim();
+  if (textoUtil(html) < 5 && !/<img\b/i.test(html)) {
+    throw new Error(
+      "Não encontramos texto neste arquivo. Verifique se o documento não está vazio ou protegido.",
+    );
+  }
 
   return {
     html,
@@ -180,7 +196,10 @@ export async function importarArquivoParaHtml(file: File): Promise<ArquivoImport
     temTabela: /<table\b/i.test(html),
     temCabecalhoRodape,
     paragrafos: (html.match(/<p\b/gi) || []).length,
+    ocrAplicado,
   };
+}
+
 }
 
 /** Nome sugerido do modelo a partir do arquivo. */
