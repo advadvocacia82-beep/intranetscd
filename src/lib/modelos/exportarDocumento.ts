@@ -27,6 +27,7 @@ import { saveAs } from "file-saver";
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { htmlToLines, aplicarPlaceholders } from "@/lib/papelTimbrado";
 import type { ConfigDocumento, MargensCm } from "@/lib/modelos/configDocumento";
+import { CONVERSOES, docxDefaults } from "@/lib/modelos/estiloDocumento";
 import { htmlFolha, aguardarRecursos } from "@/lib/modelos/folhaImpressao";
 
 export type { MargensCm } from "@/lib/modelos/configDocumento";
@@ -44,8 +45,10 @@ export interface SaidaDocumento {
   config?: ConfigDocumento | null;
 }
 
-const TWIPS_POR_CM = 566.93;
+const TWIPS_POR_CM = CONVERSOES.cmParaTwip;
 const cmParaTwips = (cm: number) => Math.round(Math.max(cm, 0) * TWIPS_POR_CM);
+/** Entrelinha e espaço depois do parágrafo vêm da fonte única de tipografia. */
+const DOCX_PADRAO = docxDefaults();
 
 function fonteBase(saida: SaidaDocumento): string {
   const bruta = saida.config?.fonte_padrao ?? "Times New Roman";
@@ -219,10 +222,12 @@ function recuoDoElemento(el: HTMLElement): { left: number } | undefined {
 function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, unknown> = {}) {
   const filhos = runs(el, {}, ctx);
   const espacamento = /line-height\s*:\s*([\d.]+)/i.exec(el.getAttribute("style") ?? "");
-  const linha = espacamento ? Math.round(Number(espacamento[1]) * 240) : 360;
+  const linha = espacamento
+    ? Math.round(Number(espacamento[1]) * CONVERSOES.entrelinhaParaLine)
+    : DOCX_PADRAO.line;
   return new Paragraph({
     alignment: alinhamento(el),
-    spacing: { line: linha, after: 120 },
+    spacing: { line: linha, after: DOCX_PADRAO.after },
     indent: recuoDoElemento(el),
     children: filhos.length
       ? filhos
@@ -289,7 +294,7 @@ function blocos(raiz: HTMLElement, ctx: ContextoDocx, larguraUtil: number): Arra
       if ((filho.textContent ?? "").trim()) {
         saida.push(
           new Paragraph({
-            spacing: { line: 360, after: 120 },
+            spacing: { line: DOCX_PADRAO.line, after: DOCX_PADRAO.after },
             children: runs(filho, {}, ctx),
           })
         );

@@ -9,6 +9,7 @@
 import type { IdentidadeVisual } from "@/lib/papelTimbrado";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import type { MargensCm } from "@/lib/modelos/configDocumento";
+import { cssConteudo as cssBase } from "@/lib/modelos/estiloDocumento";
 import type { SaidaDocumento } from "@/lib/modelos/exportarDocumento";
 
 export type ModoFolha = "previa" | "impressao";
@@ -31,32 +32,9 @@ function paginaCm(orientacao: SaidaDocumento["orientacao"]) {
     : { largura: 21, altura: 29.7 };
 }
 
-/** CSS do conteúdo — espelha `.modelo-editor-prose` do index.css, 1:1. */
+/** CSS do conteúdo — vem da fonte única de tipografia (estiloDocumento.ts). */
 function cssConteudo(fonte: string, tamanho: string) {
-  return `
-  .doc-conteudo {
-    font-family: ${fonte};
-    font-size: ${tamanho};
-    line-height: 1.5;
-    color: #111827;
-  }
-  .doc-conteudo p { margin: 0 0 0.35rem; }
-  .doc-conteudo h1 { font-size: 18pt; font-weight: 700; margin: 0.6rem 0 0.4rem; }
-  .doc-conteudo h2 { font-size: 15pt; font-weight: 700; margin: 0.5rem 0 0.35rem; }
-  .doc-conteudo h3 { font-size: 13pt; font-weight: 700; margin: 0.4rem 0 0.3rem; }
-  .doc-conteudo ul { list-style: disc; padding-left: 1.5rem; }
-  .doc-conteudo ol { list-style: decimal; padding-left: 1.5rem; }
-  .doc-conteudo a { color: #1d4ed8; text-decoration: underline; }
-  .doc-conteudo img { max-width: 100%; height: auto; }
-  .doc-conteudo table {
-    border-collapse: collapse;
-    width: 100%;
-    margin: 0.5rem 0;
-    table-layout: fixed;
-  }
-  .doc-conteudo th,
-  .doc-conteudo td { border: 1px solid #9ca3af; padding: 4px 6px; vertical-align: top; }
-  .doc-conteudo th { background: #f3f4f6; font-weight: 600; }
+  return `${cssBase(".doc-conteudo", { fonte, tamanho })}
   .doc-conteudo .modelo-img-box { position: relative; display: block; max-width: 100%; margin: 0.4rem 0; }
   .doc-conteudo .modelo-img-box[data-alinhamento="center"] { margin-left: auto; margin-right: auto; width: fit-content; }
   .doc-conteudo .modelo-img-box[data-alinhamento="right"] { margin-left: auto; width: fit-content; }
@@ -76,6 +54,9 @@ function cssConteudo(fonte: string, tamanho: string) {
     font-size: inherit !important;
     font-weight: inherit !important;
   }
+  /* O negrito estrutural do valor (<strong>) precisa sobreviver à regra acima. */
+  .doc-conteudo .var-preenchida strong,
+  .doc-conteudo .var-preenchida b { font-weight: 700 !important; }
 
   /* Quebra manual de página: some a linha guia, mantém a quebra real. */
   .doc-conteudo [data-quebra-pagina] {
@@ -93,6 +74,7 @@ function cssConteudo(fonte: string, tamanho: string) {
   .doc-conteudo thead { display: table-header-group; }
   .doc-conteudo h1, .doc-conteudo h2, .doc-conteudo h3 { break-after: avoid; page-break-after: avoid; }`;
 }
+
 
 /**
  * Documento completo da folha. `modo="impressao"` é idêntico a `"previa"`,
