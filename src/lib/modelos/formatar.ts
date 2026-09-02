@@ -1,4 +1,4 @@
-import type { Formato } from "./types";
+import type { Caixa, Formato } from "./types";
 
 const MESES = [
   "janeiro",
@@ -242,6 +242,53 @@ export function formatarMoedaExtenso(valor: unknown): string {
   return negativo ? `menos ${texto}` : texto;
 }
 
+/* ---------------------------------------------------- bloco_rich (Fase 2) */
+
+/** Tags permitidas no formato `bloco_rich`. Qualquer outra é escapada. */
+const TAGS_RICH = new Set(["strong", "em", "u", "br"]);
+
+/**
+ * Sanitiza com allowlist restrita: o valor pode trazer negrito estrutural
+ * (nome próprio da qualificação forense) sem abrir a porta para HTML arbitrário.
+ * Os demais formatos `bloco` continuam escapando tudo.
+ */
+export function sanitizarRich(valor: string): string {
+  const comQuebras = valor.replace(/\r\n|\r|\n/g, "\u0000BR\u0000");
+  const sanitizado = comQuebras.replace(/<\/?([a-zA-Z0-9]+)[^>]*>|[<>&"']/g, (bruto, tag?: string) => {
+    if (tag && TAGS_RICH.has(tag.toLowerCase())) {
+      const nome = tag.toLowerCase();
+      if (nome === "br") return "<br>";
+      return bruto.startsWith("</") ? `</${nome}>` : `<${nome}>`;
+    }
+    return escaparHtml(bruto);
+  });
+  return sanitizado.replace(/\u0000BR\u0000/g, "<br>");
+}
+
+/** Aplica uma função só no texto, preservando as tags do valor já formatado. */
+export function mapearTextoHtml(html: string, fn: (texto: string) => string): string {
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (_m, tag: string | undefined, texto: string | undefined) =>
+    tag ? tag : fn(texto ?? "")
+  );
+}
+
+const PALAVRAS_MINUSCULAS = new Set(["de", "da", "das", "do", "dos", "e", "em", "no", "na", "a", "o"]);
+
+export function aplicarCaixa(html: string, caixa: Caixa): string {
+  if (caixa === "nenhuma" || !html) return html;
+  return mapearTextoHtml(html, (texto) => {
+    if (caixa === "maiuscula") return texto.toLocaleUpperCase("pt-BR");
+    if (caixa === "minuscula") return texto.toLocaleLowerCase("pt-BR");
+    return texto
+      .toLocaleLowerCase("pt-BR")
+      .replace(/[\p{L}][\p{L}'’-]*/gu, (palavra, indice: number) =>
+        indice > 0 && PALAVRAS_MINUSCULAS.has(palavra)
+          ? palavra
+          : palavra.charAt(0).toLocaleUpperCase("pt-BR") + palavra.slice(1)
+      );
+  });
+}
+
 export function formatarBloco(valor: string): string {
   return escaparHtml(valor).replace(/\r\n|\r|\n/g, "<br>");
 }
@@ -275,6 +322,8 @@ export function formatarValor(valor: unknown, formato: Formato): string {
       return escaparHtml(formatarNumero(valor));
     case "bloco":
       return formatarBloco(bruto);
+    case "bloco_rich":
+      return sanitizarRich(bruto);
     case "email":
     case "url":
     case "texto":

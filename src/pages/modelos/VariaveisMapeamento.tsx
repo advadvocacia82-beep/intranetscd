@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import CatalogoFormatacao from "@/components/modelos/CatalogoFormatacao";
 import { useToast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
 import {
@@ -299,6 +300,8 @@ export default function VariaveisMapeamento() {
             </Button>
           </CardContent>
         </Card>
+
+        <CatalogoFormatacao />
 
         {isLoading ? (
           <div className="flex justify-center py-16">

@@ -26,6 +26,8 @@ export interface ConfigDocumento {
   fonte_padrao: string;
   tamanho_fonte: string;
   numerar_paginas: boolean;
+  /** Catálogo de formatação de variáveis (Fase 2). Desligado = Fase 1. */
+  formatacao_v2: boolean;
 }
 
 export const CONFIG_PADRAO: ConfigDocumento = {
@@ -37,6 +39,7 @@ export const CONFIG_PADRAO: ConfigDocumento = {
   fonte_padrao: "Times New Roman, serif",
   tamanho_fonte: "12pt",
   numerar_paginas: false,
+  formatacao_v2: false,
 };
 
 export function lerMargens(valor: unknown, padrao: MargensCm = MARGENS_PADRAO): MargensCm {
@@ -80,5 +83,6 @@ export function resolverConfig(
     fonte_padrao: modelo.fonte_padrao || base.fonte_padrao,
     tamanho_fonte: modelo.tamanho_fonte || base.tamanho_fonte,
     numerar_paginas: modelo.numerar_paginas,
+    formatacao_v2: base.formatacao_v2,
   };
 }

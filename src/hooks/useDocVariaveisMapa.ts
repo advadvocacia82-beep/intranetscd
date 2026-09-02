@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizarRotulo } from "@/lib/modelos/normalizar";
 import { PADRAO_VARIAVEL } from "@/lib/modelos/extrair";
-import type { ContextoPreenchimento, Formato, Variavel } from "@/lib/modelos/types";
+import type { Caixa, ContextoPreenchimento, Formato, PapelDocumento, Variavel } from "@/lib/modelos/types";
 
 const FORMATOS: Formato[] = [
   "texto",
   "bloco",
+  "bloco_rich",
   "numero",
   "data",
   "data_extenso",
@@ -19,6 +20,12 @@ const FORMATOS: Formato[] = [
   "url",
   "processo",
 ];
+
+const CAIXAS: Caixa[] = ["nenhuma", "maiuscula", "minuscula", "titulo"];
+
+function paraCaixa(v: string | null): Caixa {
+  return CAIXAS.includes(v as Caixa) ? (v as Caixa) : "nenhuma";
+}
 
 function paraFormato(v: string | null): Formato {
   return FORMATOS.includes(v as Formato) ? (v as Formato) : "texto";
@@ -32,7 +39,7 @@ export function useVariaveisMapa() {
       const { data, error } = await supabase
         .from("doc_variaveis")
         .select(
-          "id, grupo, chave, rotulo, rotulo_norm, formato, automatica, origem_tabela, origem_coluna, origem_expressao, ordem"
+          "id, grupo, chave, rotulo, rotulo_norm, formato, automatica, origem_tabela, origem_coluna, origem_expressao, ordem, negrito, caixa, prefixo, sufixo, fallback, obrigatoria, papel"
         )
         .order("ordem", { ascending: true });
       if (error) throw error;
@@ -47,6 +54,13 @@ export function useVariaveisMapa() {
         origem_tabela: string | null;
         origem_coluna: string | null;
         origem_expressao: string | null;
+        negrito: boolean | null;
+        caixa: string | null;
+        prefixo: string | null;
+        sufixo: string | null;
+        fallback: string | null;
+        obrigatoria: boolean | null;
+        papel: string | null;
       };
       return ((data ?? []) as unknown as LinhaVar[]).map((row) => ({
         id: row.id,
@@ -59,6 +73,13 @@ export function useVariaveisMapa() {
         origem_tabela: row.origem_tabela,
         origem_coluna: row.origem_coluna,
         origem_expressao: row.origem_expressao,
+        negrito: row.negrito ?? false,
+        caixa: paraCaixa(row.caixa),
+        prefixo: row.prefixo,
+        sufixo: row.sufixo,
+        fallback: row.fallback,
+        obrigatoria: row.obrigatoria ?? false,
+        papel: (row.papel as PapelDocumento | null) ?? null,
       }));
     },
     staleTime: 5 * 60 * 1000,
@@ -289,4 +310,30 @@ export function useResumoMapeamento(variaveis: Variavel[] | undefined) {
       percentual: automaticas.length ? Math.round((mapeadas.length / automaticas.length) * 100) : 0,
     };
   }, [variaveis]);
+}
+
+/** Formatação por variável (catálogo da Fase 2): salva uma linha por vez. */
+export interface FormatacaoVariavel {
+  id: string;
+  negrito?: boolean;
+  caixa?: Caixa;
+  prefixo?: string | null;
+  sufixo?: string | null;
+  fallback?: string | null;
+  obrigatoria?: boolean;
+  papel?: PapelDocumento | null;
+}
+
+export function useSalvarFormatacao() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...campos }: FormatacaoVariavel) => {
+      const { error } = await supabase.from("doc_variaveis").update(campos).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["doc-variaveis-mapa"] });
+      qc.invalidateQueries({ queryKey: ["doc-variaveis"] });
+    },
+  });
 }

@@ -50,9 +50,43 @@ const cmParaTwips = (cm: number) => Math.round(Math.max(cm, 0) * TWIPS_POR_CM);
 /** Entrelinha e espaço depois do parágrafo vêm da fonte única de tipografia. */
 const DOCX_PADRAO = docxDefaults();
 
+/** Famílias genéricas do CSS → família real que o Word conhece. */
+const FAMILIAS_DOCX: Record<string, string> = {
+  serif: "Times New Roman",
+  "sans-serif": "Arial",
+  monospace: "Courier New",
+  cursive: "Comic Sans MS",
+  system_ui: "Calibri",
+  "system-ui": "Calibri",
+  inter: "Calibri",
+};
+
+/** Primeira família declarada, sem aspas, traduzida quando é genérica. */
+export function familiaDocx(bruta: string | null | undefined, padrao = "Times New Roman"): string {
+  if (!bruta) return padrao;
+  for (const parte of bruta.split(",")) {
+    const nome = parte.replace(/["']/g, "").trim();
+    if (!nome) continue;
+    const mapeada = FAMILIAS_DOCX[nome.toLowerCase()];
+    if (mapeada) return mapeada;
+    return nome;
+  }
+  return padrao;
+}
+
+/** Tamanho declarado em pt/px/rem/em → half-points do docx. */
+export function tamanhoDocx(valor: string, base = 12): number | undefined {
+  const m = /^\s*([\d.]+)\s*(pt|px|rem|em)?\s*$/i.exec(valor);
+  if (!m) return undefined;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  const unidade = (m[2] ?? "pt").toLowerCase();
+  const pt = unidade === "pt" ? n : unidade === "px" ? n * 0.75 : n * base;
+  return Math.round(pt * 2);
+}
+
 function fonteBase(saida: SaidaDocumento): string {
-  const bruta = saida.config?.fonte_padrao ?? "Times New Roman";
-  return bruta.split(",")[0].replace(/["']/g, "").trim() || "Times New Roman";
+  return familiaDocx(saida.config?.fonte_padrao ?? "Times New Roman");
 }
 
 function tamanhoBase(saida: SaidaDocumento): number {
@@ -70,6 +104,8 @@ interface EstiloInline {
   color?: string;
   highlightHex?: string;
   size?: number;
+  /** Fonte herdada por trecho (span com font-family), não só a global. */
+  font?: string;
 }
 
 interface ContextoDocx {
@@ -106,8 +142,10 @@ function estiloDoElemento(el: HTMLElement, base: EstiloInline): EstiloInline {
   if (cor) novo.color = corHex(cor[1]) ?? novo.color;
   const fundo = /background-color\s*:\s*([^;]+)/i.exec(style);
   if (fundo) novo.highlightHex = corHex(fundo[1]) ?? novo.highlightHex;
-  const tamanho = /font-size\s*:\s*([\d.]+)pt/i.exec(style);
-  if (tamanho) novo.size = Math.round(Number(tamanho[1]) * 2);
+  const familia = /(?:^|;)\s*font-family\s*:\s*([^;]+)/i.exec(style);
+  if (familia) novo.font = familiaDocx(familia[1], novo.font ?? "Times New Roman");
+  const tamanho = /font-size\s*:\s*([^;]+)/i.exec(style);
+  if (tamanho) novo.size = tamanhoDocx(tamanho[1]) ?? novo.size;
   return novo;
 }
 
@@ -169,7 +207,7 @@ function runs(no: Node, estilo: EstiloInline, ctx: ContextoDocx): (TextRun | Ima
           ? { fill: estilo.highlightHex, type: "clear", color: "auto" }
           : undefined,
         size: estilo.size ?? ctx.tamanho,
-        font: ctx.fonte,
+        font: estilo.font ?? ctx.fonte,
       }),
     ];
   }
@@ -177,7 +215,9 @@ function runs(no: Node, estilo: EstiloInline, ctx: ContextoDocx): (TextRun | Ima
   const el = no as HTMLElement;
   const tag = el.tagName.toLowerCase();
   if (tag === "br") {
-    return [new TextRun({ break: 1, font: ctx.fonte, size: estilo.size ?? ctx.tamanho })];
+    return [
+      new TextRun({ break: 1, font: estilo.font ?? ctx.fonte, size: estilo.size ?? ctx.tamanho }),
+    ];
   }
   if (tag === "img") {
     const run = imagemRun(el as HTMLImageElement);
@@ -221,10 +261,19 @@ function recuoDoElemento(el: HTMLElement): { left: number } | undefined {
 
 function paragrafo(el: HTMLElement, ctx: ContextoDocx, extras: Record<string, unknown> = {}) {
   const filhos = runs(el, {}, ctx);
-  const espacamento = /line-height\s*:\s*([\d.]+)/i.exec(el.getAttribute("style") ?? "");
-  const linha = espacamento
-    ? Math.round(Number(espacamento[1]) * CONVERSOES.entrelinhaParaLine)
-    : DOCX_PADRAO.line;
+  /**
+   * O TipTap grava a entrelinha no <span> interno, não no parágrafo. Enquanto a
+   * correção definitiva da extensão não vem (Fase 3), lemos o parágrafo e, se
+   * ele não declarar nada, o primeiro span/filho com line-height.
+   */
+  const linhaDeclarada = (alvo: Element | null): number | null => {
+    const m = /line-height\s*:\s*([\d.]+)/i.exec(alvo?.getAttribute("style") ?? "");
+    return m ? Math.round(Number(m[1]) * CONVERSOES.entrelinhaParaLine) : null;
+  };
+  const linha =
+    linhaDeclarada(el) ??
+    linhaDeclarada(el.querySelector("[style*='line-height']")) ??
+    DOCX_PADRAO.line;
   return new Paragraph({
     alignment: alinhamento(el),
     spacing: { line: linha, after: DOCX_PADRAO.after },

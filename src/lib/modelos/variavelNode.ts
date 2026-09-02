@@ -72,6 +72,16 @@ export const VariavelNode = Node.create({
         parseHTML: (element) => element.getAttribute("data-sintaxe") ?? "colchete",
         renderHTML: (attrs) => ({ "data-sintaxe": String(attrs.sintaxe ?? "colchete") }),
       },
+      negrito: {
+        default: "auto",
+        parseHTML: (element) => element.getAttribute("data-negrito") ?? "auto",
+        renderHTML: (attrs) => ({ "data-negrito": String(attrs.negrito ?? "auto") }),
+      },
+      papel: {
+        default: "",
+        parseHTML: (element) => element.getAttribute("data-papel") ?? "",
+        renderHTML: (attrs) => ({ "data-papel": String(attrs.papel ?? "") }),
+      },
       rotulo: {
         default: "",
         parseHTML: (element) =>
@@ -127,6 +137,25 @@ export function htmlParaEditor(html: string): string {
   const raiz = doc.getElementById("raiz");
   if (!raiz) return html;
 
+  // Invólucros de override salvos no banco voltam a ser pílulas com atributos.
+  raiz.querySelectorAll("span[data-var-negrito], span[data-var-papel]").forEach((inv) => {
+    const texto = (inv.textContent ?? "").trim();
+    const match = /^(?:\[\[(.+)\]\]|\{\{(.+)\}\})$/.exec(texto);
+    if (!match) return;
+    const chaves = match[2] !== undefined;
+    const rotulo = (match[1] ?? match[2] ?? "").trim();
+    const span = doc.createElement("span");
+    span.setAttribute("data-variavel", rotulo);
+    span.setAttribute("data-sintaxe", chaves ? "chaves" : "colchete");
+    const negrito = inv.getAttribute("data-var-negrito");
+    if (negrito === "1") span.setAttribute("data-negrito", "sim");
+    else if (negrito === "0") span.setAttribute("data-negrito", "nao");
+    const papel = (inv.getAttribute("data-var-papel") ?? "").trim();
+    if (papel) span.setAttribute("data-papel", papel);
+    span.textContent = marcadorTexto(rotulo, chaves ? "chaves" : "colchete");
+    inv.replaceWith(span);
+  });
+
   const walker = doc.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
   const textos: Text[] = [];
   let atual = walker.nextNode();
@@ -178,7 +207,23 @@ export function editorParaHtml(html: string): string {
   raiz.querySelectorAll("span[data-variavel]").forEach((span) => {
     const rotulo = (span.getAttribute("data-variavel") ?? "").trim();
     const sintaxe = span.getAttribute("data-sintaxe") ?? "colchete";
-    span.replaceWith(doc.createTextNode(marcadorTexto(rotulo, sintaxe)));
+    const marcador = marcadorTexto(rotulo, sintaxe);
+    const negrito = span.getAttribute("data-negrito") ?? "auto";
+    const papel = (span.getAttribute("data-papel") ?? "").trim();
+
+    // Override da ocorrência persiste no HTML salvo, num invólucro mínimo lido
+    // pelo motor de preenchimento (data-var-negrito / data-var-papel).
+    if ((negrito !== "auto" && negrito !== "") || papel) {
+      const inv = doc.createElement("span");
+      if (negrito === "sim" || negrito === "1") inv.setAttribute("data-var-negrito", "1");
+      else if (negrito === "nao" || negrito === "0") inv.setAttribute("data-var-negrito", "0");
+      if (papel) inv.setAttribute("data-var-papel", papel);
+      inv.textContent = marcador;
+      span.replaceWith(inv);
+      return;
+    }
+
+    span.replaceWith(doc.createTextNode(marcador));
   });
 
   return raiz.innerHTML;

@@ -1,5 +1,6 @@
 import {
   MESES,
+  escaparHtml,
   formatarDataExtenso,
   formatarDocumento,
   formatarValor,
@@ -200,7 +201,12 @@ function qualificacaoCliente(ctx: ContextoPreenchimento): string {
   const endereco = enderecoCliente(ctx);
   partes.push(`residente e domiciliado na ${endereco || "[[Endereço do cliente]]"}`);
 
-  return `${nome.toUpperCase()}, ${partes.join(", ")}`;
+  /**
+   * Fase 2 / bloco_rich: o nome próprio já sai em <strong> na ORIGEM da
+   * montagem — nunca por busca de palavra no texto pronto — e o restante da
+   * qualificação fica em texto normal, como manda o padrão forense.
+   */
+  return `<strong>${escaparHtml(nome.toUpperCase())}</strong>, ${partes.join(", ")}`;
 }
 
 
@@ -237,9 +243,10 @@ function qualificacaoAdvogados(ctx: ContextoPreenchimento): string {
       const nome = lerColuna(a, "full_name");
       if (!nome) return "";
       const oab = lerColuna(a, "oab");
+      const nomeForte = `<strong>${escaparHtml(nome.toUpperCase())}</strong>`;
       return oab
-        ? `${nome.toUpperCase()}, advogado(a), inscrito(a) na OAB nº ${oab}`
-        : `${nome.toUpperCase()}, advogado(a)`;
+        ? `${nomeForte}, advogado(a), inscrito(a) na OAB nº ${oab}`
+        : `${nomeForte}, advogado(a)`;
     })
     .filter(Boolean);
   return linhas.join("; ");

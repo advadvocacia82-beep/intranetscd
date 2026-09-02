@@ -111,6 +111,7 @@ export default function ConfigDocumentoDialog({
   useEffect(() => {
     if (config) {
       setRascunho({
+        formatacao_v2: config.formatacao_v2,
         cabecalho_html: config.cabecalho_html,
         rodape_html: config.rodape_html,
         timbre_url: config.timbre_url,

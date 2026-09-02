@@ -292,14 +292,17 @@ function GeradorInterno({
 
   /* Substituição: SEMPRE sobre o HTML original do modelo, nunca sobre o
      resultado anterior — é o que impede valor dentro de valor. */
+  const formatacaoV2 = configGlobal?.formatacao_v2 === true;
+
   const resultado = useMemo(
     () =>
       preencher(
         htmlOriginal,
         { registros, advogados: advogadosContexto, manuais },
-        catalogo
+        catalogo,
+        { formatacaoV2 }
       ),
-    [htmlOriginal, registros, advogadosContexto, manuais, catalogo]
+    [htmlOriginal, registros, advogadosContexto, manuais, catalogo, formatacaoV2]
   );
 
   const conteudoInicial = useRef(preenchidoParaEditor(resultado.html));

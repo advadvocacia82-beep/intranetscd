@@ -1,5 +1,5 @@
 import { PADRAO_VARIAVEL } from "./extrair";
-import { escaparHtml, formatarValor } from "./formatar";
+import { aplicarCaixa, escaparHtml, formatarValor } from "./formatar";
 import { normalizarRotulo } from "./normalizar";
 import { resolverDetalhado } from "./resolver";
 import type { CatalogoVariaveis } from "./catalogo";
@@ -11,19 +11,33 @@ import type {
 } from "./types";
 
 /**
- * Dados de identificação saem em NEGRITO, como no papel do escritório.
+ * NEGRITO — Fase 2. Precedência única e auditável:
  *
- * Fase 1 do plano: o negrito é aplicado por MARCAÇÃO ESTRUTURAL (<strong>
- * envolvendo os nós inseridos), não por concatenação de string. Isso libera os
- * dois bloqueios silenciosos antigos: valor com HTML (formato `bloco`, caso da
- * Qualificação do cliente / OUTORGANTE) e valor com mais de 120 caracteres.
- * Também não duplica negrito quando o trecho do modelo já está em <strong>.
+ *   1. override da ocorrência no modelo (`data-var-negrito="1|0"`)
+ *   2. catálogo (`doc_variaveis.negrito`)
+ *   3. false
+ *
+ * Nenhuma heurística por nome de chave ou rótulo participa da decisão: a
+ * regressão da Fase 1 (qualificação, valores, honorários e documentos saindo
+ * em negrito porque o NOME casava com um regex) foi removida na raiz.
+ *
+ * O negrito é aplicado por MARCAÇÃO ESTRUTURAL (<strong> envolvendo os nós
+ * inseridos), o que continua funcionando com valor em HTML, valor longo e sem
+ * duplicar quando o trecho do modelo já está em <strong>.
  */
-const PADRAO_DESTAQUE =
-  /(nome|razao_social|razão|cpf|cnpj|rg\b|identidade|oab|numero_processo|processo|valor|honorario|honorário|percentual)/i;
+type OverrideNegrito = "auto" | "sim" | "nao";
 
-function deveDestacar(chave: string | null, rotulo: string): boolean {
-  return PADRAO_DESTAQUE.test(chave ?? "") || PADRAO_DESTAQUE.test(rotulo);
+interface OverrideOcorrencia {
+  negrito: OverrideNegrito;
+  papel: string | null;
+}
+
+const SEM_OVERRIDE: OverrideOcorrencia = { negrito: "auto", papel: null };
+
+function lerOverrideNegrito(bruto: string | null): OverrideNegrito {
+  if (bruto === "1" || bruto === "sim") return "sim";
+  if (bruto === "0" || bruto === "nao") return "nao";
+  return "auto";
 }
 
 function spanVaziaHtml(rotulo: string): string {
@@ -39,62 +53,95 @@ interface Resolucao {
   variavel: Variavel | undefined;
 }
 
+interface OpcoesPreenchimento {
+  /**
+   * `doc_config_global.formatacao_v2`. Desligada, o motor aplica apenas o
+   * negrito do catálogo (comportamento conservador da Fase 1 sem heurística).
+   * Ligada, entram caixa, prefixo/sufixo, valor padrão e overrides.
+   */
+  formatacaoV2?: boolean;
+}
+
 function criarResolvedor(
   contexto: ContextoPreenchimento,
   catalogo: CatalogoVariaveis,
-  registrar: (p: Pendencia) => void
+  registrar: (p: Pendencia) => void,
+  opcoes: OpcoesPreenchimento
 ) {
+  const v2 = opcoes.formatacaoV2 === true;
+
   const manualDe = (rotulo: string, chave?: string | null) =>
     contexto.manuais[rotulo] ??
     (chave ? contexto.manuais[chave] : undefined) ??
     contexto.manuais[normalizarRotulo(rotulo)];
 
-  return function resolver(rotulo: string): Resolucao {
+  const decorar = (valorFormatado: string, variavel: Variavel | undefined): string => {
+    if (!valorFormatado || !v2 || !variavel) return valorFormatado;
+    let saida = aplicarCaixa(valorFormatado, variavel.caixa);
+    if (variavel.prefixo) saida = `${escaparHtml(variavel.prefixo)}${saida}`;
+    if (variavel.sufixo) saida = `${saida}${escaparHtml(variavel.sufixo)}`;
+    return saida;
+  };
+
+  const decidirNegrito = (
+    variavel: Variavel | undefined,
+    override: OverrideOcorrencia
+  ): boolean => {
+    if (v2 && override.negrito === "sim") return true;
+    if (v2 && override.negrito === "nao") return false;
+    return variavel?.negrito === true;
+  };
+
+  return function resolver(rotulo: string, override: OverrideOcorrencia = SEM_OVERRIDE): Resolucao {
     const variavel = catalogo.get(normalizarRotulo(rotulo));
+    const destacar = decidirNegrito(variavel, override);
 
     if (!variavel) {
       const manual = manualDe(rotulo);
       const valor = manual ? formatarValor(manual, "texto") : "";
       if (!valor) {
         registrar({ rotulo, chave: null, grupo: null, formato: "texto", motivo: "desconhecida" });
-        return { valor: "", destacar: false, variavel };
-      }
-      return { valor, destacar: deveDestacar(null, rotulo), variavel };
-    }
-
-    const destacar = deveDestacar(variavel.chave, rotulo);
-
-    if (!variavel.automatica) {
-      const manual = manualDe(rotulo, variavel.chave);
-      const valor = manual ? formatarValor(manual, variavel.formato) : "";
-      if (!valor) {
-        registrar({
-          rotulo,
-          chave: variavel.chave,
-          grupo: variavel.grupo,
-          formato: variavel.formato,
-          motivo: "manual",
-        });
         return { valor: "", destacar, variavel };
       }
       return { valor, destacar, variavel };
     }
 
-    const automatico = resolverDetalhado(variavel, contexto);
-    if (automatico.valor) return { valor: automatico.valor, destacar, variavel };
+    const comFallback = (): string =>
+      v2 && variavel.fallback ? decorar(formatarValor(variavel.fallback, variavel.formato), variavel) : "";
 
-    // Automática sem dado: aceita valor informado à mão, se houver.
-    const manual = manualDe(rotulo, variavel.chave);
-    const valor = manual ? formatarValor(manual, variavel.formato) : "";
-    if (valor) return { valor, destacar, variavel };
-
-    registrar({
+    const pendencia = (motivo: Pendencia["motivo"]): Pendencia => ({
       rotulo,
       chave: variavel.chave,
       grupo: variavel.grupo,
       formato: variavel.formato,
-      motivo: automatico.mapeada ? "sem_dado" : "sem_mapeamento",
+      motivo,
+      obrigatoria: variavel.obrigatoria,
     });
+
+    if (!variavel.automatica) {
+      const manual = manualDe(rotulo, variavel.chave);
+      const valor = manual ? decorar(formatarValor(manual, variavel.formato), variavel) : "";
+      if (valor) return { valor, destacar, variavel };
+      const padrao = comFallback();
+      if (padrao) return { valor: padrao, destacar, variavel };
+      registrar(pendencia("manual"));
+      return { valor: "", destacar, variavel };
+    }
+
+    const automatico = resolverDetalhado(variavel, contexto);
+    if (automatico.valor) {
+      return { valor: decorar(automatico.valor, variavel), destacar, variavel };
+    }
+
+    // Automática sem dado: aceita valor informado à mão, se houver.
+    const manual = manualDe(rotulo, variavel.chave);
+    const valor = manual ? decorar(formatarValor(manual, variavel.formato), variavel) : "";
+    if (valor) return { valor, destacar, variavel };
+
+    const padrao = comFallback();
+    if (padrao) return { valor: padrao, destacar, variavel };
+
+    registrar(pendencia(automatico.mapeada ? "sem_dado" : "sem_mapeamento"));
     return { valor: "", destacar, variavel };
   };
 }
@@ -102,6 +149,28 @@ function criarResolvedor(
 /* ------------------------------------------------------------------- caminho DOM */
 
 const temDom = () => typeof window !== "undefined" && typeof window.DOMParser === "function";
+
+/**
+ * Override gravado na ocorrência pelo editor: `<span data-var-negrito="0">`
+ * envolvendo o marcador `[[Rótulo]]`.
+ */
+function overrideDaOcorrencia(no: Node | null): OverrideOcorrencia {
+  let atual: HTMLElement | null =
+    no && no.nodeType === Node.ELEMENT_NODE ? (no as HTMLElement) : (no?.parentElement ?? null);
+  let negrito: OverrideNegrito = "auto";
+  let papel: string | null = null;
+  while (atual) {
+    if (negrito === "auto" && atual.hasAttribute?.("data-var-negrito")) {
+      negrito = lerOverrideNegrito(atual.getAttribute("data-var-negrito"));
+    }
+    if (!papel && atual.hasAttribute?.("data-var-papel")) {
+      papel = atual.getAttribute("data-var-papel") || null;
+    }
+    if (negrito !== "auto" && papel) break;
+    atual = atual.parentElement;
+  }
+  return { negrito, papel };
+}
 
 function ancestralNegrito(no: Node | null): boolean {
   let atual: HTMLElement | null =
@@ -128,7 +197,8 @@ function nosDoValor(doc: Document, valorHtml: string): Node[] {
 export function preencher(
   html: string,
   contexto: ContextoPreenchimento,
-  catalogo: CatalogoVariaveis
+  catalogo: CatalogoVariaveis,
+  opcoes: OpcoesPreenchimento = {}
 ): ResultadoPreenchimento {
   const pendentes: Pendencia[] = [];
   const registrados = new Set<string>();
@@ -138,7 +208,7 @@ export function preencher(
     registrados.add(id);
     pendentes.push(p);
   };
-  const resolver = criarResolvedor(contexto, catalogo, registrar);
+  const resolver = criarResolvedor(contexto, catalogo, registrar, opcoes);
 
   if (!temDom()) {
     return { html: preencherComoTexto(html ?? "", resolver, registrar, catalogo), pendentes };
@@ -206,6 +276,7 @@ export function preencher(
   for (const texto of textos) {
     const conteudo = texto.textContent ?? "";
     const paiNegrito = ancestralNegrito(texto.parentNode);
+    const override = overrideDaOcorrencia(texto.parentNode);
     const frag = doc.createDocumentFragment();
     let fim = 0;
     const regex = new RegExp(PADRAO_VARIAVEL.source, "g");
@@ -223,7 +294,7 @@ export function preencher(
         continue;
       }
 
-      const { valor, destacar } = resolver(rotulo);
+      const { valor, destacar } = resolver(rotulo, override);
 
       if (!valor) {
         const caixa = doc.createElement("div");
@@ -255,7 +326,7 @@ export function preencher(
 
 function preencherComoTexto(
   html: string,
-  resolver: (rotulo: string) => Resolucao,
+  resolver: (rotulo: string, override?: OverrideOcorrencia) => Resolucao,
   registrar: (p: Pendencia) => void,
   catalogo: CatalogoVariaveis
 ): string {

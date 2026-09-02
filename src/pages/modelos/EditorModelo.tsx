@@ -62,6 +62,7 @@ import { baixarDocx, type SaidaDocumento } from "@/lib/modelos/exportarDocumento
 import { PreviaImpressaoDialog } from "@/components/modelos/PreviaImpressaoDialog";
 import { aplicarPlaceholders } from "@/lib/papelTimbrado";
 import EditorToolbar from "@/components/modelos/editor/EditorToolbar";
+import AjusteVariavel from "@/components/modelos/editor/AjusteVariavel";
 import MenusVariaveis from "@/components/modelos/editor/MenusVariaveis";
 import PainelDireito from "@/components/modelos/editor/PainelDireito";
 import BarraContexto from "@/components/modelos/editor/BarraContexto";
@@ -244,6 +245,7 @@ function EditorCarregado({
   const { data: areas = [] } = useDocAreas();
   const { identidade } = useIdentidadeVisual();
   const { config: configGlobal } = useDocConfigGlobal();
+  const formatacaoV2 = configGlobal?.formatacao_v2 === true;
   const { data: versoes = [], isLoading: carregandoVersoes } = useTemplateVersoes(templateId);
 
   const { registros, advogados, isFetching: carregandoContexto } = useContextoPreenchimento({
@@ -338,11 +340,12 @@ function EditorCarregado({
   const previa = useMemo(() => {
     if (!preVisualizar || !temContexto || !editor) return null;
     const base = chavesParaMarcadores(htmlModelo());
-    return preencher(base, contexto, catalogo);
-  }, [preVisualizar, temContexto, editor, htmlModelo, contexto, catalogo, sujo]);
+    return preencher(base, contexto, catalogo, { formatacaoV2 });
+  }, [preVisualizar, temContexto, editor, htmlModelo, contexto, catalogo, sujo, formatacaoV2]);
 
   const htmlDeSaida = () =>
-    previa?.html ?? preencher(chavesParaMarcadores(htmlModelo()), contexto, catalogo).html;
+    previa?.html ??
+    preencher(chavesParaMarcadores(htmlModelo()), contexto, catalogo, { formatacaoV2 }).html;
 
   const saida = () => ({
     html: htmlDeSaida(),
@@ -646,6 +649,7 @@ function EditorCarregado({
           {/* Faixa 3 — variáveis e ferramentas */}
           <MenusVariaveis editor={editor} variaveis={variaveis} />
           <EditorToolbar editor={editor} />
+          <AjusteVariavel editor={editor} variaveis={variaveis} />
 
           {temContexto && (
             <div className="flex flex-wrap items-center gap-2 border-b bg-card/60 px-3 py-2">
