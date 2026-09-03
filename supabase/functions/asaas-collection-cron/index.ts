@@ -4,6 +4,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { renderTemplate, formatBRL, formatDateBR, type CollectionType } from "../_shared/asaas-templates.ts";
+import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
+import { registrarInconsistencia, mask } from "../_shared/asaas-cobranca.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
