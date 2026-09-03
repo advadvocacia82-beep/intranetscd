@@ -153,6 +153,28 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── GUARDIÃO OBRIGATÓRIO ──────────────────────────────────────────────
+    // Nunca cobrar parcela já paga (aqui, no provedor ou em cobrança irmã
+    // duplicada), cobrança substituída, inexistente ou de lançamento excluído.
+    const guarda = await avaliarCobranca(service, c, { origem: "collection-cron" });
+    if (!guarda.permitido) {
+      console.warn("[asaas-collection-cron] bloqueado", mask(c.asaas_id), guarda.codigo, guarda.motivo);
+      if (guarda.codigo === "PARCELA_JA_PAGA" && guarda.charge_paga_id !== c.asaas_id) {
+        await registrarInconsistencia(service, {
+          tipo: "cobranca_duplicada",
+          cliente_nome: c.customer_name ?? null,
+          descricao: c.description ?? null,
+          vencimento: c.due_date ?? null,
+          valor_sistema: Number(c.value) || null,
+          asaas_id: c.asaas_id,
+          divergencia: guarda.motivo,
+          detalhes: { cobranca_paga: guarda.charge_paga_id, bloqueio: "envio_de_cobranca" },
+        } as any);
+      }
+      results.push({ asaas_id: c.asaas_id, type, skipped: guarda.motivo, code: guarda.codigo });
+      continue;
+    }
+
     const vars = {
       nome: c.customer_name || "Cliente",
       valor: formatBRL(c.value),
