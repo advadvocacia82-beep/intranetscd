@@ -10,7 +10,9 @@ import {
   registrarHistorico,
   registrarInconsistencia,
   mask,
+  PAID_GATEWAY,
 } from "../_shared/asaas-cobranca.ts";
+import { cobrancasIrmas } from "../_shared/cobranca-parcela.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
