@@ -159,7 +159,7 @@ Deno.serve(async (req) => {
     const guarda = await avaliarCobranca(service, c, { origem: "collection-cron" });
     if (!guarda.permitido) {
       console.warn("[asaas-collection-cron] bloqueado", mask(c.asaas_id), guarda.codigo, guarda.motivo);
-      if (guarda.codigo === "PARCELA_JA_PAGA" && guarda.charge_paga_id !== c.asaas_id) {
+      if (guarda.codigo === "COBRANCA_DUPLICADA" || (guarda.codigo === "PARCELA_JA_PAGA" && guarda.charge_paga_id !== c.asaas_id)) {
         await registrarInconsistencia(service, {
           tipo: "cobranca_duplicada",
           cliente_nome: c.customer_name ?? null,
