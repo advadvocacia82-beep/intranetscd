@@ -70,7 +70,8 @@ export interface AvaliacaoCobranca {
     | "COBRANCA_SUBSTITUIDA"
     | "LANCAMENTO_EXCLUIDO"
     | "COBRANCA_INEXISTENTE"
-    | "COBRANCA_INVALIDA";
+    | "COBRANCA_INVALIDA"
+    | "COBRANCA_DUPLICADA";
   charge_paga_id?: string | null;
 }
 
