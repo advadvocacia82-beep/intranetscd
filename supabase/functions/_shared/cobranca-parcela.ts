@@ -48,7 +48,7 @@ export async function cobrancasIrmas(service: any, ref: ParcelaRef) {
   const { data } = await service
     .from("asaas_charges")
     .select(
-      "id, asaas_id, status, value, due_date, description, payment_date, paid_value, replaced_by_charge_id, customer_cpf_cnpj",
+      "id, asaas_id, status, value, due_date, description, payment_date, paid_value, replaced_by_charge_id, customer_cpf_cnpj, created_at",
     )
     .eq("customer_cpf_cnpj", cpf)
     .limit(500);
