@@ -35,6 +35,54 @@ serve(async (req) => {
       });
     }
 
+    // ── GUARDIÃO OBRIGATÓRIO ────────────────────────────────────────────────
+    // Antes de qualquer cobrança manual, confirmar no provedor que a parcela
+    // NÃO está paga (inclusive em cobrança duplicada do mesmo contrato).
+    const service = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    let chargeId: string | null = body.asaasChargeId ?? body.asaas_charge_id ?? null;
+    if (!chargeId && transactionId) {
+      const { data: lanc } = await service
+        .from("fin_lancamentos")
+        .select("status, deleted_at, data_pagamento, asaas_charge_id")
+        .eq("id", transactionId)
+        .maybeSingle();
+      if (lanc?.deleted_at) {
+        return new Response(
+          JSON.stringify({ error: "Lançamento excluído — cobrança não enviada.", code: "LANCAMENTO_EXCLUIDO" }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      if (lanc && (["pago", "recebido"].includes(String(lanc.status)) || lanc.data_pagamento)) {
+        return new Response(
+          JSON.stringify({ error: "Esta parcela já está paga — cobrança não enviada.", code: "PARCELA_JA_PAGA" }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      chargeId = lanc?.asaas_charge_id ?? null;
+    }
+
+    if (chargeId) {
+      const { data: charge } = await service
+        .from("asaas_charges")
+        .select("asaas_id, status, value, due_date, description, customer_cpf_cnpj, replaced_by_charge_id, customer_name")
+        .eq("asaas_id", chargeId)
+        .maybeSingle();
+      if (charge) {
+        const guarda = await avaliarCobranca(service, charge as any, { origem: "cobranca-manual" });
+        if (!guarda.permitido) {
+          console.warn("[send-collection-message] bloqueado", guarda.codigo);
+          return new Response(JSON.stringify({ error: guarda.motivo, code: guarda.codigo }), {
+            status: 409,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
     // Format phone
     let formattedPhone = phone.replace(/\D/g, "");
     if (!formattedPhone.startsWith("55")) formattedPhone = "55" + formattedPhone;
