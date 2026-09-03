@@ -162,6 +162,28 @@ export async function avaliarCobranca(
     }
   }
 
+  // Duplicidade em aberto: cobrar apenas UMA cobrança por parcela.
+  // Canônica = cobrança mais recente em aberto (as anteriores são resíduo de
+  // gerações duplicadas). As demais são bloqueadas e registradas.
+  const abertas = irmas.filter(
+    (c: any) =>
+      !c.replaced_by_charge_id &&
+      ["PENDING", "OVERDUE", "AWAITING_RISK_ANALYSIS", "UNDEFINED"].includes(String(c.status)),
+  );
+  if (abertas.length > 1) {
+    const canonica = abertas
+      .slice()
+      .sort((a: any, b: any) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))[0];
+    if (canonica && canonica.asaas_id !== charge.asaas_id) {
+      return {
+        permitido: false,
+        codigo: "COBRANCA_DUPLICADA",
+        motivo: "Existe outra cobrança em aberto para esta mesma parcela — cobrança duplicada não é enviada.",
+        charge_paga_id: null,
+      };
+    }
+  }
+
   // Verdade final: o provedor.
   if (opts.consultarGateway !== false) {
     try {
