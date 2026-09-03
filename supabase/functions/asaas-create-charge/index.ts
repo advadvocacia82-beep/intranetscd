@@ -143,6 +143,71 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ── TRAVA DE PARCELA (independe do lançamento) ─────────────────────────────
+  // Impede duas cobranças para a MESMA parcela do mesmo contrato/cliente:
+  // mesmo CPF + mesmo valor + mesma "Parcela X de Y" + vencimento no mesmo mês.
+  {
+    const irmas = await cobrancasIrmas(service, {
+      customer_cpf_cnpj: cpfDigitsTrava,
+      value: Number(value),
+      due_date,
+      description,
+    });
+    const paga = irmas.find((c: any) => PAID_GATEWAY.includes(String(c.status)));
+    if (paga) {
+      console.warn("[asaas-create-charge] bloqueado: parcela já paga em cobrança irmã", mask(paga.asaas_id));
+      return json({
+        error: "Esta parcela já foi paga em outra cobrança deste contrato. Nenhuma cobrança nova foi gerada.",
+        code: "PARCELA_JA_PAGA",
+        asaas_id: paga.asaas_id,
+      }, 409);
+    }
+    const aberta = irmas.find(
+      (c: any) =>
+        ["PENDING", "OVERDUE", "AWAITING_RISK_ANALYSIS", "UNDEFINED"].includes(String(c.status)) &&
+        !c.replaced_by_charge_id,
+    );
+    if (aberta) {
+      const validacao = await validarCobranca(service, {
+        asaasId: aberta.asaas_id,
+        lancamentoId: lancamento_id ?? null,
+        origem: "create-charge:trava-parcela",
+        userId,
+      });
+      if (validacao.paga) {
+        return json({
+          error: "O provedor financeiro confirmou o pagamento desta parcela. Nenhuma cobrança nova foi gerada.",
+          code: "PARCELA_JA_PAGA",
+          asaas_id: aberta.asaas_id,
+        }, 409);
+      }
+      if (validacao.valida && validacao.pode_pagar) {
+        console.log("[asaas-create-charge] reaproveitando cobrança da mesma parcela", mask(aberta.asaas_id));
+        if (lancamento_id) {
+          await service
+            .from("fin_lancamentos")
+            .update({ asaas_charge_id: aberta.asaas_id, origem: "asaas" })
+            .eq("id", lancamento_id);
+        }
+        return json({
+          ok: true,
+          reused: true,
+          installment_charges: [],
+          charge: {
+            asaas_id: aberta.asaas_id,
+            status: validacao.status_gateway,
+            value: validacao.value,
+            due_date: validacao.due_date,
+            invoice_url: validacao.url,
+            pix_payload: validacao.pix_copia_cola,
+            pix_image: validacao.pix_qr_image,
+            digitable_line: validacao.linha_digitavel,
+          },
+        });
+      }
+    }
+  }
+
   // Idempotência: mesma solicitação repetida não cria cobrança nova.
   {
     const { data: jaExiste } = await service
