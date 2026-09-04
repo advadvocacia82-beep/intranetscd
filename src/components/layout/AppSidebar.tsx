@@ -202,10 +202,10 @@ const navSections: NavSection[] = [
     ],
   },
   {
-
     label: "Onboarding",
     icon: GraduationCap,
-    moduleKey: "onboarding",
+    // Sem moduleKey: menu global, visível para todo usuário aprovado
+
     children: [
       { label: "Minha trilha", path: "/onboarding", synonyms: ["onboarding","treinamento","integracao","integração","trilha","aulas"] },
       { label: "Fluxos do Escritório", path: "/onboarding/fluxos", synonyms: ["fluxo","setores","manual","processo","passagem"] },
