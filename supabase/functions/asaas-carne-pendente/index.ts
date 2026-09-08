@@ -1,14 +1,6 @@
-// 2ª VIA DO CARNÊ PENDENTE — somente leitura.
-//
-// modo "preview": devolve a conferência do carnê (parcelas PENDING/OVERDUE reais).
-// modo "pdf": junta as vias oficiais das parcelas selecionadas em um único PDF.
-//
-// Regras (não afrouxar):
-// - Só GET na API do Asaas (trava em _shared/asaas-leitura.ts).
-// - Nunca cria/altera cobrança, vencimento, Pix, boleto ou notificação.
-// - Só entram parcelas PENDING/OVERDUE confirmadas no Asaas, do mesmo cliente.
-// - Nada de recriar código de barras: usamos o PDF oficial de cada parcela.
-
+// CONFERÊNCIA E PDF DE CARNÊ — somente leitura no Asaas.
+// Cada parcela é reconfirmada pelo próprio payment_id e o PDF final apenas une
+// os boletos oficiais. Nenhum vencimento, cobrança, Pix ou notificação é criado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
@@ -23,8 +15,12 @@ import {
   registrarInconsistencia,
 } from "../_shared/asaas-documento.ts";
 
-const EMITIVEIS = ["PENDING", "OVERDUE"];
-const PAGAS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+const PENDENTES = new Set(["PENDING", "OVERDUE"]);
+const PAGAS = new Set(["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"]);
+const INVALIDAS = new Set([
+  "DELETED", "CANCELED", "REFUNDED", "REFUND_REQUESTED", "CHARGEBACK",
+  "CHARGEBACK_REQUESTED", "REPROVED",
+]);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -33,21 +29,52 @@ function json(body: unknown, status = 200) {
   });
 }
 
+function dataValida(value: unknown): value is string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? "").slice(0, 10));
+}
+
+function ordenarParcelas(a: Record<string, unknown>, b: Record<string, unknown>) {
+  const na = Number(a.installmentNumber ?? 0);
+  const nb = Number(b.installmentNumber ?? 0);
+  if (na && nb && na !== nb) return na - nb;
+  return String(a.dueDate ?? "").localeCompare(String(b.dueDate ?? ""));
+}
+
+function status(p: Record<string, unknown>) {
+  return String(p.status ?? "").toUpperCase();
+}
+
+function validaCompleto(p: Record<string, unknown>) {
+  return Boolean(p.id) && p.deleted !== true && !INVALIDAS.has(status(p)) && dataValida(p.dueDate);
+}
+
+async function baixarPdfOficial(payment: Record<string, unknown>) {
+  const url = typeof payment.bankSlipUrl === "string" ? payment.bankSlipUrl : "";
+  if (!url) return null;
+  const path = url.replace("https://api.asaas.com/v3", "");
+  const response = await asaasLerBinario(path);
+  if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/pdf")) {
+    return null;
+  }
+  return response.arrayBuffer();
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   let ctx;
   try {
     ctx = await requireApprovedUser(req);
-  } catch (resp) {
-    if (resp instanceof Response) return resp;
-    throw resp;
+  } catch (response) {
+    if (response instanceof Response) return response;
+    throw response;
   }
 
   let body: {
     payment_id?: string;
     installment_id?: string;
-    modo?: "preview" | "pdf";
+    acao?: "preview" | "pdf";
+    modo?: "completo" | "pendente";
     payment_ids?: string[];
     filename?: string;
     lancamento_id?: string | null;
@@ -58,13 +85,10 @@ Deno.serve(async (req) => {
     return json({ error: "JSON inválido" }, 400);
   }
 
-  const modo = body?.modo === "pdf" ? "pdf" : "preview";
-  const paymentId = body?.payment_id?.trim() || "";
-  let installmentId = body?.installment_id?.trim() || "";
-  if (!paymentId && !installmentId) {
-    return json({ error: "Informe a parcela (payment_id) ou o carnê (installment_id)." }, 400);
-  }
-
+  const acao = body.acao === "pdf" ? "pdf" : "preview";
+  const modo = body.modo === "completo" ? "completo" : "pendente";
+  const paymentId = body.payment_id?.trim() ?? "";
+  let installmentId = body.installment_id?.trim() ?? "";
   const iniciou = Date.now();
   const service = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -72,110 +96,132 @@ Deno.serve(async (req) => {
     { auth: { persistSession: false } },
   );
 
-  const bloquear = async (status: number, codigo: string, mensagem: string) => {
+  const bloquear = async (statusHttp: number, codigo: string, mensagem: string) => {
     await logDocumento(service, {
       user_id: ctx.userId,
       operacao: "carne",
       asaas_id: paymentId || null,
       installment_id: installmentId || null,
-      lancamento_id: body?.lancamento_id ?? null,
+      lancamento_id: body.lancamento_id ?? null,
       resultado: "bloqueado",
       motivo: codigo,
       duracao_ms: Date.now() - iniciou,
     });
-    return json({ error: mensagem, codigo }, status);
+    return json({ error: mensagem, codigo }, statusHttp);
   };
 
-  // 1) Resolve o carnê ao vivo pela parcela informada
-  let referencia: Record<string, any> | null = null;
+  if (!paymentId && !installmentId) {
+    return bloquear(
+      400,
+      "PAYMENT_ID_AUSENTE",
+      "Não foi possível confirmar a cobrança original no Asaas. Nenhum boleto foi criado ou alterado.",
+    );
+  }
+
+  let referencia: Record<string, unknown> | null = null;
   if (paymentId) {
     try {
       referencia = await buscarPayment(paymentId);
-    } catch (e) {
-      if (e instanceof AsaasRateLimitError) return bloquear(429, "ASAAS_INDISPONIVEL", e.message);
+    } catch (error) {
+      if (error instanceof AsaasRateLimitError) return bloquear(429, "ASAAS_INDISPONIVEL", error.message);
       return bloquear(502, "ASAAS_ERRO", "Não foi possível consultar o carnê no Asaas agora.");
     }
     if (!referencia?.id) {
       await registrarInconsistencia(service, {
         tipo: "cobranca_inexistente",
         asaas_id: paymentId,
-        lancamento_id: body?.lancamento_id ?? null,
+        lancamento_id: body.lancamento_id ?? null,
         divergencia: "Parcela do carnê não encontrada no Asaas — emissão bloqueada.",
       });
       return bloquear(
         409,
         "COBRANCA_INEXISTENTE",
-        "Esta cobrança não existe no Asaas. Nenhum boleto foi criado ou alterado. O registro foi enviado para Inconsistências.",
+        "Não foi possível confirmar a cobrança original no Asaas. Nenhum boleto foi criado ou alterado.",
       );
     }
-    if (referencia.installment) installmentId = String(referencia.installment);
+    installmentId = typeof referencia.installment === "string" ? referencia.installment : "";
   }
 
-  // 2) Parcelas reais
-  let parcelas: Record<string, any>[];
-  if (installmentId) {
-    try {
-      parcelas = await listarParcelasCarne(installmentId);
-    } catch (e) {
-      if (e instanceof AsaasRateLimitError) return bloquear(429, "ASAAS_INDISPONIVEL", e.message);
-      return bloquear(502, "ASAAS_ERRO", "Não foi possível listar as parcelas do carnê no Asaas.");
+  let listadas: Record<string, unknown>[];
+  try {
+    listadas = installmentId
+      ? await listarParcelasCarne(installmentId)
+      : referencia ? [referencia] : [];
+  } catch (error) {
+    if (error instanceof AsaasRateLimitError) return bloquear(429, "ASAAS_INDISPONIVEL", error.message);
+    return bloquear(502, "ASAAS_ERRO", "Não foi possível listar as parcelas do carnê no Asaas.");
+  }
+
+  const idsUnicos = [...new Set(listadas.map((p) => String(p.id ?? "")).filter(Boolean))];
+  const confirmadas: Record<string, unknown>[] = [];
+  for (const id of idsUnicos) {
+    const parcela = await buscarPayment(id);
+    if (!parcela?.id) {
+      await registrarInconsistencia(service, {
+        tipo: "cobranca_inexistente",
+        asaas_id: id,
+        lancamento_id: body.lancamento_id ?? null,
+        divergencia: "Parcela listada no carnê não foi confirmada pelo payment_id.",
+      });
+      continue;
     }
-  } else {
-    // Cobrança avulsa: o "carnê pendente" é a própria parcela.
-    parcelas = referencia ? [referencia] : [];
+    if (!dataValida(parcela.dueDate)) {
+      await registrarInconsistencia(service, {
+        tipo: "vencimento_invalido_asaas",
+        asaas_id: id,
+        lancamento_id: body.lancamento_id ?? null,
+        divergencia: "O Asaas não retornou um dueDate válido. Emissão bloqueada.",
+      });
+      continue;
+    }
+    confirmadas.push(parcela);
   }
-  if (parcelas.length === 0) return bloquear(409, "CARNE_VAZIO", "Nenhuma parcela encontrada no Asaas.");
 
-  const clientes = new Set(parcelas.map((p) => String(p.customer ?? "")));
-  if (clientes.size > 1) {
+  if (confirmadas.length !== idsUnicos.length || confirmadas.length === 0) {
+    return bloquear(409, "CARNE_INCONSISTENTE", "Não foi possível confirmar todas as parcelas originais no Asaas. Nenhum boleto foi criado ou alterado.");
+  }
+
+  const clientes = new Set(confirmadas.map((p) => String(p.customer ?? "")));
+  const installments = new Set(confirmadas.map((p) => String(p.installment ?? "")).filter(Boolean));
+  if (clientes.size !== 1 || (installmentId && (installments.size !== 1 || !installments.has(installmentId)))) {
     await registrarInconsistencia(service, {
-      tipo: "carne_clientes_diferentes",
+      tipo: "carne_inconsistente",
       asaas_id: paymentId || null,
-      divergencia: "Parcelas do mesmo carnê vinculadas a clientes diferentes no Asaas.",
-      detalhes: { installment_id: installmentId },
+      divergencia: "Parcelas com cliente ou parcelamento divergente no Asaas.",
+      detalhes: { installment_id: installmentId, quantidade: confirmadas.length },
     });
-    return bloquear(
-      409,
-      "CARNE_INCONSISTENTE",
-      "As parcelas deste carnê estão vinculadas a clientes diferentes no Asaas. Nada foi criado ou alterado — o caso foi enviado para Inconsistências.",
-    );
+    return bloquear(409, "CARNE_INCONSISTENTE", "As parcelas não pertencem ao mesmo cliente e parcelamento. Nada foi criado ou alterado.");
   }
 
-  const ordenadas = [...parcelas].sort((a, b) => {
-    const na = Number(a.installmentNumber ?? 0);
-    const nb = Number(b.installmentNumber ?? 0);
-    if (na && nb && na !== nb) return na - nb;
-    return String(a.dueDate ?? "").localeCompare(String(b.dueDate ?? ""));
-  });
-
-  const pendentes = ordenadas.filter(
-    (p) => EMITIVEIS.includes(String(p.status ?? "").toUpperCase()) && p.deleted !== true,
-  );
-  const pagas = ordenadas.filter((p) => PAGAS.includes(String(p.status ?? "").toUpperCase()));
-
+  const ordenadas = [...confirmadas].sort(ordenarParcelas);
   const cliente = ordenadas[0]?.customer ? await buscarCustomer(String(ordenadas[0].customer)) : null;
+  const pendentes = ordenadas.filter((p) => PENDENTES.has(status(p)) && validaCompleto(p));
+  const completas = ordenadas.filter(validaCompleto);
+  const elegiveis = modo === "completo" ? completas : pendentes;
+  const elegiveisIds = new Set(elegiveis.map((p) => String(p.id)));
 
-  const mapear = (p: Record<string, any>) => ({
+  const mapear = (p: Record<string, unknown>) => ({
     payment_id: String(p.id),
-    parcela_numero: p.installmentNumber ?? null,
-    valor: p.value ?? null,
-    vencimento: String(p.dueDate ?? "").slice(0, 10) || null,
-    vencimento_original: String(p.originalDueDate ?? p.dueDate ?? "").slice(0, 10) || null,
-    status: String(p.status ?? "") || null,
+    parcela_numero: Number(p.installmentNumber ?? 0) || null,
+    valor: Number(p.value ?? 0),
+    vencimento: String(p.dueDate).slice(0, 10),
+    vencimento_original: String(p.originalDueDate ?? p.dueDate).slice(0, 10),
+    status: status(p),
     tem_boleto: Boolean(p.bankSlipUrl),
-    invoice_url: p.invoiceUrl ?? null,
+    invoice_url: typeof p.invoiceUrl === "string" ? p.invoiceUrl : null,
+    incluir: elegiveisIds.has(String(p.id)) && Boolean(p.bankSlipUrl),
   });
 
-  if (modo === "preview") {
+  if (acao === "preview") {
     await logDocumento(service, {
       user_id: ctx.userId,
       operacao: "carne",
       asaas_id: paymentId || null,
       installment_id: installmentId || null,
-      lancamento_id: body?.lancamento_id ?? null,
-      installment_number: pendentes.length,
+      lancamento_id: body.lancamento_id ?? null,
+      installment_number: elegiveis.length,
       resultado: "ok",
-      motivo: "preview",
+      motivo: `preview_${modo}`,
       duracao_ms: Date.now() - iniciou,
     });
     return json({
@@ -184,96 +230,59 @@ Deno.serve(async (req) => {
       cliente_cpf_mascarado: cpfMascarado(cliente?.cpfCnpj),
       contrato: ordenadas[0]?.description ?? null,
       total_parcelas: ordenadas.length,
-      qtd_pagas: pagas.length,
+      qtd_pagas: ordenadas.filter((p) => PAGAS.has(status(p))).length,
       qtd_pendentes: pendentes.length,
-      valor_total_pendente: Number(
-        pendentes.reduce((s, p) => s + Number(p.value ?? 0), 0).toFixed(2),
-      ),
+      valor_total_pendente: Number(pendentes.reduce((sum, p) => sum + Number(p.value ?? 0), 0).toFixed(2)),
+      modo,
+      parcelas: ordenadas.map(mapear),
       parcelas_pendentes: pendentes.map(mapear),
     });
   }
 
-  // 3) PDF: só parcelas confirmadas como pendentes/vencidas no Asaas
-  const selecionadas = Array.isArray(body?.payment_ids) && body!.payment_ids!.length > 0
-    ? pendentes.filter((p) => body!.payment_ids!.includes(String(p.id)))
-    : pendentes;
-
+  const solicitadas = Array.isArray(body.payment_ids) ? [...new Set(body.payment_ids)] : [];
+  const invalidas = solicitadas.filter((id) => !elegiveisIds.has(id));
+  if (invalidas.length > 0) {
+    return bloquear(409, "PARCELA_NAO_ELEGIVEL", "Uma ou mais parcelas selecionadas não podem ser incluídas neste carnê.");
+  }
+  const selecionadas = elegiveis.filter((p) => solicitadas.includes(String(p.id)));
   if (selecionadas.length === 0) {
-    return bloquear(
-      409,
-      "SEM_PARCELA_PENDENTE",
-      "Não há parcela pendente ou vencida confirmada no Asaas para imprimir.",
-    );
+    return bloquear(409, "SEM_PARCELA_ELEGIVEL", "Não há parcela válida confirmada no Asaas para imprimir.");
   }
 
   const merged = await PDFDocument.create();
-  const falhas: string[] = [];
-  for (const p of selecionadas) {
-    const url: string | null = p.bankSlipUrl ?? null;
-    if (!url) {
-      falhas.push(`parcela ${p.installmentNumber ?? "?"} sem boleto`);
-      continue;
+  for (const listada of selecionadas) {
+    const id = String(listada.id);
+    const atual = await buscarPayment(id);
+    if (!atual?.id || String(atual.dueDate ?? "").slice(0, 10) !== String(listada.dueDate).slice(0, 10)) {
+      return bloquear(409, "VENCIMENTO_DIVERGENTE", "O vencimento mudou durante a conferência. Atualize a tela antes de imprimir.");
     }
-    let bytes: ArrayBuffer | null = null;
-    try {
-      const res = await asaasLerBinario(url.replace("https://api.asaas.com/v3", ""));
-      if (res.ok && (res.headers.get("content-type") ?? "").includes("application/pdf")) {
-        bytes = await res.arrayBuffer();
-      } else {
-        const direct = await fetch(url, {
-          headers: { Accept: "application/pdf", "User-Agent": "IntranetSCD/1.0" },
-          redirect: "follow",
-        });
-        if (direct.ok && (direct.headers.get("content-type") ?? "").includes("application/pdf")) {
-          bytes = await direct.arrayBuffer();
-        }
-      }
-    } catch (e) {
-      if (e instanceof AsaasRateLimitError) return bloquear(429, "ASAAS_INDISPONIVEL", e.message);
-      console.error("[asaas-carne-pendente] download falhou", String(e));
+    if (modo === "pendente" && !PENDENTES.has(status(atual))) {
+      return bloquear(409, "STATUS_DIVERGENTE", "A situação de uma parcela mudou. Atualize a tela antes de imprimir.");
     }
-    if (!bytes) {
-      falhas.push(`parcela ${p.installmentNumber ?? "?"}`);
-      continue;
-    }
-    try {
-      const doc = await PDFDocument.load(bytes);
-      const paginas = await merged.copyPages(doc, doc.getPageIndices());
-      paginas.forEach((pg) => merged.addPage(pg));
-    } catch (e) {
-      console.error("[asaas-carne-pendente] merge falhou", String(e));
-      falhas.push(`parcela ${p.installmentNumber ?? "?"}`);
-    }
-  }
-
-  if (merged.getPageCount() === 0) {
-    return bloquear(
-      502,
-      "PDF_INDISPONIVEL",
-      "O Asaas não devolveu os PDFs destas parcelas agora. Tente novamente em alguns instantes.",
-    );
+    const bytes = await baixarPdfOficial(atual);
+    if (!bytes) return bloquear(502, "PDF_INDISPONIVEL", `O Asaas não devolveu o PDF oficial da parcela ${atual.installmentNumber ?? "?"}.`);
+    const documento = await PDFDocument.load(bytes);
+    const paginas = await merged.copyPages(documento, documento.getPageIndices());
+    paginas.forEach((pagina) => merged.addPage(pagina));
+    await logDocumento(service, {
+      user_id: ctx.userId,
+      operacao: "carne",
+      asaas_id: id,
+      installment_id: installmentId || null,
+      lancamento_id: body.lancamento_id ?? null,
+      customer_name: cliente?.name ?? null,
+      installment_number: Number(atual.installmentNumber ?? 0) || null,
+      due_date: String(atual.dueDate).slice(0, 10),
+      value: Number(atual.value ?? 0),
+      status_gateway: status(atual),
+      resultado: "ok",
+      motivo: `pdf_${modo}`,
+      duracao_ms: Date.now() - iniciou,
+    });
   }
 
   const pdfBytes = await merged.save();
-  const safeFilename = (body?.filename || `carne-pendente-${installmentId || paymentId}.pdf`).replace(
-    /[^a-zA-Z0-9._-]/g,
-    "-",
-  );
-
-  await logDocumento(service, {
-    user_id: ctx.userId,
-    operacao: "carne",
-    asaas_id: paymentId || null,
-    installment_id: installmentId || null,
-    lancamento_id: body?.lancamento_id ?? null,
-    customer_name: cliente?.name ?? null,
-    installment_number: selecionadas.length,
-    value: Number(selecionadas.reduce((s, p) => s + Number(p.value ?? 0), 0).toFixed(2)),
-    resultado: falhas.length > 0 ? "erro" : "ok",
-    motivo: falhas.length > 0 ? `parciais: ${falhas.join(", ")}` : "carne_pendente",
-    duracao_ms: Date.now() - iniciou,
-  });
-
+  const safeFilename = (body.filename || `carne-${modo}-${installmentId || paymentId}.pdf`).replace(/[^a-zA-Z0-9._-]/g, "-");
   return new Response(pdfBytes, {
     status: 200,
     headers: {

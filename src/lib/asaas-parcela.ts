@@ -5,6 +5,42 @@
 
 export const STATUS_PAGO = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
 export const STATUS_MORTO = ["DELETED", "REFUNDED", "CHARGEBACK", "REPROVED", "REFUND_REQUESTED"];
+export const STATUS_PENDENTE_CARNE = ["PENDING", "OVERDUE"];
+
+export interface ParcelaGateway {
+  id?: string | null;
+  status?: string | null;
+  dueDate?: string | null;
+  installmentNumber?: number | null;
+  deleted?: boolean | null;
+  bankSlipUrl?: string | null;
+}
+
+export function dueDateAsaas(payment: ParcelaGateway): string | null {
+  const dueDate = String(payment.dueDate ?? "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : null;
+}
+
+export function parcelasElegiveisCarne<T extends ParcelaGateway>(
+  parcelas: T[],
+  modo: "completo" | "pendente",
+): T[] {
+  const ids = new Set<string>();
+  return [...parcelas]
+    .sort((a, b) => {
+      const numero = Number(a.installmentNumber ?? 0) - Number(b.installmentNumber ?? 0);
+      return numero || String(a.dueDate ?? "").localeCompare(String(b.dueDate ?? ""));
+    })
+    .filter((p) => {
+      const id = String(p.id ?? "");
+      const status = String(p.status ?? "").toUpperCase();
+      if (!id || ids.has(id) || p.deleted === true || !dueDateAsaas(p) || !p.bankSlipUrl) return false;
+      if (STATUS_MORTO.includes(status) || status === "CANCELED") return false;
+      if (modo === "pendente" && !STATUS_PENDENTE_CARNE.includes(status)) return false;
+      ids.add(id);
+      return true;
+    });
+}
 
 /** Hoje em America/Fortaleza (YYYY-MM-DD). */
 export function hojeFortaleza(base: Date = new Date()): string {

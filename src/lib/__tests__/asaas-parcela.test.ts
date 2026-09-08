@@ -4,6 +4,8 @@ import {
   hojeFortaleza,
   nomeArquivoCarne,
   nomeArquivoParcela,
+  dueDateAsaas,
+  parcelasElegiveisCarne,
   selecionarParcelaDoMes,
   situacaoParcela,
 } from "@/lib/asaas-parcela";
@@ -82,6 +84,44 @@ describe("situacaoParcela", () => {
   it("libera pendente e vencida", () => {
     expect(situacaoParcela("PENDING")).toEqual({ rotulo: "Pendente", podeEmitir: true });
     expect(situacaoParcela("OVERDUE")).toEqual({ rotulo: "Vencida", podeEmitir: true });
+  });
+});
+
+describe("integridade de vencimento e carnê", () => {
+  const base = [
+    { id: "pay_3", installmentNumber: 3, dueDate: "2027-01-31", status: "PENDING", bankSlipUrl: "/3.pdf" },
+    { id: "pay_1", installmentNumber: 1, dueDate: "2026-11-30", status: "RECEIVED", bankSlipUrl: "/1.pdf" },
+    { id: "pay_2", installmentNumber: 2, dueDate: "2026-12-31", status: "OVERDUE", bankSlipUrl: "/2.pdf" },
+    { id: "pay_4", installmentNumber: 4, dueDate: "2027-02-28", status: "DELETED", bankSlipUrl: "/4.pdf" },
+    { id: "pay_2", installmentNumber: 2, dueDate: "2026-12-31", status: "OVERDUE", bankSlipUrl: "/2.pdf" },
+  ];
+
+  it("usa exclusivamente o dueDate retornado pelo Asaas", () => {
+    expect(dueDateAsaas({ dueDate: "2026-09-03T00:00:00Z" })).toBe("2026-09-03");
+    expect(dueDateAsaas({ dueDate: "08/09/2026" })).toBeNull();
+    expect(dueDateAsaas({})).toBeNull();
+  });
+
+  it("carnê pendente contém somente PENDING e OVERDUE, sem duplicar payment_id", () => {
+    const resultado = parcelasElegiveisCarne(base, "pendente");
+    expect(resultado.map((p) => p.id)).toEqual(["pay_2", "pay_3"]);
+    expect(resultado.every((p) => ["PENDING", "OVERDUE"].includes(p.status))).toBe(true);
+  });
+
+  it("carnê completo preserva pagas válidas e exclui canceladas", () => {
+    expect(parcelasElegiveisCarne(base, "completo").map((p) => p.id)).toEqual([
+      "pay_1",
+      "pay_2",
+      "pay_3",
+    ]);
+  });
+
+  it("mantém vencimentos originais na virada do mês e do ano", () => {
+    expect(parcelasElegiveisCarne(base, "completo").map(dueDateAsaas)).toEqual([
+      "2026-11-30",
+      "2026-12-31",
+      "2027-01-31",
+    ]);
   });
 });
 
