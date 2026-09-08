@@ -34,39 +34,46 @@ export interface IniciarOpts {
   onEtapa?: (msg: string, progresso: number) => void;
 }
 
-/** Extrai o áudio num Worker; devolve as partes WAV prontas para envio. */
-function extrairAudio(
+/**
+ * Extrai o áudio do arquivo. A decodificação é feita na thread principal
+ * (AudioContext/OfflineAudioContext não existem dentro de Web Worker — era exatamente
+ * isso que travava a etapa "Extraindo áudio"); a divisão e a geração dos WAV,
+ * que são o trabalho pesado em JavaScript, seguem num Worker.
+ */
+async function extrairAudio(
   file: File,
   onProgresso: (p: number) => void
 ): Promise<{ blob: Blob; startSeconds: number; index: number }[]> {
-  return new Promise((resolve, reject) => {
+  const samples = await decodeToMono16k(file, onProgresso);
+  onProgresso(85);
+
+  const viaWorker = await new Promise<
+    { blob: Blob; startSeconds: number; index: number }[] | null
+  >((resolve) => {
     let worker: Worker;
     try {
       worker = new Worker(new URL("../workers/audioExtract.worker.ts", import.meta.url), {
         type: "module",
       });
-    } catch (e) {
-      reject(e);
+    } catch {
+      resolve(null);
       return;
     }
-    const finalizar = () => worker.terminate();
     worker.onmessage = (ev: MessageEvent) => {
       const d = ev.data;
-      if (d?.tipo === "progresso") onProgresso(Number(d.valor) || 0);
-      else if (d?.tipo === "pronto") {
-        finalizar();
-        resolve(d.partes ?? []);
-      } else if (d?.tipo === "erro") {
-        finalizar();
-        reject(new Error(d.mensagem || "Falha ao extrair o áudio."));
-      }
+      worker.terminate();
+      resolve(d?.tipo === "pronto" ? (d.partes ?? []) : null);
     };
-    worker.onerror = (e) => {
-      finalizar();
-      reject(new Error(e.message || "Falha ao extrair o áudio."));
+    worker.onerror = () => {
+      worker.terminate();
+      resolve(null);
     };
-    worker.postMessage({ file });
+    worker.postMessage({ samples, sampleRate: TARGET_RATE });
   });
+
+  onProgresso(100);
+  // Sem Worker disponível, divide na própria thread — mais lento, mas nunca trava o fluxo.
+  return viaWorker ?? splitIntoChunks(samples, TARGET_RATE);
 }
 
 /**
