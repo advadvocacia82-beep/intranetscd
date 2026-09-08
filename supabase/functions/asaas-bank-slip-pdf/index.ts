@@ -26,7 +26,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string, cacheStatus: "HIT" | "MISS") {
+function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string) {
   return new Response(bytes, {
     status: 200,
     headers: {
@@ -34,7 +34,7 @@ function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string, cacheSta
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="${filename}"`,
       "Cache-Control": "no-store",
-      "X-Cache": cacheStatus,
+      "X-Source": "asaas-live-payment-id",
     },
   });
 }
@@ -164,14 +164,6 @@ Deno.serve(async (req) => {
     });
     if (res.ok && res.headers.get("content-type")?.includes("application/pdf")) {
       pdfBytes = await res.arrayBuffer();
-    } else {
-      const direct = await fetch(bankSlipUrl, {
-        headers: { Accept: "application/pdf", "User-Agent": "IntranetSCD/1.0" },
-        redirect: "follow",
-      });
-      if (direct.ok && (direct.headers.get("content-type") ?? "").includes("application/pdf")) {
-        pdfBytes = await direct.arrayBuffer();
-      }
     }
   } catch (e) {
     if (e instanceof AsaasRateLimitError) {
@@ -204,5 +196,5 @@ Deno.serve(async (req) => {
     duracao_ms: Date.now() - iniciou,
   });
 
-  return pdfResponse(pdfBytes, safeFilename, "MISS");
+  return pdfResponse(pdfBytes, safeFilename);
 });

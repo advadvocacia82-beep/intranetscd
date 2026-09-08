@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { openAsaasInstallmentBooklet, openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
 import CarnePendenteDialog from "@/components/financeiro/CarnePendenteDialog";
 import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
@@ -72,7 +72,6 @@ export default function AsaasChargeActions({ row }: Props) {
   const [carnePrimeiroVenc, setCarnePrimeiroVenc] = useState<string>(row.data_vencimento || "");
   const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
-  const [printingCarnet, setPrintingCarnet] = useState(false);
   const [printingSlip, setPrintingSlip] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const qc = useQueryClient();
@@ -148,7 +147,7 @@ export default function AsaasChargeActions({ row }: Props) {
 
     const rootChargeId =
       row.asaas_charge_id ?? parcelaDoMes?.asaas_charge_id ?? carneCharges[0]?.asaas_charge_id ?? null;
-    const busy = printingCarnet || printingSlip;
+    const busy = printingSlip;
     return (
       <>
         <DropdownMenu>
@@ -609,13 +608,7 @@ export default function AsaasChargeActions({ row }: Props) {
                   multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
                   juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
                 });
-                if (result?.installmentId) {
-                  await openAsaasInstallmentBooklet({
-                    installmentId: result.installmentId,
-                    clienteNome: nome.trim() || "cliente",
-                    qtdParcelas: qtdNum,
-                  });
-                }
+                if (result?.installmentId) toast.success("Carnê criado. Use Imprimir carnê para conferir as parcelas antes do PDF.");
                 setPopOpen(false);
               } finally {
                 setConfirmando(false);
