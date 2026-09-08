@@ -113,8 +113,9 @@ function hhmmss(totalSeconds: number) {
 }
 
 export default function TranscreverVideos() {
-  const [file, setFile] = useState<File | null>(null);
-  const [duracao, setDuracao] = useState(0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [duracoes, setDuracoes] = useState<number[]>([]);
+  const [modoPartes, setModoPartes] = useState(false);
   const [instrucoes, setInstrucoes] = useState("");
   const [timestamps, setTimestamps] = useState("nenhum");
   const [transcricao, setTranscricao] = useState("");
@@ -127,7 +128,10 @@ export default function TranscreverVideos() {
   const [historico, setHistorico] = useState<HistItem[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
   const [erroJob, setErroJob] = useState<string | null>(null);
+  const [partesJob, setPartesJob] = useState<ParteJob[]>([]);
+  const [inicioJob, setInicioJob] = useState<number | null>(null);
 
+  const duracaoTotal = duracoes.reduce((s, d) => s + (d || 0), 0);
 
   const carregarHistorico = async () => {
     const { data } = await supabase
@@ -141,29 +145,83 @@ export default function TranscreverVideos() {
     carregarHistorico();
   }, []);
 
-  const aceitarArquivo = async (f: File) => {
-    if (f.size > MAX_BYTES) {
-      toast({ title: "Arquivo muito grande", description: "Limite de 2 GB.", variant: "destructive" });
-      return;
-    }
-    const dur = await getMediaDuration(f);
-    if (dur > MAX_SECONDS) {
+  /** Ordena por nome de forma natural: parte1, parte2, parte10 (e não parte1, parte10, parte2). */
+  const ordenarNatural = (lista: File[]) =>
+    [...lista].sort((a, b) =>
+      a.name.localeCompare(b.name, "pt-BR", { numeric: true, sensitivity: "base" })
+    );
+
+  const aceitarArquivos = async (novos: File[]) => {
+    if (!novos.length) return;
+    const limite = modoPartes ? MAX_PARTES : 1;
+    const atuais = modoPartes ? files : [];
+    const atuaisDur = modoPartes ? duracoes : [];
+
+    if (atuais.length >= limite) {
       toast({
-        title: "Duração acima do limite",
-        description: "O limite é de 3 horas por arquivo.",
+        title: "Limite de partes",
+        description: `Você pode enviar até ${MAX_PARTES} partes do mesmo vídeo.`,
         variant: "destructive",
       });
       return;
     }
-    setFile(f);
-    setDuracao(dur);
+
+    const aceitos: File[] = [];
+    const dur: number[] = [];
+    for (const f of novos.slice(0, limite - atuais.length)) {
+      if (f.size > MAX_BYTES) {
+        toast({ title: "Arquivo muito grande", description: `${f.name}: limite de 2 GB.`, variant: "destructive" });
+        continue;
+      }
+      const d = await getMediaDuration(f);
+      if (d > MAX_SECONDS) {
+        toast({
+          title: "Duração acima do limite",
+          description: `${f.name}: o limite é de 3 horas por arquivo.`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      if (atuais.some((x) => x.name === f.name && x.size === f.size)) continue;
+      aceitos.push(f);
+      dur.push(d);
+    }
+    if (!aceitos.length) return;
+
+    // Em modo de partes, a ordem é definida pelo nome do arquivo e pode ser ajustada na tela.
+    const juntos = [...atuais, ...aceitos];
+    const juntosDur = [...atuaisDur, ...dur];
+    if (modoPartes && aceitos.length > 1 && atuais.length === 0) {
+      const ordenados = ordenarNatural(juntos);
+      setFiles(ordenados);
+      setDuracoes(ordenados.map((f) => juntosDur[juntos.indexOf(f)]));
+    } else {
+      setFiles(juntos);
+      setDuracoes(juntosDur);
+    }
     setTranscricao("");
     setModelo(null);
   };
 
+  const moverParte = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= files.length) return;
+    const f = [...files];
+    const d = [...duracoes];
+    [f[i], f[j]] = [f[j], f[i]];
+    [d[i], d[j]] = [d[j], d[i]];
+    setFiles(f);
+    setDuracoes(d);
+  };
+
+  const removerParte = (i: number) => {
+    setFiles(files.filter((_, x) => x !== i));
+    setDuracoes(duracoes.filter((_, x) => x !== i));
+  };
+
   const limpar = () => {
-    setFile(null);
-    setDuracao(0);
+    setFiles([]);
+    setDuracoes([]);
     setTranscricao("");
     setInstrucoes("");
     setModelo(null);
@@ -171,6 +229,8 @@ export default function TranscreverVideos() {
     setFase(null);
     setJobId(null);
     setErroJob(null);
+    setPartesJob([]);
+    setInicioJob(null);
   };
 
   // Acompanha o trabalho em tempo real (com consulta periódica de segurança)
