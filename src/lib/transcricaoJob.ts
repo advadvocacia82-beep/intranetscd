@@ -13,6 +13,10 @@ export type ParteJob = {
   path: string;
   startSeconds: number;
   texto?: string | null;
+  /** Nome do arquivo de origem — usado quando o vídeo vem dividido em partes. */
+  arquivo?: string;
+  /** Ordem do arquivo de origem (1, 2, 3...). */
+  arquivoOrdem?: number;
 };
 
 export type JobRow = {
@@ -26,6 +30,7 @@ export type JobRow = {
   total_partes: number;
   parte_atual: number;
   tempos: Record<string, number> | null;
+  partes?: ParteJob[] | null;
 };
 
 export interface IniciarOpts {
@@ -34,6 +39,21 @@ export interface IniciarOpts {
   duracao?: number;
   onEtapa?: (msg: string, progresso: number) => void;
 }
+
+/** Duração exata de um WAV 16 bits mono gerado aqui (sem precisar decodificar de novo). */
+function duracaoWav(blob: Blob, sampleRate = TARGET_RATE) {
+  return Math.max(0, (blob.size - 44) / 2 / sampleRate);
+}
+
+/**
+ * Nota anexada às instruções quando o vídeo chega dividido em partes, para a
+ * organização final manter os mesmos nomes de participantes e a sequência de horários.
+ */
+const NOTA_MULTIPARTE =
+  "Este material é UMA única gravação contínua, enviada em partes sequenciais. " +
+  "Trate tudo como um só evento: mantenha os mesmos nomes/identificações de participantes " +
+  "do início ao fim, preserve a ordem e a continuidade dos horários e não repita trechos " +
+  "que apareçam no fim de uma parte e no começo da seguinte.";
 
 /**
  * Extrai o áudio do arquivo. A decodificação é feita na thread principal
