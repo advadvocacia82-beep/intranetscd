@@ -1006,7 +1006,10 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
   const [review, setReview] = useState<{ file: DriveFile; result: Classification } | null>(null);
-  const autoClassify = parentId !== "root";
+  // A pasta escolhida pelo usuário é definitiva: nenhuma subpasta é criada e nenhum
+  // arquivo é movido, a não ser que a organização automática seja marcada aqui.
+  const [organizar, setOrganizar] = useState(false);
+  const podeOrganizar = parentId !== "root";
 
   function patch(i: number, p: Partial<UploadItem>) {
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...p } : it)));
@@ -1014,23 +1017,24 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
 
   async function handleUpload() {
     if (!files.length) return;
+    const sugerir = podeOrganizar && organizar;
     setRunning(true);
     setItems(files.map((f) => ({ name: f.name, status: "aguardando" as const })));
     for (let i = 0; i < files.length; i++) {
       try {
         patch(i, { status: "enviando" });
         const uploaded = await upload.mutateAsync({ file: files[i], parentId });
-        if (!autoClassify || !uploaded?.id) {
-          patch(i, { status: "mantido", detail: "enviado" });
+        if (!sugerir || !uploaded?.id) {
+          patch(i, { status: "mantido", detail: `salvo em ${parentName}` });
           continue;
         }
         patch(i, { status: "classificando", file: uploaded });
+        // apply: false — a IA apenas sugere; mover exige confirmação do usuário.
         const res = await classify.mutateAsync({
-          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName,
+          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName, apply: false,
         });
-        if (res.moved) patch(i, { status: "movido", detail: res.destinationFolderName, result: res });
-        else if (res.needsReview) patch(i, { status: "revisar", detail: categoryLabel(res.category || "outros"), result: res });
-        else patch(i, { status: "mantido", detail: "não identificado — permanece na pasta", result: res });
+        if (res.category) patch(i, { status: "revisar", detail: categoryLabel(res.category), result: res });
+        else patch(i, { status: "mantido", detail: `salvo em ${parentName}`, result: res });
       } catch (e) {
         patch(i, { status: "erro", detail: (e as Error).message });
       }
@@ -1059,9 +1063,8 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
         <DialogHeader>
           <DialogTitle>Enviar arquivos</DialogTitle>
           <DialogDescription>
-            {autoClassify
-              ? <>Os documentos enviados para <strong>{parentName}</strong> são analisados pela IA e movidos para a subpasta correta automaticamente.</>
-              : "Abra a pasta do cliente para que a IA organize os documentos automaticamente."}
+            Os arquivos ficam exatamente em <strong>{parentName}</strong>. Nenhuma subpasta é
+            criada e nada é movido sem a sua confirmação.
           </DialogDescription>
         </DialogHeader>
         {!items.length && (
@@ -1113,6 +1116,23 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
               </div>
             ))}
           </div>
+        )}
+        {!items.length && podeOrganizar && (
+          <label className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={organizar}
+              onChange={(e) => setOrganizar(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">Organizar automaticamente</span>
+              <span className="block text-[11px] text-muted-foreground">
+                A IA sugere uma subpasta para cada documento. Você confere e confirma antes de
+                qualquer movimentação.
+              </span>
+            </span>
+          </label>
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={close}>{items.length ? "Fechar" : "Cancelar"}</Button>

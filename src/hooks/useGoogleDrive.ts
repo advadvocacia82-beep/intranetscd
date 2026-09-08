@@ -124,7 +124,11 @@ export function useDriveList(folderId: string, mimeKey: MimeFilterKey = "todos",
       mimeType: MIME_FILTERS[mimeKey] || undefined,
       q: search || undefined,
     }) as Promise<{ files: DriveFile[]; nextPageToken?: string }>,
-    staleTime: 1000 * 30,
+    // Metadados ficam em cache por 2 minutos e a pasta anterior continua na tela
+    // enquanto a nova carrega — sem tela branca e sem repetir a mesma chamada.
+    staleTime: 1000 * 120,
+    gcTime: 1000 * 60 * 10,
+    placeholderData: (anterior) => anterior,
     enabled,
   });
 }

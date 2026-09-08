@@ -1,17 +1,15 @@
 /// <reference lib="webworker" />
-// Extrai o áudio (mono 16 kHz, WAV) fora da thread principal, para a interface
-// nunca travar durante a etapa "Extraindo áudio".
-import { decodeToMono16k, splitIntoChunks } from "@/lib/mediaAudio";
+// Divide o áudio já decodificado em partes e gera os WAV fora da thread principal.
+// A decodificação em si acontece na thread principal, porque AudioContext e
+// OfflineAudioContext não existem dentro de um Web Worker.
+import { splitIntoChunks } from "@/lib/mediaAudio";
 
-type EntradaMsg = { file: File };
+type EntradaMsg = { samples: Float32Array; sampleRate: number };
 
-self.onmessage = async (ev: MessageEvent<EntradaMsg>) => {
+self.onmessage = (ev: MessageEvent<EntradaMsg>) => {
   try {
-    const { file } = ev.data;
-    const samples = await decodeToMono16k(file, (p) =>
-      self.postMessage({ tipo: "progresso", valor: p })
-    );
-    const chunks = splitIntoChunks(samples);
+    const { samples, sampleRate } = ev.data;
+    const chunks = splitIntoChunks(samples, sampleRate);
     self.postMessage({
       tipo: "pronto",
       partes: chunks.map((c) => ({
