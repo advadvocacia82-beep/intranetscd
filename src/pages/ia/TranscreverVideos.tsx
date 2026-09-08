@@ -38,6 +38,7 @@ import {
   iniciarTranscricao,
   tentarNovamente,
   type JobRow,
+  type ParteJob,
 } from "@/lib/transcricaoJob";
 
 import {
