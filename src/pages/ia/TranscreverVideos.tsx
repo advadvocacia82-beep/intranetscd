@@ -38,6 +38,7 @@ import {
   iniciarTranscricao,
   tentarNovamente,
   type JobRow,
+  type ParteJob,
 } from "@/lib/transcricaoJob";
 
 import {
@@ -56,10 +57,12 @@ import {
   Clock,
   Mic,
   ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 const MAX_SECONDS = 3 * 60 * 60; // 3 horas
+const MAX_PARTES = 3; // vídeo longo dividido em até 3 partes de ~1 hora
 const ACCEPT =
   ".mp4,.mov,.avi,.mkv,.webm,.mpeg,.mpg,.mp3,.wav,.m4a,.aac,.ogg,video/*,audio/*";
 
@@ -113,8 +116,9 @@ function hhmmss(totalSeconds: number) {
 }
 
 export default function TranscreverVideos() {
-  const [file, setFile] = useState<File | null>(null);
-  const [duracao, setDuracao] = useState(0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [duracoes, setDuracoes] = useState<number[]>([]);
+  const [modoPartes, setModoPartes] = useState(false);
   const [instrucoes, setInstrucoes] = useState("");
   const [timestamps, setTimestamps] = useState("nenhum");
   const [transcricao, setTranscricao] = useState("");
@@ -127,6 +131,29 @@ export default function TranscreverVideos() {
   const [historico, setHistorico] = useState<HistItem[]>([]);
   const [jobId, setJobId] = useState<string | null>(null);
   const [erroJob, setErroJob] = useState<string | null>(null);
+  const [partesJob, setPartesJob] = useState<ParteJob[]>([]);
+  const [inicioJob, setInicioJob] = useState<number | null>(null);
+
+  const duracaoTotal = duracoes.reduce((s, d) => s + (d || 0), 0);
+  const tamanhoTotal = files.reduce((s, f) => s + f.size, 0);
+
+  // Progresso por trecho e tempo restante estimado
+  const trechosFeitos = partesJob.filter((p) => typeof p.texto === "string").length;
+  const trechosTotal = partesJob.length;
+  const restanteSegundos =
+    inicioJob && trechosFeitos > 0 && trechosTotal > trechosFeitos
+      ? Math.round(
+          ((Date.now() - inicioJob) / 1000 / trechosFeitos) * (trechosTotal - trechosFeitos)
+        )
+      : null;
+
+  /** Progresso de uma das partes do vídeo (arquivo enviado). */
+  const progressoDaParte = (ordem: number) => {
+    const doArquivo = partesJob.filter((p) => (p.arquivoOrdem ?? 1) === ordem);
+    if (!doArquivo.length) return null;
+    const prontos = doArquivo.filter((p) => typeof p.texto === "string").length;
+    return { prontos, total: doArquivo.length, pct: Math.round((prontos / doArquivo.length) * 100) };
+  };
 
 
   const carregarHistorico = async () => {
@@ -141,29 +168,83 @@ export default function TranscreverVideos() {
     carregarHistorico();
   }, []);
 
-  const aceitarArquivo = async (f: File) => {
-    if (f.size > MAX_BYTES) {
-      toast({ title: "Arquivo muito grande", description: "Limite de 2 GB.", variant: "destructive" });
-      return;
-    }
-    const dur = await getMediaDuration(f);
-    if (dur > MAX_SECONDS) {
+  /** Ordena por nome de forma natural: parte1, parte2, parte10 (e não parte1, parte10, parte2). */
+  const ordenarNatural = (lista: File[]) =>
+    [...lista].sort((a, b) =>
+      a.name.localeCompare(b.name, "pt-BR", { numeric: true, sensitivity: "base" })
+    );
+
+  const aceitarArquivos = async (novos: File[]) => {
+    if (!novos.length) return;
+    const limite = modoPartes ? MAX_PARTES : 1;
+    const atuais = modoPartes ? files : [];
+    const atuaisDur = modoPartes ? duracoes : [];
+
+    if (atuais.length >= limite) {
       toast({
-        title: "Duração acima do limite",
-        description: "O limite é de 3 horas por arquivo.",
+        title: "Limite de partes",
+        description: `Você pode enviar até ${MAX_PARTES} partes do mesmo vídeo.`,
         variant: "destructive",
       });
       return;
     }
-    setFile(f);
-    setDuracao(dur);
+
+    const aceitos: File[] = [];
+    const dur: number[] = [];
+    for (const f of novos.slice(0, limite - atuais.length)) {
+      if (f.size > MAX_BYTES) {
+        toast({ title: "Arquivo muito grande", description: `${f.name}: limite de 2 GB.`, variant: "destructive" });
+        continue;
+      }
+      const d = await getMediaDuration(f);
+      if (d > MAX_SECONDS) {
+        toast({
+          title: "Duração acima do limite",
+          description: `${f.name}: o limite é de 3 horas por arquivo.`,
+          variant: "destructive",
+        });
+        continue;
+      }
+      if (atuais.some((x) => x.name === f.name && x.size === f.size)) continue;
+      aceitos.push(f);
+      dur.push(d);
+    }
+    if (!aceitos.length) return;
+
+    // Em modo de partes, a ordem é definida pelo nome do arquivo e pode ser ajustada na tela.
+    const juntos = [...atuais, ...aceitos];
+    const juntosDur = [...atuaisDur, ...dur];
+    if (modoPartes && aceitos.length > 1 && atuais.length === 0) {
+      const ordenados = ordenarNatural(juntos);
+      setFiles(ordenados);
+      setDuracoes(ordenados.map((f) => juntosDur[juntos.indexOf(f)]));
+    } else {
+      setFiles(juntos);
+      setDuracoes(juntosDur);
+    }
     setTranscricao("");
     setModelo(null);
   };
 
+  const moverParte = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= files.length) return;
+    const f = [...files];
+    const d = [...duracoes];
+    [f[i], f[j]] = [f[j], f[i]];
+    [d[i], d[j]] = [d[j], d[i]];
+    setFiles(f);
+    setDuracoes(d);
+  };
+
+  const removerParte = (i: number) => {
+    setFiles(files.filter((_, x) => x !== i));
+    setDuracoes(duracoes.filter((_, x) => x !== i));
+  };
+
   const limpar = () => {
-    setFile(null);
-    setDuracao(0);
+    setFiles([]);
+    setDuracoes([]);
     setTranscricao("");
     setInstrucoes("");
     setModelo(null);
@@ -171,6 +252,8 @@ export default function TranscreverVideos() {
     setFase(null);
     setJobId(null);
     setErroJob(null);
+    setPartesJob([]);
+    setInicioJob(null);
   };
 
   // Acompanha o trabalho em tempo real (com consulta periódica de segurança)
@@ -184,6 +267,7 @@ export default function TranscreverVideos() {
       setFase(job.etapa_msg ?? null);
       if (job.transcricao) setTranscricao(job.transcricao);
       if (job.modelo) setModelo(job.modelo);
+      if (Array.isArray(job.partes)) setPartesJob(job.partes as ParteJob[]);
 
       if (job.status === "concluido") {
         setRodando(false);
@@ -217,7 +301,9 @@ export default function TranscreverVideos() {
     const consultar = async () => {
       const { data } = await supabase
         .from("transcricao_jobs")
-        .select("id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos")
+        .select(
+          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes"
+        )
         .eq("id", jobId)
         .maybeSingle();
       if (data) aplicar(data as unknown as JobRow);
@@ -244,17 +330,20 @@ export default function TranscreverVideos() {
 
 
   const transcrever = async () => {
-    if (!file) return;
+    if (!files.length) return;
     setRodando(true);
     setTranscricao("");
     setErroJob(null);
+    setPartesJob([]);
     setProgresso(3);
+    setInicioJob(Date.now());
     setFase("Preparando o envio");
     try {
-      const id = await iniciarTranscricao(file, {
+      const id = await iniciarTranscricao(modoPartes ? files : files[0], {
         instrucoes,
         timestamps,
-        duracao,
+        duracao: duracaoTotal,
+        duracoes,
         onEtapa: (msg, p) => {
           setFase(msg);
           setProgresso(p);
@@ -387,31 +476,115 @@ export default function TranscreverVideos() {
                 </div>
               </div>
 
-              {file ? (
+              {/* Vídeo longo dividido em partes */}
+              <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                  checked={modoPartes}
+                  disabled={rodando}
+                  onChange={(e) => {
+                    setModoPartes(e.target.checked);
+                    setFiles([]);
+                    setDuracoes([]);
+                  }}
+                />
+                <span>
+                  <span className="text-sm font-medium">Vídeo longo dividido em partes</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Envie até {MAX_PARTES} partes do mesmo vídeo (cerca de 1 hora cada). A intranet
+                    transcreve cada parte, junta os textos na ordem e remove trechos repetidos —
+                    você recebe uma única transcrição.
+                  </span>
+                </span>
+              </label>
+
+              {files.length ? (
                 <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <FileVideo className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{file.name}</p>
+                  {files.map((f, i) => {
+                    const pp = modoPartes ? progressoDaParte(i + 1) : null;
+                    return (
+                      <div key={`${f.name}-${f.size}-${i}`} className="space-y-1.5">
+                        <div className="flex items-start gap-3">
+                          <FileVideo className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium truncate">
+                              {modoPartes && <span className="text-primary">Parte {i + 1} · </span>}
+                              {f.name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {formatBytes(f.size)} ·{" "}
+                              {duracoes[i] ? formatDuration(duracoes[i]) : "duração indisponível"}
+                              {pp ? ` · ${pp.prontos}/${pp.total} trechos (${pp.pct}%)` : ""}
+                            </p>
+                          </div>
+                          {modoPartes && files.length > 1 && (
+                            <div className="flex flex-col">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-6"
+                                onClick={() => moverParte(i, -1)}
+                                disabled={rodando || i === 0}
+                                aria-label="Mover parte para cima"
+                              >
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-6"
+                                onClick={() => moverParte(i, 1)}
+                                disabled={rodando || i === files.length - 1}
+                                aria-label="Mover parte para baixo"
+                              >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => (modoPartes ? removerParte(i) : limpar())}
+                            disabled={rodando}
+                            aria-label="Remover arquivo"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        {pp && <Progress value={pp.pct} className="h-1" />}
+                      </div>
+                    );
+                  })}
+
+                  {modoPartes && (
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
                       <p className="text-[11px] text-muted-foreground">
-                        {formatBytes(file.size)} · {duracao ? formatDuration(duracao) : "duração indisponível"}
+                        {files.length} de {MAX_PARTES} partes · {formatBytes(tamanhoTotal)}
+                        {duracaoTotal ? ` · ${formatDuration(duracaoTotal)} no total` : ""}
                       </p>
+                      {files.length < MAX_PARTES && !rodando && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          onClick={() => document.getElementById("transcricao-upload")?.click()}
+                        >
+                          Adicionar parte
+                        </Button>
+                      )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
-                      onClick={limpar}
-                      disabled={rodando}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
+                  )}
+
                   {(rodando || progresso > 0) && (
                     <div className="space-y-1">
                       <Progress value={progresso} className="h-1.5" />
                       <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                        <Loader2 className="w-3 h-3 animate-spin" /> {fase ?? "Processando"} {progresso}%
+                        <Loader2 className="w-3 h-3 animate-spin" /> {fase ?? "Processando"}{" "}
+                        {progresso}%
+                        {trechosTotal > 0 ? ` · ${trechosFeitos}/${trechosTotal} trechos` : ""}
+                        {restanteSegundos ? ` · faltam ~${formatDuration(restanteSegundos)}` : ""}
                       </p>
                     </div>
                   )}
@@ -426,8 +599,8 @@ export default function TranscreverVideos() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDragging(false);
-                    const f = e.dataTransfer.files?.[0];
-                    if (f) aceitarArquivo(f);
+                    const lista = Array.from(e.dataTransfer.files ?? []);
+                    if (lista.length) aceitarArquivos(modoPartes ? lista : [lista[0]]);
                   }}
                   onClick={() => document.getElementById("transcricao-upload")?.click()}
                   className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${
@@ -437,8 +610,14 @@ export default function TranscreverVideos() {
                   }`}
                 >
                   <Upload className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                  <p className="text-sm font-medium">Arraste o arquivo aqui</p>
-                  <p className="text-[11px] text-muted-foreground mt-1">ou clique para selecionar</p>
+                  <p className="text-sm font-medium">
+                    {modoPartes ? "Arraste as partes aqui" : "Arraste o arquivo aqui"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    {modoPartes
+                      ? `ou clique para selecionar até ${MAX_PARTES} partes na ordem`
+                      : "ou clique para selecionar"}
+                  </p>
                 </div>
               )}
 
@@ -446,10 +625,11 @@ export default function TranscreverVideos() {
                 id="transcricao-upload"
                 type="file"
                 accept={ACCEPT}
+                multiple={modoPartes}
                 className="hidden"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) aceitarArquivo(f);
+                  const lista = Array.from(e.target.files ?? []);
+                  if (lista.length) aceitarArquivos(modoPartes ? lista : [lista[0]]);
                   e.target.value = "";
                 }}
               />
@@ -486,7 +666,7 @@ export default function TranscreverVideos() {
                     <Upload className="w-4 h-4 mr-1.5" /> Enviar
                   </label>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={limpar} disabled={rodando || !file}>
+                <Button variant="ghost" size="sm" onClick={limpar} disabled={rodando || !files.length}>
                   <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
                 {rodando ? (
@@ -498,14 +678,20 @@ export default function TranscreverVideos() {
                     <Wand2 className="w-4 h-4 mr-1.5" /> Tentar novamente
                   </Button>
                 ) : (
-                  <Button size="sm" className="ml-auto shadow-sm" onClick={transcrever} disabled={!file}>
+                  <Button
+                    size="sm"
+                    className="ml-auto shadow-sm"
+                    onClick={transcrever}
+                    disabled={!files.length}
+                  >
                     <Mic className="w-4 h-4 mr-1.5" /> Transcrever
                   </Button>
                 )}
               </div>
               {erroJob && (
                 <p className="text-[11px] text-destructive">
-                  {erroJob} — você pode tentar novamente sem reenviar o arquivo.
+                  {erroJob} — ao tentar novamente, apenas os trechos que faltam são refeitos; o que
+                  já foi transcrito é mantido.
                 </p>
               )}
             </Card>
