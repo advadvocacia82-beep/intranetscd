@@ -10,7 +10,10 @@ const corsHeaders = {
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 
 const FILE_FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,parents,trashed,owners(displayName,emailAddress)";
-const LIST_FIELDS = `nextPageToken,files(${FILE_FIELDS})`;
+// Listagem só com metadados leves: sem "owners", que obriga o Drive a resolver
+// permissões de cada arquivo e é a parte mais lenta da resposta.
+const LIST_FILE_FIELDS = "id,name,mimeType,size,modifiedTime,iconLink,thumbnailLink,webViewLink,parents,trashed";
+const LIST_FIELDS = `nextPageToken,files(${LIST_FILE_FIELDS})`;
 
 async function gfetch(token: string, path: string, init: RequestInit = {}) {
   const res = await fetch(`${DRIVE_API}${path}`, {
