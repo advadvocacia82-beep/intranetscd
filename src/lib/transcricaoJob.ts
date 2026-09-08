@@ -50,7 +50,7 @@ function extrairAudio(
       return;
     }
     const finalizar = () => worker.terminate();
-    worker.onmessage = (ev: MessageEvent<any>) => {
+    worker.onmessage = (ev: MessageEvent) => {
       const d = ev.data;
       if (d?.tipo === "progresso") onProgresso(Number(d.valor) || 0);
       else if (d?.tipo === "pronto") {
