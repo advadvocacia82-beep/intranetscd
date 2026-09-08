@@ -271,7 +271,9 @@ Deno.serve(async (req) => {
         });
       }
 
-      const auto = params.apply !== false && cls.confidence >= CONFIDENCE_AUTO;
+      // Só move/cria subpasta quando o usuário pediu expressamente (apply === true).
+      // Sem isso, a pasta escolhida no upload é definitiva.
+      const auto = params.apply === true && cls.confidence >= CONFIDENCE_AUTO;
       if (!auto) {
         await sb.from("drive_classification_log").update({
           status: "needs_review",
