@@ -13763,6 +13763,90 @@ export type Database = {
         }
         Relationships: []
       }
+      transcricao_jobs: {
+        Row: {
+          arquivo_nome: string
+          arquivo_tamanho: number | null
+          cancelado: boolean
+          concluido_at: string | null
+          created_at: string
+          duracao_segundos: number | null
+          erro: string | null
+          etapa_msg: string | null
+          historico_id: string | null
+          id: string
+          instrucoes: string | null
+          mime: string | null
+          modelo: string | null
+          origem: string
+          parte_atual: number
+          partes: Json
+          progresso: number
+          status: string
+          tempos: Json
+          tentativas: number
+          timestamps_modo: string
+          total_partes: number
+          transcricao: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          arquivo_nome: string
+          arquivo_tamanho?: number | null
+          cancelado?: boolean
+          concluido_at?: string | null
+          created_at?: string
+          duracao_segundos?: number | null
+          erro?: string | null
+          etapa_msg?: string | null
+          historico_id?: string | null
+          id?: string
+          instrucoes?: string | null
+          mime?: string | null
+          modelo?: string | null
+          origem?: string
+          parte_atual?: number
+          partes?: Json
+          progresso?: number
+          status?: string
+          tempos?: Json
+          tentativas?: number
+          timestamps_modo?: string
+          total_partes?: number
+          transcricao?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          arquivo_nome?: string
+          arquivo_tamanho?: number | null
+          cancelado?: boolean
+          concluido_at?: string | null
+          created_at?: string
+          duracao_segundos?: number | null
+          erro?: string | null
+          etapa_msg?: string | null
+          historico_id?: string | null
+          id?: string
+          instrucoes?: string | null
+          mime?: string | null
+          modelo?: string | null
+          origem?: string
+          parte_atual?: number
+          partes?: Json
+          progresso?: number
+          status?: string
+          tempos?: Json
+          tentativas?: number
+          timestamps_modo?: string
+          total_partes?: number
+          transcricao?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       transcricoes_historico: {
         Row: {
           arquivo_nome: string
