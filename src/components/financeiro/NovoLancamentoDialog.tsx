@@ -16,7 +16,6 @@ import { Loader2, Receipt, ArrowDownCircle, ArrowUpCircle, Zap, FileText, Search
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
-import { openAsaasInstallmentBooklet } from "@/lib/asaas-pdf";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCentrosCusto } from "@/hooks/useFinanceiro";
@@ -670,8 +669,6 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         return;
       }
 
-      const installmentId = chargeData?.charge?.installment_id;
-      const fallbackLink = chargeData?.charge?.bank_slip_url || chargeData?.charge?.invoice_url;
       const parcelas: Array<{ asaas_id: string; due_date: string; value: number }> =
         chargeData?.installment_charges?.length
           ? chargeData.installment_charges
@@ -707,19 +704,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
       qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
 
-      if (installmentId) {
-        toast.success(`Carnê com ${parcelas.length || numParcelas} parcelas gerado! Abrindo PDF...`);
-        await openAsaasInstallmentBooklet({
-          installmentId,
-          clienteNome: selectedClient.name,
-          qtdParcelas: parcelas.length || numParcelas,
-        });
-      } else if (fallbackLink) {
-        toast.success(`Carnê gerado. Abrindo cobrança disponível...`);
-        window.open(fallbackLink, "_blank", "noopener,noreferrer");
-      } else {
-        toast.success(`Carnê com ${numParcelas} parcelas gerado.`);
-      }
+      toast.success(
+        `Carnê com ${parcelas.length || numParcelas} parcelas gerado. Use “Imprimir carnê” para conferir os vencimentos antes de baixar.`,
+      );
       onSaved?.();
       onOpenChange(false);
 
