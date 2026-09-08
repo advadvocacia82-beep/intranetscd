@@ -5,7 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
 import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
-import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
+import { asaasLerBinario, asaasLerUrlBinario } from "../_shared/asaas-leitura.ts";
 import {
   buscarCustomer,
   buscarPayment,
@@ -51,8 +51,9 @@ function validaCompleto(p: Record<string, unknown>) {
 async function baixarPdfOficial(payment: Record<string, unknown>) {
   const url = typeof payment.bankSlipUrl === "string" ? payment.bankSlipUrl : "";
   if (!url) return null;
-  const path = url.replace("https://api.asaas.com/v3", "");
-  const response = await asaasLerBinario(path);
+  const response = url.startsWith("https://api.asaas.com/v3/")
+    ? await asaasLerBinario(url.replace("https://api.asaas.com/v3", ""))
+    : await asaasLerUrlBinario(url);
   if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/pdf")) {
     return null;
   }

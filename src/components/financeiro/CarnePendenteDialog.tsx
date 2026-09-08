@@ -128,7 +128,9 @@ export default function CarnePendenteDialog({
           <DialogDescription>
             {carregando
               ? "Consultando as cobranças originais no Asaas. Nenhuma nova cobrança será criada."
-              : "Somente parcelas pendentes e vencidas confirmadas no Asaas. Desmarcar não cancela nada."}
+              : modo === "completo"
+                ? "Todas as parcelas válidas são conferidas pelo próprio ID no Asaas. Desmarcar não cancela nada."
+                : "Somente parcelas pendentes e vencidas confirmadas no Asaas. Desmarcar não cancela nada."}
           </DialogDescription>
         </DialogHeader>
 
@@ -164,7 +166,7 @@ export default function CarnePendenteDialog({
 
             {preview.parcelas.length === 0 ? (
               <p className="rounded-lg border border-border/60 p-3 text-sm text-muted-foreground">
-                Nenhuma parcela pendente ou vencida neste carnê — nada a imprimir.
+                Nenhuma parcela elegível neste carnê — nada a imprimir.
               </p>
             ) : (
               <div className="max-h-72 space-y-1 overflow-y-auto">

@@ -10,7 +10,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
 import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
-import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
+import { asaasLerBinario, asaasLerUrlBinario } from "../_shared/asaas-leitura.ts";
 import {
   avaliarParcela,
   buscarPayment,
@@ -202,9 +202,9 @@ Deno.serve(async (req) => {
   // 5) Baixa o PDF oficial atual da própria cobrança.
   let pdfBytes: ArrayBuffer | null = null;
   try {
-    const res = await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""), {
-      method: "GET",
-    });
+    const res = bankSlipUrl.startsWith("https://api.asaas.com/v3/")
+      ? await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""))
+      : await asaasLerUrlBinario(bankSlipUrl);
     if (res.ok && res.headers.get("content-type")?.includes("application/pdf")) {
       pdfBytes = await res.arrayBuffer();
     }
