@@ -42,6 +42,7 @@ import {
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
 import { maskCPF } from "@/lib/masks";
 import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
+import LocalizarClienteDialog from "@/components/arquivos/LocalizarClienteDialog";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
@@ -526,7 +527,18 @@ export default function ArquivosEscritorio() {
 
       {/* Diálogos */}
       <NewFolderDialog open={openNewFolder} onOpenChange={setOpenNewFolder} parentId={currentFolder.id} />
-      <NewClientFolderDialog open={openNewClient} onOpenChange={setOpenNewClient} parentId={currentFolder.id} />
+      <LocalizarClienteDialog
+        open={openNewClient}
+        onOpenChange={setOpenNewClient}
+        parentId={official.data?.folderId || currentFolder.id}
+        onAbrirPasta={(pasta) => {
+          setView("files");
+          setStack((s) => {
+            const base = s.filter((f) => f.id !== pasta.id);
+            return [...base, pasta];
+          });
+        }}
+      />
       <UploadDialog
         open={openUpload}
         onOpenChange={setOpenUpload}
@@ -897,97 +909,8 @@ function NewFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOp
   );
 }
 
-function NewClientFolderDialog({ open, onOpenChange, parentId }: { open: boolean; onOpenChange: (v: boolean) => void; parentId: string }) {
-  const [name, setName] = useState("");
-  const [cpf, setCpf] = useState("");
-  const [showSugestoes, setShowSugestoes] = useState(false);
-  const create = useCreateClientFolder();
-  const clients = useAdvboxClientsLocal({ search: name, pageSize: 8 });
-
-  const sugestoes = (clients.data?.data ?? []).filter(
-    (c: any) => c.name && c.name.toLowerCase().includes(name.trim().toLowerCase()),
-  );
-
-  function selecionarCliente(c: any) {
-    setName(c.name || "");
-    const doc = String(c.document || "").replace(/\D/g, "");
-    setCpf(doc ? maskCPF(doc) : "");
-    setShowSugestoes(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Nova pasta de cliente</DialogTitle>
-          <DialogDescription>
-            Será criada a pasta <code>"Nome - CPF"</code> com 8 subpastas:
-            Contratos, Procuração, Documentos, Processo, Petições, Sentenças, Recursos, Financeiro.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          {/* Nome com autocomplete de clientes do ADVBox */}
-          <div className="relative">
-            <Input
-              placeholder="Nome do cliente (digite para buscar)"
-              value={name}
-              onChange={(e) => { setName(e.target.value); setShowSugestoes(true); }}
-              onFocus={() => setShowSugestoes(true)}
-              onBlur={() => setTimeout(() => setShowSugestoes(false), 200)}
-              autoFocus
-            />
-            {showSugestoes && name.trim().length >= 2 && (
-              <div className="absolute z-50 mt-1 w-full rounded-lg border bg-popover shadow-md max-h-56 overflow-auto">
-                {clients.isLoading ? (
-                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3 w-3 animate-spin" /> Buscando clientes…
-                  </div>
-                ) : sugestoes.length === 0 ? (
-                  <div className="px-3 py-2 text-xs text-muted-foreground">
-                    Nenhum cliente encontrado. O nome será usado como digitado.
-                  </div>
-                ) : (
-                  sugestoes.map((c: any) => {
-                    const doc = String(c.document || "").replace(/\D/g, "");
-                    return (
-                      <button
-                        key={c.advbox_id ?? c.id ?? c.name}
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => selecionarCliente(c)}
-                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted transition-colors"
-                      >
-                        <span className="truncate">{c.name}</span>
-                        <span className={cn("text-xs shrink-0", doc ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
-                          {doc ? maskCPF(doc) : "CPF pendente"}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </div>
-          <Input placeholder="CPF" value={cpf} onChange={(e) => setCpf(maskCPF(e.target.value))} maxLength={14} />
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button
-            onClick={async () => {
-              if (!name.trim() || !cpf.trim()) return;
-              await create.mutateAsync({ clientName: name.trim(), cpf: cpf.trim(), parentId });
-              setName(""); setCpf(""); onOpenChange(false);
-            }}
-            disabled={create.isPending}
-          >
-            {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Criar pasta de cliente
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+/* A pasta de cliente agora é resolvida pelo diálogo "Localizar cliente"
+   (src/components/arquivos/LocalizarClienteDialog.tsx). */
 
 type UploadItem = {
   name: string;
