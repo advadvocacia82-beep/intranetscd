@@ -29,13 +29,17 @@ import { supabase } from "@/integrations/supabase/client";
 import { exportHumanizadoPdf, exportHumanizadoWord, stampFileName } from "@/lib/humanizador-utils";
 import {
   countWords,
-  decodeToMono16k,
   formatBytes,
   formatDuration,
   getMediaDuration,
-  joinTranscripts,
-  splitIntoChunks,
 } from "@/lib/mediaAudio";
+import {
+  cancelarTranscricao,
+  iniciarTranscricao,
+  tentarNovamente,
+  type JobRow,
+} from "@/lib/transcricaoJob";
+
 import {
   Copy,
   Trash2,
@@ -121,7 +125,9 @@ export default function TranscreverVideos() {
   const [posLoading, setPosLoading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [historico, setHistorico] = useState<HistItem[]>([]);
-  const cancelRef = useRef(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [erroJob, setErroJob] = useState<string | null>(null);
+
 
   const carregarHistorico = async () => {
     const { data } = await supabase
@@ -163,130 +169,127 @@ export default function TranscreverVideos() {
     setModelo(null);
     setProgresso(0);
     setFase(null);
+    setJobId(null);
+    setErroJob(null);
   };
 
-  const salvarHistorico = async (texto: string, mod: string | null, segundos: number, status: string) => {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user || !file) return;
-    await supabase.from("transcricoes_historico").insert({
-      user_id: userData.user.id,
-      arquivo_nome: file.name,
-      arquivo_tamanho: file.size,
-      duracao_segundos: duracao || null,
-      tempo_processamento_segundos: segundos,
-      palavras: countWords(texto),
-      modelo: mod,
-      status,
-      instrucoes: instrucoes || null,
-      timestamps_modo: timestamps,
-      transcricao: texto,
-    });
-    carregarHistorico();
-  };
+  // Acompanha o trabalho em tempo real (com consulta periódica de segurança)
+  useEffect(() => {
+    if (!jobId) return;
+    let ativo = true;
+
+    const aplicar = (job: JobRow) => {
+      if (!ativo) return;
+      setProgresso(job.progresso ?? 0);
+      setFase(job.etapa_msg ?? null);
+      if (job.transcricao) setTranscricao(job.transcricao);
+      if (job.modelo) setModelo(job.modelo);
+
+      if (job.status === "concluido") {
+        setRodando(false);
+        setFase(null);
+        carregarHistorico();
+        toast({
+          title: "Transcrição concluída",
+          description: `${countWords(job.transcricao ?? "")} palavras.`,
+        });
+        setJobId(null);
+      } else if (job.status === "erro") {
+        setRodando(false);
+        setErroJob(job.erro ?? "Erro desconhecido");
+        setFase(null);
+        toast({
+          title: "Falha na transcrição",
+          description: job.erro ?? "Erro desconhecido",
+          variant: "destructive",
+        });
+      } else if (job.status === "cancelado") {
+        setRodando(false);
+        setFase(null);
+        setProgresso(0);
+        setJobId(null);
+        toast({ title: "Transcrição cancelada" });
+      } else {
+        setRodando(true);
+      }
+    };
+
+    const consultar = async () => {
+      const { data } = await supabase
+        .from("transcricao_jobs")
+        .select("id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos")
+        .eq("id", jobId)
+        .maybeSingle();
+      if (data) aplicar(data as unknown as JobRow);
+    };
+
+    const canal = supabase
+      .channel(`transcricao-job-${jobId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "transcricao_jobs", filter: `id=eq.${jobId}` },
+        (payload) => aplicar(payload.new as unknown as JobRow)
+      )
+      .subscribe();
+
+    consultar();
+    const timer = setInterval(consultar, 5000);
+
+    return () => {
+      ativo = false;
+      clearInterval(timer);
+      supabase.removeChannel(canal);
+    };
+  }, [jobId]);
+
 
   const transcrever = async () => {
     if (!file) return;
-    cancelRef.current = false;
     setRodando(true);
     setTranscricao("");
-    const inicio = Date.now();
-
+    setErroJob(null);
+    setProgresso(3);
+    setFase("Preparando o envio");
     try {
-      setFase("Extraindo áudio...");
-      setProgresso(10);
-      const samples = await decodeToMono16k(file, setProgresso);
-      if (cancelRef.current) throw new Error("__cancelado__");
-
-      const chunks = splitIntoChunks(samples);
-      setFase("Transcrevendo...");
-      setProgresso(0);
-
-      const partes: string[] = [];
-      let modeloUsado: string | null = null;
-
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-      for (let i = 0; i < chunks.length; i++) {
-        if (cancelRef.current) throw new Error("__cancelado__");
-        const c = chunks[i];
-
-        let data: any = null;
-        const esperas = [4000, 10000, 20000, 40000];
-        for (let tentativa = 0; ; tentativa++) {
-          if (cancelRef.current) throw new Error("__cancelado__");
-          const fd = new FormData();
-          fd.append("audio", c.blob, `parte-${i}.wav`);
-          const res = await supabase.functions.invoke("transcrever-midia", { body: fd });
-          let msg = "";
-          if (res.error) {
-            msg = await getEdgeFunctionErrorMessage(res.error, "Falha ao transcrever parte do áudio");
-          } else if ((res.data as any)?.error) {
-            msg = (res.data as any).error;
-          } else {
-            data = res.data;
-            break;
-          }
-          const limite = /limite|429|rate/i.test(msg);
-          if (limite && tentativa < esperas.length) {
-            const espera = esperas[tentativa];
-            setFase(`Serviço de IA ocupado — nova tentativa automática em ${Math.round(espera / 1000)}s (parte ${i + 1}/${chunks.length})`);
-            await sleep(espera);
-            setFase(`Transcrevendo parte ${i + 1} de ${chunks.length}...`);
-            continue;
-          }
-          throw new Error(msg);
-        }
-
-        let texto = ((data as any)?.text ?? "").trim();
-        modeloUsado = (data as any)?.modelo ?? modeloUsado;
-        if (texto && timestamps !== "nenhum" && chunks.length > 1) {
-          texto = `[${hhmmss(c.startSeconds)}] ${texto}`;
-        }
-        partes.push(texto);
-        setProgresso(Math.round(((i + 1) / chunks.length) * 100));
-        setTranscricao(joinTranscripts(partes));
-        if (i < chunks.length - 1) await sleep(1500);
-      }
-
-
-      let final = joinTranscripts(partes);
-      if (!final) throw new Error("Não foi possível reconhecer áudio neste arquivo.");
-
-      setFase("Corrigindo texto...");
-      setProgresso(60);
-      try {
-        const { data, error } = await supabase.functions.invoke("transcricao-pos-processar", {
-          body: { texto: final, acao: "limpar", instrucoes, timestamps },
-        });
-        if (!error && (data as any)?.resultado) final = (data as any).resultado;
-      } catch {
-        /* mantém a transcrição bruta se a correção falhar */
-      }
-
-      setFase("Finalizando...");
-      setProgresso(95);
-      setTranscricao(final);
-      setModelo(modeloUsado);
-      const segundos = Math.round((Date.now() - inicio) / 1000);
-      await salvarHistorico(final, modeloUsado, segundos, "concluida");
-      setProgresso(100);
-      toast({ title: "Transcrição concluída", description: `${countWords(final)} palavras em ${segundos}s.` });
-    } catch (e: any) {
-      if (e?.message === "__cancelado__") {
-        toast({ title: "Transcrição cancelada" });
-      } else {
-        toast({
-          title: "Falha na transcrição",
-          description: e?.message ?? "Erro desconhecido",
-          variant: "destructive",
-        });
-      }
-    } finally {
+      const id = await iniciarTranscricao(file, {
+        instrucoes,
+        timestamps,
+        duracao,
+        onEtapa: (msg, p) => {
+          setFase(msg);
+          setProgresso(p);
+        },
+      });
+      setJobId(id);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro desconhecido";
       setRodando(false);
       setFase(null);
-      setTimeout(() => setProgresso(0), 600);
+      setProgresso(0);
+      setErroJob(msg);
+
+      toast({
+        title: "Falha na transcrição",
+        description: msg,
+        variant: "destructive",
+      });
     }
   };
+
+  const cancelar = async () => {
+    if (!jobId) return;
+    await cancelarTranscricao(jobId);
+    setFase("Cancelando...");
+  };
+
+  const retentar = async () => {
+    if (!jobId) return;
+    setErroJob(null);
+    setRodando(true);
+    setFase("Retomando a transcrição");
+    await tentarNovamente(jobId);
+  };
+
 
   const posProcessar = async (acao: string, label: string) => {
     if (!transcricao.trim()) return;
@@ -487,13 +490,12 @@ export default function TranscreverVideos() {
                   <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
                 {rodando ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="ml-auto"
-                    onClick={() => (cancelRef.current = true)}
-                  >
+                  <Button size="sm" variant="destructive" className="ml-auto" onClick={cancelar}>
                     <X className="w-4 h-4 mr-1.5" /> Cancelar
+                  </Button>
+                ) : erroJob && jobId ? (
+                  <Button size="sm" className="ml-auto shadow-sm" onClick={retentar}>
+                    <Wand2 className="w-4 h-4 mr-1.5" /> Tentar novamente
                   </Button>
                 ) : (
                   <Button size="sm" className="ml-auto shadow-sm" onClick={transcrever} disabled={!file}>
@@ -501,6 +503,11 @@ export default function TranscreverVideos() {
                   </Button>
                 )}
               </div>
+              {erroJob && (
+                <p className="text-[11px] text-destructive">
+                  {erroJob} — você pode tentar novamente sem reenviar o arquivo.
+                </p>
+              )}
             </Card>
 
             {/* Painel direito */}
