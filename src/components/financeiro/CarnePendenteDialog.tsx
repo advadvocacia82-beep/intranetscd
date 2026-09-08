@@ -83,7 +83,7 @@ export default function CarnePendenteDialog({
       setSelecionadas([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, paymentId, installmentId]);
+  }, [open, paymentId, installmentId, modo]);
 
   const alternar = (id: string) =>
     setSelecionadas((atual) =>
@@ -108,9 +108,7 @@ export default function CarnePendenteDialog({
         modo,
         acao: tipo,
       });
-      toast.success(
-        `Carnê pendente gerado com ${selecionadas.length} parcela(s). Nenhuma cobrança nova foi criada.`,
-      );
+      toast.success(`${modo === "completo" ? "Carnê completo" : "Carnê pendente"} gerado com ${selecionadas.length} parcela(s). Nenhuma cobrança nova foi criada.`);
       if (tipo === "baixar") onOpenChange(false);
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível gerar o carnê pendente agora.", {
