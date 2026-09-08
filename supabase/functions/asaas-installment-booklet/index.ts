@@ -11,7 +11,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
-import { asaasFetchBinary, AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
 import {
   assinaturaCarne,
   buscarPayment,
@@ -195,7 +196,7 @@ Deno.serve(async (req) => {
   // 5) PDF oficial do carnê na API do Asaas
   let pdfBytes: ArrayBuffer | null = null;
   try {
-    const res = await asaasFetchBinary(
+    const res = await asaasLerBinario(
       `/installments/${encodeURIComponent(installmentId)}/paymentBook`,
       { method: "GET" },
     );
