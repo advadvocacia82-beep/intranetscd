@@ -4,7 +4,7 @@
 //
 // Nunca logamos dados sensíveis completos (CPF, linha digitável, Pix).
 
-import { asaasFetch } from "./asaas-client.ts";
+import { asaasLer } from "./asaas-leitura.ts";
 
 export const PAID_GATEWAY = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
 export const DEAD_GATEWAY = ["DELETED", "REFUNDED", "CHARGEBACK", "REPROVED", "REFUND_REQUESTED"];
@@ -25,7 +25,7 @@ export interface GatewayCharge {
 
 /** Consulta a cobrança real pelo ID. 404 → found=false (cobrança inexistente). */
 export async function buscarCobrancaGateway(asaasId: string): Promise<GatewayCharge> {
-  const res = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}`);
+  const res = await asaasLer(`/payments/${encodeURIComponent(asaasId)}`);
   if (res.status === 404) return { found: false, status: 404, payment: null };
   if (!res.ok) {
     const err: any = new Error("Não foi possível consultar a cobrança no provedor financeiro.");
@@ -38,7 +38,7 @@ export async function buscarCobrancaGateway(asaasId: string): Promise<GatewayCha
 /** Linha digitável / código de barras do boleto (silencioso quando indisponível). */
 export async function buscarLinhaDigitavel(asaasId: string) {
   try {
-    const res = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}/identificationField`);
+    const res = await asaasLer(`/payments/${encodeURIComponent(asaasId)}/identificationField`);
     if (!res.ok) return { identificationField: null, barCode: null };
     return {
       identificationField: res.data?.identificationField ?? null,
@@ -52,7 +52,7 @@ export async function buscarLinhaDigitavel(asaasId: string) {
 /** QR Code + Pix copia e cola. */
 export async function buscarPix(asaasId: string) {
   try {
-    const res = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}/pixQrCode`);
+    const res = await asaasLer(`/payments/${encodeURIComponent(asaasId)}/pixQrCode`);
     if (!res.ok) return { payload: null, encodedImage: null };
     return {
       payload: res.data?.payload ?? null,

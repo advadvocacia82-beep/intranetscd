@@ -32,7 +32,7 @@ async function getSessionToken() {
   return accessToken;
 }
 
-export async function openPdfFromEdgeFunction(
+export async function fetchPdfFromEdgeFunction(
   functionName: string,
   body: Record<string, unknown>,
   filename: string,
@@ -69,7 +69,15 @@ export async function openPdfFromEdgeFunction(
     throw new Error(message);
   }
 
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function openPdfFromEdgeFunction(
+  functionName: string,
+  body: Record<string, unknown>,
+  filename: string,
+) {
+  const blob = await fetchPdfFromEdgeFunction(functionName, body, filename);
   const url = URL.createObjectURL(blob);
 
   // Abrir aba com `blob:` é frequentemente barrado por extensões/bloqueadores
@@ -84,6 +92,38 @@ export async function openPdfFromEdgeFunction(
   link.remove();
 
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function previewPdfFromEdgeFunction(
+  functionName: string,
+  body: Record<string, unknown>,
+  filename: string,
+) {
+  const blob = await fetchPdfFromEdgeFunction(functionName, body, filename);
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener,noreferrer");
+  window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+}
+
+export async function printPdfFromEdgeFunction(
+  functionName: string,
+  body: Record<string, unknown>,
+  filename: string,
+) {
+  const blob = await fetchPdfFromEdgeFunction(functionName, body, filename);
+  const url = URL.createObjectURL(blob);
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  frame.src = url;
+  frame.onload = () => {
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    window.setTimeout(() => {
+      frame.remove();
+      URL.revokeObjectURL(url);
+    }, 60_000);
+  };
+  document.body.appendChild(frame);
 }
 
 /**

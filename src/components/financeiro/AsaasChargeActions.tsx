@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaasCharge";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { openAsaasInstallmentBooklet, openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
 import CarnePendenteDialog from "@/components/financeiro/CarnePendenteDialog";
 import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
@@ -59,6 +59,7 @@ export default function AsaasChargeActions({ row }: Props) {
   const [popOpen, setPopOpen] = useState(false);
   const [segundaViaOpen, setSegundaViaOpen] = useState(false);
   const [carnePendenteOpen, setCarnePendenteOpen] = useState(false);
+  const [carneCompletoOpen, setCarneCompletoOpen] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -71,7 +72,6 @@ export default function AsaasChargeActions({ row }: Props) {
   const [carnePrimeiroVenc, setCarnePrimeiroVenc] = useState<string>(row.data_vencimento || "");
   const [confirmando, setConfirmando] = useState(false);
   const [loadingAdvbox, setLoadingAdvbox] = useState(false);
-  const [printingCarnet, setPrintingCarnet] = useState(false);
   const [printingSlip, setPrintingSlip] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const qc = useQueryClient();
@@ -145,37 +145,9 @@ export default function AsaasChargeActions({ row }: Props) {
     );
     const parcelaDoMes: any = escolha.parcela;
 
-    const printCarnetCompleto = async () => {
-      const rootChargeId =
-        row.asaas_charge_id ??
-        parcelaDoMes?.asaas_charge_id ??
-        carneCharges[0]?.asaas_charge_id;
-      if (!rootChargeId) {
-        toast.error("Nenhuma cobrança principal do carnê foi encontrada.");
-        return;
-      }
-
-      setPrintingCarnet(true);
-      try {
-        // O carnê é resolvido ao vivo no Asaas a partir desta parcela — sem
-        // depender de identificador guardado no cache local.
-        await openAsaasInstallmentBooklet({
-          paymentId: rootChargeId,
-          clienteNome: row.cliente_nome,
-          qtdParcelas: carneCharges.length,
-          lancamentoId: row.id,
-        });
-        toast.success("Carnê completo confirmado no Asaas e baixado.");
-      } catch (e: any) {
-        toast.error(e.message || "Não foi possível abrir o PDF do carnê.", { duration: 9000 });
-      } finally {
-        setPrintingCarnet(false);
-      }
-    };
-
     const rootChargeId =
       row.asaas_charge_id ?? parcelaDoMes?.asaas_charge_id ?? carneCharges[0]?.asaas_charge_id ?? null;
-    const busy = printingCarnet || printingSlip;
+    const busy = printingSlip;
     return (
       <>
         <DropdownMenu>
@@ -219,7 +191,7 @@ export default function AsaasChargeActions({ row }: Props) {
                 </span>
               </div>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={printCarnetCompleto} disabled={busy}>
+            <DropdownMenuItem onClick={() => setCarneCompletoOpen(true)} disabled={busy || !rootChargeId}>
               <FileText className="h-4 w-4 mr-2" />
               <div className="flex flex-col">
                 <span>Imprimir carnê completo</span>
@@ -246,6 +218,15 @@ export default function AsaasChargeActions({ row }: Props) {
           paymentId={rootChargeId}
           lancamentoId={row.id}
           clienteNome={row.cliente_nome}
+          modo="pendente"
+        />
+        <CarnePendenteDialog
+          open={carneCompletoOpen}
+          onOpenChange={setCarneCompletoOpen}
+          paymentId={rootChargeId}
+          lancamentoId={row.id}
+          clienteNome={row.cliente_nome}
+          modo="completo"
         />
       </>
     );
@@ -627,13 +608,7 @@ export default function AsaasChargeActions({ row }: Props) {
                   multa_percent: parseFloat(multaPct.replace(",", ".")) || undefined,
                   juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
                 });
-                if (result?.installmentId) {
-                  await openAsaasInstallmentBooklet({
-                    installmentId: result.installmentId,
-                    clienteNome: nome.trim() || "cliente",
-                    qtdParcelas: qtdNum,
-                  });
-                }
+                if (result?.installmentId) toast.success("Carnê criado. Use Imprimir carnê para conferir as parcelas antes do PDF.");
                 setPopOpen(false);
               } finally {
                 setConfirmando(false);

@@ -5,24 +5,20 @@
 // - O identificador é o payment_id. Nada de buscar por nome/valor/vencimento/mês.
 // - Consulta AO VIVO no Asaas antes de qualquer coisa; nada de link salvo antigo.
 // - Bloqueia parcela paga, cancelada, excluída, estornada ou inexistente.
-// - Cache do PDF é invalidado por assinatura (status + vencimento + valor + tipo),
-//   então a virada do mês nunca devolve o PDF de outro estado da parcela.
-// - Sem fallback para PDF antigo: se não der para obter o PDF atual, devolve erro.
+// - Sem cache e sem fallback: baixa sempre o PDF oficial da cobrança consultada.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
 import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
 import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
 import {
-  assinaturaParcela,
   avaliarParcela,
   buscarPayment,
   conferirIdentidade,
-  hashCurto,
   logDocumento,
+  registrarInconsistencia,
 } from "../_shared/asaas-documento.ts";
 
-const BUCKET = "asaas-booklets";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -31,7 +27,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string, cacheStatus: "HIT" | "MISS") {
+function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string) {
   return new Response(bytes, {
     status: 200,
     headers: {
@@ -39,7 +35,7 @@ function pdfResponse(bytes: ArrayBuffer | Uint8Array, filename: string, cacheSta
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="${filename}"`,
       "Cache-Control": "no-store",
-      "X-Cache": cacheStatus,
+      "X-Source": "asaas-live-payment-id",
     },
   });
 }
@@ -80,7 +76,7 @@ Deno.serve(async (req) => {
 
   const { data: local } = await service
     .from("asaas_charges")
-    .select("id, asaas_id, customer_name, pdf_storage_path, pdf_fingerprint, installment_number")
+    .select("id, asaas_id, customer_name, installment_number")
     .eq("asaas_id", paymentId)
     .maybeSingle();
 
@@ -121,13 +117,13 @@ Deno.serve(async (req) => {
   const avaliacao = avaliarParcela(payment);
   if (!avaliacao.pode_emitir) {
     if (avaliacao.codigo === "COBRANCA_INEXISTENTE") {
-      await service
-        .from("asaas_charges")
-        .update({
-          gateway_missing: true,
-          last_validated_at: new Date().toISOString(),
-        })
-        .eq("asaas_id", paymentId);
+      await registrarInconsistencia(service, {
+        tipo: "cobranca_inexistente",
+        asaas_id: paymentId,
+        lancamento_id: body?.lancamento_id ?? null,
+        cliente_nome: local?.customer_name ?? null,
+        divergencia: "Cobrança original não encontrada no Asaas — emissão bloqueada.",
+      });
     }
     return bloquear(
       409,
@@ -148,6 +144,17 @@ Deno.serve(async (req) => {
   if (body?.expect) {
     const conf = conferirIdentidade(pago, body.expect);
     if (!conf.ok) {
+      await registrarInconsistencia(service, {
+        tipo: "divergencia_intranet_asaas",
+        asaas_id: paymentId,
+        lancamento_id: body?.lancamento_id ?? null,
+        cliente_nome: local?.customer_name ?? null,
+        vencimento: String(pago.dueDate ?? "").slice(0, 10) || null,
+        valor_sistema: body.expect.value ?? null,
+        valor_gateway: pago.value ?? null,
+        status_gateway: avaliacao.status_gateway,
+        divergencia: `Divergência de ${conf.divergencias.join(", ")} — emissão bloqueada.`,
+      });
       return bloquear(
         409,
         "DIVERGENCIA",
@@ -158,28 +165,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 4) Atualiza os dados oficiais no banco (link atual, nunca sobrescrevendo outra parcela)
-  const assinatura = assinaturaParcela(pago);
-  const storagePath = `slip/${paymentId}-${hashCurto(assinatura)}.pdf`;
-  try {
-    await service
-      .from("asaas_charges")
-      .update({
-        status: pago.status,
-        due_date: String(pago.dueDate ?? "").slice(0, 10) || null,
-        value: pago.value ?? null,
-        invoice_url: pago.invoiceUrl ?? null,
-        bank_slip_url: pago.bankSlipUrl ?? null,
-        installment_id: pago.installment ?? null,
-        gateway_missing: false,
-        last_validated_at: new Date().toISOString(),
-        last_synced_status: pago.status,
-      })
-      .eq("asaas_id", paymentId);
-  } catch (e) {
-    console.warn("[asaas-bank-slip-pdf] update local falhou", String(e));
-  }
-
+  // 4) Usa exclusivamente os dados retornados ao vivo pelo Asaas.
   const bankSlipUrl: string | null = pago.bankSlipUrl ?? null;
   if (!bankSlipUrl) {
     return bloquear(
@@ -191,32 +177,7 @@ Deno.serve(async (req) => {
     );
   }
 
-  // 5) Cache só vale para a assinatura atual da parcela
-  if (local?.pdf_fingerprint === assinatura && local?.pdf_storage_path === storagePath) {
-    try {
-      const { data: blob } = await service.storage.from(BUCKET).download(storagePath);
-      if (blob) {
-        await logDocumento(service, {
-          user_id: ctx.userId,
-          operacao: "segunda_via",
-          asaas_id: paymentId,
-          lancamento_id: body?.lancamento_id ?? null,
-          customer_name: local?.customer_name ?? null,
-          due_date: String(pago.dueDate ?? "").slice(0, 10) || null,
-          value: pago.value ?? null,
-          status_gateway: avaliacao.status_gateway,
-          resultado: "ok",
-          motivo: "cache",
-          duracao_ms: Date.now() - iniciou,
-        });
-        return pdfResponse(await blob.arrayBuffer(), safeFilename, "HIT");
-      }
-    } catch (e) {
-      console.warn("[asaas-bank-slip-pdf] cache download falhou", String(e));
-    }
-  }
-
-  // 6) Baixa o PDF atual da própria cobrança
+  // 5) Baixa o PDF oficial atual da própria cobrança.
   let pdfBytes: ArrayBuffer | null = null;
   try {
     const res = await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""), {
@@ -224,14 +185,6 @@ Deno.serve(async (req) => {
     });
     if (res.ok && res.headers.get("content-type")?.includes("application/pdf")) {
       pdfBytes = await res.arrayBuffer();
-    } else {
-      const direct = await fetch(bankSlipUrl, {
-        headers: { Accept: "application/pdf", "User-Agent": "IntranetSCD/1.0" },
-        redirect: "follow",
-      });
-      if (direct.ok && (direct.headers.get("content-type") ?? "").includes("application/pdf")) {
-        pdfBytes = await direct.arrayBuffer();
-      }
     }
   } catch (e) {
     if (e instanceof AsaasRateLimitError) {
@@ -251,19 +204,6 @@ Deno.serve(async (req) => {
     );
   }
 
-  try {
-    await service.storage.from(BUCKET).upload(storagePath, new Uint8Array(pdfBytes), {
-      contentType: "application/pdf",
-      upsert: true,
-    });
-    await service
-      .from("asaas_charges")
-      .update({ pdf_storage_path: storagePath, pdf_fingerprint: assinatura })
-      .eq("asaas_id", paymentId);
-  } catch (e) {
-    console.warn("[asaas-bank-slip-pdf] cache upload falhou", String(e));
-  }
-
   await logDocumento(service, {
     user_id: ctx.userId,
     operacao: "segunda_via",
@@ -277,5 +217,5 @@ Deno.serve(async (req) => {
     duracao_ms: Date.now() - iniciou,
   });
 
-  return pdfResponse(pdfBytes, safeFilename, "MISS");
+  return pdfResponse(pdfBytes, safeFilename);
 });
