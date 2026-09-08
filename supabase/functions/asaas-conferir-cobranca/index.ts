@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   const { data: local } = await service
     .from("asaas_charges")
     .select(
-      "asaas_id, customer_name, customer_cpf_cnpj, installment_number, installment_count, installment_id, external_reference, value, due_date, status, description",
+      "asaas_id, asaas_customer_id, customer_name, customer_cpf_cnpj, installment_number, installment_count, installment_id, external_reference, value, due_date, status, description",
     )
     .eq("asaas_id", paymentId)
     .maybeSingle();
@@ -114,8 +114,12 @@ Deno.serve(async (req) => {
   const avaliacao = avaliarParcela(payment);
   const cliente = payment.customer ? await buscarCustomer(String(payment.customer)) : null;
 
-  const esperado = body?.expect ?? null;
-  const conferencia = esperado ? conferirIdentidade(payment, esperado) : { ok: true, divergencias: [] as string[] };
+  const esperado = body?.expect ?? {
+    due_date: local?.due_date ?? null,
+    value: local?.value == null ? null : Number(local.value),
+    customer_id: local?.asaas_customer_id ?? null,
+  };
+  const conferencia = conferirIdentidade(payment, esperado);
 
   if (!conferencia.ok) {
     await registrarInconsistencia(service, {
@@ -146,8 +150,8 @@ Deno.serve(async (req) => {
     due_date: dueDate,
     value: payment.value ?? null,
     status_gateway: String(payment.status ?? "") || null,
-    resultado: conferencia.ok && avaliacao.pode_emitir ? "ok" : "bloqueado",
-    motivo: conferencia.ok ? (avaliacao.codigo ?? "conferencia") : "DIVERGENCIA",
+    resultado: conferencia.ok && avaliacao.pode_emitir && Boolean(dueDate) ? "ok" : "bloqueado",
+    motivo: !dueDate ? "VENCIMENTO_INVALIDO" : conferencia.ok ? (avaliacao.codigo ?? "conferencia") : "DIVERGENCIA",
     duracao_ms: Date.now() - iniciou,
   });
 
@@ -169,9 +173,9 @@ Deno.serve(async (req) => {
     invoice_url: payment.invoiceUrl ?? null,
     comprovante_url: payment.transactionReceiptUrl ?? null,
     paga: avaliacao.paga,
-    pode_emitir: avaliacao.pode_emitir && conferencia.ok,
-    bloqueio: avaliacao.pode_emitir ? null : avaliacao.codigo ?? null,
-    mensagem: avaliacao.mensagem ?? null,
+    pode_emitir: avaliacao.pode_emitir && conferencia.ok && Boolean(dueDate),
+    bloqueio: !dueDate ? "VENCIMENTO_INVALIDO" : avaliacao.pode_emitir ? null : avaliacao.codigo ?? null,
+    mensagem: !dueDate ? "Não foi possível confirmar o vencimento original no Asaas. Nenhum boleto foi criado ou alterado." : avaliacao.mensagem ?? null,
     divergencias: conferencia.divergencias,
     vencimento_local: local?.due_date ?? esperado?.due_date ?? null,
     valor_local: local?.value ?? esperado?.value ?? null,

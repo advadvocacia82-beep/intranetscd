@@ -83,7 +83,7 @@ export default function CarnePendenteDialog({
       setSelecionadas([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, paymentId, installmentId]);
+  }, [open, paymentId, installmentId, modo]);
 
   const alternar = (id: string) =>
     setSelecionadas((atual) =>
@@ -108,9 +108,7 @@ export default function CarnePendenteDialog({
         modo,
         acao: tipo,
       });
-      toast.success(
-        `Carnê pendente gerado com ${selecionadas.length} parcela(s). Nenhuma cobrança nova foi criada.`,
-      );
+      toast.success(`${modo === "completo" ? "Carnê completo" : "Carnê pendente"} gerado com ${selecionadas.length} parcela(s). Nenhuma cobrança nova foi criada.`);
       if (tipo === "baixar") onOpenChange(false);
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível gerar o carnê pendente agora.", {
@@ -130,7 +128,9 @@ export default function CarnePendenteDialog({
           <DialogDescription>
             {carregando
               ? "Consultando as cobranças originais no Asaas. Nenhuma nova cobrança será criada."
-              : "Somente parcelas pendentes e vencidas confirmadas no Asaas. Desmarcar não cancela nada."}
+              : modo === "completo"
+                ? "Todas as parcelas válidas são conferidas pelo próprio ID no Asaas. Desmarcar não cancela nada."
+                : "Somente parcelas pendentes e vencidas confirmadas no Asaas. Desmarcar não cancela nada."}
           </DialogDescription>
         </DialogHeader>
 
@@ -166,7 +166,7 @@ export default function CarnePendenteDialog({
 
             {preview.parcelas.length === 0 ? (
               <p className="rounded-lg border border-border/60 p-3 text-sm text-muted-foreground">
-                Nenhuma parcela pendente ou vencida neste carnê — nada a imprimir.
+                Nenhuma parcela elegível neste carnê — nada a imprimir.
               </p>
             ) : (
               <div className="max-h-72 space-y-1 overflow-y-auto">

@@ -10,7 +10,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
 import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
-import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
+import { asaasLerBinario, asaasLerUrlBinario } from "../_shared/asaas-leitura.ts";
 import {
   avaliarParcela,
   buscarPayment,
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
 
   const { data: local } = await service
     .from("asaas_charges")
-    .select("id, asaas_id, customer_name, installment_number")
+    .select("id, asaas_id, asaas_customer_id, customer_name, installment_number, due_date, value")
     .eq("asaas_id", paymentId)
     .maybeSingle();
 
@@ -139,10 +139,32 @@ Deno.serve(async (req) => {
   }
 
   const pago = payment!;
+  const dueDate = String(pago.dueDate ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    await registrarInconsistencia(service, {
+      tipo: "vencimento_invalido_asaas",
+      asaas_id: paymentId,
+      lancamento_id: body?.lancamento_id ?? null,
+      cliente_nome: local?.customer_name ?? null,
+      divergencia: "O Asaas não retornou um dueDate válido — emissão bloqueada.",
+    });
+    return bloquear(
+      409,
+      "VENCIMENTO_INVALIDO",
+      "Não foi possível confirmar o vencimento original no Asaas. Nenhum boleto foi criado ou alterado.",
+      {},
+      avaliacao.status_gateway,
+    );
+  }
 
   // 3) Identidade: a cobrança precisa ser exatamente a parcela selecionada
-  if (body?.expect) {
-    const conf = conferirIdentidade(pago, body.expect);
+  const esperado = body?.expect ?? {
+    due_date: local?.due_date ?? null,
+    value: local?.value == null ? null : Number(local.value),
+    customer_id: local?.asaas_customer_id ?? null,
+  };
+  if (esperado.due_date || esperado.value != null || esperado.customer_id) {
+    const conf = conferirIdentidade(pago, esperado);
     if (!conf.ok) {
       await registrarInconsistencia(service, {
         tipo: "divergencia_intranet_asaas",
@@ -150,7 +172,7 @@ Deno.serve(async (req) => {
         lancamento_id: body?.lancamento_id ?? null,
         cliente_nome: local?.customer_name ?? null,
         vencimento: String(pago.dueDate ?? "").slice(0, 10) || null,
-        valor_sistema: body.expect.value ?? null,
+        valor_sistema: esperado.value ?? null,
         valor_gateway: pago.value ?? null,
         status_gateway: avaliacao.status_gateway,
         divergencia: `Divergência de ${conf.divergencias.join(", ")} — emissão bloqueada.`,
@@ -180,9 +202,9 @@ Deno.serve(async (req) => {
   // 5) Baixa o PDF oficial atual da própria cobrança.
   let pdfBytes: ArrayBuffer | null = null;
   try {
-    const res = await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""), {
-      method: "GET",
-    });
+    const res = bankSlipUrl.startsWith("https://api.asaas.com/v3/")
+      ? await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""))
+      : await asaasLerUrlBinario(bankSlipUrl);
     if (res.ok && res.headers.get("content-type")?.includes("application/pdf")) {
       pdfBytes = await res.arrayBuffer();
     }
@@ -210,7 +232,7 @@ Deno.serve(async (req) => {
     asaas_id: paymentId,
     lancamento_id: body?.lancamento_id ?? null,
     customer_name: local?.customer_name ?? null,
-    due_date: String(pago.dueDate ?? "").slice(0, 10) || null,
+    due_date: dueDate,
     value: pago.value ?? null,
     status_gateway: avaliacao.status_gateway,
     resultado: "ok",

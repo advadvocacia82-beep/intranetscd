@@ -32,3 +32,19 @@ export function asaasLerBinario(path: string, init: RequestInit = {}) {
   garantirLeitura(path, init);
   return asaasFetchBinary(path, { ...init, method: "GET", body: undefined });
 }
+
+/** GET binário para URL oficial devolvida pelo próprio Asaas, sem credenciais. */
+export function asaasLerUrlBinario(url: string, init: RequestInit = {}) {
+  garantirLeitura(url, init);
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || (parsed.hostname !== "asaas.com" && !parsed.hostname.endsWith(".asaas.com"))) {
+    throw new Error("URL de boleto não pertence ao Asaas.");
+  }
+  return fetch(parsed.toString(), {
+    ...init,
+    method: "GET",
+    body: undefined,
+    headers: { Accept: "application/pdf", "User-Agent": "IntranetSCD/1.0", ...(init.headers ?? {}) },
+    redirect: "follow",
+  });
+}
