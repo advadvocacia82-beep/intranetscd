@@ -11,6 +11,8 @@ import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaas
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { openAsaasInstallmentBooklet, openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
+import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -127,33 +129,44 @@ export default function AsaasChargeActions({ row }: Props) {
 
   // Cobrança vinculada → menu de impressão (parcela do mês ou carnê completo)
   if (isCarne && carneCharges.length > 0) {
-    const now = new Date();
-    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    const parcelaDoMes = carneCharges.find((p: any) =>
-      typeof p.data_vencimento === "string" && p.data_vencimento.startsWith(currentYm),
+    // Competência sempre em America/Fortaleza: na virada do mês o botão continua
+    // apontando para a parcela certa (a do mês, senão a próxima a vencer).
+    const escolha = selecionarParcelaDoMes(
+      carneCharges.map((p: any) => ({
+        asaas_charge_id: p.asaas_charge_id,
+        data_vencimento: p.data_vencimento,
+        valor: p.valor,
+        id: p.id,
+      })) as any[],
     );
+    const parcelaDoMes: any = escolha.parcela;
 
     const printParcelaDoMes = async () => {
       if (!parcelaDoMes?.asaas_charge_id) {
-        toast.warning("Nenhuma parcela deste carnê vence no mês atual.");
+        toast.warning("Este carnê não possui parcela em aberto para emitir.");
         return;
       }
       setPrintingSlip(true);
       try {
-        await openAsaasBankSlipPdf(
-          parcelaDoMes.asaas_charge_id,
-          `parcela-${row.cliente_nome || "cliente"}-${currentYm}.pdf`,
-        );
-        toast.success("PDF da parcela aberto.");
+        await openAsaasBankSlipPdf({
+          paymentId: parcelaDoMes.asaas_charge_id,
+          clienteNome: row.cliente_nome,
+          vencimento: parcelaDoMes.data_vencimento,
+          lancamentoId: parcelaDoMes.id ?? row.id,
+        });
+        toast.success("Parcela confirmada no Asaas e baixada.");
       } catch (e: any) {
-        toast.error(e?.message || "Não foi possível abrir o PDF da parcela.");
+        toast.error(e?.message || "Não foi possível abrir o PDF da parcela.", { duration: 9000 });
       } finally {
         setPrintingSlip(false);
       }
     };
 
     const printCarnetCompleto = async () => {
-      const rootChargeId = row.asaas_charge_id ?? linkedRows.find((item: any) => item.id === row.id)?.asaas_charge_id;
+      const rootChargeId =
+        row.asaas_charge_id ??
+        parcelaDoMes?.asaas_charge_id ??
+        carneCharges[0]?.asaas_charge_id;
       if (!rootChargeId) {
         toast.error("Nenhuma cobrança principal do carnê foi encontrada.");
         return;
@@ -161,23 +174,17 @@ export default function AsaasChargeActions({ row }: Props) {
 
       setPrintingCarnet(true);
       try {
-        const { data, error } = await supabase
-          .from("asaas_charges")
-          .select("raw_payload")
-          .eq("asaas_id", rootChargeId)
-          .maybeSingle();
-
-        if (error) throw error;
-
-        const installmentId = (data?.raw_payload as AsaasRawPayload | null)?.installment;
-        if (!installmentId) {
-          throw new Error("Identificador do carnê não encontrado no cache local.");
-        }
-
-        await openAsaasInstallmentBooklet(installmentId, `carne-${row.cliente_nome || "cliente"}-${carneCharges.length}x.pdf`);
-        toast.success("PDF do carnê completo aberto.");
+        // O carnê é resolvido ao vivo no Asaas a partir desta parcela — sem
+        // depender de identificador guardado no cache local.
+        await openAsaasInstallmentBooklet({
+          paymentId: rootChargeId,
+          clienteNome: row.cliente_nome,
+          qtdParcelas: carneCharges.length,
+          lancamentoId: row.id,
+        });
+        toast.success("Carnê completo confirmado no Asaas e baixado.");
       } catch (e: any) {
-        toast.error(e.message || "Não foi possível abrir o PDF do carnê.");
+        toast.error(e.message || "Não foi possível abrir o PDF do carnê.", { duration: 9000 });
       } finally {
         setPrintingCarnet(false);
       }
@@ -200,11 +207,17 @@ export default function AsaasChargeActions({ row }: Props) {
           <DropdownMenuItem onClick={printParcelaDoMes} disabled={busy || !parcelaDoMes}>
             <Printer className="h-4 w-4 mr-2" />
             <div className="flex flex-col">
-              <span>Imprimir parcela do mês atual</span>
+              <span>
+                {escolha.motivo === "mes_atual"
+                  ? "Imprimir parcela do mês atual"
+                  : escolha.motivo === "proxima"
+                  ? "Imprimir próxima parcela"
+                  : "Imprimir última parcela vencida"}
+              </span>
               <span className="text-[10px] text-muted-foreground">
                 {parcelaDoMes
                   ? `Vence ${new Date(parcelaDoMes.data_vencimento + "T00:00:00").toLocaleDateString("pt-BR")}`
-                  : "Nenhuma parcela vence neste mês"}
+                  : "Nenhuma parcela disponível"}
               </span>
             </div>
           </DropdownMenuItem>
@@ -230,9 +243,21 @@ export default function AsaasChargeActions({ row }: Props) {
       return <span className="text-xs text-muted-foreground">—</span>;
     }
 
-    const openLink = (url?: string | null) => {
-      if (!url) return;
-      window.open(url, "_blank", "noopener,noreferrer");
+    // Nunca abrimos o link salvo direto: confirmamos a cobrança no Asaas e
+    // usamos o endereço oficial devolvido na hora.
+    const abrirFaturaValidada = async () => {
+      if (!row.asaas_charge_id || printingSlip) return;
+      setPrintingSlip(true);
+      try {
+        const { url } = await obterCobrancaParaImpressao(String(row.asaas_charge_id), row.id);
+        window.open(url, "_blank", "noopener,noreferrer");
+      } catch (e: any) {
+        toast.error(e?.message || "Não foi possível confirmar esta cobrança no Asaas.", {
+          duration: 9000,
+        });
+      } finally {
+        setPrintingSlip(false);
+      }
     };
 
     const copiarPix = async () => {
@@ -260,13 +285,15 @@ export default function AsaasChargeActions({ row }: Props) {
       if (!row.asaas_charge_id) return;
       setPrintingSlip(true);
       try {
-        await openAsaasBankSlipPdf(
-          row.asaas_charge_id,
-          `boleto-${row.cliente_nome || "cliente"}.pdf`,
-        );
-        toast.success("PDF do boleto aberto.");
+        await openAsaasBankSlipPdf({
+          paymentId: row.asaas_charge_id,
+          clienteNome: row.cliente_nome,
+          vencimento: row.data_vencimento,
+          lancamentoId: row.id,
+        });
+        toast.success("Boleto confirmado no Asaas e baixado.");
       } catch (e: any) {
-        toast.error(e?.message || "Não foi possível abrir o boleto.");
+        toast.error(e?.message || "Não foi possível abrir o boleto.", { duration: 9000 });
       } finally {
         setPrintingSlip(false);
       }
@@ -314,9 +341,9 @@ export default function AsaasChargeActions({ row }: Props) {
             </DropdownMenuItem>
           )}
           {charge.invoice_url && (
-            <DropdownMenuItem onClick={() => openLink(charge.invoice_url)}>
+            <DropdownMenuItem onClick={abrirFaturaValidada} disabled={printingSlip}>
               <ExternalLink className="h-4 w-4 mr-2" />
-              Abrir fatura online
+              Abrir fatura online (confirmada)
             </DropdownMenuItem>
           )}
           {charge.pix_qr_code && (
@@ -584,7 +611,11 @@ export default function AsaasChargeActions({ row }: Props) {
                   juros_percent: parseFloat(jurosPct.replace(",", ".")) || undefined,
                 });
                 if (result?.installmentId) {
-                  await openAsaasInstallmentBooklet(result.installmentId, `carne-${nome.trim() || "cliente"}-${qtdNum}x.pdf`);
+                  await openAsaasInstallmentBooklet({
+                    installmentId: result.installmentId,
+                    clienteNome: nome.trim() || "cliente",
+                    qtdParcelas: qtdNum,
+                  });
                 }
                 setPopOpen(false);
               } finally {

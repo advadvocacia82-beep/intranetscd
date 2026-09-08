@@ -1,17 +1,22 @@
-// Botões de ação por linha de lançamento (2ª via / Sincronizar / Pencil / Trash).
-// Regra de ouro: só abrimos boleto/Pix depois de confirmar a cobrança AO VIVO no
-// provedor. Cobrança inexistente/cancelada nunca é impressa — oferecemos regerar.
+// Botões de ação por linha de lançamento (2ª via / Sincronizar / Editar / Excluir).
+//
+// Regra de ouro da 2ª via:
+// - o identificador é sempre o payment_id da parcela (nunca nome/valor/mês);
+// - a cobrança é confirmada AO VIVO no Asaas antes de qualquer documento;
+// - parcela paga, cancelada, estornada ou inexistente não emite boleto;
+// - nunca abrimos link antigo como alternativa (era o que levava o cliente à
+//   tela "cobrança anterior aguardando pagamento" e ao pagamento da parcela errada).
 import { useState } from "react";
 import { Pencil, Trash2, Loader2, Barcode, RefreshCw, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  obterCobrancaParaImpressao,
   sincronizarComGateway,
   regenerarCobranca,
   CobrancaInvalidaError,
 } from "@/lib/asaas-cobranca";
+import { openAsaasBankSlipPdf, CobrancaBloqueadaError } from "@/lib/asaas-pdf";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,63 +37,60 @@ interface Props {
   size?: "sm" | "icon";
 }
 
+const BRL = (v: number) =>
+  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v || 0);
+
+function dataBR(iso?: string | null) {
+  const s = String(iso ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "—";
+  const [a, m, d] = s.split("-");
+  return `${d}/${m}/${a}`;
+}
+
 export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }: Props) {
   const hasAsaas = !!row?.asaas_charge_id;
   const [loadingBoleto, setLoadingBoleto] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
   const [invalida, setInvalida] = useState(false);
 
   const lancamentoId = row?.id ? String(row.id) : null;
+  const vencimento = String(row?.data_vencimento ?? row?.due_date ?? "").slice(0, 10);
+  const valor = Number(row?.valor ?? row?.value ?? 0);
+  const cliente = row?.cliente_nome ?? row?.customer_name ?? "Cliente";
+  // Conferência extra de identidade só quando a linha vem da própria cobrança Asaas.
+  const expect =
+    row?.origem === "asaas" ? { due_date: vencimento || null, value: valor || null } : null;
 
-  const abrirSegundaVia = async () => {
+  const emitirSegundaVia = async () => {
     if (!hasAsaas || loadingBoleto) return;
     setLoadingBoleto(true);
-    // A aba precisa nascer durante o clique para não ser bloqueada. Não use URL
-    // blob aqui: ela é temporária e pode resultar em ERR_FILE_NOT_FOUND quando
-    // o navegador posterga/recarrega a nova aba antes do redirecionamento.
-    const loadingHtml = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cobrança</title></head><body style="margin:0;display:grid;min-height:100vh;place-items:center;background:#f8fafc;color:#0f172a;font:16px system-ui"><main style="text-align:center"><strong>Validando a cobrança no provedor…</strong><p style="color:#64748b">Conferindo se o boleto/Pix está ativo e pagável.</p></main></body></html>`;
-    const aba = window.open("about:blank", "_blank");
-    if (aba) {
-      try {
-        aba.document.open();
-        aba.document.write(loadingHtml);
-        aba.document.close();
-      } catch {
-        // A consulta continua; se a escrita for bloqueada, a aba será
-        // redirecionada normalmente assim que a URL oficial estiver pronta.
-      }
-    }
     try {
-      const { url, validacao } = await obterCobrancaParaImpressao(
-        String(row.asaas_charge_id),
+      await openAsaasBankSlipPdf({
+        paymentId: String(row.asaas_charge_id),
+        clienteNome: cliente,
+        vencimento,
         lancamentoId,
-      );
+        expect,
+      });
       setInvalida(false);
-      if (aba && !aba.closed) {
-        aba.location.replace(url);
-      } else {
-        const nova = window.open(url, "_blank");
-        if (!nova) {
-          // Popup bloqueado — navega na própria aba como último recurso.
-          window.location.assign(url);
-        }
-      }
-      if (validacao.paga) {
-        toast.success("Cobrança já paga — abrimos a consulta/comprovante sem alterar o status.");
-      } else {
-        toast.success("Cobrança confirmada no provedor e aberta em nova aba.");
-      }
+      toast.success("Cobrança confirmada no Asaas — o boleto desta parcela foi baixado.");
     } catch (e: any) {
-      try { aba?.close(); } catch { /* ignore */ }
-      if (e instanceof CobrancaInvalidaError) {
-        setInvalida(true);
-        toast.error(e.message, { duration: 8000 });
+      if (e instanceof CobrancaBloqueadaError) {
+        setInvalida(e.codigo === "COBRANCA_INEXISTENTE" || e.codigo === "PARCELA_CANCELADA");
+        if (e.paga && e.comprovanteUrl) {
+          toast.error(`${e.message} Abrimos o comprovante em nova aba.`, { duration: 9000 });
+          window.open(e.comprovanteUrl, "_blank", "noopener,noreferrer");
+        } else {
+          toast.error(e.message, { duration: 9000 });
+        }
       } else {
-        toast.error(e?.message || "Não foi possível confirmar a cobrança agora.");
+        toast.error(e?.message || "Não foi possível confirmar a cobrança agora.", { duration: 9000 });
       }
     } finally {
       setLoadingBoleto(false);
+      setConfirmOpen(false);
     }
   };
 
@@ -99,16 +101,16 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
       const v = await sincronizarComGateway(String(row.asaas_charge_id), lancamentoId);
       setInvalida(v.status_gateway === "INEXISTENTE" || !v.valida);
       if (v.paga) {
-        toast.success("O provedor confirmou o pagamento. A baixa foi aplicada nesta parcela.");
+        toast.success("O Asaas confirmou o pagamento. A baixa foi aplicada nesta parcela.");
       } else if (v.status_gateway === "INEXISTENTE") {
-        toast.error("Esta cobrança não existe no provedor. Use 'Regenerar cobrança'.", { duration: 8000 });
+        toast.error("Esta cobrança não existe no Asaas. Use 'Regenerar cobrança'.", { duration: 8000 });
       } else if (!v.valida) {
-        toast.error("Cobrança cancelada/estornada no provedor. Use 'Regenerar cobrança'.", { duration: 8000 });
+        toast.error("Cobrança cancelada/estornada no Asaas. Use 'Regenerar cobrança'.", { duration: 8000 });
       } else {
         toast.success(`Cobrança sincronizada (${v.status_gateway}).`);
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao sincronizar com o gateway.");
+      toast.error(e?.message || "Falha ao sincronizar com o Asaas.");
     } finally {
       setSincronizando(false);
     }
@@ -120,10 +122,10 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
     try {
       const res = await regenerarCobranca({
         lancamento_id: lancamentoId,
-        valor: Number(row.valor ?? row.value ?? 0),
-        vencimento: String(row.data_vencimento ?? row.due_date ?? "").slice(0, 10),
+        valor,
+        vencimento,
         descricao: row.descricao ?? row.description ?? null,
-        cliente_nome: row.cliente_nome ?? row.customer_name ?? "Cliente",
+        cliente_nome: cliente,
         cliente_cpf_cnpj: row.cliente_cpf_cnpj ?? row.customer_cpf_cnpj ?? null,
         billing_type: "BOLETO",
       });
@@ -134,7 +136,11 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
           : "Nova cobrança criada e vinculada a esta parcela.",
       );
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível regenerar a cobrança.");
+      if (e instanceof CobrancaInvalidaError) {
+        toast.error(e.message, { duration: 9000 });
+      } else {
+        toast.error(e?.message || "Não foi possível regenerar a cobrança.");
+      }
     } finally {
       setRegenerando(false);
     }
@@ -143,27 +149,69 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   return (
     <div className="flex items-center justify-end gap-1">
       {hasAsaas && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1 rounded-lg border-emerald-300 bg-emerald-50 px-2 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-              onClick={abrirSegundaVia}
-              disabled={loadingBoleto}
-            >
-              {loadingBoleto ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Barcode className="h-3.5 w-3.5" />
-              )}
-              <span className="text-[11px] font-medium">2ª via</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p className="text-xs">Valida a cobrança no provedor e abre a via atualizada</p>
-          </TooltipContent>
-        </Tooltip>
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <AlertDialogTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 rounded-lg border-emerald-300 bg-emerald-50 px-2 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                  disabled={loadingBoleto}
+                >
+                  {loadingBoleto ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Barcode className="h-3.5 w-3.5" />
+                  )}
+                  <span className="text-[11px] font-medium">2ª via</span>
+                </Button>
+              </AlertDialogTrigger>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p className="text-xs">Confirma a parcela no Asaas e baixa o boleto desta parcela</p>
+            </TooltipContent>
+          </Tooltip>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Emitir a 2ª via desta parcela?</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <div className="space-y-2 text-sm">
+                  <div>
+                    <strong>Cliente:</strong> {cliente}
+                  </div>
+                  <div>
+                    <strong>Vencimento:</strong> {dataBR(vencimento)}
+                  </div>
+                  <div>
+                    <strong>Valor:</strong> {BRL(valor)}
+                  </div>
+                  {row?.descricao ? (
+                    <div>
+                      <strong>Parcela:</strong> {String(row.descricao)}
+                    </div>
+                  ) : null}
+                  <p className="pt-1 text-muted-foreground">
+                    Vamos confirmar esta cobrança no Asaas antes de gerar o boleto. Nenhuma
+                    cobrança nova é criada.
+                  </p>
+                </div>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={loadingBoleto}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => {
+                  e.preventDefault();
+                  void emitirSegundaVia();
+                }}
+                disabled={loadingBoleto}
+              >
+                {loadingBoleto ? "Confirmando cobrança no Asaas…" : "Confirmar e emitir"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       {hasAsaas && invalida && (
@@ -208,7 +256,7 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            <p className="text-xs">Sincronizar com o gateway</p>
+            <p className="text-xs">Atualizar no Asaas</p>
           </TooltipContent>
         </Tooltip>
       )}
@@ -238,7 +286,8 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir esta transação da Intranet?</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta transação <strong>não aparecerá novamente</strong> após as próximas sincronizações
+              {cliente} • {dataBR(vencimento)} • {BRL(valor)}. Esta transação{" "}
+              <strong>não aparecerá novamente</strong> após as próximas sincronizações
               (nem ao trocar de mês, atualizar ou entrar novamente).
               {hasAsaas ? (
                 <>

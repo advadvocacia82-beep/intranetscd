@@ -1,4 +1,25 @@
 import { supabase } from "@/integrations/supabase/client";
+import { nomeArquivoCarne, nomeArquivoParcela } from "@/lib/asaas-parcela";
+
+/** Erro com código de negócio devolvido pelas funções de cobrança. */
+export class CobrancaBloqueadaError extends Error {
+  codigo: string;
+  paga: boolean;
+  comprovanteUrl: string | null;
+  statusGateway: string | null;
+  constructor(
+    message: string,
+    codigo: string,
+    extra: { paga?: boolean; comprovante_url?: string | null; status_gateway?: string | null } = {},
+  ) {
+    super(message);
+    this.name = "CobrancaBloqueadaError";
+    this.codigo = codigo;
+    this.paga = extra.paga === true;
+    this.comprovanteUrl = extra.comprovante_url ?? null;
+    this.statusGateway = extra.status_gateway ?? null;
+  }
+}
 
 async function getSessionToken() {
   const { data } = await supabase.auth.getSession();
@@ -11,7 +32,11 @@ async function getSessionToken() {
   return accessToken;
 }
 
-export async function openPdfFromEdgeFunction(functionName: string, body: Record<string, unknown>, filename: string) {
+export async function openPdfFromEdgeFunction(
+  functionName: string,
+  body: Record<string, unknown>,
+  filename: string,
+) {
   const accessToken = await getSessionToken();
   const projectUrl = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -33,6 +58,9 @@ export async function openPdfFromEdgeFunction(functionName: string, body: Record
     if (contentType.includes("application/json")) {
       const err = await response.json().catch(() => null);
       message = err?.error || err?.detail?.errors?.[0]?.description || message;
+      if (err?.codigo) {
+        throw new CobrancaBloqueadaError(message, String(err.codigo), err);
+      }
     } else {
       const errText = await response.text().catch(() => "");
       if (errText) message = errText;
@@ -58,20 +86,53 @@ export async function openPdfFromEdgeFunction(functionName: string, body: Record
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export async function openAsaasInstallmentBooklet(installmentId: string, filename: string) {
-  // force_refresh=true: garante que cada chamada baixa PDF fresco do Asaas
-  // (evita servir PDF cacheado de uma cobrança anterior — bug B.2 reportado).
+/**
+ * Carnê completo: o backend resolve o carnê AO VIVO pela parcela selecionada,
+ * confere que todas as parcelas são do mesmo cliente e gera o PDF oficial.
+ */
+export async function openAsaasInstallmentBooklet(input: {
+  paymentId?: string | null;
+  installmentId?: string | null;
+  clienteNome?: string | null;
+  qtdParcelas?: number;
+  lancamentoId?: string | null;
+}) {
+  const filename = nomeArquivoCarne(input.clienteNome, input.qtdParcelas ?? 0);
   return openPdfFromEdgeFunction(
     "asaas-installment-booklet",
-    { installment_id: installmentId, filename, force_refresh: true },
+    {
+      payment_id: input.paymentId ?? undefined,
+      installment_id: input.installmentId ?? undefined,
+      lancamento_id: input.lancamentoId ?? null,
+      filename,
+    },
     filename,
   );
 }
 
-export async function openAsaasBankSlipPdf(paymentId: string, filename: string) {
+/**
+ * 2ª via da parcela: sempre pelo payment_id exato, validado ao vivo no Asaas.
+ * `expect` reforça a conferência de vencimento/valor quando temos a parcela
+ * oficial em mãos (bloqueia divergências em vez de abrir o boleto errado).
+ */
+export async function openAsaasBankSlipPdf(
+  input: {
+    paymentId: string;
+    clienteNome?: string | null;
+    vencimento?: string | null;
+    lancamentoId?: string | null;
+    expect?: { due_date?: string | null; value?: number | null } | null;
+  },
+) {
+  const filename = nomeArquivoParcela(input.clienteNome, input.vencimento);
   return openPdfFromEdgeFunction(
     "asaas-bank-slip-pdf",
-    { payment_id: paymentId, filename, force_refresh: true },
+    {
+      payment_id: input.paymentId,
+      lancamento_id: input.lancamentoId ?? null,
+      expect: input.expect ?? undefined,
+      filename,
+    },
     filename,
   );
 }

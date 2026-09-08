@@ -66,7 +66,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
-import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import { openAsaasBankSlipPdf, CobrancaBloqueadaError } from "@/lib/asaas-pdf";
 import { exportToPDF, exportToCSV, type ExportColumn } from "@/lib/export-utils";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
 import InconsistenciasFinanceiras from "@/components/financeiro/InconsistenciasFinanceiras";
@@ -761,26 +761,20 @@ export default function TransacoesPage() {
       const cobranca = await garantirCobrancaAsaas(t);
       if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
 
-      // Nunca imprimimos dados locais: a cobrança é confirmada ao vivo no provedor.
-      const { url, validacao } = await obterCobrancaParaImpressao(
-        cobranca.asaas_id,
-        (t as any)?.id ?? null,
-      );
-
-      try {
-        await openAsaasBankSlipPdf(cobranca.asaas_id, `boleto-${t.cliente_nome || "cliente"}.pdf`);
-        toast.success(
-          validacao.paga
-            ? "Cobrança já paga — baixamos o documento apenas para consulta."
-            : "Boleto validado no provedor e baixado — abra o PDF para imprimir.",
-        );
-      } catch (pdfErr: any) {
-        // Fallback: abre o documento oficial do Asaas (boleto ou fatura online).
-        window.open(url, "_blank", "noopener,noreferrer");
-        toast.info("Abrimos o boleto oficial do Asaas em nova aba.");
-      }
+      // O boleto sai sempre do payment_id exato, validado ao vivo no Asaas.
+      // Sem fallback para link antigo/fatura online: isso é o que fazia o cliente
+      // cair em "cobrança anterior aguardando pagamento" e pagar a parcela errada.
+      await openAsaasBankSlipPdf({
+        paymentId: cobranca.asaas_id,
+        clienteNome: t.cliente_nome,
+        vencimento: (t as any)?.data_vencimento ?? null,
+        lancamentoId: (t as any)?.id ?? null,
+      });
+      toast.success("Boleto confirmado no Asaas e baixado — abra o PDF para imprimir.");
     } catch (e: any) {
-      if (e instanceof CobrancaInvalidaError) {
+      if (e instanceof CobrancaBloqueadaError) {
+        toast.error(e.message, { duration: 9000 });
+      } else if (e instanceof CobrancaInvalidaError) {
         toast.error(`${e.message} Use a aba Inconsistências para corrigir.`, { duration: 9000 });
       } else {
         toast.error(e?.message || "Falha ao abrir boleto.");

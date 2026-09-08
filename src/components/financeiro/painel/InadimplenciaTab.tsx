@@ -9,6 +9,7 @@ import {
   Mail, Search, Wallet, Users, Clock, TrendingUp,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -340,8 +341,6 @@ function ChargeRow({
   c: Charge & { cliente_nome_resolved: string; diasAtraso: number; diasParaVencer: number };
   kind: "vencidas" | "proximas";
 }) {
-  const link = c.bank_slip_url || c.invoice_url || "";
-
   const statusBadge =
     c.status === "OVERDUE"
       ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
@@ -354,38 +353,62 @@ function ChargeRow({
       ? "bg-amber-100 text-amber-700"
       : "bg-blue-100 text-blue-700";
 
-  function copyLink() {
-    if (!link) return toast.warning("Sem link disponível.");
-    navigator.clipboard.writeText(link);
-    toast.success("Link copiado");
+  // Regra de ouro: nada de link salvo. Confirmamos a cobrança no Asaas na hora
+  // e usamos o endereço oficial devolvido para esta parcela.
+  async function obterLinkAtual(): Promise<string | null> {
+    if (!c.asaas_id) {
+      toast.warning("Esta cobrança não possui identificação no Asaas.");
+      return null;
+    }
+    try {
+      const { url } = await obterCobrancaParaImpressao(String(c.asaas_id));
+      return url;
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível confirmar esta cobrança no Asaas.", {
+        duration: 9000,
+      });
+      return null;
+    }
   }
 
-  function openLink() {
-    if (!link) return toast.warning("Sem boleto disponível.");
+  async function copyLink() {
+    const link = await obterLinkAtual();
+    if (!link) return;
+    await navigator.clipboard.writeText(link);
+    toast.success("Link confirmado no Asaas e copiado");
+  }
+
+  async function openLink() {
+    const link = await obterLinkAtual();
+    if (!link) return;
     window.open(link, "_blank", "noopener,noreferrer");
   }
 
-  function sendWhatsApp() {
+  async function sendWhatsApp() {
     const phone = (c.customer_phone || "").replace(/\D/g, "");
     if (!phone) return toast.warning("Cliente sem telefone cadastrado.");
+    const link = await obterLinkAtual();
+    if (!link) return;
     const num = phone.length <= 11 ? `55${phone}` : phone;
     const msg =
       `Olá, ${c.cliente_nome_resolved}.\n\n` +
       `Identificamos uma cobrança em aberto no valor de ${BRL(Number(c.value || 0))}, ` +
       `${isOverdue(c) ? "vencida" : "com vencimento"} em ${fmtDate(c.due_date)}.\n\n` +
-      (link ? `Segue o link para pagamento:\n${link}\n\n` : "") +
+      `Segue o link para pagamento:\n${link}\n\n` +
       `Em caso de dúvidas estamos à disposição.`;
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
   }
 
-  function sendEmail() {
+  async function sendEmail() {
     if (!c.customer_email) return toast.warning("Cliente sem e-mail.");
+    const link = await obterLinkAtual();
+    if (!link) return;
     const subject = `Cobrança em aberto — ${BRL(Number(c.value || 0))}`;
     const body =
       `Olá, ${c.cliente_nome_resolved}.\n\n` +
       `Identificamos uma cobrança em aberto no valor de ${BRL(Number(c.value || 0))}, ` +
       `${isOverdue(c) ? "vencida" : "com vencimento"} em ${fmtDate(c.due_date)}.\n\n` +
-      (link ? `Link para pagamento: ${link}\n\n` : "") +
+      `Link para pagamento: ${link}\n\n` +
       `Em caso de dúvidas estamos à disposição.`;
     window.location.href = `mailto:${c.customer_email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }

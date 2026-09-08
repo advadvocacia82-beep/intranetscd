@@ -26,6 +26,7 @@ import { toast } from "@/hooks/use-toast";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
+import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 const PAGE_SIZE = 50;
@@ -852,9 +853,26 @@ export default function AdvboxTransacoes() {
                   <span className="font-medium text-right">{v || "—"}</span>
                 </div>
               ))}
-              {detalheOpen.source === "asaas" && detalheOpen.raw.invoice_url && (
-                <Button asChild variant="outline" className="w-full">
-                  <a href={detalheOpen.raw.invoice_url} target="_blank" rel="noreferrer">Abrir cobrança no Asaas</a>
+              {detalheOpen.source === "asaas" && detalheOpen.raw.asaas_id && (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={async () => {
+                    try {
+                      // Confirmamos a cobrança no Asaas na hora: link salvo pode
+                      // apontar para outra parcela após a virada do mês.
+                      const { url } = await obterCobrancaParaImpressao(String(detalheOpen.raw.asaas_id));
+                      window.open(url, "_blank", "noopener,noreferrer");
+                    } catch (e: any) {
+                      toast({
+                        title: "Cobrança não confirmada",
+                        description: e?.message || "Não foi possível confirmar esta cobrança no Asaas.",
+                        variant: "destructive",
+                      });
+                    }
+                  }}
+                >
+                  Abrir cobrança no Asaas
                 </Button>
               )}
               {detalheOpen.source === "internal" && (
