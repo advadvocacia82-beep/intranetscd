@@ -201,6 +201,95 @@ export function useCreateClientFolder() {
   });
 }
 
+export interface ClienteEncontrado {
+  client_id: number;
+  nome: string;
+  cpf: string | null;
+  cidade: string | null;
+  processo: string | null;
+  folder_id: string | null;
+  folder_name: string | null;
+  homonimos: number | null;
+}
+
+function normalizarNome(v: string) {
+  return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Abre a pasta já vinculada ao cliente ou cria uma única pasta e grava o vínculo.
+ * Nunca cria subpastas e nunca move documentos existentes.
+ */
+export function useResolverPastaCliente() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ cliente, parentId }: { cliente: ClienteEncontrado; parentId?: string }) => {
+      // 1) Vínculo já existente pelo ID do cliente
+      const { data: existente } = await supabase
+        .from("docai_client_folders")
+        .select("folder_id, folder_name")
+        .eq("client_id", cliente.client_id)
+        .maybeSingle();
+      if (existente?.folder_id) {
+        return { folderId: existente.folder_id, folderName: existente.folder_name || cliente.nome, criado: false };
+      }
+
+      // 2) Pasta já existente no Drive com o nome do cliente (evita duplicar)
+      let folderId: string | null = null;
+      let folderName = cliente.nome;
+      try {
+        const achado = (await callProxy("search", {
+          query: cliente.nome,
+          mimeType: FOLDER_MIME,
+          inParent: parentId || undefined,
+        })) as { files?: DriveFile[] };
+        const alvo = normalizarNome(cliente.nome);
+        const digitos = String(cliente.cpf || "").replace(/\D/g, "");
+        const match = (achado.files ?? []).find((f) => {
+          const n = normalizarNome(f.name || "");
+          return n === alvo || n.startsWith(alvo) || (digitos.length >= 11 && (f.name || "").replace(/\D/g, "").includes(digitos));
+        });
+        if (match) {
+          folderId = match.id;
+          folderName = match.name;
+        }
+      } catch {
+        // busca indisponível: segue para criação
+      }
+
+      // 3) Cria uma única pasta, sem subpastas
+      if (!folderId) {
+        const criada = (await callProxy("createFolder", {
+          name: cliente.nome,
+          parentId: parentId || undefined,
+        })) as { file?: DriveFile; id?: string; name?: string };
+        folderId = criada.file?.id || criada.id || null;
+        folderName = criada.file?.name || criada.name || cliente.nome;
+        if (!folderId) throw new Error("O Google Drive não retornou a pasta criada. Tente novamente.");
+      }
+
+      // 4) Grava o vínculo de forma idempotente (se outro clique já gravou, devolve o dele)
+      const { data: vinculo, error } = await supabase.rpc("docai_definir_pasta_cliente", {
+        p_client_id: cliente.client_id,
+        p_folder_id: folderId,
+        p_folder_name: folderName,
+        p_matched_by: "manual",
+      });
+      if (error) throw new Error(error.message);
+      const linha = Array.isArray(vinculo) ? vinculo[0] : vinculo;
+      return {
+        folderId: (linha?.folder_id as string) || folderId,
+        folderName: (linha?.folder_name as string) || folderName,
+        criado: !!linha?.criado,
+      };
+    },
+    onSuccess: (r) => {
+      toast.success(r.criado ? "Pasta do cliente criada" : "Pasta do cliente aberta");
+      invalidateAll(qc);
+    },
+  });
+}
+
 export function useRenameFile() {
   const qc = useQueryClient();
   return useMutation({

@@ -16304,6 +16304,32 @@ export type Database = {
           web_view_link: string
         }[]
       }
+      docai_buscar_clientes: {
+        Args: { p_limit?: number; p_termo: string }
+        Returns: {
+          cidade: string
+          client_id: number
+          cpf: string
+          folder_id: string
+          folder_name: string
+          homonimos: number
+          nome: string
+          processo: string
+        }[]
+      }
+      docai_definir_pasta_cliente: {
+        Args: {
+          p_client_id: number
+          p_folder_id: string
+          p_folder_name: string
+          p_matched_by?: string
+        }
+        Returns: {
+          criado: boolean
+          folder_id: string
+          folder_name: string
+        }[]
+      }
       docai_inserir_chunks: {
         Args: { p_file_id: string; p_rows: Json }
         Returns: number
