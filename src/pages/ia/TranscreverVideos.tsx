@@ -270,7 +270,7 @@ export default function TranscreverVideos() {
 
       toast({
         title: "Falha na transcrição",
-        description: e?.message ?? "Erro desconhecido",
+        description: msg,
         variant: "destructive",
       });
     }
