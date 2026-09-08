@@ -1364,12 +1364,35 @@ function TxTable({
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <LancamentoRowActions
-                      row={{ id: realId, asaas_charge_id: t.asaas_charge_id }}
-                      onEdit={() => onEdit(t)}
-                      onDelete={() => onDelete(t)}
-                      deleting={deletingId === realId}
-                    />
+                    {(() => {
+                      const parcela = extractParcela(t.descricao);
+                      const isCarneRow = !!parcela.label && t.tipo === "receita" && !!t.asaas_charge_id;
+                      return (
+                        <div className="flex items-center justify-end gap-1">
+                          {isCarneRow && (
+                            <AsaasChargeActions
+                              row={{
+                                id: realId,
+                                tipo: t.tipo,
+                                asaas_charge_id: t.asaas_charge_id,
+                                valor: t.valor,
+                                data_vencimento: t.data_vencimento || "",
+                                descricao: t.descricao,
+                                cliente_nome: t.cliente_nome,
+                                forma_pagamento: "carne",
+                                repetir_meses: 2,
+                              }}
+                            />
+                          )}
+                          <LancamentoRowActions
+                            row={{ id: realId, asaas_charge_id: t.asaas_charge_id }}
+                            onEdit={() => onEdit(t)}
+                            onDelete={() => onDelete(t)}
+                            deleting={deletingId === realId}
+                          />
+                        </div>
+                      );
+                    })()}
                   </TableCell>
                 </TableRow>
               );
