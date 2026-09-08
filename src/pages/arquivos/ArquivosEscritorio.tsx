@@ -1117,6 +1117,23 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
             ))}
           </div>
         )}
+        {!items.length && podeOrganizar && (
+          <label className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={organizar}
+              onChange={(e) => setOrganizar(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">Organizar automaticamente</span>
+              <span className="block text-[11px] text-muted-foreground">
+                A IA sugere uma subpasta para cada documento. Você confere e confirma antes de
+                qualquer movimentação.
+              </span>
+            </span>
+          </label>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={close}>{items.length ? "Fechar" : "Cancelar"}</Button>
           {!items.length && (
