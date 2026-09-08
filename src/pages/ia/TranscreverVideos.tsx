@@ -134,6 +134,26 @@ export default function TranscreverVideos() {
   const [inicioJob, setInicioJob] = useState<number | null>(null);
 
   const duracaoTotal = duracoes.reduce((s, d) => s + (d || 0), 0);
+  const tamanhoTotal = files.reduce((s, f) => s + f.size, 0);
+
+  // Progresso por trecho e tempo restante estimado
+  const trechosFeitos = partesJob.filter((p) => typeof p.texto === "string").length;
+  const trechosTotal = partesJob.length;
+  const restanteSegundos =
+    inicioJob && trechosFeitos > 0 && trechosTotal > trechosFeitos
+      ? Math.round(
+          ((Date.now() - inicioJob) / 1000 / trechosFeitos) * (trechosTotal - trechosFeitos)
+        )
+      : null;
+
+  /** Progresso de uma das partes do vídeo (arquivo enviado). */
+  const progressoDaParte = (ordem: number) => {
+    const doArquivo = partesJob.filter((p) => (p.arquivoOrdem ?? 1) === ordem);
+    if (!doArquivo.length) return null;
+    const prontos = doArquivo.filter((p) => typeof p.texto === "string").length;
+    return { prontos, total: doArquivo.length, pct: Math.round((prontos / doArquivo.length) * 100) };
+  };
+
 
   const carregarHistorico = async () => {
     const { data } = await supabase
