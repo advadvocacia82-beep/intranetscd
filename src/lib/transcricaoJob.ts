@@ -37,6 +37,8 @@ export interface IniciarOpts {
   instrucoes?: string;
   timestamps?: string;
   duracao?: number;
+  /** Duração de cada parte, na ordem — usada como reserva para os horários. */
+  duracoes?: number[];
   onEtapa?: (msg: string, progresso: number) => void;
 }
 
