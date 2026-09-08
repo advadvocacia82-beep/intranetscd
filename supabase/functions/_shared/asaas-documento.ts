@@ -1,7 +1,7 @@
 // Regras únicas para emitir documentos de cobrança (2ª via da parcela e carnê).
 // Princípio: o identificador é SEMPRE o payment_id do Asaas. Nada de buscar
 // parcela por nome, valor, vencimento ou competência/mês.
-import { asaasFetch } from "./asaas-client.ts";
+import { asaasLer } from "./asaas-leitura.ts";
 import { PAID_GATEWAY, DEAD_GATEWAY, mask } from "./asaas-cobranca.ts";
 
 /** Data de hoje em America/Fortaleza (YYYY-MM-DD), independente do fuso do servidor. */
@@ -125,7 +125,7 @@ export function hashCurto(texto: string): string {
 
 /** Busca a cobrança ao vivo no Asaas pelo ID exato. */
 export async function buscarPayment(paymentId: string): Promise<Record<string, any> | null> {
-  const r = await asaasFetch(`/payments/${encodeURIComponent(paymentId)}`);
+  const r = await asaasLer(`/payments/${encodeURIComponent(paymentId)}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(r.data?.errors?.[0]?.description || "Falha ao consultar o Asaas.");
   return r.data ?? null;
@@ -135,7 +135,7 @@ export async function buscarPayment(paymentId: string): Promise<Record<string, a
 export async function listarParcelasCarne(installmentId: string): Promise<Record<string, any>[]> {
   const out: Record<string, any>[] = [];
   for (let offset = 0; offset < 500; offset += 100) {
-    const r = await asaasFetch(
+    const r = await asaasLer(
       `/payments?installment=${encodeURIComponent(installmentId)}&limit=100&offset=${offset}`,
     );
     if (!r.ok) throw new Error("Falha ao listar as parcelas do carnê no Asaas.");
@@ -181,4 +181,50 @@ export async function logDocumento(
     motivo: entrada.motivo ?? null,
     duracao_ms: entrada.duracao_ms ?? null,
   });
+}
+
+/** Busca o cliente no Asaas (somente leitura) para conferência de identidade. */
+export async function buscarCustomer(customerId: string): Promise<Record<string, any> | null> {
+  if (!customerId) return null;
+  const r = await asaasLer(`/customers/${encodeURIComponent(customerId)}`);
+  if (!r.ok) return null;
+  return r.data ?? null;
+}
+
+/** CPF/CNPJ parcialmente oculto: só os últimos dígitos ficam visíveis. */
+export function cpfMascarado(doc?: string | null): string | null {
+  const d = String(doc ?? "").replace(/\D/g, "");
+  if (!d) return null;
+  if (d.length === 11) return `***.***.${d.slice(6, 9)}-${d.slice(9)}`;
+  if (d.length === 14) return `**.***.${d.slice(5, 8)}/****-${d.slice(12)}`;
+  return `***${d.slice(-3)}`;
+}
+
+/** Registra o caso na aba Inconsistências (nunca cria nem altera cobrança). */
+export async function registrarInconsistencia(
+  service: any,
+  entrada: {
+    tipo: string;
+    asaas_id?: string | null;
+    lancamento_id?: string | null;
+    cliente_nome?: string | null;
+    descricao?: string | null;
+    vencimento?: string | null;
+    valor_sistema?: number | null;
+    valor_gateway?: number | null;
+    status_sistema?: string | null;
+    status_gateway?: string | null;
+    divergencia?: string | null;
+    detalhes?: Record<string, unknown> | null;
+  },
+) {
+  try {
+    await service.from("fin_inconsistencias").insert({
+      ...entrada,
+      situacao: "aberta",
+      detectado_em: new Date().toISOString(),
+    });
+  } catch (e) {
+    console.warn("[asaas-documento] inconsistência não registrada", String(e));
+  }
 }

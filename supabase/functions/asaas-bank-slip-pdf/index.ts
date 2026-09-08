@@ -11,7 +11,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser, corsHeaders } from "../_shared/auth.ts";
-import { asaasFetchBinary, AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import { AsaasRateLimitError } from "../_shared/asaas-client.ts";
+import { asaasLerBinario } from "../_shared/asaas-leitura.ts";
 import {
   assinaturaParcela,
   avaliarParcela,
@@ -218,7 +219,7 @@ Deno.serve(async (req) => {
   // 6) Baixa o PDF atual da própria cobrança
   let pdfBytes: ArrayBuffer | null = null;
   try {
-    const res = await asaasFetchBinary(bankSlipUrl.replace("https://api.asaas.com/v3", ""), {
+    const res = await asaasLerBinario(bankSlipUrl.replace("https://api.asaas.com/v3", ""), {
       method: "GET",
     });
     if (res.ok && res.headers.get("content-type")?.includes("application/pdf")) {

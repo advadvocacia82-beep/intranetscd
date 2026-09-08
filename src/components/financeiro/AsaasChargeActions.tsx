@@ -11,6 +11,8 @@ import { useAsaasCharge, useGerarCobrancaParaLancamento } from "@/hooks/useAsaas
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { openAsaasInstallmentBooklet, openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
+import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
+import CarnePendenteDialog from "@/components/financeiro/CarnePendenteDialog";
 import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
 import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
@@ -55,6 +57,8 @@ function maskCpfCnpj(v: string) {
 export default function AsaasChargeActions({ row }: Props) {
   const [forma, setForma] = useState<"pix" | "boleto" | "carne" | "credito" | "link">("boleto");
   const [popOpen, setPopOpen] = useState(false);
+  const [segundaViaOpen, setSegundaViaOpen] = useState(false);
+  const [carnePendenteOpen, setCarnePendenteOpen] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -141,27 +145,6 @@ export default function AsaasChargeActions({ row }: Props) {
     );
     const parcelaDoMes: any = escolha.parcela;
 
-    const printParcelaDoMes = async () => {
-      if (!parcelaDoMes?.asaas_charge_id) {
-        toast.warning("Este carnê não possui parcela em aberto para emitir.");
-        return;
-      }
-      setPrintingSlip(true);
-      try {
-        await openAsaasBankSlipPdf({
-          paymentId: parcelaDoMes.asaas_charge_id,
-          clienteNome: row.cliente_nome,
-          vencimento: parcelaDoMes.data_vencimento,
-          lancamentoId: parcelaDoMes.id ?? row.id,
-        });
-        toast.success("Parcela confirmada no Asaas e baixada.");
-      } catch (e: any) {
-        toast.error(e?.message || "Não foi possível abrir o PDF da parcela.", { duration: 9000 });
-      } finally {
-        setPrintingSlip(false);
-      }
-    };
-
     const printCarnetCompleto = async () => {
       const rootChargeId =
         row.asaas_charge_id ??
@@ -190,49 +173,83 @@ export default function AsaasChargeActions({ row }: Props) {
       }
     };
 
+    const rootChargeId =
+      row.asaas_charge_id ?? parcelaDoMes?.asaas_charge_id ?? carneCharges[0]?.asaas_charge_id ?? null;
     const busy = printingCarnet || printingSlip;
     return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5" disabled={busy}>
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
-            <span className="text-xs">Imprimir carnê</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72 rounded-xl border-border/70">
-          <DropdownMenuLabel className="text-xs">
-            Carnê com {carneCharges.length} parcela(s)
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={printParcelaDoMes} disabled={busy || !parcelaDoMes}>
-            <Printer className="h-4 w-4 mr-2" />
-            <div className="flex flex-col">
-              <span>
-                {escolha.motivo === "mes_atual"
-                  ? "Imprimir parcela do mês atual"
-                  : escolha.motivo === "proxima"
-                  ? "Imprimir próxima parcela"
-                  : "Imprimir última parcela vencida"}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                {parcelaDoMes
-                  ? `Vence ${new Date(parcelaDoMes.data_vencimento + "T00:00:00").toLocaleDateString("pt-BR")}`
-                  : "Nenhuma parcela disponível"}
-              </span>
-            </div>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={printCarnetCompleto} disabled={busy}>
-            <FileText className="h-4 w-4 mr-2" />
-            <div className="flex flex-col">
-              <span>Imprimir carnê completo</span>
-              <span className="text-[10px] text-muted-foreground">
-                PDF único com todas as parcelas
-              </span>
-            </div>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5" disabled={busy}>
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+              <span className="text-xs">Imprimir carnê</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72 rounded-xl border-border/70">
+            <DropdownMenuLabel className="text-xs">
+              Carnê com {carneCharges.length} parcela(s)
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => setSegundaViaOpen(true)}
+              disabled={busy || !parcelaDoMes?.asaas_charge_id}
+            >
+              <Printer className="h-4 w-4 mr-2" />
+              <div className="flex flex-col">
+                <span>
+                  {escolha.motivo === "mes_atual"
+                    ? "2ª via da parcela do mês atual"
+                    : escolha.motivo === "proxima"
+                    ? "2ª via da próxima parcela"
+                    : "2ª via da última parcela vencida"}
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  {parcelaDoMes
+                    ? `Vence ${new Date(parcelaDoMes.data_vencimento + "T00:00:00").toLocaleDateString("pt-BR")}`
+                    : "Nenhuma parcela disponível"}
+                </span>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setCarnePendenteOpen(true)} disabled={busy || !rootChargeId}>
+              <FileText className="h-4 w-4 mr-2" />
+              <div className="flex flex-col">
+                <span>Imprimir 2ª via do carnê pendente</span>
+                <span className="text-[10px] text-muted-foreground">
+                  Somente parcelas em aberto conferidas no Asaas
+                </span>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={printCarnetCompleto} disabled={busy}>
+              <FileText className="h-4 w-4 mr-2" />
+              <div className="flex flex-col">
+                <span>Imprimir carnê completo</span>
+                <span className="text-[10px] text-muted-foreground">
+                  PDF único com todas as parcelas, inclusive as pagas
+                </span>
+              </div>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {parcelaDoMes?.asaas_charge_id && (
+          <SegundaViaDialog
+            open={segundaViaOpen}
+            onOpenChange={setSegundaViaOpen}
+            paymentId={String(parcelaDoMes.asaas_charge_id)}
+            lancamentoId={parcelaDoMes.id ?? row.id}
+            clienteNome={row.cliente_nome}
+          />
+        )}
+        <CarnePendenteDialog
+          open={carnePendenteOpen}
+          onOpenChange={setCarnePendenteOpen}
+          paymentId={rootChargeId}
+          lancamentoId={row.id}
+          clienteNome={row.cliente_nome}
+        />
+      </>
     );
+
   }
 
   if (row.asaas_charge_id) {

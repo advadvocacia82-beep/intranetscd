@@ -16,7 +16,8 @@ import {
   regenerarCobranca,
   CobrancaInvalidaError,
 } from "@/lib/asaas-cobranca";
-import { openAsaasBankSlipPdf, CobrancaBloqueadaError } from "@/lib/asaas-pdf";
+import { CobrancaBloqueadaError } from "@/lib/asaas-pdf";
+import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +50,6 @@ function dataBR(iso?: string | null) {
 
 export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }: Props) {
   const hasAsaas = !!row?.asaas_charge_id;
-  const [loadingBoleto, setLoadingBoleto] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
@@ -63,36 +63,6 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   const expect =
     row?.origem === "asaas" ? { due_date: vencimento || null, value: valor || null } : null;
 
-  const emitirSegundaVia = async () => {
-    if (!hasAsaas || loadingBoleto) return;
-    setLoadingBoleto(true);
-    try {
-      await openAsaasBankSlipPdf({
-        paymentId: String(row.asaas_charge_id),
-        clienteNome: cliente,
-        vencimento,
-        lancamentoId,
-        expect,
-      });
-      setInvalida(false);
-      toast.success("Cobrança confirmada no Asaas — o boleto desta parcela foi baixado.");
-    } catch (e: any) {
-      if (e instanceof CobrancaBloqueadaError) {
-        setInvalida(e.codigo === "COBRANCA_INEXISTENTE" || e.codigo === "PARCELA_CANCELADA");
-        if (e.paga && e.comprovanteUrl) {
-          toast.error(`${e.message} Abrimos o comprovante em nova aba.`, { duration: 9000 });
-          window.open(e.comprovanteUrl, "_blank", "noopener,noreferrer");
-        } else {
-          toast.error(e.message, { duration: 9000 });
-        }
-      } else {
-        toast.error(e?.message || "Não foi possível confirmar a cobrança agora.", { duration: 9000 });
-      }
-    } finally {
-      setLoadingBoleto(false);
-      setConfirmOpen(false);
-    }
-  };
 
   const sincronizar = async () => {
     if (!hasAsaas || sincronizando) return;
@@ -149,69 +119,35 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   return (
     <div className="flex items-center justify-end gap-1">
       {hasAsaas && (
-        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <>
           <Tooltip>
             <TooltipTrigger asChild>
-              <AlertDialogTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 gap-1 rounded-lg border-emerald-300 bg-emerald-50 px-2 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
-                  disabled={loadingBoleto}
-                >
-                  {loadingBoleto ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Barcode className="h-3.5 w-3.5" />
-                  )}
-                  <span className="text-[11px] font-medium">2ª via</span>
-                </Button>
-              </AlertDialogTrigger>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 rounded-lg border-emerald-300 bg-emerald-50 px-2 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                onClick={() => setConfirmOpen(true)}
+                aria-label="2ª via da parcela"
+              >
+                <Barcode className="h-3.5 w-3.5" />
+                <span className="text-[11px] font-medium">2ª via</span>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>
-              <p className="text-xs">Confirma a parcela no Asaas e baixa o boleto desta parcela</p>
+              <p className="text-xs">
+                Consulta a cobrança original no Asaas e abre/baixa a 2ª via desta parcela
+              </p>
             </TooltipContent>
           </Tooltip>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Emitir a 2ª via desta parcela?</AlertDialogTitle>
-              <AlertDialogDescription asChild>
-                <div className="space-y-2 text-sm">
-                  <div>
-                    <strong>Cliente:</strong> {cliente}
-                  </div>
-                  <div>
-                    <strong>Vencimento:</strong> {dataBR(vencimento)}
-                  </div>
-                  <div>
-                    <strong>Valor:</strong> {BRL(valor)}
-                  </div>
-                  {row?.descricao ? (
-                    <div>
-                      <strong>Parcela:</strong> {String(row.descricao)}
-                    </div>
-                  ) : null}
-                  <p className="pt-1 text-muted-foreground">
-                    Vamos confirmar esta cobrança no Asaas antes de gerar o boleto. Nenhuma
-                    cobrança nova é criada.
-                  </p>
-                </div>
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={loadingBoleto}>Cancelar</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(e) => {
-                  e.preventDefault();
-                  void emitirSegundaVia();
-                }}
-                disabled={loadingBoleto}
-              >
-                {loadingBoleto ? "Confirmando cobrança no Asaas…" : "Confirmar e emitir"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          <SegundaViaDialog
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
+            paymentId={String(row.asaas_charge_id ?? "")}
+            lancamentoId={lancamentoId}
+            clienteNome={cliente}
+            expect={expect}
+          />
+        </>
       )}
 
       {hasAsaas && invalida && (
