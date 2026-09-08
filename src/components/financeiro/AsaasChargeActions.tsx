@@ -180,7 +180,7 @@ export default function AsaasChargeActions({ row }: Props) {
       <>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-primary/20 bg-background/80 hover:bg-primary/5" disabled={busy}>
+            <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300" disabled={busy}>
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
               <span className="text-xs">Imprimir carnê</span>
             </Button>
