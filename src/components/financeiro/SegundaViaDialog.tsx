@@ -4,7 +4,7 @@
  * criado, alterado ou enviado ao cliente. Divergência bloqueia a emissão.
  */
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { conferirCobranca, type ConferenciaCobranca } from "@/lib/asaas-conferencia";
-import { openAsaasBankSlipPdf, CobrancaBloqueadaError } from "@/lib/asaas-pdf";
+import {
+  CobrancaBloqueadaError,
+  openAsaasBankSlipPdf,
+  previewPdfFromEdgeFunction,
+  printPdfFromEdgeFunction,
+} from "@/lib/asaas-pdf";
+import { nomeArquivoParcela } from "@/lib/asaas-parcela";
 
 const BRL = (v?: number | null) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v ?? 0));
@@ -72,6 +78,8 @@ export default function SegundaViaDialog({
   const [dados, setDados] = useState<ConferenciaCobranca | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [baixando, setBaixando] = useState(false);
+  const [abrindo, setAbrindo] = useState(false);
+  const [imprimindo, setImprimindo] = useState(false);
 
   const conferir = useCallback(async () => {
     setConferindo(true);
@@ -123,9 +131,37 @@ export default function SegundaViaDialog({
     }
   };
 
-  const abrirSegundaVia = () => {
-    if (!podeEmitir || !dados?.invoice_url) return;
-    window.open(dados.invoice_url, "_blank", "noopener,noreferrer");
+  const pdfBody = () => ({
+    payment_id: paymentId,
+    lancamento_id: lancamentoId ?? null,
+    expect: dados?.vencimento ? { due_date: dados.vencimento, value: dados.valor } : undefined,
+    filename: nomeArquivoParcela(dados?.cliente_nome ?? clienteNome, dados?.vencimento),
+  });
+
+  const abrirSegundaVia = async () => {
+    if (!podeEmitir || abrindo) return;
+    setAbrindo(true);
+    try {
+      const filename = nomeArquivoParcela(dados?.cliente_nome ?? clienteNome, dados?.vencimento);
+      await previewPdfFromEdgeFunction("asaas-bank-slip-pdf", pdfBody(), filename);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível abrir a segunda via.");
+    } finally {
+      setAbrindo(false);
+    }
+  };
+
+  const imprimirPdf = async () => {
+    if (!podeEmitir || imprimindo) return;
+    setImprimindo(true);
+    try {
+      const filename = nomeArquivoParcela(dados?.cliente_nome ?? clienteNome, dados?.vencimento);
+      await printPdfFromEdgeFunction("asaas-bank-slip-pdf", pdfBody(), filename);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível imprimir a segunda via.");
+    } finally {
+      setImprimindo(false);
+    }
   };
 
   return (
@@ -235,10 +271,10 @@ export default function SegundaViaDialog({
           <Button
             variant="outline"
             onClick={abrirSegundaVia}
-            disabled={!podeEmitir || !dados?.invoice_url}
+            disabled={!podeEmitir || abrindo || !dados?.tem_boleto}
             title="Abre a 2ª via oficial desta mesma cobrança"
           >
-            <ExternalLink className="mr-1.5 h-4 w-4" /> Abrir segunda via
+            {abrindo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ExternalLink className="mr-1.5 h-4 w-4" />} Abrir segunda via
           </Button>
           <Button onClick={baixarPdf} disabled={!podeEmitir || baixando || !dados?.tem_boleto}>
             {baixando ? (
@@ -247,6 +283,10 @@ export default function SegundaViaDialog({
               <Download className="mr-1.5 h-4 w-4" />
             )}
             Baixar PDF
+          </Button>
+          <Button variant="outline" onClick={imprimirPdf} disabled={!podeEmitir || imprimindo || !dados?.tem_boleto}>
+            {imprimindo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Printer className="mr-1.5 h-4 w-4" />}
+            Imprimir
           </Button>
         </DialogFooter>
       </DialogContent>
