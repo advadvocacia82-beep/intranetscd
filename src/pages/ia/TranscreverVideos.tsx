@@ -261,11 +261,13 @@ export default function TranscreverVideos() {
         },
       });
       setJobId(id);
-    } catch (e: any) {
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro desconhecido";
       setRodando(false);
       setFase(null);
       setProgresso(0);
-      setErroJob(e?.message ?? "Erro desconhecido");
+      setErroJob(msg);
+
       toast({
         title: "Falha na transcrição",
         description: e?.message ?? "Erro desconhecido",
