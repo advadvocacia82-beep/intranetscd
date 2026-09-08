@@ -115,12 +115,14 @@ export async function iniciarTranscricao(file: File, opts: IniciarOpts = {}): Pr
   };
 
   try {
-    // 1) Áudio extraído fora da thread principal (o vídeo nunca vai inteiro para a IA)
-    etapa("Extraindo o áudio do arquivo", 5);
+    // 1) Só o áudio é extraído — o vídeo nunca vai inteiro para a IA
+    etapa("Extraindo o áudio do arquivo (0%)", 4);
     let brutos: { blob: Blob; startSeconds: number; index: number }[] = [];
     let origem = "audio_extraido";
     try {
-      brutos = await extrairAudio(file, (p) => etapa("Extraindo o áudio do arquivo", 4 + Math.round(p * 0.08)));
+      brutos = await extrairAudio(file, (p) =>
+        etapa(`Extraindo o áudio do arquivo (${Math.min(100, Math.round(p))}%)`, 4 + Math.round(p * 0.08))
+      );
     } catch (e) {
       // Navegador não conseguiu decodificar (container incomum): envia o arquivo original
       if (file.size > MAX_PARTE_BYTES) {
