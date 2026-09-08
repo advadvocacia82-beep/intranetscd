@@ -759,14 +759,17 @@ export default function TransacoesPage() {
   const imprimirBoleto = async (t: UnifiedTx) => {
     setBusyId(t.id);
     try {
-      const cobranca = await garantirCobrancaAsaas(t);
-      if (!cobranca.asaas_id) throw new Error("Cobrança sem ID no Asaas.");
+      if (!t.asaas_charge_id) {
+        throw new Error(
+          "Não foi possível confirmar a cobrança original no Asaas. Nenhum boleto foi criado ou alterado. Consulte a aba Inconsistências.",
+        );
+      }
 
       // O boleto sai sempre do payment_id exato, validado ao vivo no Asaas.
       // Sem fallback para link antigo/fatura online: isso é o que fazia o cliente
       // cair em "cobrança anterior aguardando pagamento" e pagar a parcela errada.
       await openAsaasBankSlipPdf({
-        paymentId: cobranca.asaas_id,
+        paymentId: t.asaas_charge_id,
         clienteNome: t.cliente_nome,
         vencimento: (t as any)?.data_vencimento ?? null,
         lancamentoId: (t as any)?.id ?? null,
