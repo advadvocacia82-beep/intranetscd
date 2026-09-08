@@ -475,31 +475,115 @@ export default function TranscreverVideos() {
                 </div>
               </div>
 
-              {file ? (
+              {/* Vídeo longo dividido em partes */}
+              <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                  checked={modoPartes}
+                  disabled={rodando}
+                  onChange={(e) => {
+                    setModoPartes(e.target.checked);
+                    setFiles([]);
+                    setDuracoes([]);
+                  }}
+                />
+                <span>
+                  <span className="text-sm font-medium">Vídeo longo dividido em partes</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Envie até {MAX_PARTES} partes do mesmo vídeo (cerca de 1 hora cada). A intranet
+                    transcreve cada parte, junta os textos na ordem e remove trechos repetidos —
+                    você recebe uma única transcrição.
+                  </span>
+                </span>
+              </label>
+
+              {files.length ? (
                 <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <FileVideo className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{file.name}</p>
+                  {files.map((f, i) => {
+                    const pp = modoPartes ? progressoDaParte(i + 1) : null;
+                    return (
+                      <div key={`${f.name}-${f.size}-${i}`} className="space-y-1.5">
+                        <div className="flex items-start gap-3">
+                          <FileVideo className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium truncate">
+                              {modoPartes && <span className="text-primary">Parte {i + 1} · </span>}
+                              {f.name}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {formatBytes(f.size)} ·{" "}
+                              {duracoes[i] ? formatDuration(duracoes[i]) : "duração indisponível"}
+                              {pp ? ` · ${pp.prontos}/${pp.total} trechos (${pp.pct}%)` : ""}
+                            </p>
+                          </div>
+                          {modoPartes && files.length > 1 && (
+                            <div className="flex flex-col">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-6"
+                                onClick={() => moverParte(i, -1)}
+                                disabled={rodando || i === 0}
+                                aria-label="Mover parte para cima"
+                              >
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-6"
+                                onClick={() => moverParte(i, 1)}
+                                disabled={rodando || i === files.length - 1}
+                                aria-label="Mover parte para baixo"
+                              >
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => (modoPartes ? removerParte(i) : limpar())}
+                            disabled={rodando}
+                            aria-label="Remover arquivo"
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                        {pp && <Progress value={pp.pct} className="h-1" />}
+                      </div>
+                    );
+                  })}
+
+                  {modoPartes && (
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
                       <p className="text-[11px] text-muted-foreground">
-                        {formatBytes(file.size)} · {duracao ? formatDuration(duracao) : "duração indisponível"}
+                        {files.length} de {MAX_PARTES} partes · {formatBytes(tamanhoTotal)}
+                        {duracaoTotal ? ` · ${formatDuration(duracaoTotal)} no total` : ""}
                       </p>
+                      {files.length < MAX_PARTES && !rodando && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px]"
+                          onClick={() => document.getElementById("transcricao-upload")?.click()}
+                        >
+                          Adicionar parte
+                        </Button>
+                      )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
-                      onClick={limpar}
-                      disabled={rodando}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
+                  )}
+
                   {(rodando || progresso > 0) && (
                     <div className="space-y-1">
                       <Progress value={progresso} className="h-1.5" />
                       <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
-                        <Loader2 className="w-3 h-3 animate-spin" /> {fase ?? "Processando"} {progresso}%
+                        <Loader2 className="w-3 h-3 animate-spin" /> {fase ?? "Processando"}{" "}
+                        {progresso}%
+                        {trechosTotal > 0 ? ` · ${trechosFeitos}/${trechosTotal} trechos` : ""}
+                        {restanteSegundos ? ` · faltam ~${formatDuration(restanteSegundos)}` : ""}
                       </p>
                     </div>
                   )}
@@ -514,8 +598,8 @@ export default function TranscreverVideos() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDragging(false);
-                    const f = e.dataTransfer.files?.[0];
-                    if (f) aceitarArquivo(f);
+                    const lista = Array.from(e.dataTransfer.files ?? []);
+                    if (lista.length) aceitarArquivos(modoPartes ? lista : [lista[0]]);
                   }}
                   onClick={() => document.getElementById("transcricao-upload")?.click()}
                   className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-colors ${
@@ -525,8 +609,14 @@ export default function TranscreverVideos() {
                   }`}
                 >
                   <Upload className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-                  <p className="text-sm font-medium">Arraste o arquivo aqui</p>
-                  <p className="text-[11px] text-muted-foreground mt-1">ou clique para selecionar</p>
+                  <p className="text-sm font-medium">
+                    {modoPartes ? "Arraste as partes aqui" : "Arraste o arquivo aqui"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    {modoPartes
+                      ? `ou clique para selecionar até ${MAX_PARTES} partes na ordem`
+                      : "ou clique para selecionar"}
+                  </p>
                 </div>
               )}
 
@@ -534,10 +624,11 @@ export default function TranscreverVideos() {
                 id="transcricao-upload"
                 type="file"
                 accept={ACCEPT}
+                multiple={modoPartes}
                 className="hidden"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) aceitarArquivo(f);
+                  const lista = Array.from(e.target.files ?? []);
+                  if (lista.length) aceitarArquivos(modoPartes ? lista : [lista[0]]);
                   e.target.value = "";
                 }}
               />
