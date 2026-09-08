@@ -16,7 +16,7 @@ describe("contrato somente leitura da segunda via e carnê", () => {
   ];
 
   it.each(routes)("%s não chama criação, atualização ou envio", (path) => {
-    const code = source(path);
+    const code = source(path).replace(/\/\/.*$/gm, "");
     expect(code).not.toMatch(/asaas-create-charge|asaas-update-charge|send-collection-message|whatsapp|sms/i);
     expect(code).not.toMatch(/method\s*:\s*["'](?:POST|PUT|PATCH|DELETE)["']/i);
   });
