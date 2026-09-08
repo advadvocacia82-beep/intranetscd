@@ -1063,9 +1063,8 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
         <DialogHeader>
           <DialogTitle>Enviar arquivos</DialogTitle>
           <DialogDescription>
-            {autoClassify
-              ? <>Os documentos enviados para <strong>{parentName}</strong> são analisados pela IA e movidos para a subpasta correta automaticamente.</>
-              : "Abra a pasta do cliente para que a IA organize os documentos automaticamente."}
+            Os arquivos ficam exatamente em <strong>{parentName}</strong>. Nenhuma subpasta é
+            criada e nada é movido sem a sua confirmação.
           </DialogDescription>
         </DialogHeader>
         {!items.length && (
