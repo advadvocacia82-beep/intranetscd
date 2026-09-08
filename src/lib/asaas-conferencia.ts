@@ -67,6 +67,7 @@ export interface ParcelaPendente {
   status: string | null;
   tem_boleto: boolean;
   invoice_url: string | null;
+  incluir: boolean;
 }
 
 export interface CarnePendentePreview {
@@ -78,6 +79,8 @@ export interface CarnePendentePreview {
   qtd_pagas: number;
   qtd_pendentes: number;
   valor_total_pendente: number;
+  modo: "completo" | "pendente";
+  parcelas: ParcelaPendente[];
   parcelas_pendentes: ParcelaPendente[];
 }
 
@@ -86,10 +89,12 @@ export async function preverCarnePendente(input: {
   paymentId?: string | null;
   installmentId?: string | null;
   lancamentoId?: string | null;
+  modo?: "completo" | "pendente";
 }): Promise<CarnePendentePreview> {
   const { data, error } = await supabase.functions.invoke("asaas-carne-pendente", {
     body: {
-      modo: "preview",
+      acao: "preview",
+      modo: input.modo ?? "pendente",
       payment_id: input.paymentId ?? undefined,
       installment_id: input.installmentId ?? undefined,
       lancamento_id: input.lancamentoId ?? null,
@@ -110,6 +115,7 @@ export async function baixarCarnePendente(input: {
   paymentIds: string[];
   clienteNome?: string | null;
   lancamentoId?: string | null;
+  modo?: "completo" | "pendente";
 }) {
   const filename = nomeArquivoCarne(input.clienteNome, input.paymentIds.length).replace(
     "carne-",
@@ -118,7 +124,8 @@ export async function baixarCarnePendente(input: {
   await openPdfFromEdgeFunction(
     "asaas-carne-pendente",
     {
-      modo: "pdf",
+      acao: "pdf",
+      modo: input.modo ?? "pendente",
       payment_id: input.paymentId ?? undefined,
       installment_id: input.installmentId ?? undefined,
       payment_ids: input.paymentIds,

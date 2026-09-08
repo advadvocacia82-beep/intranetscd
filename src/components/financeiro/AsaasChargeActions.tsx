@@ -59,6 +59,7 @@ export default function AsaasChargeActions({ row }: Props) {
   const [popOpen, setPopOpen] = useState(false);
   const [segundaViaOpen, setSegundaViaOpen] = useState(false);
   const [carnePendenteOpen, setCarnePendenteOpen] = useState(false);
+  const [carneCompletoOpen, setCarneCompletoOpen] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -145,34 +146,6 @@ export default function AsaasChargeActions({ row }: Props) {
     );
     const parcelaDoMes: any = escolha.parcela;
 
-    const printCarnetCompleto = async () => {
-      const rootChargeId =
-        row.asaas_charge_id ??
-        parcelaDoMes?.asaas_charge_id ??
-        carneCharges[0]?.asaas_charge_id;
-      if (!rootChargeId) {
-        toast.error("Nenhuma cobrança principal do carnê foi encontrada.");
-        return;
-      }
-
-      setPrintingCarnet(true);
-      try {
-        // O carnê é resolvido ao vivo no Asaas a partir desta parcela — sem
-        // depender de identificador guardado no cache local.
-        await openAsaasInstallmentBooklet({
-          paymentId: rootChargeId,
-          clienteNome: row.cliente_nome,
-          qtdParcelas: carneCharges.length,
-          lancamentoId: row.id,
-        });
-        toast.success("Carnê completo confirmado no Asaas e baixado.");
-      } catch (e: any) {
-        toast.error(e.message || "Não foi possível abrir o PDF do carnê.", { duration: 9000 });
-      } finally {
-        setPrintingCarnet(false);
-      }
-    };
-
     const rootChargeId =
       row.asaas_charge_id ?? parcelaDoMes?.asaas_charge_id ?? carneCharges[0]?.asaas_charge_id ?? null;
     const busy = printingCarnet || printingSlip;
@@ -219,7 +192,7 @@ export default function AsaasChargeActions({ row }: Props) {
                 </span>
               </div>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={printCarnetCompleto} disabled={busy}>
+            <DropdownMenuItem onClick={() => setCarneCompletoOpen(true)} disabled={busy || !rootChargeId}>
               <FileText className="h-4 w-4 mr-2" />
               <div className="flex flex-col">
                 <span>Imprimir carnê completo</span>
@@ -246,6 +219,15 @@ export default function AsaasChargeActions({ row }: Props) {
           paymentId={rootChargeId}
           lancamentoId={row.id}
           clienteNome={row.cliente_nome}
+          modo="pendente"
+        />
+        <CarnePendenteDialog
+          open={carneCompletoOpen}
+          onOpenChange={setCarneCompletoOpen}
+          paymentId={rootChargeId}
+          lancamentoId={row.id}
+          clienteNome={row.cliente_nome}
+          modo="completo"
         />
       </>
     );
