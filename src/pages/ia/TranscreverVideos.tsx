@@ -665,7 +665,7 @@ export default function TranscreverVideos() {
                     <Upload className="w-4 h-4 mr-1.5" /> Enviar
                   </label>
                 </Button>
-                <Button variant="ghost" size="sm" onClick={limpar} disabled={rodando || !file}>
+                <Button variant="ghost" size="sm" onClick={limpar} disabled={rodando || !files.length}>
                   <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
                 {rodando ? (
@@ -677,14 +677,20 @@ export default function TranscreverVideos() {
                     <Wand2 className="w-4 h-4 mr-1.5" /> Tentar novamente
                   </Button>
                 ) : (
-                  <Button size="sm" className="ml-auto shadow-sm" onClick={transcrever} disabled={!file}>
+                  <Button
+                    size="sm"
+                    className="ml-auto shadow-sm"
+                    onClick={transcrever}
+                    disabled={!files.length}
+                  >
                     <Mic className="w-4 h-4 mr-1.5" /> Transcrever
                   </Button>
                 )}
               </div>
               {erroJob && (
                 <p className="text-[11px] text-destructive">
-                  {erroJob} — você pode tentar novamente sem reenviar o arquivo.
+                  {erroJob} — ao tentar novamente, apenas os trechos que faltam são refeitos; o que
+                  já foi transcrito é mantido.
                 </p>
               )}
             </Card>
