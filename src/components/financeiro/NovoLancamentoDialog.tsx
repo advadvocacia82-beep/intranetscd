@@ -709,7 +709,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       if (installmentId) {
         toast.success(`Carnê com ${parcelas.length || numParcelas} parcelas gerado! Abrindo PDF...`);
-        await openAsaasInstallmentBooklet(installmentId, `carne-${selectedClient.name}-${numParcelas}x.pdf`);
+        await openAsaasInstallmentBooklet({
+          installmentId,
+          clienteNome: selectedClient.name,
+          qtdParcelas: parcelas.length || numParcelas,
+        });
       } else if (fallbackLink) {
         toast.success(`Carnê gerado. Abrindo cobrança disponível...`);
         window.open(fallbackLink, "_blank", "noopener,noreferrer");

@@ -1887,6 +1887,10 @@ export type Database = {
           bank_slip_barcode: string | null
           bank_slip_url: string | null
           billing_type: string
+          cancel_gateway_response: Json | null
+          cancel_reason: string | null
+          canceled_at: string | null
+          canceled_by: string | null
           client_payment_date: string | null
           created_at: string
           created_by: string | null
@@ -1903,6 +1907,9 @@ export type Database = {
           generation_state: string
           id: string
           idempotency_key: string | null
+          installment_count: number | null
+          installment_id: string | null
+          installment_number: number | null
           internal_customer_id: string | null
           internal_invoice_ref: string | null
           invoice_url: string | null
@@ -1913,6 +1920,7 @@ export type Database = {
           observations: string | null
           paid_value: number | null
           payment_date: string | null
+          pdf_fingerprint: string | null
           pdf_storage_path: string | null
           pix_copia_cola: string | null
           pix_payload: string | null
@@ -1932,6 +1940,10 @@ export type Database = {
           bank_slip_barcode?: string | null
           bank_slip_url?: string | null
           billing_type: string
+          cancel_gateway_response?: Json | null
+          cancel_reason?: string | null
+          canceled_at?: string | null
+          canceled_by?: string | null
           client_payment_date?: string | null
           created_at?: string
           created_by?: string | null
@@ -1948,6 +1960,9 @@ export type Database = {
           generation_state?: string
           id?: string
           idempotency_key?: string | null
+          installment_count?: number | null
+          installment_id?: string | null
+          installment_number?: number | null
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
@@ -1958,6 +1973,7 @@ export type Database = {
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
+          pdf_fingerprint?: string | null
           pdf_storage_path?: string | null
           pix_copia_cola?: string | null
           pix_payload?: string | null
@@ -1977,6 +1993,10 @@ export type Database = {
           bank_slip_barcode?: string | null
           bank_slip_url?: string | null
           billing_type?: string
+          cancel_gateway_response?: Json | null
+          cancel_reason?: string | null
+          canceled_at?: string | null
+          canceled_by?: string | null
           client_payment_date?: string | null
           created_at?: string
           created_by?: string | null
@@ -1993,6 +2013,9 @@ export type Database = {
           generation_state?: string
           id?: string
           idempotency_key?: string | null
+          installment_count?: number | null
+          installment_id?: string | null
+          installment_number?: number | null
           internal_customer_id?: string | null
           internal_invoice_ref?: string | null
           invoice_url?: string | null
@@ -2003,6 +2026,7 @@ export type Database = {
           observations?: string | null
           paid_value?: number | null
           payment_date?: string | null
+          pdf_fingerprint?: string | null
           pdf_storage_path?: string | null
           pix_copia_cola?: string | null
           pix_payload?: string | null
@@ -2164,6 +2188,60 @@ export type Database = {
           phone?: string | null
           raw_payload?: Json | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      asaas_documento_log: {
+        Row: {
+          asaas_id: string | null
+          created_at: string
+          customer_name: string | null
+          due_date: string | null
+          duracao_ms: number | null
+          id: string
+          installment_id: string | null
+          installment_number: number | null
+          lancamento_id: string | null
+          motivo: string | null
+          operacao: string
+          resultado: string
+          status_gateway: string | null
+          user_id: string | null
+          value: number | null
+        }
+        Insert: {
+          asaas_id?: string | null
+          created_at?: string
+          customer_name?: string | null
+          due_date?: string | null
+          duracao_ms?: number | null
+          id?: string
+          installment_id?: string | null
+          installment_number?: number | null
+          lancamento_id?: string | null
+          motivo?: string | null
+          operacao: string
+          resultado: string
+          status_gateway?: string | null
+          user_id?: string | null
+          value?: number | null
+        }
+        Update: {
+          asaas_id?: string | null
+          created_at?: string
+          customer_name?: string | null
+          due_date?: string | null
+          duracao_ms?: number | null
+          id?: string
+          installment_id?: string | null
+          installment_number?: number | null
+          lancamento_id?: string | null
+          motivo?: string | null
+          operacao?: string
+          resultado?: string
+          status_gateway?: string | null
+          user_id?: string | null
+          value?: number | null
         }
         Relationships: []
       }
