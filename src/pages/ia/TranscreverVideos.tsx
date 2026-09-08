@@ -61,6 +61,7 @@ import {
 
 const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
 const MAX_SECONDS = 3 * 60 * 60; // 3 horas
+const MAX_PARTES = 3; // vídeo longo dividido em até 3 partes de ~1 hora
 const ACCEPT =
   ".mp4,.mov,.avi,.mkv,.webm,.mpeg,.mpg,.mp3,.wav,.m4a,.aac,.ogg,video/*,audio/*";
 
