@@ -1006,7 +1006,10 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
   const [review, setReview] = useState<{ file: DriveFile; result: Classification } | null>(null);
-  const autoClassify = parentId !== "root";
+  // A pasta escolhida pelo usuário é definitiva: nenhuma subpasta é criada e nenhum
+  // arquivo é movido, a não ser que a organização automática seja marcada aqui.
+  const [organizar, setOrganizar] = useState(false);
+  const podeOrganizar = parentId !== "root";
 
   function patch(i: number, p: Partial<UploadItem>) {
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...p } : it)));
@@ -1014,23 +1017,24 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
 
   async function handleUpload() {
     if (!files.length) return;
+    const sugerir = podeOrganizar && organizar;
     setRunning(true);
     setItems(files.map((f) => ({ name: f.name, status: "aguardando" as const })));
     for (let i = 0; i < files.length; i++) {
       try {
         patch(i, { status: "enviando" });
         const uploaded = await upload.mutateAsync({ file: files[i], parentId });
-        if (!autoClassify || !uploaded?.id) {
-          patch(i, { status: "mantido", detail: "enviado" });
+        if (!sugerir || !uploaded?.id) {
+          patch(i, { status: "mantido", detail: `salvo em ${parentName}` });
           continue;
         }
         patch(i, { status: "classificando", file: uploaded });
+        // apply: false — a IA apenas sugere; mover exige confirmação do usuário.
         const res = await classify.mutateAsync({
-          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName,
+          fileId: uploaded.id, clientFolderId: parentId, clientFolderName: parentName, apply: false,
         });
-        if (res.moved) patch(i, { status: "movido", detail: res.destinationFolderName, result: res });
-        else if (res.needsReview) patch(i, { status: "revisar", detail: categoryLabel(res.category || "outros"), result: res });
-        else patch(i, { status: "mantido", detail: "não identificado — permanece na pasta", result: res });
+        if (res.category) patch(i, { status: "revisar", detail: categoryLabel(res.category), result: res });
+        else patch(i, { status: "mantido", detail: `salvo em ${parentName}`, result: res });
       } catch (e) {
         patch(i, { status: "erro", detail: (e as Error).message });
       }
