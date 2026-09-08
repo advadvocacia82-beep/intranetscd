@@ -29,7 +29,7 @@ import { toast } from "sonner";
 import {
   useDriveStatus, startDriveAuth, useDriveDisconnect,
   useDriveList, useDriveRecent, useDriveTrash, useDriveSearch, useDriveFolderTree,
-  useCreateFolder, useCreateClientFolder, useRenameFile, useMoveFile,
+  useCreateFolder, useRenameFile, useMoveFile,
   useTrashFile, useRestoreFile, useDeleteForever, useEmptyTrash, useUploadFile,
   useOfficialFolder, useRefreshOfficialFolder, useClassifyFile, useFileCategoryBadges,
   downloadDriveFile, downloadDriveFolder, zipDriveFolder, FOLDER_MIME, MIME_FILTERS, type DriveFile, type MimeFilterKey,
@@ -40,8 +40,6 @@ import {
   ClassificationHistoryDialog, ConfidenceBadge,
 } from "@/components/arquivos/DriveAiDialogs";
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
-import { maskCPF } from "@/lib/masks";
-import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
 import LocalizarClienteDialog from "@/components/arquivos/LocalizarClienteDialog";
 
 type View = "files" | "recent" | "trash";
