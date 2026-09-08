@@ -43,6 +43,7 @@ describe("contrato somente leitura da segunda via e carnê", () => {
     expect(code).toMatch(/await buscarPayment\(id\)/);
     expect(code).toMatch(/atual\.dueDate/);
     expect(code).toMatch(/VENCIMENTO_DIVERGENTE/);
+    expect(code).toMatch(/PARCELA_DUPLICADA/);
   });
 
   it("não usa a data atual como dueDate", () => {

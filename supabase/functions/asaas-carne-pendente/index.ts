@@ -194,6 +194,25 @@ Deno.serve(async (req) => {
   }
 
   const ordenadas = [...confirmadas].sort(ordenarParcelas);
+  const chaves = new Map<string, string[]>();
+  for (const parcela of ordenadas) {
+    const numero = Number(parcela.installmentNumber ?? 0);
+    const chave = numero > 0
+      ? `parcela:${numero}`
+      : `vencimento:${String(parcela.dueDate).slice(0, 10)}|valor:${Number(parcela.value ?? 0).toFixed(2)}`;
+    chaves.set(chave, [...(chaves.get(chave) ?? []), String(parcela.id)]);
+  }
+  const duplicadas = [...chaves.entries()].filter(([, ids]) => ids.length > 1);
+  if (duplicadas.length > 0) {
+    await registrarInconsistencia(service, {
+      tipo: "duplicidade_parcela_carne",
+      asaas_id: paymentId || null,
+      lancamento_id: body.lancamento_id ?? null,
+      divergencia: "Mais de uma cobrança representa a mesma parcela do carnê. Impressão bloqueada.",
+      detalhes: { installment_id: installmentId, chaves: duplicadas.map(([chave]) => chave) },
+    });
+    return bloquear(409, "PARCELA_DUPLICADA", "Há cobranças duplicadas para a mesma parcela. Nada foi impresso, criado ou alterado; revise em Inconsistências.");
+  }
   const cliente = ordenadas[0]?.customer ? await buscarCustomer(String(ordenadas[0].customer)) : null;
   const pendentes = ordenadas.filter((p) => PENDENTES.has(status(p)) && validaCompleto(p));
   const completas = ordenadas.filter(validaCompleto);

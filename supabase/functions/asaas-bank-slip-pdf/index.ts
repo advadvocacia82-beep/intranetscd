@@ -16,6 +16,7 @@ import {
   buscarPayment,
   conferirIdentidade,
   logDocumento,
+  registrarInconsistencia,
 } from "../_shared/asaas-documento.ts";
 
 
@@ -115,6 +116,15 @@ Deno.serve(async (req) => {
   // 2) Status e existência
   const avaliacao = avaliarParcela(payment);
   if (!avaliacao.pode_emitir) {
+    if (avaliacao.codigo === "COBRANCA_INEXISTENTE") {
+      await registrarInconsistencia(service, {
+        tipo: "cobranca_inexistente",
+        asaas_id: paymentId,
+        lancamento_id: body?.lancamento_id ?? null,
+        cliente_nome: local?.customer_name ?? null,
+        divergencia: "Cobrança original não encontrada no Asaas — emissão bloqueada.",
+      });
+    }
     return bloquear(
       409,
       avaliacao.codigo!,
@@ -134,6 +144,17 @@ Deno.serve(async (req) => {
   if (body?.expect) {
     const conf = conferirIdentidade(pago, body.expect);
     if (!conf.ok) {
+      await registrarInconsistencia(service, {
+        tipo: "divergencia_intranet_asaas",
+        asaas_id: paymentId,
+        lancamento_id: body?.lancamento_id ?? null,
+        cliente_nome: local?.customer_name ?? null,
+        vencimento: String(pago.dueDate ?? "").slice(0, 10) || null,
+        valor_sistema: body.expect.value ?? null,
+        valor_gateway: pago.value ?? null,
+        status_gateway: avaliacao.status_gateway,
+        divergencia: `Divergência de ${conf.divergencias.join(", ")} — emissão bloqueada.`,
+      });
       return bloquear(
         409,
         "DIVERGENCIA",

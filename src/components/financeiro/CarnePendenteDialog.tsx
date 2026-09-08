@@ -5,7 +5,7 @@
  * único PDF. Nunca cria, altera cobrança nem envia mensagem ao cliente.
  */
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Download, Loader2 } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +58,7 @@ export default function CarnePendenteDialog({
   const [preview, setPreview] = useState<CarnePendentePreview | null>(null);
   const [selecionadas, setSelecionadas] = useState<string[]>([]);
   const [gerando, setGerando] = useState(false);
+  const [acao, setAcao] = useState<"abrir" | "baixar" | "imprimir" | null>(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -93,9 +94,10 @@ export default function CarnePendenteDialog({
     .filter((p) => selecionadas.includes(p.payment_id))
     .reduce((s, p) => s + Number(p.valor ?? 0), 0);
 
-  const imprimir = async () => {
+  const gerarPdf = async (tipo: "abrir" | "baixar" | "imprimir") => {
     if (selecionadas.length === 0 || gerando) return;
     setGerando(true);
+    setAcao(tipo);
     try {
       await baixarCarnePendente({
         paymentId,
@@ -104,17 +106,19 @@ export default function CarnePendenteDialog({
         clienteNome: preview?.cliente_nome ?? clienteNome,
         lancamentoId,
         modo,
+        acao: tipo,
       });
       toast.success(
         `Carnê pendente gerado com ${selecionadas.length} parcela(s). Nenhuma cobrança nova foi criada.`,
       );
-      onOpenChange(false);
+      if (tipo === "baixar") onOpenChange(false);
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível gerar o carnê pendente agora.", {
         duration: 9000,
       });
     } finally {
       setGerando(false);
+      setAcao(null);
     }
   };
 
@@ -203,13 +207,21 @@ export default function CarnePendenteDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={imprimir} disabled={gerando || selecionadas.length === 0}>
-            {gerando ? (
+          <Button variant="outline" onClick={() => gerarPdf("abrir")} disabled={gerando || selecionadas.length === 0}>
+            {acao === "abrir" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ExternalLink className="mr-1.5 h-4 w-4" />}
+            Abrir
+          </Button>
+          <Button onClick={() => gerarPdf("baixar")} disabled={gerando || selecionadas.length === 0}>
+            {acao === "baixar" ? (
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
             ) : (
               <Download className="mr-1.5 h-4 w-4" />
             )}
             {modo === "completo" ? "Baixar carnê completo" : "Baixar carnê pendente"}
+          </Button>
+          <Button variant="outline" onClick={() => gerarPdf("imprimir")} disabled={gerando || selecionadas.length === 0}>
+            {acao === "imprimir" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Printer className="mr-1.5 h-4 w-4" />}
+            Imprimir
           </Button>
         </DialogFooter>
       </DialogContent>

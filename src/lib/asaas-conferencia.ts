@@ -5,7 +5,11 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
-import { openPdfFromEdgeFunction } from "@/lib/asaas-pdf";
+import {
+  openPdfFromEdgeFunction,
+  previewPdfFromEdgeFunction,
+  printPdfFromEdgeFunction,
+} from "@/lib/asaas-pdf";
 import { nomeArquivoCarne } from "@/lib/asaas-parcela";
 
 export interface ConferenciaCobranca {
@@ -116,12 +120,18 @@ export async function baixarCarnePendente(input: {
   clienteNome?: string | null;
   lancamentoId?: string | null;
   modo?: "completo" | "pendente";
+  acao?: "abrir" | "baixar" | "imprimir";
 }) {
   const filename = nomeArquivoCarne(input.clienteNome, input.paymentIds.length).replace(
     "carne-",
     "carne-pendente-",
   );
-  await openPdfFromEdgeFunction(
+  const invoke = input.acao === "abrir"
+    ? previewPdfFromEdgeFunction
+    : input.acao === "imprimir"
+      ? printPdfFromEdgeFunction
+      : openPdfFromEdgeFunction;
+  await invoke(
     "asaas-carne-pendente",
     {
       acao: "pdf",
