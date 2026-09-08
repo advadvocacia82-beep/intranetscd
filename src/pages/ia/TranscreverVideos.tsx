@@ -246,6 +246,7 @@ export default function TranscreverVideos() {
       setFase(job.etapa_msg ?? null);
       if (job.transcricao) setTranscricao(job.transcricao);
       if (job.modelo) setModelo(job.modelo);
+      if (Array.isArray(job.partes)) setPartesJob(job.partes as ParteJob[]);
 
       if (job.status === "concluido") {
         setRodando(false);
@@ -279,7 +280,9 @@ export default function TranscreverVideos() {
     const consultar = async () => {
       const { data } = await supabase
         .from("transcricao_jobs")
-        .select("id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos")
+        .select(
+          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes"
+        )
         .eq("id", jobId)
         .maybeSingle();
       if (data) aplicar(data as unknown as JobRow);
@@ -306,17 +309,20 @@ export default function TranscreverVideos() {
 
 
   const transcrever = async () => {
-    if (!file) return;
+    if (!files.length) return;
     setRodando(true);
     setTranscricao("");
     setErroJob(null);
+    setPartesJob([]);
     setProgresso(3);
+    setInicioJob(Date.now());
     setFase("Preparando o envio");
     try {
-      const id = await iniciarTranscricao(file, {
+      const id = await iniciarTranscricao(modoPartes ? files : files[0], {
         instrucoes,
         timestamps,
-        duracao,
+        duracao: duracaoTotal,
+        duracoes,
         onEtapa: (msg, p) => {
           setFase(msg);
           setProgresso(p);
