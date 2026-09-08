@@ -85,7 +85,8 @@ const navSections: NavSection[] = [
   {
     label: "Dashboards",
     icon: LayoutDashboard,
-    moduleKey: "dashboards",
+    // Sem moduleKey: menu global (inclui Aniversariantes) para todo usuário aprovado
+
     children: [
       { label: "Principal", path: "/", icon: LayoutDashboard },
       { label: "Aniversariantes", path: "/juridico/aniversariantes", icon: Users, advboxSync: true },
