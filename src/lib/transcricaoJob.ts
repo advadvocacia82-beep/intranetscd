@@ -3,6 +3,7 @@
 // -> cria/atualiza o trabalho -> o processamento acontece no servidor.
 import { supabase } from "@/integrations/supabase/client";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
+import { decodeToMono16k, splitIntoChunks, TARGET_RATE } from "@/lib/mediaAudio";
 
 export const BUCKET_TRANSCRICAO = "transcricoes-temp";
 const MAX_PARTE_BYTES = 45 * 1024 * 1024; // margem sobre o limite de 50 MB do bucket

@@ -19,15 +19,21 @@ export async function getMediaDuration(file: File): Promise<number> {
   });
 }
 
-/** Decodifica o arquivo e devolve o áudio em mono 16 kHz. */
+/** Decodifica o arquivo e devolve o áudio em mono 16 kHz. Só roda na thread principal. */
 export async function decodeToMono16k(
   file: File,
   onProgress?: (p: number) => void
 ): Promise<Float32Array> {
+  const Ctx: typeof AudioContext | undefined =
+    (globalThis as any).AudioContext || (globalThis as any).webkitAudioContext;
+  const OfflineCtx: typeof OfflineAudioContext | undefined =
+    (globalThis as any).OfflineAudioContext || (globalThis as any).webkitOfflineAudioContext;
+  if (!Ctx || !OfflineCtx) {
+    throw new Error("Este navegador não permite extrair o áudio do arquivo.");
+  }
+
   const buf = await file.arrayBuffer();
-  onProgress?.(35);
-  const Ctx: typeof AudioContext =
-    (window as any).AudioContext || (window as any).webkitAudioContext;
+  onProgress?.(30);
   const ctx = new Ctx();
   let decoded: AudioBuffer;
   try {
@@ -35,18 +41,16 @@ export async function decodeToMono16k(
   } finally {
     ctx.close();
   }
-  onProgress?.(60);
+  onProgress?.(55);
 
   const frames = Math.ceil((decoded.duration * TARGET_RATE) | 0) || 1;
-  const OfflineCtx: typeof OfflineAudioContext =
-    (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
   const offline = new OfflineCtx(1, frames, TARGET_RATE);
   const src = offline.createBufferSource();
   src.buffer = decoded;
   src.connect(offline.destination);
   src.start(0);
   const rendered = await offline.startRendering();
-  onProgress?.(80);
+  onProgress?.(75);
   return rendered.getChannelData(0).slice(0);
 }
 
