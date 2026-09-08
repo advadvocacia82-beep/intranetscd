@@ -99,28 +99,45 @@ async function extrairAudio(
 
 /**
  * Cria o trabalho, envia o áudio e dispara o processamento no servidor.
- * Devolve o id do trabalho — o acompanhamento é feito em tempo real na tela.
+ * Aceita um arquivo único ou várias partes do MESMO vídeo, na ordem em que
+ * devem ser transcritas. Devolve o id do trabalho — o acompanhamento é feito
+ * em tempo real na tela.
  */
-export async function iniciarTranscricao(file: File, opts: IniciarOpts = {}): Promise<string> {
+export async function iniciarTranscricao(
+  entrada: File | File[],
+  opts: IniciarOpts = {}
+): Promise<string> {
+  const arquivos = Array.isArray(entrada) ? entrada.filter(Boolean) : [entrada];
+  if (!arquivos.length) throw new Error("Selecione ao menos um arquivo.");
+  const multi = arquivos.length > 1;
+
   const etapa = opts.onEtapa ?? (() => {});
   const { data: userData } = await supabase.auth.getUser();
   const userId = userData?.user?.id;
   if (!userId) throw new Error("Sessão expirada. Entre novamente para transcrever.");
+
+  const nome = multi
+    ? `${arquivos[0].name} (+${arquivos.length - 1} parte${arquivos.length > 2 ? "s" : ""})`
+    : arquivos[0].name;
+  const tamanhoTotal = arquivos.reduce((s, f) => s + f.size, 0);
+  const instrucoes = [opts.instrucoes?.trim(), multi ? NOTA_MULTIPARTE : ""]
+    .filter(Boolean)
+    .join("\n\n");
 
   etapa("Preparando o envio", 3);
   const { data: job, error: jobErr } = await supabase
     .from("transcricao_jobs")
     .insert({
       user_id: userId,
-      arquivo_nome: file.name,
-      arquivo_tamanho: file.size,
+      arquivo_nome: nome,
+      arquivo_tamanho: tamanhoTotal,
       duracao_segundos: opts.duracao || null,
-      mime: file.type || null,
-      instrucoes: opts.instrucoes || null,
+      mime: arquivos[0].type || null,
+      instrucoes: instrucoes || null,
       timestamps_modo: opts.timestamps || "nenhum",
       status: "extraindo_audio",
       progresso: 3,
-      etapa_msg: "Extraindo o áudio do arquivo",
+      etapa_msg: multi ? "Preparando as partes do vídeo" : "Extraindo o áudio do arquivo",
     })
     .select("id")
     .single();
@@ -135,50 +152,90 @@ export async function iniciarTranscricao(file: File, opts: IniciarOpts = {}): Pr
   };
 
   try {
-    // 1) Só o áudio é extraído — o vídeo nunca vai inteiro para a IA
-    etapa("Extraindo o áudio do arquivo (0%)", 4);
-    let brutos: { blob: Blob; startSeconds: number; index: number }[] = [];
+    // 1) Só o áudio é extraído — o vídeo nunca vai inteiro para a IA.
+    // Cada arquivo é tratado em sequência e os horários seguem correndo de um
+    // para o outro (offset acumulado), como se fosse uma única gravação.
+    const partes: ParteJob[] = [];
+    let offset = 0;
+    let indiceGlobal = 0;
     let origem = "audio_extraido";
-    try {
-      brutos = await extrairAudio(file, (p) =>
-        etapa(`Extraindo o áudio do arquivo (${Math.min(100, Math.round(p))}%)`, 4 + Math.round(p * 0.08))
-      );
-    } catch (e) {
-      // Navegador não conseguiu decodificar (container incomum): envia o arquivo original
-      if (file.size > MAX_PARTE_BYTES) {
-        throw new Error(
-          "Não foi possível extrair o áudio deste arquivo neste navegador. Converta para MP3/M4A e envie novamente."
+
+    for (let a = 0; a < arquivos.length; a++) {
+      const file = arquivos[a];
+      const rotulo = multi ? `parte ${a + 1} de ${arquivos.length}` : "arquivo";
+      const baseProg = 4 + Math.round((a / arquivos.length) * 8);
+      const fatia = 8 / arquivos.length;
+
+      let brutos: { blob: Blob; startSeconds: number; index: number }[] = [];
+      etapa(`Preparando o áudio da ${rotulo} (0%)`, baseProg);
+      try {
+        brutos = await extrairAudio(file, (p) =>
+          etapa(
+            `Preparando o áudio da ${rotulo} (${Math.min(100, Math.round(p))}%)`,
+            baseProg + Math.round((p / 100) * fatia)
+          )
+        );
+      } catch (e) {
+        // Navegador não conseguiu decodificar (container incomum): envia o arquivo original
+        if (file.size > MAX_PARTE_BYTES) {
+          throw new Error(
+            `Não foi possível preparar o áudio da ${rotulo} neste navegador. Converta para MP3/M4A e envie novamente.`
+          );
+        }
+        brutos = [{ blob: file, startSeconds: 0, index: 0 }];
+        origem = "arquivo_original";
+        console.warn("[transcricao] extração no navegador falhou, enviando arquivo original", e);
+      }
+      if (!brutos.length) throw new Error(`Nenhum áudio foi encontrado na ${rotulo}.`);
+
+      // 2) Envio direto ao bucket privado (sem base64)
+      const original = brutos.length === 1 && brutos[0].blob === (file as unknown as Blob);
+      const ext = original ? (file.name.split(".").pop() || "mp4") : "wav";
+      await supabase
+        .from("transcricao_jobs")
+        .update({
+          status: "enviando",
+          etapa_msg: multi ? `Enviando a ${rotulo} com segurança` : "Enviando o áudio com segurança",
+          origem,
+        })
+        .eq("id", jobId);
+
+      let duracaoArquivo = 0;
+      for (let i = 0; i < brutos.length; i++) {
+        const b = brutos[i];
+        if (b.blob.size > MAX_PARTE_BYTES) {
+          throw new Error(
+            "Um dos trechos de áudio ficou muito grande. Envie o vídeo em partes menores ou já em MP3."
+          );
+        }
+        const path = `${userId}/${jobId}/parte-${String(indiceGlobal).padStart(3, "0")}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from(BUCKET_TRANSCRICAO)
+          .upload(path, b.blob, { contentType: b.blob.type || "audio/wav", upsert: true });
+        if (upErr) throw new Error(`Falha ao enviar o áudio: ${upErr.message}`);
+        partes.push({
+          index: indiceGlobal,
+          path,
+          startSeconds: offset + b.startSeconds,
+          texto: null,
+          arquivo: file.name,
+          arquivoOrdem: a + 1,
+        });
+        indiceGlobal++;
+        duracaoArquivo = Math.max(
+          duracaoArquivo,
+          b.startSeconds + (original ? 0 : duracaoWav(b.blob))
+        );
+        etapa(
+          multi
+            ? `Enviando a ${rotulo} (${i + 1}/${brutos.length})`
+            : `Enviando o áudio (${i + 1}/${brutos.length})`,
+          12 + Math.round(((a + (i + 1) / brutos.length) / arquivos.length) * 3)
         );
       }
-      brutos = [{ blob: file, startSeconds: 0, index: 0 }];
-      origem = "arquivo_original";
-      console.warn("[transcricao] extração no navegador falhou, enviando arquivo original", e);
-    }
-    if (!brutos.length) throw new Error("Nenhum áudio foi encontrado no arquivo.");
 
-    // 2) Envio direto ao bucket privado (sem base64)
-    const ext = origem === "arquivo_original" ? (file.name.split(".").pop() || "mp4") : "wav";
-    const partes: ParteJob[] = [];
-    await supabase
-      .from("transcricao_jobs")
-      .update({ status: "enviando", progresso: 12, etapa_msg: "Enviando o áudio com segurança", origem })
-      .eq("id", jobId);
-
-    for (let i = 0; i < brutos.length; i++) {
-      const b = brutos[i];
-      if (b.blob.size > MAX_PARTE_BYTES) {
-        throw new Error("Uma das partes do áudio ficou muito grande. Envie um arquivo menor ou já em MP3.");
-      }
-      const path = `${userId}/${jobId}/parte-${String(i).padStart(3, "0")}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from(BUCKET_TRANSCRICAO)
-        .upload(path, b.blob, { contentType: b.blob.type || "audio/wav", upsert: true });
-      if (upErr) throw new Error(`Falha ao enviar o áudio: ${upErr.message}`);
-      partes.push({ index: i, path, startSeconds: b.startSeconds, texto: null });
-      etapa(
-        `Enviando o áudio (${i + 1}/${brutos.length})`,
-        12 + Math.round(((i + 1) / brutos.length) * 3)
-      );
+      // O próximo arquivo começa exatamente onde este terminou.
+      offset += duracaoArquivo || opts.duracoes?.[a] || 0;
     }
 
     // 3) Processamento em segundo plano
@@ -189,7 +246,7 @@ export async function iniciarTranscricao(file: File, opts: IniciarOpts = {}): Pr
         total_partes: partes.length,
         status: "transcrevendo",
         progresso: 15,
-        etapa_msg: `Transcrevendo parte 1 de ${partes.length}`,
+        etapa_msg: `Transcrevendo trecho 1 de ${partes.length}`,
       })
       .eq("id", jobId);
 
