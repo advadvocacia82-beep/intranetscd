@@ -930,12 +930,22 @@ export type Database = {
           created_at: string | null
           data_hora: string
           data_hora_fim: string | null
+          descricao: string | null
+          gerar_meet: boolean
+          google_calendar_id: string
           google_event_id: string | null
+          google_html_link: string | null
+          google_updated_at: string | null
           id: string
+          lembretes_minutos: number[]
+          local: string | null
+          meet_link: string | null
           observacoes: string | null
           origem: string | null
+          participantes: string[]
           status: string | null
           tipo_atendimento: string | null
+          titulo: string | null
           updated_at: string | null
           user_id: string
         }
@@ -945,12 +955,22 @@ export type Database = {
           created_at?: string | null
           data_hora: string
           data_hora_fim?: string | null
+          descricao?: string | null
+          gerar_meet?: boolean
+          google_calendar_id?: string
           google_event_id?: string | null
+          google_html_link?: string | null
+          google_updated_at?: string | null
           id?: string
+          lembretes_minutos?: number[]
+          local?: string | null
+          meet_link?: string | null
           observacoes?: string | null
           origem?: string | null
+          participantes?: string[]
           status?: string | null
           tipo_atendimento?: string | null
+          titulo?: string | null
           updated_at?: string | null
           user_id: string
         }
@@ -960,12 +980,22 @@ export type Database = {
           created_at?: string | null
           data_hora?: string
           data_hora_fim?: string | null
+          descricao?: string | null
+          gerar_meet?: boolean
+          google_calendar_id?: string
           google_event_id?: string | null
+          google_html_link?: string | null
+          google_updated_at?: string | null
           id?: string
+          lembretes_minutos?: number[]
+          local?: string | null
+          meet_link?: string | null
           observacoes?: string | null
           origem?: string | null
+          participantes?: string[]
           status?: string | null
           tipo_atendimento?: string | null
+          titulo?: string | null
           updated_at?: string | null
           user_id?: string
         }
