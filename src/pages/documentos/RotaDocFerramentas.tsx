@@ -82,7 +82,7 @@ const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
 /** Ferramentas que exibem grade de miniaturas para seleção/ordenação. */
 const COM_MINIATURAS: ToolId[] = ["girar", "remover", "reordenar", "dividir"];
 /** Ferramentas com preview do arquivo de entrada. */
-const SEM_PREVIEW_ENTRADA: ToolId[] = ["word-pdf"];
+const SEM_PREVIEW_ENTRADA: ToolId[] = ["word-pdf", "recortar-img"];
 
 type DividirModo = "extrair" | "separar" | "excluir" | "grupos";
 interface GrupoPaginas { id: string; inicio: number; fim: number }
@@ -137,6 +137,9 @@ export default function RotaDocFerramentas() {
   const [assLargura, setAssLargura] = useState(0.28);
   const [zipando, setZipando] = useState(false);
   const [paginaPreview, setPaginaPreview] = useState(0);
+  const [imagemEditada, setImagemEditada] = useState<File | null>(null);
+  const [imagemUrl, setImagemUrl] = useState<string | null>(null);
+  const [abrirRecorte, setAbrirRecorte] = useState(false);
 
   const arquivoBase = files[0] ?? null;
   const infoBase = arquivoBase ? infos[`${arquivoBase.name}-${arquivoBase.size}`] : undefined;
@@ -173,6 +176,8 @@ export default function RotaDocFerramentas() {
     setNumPonto(null);
     setGrupos([]);
     setPaginaPreview(0);
+    setImagemEditada(null);
+    setAbrirRecorte(false);
   };
 
   // Miniaturas para seleção/ordenação
@@ -308,6 +313,11 @@ export default function RotaDocFerramentas() {
       case "assinar":
         if (!assinatura) throw new Error("Envie a imagem da assinatura");
         return [await ops.signPdf(arquivo, assinatura, assPagina, { x: assX, y: assY }, assLargura)];
+      case "recortar-img": {
+        if (!imagemEditada) throw new Error("Abra o editor e aplique o recorte antes de gerar o arquivo");
+        onProgress(100, "Recorte aplicado");
+        return [{ name: imagemEditada.name, blob: imagemEditada, bytesOriginal: arquivo.size }];
+      }
       default:
         return [];
     }
