@@ -230,6 +230,47 @@ async function comCadaPaginaRenderizada<T>(
   }
 }
 
+/**
+ * Garante que TODA imagem do documento (timbre, logotipo, assinaturas, fotos)
+ * esteja realmente decodificada antes de fotografar a página. Sem isso o
+ * html2canvas capturava a página com os espaços das imagens em branco.
+ */
+async function aguardarImagens(raiz: HTMLElement, limiteMs = 20000) {
+  const imgs = Array.from(raiz.querySelectorAll("img"));
+  await Promise.all(
+    imgs.map(async (img) => {
+      try {
+        // blob:/object URL não é acessível ao html2canvas em alguns casos → embute
+        if (/^blob:/i.test(img.src)) {
+          const resp = await fetch(img.src);
+          const blob = await resp.blob();
+          img.src = await new Promise<string>((res, rej) => {
+            const fr = new FileReader();
+            fr.onload = () => res(String(fr.result));
+            fr.onerror = () => rej(fr.error);
+            fr.readAsDataURL(blob);
+          });
+        }
+        if (img.complete && img.naturalWidth > 0) {
+          await img.decode?.().catch(() => undefined);
+          return;
+        }
+        await Promise.race([
+          new Promise<void>((res) => {
+            img.addEventListener("load", () => res(), { once: true });
+            img.addEventListener("error", () => res(), { once: true });
+          }),
+          new Promise<void>((res) => window.setTimeout(res, limiteMs)),
+        ]);
+      } catch {
+        /* imagem individual inacessível não invalida a conversão */
+      }
+    }),
+  );
+  // dois frames para o layout final assentar com as imagens já dimensionadas
+  await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+}
+
 async function renderDocxPages(file: File, onProgress?: Progress) {
   const wrapper = document.createElement("div");
   wrapper.style.position = "fixed";
@@ -256,6 +297,8 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
       useBase64URL: true,
     });
 
+    onProgress?.(18, "Carregando timbre e imagens do documento");
+    await aguardarImagens(wrapper);
     await new Promise((resolve) => window.setTimeout(resolve, 150));
     const pageElements = Array.from(wrapper.querySelectorAll<HTMLElement>("section.docx"));
     const targets = pageElements.length ? pageElements : [wrapper];
@@ -268,7 +311,15 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
         backgroundColor: "#ffffff",
         scale: 2,
         useCORS: true,
+        allowTaint: true,
+        imageTimeout: 0,
         logging: false,
+        onclone: (doc) => {
+          doc.querySelectorAll<HTMLElement>("section.docx, .docx-wrapper").forEach((s) => {
+            s.style.overflow = "visible";
+            s.style.boxShadow = "none";
+          });
+        },
         width: Math.ceil(rect.width),
         height: Math.ceil(rect.height),
         windowWidth: Math.ceil(rect.width),
@@ -535,19 +586,137 @@ async function extrairLinhas(file: File, onProgress?: Progress): Promise<string[
   return paginas;
 }
 
+interface ImagemPagina {
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** Converte um objeto de imagem do pdf.js em canvas (bitmap ou dados brutos). */
+function imagemPdfParaCanvas(obj: unknown): HTMLCanvasElement | null {
+  const img = obj as {
+    width?: number;
+    height?: number;
+    bitmap?: CanvasImageSource;
+    data?: Uint8Array | Uint8ClampedArray;
+    kind?: number;
+  } | null;
+  if (!img) return null;
+  const largura = img.width ?? 0;
+  const altura = img.height ?? 0;
+  if (largura < 8 || altura < 8) return null;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = largura;
+  canvas.height = altura;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, largura, altura);
+
+  if (img.bitmap) {
+    ctx.drawImage(img.bitmap, 0, 0, largura, altura);
+    return canvas;
+  }
+
+  const dados = img.data;
+  if (!dados) return null;
+  const rgba = ctx.createImageData(largura, altura);
+  const total = largura * altura;
+  if (img.kind === 3 || dados.length >= total * 4) {
+    rgba.data.set(dados.subarray(0, total * 4));
+  } else if (img.kind === 2 || dados.length >= total * 3) {
+    for (let i = 0, j = 0; i < total; i++, j += 3) {
+      rgba.data[i * 4] = dados[j];
+      rgba.data[i * 4 + 1] = dados[j + 1];
+      rgba.data[i * 4 + 2] = dados[j + 2];
+      rgba.data[i * 4 + 3] = 255;
+    }
+  } else {
+    return null;
+  }
+  ctx.putImageData(rgba, 0, 0);
+  return canvas;
+}
+
+/**
+ * Extrai as imagens reais embutidas na página (timbre, logotipo, assinatura,
+ * fotos) para que a conversão em Word editável não perca nada.
+ */
+async function extrairImagensDaPagina(page: pdfjs.PDFPageProxy): Promise<ImagemPagina[]> {
+  const saida: ImagemPagina[] = [];
+  const OPS = (pdfjs as unknown as { OPS: Record<string, number> }).OPS;
+  let ops: Awaited<ReturnType<typeof page.getOperatorList>>;
+  try {
+    ops = await page.getOperatorList();
+  } catch {
+    return saida;
+  }
+  const vistos = new Set<string>();
+  const objs = (page as unknown as { objs?: { get: (n: string, cb: (v: unknown) => void) => void } }).objs;
+  const comuns = (page as unknown as { commonObjs?: { get: (n: string, cb: (v: unknown) => void) => void } }).commonObjs;
+
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i];
+    if (fn !== OPS.paintImageXObject && fn !== OPS.paintJpegXObject && fn !== OPS.paintImageXObjectRepeat) continue;
+    const nome = String((ops.argsArray[i] as unknown[])[0] ?? "");
+    if (!nome || vistos.has(nome)) continue;
+    vistos.add(nome);
+    try {
+      const fonte = nome.startsWith("g_") ? comuns : objs;
+      if (!fonte) continue;
+      const obj = await Promise.race([
+        new Promise<unknown>((res) => fonte.get(nome, res)),
+        new Promise<null>((res) => window.setTimeout(() => res(null), 5000)),
+      ]);
+      const canvas = imagemPdfParaCanvas(obj);
+      if (!canvas) continue;
+      const blob = await canvasToBlob(canvas, "image/png");
+      saida.push({
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        width: canvas.width,
+        height: canvas.height,
+      });
+      liberarCanvas(canvas);
+    } catch {
+      /* imagem individual ilegível não interrompe a conversão */
+    }
+    if (saida.length >= 12) break;
+  }
+  return saida;
+}
+
+async function extrairImagens(file: File, onProgress?: Progress): Promise<ImagemPagina[][]> {
+  const pdf = await abrirPdfJs(file);
+  try {
+    const paginas: ImagemPagina[][] = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      paginas.push(await extrairImagensDaPagina(page));
+      onProgress?.(70 + (i / pdf.numPages) * 20, `Preservando imagens da página ${i}/${pdf.numPages}`);
+      await respirar();
+    }
+    return paginas;
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+const LARGURA_MAX_IMG_PX = 620;
+
 export async function pdfToWord(
   file: File,
   modo: ModoPdfWord = "editavel",
   onProgress?: Progress,
 ): Promise<ResultFile> {
   if (modo === "editavel") {
-    let paginas = await extrairLinhas(file, onProgress);
+    let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l));
     const temTexto = paginas.some((p) => p.join("").trim().length > 20);
 
     if (!temTexto) {
       // PDF escaneado → OCR em português para produzir texto editável
       onProgress?.(20, "PDF escaneado detectado — aplicando OCR");
-      paginas = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.6, l));
+      paginas = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.5, l));
     }
 
     const conteudoTotal = paginas.flat().join("").trim();
@@ -555,16 +724,51 @@ export async function pdfToWord(
       throw new Error("Não foi possível extrair texto deste PDF. Use o modo “Cópia fiel (imagem)”.");
     }
 
-    const sections = paginas.map((linhas, idx) => ({
-      properties: idx > 0 ? { page: {} } : {},
-      children: (linhas.length ? linhas : [""]).map(
-        (t) =>
-          new Paragraph({
-            spacing: { after: 120 },
-            children: [new TextRun({ text: t, font: "Arial", size: 24 })],
-          }),
-      ),
-    }));
+    // Imagens (timbre, logotipo, assinaturas) preservadas junto do texto
+    let imagens: ImagemPagina[][] = [];
+    try {
+      imagens = await extrairImagens(file, onProgress);
+    } catch (e) {
+      console.warn("[RotaDoc] imagens do PDF não extraídas:", e);
+    }
+
+    const sections = paginas.map((linhas, idx) => {
+      const imgs = imagens[idx] ?? [];
+      const blocosImagem = imgs.map((img, k) => {
+        const escala = Math.min(1, LARGURA_MAX_IMG_PX / img.width);
+        return new Paragraph({
+          spacing: { after: 120 },
+          children: [
+            new ImageRun({
+              type: "png",
+              data: img.bytes,
+              transformation: {
+                width: Math.max(16, Math.round(img.width * escala)),
+                height: Math.max(16, Math.round(img.height * escala)),
+              },
+              altText: {
+                title: `Imagem ${k + 1} da página ${idx + 1}`,
+                description: `Imagem original preservada da página ${idx + 1}`,
+                name: `pagina-${idx + 1}-imagem-${k + 1}.png`,
+              },
+            }),
+          ],
+        });
+      });
+      return {
+        properties: idx > 0 ? { page: {} } : {},
+        children: [
+          ...blocosImagem,
+          ...(linhas.length ? linhas : [""]).map(
+            (t) =>
+              new Paragraph({
+                spacing: { after: 120 },
+                children: [new TextRun({ text: t, font: "Arial", size: 24 })],
+              }),
+          ),
+        ],
+      };
+    });
     const doc = new Document({
       styles: { default: { document: { run: { font: "Arial", size: 24 } } } },
       sections,
