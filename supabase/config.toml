@@ -203,3 +203,6 @@ verify_jwt = false
 
 [functions.send-password-reset-wa]
 verify_jwt = false
+
+[functions.formulario-publico]
+verify_jwt = false
