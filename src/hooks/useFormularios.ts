@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import type { CampoFormulario, StatusResposta, ArquivoResposta } from "@/lib/formularios/tipos";
+import {
+  normalizarCampo,
+  type CampoFormulario,
+  type StatusResposta,
+  type ArquivoResposta,
+} from "@/lib/formularios/tipos";
 import { MODELOS_INICIAIS } from "@/lib/formularios/modelos";
 
 const BUCKET = "formularios-captacao";
