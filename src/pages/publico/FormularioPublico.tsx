@@ -248,12 +248,25 @@ export default function FormularioPublico() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30 px-4 py-8">
-      <div className="mx-auto w-full max-w-2xl space-y-5">
-        <header className="text-center">
-          <h1 className="font-display text-2xl font-bold text-foreground">SCD Advocacia</h1>
-          <p className="text-sm text-muted-foreground">Atendimento inicial</p>
-        </header>
+    <div className="flex min-h-screen flex-col bg-muted/40">
+      {/* Faixa superior nas cores da marca */}
+      <div className="h-1.5 w-full bg-primary" aria-hidden="true" />
+
+      <header className="border-b border-border bg-background px-4 py-6 text-center shadow-sm">
+        <img
+          src={logoScd}
+          alt="ScD Advocacia"
+          className="mx-auto mb-3 h-16 w-16 rounded-2xl object-cover shadow-md"
+        />
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
+          ScD Advocacia
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Sueli Pereira Dias Sociedade Individual de Advocacia
+        </p>
+      </header>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 py-8">
 
         {carregando && (
           <Card>
