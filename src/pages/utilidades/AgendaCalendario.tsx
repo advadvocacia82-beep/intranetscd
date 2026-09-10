@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { CalendarDays, Plus, Trash2, MapPin, Clock, Edit, CheckCircle, Link2, ChevronLeft, ChevronRight, Phone } from "lucide-react";
+import { CalendarDays, Plus, Trash2, MapPin, Clock, Edit, CheckCircle, Link2, ChevronLeft, ChevronRight, Phone, Users, Video } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +53,9 @@ export default function AgendaCalendario() {
   const [form, setForm] = useState({
     cliente_nome: "", cliente_telefone: "", tipo_atendimento: "",
     data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "",
+    local: "", participantes: "", gerar_meet: false,
   });
+
 
   // Date range for query
   const timeMin = useMemo(() => {
@@ -82,12 +86,25 @@ export default function AgendaCalendario() {
     else setCurrentDate(dir > 0 ? addDays(currentDate, 1) : subDays(currentDate, 1));
   };
 
+  const listaEmails = (texto: string) =>
+    texto.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => /.+@.+\..+/.test(e));
+
   const handleCreate = () => {
     if (!form.cliente_nome.trim() || !form.data) return;
     const data_hora = `${form.data}T${form.hora}:00`;
     const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : `${form.data}T${form.hora_fim}:00`;
     createAgendamento.mutate(
-      { cliente_nome: form.cliente_nome, cliente_telefone: form.cliente_telefone || undefined, tipo_atendimento: form.tipo_atendimento || undefined, data_hora, data_hora_fim, observacoes: form.observacoes || undefined },
+      {
+        cliente_nome: form.cliente_nome,
+        cliente_telefone: form.cliente_telefone || undefined,
+        tipo_atendimento: form.tipo_atendimento || undefined,
+        data_hora,
+        data_hora_fim,
+        observacoes: form.observacoes || undefined,
+        local: form.local || undefined,
+        participantes: listaEmails(form.participantes),
+        gerar_meet: form.gerar_meet,
+      },
       { onSuccess: () => { setDialogOpen(false); resetForm(); } }
     );
   };
@@ -97,12 +114,26 @@ export default function AgendaCalendario() {
     const data_hora = form.data ? `${form.data}T${form.hora}:00` : undefined;
     const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : undefined;
     updateAgendamento.mutate(
-      { id: detailEvent.id, cliente_nome: form.cliente_nome || undefined, cliente_telefone: form.cliente_telefone, tipo_atendimento: form.tipo_atendimento, data_hora, data_hora_fim, observacoes: form.observacoes },
+      {
+        id: detailEvent.id,
+        cliente_nome: form.cliente_nome || undefined,
+        cliente_telefone: form.cliente_telefone,
+        tipo_atendimento: form.tipo_atendimento,
+        data_hora,
+        data_hora_fim,
+        observacoes: form.observacoes,
+        local: form.local,
+        participantes: listaEmails(form.participantes),
+        gerar_meet: form.gerar_meet,
+      },
       { onSuccess: () => { setDetailEvent(null); setEditMode(false); resetForm(); } }
     );
   };
 
-  const resetForm = () => setForm({ cliente_nome: "", cliente_telefone: "", tipo_atendimento: "", data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "" });
+  const resetForm = () => setForm({
+    cliente_nome: "", cliente_telefone: "", tipo_atendimento: "", data: "", hora: "09:00",
+    data_fim: "", hora_fim: "10:00", observacoes: "", local: "", participantes: "", gerar_meet: false,
+  });
 
   const openDetail = (ev: Agendamento) => {
     setDetailEvent(ev);
@@ -122,9 +153,13 @@ export default function AgendaCalendario() {
       data_fim: dtEnd ? format(dtEnd, "yyyy-MM-dd") : "",
       hora_fim: dtEnd ? format(dtEnd, "HH:mm") : "10:00",
       observacoes: detailEvent.observacoes || "",
+      local: detailEvent.local || "",
+      participantes: (detailEvent.participantes || []).join(", "),
+      gerar_meet: !!detailEvent.gerar_meet || !!detailEvent.meet_link,
     });
     setEditMode(true);
   };
+
 
   const openNewDialog = () => {
     resetForm();
@@ -353,7 +388,22 @@ export default function AgendaCalendario() {
               <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
               <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
             </div>
+            <div><Label>Local</Label><Input value={form.local} onChange={(e) => setForm({ ...form, local: e.target.value })} placeholder="Escritório, fórum, endereço…" /></div>
+            <div>
+              <Label>Participantes (e-mails separados por vírgula)</Label>
+              <Input value={form.participantes} onChange={(e) => setForm({ ...form, participantes: e.target.value })} placeholder="ana@escritorio.com, cliente@email.com" />
+            </div>
+            <label className="flex items-start gap-2 rounded-lg border border-border p-3 cursor-pointer">
+              <Checkbox checked={form.gerar_meet} onCheckedChange={(v) => setForm({ ...form, gerar_meet: v === true })} />
+              <span className="text-sm leading-snug">
+                Gerar reunião online pelo Google Meet
+                <span className="block text-xs text-muted-foreground">
+                  O link é criado no Google Calendar e enviado nos convites.
+                </span>
+              </span>
+            </label>
             <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={2} /></div>
+
             <Button onClick={handleCreate} disabled={createAgendamento.isPending} className="w-full">
               {createAgendamento.isPending ? "Agendando..." : "Agendar"}
             </Button>
@@ -387,12 +437,26 @@ export default function AgendaCalendario() {
                   <Phone className="h-4 w-4" />{detailEvent.cliente_telefone}
                 </div>
               )}
-              {(detailEvent as any).local && (
+              {detailEvent.local && (
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <MapPin className="h-4 w-4" />{(detailEvent as any).local}
+                  <MapPin className="h-4 w-4" />{detailEvent.local}
                 </div>
               )}
+              {!!detailEvent.participantes?.length && (
+                <div className="flex items-start gap-1 text-sm text-muted-foreground">
+                  <Users className="h-4 w-4 mt-0.5" />
+                  <span>{detailEvent.participantes.join(", ")}</span>
+                </div>
+              )}
+              {detailEvent.meet_link && (
+                <Button asChild size="sm" className="w-full gap-2">
+                  <a href={detailEvent.meet_link} target="_blank" rel="noopener noreferrer">
+                    <Video className="h-4 w-4" /> Entrar na reunião
+                  </a>
+                </Button>
+              )}
               {detailEvent.observacoes && <p className="text-sm border-t border-border pt-2">{detailEvent.observacoes}</p>}
+
               {!detailEvent.id.startsWith("gcal_") && (
                 <div className="flex gap-2 pt-2">
                   <Button variant="outline" size="sm" onClick={startEdit}><Edit className="h-4 w-4 mr-1" />Editar</Button>
@@ -424,7 +488,22 @@ export default function AgendaCalendario() {
                 <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
                 <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
               </div>
+              <div><Label>Local</Label><Input value={form.local} onChange={(e) => setForm({ ...form, local: e.target.value })} placeholder="Escritório, fórum, endereço…" /></div>
+              <div>
+                <Label>Participantes (e-mails separados por vírgula)</Label>
+                <Input value={form.participantes} onChange={(e) => setForm({ ...form, participantes: e.target.value })} placeholder="ana@escritorio.com, cliente@email.com" />
+              </div>
+              <label className="flex items-start gap-2 rounded-lg border border-border p-3 cursor-pointer">
+                <Checkbox checked={form.gerar_meet} onCheckedChange={(v) => setForm({ ...form, gerar_meet: v === true })} />
+                <span className="text-sm leading-snug">
+                  Gerar reunião online pelo Google Meet
+                  <span className="block text-xs text-muted-foreground">
+                    {detailEvent?.meet_link ? "Este evento já tem link do Meet — ele será mantido." : "O link é criado no Google e enviado nos convites."}
+                  </span>
+                </span>
+              </label>
               <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={2} /></div>
+
               <div className="flex gap-2">
                 <Button onClick={handleUpdate} disabled={updateAgendamento.isPending} className="flex-1">
                   {updateAgendamento.isPending ? "Salvando..." : "Salvar"}

@@ -25,6 +25,9 @@ import { OverlayArrastavel } from "@/components/rotadoc/OverlayArrastavel";
 import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, formatarBytes, type InfoArquivo, type ResultFile } from "@/lib/rotadoc-ops";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { comTimeout, criarTrava, mensagemErro, validarLote } from "@/lib/rotadoc-guard";
+
 
 type ToolId =
   | "juntar" | "dividir" | "comprimir" | "word-pdf" | "pdf-word" | "img-pdf"
@@ -92,6 +95,8 @@ export default function RotaDocFerramentas() {
   const [results, setResults] = useState<ResultFile[]>([]);
   const [previa, setPrevia] = useState<PreviewAlvo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const trava = useRef(criarTrava());
+
 
   // opções
   const [ranges, setRanges] = useState("");
@@ -181,7 +186,7 @@ export default function RotaDocFerramentas() {
         setPct(0);
         setEtapa("");
       })
-      .catch((e) => toast.error((e as { message?: string })?.message || "Não foi possível gerar as miniaturas"));
+      .catch((e) => toast.error(mensagemErro(e)));
     return () => { cancelado = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool?.id, files]);
@@ -305,7 +310,9 @@ export default function RotaDocFerramentas() {
   };
 
   const executar = async () => {
-    if (!tool || !files.length) return;
+    if (!tool || !files.length || busy || trava.current.ocupado) return;
+    const lote = validarLote(files);
+    if (!lote.ok) { toast.error(lote.erro!); return; }
     if (tool.id === "remover" || (tool.id === "dividir" && dividirModo === "excluir")) {
       const alvo = ops.parsePageRanges(rangesEfetivo, totalPaginas || 9999);
       if (!alvo.length) { toast.error("Selecione as páginas que devem ser removidas."); return; }
@@ -318,7 +325,7 @@ export default function RotaDocFerramentas() {
     setInicioMs(inicio);
     setDuracaoMs(0);
     try {
-      const out = await rodar(files[0]);
+      const out = await trava.current.executar(() => comTimeout(rodar(files[0]), tool.nome));
       if (!out.length || out.some((r) => !r.blob || r.blob.size === 0)) {
         throw new Error("O arquivo final não foi gerado. Nenhum download foi liberado.");
       }
@@ -326,14 +333,15 @@ export default function RotaDocFerramentas() {
       setPct(100);
       toast.success("Pronto! Confira o resultado antes de baixar.");
     } catch (e) {
-      console.error("[RotaDoc]", e);
-      toast.error((e as { message?: string })?.message || "Não foi possível concluir a operação");
+      console.error("[RotaDoc]", tool.id, e);
+      toast.error(mensagemErro(e));
     } finally {
       setDuracaoMs(Date.now() - inicio);
       setBusy(false);
       setEtapa("");
     }
   };
+
 
   const baixarZip = async () => {
     setZipando(true);
@@ -999,10 +1007,11 @@ export default function RotaDocFerramentas() {
               <Card className="rounded-2xl">
                 <CardContent className="p-4 space-y-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Configurações</p>
-                  {opcoes}
+                  <ErrorBoundary>{opcoes}</ErrorBoundary>
                 </CardContent>
               </Card>
             )}
+
 
             {busy && (
               <Card className="rounded-2xl border-primary/40">
@@ -1034,26 +1043,29 @@ export default function RotaDocFerramentas() {
           {/* Coluna de prévia */}
           <div className="space-y-4 xl:sticky xl:top-4">
             {mostrarPreviewEntrada ? (
-              <PdfPreview
-                arquivo={arquivoBase}
-                titulo={results.length ? "Arquivo original" : "Prévia do arquivo"}
-                paginaAtual={paginaPreview}
-                onPaginaChange={setPaginaPreview}
-                overlay={overlay}
-                onClicarPagina={tool.id === "numerar" ? (rel) => setNumPonto(rel) : undefined}
-                rotacaoVisual={
-                  tool.id === "girar"
-                    ? (i) => (!selecionadas.length || selecionadas.includes(i) ? parseInt(angle, 10) : 0)
-                    : undefined
-                }
-                rodapeMiniatura={
-                  tool.id === "reordenar"
-                    ? (i) => `pos. ${order.indexOf(i) + 1}`
-                    : undefined
-                }
-                altura="h-[560px]"
-              />
+              <ErrorBoundary>
+                <PdfPreview
+                  arquivo={arquivoBase}
+                  titulo={results.length ? "Arquivo original" : "Prévia do arquivo"}
+                  paginaAtual={paginaPreview}
+                  onPaginaChange={setPaginaPreview}
+                  overlay={overlay}
+                  onClicarPagina={tool.id === "numerar" ? (rel) => setNumPonto(rel) : undefined}
+                  rotacaoVisual={
+                    tool.id === "girar"
+                      ? (i) => (!selecionadas.length || selecionadas.includes(i) ? parseInt(angle, 10) : 0)
+                      : undefined
+                  }
+                  rodapeMiniatura={
+                    tool.id === "reordenar"
+                      ? (i) => `pos. ${order.indexOf(i) + 1}`
+                      : undefined
+                  }
+                  altura="h-[560px]"
+                />
+              </ErrorBoundary>
             ) : (
+
               <div className="rounded-2xl border bg-muted/20 h-[240px] flex flex-col items-center justify-center gap-2 text-center px-6">
                 <Eye className="h-6 w-6 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
