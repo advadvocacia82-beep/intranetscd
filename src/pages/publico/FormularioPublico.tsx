@@ -80,7 +80,12 @@ export default function FormularioPublico() {
         if (!res.ok) throw new Error(body?.error || "Formulário indisponível.");
         setDados({ ...body, campos: (body.campos ?? []).map(normalizarCampo) } as Carregado);
       } catch (e) {
-        setErroCarregar((e as Error).message);
+        const msg = (e as Error).message;
+        setErroCarregar(
+          msg === "Failed to fetch" || msg.includes("NetworkError")
+            ? "Não conseguimos abrir o formulário agora. Verifique sua internet e tente novamente."
+            : msg
+        );
       } finally {
         setCarregando(false);
       }
