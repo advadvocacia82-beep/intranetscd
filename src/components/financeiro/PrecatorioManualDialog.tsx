@@ -220,24 +220,36 @@ export default function PrecatorioManualDialog({
               </PopoverTrigger>
               <PopoverContent align="start" className="w-[420px] p-0">
                 <Command shouldFilter={false}>
-                  <CommandInput placeholder="Digite o nome ou CPF do cliente…" value={buscaCliente} onValueChange={setBuscaCliente} />
+                  <CommandInput placeholder="Nome, CPF/CNPJ ou nº do processo…" value={buscaCliente} onValueChange={setBuscaCliente} />
                   <CommandList>
-                    {isFetching && <div className="px-3 py-2 text-[12px] text-muted-foreground">Buscando…</div>}
-                    <CommandEmpty>
-                      <div className="px-2 py-3 text-[12px] text-muted-foreground">
+                    {busca.termoCurto && (
+                      <div className="px-3 py-2 text-[12px] text-muted-foreground">Digite ao menos 2 caracteres.</div>
+                    )}
+                    {busca.termoAtivo && isFetching && (
+                      <div className="px-3 py-2 text-[12px] text-muted-foreground">Buscando clientes…</div>
+                    )}
+                    {busca.isError && (
+                      <div className="px-3 py-2 text-[12px] text-destructive">
+                        Não foi possível buscar os clientes. Tente novamente.
+                      </div>
+                    )}
+                    {busca.termoAtivo && !isFetching && !busca.isError && clientes.length === 0 && (
+                      <div className="px-3 py-3 text-[12px] text-muted-foreground">
                         Nenhum cliente encontrado. Você pode digitar o nome manualmente abaixo.
                       </div>
-                    </CommandEmpty>
+                    )}
                     <CommandGroup>
-                      {(clientes?.data ?? []).map((c: any) => {
-                        const doc = c.cpf || c.cnpj || c.document || "";
+                      {clientes.map((c) => {
+                        const doc = c.document || c.cpf || c.cnpj || "";
                         return (
-                          <CommandItem key={c.advbox_id ?? c.name} value={String(c.advbox_id ?? c.name)} onSelect={() => selecionarCliente(c)}>
+                          <CommandItem key={c.advbox_id} value={String(c.advbox_id)} onSelect={() => selecionarCliente(c)}>
                             <Check className={`mr-2 h-4 w-4 ${clienteId === c.advbox_id ? "opacity-100" : "opacity-0"}`} />
                             <div className="min-w-0">
                               <div className="truncate">{c.name}</div>
                               <div className="text-[11px] text-muted-foreground">
-                                {doc ? formatCpfCnpj(doc) : <span className="text-destructive">CPF pendente</span>}
+                                {doc ? mascararDoc(doc) : <span className="text-destructive">CPF pendente</span>}
+                                {c.processo ? ` · ${c.processo}` : " · sem processo"}
+                                {c.processos_count > 1 ? ` (+${c.processos_count - 1})` : ""}
                               </div>
                             </div>
                           </CommandItem>
