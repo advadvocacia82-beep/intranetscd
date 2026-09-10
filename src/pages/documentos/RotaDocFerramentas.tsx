@@ -1193,6 +1193,7 @@ export default function RotaDocFerramentas() {
       />
 
       {tool.id === "recortar-img" && files[0] && (
+        <ErrorBoundary>
         <ImageCropEditor
           file={imagemEditada ?? files[0]}
           isOpen={abrirRecorte}
@@ -1205,6 +1206,7 @@ export default function RotaDocFerramentas() {
             toast.success("Recorte aplicado. Clique em Processar para gerar o arquivo.");
           }}
         />
+        </ErrorBoundary>
       )}
     </ModulePage>
   );
