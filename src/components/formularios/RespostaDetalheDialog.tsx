@@ -56,6 +56,12 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
   const resposta = data?.resposta;
   const statusAtual = (resposta?.status ?? "novo") as StatusResposta;
   const proximos = STATUS_RESPOSTA.filter((s) => podeMudarStatus(statusAtual, s.valor));
+  const possiveis = usePossiveisClientes({
+    respostaId: respostaId ?? undefined,
+    nome: resposta?.nome,
+    cpf: resposta?.cpf,
+    telefone: resposta?.telefone,
+  });
 
   async function abrirArquivo(path: string) {
     try {
