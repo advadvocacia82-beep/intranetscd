@@ -311,7 +311,15 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
         backgroundColor: "#ffffff",
         scale: 2,
         useCORS: true,
+        allowTaint: true,
+        imageTimeout: 0,
         logging: false,
+        onclone: (doc) => {
+          doc.querySelectorAll<HTMLElement>("section.docx, .docx-wrapper").forEach((s) => {
+            s.style.overflow = "visible";
+            s.style.boxShadow = "none";
+          });
+        },
         width: Math.ceil(rect.width),
         height: Math.ceil(rect.height),
         windowWidth: Math.ceil(rect.width),
