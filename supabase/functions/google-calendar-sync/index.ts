@@ -254,6 +254,14 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
     const porGoogleId = new Map<string, any>();
     for (const e of localEvents || []) if (e.google_event_id) porGoogleId.set(e.google_event_id, e);
 
+    // Evento movido no Google pode ter saído da janela consultada: busca pelo google_event_id
+    const idsGoogle = googleItems.map((e: any) => e.id).filter((id: string) => id && !porGoogleId.has(id));
+    if (idsGoogle.length) {
+      const { data: vinculados } = await adminClient
+        .from("agendamentos").select("*").in("google_event_id", idsGoogle);
+      for (const e of vinculados || []) porGoogleId.set(e.google_event_id, e);
+    }
+
     const atualizados: any[] = [];
     for (const ev of googleItems) {
       const local = porGoogleId.get(ev.id);
@@ -262,11 +270,23 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
       const conhecidoEm = local.google_updated_at ? new Date(local.google_updated_at).getTime() : 0;
       if (remotoEm <= conhecidoEm) continue;
 
+      const inicioGoogle = ev.start?.dateTime || ev.start?.date;
+      const fimGoogle = ev.end?.dateTime || ev.end?.date;
+      console.log("[agenda] Google -> intranet", ev.id, "| retornado pelo Google:", inicioGoogle, "->", fimGoogle,
+        "| fuso do evento:", ev.start?.timeZone || TZ, "| atualizado em:", ev.updated);
+
       const patch: any = {
         titulo: ev.summary ?? local.titulo,
+        descricao: ev.description ?? local.descricao,
         local: ev.location ?? local.local,
-        data_hora: ev.start?.dateTime || ev.start?.date || local.data_hora,
-        data_hora_fim: ev.end?.dateTime || ev.end?.date || local.data_hora_fim,
+        participantes: Array.isArray(ev.attendees)
+          ? emails(ev.attendees.map((p: any) => p.email))
+          : local.participantes,
+        lembretes_minutos: Array.isArray(ev.reminders?.overrides)
+          ? ev.reminders.overrides.map((r: any) => r.minutes).filter((m: any) => Number.isFinite(m))
+          : local.lembretes_minutos,
+        data_hora: inicioGoogle ? isoBanco(inicioGoogle) : local.data_hora,
+        data_hora_fim: fimGoogle ? isoBanco(fimGoogle) : local.data_hora_fim,
         meet_link: extrairMeet(ev) ?? local.meet_link,
         google_html_link: ev.htmlLink ?? local.google_html_link,
         google_updated_at: ev.updated ?? new Date().toISOString(),
@@ -319,13 +339,14 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
     } = body;
 
     if (!data_hora) return json({ error: "Informe a data e a hora do agendamento" }, 400);
-    const fim = fimPadrao(data_hora, data_hora_fim);
+    const inicio = isoBanco(data_hora);
+    const fim = fimPadrao(inicio, data_hora_fim ? isoBanco(data_hora_fim) : null);
 
     // Trava anti-duplicidade: mesmo cliente, mesmo horário, ainda ativo
     const { data: jaExiste } = await adminClient
       .from("agendamentos")
       .select("*")
-      .eq("data_hora", data_hora)
+      .eq("data_hora", inicio)
       .eq("cliente_nome", cliente_nome ?? "")
       .neq("status", "cancelado")
       .maybeSingle();
@@ -336,7 +357,7 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
       cliente_nome,
       cliente_telefone: cliente_telefone || null,
       tipo_atendimento: tipo_atendimento || null,
-      data_hora,
+      data_hora: inicio,
       data_hora_fim: fim,
       observacoes: observacoes || null,
       titulo: titulo || null,
@@ -377,7 +398,7 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
       avisoGoogle = "Google Calendar não conectado: o agendamento ficou somente na intranet.";
     }
 
-    return json({ ...atual, aviso: avisoGoogle, conflitos: await conflitos(adminClient, data_hora, fim, criado.id) });
+    return json({ ...atual, aviso: avisoGoogle, conflitos: await conflitos(adminClient, inicio, fim, criado.id) });
   }
 
   // ─── UPDATE: atualiza o MESMO evento no Google (sem duplicar) ───
@@ -393,6 +414,18 @@ async function handleAction(body: any, userId: string, _supabase: any, adminClie
     const updateData: any = {};
     for (const c of campos) if (body[c] !== undefined) updateData[c] = body[c];
     if (updateData.participantes) updateData.participantes = emails(updateData.participantes);
+    if (updateData.data_hora) updateData.data_hora = isoBanco(updateData.data_hora);
+    if (updateData.data_hora_fim) updateData.data_hora_fim = isoBanco(updateData.data_hora_fim);
+
+    // Sincronização automática nunca sobrescreve edição mais recente feita no Google.
+    if (body.automatico === true && existing.google_updated_at) {
+      const remoto = new Date(existing.google_updated_at).getTime();
+      const localEm = new Date(existing.updated_at || existing.created_at || 0).getTime();
+      if (remoto > localEm) {
+        console.log("[agenda] sincronizacao automatica ignorada: versao do Google e mais recente", id);
+        return json({ ...existing, aviso: "A versão do Google Calendar é mais recente e foi mantida." });
+      }
+    }
 
     const alvo = { ...existing, ...updateData };
     alvo.data_hora_fim = fimPadrao(alvo.data_hora, alvo.data_hora_fim);
