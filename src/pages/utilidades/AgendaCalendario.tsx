@@ -387,12 +387,26 @@ export default function AgendaCalendario() {
                   <Phone className="h-4 w-4" />{detailEvent.cliente_telefone}
                 </div>
               )}
-              {(detailEvent as any).local && (
+              {detailEvent.local && (
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <MapPin className="h-4 w-4" />{(detailEvent as any).local}
+                  <MapPin className="h-4 w-4" />{detailEvent.local}
                 </div>
               )}
+              {!!detailEvent.participantes?.length && (
+                <div className="flex items-start gap-1 text-sm text-muted-foreground">
+                  <Users className="h-4 w-4 mt-0.5" />
+                  <span>{detailEvent.participantes.join(", ")}</span>
+                </div>
+              )}
+              {detailEvent.meet_link && (
+                <Button asChild size="sm" className="w-full gap-2">
+                  <a href={detailEvent.meet_link} target="_blank" rel="noopener noreferrer">
+                    <Video className="h-4 w-4" /> Entrar na reunião
+                  </a>
+                </Button>
+              )}
               {detailEvent.observacoes && <p className="text-sm border-t border-border pt-2">{detailEvent.observacoes}</p>}
+
               {!detailEvent.id.startsWith("gcal_") && (
                 <div className="flex gap-2 pt-2">
                   <Button variant="outline" size="sm" onClick={startEdit}><Edit className="h-4 w-4 mr-1" />Editar</Button>
