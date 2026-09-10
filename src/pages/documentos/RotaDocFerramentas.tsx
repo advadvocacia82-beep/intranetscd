@@ -25,6 +25,9 @@ import { OverlayArrastavel } from "@/components/rotadoc/OverlayArrastavel";
 import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, formatarBytes, type InfoArquivo, type ResultFile } from "@/lib/rotadoc-ops";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { comTimeout, criarTrava, mensagemErro, validarLote } from "@/lib/rotadoc-guard";
+
 
 type ToolId =
   | "juntar" | "dividir" | "comprimir" | "word-pdf" | "pdf-word" | "img-pdf"
