@@ -223,6 +223,8 @@ import CentralAtendimento from "@/pages/whatsapp/CentralAtendimento";
 import GoogleCallback from "@/pages/auth/GoogleCallback";
 import GoogleDriveCallback from "@/pages/auth/GoogleDriveCallback";
 import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
+import Formularios from "@/pages/documentos/Formularios";
+import FormularioPublico from "@/pages/publico/FormularioPublico";
 
 // ADVBOX
 import AdvboxClientes from "@/pages/advbox/AdvboxClientes";
@@ -487,6 +489,9 @@ const App = () => (
                 <Route path="/documentos/arquivos-escritorio" element={<ArquivosEscritorio />} />
                 <Route path="/arquivos-escritorio" element={<Navigate to="/documentos/arquivos-escritorio" replace />} />
 
+                {/* Formulários de captação */}
+                <Route path="/documentos/formularios" element={<Formularios />} />
+
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
                 <Route path="/admin/portal-cliente" element={<Navigate to="/portal-admin" replace />} />
@@ -567,6 +572,9 @@ const App = () => (
                 <Route path="/advbox/transacoes" element={<AdvboxTransacoes />} />
                 <Route path="/advbox/tarefas" element={<AdvboxTarefas />} />
               </Route>
+
+              {/* Formulário público de captação (link/QR Code) */}
+              <Route path="/f/:token" element={<FormularioPublico />} />
 
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />

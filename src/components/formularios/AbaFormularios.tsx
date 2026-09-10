@@ -1,0 +1,162 @@
+import { useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Copy, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
+import { useAlternarAtivo, useCriarModelosIniciais, useFormularios } from "@/hooks/useFormularios";
+import { linkPublico } from "@/lib/formularios/tipos";
+import { rotuloArea } from "@/lib/formularios/modelos";
+import EditorFormularioDialog from "./EditorFormularioDialog";
+import PreviewFormularioDialog from "./PreviewFormularioDialog";
+import QrCodeDialog from "./QrCodeDialog";
+import { toast } from "sonner";
+
+export default function AbaFormularios() {
+  const { data, isLoading } = useFormularios();
+  const alternar = useAlternarAtivo();
+  const criarModelos = useCriarModelosIniciais();
+
+  const [editando, setEditando] = useState<string | null>(null);
+  const [editorAberto, setEditorAberto] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [qr, setQr] = useState<{ nome: string; link: string } | null>(null);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Cada formulário tem um link próprio para enviar ao cliente por WhatsApp ou QR Code.
+        </p>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => criarModelos.mutate()}
+            disabled={criarModelos.isPending}
+          >
+            <Sparkles size={15} className="mr-1.5" /> Criar modelos prontos
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditando(null);
+              setEditorAberto(true);
+            }}
+          >
+            <Plus size={15} className="mr-1.5" /> Novo formulário
+          </Button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-32 rounded-xl" />
+          ))}
+        </div>
+      ) : !data?.length ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <ClipboardList size={30} className="text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Nenhum formulário ainda. Use “Criar modelos prontos” para começar com Geral,
+              Previdenciário, Bancário, Família e Trabalhista.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {data.map((f) => (
+            <Card key={f.id} className="rounded-2xl">
+              <CardContent className="space-y-3 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-display font-semibold">{f.nome}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {rotuloArea(f.area)} · {f.respostas ?? 0} resposta(s)
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={
+                        f.ativo
+                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                          : "bg-muted text-muted-foreground"
+                      }
+                    >
+                      {f.ativo ? "Ativo" : "Inativo"}
+                    </Badge>
+                    <Switch
+                      checked={f.ativo}
+                      aria-label="Ativar ou desativar"
+                      onCheckedChange={(v) => alternar.mutate({ id: f.id, ativo: v })}
+                    />
+                  </div>
+                </div>
+
+                {f.descricao && (
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{f.descricao}</p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEditando(f.id);
+                      setEditorAberto(true);
+                    }}
+                  >
+                    <Pencil size={14} className="mr-1.5" /> Editar
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setPreview(f.id)}>
+                    <Eye size={14} className="mr-1.5" /> Visualizar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(linkPublico(f.token_publico));
+                      toast.success("Link público copiado");
+                    }}
+                  >
+                    <Copy size={14} className="mr-1.5" /> Copiar link
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQr({ nome: f.nome, link: linkPublico(f.token_publico) })}
+                  >
+                    <QrCode size={14} className="mr-1.5" /> QR Code
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <EditorFormularioDialog
+        formularioId={editando}
+        open={editorAberto}
+        onOpenChange={setEditorAberto}
+      />
+      <PreviewFormularioDialog
+        formularioId={preview}
+        open={!!preview}
+        onOpenChange={(v) => !v && setPreview(null)}
+      />
+      {qr && (
+        <QrCodeDialog
+          open={!!qr}
+          onOpenChange={(v) => !v && setQr(null)}
+          nome={qr.nome}
+          link={qr.link}
+        />
+      )}
+    </div>
+  );
+}
