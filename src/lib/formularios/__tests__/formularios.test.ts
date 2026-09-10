@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   campoVisivel,
   camposVisiveis,
+  etapasVisiveis,
+  linkVencido,
+  cpfParcial,
+  rotuloStatus,
   validarRespostas,
   validarArquivo,
   cpfValido,
