@@ -229,6 +229,7 @@ export default function RotaDocFerramentas() {
     setResults([]);
     const proximos = tool.multiple ? [...files, ...validos] : [validos[0]];
     setFiles(proximos);
+    if (tool.id === "recortar-img") { setImagemEditada(null); setAbrirRecorte(true); }
 
     for (const f of validos) {
       const info = await ops.inspecionarArquivo(f);
