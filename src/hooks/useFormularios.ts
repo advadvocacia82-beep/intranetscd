@@ -174,6 +174,7 @@ export function useSalvarFormulario() {
       area: string;
       descricao?: string | null;
       ativo?: boolean;
+      expira_em?: string | null;
       campos: CampoFormulario[];
     }) => {
       let id = payload.id;
@@ -187,6 +188,7 @@ export function useSalvarFormulario() {
             descricao: payload.descricao ?? null,
             slug,
             ativo: payload.ativo ?? true,
+            ...(payload.expira_em === undefined ? {} : { expira_em: payload.expira_em }),
             created_by: user?.id ?? null,
           })
           .select("id")
@@ -201,6 +203,7 @@ export function useSalvarFormulario() {
             area: payload.area,
             descricao: payload.descricao ?? null,
             ...(payload.ativo === undefined ? {} : { ativo: payload.ativo }),
+            ...(payload.expira_em === undefined ? {} : { expira_em: payload.expira_em }),
           })
           .eq("id", id);
         if (error) throw error;
@@ -210,19 +213,9 @@ export function useSalvarFormulario() {
       const { error: delErr } = await sb.from("form_campos").delete().eq("formulario_id", id);
       if (delErr) throw delErr;
       if (payload.campos.length) {
-        const rows = payload.campos.map((c, i) => ({
-          formulario_id: id,
-          chave: c.chave,
-          rotulo: c.rotulo,
-          tipo: c.tipo,
-          ajuda: c.ajuda ?? null,
-          obrigatorio: !!c.obrigatorio,
-          ordem: i,
-          opcoes: c.opcoes ?? [],
-          condicao_chave: c.condicao_chave || null,
-          condicao_valores: c.condicao_valores ?? [],
-        }));
-        const { error: insErr } = await sb.from("form_campos").insert(rows);
+        const { error: insErr } = await sb
+          .from("form_campos")
+          .insert(payload.campos.map((c, i) => linhaCampo(id!, c, i)));
         if (insErr) throw insErr;
       }
       return id!;
@@ -234,6 +227,25 @@ export function useSalvarFormulario() {
     },
     onError: (e: Error) => toast.error(e.message || "Erro ao salvar formulário"),
   });
+}
+
+/** Linha da tabela de perguntas a partir de um campo já normalizado. */
+function linhaCampo(formularioId: string, c: CampoFormulario, i: number) {
+  return {
+    formulario_id: formularioId,
+    chave: c.chave,
+    rotulo: c.rotulo,
+    tipo: c.tipo,
+    ajuda: c.ajuda ?? null,
+    obrigatorio: !!c.obrigatorio,
+    ordem: i,
+    opcoes: c.opcoes ?? [],
+    condicao_chave: c.condicao_chave || null,
+    condicao_valores: c.condicao_valores ?? [],
+    etapa: c.etapa ?? 1,
+    etapa_titulo: c.etapa_titulo ?? null,
+    ativo: c.ativo !== false,
+  };
 }
 
 export function useAlternarAtivo() {
@@ -251,15 +263,64 @@ export function useAlternarAtivo() {
   });
 }
 
-/** Cria os modelos iniciais que ainda não existem (Geral, Previdenciário, ...). */
+/** Duplica um formulário com todas as perguntas; a cópia começa desativada. */
+export function useDuplicarFormulario() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const [{ data: form, error }, { data: campos, error: e2 }] = await Promise.all([
+        sb.from("form_formularios").select("*").eq("id", id).maybeSingle(),
+        sb.from("form_campos").select("*").eq("formulario_id", id).order("ordem"),
+      ]);
+      if (error) throw error;
+      if (e2) throw e2;
+      if (!form) throw new Error("Formulário não encontrado.");
+
+      const nome = `${form.nome} (cópia)`;
+      const { data: novo, error: e3 } = await sb
+        .from("form_formularios")
+        .insert({
+          nome,
+          area: form.area,
+          descricao: form.descricao,
+          slug: `${slugify(nome)}-${Math.random().toString(36).slice(2, 7)}`,
+          ativo: false,
+          created_by: user?.id ?? null,
+        })
+        .select("id")
+        .single();
+      if (e3) throw e3;
+
+      if ((campos ?? []).length) {
+        const rows = (campos ?? []).map((c: any, i: number) =>
+          linhaCampo(novo.id, normalizarCampo(c), i)
+        );
+        const { error: e4 } = await sb.from("form_campos").insert(rows);
+        if (e4) throw e4;
+      }
+      return novo.id as string;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["formularios"] });
+      toast.success("Cópia criada. Ela começa desativada, revise antes de publicar.");
+    },
+    onError: (e: Error) => toast.error(e.message || "Erro ao duplicar"),
+  });
+}
+
+/** Cria os modelos iniciais que ainda não existem, comparando pelo título. */
 export function useCriarModelosIniciais() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
     mutationFn: async () => {
-      const { data: existentes } = await sb.from("form_formularios").select("area");
+      const { data: existentes } = await sb.from("form_formularios").select("nome, area");
+      const nomes = new Set((existentes ?? []).map((f: any) => String(f.nome).toLowerCase()));
       const areas = new Set((existentes ?? []).map((f: any) => f.area));
-      const criar = MODELOS_INICIAIS.filter((m) => !areas.has(m.area));
+      const criar = MODELOS_INICIAIS.filter(
+        (m) => !nomes.has(m.nome.toLowerCase()) && !areas.has(m.area)
+      );
       for (const modelo of criar) {
         const { data, error } = await sb
           .from("form_formularios")
@@ -273,18 +334,7 @@ export function useCriarModelosIniciais() {
           .select("id")
           .single();
         if (error) throw error;
-        const rows = modelo.campos.map((c, i) => ({
-          formulario_id: data.id,
-          chave: c.chave,
-          rotulo: c.rotulo,
-          tipo: c.tipo,
-          ajuda: c.ajuda ?? null,
-          obrigatorio: c.obrigatorio,
-          ordem: i,
-          opcoes: c.opcoes,
-          condicao_chave: c.condicao_chave ?? null,
-          condicao_valores: c.condicao_valores,
-        }));
+        const rows = modelo.campos.map((c, i) => linhaCampo(data.id, c, i));
         const { error: e2 } = await sb.from("form_campos").insert(rows);
         if (e2) throw e2;
       }
