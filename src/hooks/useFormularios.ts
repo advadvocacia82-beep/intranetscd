@@ -21,6 +21,8 @@ export interface Formulario {
   slug: string;
   token_publico: string;
   ativo: boolean;
+  expira_em: string | null;
+  is_modelo: boolean;
   created_at: string;
   updated_at: string;
   respostas?: number;
@@ -31,7 +33,12 @@ export interface FormConfig {
   formatos_permitidos: string[];
   tamanho_max_mb: number;
   max_arquivos: number;
+  mensagem_inicial: string;
   mensagem_final: string;
+  validade_dias: number;
+  retencao_dias: number;
+  notificar_emails: string[];
+  obrigatorios_padrao: string[];
 }
 
 export interface RespostaFormulario {
