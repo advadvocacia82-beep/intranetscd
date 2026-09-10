@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import ModulePage from "@/components/layout/ModulePage";
-import { CalendarDays, Plus, Trash2, MapPin, Clock, Edit, CheckCircle, Link2, ChevronLeft, ChevronRight, Phone } from "lucide-react";
+import { CalendarDays, Plus, Trash2, MapPin, Clock, Edit, CheckCircle, Link2, ChevronLeft, ChevronRight, Phone, Users, Video } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,7 +53,9 @@ export default function AgendaCalendario() {
   const [form, setForm] = useState({
     cliente_nome: "", cliente_telefone: "", tipo_atendimento: "",
     data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "",
+    local: "", participantes: "", gerar_meet: false,
   });
+
 
   // Date range for query
   const timeMin = useMemo(() => {
