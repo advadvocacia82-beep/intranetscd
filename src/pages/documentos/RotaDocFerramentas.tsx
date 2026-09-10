@@ -755,7 +755,7 @@ export default function RotaDocFerramentas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, ranges, dividirModo, grupos, quality, imgFormat, modoWord, angle, posicao, numDe, numInicial, numTamanho,
       numPonto, wmText, wmImage, wmOpacity, wmRotacao, wmEscala, wmPosicao, wmPonto, senha, senhaModo, thumbs, order,
-      selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas]);
+      selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas, imagemUrl, imagemEditada]);
 
   /* ------------------------------ overlays vivos --------------------------- */
   const overlay = useMemo<((ctx: ContextoOverlay) => React.ReactNode) | undefined>(() => {
@@ -1188,6 +1188,21 @@ export default function RotaDocFerramentas() {
         onClose={() => setPrevia(null)}
         onDownload={(a) => a.blob && saveAs(a.blob, a.name)}
       />
+
+      {tool.id === "recortar-img" && files[0] && (
+        <ImageCropEditor
+          file={imagemEditada ?? files[0]}
+          isOpen={abrirRecorte}
+          onClose={() => setAbrirRecorte(false)}
+          onSave={(editado) => {
+            const base = ops.baseName(files[0].name);
+            setImagemEditada(new File([editado], `${base}-recortado.jpg`, { type: "image/jpeg" }));
+            setResults([]);
+            setAbrirRecorte(false);
+            toast.success("Recorte aplicado. Clique em Processar para gerar o arquivo.");
+          }}
+        />
+      )}
     </ModulePage>
   );
 }
