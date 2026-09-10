@@ -187,10 +187,11 @@ export function useUpdateAgendamento() {
       if (data.error) throw new Error(data.error);
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       qc.invalidateQueries({ queryKey: ["agendamentos"] });
-      toast({ title: "Agendamento atualizado!" });
+      toast({ title: "Agendamento atualizado!", description: data?.aviso || undefined });
     },
+
     onError: (e) => toast({ title: "Erro ao atualizar", description: e.message, variant: "destructive" }),
   });
 }
