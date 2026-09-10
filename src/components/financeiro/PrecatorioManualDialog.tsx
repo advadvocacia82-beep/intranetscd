@@ -18,7 +18,7 @@ import { maskBRLInput, parseBRL, formatBRL } from "@/lib/currency-brl";
 import { formatCpfCnpj, validateDoc } from "@/lib/br-doc";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { useAdvboxClientsLocal } from "@/hooks/useAdvboxLocal";
+import { usePrecatorioClienteBusca, mascararDoc } from "@/hooks/usePrecatorioClienteBusca";
 import { CategoriaSheet, useSheetCreateManual } from "@/hooks/usePrecatoriosSheet";
 
 export const STATUS_MANUAL = [
