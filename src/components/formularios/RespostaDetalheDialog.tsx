@@ -274,7 +274,9 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                           ? `Situação: ${rotuloStatus(ev.para_status ?? "")}`
                           : ev.tipo === "drive"
                             ? "Envio ao Drive"
-                            : "Recebido"}
+                            : ev.tipo === "solicitacao"
+                              ? "Pedido de documentos"
+                              : "Recebido"}
                       </p>
                       {ev.detalhe && <p className="text-muted-foreground">{ev.detalhe}</p>}
                       <p className="text-muted-foreground">
