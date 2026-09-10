@@ -28,6 +28,7 @@ import {
   addMonths, subMonths, addWeeks, subWeeks, addDays, subDays,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { isoFortaleza, dataFortaleza, horaFortaleza, dataParedeFortaleza, inicioDiaFortaleza, fimDiaFortaleza } from "@/lib/agendaTz";
 
 const ORIGEM_COLORS: Record<string, { bg: string; text: string; label: string }> = {
   intranet: { bg: "bg-blue-100 dark:bg-blue-900/30", text: "text-blue-700 dark:text-blue-300", label: "Intranet" },
@@ -61,13 +62,13 @@ export default function AgendaCalendario() {
   const timeMin = useMemo(() => {
     if (viewMode === "month") return startOfMonth(currentDate).toISOString();
     if (viewMode === "week") return startOfWeek(currentDate, { locale: ptBR }).toISOString();
-    return new Date(format(currentDate, "yyyy-MM-dd") + "T00:00:00").toISOString();
+    return inicioDiaFortaleza(format(currentDate, "yyyy-MM-dd"));
   }, [currentDate, viewMode]);
 
   const timeMax = useMemo(() => {
     if (viewMode === "month") return endOfMonth(currentDate).toISOString();
     if (viewMode === "week") return endOfWeek(currentDate, { locale: ptBR }).toISOString();
-    return new Date(format(currentDate, "yyyy-MM-dd") + "T23:59:59").toISOString();
+    return fimDiaFortaleza(format(currentDate, "yyyy-MM-dd"));
   }, [currentDate, viewMode]);
 
   const { data: eventos = [], isLoading } = useAgendamentos(timeMin, timeMax);
@@ -78,7 +79,7 @@ export default function AgendaCalendario() {
   const updateAgendamento = useUpdateAgendamento();
 
   const getEventsForDay = (day: Date) =>
-    eventos.filter((ev) => isSameDay(new Date(ev.data_hora), day));
+    eventos.filter((ev) => isSameDay(dataParedeFortaleza(ev.data_hora), day));
 
   const navigate = (dir: number) => {
     if (viewMode === "month") setCurrentDate(dir > 0 ? addMonths(currentDate, 1) : subMonths(currentDate, 1));
@@ -91,8 +92,8 @@ export default function AgendaCalendario() {
 
   const handleCreate = () => {
     if (!form.cliente_nome.trim() || !form.data) return;
-    const data_hora = `${form.data}T${form.hora}:00`;
-    const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : `${form.data}T${form.hora_fim}:00`;
+    const data_hora = isoFortaleza(form.data, form.hora);
+    const data_hora_fim = isoFortaleza(form.data_fim || form.data, form.hora_fim);
     createAgendamento.mutate(
       {
         cliente_nome: form.cliente_nome,
@@ -111,8 +112,8 @@ export default function AgendaCalendario() {
 
   const handleUpdate = () => {
     if (!detailEvent || detailEvent.id.startsWith("gcal_")) return;
-    const data_hora = form.data ? `${form.data}T${form.hora}:00` : undefined;
-    const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : undefined;
+    const data_hora = form.data ? isoFortaleza(form.data, form.hora) : undefined;
+    const data_hora_fim = form.data ? isoFortaleza(form.data_fim || form.data, form.hora_fim) : undefined;
     updateAgendamento.mutate(
       {
         id: detailEvent.id,
@@ -142,16 +143,16 @@ export default function AgendaCalendario() {
 
   const startEdit = () => {
     if (!detailEvent) return;
-    const dt = new Date(detailEvent.data_hora);
-    const dtEnd = detailEvent.data_hora_fim ? new Date(detailEvent.data_hora_fim) : null;
+    const dt = detailEvent.data_hora;
+    const dtEnd = detailEvent.data_hora_fim || null;
     setForm({
       cliente_nome: detailEvent.cliente_nome,
       cliente_telefone: detailEvent.cliente_telefone || "",
       tipo_atendimento: detailEvent.tipo_atendimento || "",
-      data: format(dt, "yyyy-MM-dd"),
-      hora: format(dt, "HH:mm"),
-      data_fim: dtEnd ? format(dtEnd, "yyyy-MM-dd") : "",
-      hora_fim: dtEnd ? format(dtEnd, "HH:mm") : "10:00",
+      data: dataFortaleza(dt),
+      hora: horaFortaleza(dt),
+      data_fim: dtEnd ? dataFortaleza(dtEnd) : "",
+      hora_fim: dtEnd ? horaFortaleza(dtEnd) : "10:00",
       observacoes: detailEvent.observacoes || "",
       local: detailEvent.local || "",
       participantes: (detailEvent.participantes || []).join(", "),
@@ -303,7 +304,7 @@ export default function AgendaCalendario() {
                     </div>
                     {weekDays.map((d) => {
                       const cellEvents = getEventsForDay(d).filter(ev => {
-                        const evH = new Date(ev.data_hora).getHours();
+                        const evH = dataParedeFortaleza(ev.data_hora).getHours();
                         return evH === h;
                       });
                       return (
@@ -313,7 +314,7 @@ export default function AgendaCalendario() {
                             return (
                               <button key={ev.id} onClick={() => openDetail(ev)}
                                 className={`w-full text-left text-[10px] p-1 rounded mb-0.5 truncate ${os.bg} ${os.text}`}>
-                                {format(new Date(ev.data_hora), "HH:mm")} {ev.cliente_nome}
+                                {horaFortaleza(ev.data_hora)} {ev.cliente_nome}
                               </button>
                             );
                           })}
@@ -330,7 +331,7 @@ export default function AgendaCalendario() {
           {viewMode === "day" && (
             <div className="space-y-1">
               {hours.map((h) => {
-                const hourEvents = getEventsForDay(currentDate).filter(ev => new Date(ev.data_hora).getHours() === h);
+                const hourEvents = getEventsForDay(currentDate).filter(ev => dataParedeFortaleza(ev.data_hora).getHours() === h);
                 return (
                   <div key={h} className="flex gap-2 min-h-[52px]">
                     <div className="w-14 text-right text-xs text-muted-foreground pt-1 shrink-0">
@@ -349,8 +350,8 @@ export default function AgendaCalendario() {
                             {ev.tipo_atendimento && <p className="text-xs text-muted-foreground">{ev.tipo_atendimento}</p>}
                             <div className="flex items-center gap-1 text-xs text-muted-foreground">
                               <Clock className="h-3 w-3" />
-                              {format(new Date(ev.data_hora), "HH:mm")}
-                              {ev.data_hora_fim && ` – ${format(new Date(ev.data_hora_fim), "HH:mm")}`}
+                              {horaFortaleza(ev.data_hora)}
+                              {ev.data_hora_fim && ` – ${horaFortaleza(ev.data_hora_fim)}`}
                             </div>
                           </button>
                         );
@@ -429,8 +430,8 @@ export default function AgendaCalendario() {
               {detailEvent.tipo_atendimento && <p className="text-sm text-muted-foreground">{detailEvent.tipo_atendimento}</p>}
               <div className="flex items-center gap-1 text-sm text-muted-foreground">
                 <Clock className="h-4 w-4" />
-                {format(new Date(detailEvent.data_hora), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-                {detailEvent.data_hora_fim && ` – ${format(new Date(detailEvent.data_hora_fim), "HH:mm")}`}
+                {format(dataParedeFortaleza(detailEvent.data_hora), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                {detailEvent.data_hora_fim && ` – ${horaFortaleza(detailEvent.data_hora_fim)}`}
               </div>
               {detailEvent.cliente_telefone && (
                 <div className="flex items-center gap-1 text-sm text-muted-foreground">
