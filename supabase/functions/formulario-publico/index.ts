@@ -213,12 +213,18 @@ Deno.serve(async (req) => {
     const formulario = await carregarFormulario(sb, token);
     if (!formulario) return json({ error: "Formulário não encontrado." }, 404);
     if (!formulario.ativo) return json({ error: "Este formulário está desativado.", inativo: true }, 403);
+    if (vencido(formulario.expira_em)) {
+      return json({ error: "O prazo deste link terminou.", vencido: true }, 403);
+    }
 
     const cfg = await carregarConfig(sb);
     const { data: campos } = await sb
       .from("form_campos")
-      .select("chave, rotulo, tipo, ajuda, obrigatorio, ordem, opcoes, condicao_chave, condicao_valores")
+      .select(
+        "chave, rotulo, tipo, ajuda, obrigatorio, ordem, opcoes, condicao_chave, condicao_valores, etapa, etapa_titulo, ativo",
+      )
       .eq("formulario_id", formulario.id)
+      .eq("ativo", true)
       .order("ordem");
 
     return json({
@@ -233,6 +239,7 @@ Deno.serve(async (req) => {
         formatos_permitidos: cfg.formatos_permitidos,
         tamanho_max_mb: cfg.tamanho_max_mb,
         max_arquivos: cfg.max_arquivos,
+        mensagem_inicial: cfg.mensagem_inicial,
       },
     });
   } catch (e) {
