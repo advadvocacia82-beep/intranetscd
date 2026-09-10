@@ -1119,7 +1119,9 @@ export default function RotaDocFerramentas() {
                 <Eye className="h-6 w-6 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
                   {files.length
-                    ? "Este formato não tem prévia antes da conversão — o resultado será exibido lado a lado."
+                    ? tool.id === "recortar-img"
+                      ? "A imagem aparece nas configurações ao lado — use o editor de recorte para ajustar."
+                      : "Este formato não tem prévia antes da conversão — o resultado será exibido lado a lado."
                     : "Selecione um arquivo para ver a prévia das páginas."}
                 </p>
               </div>
