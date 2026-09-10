@@ -90,7 +90,11 @@ export default function PrecatorioManualDialog({
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
 
   // Busca no cadastro já existente — não cria cliente novo.
-  const { data: clientes, isFetching } = useAdvboxClientsLocal({ search: buscaCliente, pageSize: 20 });
+  // Usa a busca central (nome, parte do nome, CPF/CNPJ, processo interno e CNJ,
+  // ignorando acentos e maiúsculas/minúsculas).
+  const busca = usePrecatorioClienteBusca(buscaCliente, open && clientePopover);
+  const clientes = busca.clientes;
+  const isFetching = busca.isFetching;
 
   // Processos vinculados ao cliente selecionado.
   const { data: processos = [] } = useQuery({
