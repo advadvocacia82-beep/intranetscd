@@ -230,6 +230,47 @@ async function comCadaPaginaRenderizada<T>(
   }
 }
 
+/**
+ * Garante que TODA imagem do documento (timbre, logotipo, assinaturas, fotos)
+ * esteja realmente decodificada antes de fotografar a página. Sem isso o
+ * html2canvas capturava a página com os espaços das imagens em branco.
+ */
+async function aguardarImagens(raiz: HTMLElement, limiteMs = 20000) {
+  const imgs = Array.from(raiz.querySelectorAll("img"));
+  await Promise.all(
+    imgs.map(async (img) => {
+      try {
+        // blob:/object URL não é acessível ao html2canvas em alguns casos → embute
+        if (/^blob:/i.test(img.src)) {
+          const resp = await fetch(img.src);
+          const blob = await resp.blob();
+          img.src = await new Promise<string>((res, rej) => {
+            const fr = new FileReader();
+            fr.onload = () => res(String(fr.result));
+            fr.onerror = () => rej(fr.error);
+            fr.readAsDataURL(blob);
+          });
+        }
+        if (img.complete && img.naturalWidth > 0) {
+          await img.decode?.().catch(() => undefined);
+          return;
+        }
+        await Promise.race([
+          new Promise<void>((res) => {
+            img.addEventListener("load", () => res(), { once: true });
+            img.addEventListener("error", () => res(), { once: true });
+          }),
+          new Promise<void>((res) => window.setTimeout(res, limiteMs)),
+        ]);
+      } catch {
+        /* imagem individual inacessível não invalida a conversão */
+      }
+    }),
+  );
+  // dois frames para o layout final assentar com as imagens já dimensionadas
+  await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+}
+
 async function renderDocxPages(file: File, onProgress?: Progress) {
   const wrapper = document.createElement("div");
   wrapper.style.position = "fixed";
