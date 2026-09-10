@@ -269,7 +269,7 @@ export default function FormularioPublico() {
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 py-8">
 
         {carregando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex items-center justify-center gap-2 py-14 text-sm text-muted-foreground">
               <Loader2 className="animate-spin" size={18} /> Carregando formulário…
             </CardContent>
@@ -277,7 +277,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && erroCarregar && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
               <AlertTriangle className="text-amber-500" size={30} />
               <p className="text-sm text-muted-foreground">{erroCarregar}</p>
@@ -289,7 +289,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && concluido && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
               <CheckCircle2 className="text-emerald-500" size={34} />
               <p className="font-display text-lg font-semibold">Envio concluído</p>
@@ -299,7 +299,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && !aceitou && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="space-y-4 py-7">
               <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
               <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
@@ -329,7 +329,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && aceitou && !revisando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="space-y-6 py-6">
               <div className="space-y-2">
                 <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
@@ -376,7 +376,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && aceitou && revisando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="space-y-5 py-6">
               <div>
                 <h2 className="font-display text-lg font-semibold">Confira antes de enviar</h2>
