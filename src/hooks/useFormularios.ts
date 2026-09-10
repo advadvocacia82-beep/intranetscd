@@ -419,7 +419,7 @@ export function useRespostaDetalhe(id?: string) {
       ]);
       return {
         resposta: resposta as RespostaFormulario,
-        campos: (campos ?? []) as CampoFormulario[],
+        campos: (campos ?? []).map((c: any) => normalizarCampo(c)),
         arquivos: (arquivos ?? []) as ArquivoResposta[],
         eventos: (eventos ?? []) as EventoResposta[],
       };
@@ -437,10 +437,16 @@ export function useAtualizarResposta() {
       status?: StatusResposta;
       statusAnterior?: string;
       observacoes?: string | null;
+      /** Registro livre na linha do tempo (ex.: pedido de documentos). */
+      evento?: { tipo: string; detalhe: string };
     }) => {
       const patch: Record<string, unknown> = {};
       if (p.status) patch.status = p.status;
       if (p.observacoes !== undefined) patch.observacoes = p.observacoes;
+      if (p.status || p.observacoes !== undefined) {
+        patch.analisado_por = user?.id ?? null;
+        patch.analisado_em = new Date().toISOString();
+      }
       const { error } = await sb.from("form_respostas").update(patch).eq("id", p.id);
       if (error) throw error;
 
@@ -453,6 +459,14 @@ export function useAtualizarResposta() {
           user_id: user?.id ?? null,
         });
       }
+      if (p.evento) {
+        await sb.from("form_resposta_eventos").insert({
+          resposta_id: p.id,
+          tipo: p.evento.tipo,
+          detalhe: p.evento.detalhe,
+          user_id: user?.id ?? null,
+        });
+      }
     },
     onSuccess: (_d, vars) => {
       qc.invalidateQueries({ queryKey: ["form-resposta", vars.id] });
@@ -460,6 +474,76 @@ export function useAtualizarResposta() {
       toast.success("Atendimento atualizado");
     },
     onError: (e: Error) => toast.error(e.message || "Erro ao atualizar"),
+  });
+}
+
+export interface PossivelCliente {
+  advbox_id: number | null;
+  nome: string;
+  cpf: string | null;
+  telefone: string | null;
+  motivo: string;
+}
+
+/**
+ * Procura pessoas já cadastradas parecidas com a resposta (CPF, telefone ou nome).
+ * Nunca vincula nada: serve apenas para a equipe confirmar manualmente.
+ */
+export function usePossiveisClientes(p: {
+  respostaId?: string;
+  nome?: string | null;
+  cpf?: string | null;
+  telefone?: string | null;
+}) {
+  return useQuery<PossivelCliente[]>({
+    queryKey: ["form-possiveis-clientes", p.respostaId],
+    enabled: !!p.respostaId,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const achados = new Map<string, PossivelCliente>();
+      const cpf = (p.cpf ?? "").replace(/\D/g, "");
+      const fone = (p.telefone ?? "").replace(/\D/g, "").slice(-8);
+      const nome = (p.nome ?? "").trim();
+
+      function guardar(row: any, motivo: string) {
+        const chave = String(row.advbox_id ?? row.id ?? row.name ?? Math.random());
+        if (!achados.has(chave)) {
+          achados.set(chave, {
+            advbox_id: row.advbox_id ?? null,
+            nome: row.name ?? row.nome ?? "Sem nome",
+            cpf: row.cpf ?? row.document ?? null,
+            telefone: row.phone ?? row.telefone ?? null,
+            motivo,
+          });
+        }
+      }
+
+      if (cpf.length >= 11) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .or(`cpf.eq.${cpf},document.eq.${cpf}`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "CPF igual"));
+      }
+      if (fone.length >= 8) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .ilike("phone", `%${fone}%`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "Telefone parecido"));
+      }
+      if (nome.length >= 5) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .ilike("name", `%${nome}%`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "Nome parecido"));
+      }
+      return [...achados.values()];
+    },
   });
 }
 
