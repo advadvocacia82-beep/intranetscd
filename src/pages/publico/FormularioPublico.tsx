@@ -300,13 +300,11 @@ export default function FormularioPublico() {
 
         {!carregando && dados && !concluido && !aceitou && (
           <Card>
-            <CardContent className="space-y-4 py-6">
+            <CardContent className="space-y-4 py-7">
               <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
-              {dados.config.mensagem_inicial && (
-                <p className="whitespace-pre-line text-sm text-muted-foreground">
-                  {dados.config.mensagem_inicial}
-                </p>
-              )}
+              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {dados.config.mensagem_inicial?.trim() || TEXTO_INICIAL_PADRAO}
+              </p>
               <div className="flex items-center gap-2 text-sm font-medium">
                 <ShieldCheck size={18} className="text-primary" /> Uso das suas informações
               </div>
