@@ -4,9 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Copy, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
-import { useAlternarAtivo, useCriarModelosIniciais, useFormularios } from "@/hooks/useFormularios";
-import { linkPublico } from "@/lib/formularios/tipos";
+import { Copy, CopyPlus, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
+import {
+  useAlternarAtivo,
+  useCriarModelosIniciais,
+  useDuplicarFormulario,
+  useFormularios,
+} from "@/hooks/useFormularios";
+import { linkPublico, linkVencido } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
 import EditorFormularioDialog from "./EditorFormularioDialog";
 import PreviewFormularioDialog from "./PreviewFormularioDialog";
@@ -17,6 +22,7 @@ export default function AbaFormularios() {
   const { data, isLoading } = useFormularios();
   const alternar = useAlternarAtivo();
   const criarModelos = useCriarModelosIniciais();
+  const duplicar = useDuplicarFormulario();
 
   const [editando, setEditando] = useState<string | null>(null);
   const [editorAberto, setEditorAberto] = useState(false);
