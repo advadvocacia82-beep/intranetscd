@@ -1,15 +1,29 @@
 // Página pública de captação (aberta apenas pelo link com token longo).
 // Não usa a sessão da intranet e não lê nenhuma resposta: só envia.
+// Fluxo em etapas curtas, pensado para o celular, com retomada e revisão.
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, ShieldCheck, CheckCircle2, AlertTriangle, Send } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import {
+  Loader2,
+  ShieldCheck,
+  CheckCircle2,
+  AlertTriangle,
+  Send,
+  ArrowLeft,
+  ArrowRight,
+  Pencil,
+} from "lucide-react";
 import CamposRender, { type ArquivoSelecionado } from "@/components/formularios/CamposRender";
 import {
+  etapasVisiveis,
+  normalizarCampo,
   validarRespostas,
   validarArquivo,
+  ehCampoArquivo,
   type CampoFormulario,
   type RegrasArquivo,
 } from "@/lib/formularios/tipos";
@@ -26,11 +40,14 @@ interface Carregado {
     formatos_permitidos: string[];
     tamanho_max_mb: number;
     max_arquivos: number;
+    mensagem_inicial?: string;
   };
 }
 
 export default function FormularioPublico() {
   const { token = "" } = useParams();
+  const chaveLocal = `form-rascunho-${token}`;
+
   const [dados, setDados] = useState<Carregado | null>(null);
   const [erroCarregar, setErroCarregar] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -39,8 +56,11 @@ export default function FormularioPublico() {
   const [respostas, setRespostas] = useState<Record<string, unknown>>({});
   const [arquivos, setArquivos] = useState<ArquivoSelecionado[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
+  const [passo, setPasso] = useState(0);
+  const [revisando, setRevisando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [concluido, setConcluido] = useState<string | null>(null);
+  const [temRascunho, setTemRascunho] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -52,7 +72,7 @@ export default function FormularioPublico() {
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body?.error || "Formulário indisponível.");
-        setDados(body as Carregado);
+        setDados({ ...body, campos: (body.campos ?? []).map(normalizarCampo) } as Carregado);
       } catch (e) {
         setErroCarregar((e as Error).message);
       } finally {
@@ -60,6 +80,36 @@ export default function FormularioPublico() {
       }
     })();
   }, [token]);
+
+  // Retomada: guarda as respostas de texto no próprio aparelho (fotos não).
+  useEffect(() => {
+    try {
+      const salvo = localStorage.getItem(chaveLocal);
+      if (salvo) {
+        const { respostas: r } = JSON.parse(salvo);
+        if (r && Object.keys(r).length) setTemRascunho(true);
+      }
+    } catch {
+      /* aparelho sem armazenamento local */
+    }
+  }, [chaveLocal]);
+
+  useEffect(() => {
+    if (concluido || !aceitou) return;
+    try {
+      localStorage.setItem(chaveLocal, JSON.stringify({ respostas, passo }));
+    } catch {
+      /* sem espaço: segue sem retomada */
+    }
+  }, [respostas, passo, aceitou, concluido, chaveLocal]);
+
+  const etapas = useMemo(
+    () => (dados ? etapasVisiveis(dados.campos, respostas) : []),
+    [dados, respostas]
+  );
+  const indice = Math.min(passo, Math.max(etapas.length - 1, 0));
+  const etapaAtual = etapas[indice];
+  const progresso = etapas.length ? ((indice + 1) / etapas.length) * 100 : 0;
 
   const regras: RegrasArquivo | null = useMemo(
     () =>
@@ -73,6 +123,21 @@ export default function FormularioPublico() {
     [dados]
   );
 
+  function retomar() {
+    try {
+      const salvo = localStorage.getItem(chaveLocal);
+      if (salvo) {
+        const { respostas: r, passo: p } = JSON.parse(salvo);
+        setRespostas(r ?? {});
+        setPasso(typeof p === "number" ? p : 0);
+      }
+    } catch {
+      /* ignora */
+    }
+    setTemRascunho(false);
+    setAceitou(true);
+  }
+
   function adicionar(campo: string, files: File[]) {
     if (!regras) return;
     const novos: ArquivoSelecionado[] = [];
@@ -85,20 +150,63 @@ export default function FormularioPublico() {
       novos.push({ campo, file });
     }
     if (arquivos.length + novos.length > regras.maxArquivos) {
-      toast.error(`Máximo de ${regras.maxArquivos} arquivos.`);
+      toast.error(`Você pode enviar até ${regras.maxArquivos} arquivos.`);
       return;
     }
     setArquivos((a) => [...a, ...novos]);
   }
 
-  async function enviar() {
-    if (!dados) return;
+  function contagemPorCampo() {
     const porCampo: Record<string, number> = {};
     arquivos.forEach((a) => (porCampo[a.campo] = (porCampo[a.campo] ?? 0) + 1));
-    const problemas = validarRespostas(dados.campos, respostas, porCampo);
+    return porCampo;
+  }
+
+  function avancar() {
+    if (!dados || !etapaAtual) return;
+    const problemas = validarRespostas(
+      dados.campos,
+      respostas,
+      contagemPorCampo(),
+      etapaAtual.campos.map((c) => c.chave)
+    );
     setErros(problemas);
     if (Object.keys(problemas).length) {
-      toast.error("Revise os campos destacados.");
+      toast.error("Revise o que está marcado em vermelho.");
+      return;
+    }
+    if (indice >= etapas.length - 1) {
+      setRevisando(true);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    setPasso(indice + 1);
+    window.scrollTo({ top: 0 });
+  }
+
+  function voltar() {
+    if (revisando) {
+      setRevisando(false);
+      return;
+    }
+    setPasso(Math.max(0, indice - 1));
+    window.scrollTo({ top: 0 });
+  }
+
+  function irParaEtapa(numero: number) {
+    const i = etapas.findIndex((e) => e.numero === numero);
+    setRevisando(false);
+    setPasso(i < 0 ? 0 : i);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function enviar() {
+    if (!dados) return;
+    const problemas = validarRespostas(dados.campos, respostas, contagemPorCampo());
+    setErros(problemas);
+    if (Object.keys(problemas).length) {
+      setRevisando(false);
+      toast.error("Faltou responder algo. Confira as etapas destacadas.");
       return;
     }
     setEnviando(true);
@@ -119,8 +227,15 @@ export default function FormularioPublico() {
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error || "Não foi possível enviar.");
       setConcluido(body.mensagem_final || "Recebemos suas informações.");
-    } catch (e) {
-      toast.error((e as Error).message);
+      try {
+        localStorage.removeItem(chaveLocal);
+      } catch {
+        /* ignora */
+      }
+    } catch {
+      toast.error(
+        "Não conseguimos enviar agora. Verifique sua internet e toque em enviar novamente — suas respostas continuam salvas."
+      );
     } finally {
       setEnviando(false);
     }
@@ -167,52 +282,143 @@ export default function FormularioPublico() {
         {!carregando && dados && !concluido && !aceitou && (
           <Card>
             <CardContent className="space-y-4 py-6">
+              <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
+              {dados.config.mensagem_inicial && (
+                <p className="whitespace-pre-line text-sm text-muted-foreground">
+                  {dados.config.mensagem_inicial}
+                </p>
+              )}
               <div className="flex items-center gap-2 text-sm font-medium">
-                <ShieldCheck size={18} className="text-primary" /> Consentimento (LGPD)
+                <ShieldCheck size={18} className="text-primary" /> Uso das suas informações
               </div>
               <p className="whitespace-pre-line text-sm text-muted-foreground">
                 {dados.config.consentimento_texto}
               </p>
-              <label className="flex items-start gap-2 text-sm">
+              <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">
                 <Checkbox
                   checked={false}
                   onCheckedChange={(c) => c && setAceitou(true)}
-                  aria-label="Aceitar consentimento"
+                  aria-label="Concordar e começar"
                 />
-                Li e concordo com o tratamento dos meus dados.
+                Li e concordo com o uso dos meus dados para analisar meu atendimento.
               </label>
+              {temRascunho && (
+                <Button variant="outline" className="h-12 w-full" onClick={retomar}>
+                  Continuar de onde parei
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}
 
-        {!carregando && dados && !concluido && aceitou && (
+        {!carregando && dados && !concluido && aceitou && !revisando && (
           <Card>
             <CardContent className="space-y-6 py-6">
-              <div>
+              <div className="space-y-2">
                 <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
-                {dados.formulario.descricao && (
-                  <p className="text-sm text-muted-foreground">{dados.formulario.descricao}</p>
+                {etapas.length > 1 && (
+                  <>
+                    <Progress value={progresso} className="h-2" />
+                    <p className="text-xs text-muted-foreground">
+                      {etapaAtual?.titulo} · etapa {indice + 1} de {etapas.length}
+                    </p>
+                  </>
                 )}
               </div>
 
-              <CamposRender
-                campos={dados.campos}
-                respostas={respostas}
-                erros={erros}
-                arquivos={arquivos}
-                onChange={(chave, valor) => setRespostas((r) => ({ ...r, [chave]: valor }))}
-                onAddArquivos={adicionar}
-                onRemoveArquivo={(i) => setArquivos((a) => a.filter((_, idx) => idx !== i))}
-              />
+              {etapaAtual && (
+                <CamposRender
+                  campos={dados.campos}
+                  apenas={etapaAtual.campos}
+                  respostas={respostas}
+                  erros={erros}
+                  arquivos={arquivos}
+                  grande
+                  onChange={(chave, valor) => setRespostas((r) => ({ ...r, [chave]: valor }))}
+                  onAddArquivos={adicionar}
+                  onRemoveArquivo={(i) => setArquivos((a) => a.filter((_, idx) => idx !== i))}
+                />
+              )}
 
-              <Button className="w-full" onClick={enviar} disabled={enviando}>
-                {enviando ? (
-                  <Loader2 className="mr-2 animate-spin" size={16} />
-                ) : (
-                  <Send className="mr-2" size={16} />
+              <div className="flex gap-2">
+                {indice > 0 && (
+                  <Button variant="outline" className="h-12 flex-1" onClick={voltar}>
+                    <ArrowLeft size={16} className="mr-1.5" /> Voltar
+                  </Button>
                 )}
-                Enviar informações
-              </Button>
+                <Button className="h-12 flex-1" onClick={avancar}>
+                  {indice >= etapas.length - 1 ? "Revisar respostas" : "Continuar"}
+                  <ArrowRight size={16} className="ml-1.5" />
+                </Button>
+              </div>
+              <p className="text-center text-xs text-muted-foreground">
+                Suas respostas ficam guardadas neste aparelho até você enviar.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {!carregando && dados && !concluido && aceitou && revisando && (
+          <Card>
+            <CardContent className="space-y-5 py-6">
+              <div>
+                <h2 className="font-display text-lg font-semibold">Confira antes de enviar</h2>
+                <p className="text-sm text-muted-foreground">
+                  Toque em “Corrigir” se quiser mudar alguma resposta.
+                </p>
+              </div>
+
+              {etapas.map((etapa) => (
+                <div key={etapa.numero} className="rounded-xl border border-border p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{etapa.titulo}</h3>
+                    <Button size="sm" variant="ghost" onClick={() => irParaEtapa(etapa.numero)}>
+                      <Pencil size={14} className="mr-1" /> Corrigir
+                    </Button>
+                  </div>
+                  <dl className="space-y-2 text-sm">
+                    {etapa.campos.map((campo) => {
+                      const valor = respostas[campo.chave];
+                      const anexos = arquivos.filter((a) => a.campo === campo.chave).length;
+                      const texto = ehCampoArquivo(campo.tipo)
+                        ? anexos
+                          ? `${anexos} arquivo(s)`
+                          : "Nada enviado"
+                        : Array.isArray(valor)
+                          ? valor.join(", ")
+                          : String(valor ?? "");
+                      return (
+                        <div key={campo.chave}>
+                          <dt className="text-xs text-muted-foreground">{campo.rotulo}</dt>
+                          <dd className={texto ? "" : "text-muted-foreground"}>
+                            {texto || "Não respondido"}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </div>
+              ))}
+
+              <div className="flex gap-2">
+                <Button variant="outline" className="h-12 flex-1" onClick={voltar}>
+                  <ArrowLeft size={16} className="mr-1.5" /> Voltar
+                </Button>
+                <Button className="h-12 flex-1" onClick={enviar} disabled={enviando}>
+                  {enviando ? (
+                    <Loader2 className="mr-2 animate-spin" size={16} />
+                  ) : (
+                    <Send className="mr-2" size={16} />
+                  )}
+                  Enviar informações
+                </Button>
+              </div>
+              {enviando && (
+                <p className="text-center text-xs text-muted-foreground">
+                  Enviando… se a internet estiver lenta, isso pode levar alguns minutos. Não feche esta
+                  página.
+                </p>
+              )}
               <p className="text-center text-xs text-muted-foreground">
                 Seus documentos ficam guardados em área privada do escritório.
               </p>
