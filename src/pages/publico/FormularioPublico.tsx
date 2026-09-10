@@ -28,6 +28,12 @@ import {
   type RegrasArquivo,
 } from "@/lib/formularios/tipos";
 import { toast } from "sonner";
+import logoScd from "@/assets/logo-scd.jpeg";
+
+const TEXTO_INICIAL_PADRAO =
+  "Olá! Seja bem-vindo à ScD Advocacia. Responda às perguntas abaixo com suas próprias palavras. Essas informações ajudarão nossa equipe a entender melhor como podemos ajudar.";
+const TEXTO_FINAL_PADRAO =
+  "Informações enviadas com sucesso. Nossa equipe analisará seu atendimento e entrará em contato.";
 
 const FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/formulario-publico`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -74,7 +80,12 @@ export default function FormularioPublico() {
         if (!res.ok) throw new Error(body?.error || "Formulário indisponível.");
         setDados({ ...body, campos: (body.campos ?? []).map(normalizarCampo) } as Carregado);
       } catch (e) {
-        setErroCarregar((e as Error).message);
+        const msg = (e as Error).message;
+        setErroCarregar(
+          msg === "Failed to fetch" || msg.includes("NetworkError")
+            ? "Não conseguimos abrir o formulário agora. Verifique sua internet e tente novamente."
+            : msg
+        );
       } finally {
         setCarregando(false);
       }
@@ -226,7 +237,7 @@ export default function FormularioPublico() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error || "Não foi possível enviar.");
-      setConcluido(body.mensagem_final || "Recebemos suas informações.");
+      setConcluido(body.mensagem_final || TEXTO_FINAL_PADRAO);
       try {
         localStorage.removeItem(chaveLocal);
       } catch {
@@ -242,15 +253,28 @@ export default function FormularioPublico() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30 px-4 py-8">
-      <div className="mx-auto w-full max-w-2xl space-y-5">
-        <header className="text-center">
-          <h1 className="font-display text-2xl font-bold text-foreground">SCD Advocacia</h1>
-          <p className="text-sm text-muted-foreground">Atendimento inicial</p>
-        </header>
+    <div className="flex min-h-screen flex-col bg-muted/40">
+      {/* Faixa superior nas cores da marca */}
+      <div className="h-1.5 w-full bg-primary" aria-hidden="true" />
+
+      <header className="border-b border-border bg-background px-4 py-6 text-center shadow-sm">
+        <img
+          src={logoScd}
+          alt="ScD Advocacia"
+          className="mx-auto mb-3 h-16 w-16 rounded-2xl object-cover shadow-md"
+        />
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
+          ScD Advocacia
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Sueli Pereira Dias Sociedade Individual de Advocacia
+        </p>
+      </header>
+
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 py-8">
 
         {carregando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex items-center justify-center gap-2 py-14 text-sm text-muted-foreground">
               <Loader2 className="animate-spin" size={18} /> Carregando formulário…
             </CardContent>
@@ -258,7 +282,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && erroCarregar && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
               <AlertTriangle className="text-amber-500" size={30} />
               <p className="text-sm text-muted-foreground">{erroCarregar}</p>
@@ -270,7 +294,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && concluido && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
               <CheckCircle2 className="text-emerald-500" size={34} />
               <p className="font-display text-lg font-semibold">Envio concluído</p>
@@ -280,14 +304,12 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && !aceitou && (
-          <Card>
-            <CardContent className="space-y-4 py-6">
+          <Card className="rounded-2xl border-border/60 shadow-sm">
+            <CardContent className="space-y-4 py-7">
               <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
-              {dados.config.mensagem_inicial && (
-                <p className="whitespace-pre-line text-sm text-muted-foreground">
-                  {dados.config.mensagem_inicial}
-                </p>
-              )}
+              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {dados.config.mensagem_inicial?.trim() || TEXTO_INICIAL_PADRAO}
+              </p>
               <div className="flex items-center gap-2 text-sm font-medium">
                 <ShieldCheck size={18} className="text-primary" /> Uso das suas informações
               </div>
@@ -312,7 +334,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && aceitou && !revisando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="space-y-6 py-6">
               <div className="space-y-2">
                 <h2 className="font-display text-lg font-semibold">{dados.formulario.nome}</h2>
@@ -359,7 +381,7 @@ export default function FormularioPublico() {
         )}
 
         {!carregando && dados && !concluido && aceitou && revisando && (
-          <Card>
+          <Card className="rounded-2xl border-border/60 shadow-sm">
             <CardContent className="space-y-5 py-6">
               <div>
                 <h2 className="font-display text-lg font-semibold">Confira antes de enviar</h2>
@@ -425,7 +447,19 @@ export default function FormularioPublico() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </main>
+
+      <footer className="border-t border-border bg-background px-4 py-5 text-center">
+        <div className="mx-auto flex max-w-2xl flex-col items-center gap-1.5">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <ShieldCheck size={14} className="text-primary" />
+            Suas informações são tratadas com segurança e privacidade.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            ScD Advocacia · Sueli Pereira Dias Sociedade Individual de Advocacia
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }
