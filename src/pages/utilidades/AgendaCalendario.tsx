@@ -82,12 +82,25 @@ export default function AgendaCalendario() {
     else setCurrentDate(dir > 0 ? addDays(currentDate, 1) : subDays(currentDate, 1));
   };
 
+  const listaEmails = (texto: string) =>
+    texto.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => /.+@.+\..+/.test(e));
+
   const handleCreate = () => {
     if (!form.cliente_nome.trim() || !form.data) return;
     const data_hora = `${form.data}T${form.hora}:00`;
     const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : `${form.data}T${form.hora_fim}:00`;
     createAgendamento.mutate(
-      { cliente_nome: form.cliente_nome, cliente_telefone: form.cliente_telefone || undefined, tipo_atendimento: form.tipo_atendimento || undefined, data_hora, data_hora_fim, observacoes: form.observacoes || undefined },
+      {
+        cliente_nome: form.cliente_nome,
+        cliente_telefone: form.cliente_telefone || undefined,
+        tipo_atendimento: form.tipo_atendimento || undefined,
+        data_hora,
+        data_hora_fim,
+        observacoes: form.observacoes || undefined,
+        local: form.local || undefined,
+        participantes: listaEmails(form.participantes),
+        gerar_meet: form.gerar_meet,
+      },
       { onSuccess: () => { setDialogOpen(false); resetForm(); } }
     );
   };
@@ -97,12 +110,26 @@ export default function AgendaCalendario() {
     const data_hora = form.data ? `${form.data}T${form.hora}:00` : undefined;
     const data_hora_fim = form.data_fim ? `${form.data_fim}T${form.hora_fim}:00` : undefined;
     updateAgendamento.mutate(
-      { id: detailEvent.id, cliente_nome: form.cliente_nome || undefined, cliente_telefone: form.cliente_telefone, tipo_atendimento: form.tipo_atendimento, data_hora, data_hora_fim, observacoes: form.observacoes },
+      {
+        id: detailEvent.id,
+        cliente_nome: form.cliente_nome || undefined,
+        cliente_telefone: form.cliente_telefone,
+        tipo_atendimento: form.tipo_atendimento,
+        data_hora,
+        data_hora_fim,
+        observacoes: form.observacoes,
+        local: form.local,
+        participantes: listaEmails(form.participantes),
+        gerar_meet: form.gerar_meet,
+      },
       { onSuccess: () => { setDetailEvent(null); setEditMode(false); resetForm(); } }
     );
   };
 
-  const resetForm = () => setForm({ cliente_nome: "", cliente_telefone: "", tipo_atendimento: "", data: "", hora: "09:00", data_fim: "", hora_fim: "10:00", observacoes: "" });
+  const resetForm = () => setForm({
+    cliente_nome: "", cliente_telefone: "", tipo_atendimento: "", data: "", hora: "09:00",
+    data_fim: "", hora_fim: "10:00", observacoes: "", local: "", participantes: "", gerar_meet: false,
+  });
 
   const openDetail = (ev: Agendamento) => {
     setDetailEvent(ev);
@@ -122,9 +149,13 @@ export default function AgendaCalendario() {
       data_fim: dtEnd ? format(dtEnd, "yyyy-MM-dd") : "",
       hora_fim: dtEnd ? format(dtEnd, "HH:mm") : "10:00",
       observacoes: detailEvent.observacoes || "",
+      local: detailEvent.local || "",
+      participantes: (detailEvent.participantes || []).join(", "),
+      gerar_meet: !!detailEvent.gerar_meet || !!detailEvent.meet_link,
     });
     setEditMode(true);
   };
+
 
   const openNewDialog = () => {
     resetForm();
