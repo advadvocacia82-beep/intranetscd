@@ -1206,6 +1206,7 @@ export default function RotaDocFerramentas() {
             toast.success("Recorte aplicado. Clique em Processar para gerar o arquivo.");
           }}
         />
+        </ErrorBoundary>
       )}
     </ModulePage>
   );
