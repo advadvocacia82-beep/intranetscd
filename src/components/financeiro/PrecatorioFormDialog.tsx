@@ -1,15 +1,23 @@
 // Formulário unificado para cadastrar/editar Precatórios, RPVs e Alvarás.
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import {
+  usePrecatorioClienteBusca,
+  mascararDoc,
+  type ClienteBusca,
+} from "@/hooks/usePrecatorioClienteBusca";
 
 export type TipoRec = "PRECATORIO" | "RPV" | "ALVARA";
 
@@ -47,6 +55,59 @@ export default function PrecatorioFormDialog({ open, onOpenChange, tipoDefault, 
   const { user } = useAuth();
   const qc = useQueryClient();
   const [f, setF] = useState(empty(tipoDefault));
+
+  // ---- Busca de cliente real (ADVBox) ----
+  const [buscaOpen, setBuscaOpen] = useState(false);
+  const [termo, setTermo] = useState("");
+  const [clienteSel, setClienteSel] = useState<ClienteBusca | null>(null);
+  const [lawsuitId, setLawsuitId] = useState<number | null>(null);
+  const busca = usePrecatorioClienteBusca(termo, buscaOpen);
+
+  // Processos do cliente selecionado, para diferenciar e vincular sem duplicar.
+  const processosQuery = useQuery({
+    queryKey: ["precat-processos-cliente", clienteSel?.advbox_id],
+    enabled: !!clienteSel?.advbox_id,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("advbox_lawsuits")
+        .select("advbox_id, number, court")
+        .eq("customer_id", clienteSel!.advbox_id)
+        .order("advbox_id", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return (data ?? []) as { advbox_id: number; number: string | null; court: string | null }[];
+    },
+  });
+  const processosCliente = processosQuery.data ?? [];
+
+  function selecionarCliente(c: ClienteBusca) {
+    setClienteSel(c);
+    setLawsuitId(null);
+    setF((prev) => ({
+      ...prev,
+      cliente_nome: c.name,
+      processo_id: c.processo ?? "",
+      beneficiario: prev.beneficiario || c.name,
+      ente_devedor: prev.ente_devedor || c.tribunal || "",
+    }));
+    setBuscaOpen(false);
+    setTermo("");
+  }
+
+  useEffect(() => {
+    if (!open) {
+      setTermo("");
+      setBuscaOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!registro) {
+      setClienteSel(null);
+      setLawsuitId(null);
+    }
+  }, [registro, open]);
 
   useEffect(() => {
     if (registro) {
@@ -86,6 +147,10 @@ export default function PrecatorioFormDialog({ open, onOpenChange, tipoDefault, 
         tipo: "receita",
         tipo_recebimento: f.tipo_recebimento,
         cliente_nome: f.cliente_nome.trim(),
+        // Mantém o vínculo com o cliente/processo do ADVBox — evita cadastro duplicado.
+        cliente_advbox_id: clienteSel?.advbox_id ?? registro?.cliente_advbox_id ?? null,
+        lawsuit_advbox_id: lawsuitId ?? registro?.lawsuit_advbox_id ?? null,
+        cliente_nome_manual: !clienteSel && !registro?.cliente_advbox_id,
         processo_id: f.processo_id || null,
         beneficiario: f.beneficiario || null,
         ente_devedor: f.ente_devedor || null,
@@ -158,13 +223,98 @@ export default function PrecatorioFormDialog({ open, onOpenChange, tipoDefault, 
 
           <div>
             <Label>Cliente *</Label>
-            <Input value={f.cliente_nome} onChange={(e) => setF({ ...f, cliente_nome: e.target.value })} required />
+            <Popover open={buscaOpen} onOpenChange={setBuscaOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" role="combobox" className="w-full justify-between font-normal">
+                  <span className={f.cliente_nome ? "truncate" : "truncate text-muted-foreground"}>
+                    {f.cliente_nome || "Buscar cliente por nome, CPF ou processo…"}
+                  </span>
+                  <Search className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                <Command shouldFilter={false}>
+                  <CommandInput
+                    placeholder="Nome, parte do nome, CPF/CNPJ ou nº do processo"
+                    value={termo}
+                    onValueChange={setTermo}
+                  />
+                  <CommandList>
+                    {busca.termoCurto && (
+                      <div className="p-3 text-sm text-muted-foreground">Digite ao menos 2 caracteres.</div>
+                    )}
+                    {busca.termoAtivo && busca.isFetching && (
+                      <div className="p-3 text-sm text-muted-foreground">Buscando clientes…</div>
+                    )}
+                    {busca.isError && (
+                      <div className="p-3 text-sm text-destructive">
+                        Não foi possível buscar os clientes. Tente novamente.
+                      </div>
+                    )}
+                    {busca.termoAtivo && !busca.isFetching && !busca.isError && busca.clientes.length === 0 && (
+                      <div className="p-3 text-sm text-muted-foreground">Nenhum cliente encontrado.</div>
+                    )}
+                    {busca.clientes.length > 0 && (
+                      <CommandGroup>
+                        {busca.clientes.map((c) => (
+                          <CommandItem
+                            key={c.advbox_id}
+                            value={String(c.advbox_id)}
+                            onSelect={() => selecionarCliente(c)}
+                            className="flex flex-col items-start gap-0.5"
+                          >
+                            <span className="font-medium">{c.name}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {mascararDoc(c.document ?? c.cpf ?? c.cnpj) ?? "Documento pendente"}
+                              {c.processo ? ` · ${c.processo}` : " · sem processo"}
+                              {c.processos_count > 1 ? ` (+${c.processos_count - 1})` : ""}
+                            </span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    )}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            {clienteSel ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Cliente vinculado ao ADVBox · {mascararDoc(clienteSel.document ?? clienteSel.cpf ?? clienteSel.cnpj) ?? "documento pendente"}
+              </p>
+            ) : (
+              f.cliente_nome && <p className="mt-1 text-xs text-amber-600">Cliente informado manualmente, sem vínculo.</p>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Processo</Label>
-              <Input value={f.processo_id} onChange={(e) => setF({ ...f, processo_id: e.target.value })} />
+              {processosCliente.length > 0 ? (
+                <Select
+                  value={f.processo_id || "__none__"}
+                  onValueChange={(v) => {
+                    const p = processosCliente.find((x) => x.number === v);
+                    setF((prev) => ({
+                      ...prev,
+                      processo_id: v === "__none__" ? "" : v,
+                      ente_devedor: p?.court || prev.ente_devedor,
+                    }));
+                    setLawsuitId(v === "__none__" ? null : (p?.advbox_id ?? null));
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecione o processo" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sem processo</SelectItem>
+                    {processosCliente.map((p) => (
+                      <SelectItem key={p.advbox_id} value={p.number || String(p.advbox_id)}>
+                        {p.number || `Processo ${p.advbox_id}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input value={f.processo_id} onChange={(e) => setF({ ...f, processo_id: e.target.value })} />
+              )}
             </div>
             <div>
               <Label>Nº {f.tipo_recebimento === "ALVARA" ? "do Alvará" : f.tipo_recebimento === "RPV" ? "da RPV" : "do Precatório"}</Label>
