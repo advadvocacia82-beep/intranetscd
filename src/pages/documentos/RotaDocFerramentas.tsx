@@ -95,6 +95,8 @@ export default function RotaDocFerramentas() {
   const [results, setResults] = useState<ResultFile[]>([]);
   const [previa, setPrevia] = useState<PreviewAlvo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const trava = useRef(criarTrava());
+
 
   // opções
   const [ranges, setRanges] = useState("");
