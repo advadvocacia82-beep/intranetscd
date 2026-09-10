@@ -67,8 +67,8 @@ export default function AbaFormularios() {
           <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
             <ClipboardList size={30} className="text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Nenhum formulário ainda. Use “Criar modelos prontos” para começar com Geral,
-              Previdenciário, Bancário, Família e Trabalhista.
+              Nenhum formulário ainda. Use “Criar modelos prontos” para começar com Geral, INSS e
+              benefícios, Banco, Família, Trabalho e Outros assuntos.
             </p>
           </CardContent>
         </Card>
