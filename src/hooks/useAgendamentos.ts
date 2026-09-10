@@ -125,15 +125,7 @@ export function useCreateAgendamento() {
   const { toast } = useToast();
 
   return useMutation({
-    mutationFn: async (values: {
-      cliente_nome: string;
-      cliente_telefone?: string;
-      tipo_atendimento?: string;
-      data_hora: string;
-      data_hora_fim?: string;
-      observacoes?: string;
-      origem?: string;
-    }) => {
+    mutationFn: async (values: AgendamentoInput) => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("Not authenticated");
 
@@ -153,10 +145,16 @@ export function useCreateAgendamento() {
       if (data.error) throw new Error(data.error);
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       qc.invalidateQueries({ queryKey: ["agendamentos"] });
-      toast({ title: "Agendamento criado!" });
+      const conflitos = Array.isArray(data?.conflitos) ? data.conflitos.length : 0;
+      toast({
+        title: data?.duplicado_evitado ? "Este agendamento já existia" : "Agendamento criado!",
+        description: data?.aviso
+          || (conflitos ? `Atenção: há ${conflitos} outro(s) compromisso(s) no mesmo horário.` : undefined),
+      });
     },
+
     onError: (e) => toast({ title: "Erro ao criar agendamento", description: e.message, variant: "destructive" }),
   });
 }
