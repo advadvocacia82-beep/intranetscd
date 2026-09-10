@@ -297,6 +297,8 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
       useBase64URL: true,
     });
 
+    onProgress?.(18, "Carregando timbre e imagens do documento");
+    await aguardarImagens(wrapper);
     await new Promise((resolve) => window.setTimeout(resolve, 150));
     const pageElements = Array.from(wrapper.querySelectorAll<HTMLElement>("section.docx"));
     const targets = pageElements.length ? pageElements : [wrapper];
