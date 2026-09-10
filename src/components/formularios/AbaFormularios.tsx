@@ -88,12 +88,14 @@ export default function AbaFormularios() {
                     <Badge
                       variant="outline"
                       className={
-                        f.ativo
-                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                          : "bg-muted text-muted-foreground"
+                        linkVencido(f.expira_em)
+                          ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                          : f.ativo
+                            ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                            : "bg-muted text-muted-foreground"
                       }
                     >
-                      {f.ativo ? "Ativo" : "Inativo"}
+                      {linkVencido(f.expira_em) ? "Prazo terminado" : f.ativo ? "Ativo" : "Inativo"}
                     </Badge>
                     <Switch
                       checked={f.ativo}
@@ -137,6 +139,14 @@ export default function AbaFormularios() {
                     onClick={() => setQr({ nome: f.nome, link: linkPublico(f.token_publico) })}
                   >
                     <QrCode size={14} className="mr-1.5" /> QR Code
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={duplicar.isPending}
+                    onClick={() => duplicar.mutate(f.id)}
+                  >
+                    <CopyPlus size={14} className="mr-1.5" /> Duplicar
                   </Button>
                 </div>
               </CardContent>
