@@ -16,8 +16,9 @@ import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
   PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck, Eye,
-  FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick,
+  FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick, Crop,
 } from "lucide-react";
+import { ImageCropEditor } from "@/components/rotadoc/ImageCropEditor";
 import { ResultadoPreviewDialog, type PreviewAlvo } from "@/components/rotadoc/ResultadoPreviewDialog";
 import { PdfPreview, type ContextoOverlay } from "@/components/rotadoc/PdfPreview";
 import { ComparativoResultado } from "@/components/rotadoc/ComparativoResultado";
@@ -32,9 +33,9 @@ import { comTimeout, criarTrava, mensagemErro, validarLote } from "@/lib/rotadoc
 type ToolId =
   | "juntar" | "dividir" | "comprimir" | "word-pdf" | "pdf-word" | "img-pdf"
   | "pdf-img" | "girar" | "remover" | "reordenar" | "numerar" | "marca-dagua"
-  | "senha" | "ocr" | "assinar";
+  | "senha" | "ocr" | "assinar" | "recortar-img";
 
-type Grupo = "organizar" | "converter" | "marcar" | "seguranca";
+type Grupo = "organizar" | "converter" | "marcar" | "seguranca" | "imagens";
 
 interface Tool {
   id: ToolId;
@@ -66,6 +67,8 @@ const TOOLS: Tool[] = [
   { id: "assinar", nome: "Assinar PDF", descricao: "Posicione e redimensione sua assinatura na página.", icon: PenLine, accept: "application/pdf,.pdf", cor: "text-rose-500", grupo: "marcar" },
 
   { id: "senha", nome: "Proteger / remover senha", descricao: "Coloca senha no PDF ou retira a senha existente.", icon: Lock, accept: "application/pdf,.pdf", cor: "text-yellow-600", grupo: "seguranca" },
+
+  { id: "recortar-img", nome: "Recortar imagem", descricao: "Recorte, gire, espelhe e ajuste a proporção de fotos JPG/PNG antes de virar PDF.", icon: Crop, accept: "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp", cor: "text-purple-500", grupo: "imagens" },
 ];
 
 const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
@@ -73,12 +76,13 @@ const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
   { id: "converter", titulo: "Converter formatos", descricao: "Word, PDF, imagens e OCR." },
   { id: "marcar", titulo: "Marcar e assinar", descricao: "Numeração, marca d'água e assinatura." },
   { id: "seguranca", titulo: "Segurança", descricao: "Senha e proteção do documento." },
+  { id: "imagens", titulo: "Imagens", descricao: "Recorte, rotação e ajustes de fotos e digitalizações." },
 ];
 
 /** Ferramentas que exibem grade de miniaturas para seleção/ordenação. */
 const COM_MINIATURAS: ToolId[] = ["girar", "remover", "reordenar", "dividir"];
 /** Ferramentas com preview do arquivo de entrada. */
-const SEM_PREVIEW_ENTRADA: ToolId[] = ["word-pdf"];
+const SEM_PREVIEW_ENTRADA: ToolId[] = ["word-pdf", "recortar-img"];
 
 type DividirModo = "extrair" | "separar" | "excluir" | "grupos";
 interface GrupoPaginas { id: string; inicio: number; fim: number }
@@ -133,6 +137,9 @@ export default function RotaDocFerramentas() {
   const [assLargura, setAssLargura] = useState(0.28);
   const [zipando, setZipando] = useState(false);
   const [paginaPreview, setPaginaPreview] = useState(0);
+  const [imagemEditada, setImagemEditada] = useState<File | null>(null);
+  const [imagemUrl, setImagemUrl] = useState<string | null>(null);
+  const [abrirRecorte, setAbrirRecorte] = useState(false);
 
   const arquivoBase = files[0] ?? null;
   const infoBase = arquivoBase ? infos[`${arquivoBase.name}-${arquivoBase.size}`] : undefined;
@@ -151,6 +158,15 @@ export default function RotaDocFerramentas() {
     setAssinaturaUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [assinatura]);
+  // Prévia da imagem em edição (recorte)
+  useEffect(() => {
+    const alvo = imagemEditada ?? (tool?.id === "recortar-img" ? files[0] ?? null : null);
+    if (!alvo) { setImagemUrl(null); return; }
+    const u = URL.createObjectURL(alvo);
+    setImagemUrl(u);
+    return () => URL.revokeObjectURL(u);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imagemEditada, files, tool?.id]);
 
   const reset = () => {
     setFiles([]);
@@ -169,6 +185,8 @@ export default function RotaDocFerramentas() {
     setNumPonto(null);
     setGrupos([]);
     setPaginaPreview(0);
+    setImagemEditada(null);
+    setAbrirRecorte(false);
   };
 
   // Miniaturas para seleção/ordenação
@@ -211,6 +229,7 @@ export default function RotaDocFerramentas() {
     setResults([]);
     const proximos = tool.multiple ? [...files, ...validos] : [validos[0]];
     setFiles(proximos);
+    if (tool.id === "recortar-img") { setImagemEditada(null); setAbrirRecorte(true); }
 
     for (const f of validos) {
       const info = await ops.inspecionarArquivo(f);
@@ -304,6 +323,11 @@ export default function RotaDocFerramentas() {
       case "assinar":
         if (!assinatura) throw new Error("Envie a imagem da assinatura");
         return [await ops.signPdf(arquivo, assinatura, assPagina, { x: assX, y: assY }, assLargura)];
+      case "recortar-img": {
+        if (!imagemEditada) throw new Error("Abra o editor e aplique o recorte antes de gerar o arquivo");
+        onProgress(100, "Recorte aplicado");
+        return [{ name: imagemEditada.name, blob: imagemEditada, bytesOriginal: arquivo.size }];
+      }
       default:
         return [];
     }
@@ -701,13 +725,38 @@ export default function RotaDocFerramentas() {
             </p>
           </div>
         );
+      case "recortar-img":
+        return (
+          <div className="space-y-3">
+            {imagemUrl && (
+              <div className="rounded-xl border bg-muted/20 p-2">
+                <img src={imagemUrl} alt="Imagem selecionada" className="mx-auto max-h-[260px] rounded" />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => setAbrirRecorte(true)} disabled={!files[0]}>
+                <Crop className="h-4 w-4 mr-1.5" /> {imagemEditada ? "Ajustar novamente" : "Abrir editor de recorte"}
+              </Button>
+              {imagemEditada && (
+                <>
+                  <Badge variant="secondary" className="rounded-full">recorte aplicado</Badge>
+                  <Button size="sm" variant="ghost" onClick={() => setImagemEditada(null)}>Desfazer recorte</Button>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              No editor você pode recortar, girar, espelhar, dar zoom e escolher a proporção (livre, 1:1, 4:3 ou A4).
+              Depois clique em Processar para gerar o arquivo final.
+            </p>
+          </div>
+        );
       default:
         return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, ranges, dividirModo, grupos, quality, imgFormat, modoWord, angle, posicao, numDe, numInicial, numTamanho,
       numPonto, wmText, wmImage, wmOpacity, wmRotacao, wmEscala, wmPosicao, wmPonto, senha, senhaModo, thumbs, order,
-      selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas]);
+      selecionadas, dragIdx, assinatura, assPagina, assLargura, totalPaginas, imagemUrl, imagemEditada]);
 
   /* ------------------------------ overlays vivos --------------------------- */
   const overlay = useMemo<((ctx: ContextoOverlay) => React.ReactNode) | undefined>(() => {
@@ -1070,7 +1119,9 @@ export default function RotaDocFerramentas() {
                 <Eye className="h-6 w-6 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
                   {files.length
-                    ? "Este formato não tem prévia antes da conversão — o resultado será exibido lado a lado."
+                    ? tool.id === "recortar-img"
+                      ? "A imagem aparece nas configurações ao lado — use o editor de recorte para ajustar."
+                      : "Este formato não tem prévia antes da conversão — o resultado será exibido lado a lado."
                     : "Selecione um arquivo para ver a prévia das páginas."}
                 </p>
               </div>
@@ -1140,6 +1191,21 @@ export default function RotaDocFerramentas() {
         onClose={() => setPrevia(null)}
         onDownload={(a) => a.blob && saveAs(a.blob, a.name)}
       />
+
+      {tool.id === "recortar-img" && files[0] && (
+        <ImageCropEditor
+          file={imagemEditada ?? files[0]}
+          isOpen={abrirRecorte}
+          onClose={() => setAbrirRecorte(false)}
+          onSave={(editado) => {
+            const base = ops.baseName(files[0].name);
+            setImagemEditada(new File([editado], `${base}-recortado.jpg`, { type: "image/jpeg" }));
+            setResults([]);
+            setAbrirRecorte(false);
+            toast.success("Recorte aplicado. Clique em Processar para gerar o arquivo.");
+          }}
+        />
+      )}
     </ModulePage>
   );
 }
