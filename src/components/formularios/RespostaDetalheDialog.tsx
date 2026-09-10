@@ -11,10 +11,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, CloudUpload, Eye, Save, FileText, History } from "lucide-react";
+import {
+  Loader2,
+  CloudUpload,
+  Eye,
+  Save,
+  FileText,
+  History,
+  MailQuestion,
+  UserSearch,
+} from "lucide-react";
 import {
   useRespostaDetalhe,
   useAtualizarResposta,
+  usePossiveisClientes,
   urlAssinada,
 } from "@/hooks/useFormularios";
 import {
@@ -24,6 +34,7 @@ import {
   podeMudarStatus,
   formatarTamanho,
   camposVisiveis,
+  ehCampoArquivo,
   type StatusResposta,
 } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
