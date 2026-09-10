@@ -98,16 +98,96 @@ export default function AbaConfiguracoes() {
       </Card>
 
       <Card className="rounded-2xl">
-        <CardContent className="space-y-3 p-5">
-          <h3 className="text-sm font-semibold">Mensagem final</h3>
-          <p className="text-xs text-muted-foreground">
-            Exibida ao cliente depois de enviar as informações.
-          </p>
-          <Textarea
-            rows={3}
-            value={form.mensagem_final}
-            onChange={(e) => setForm({ ...form, mensagem_final: e.target.value })}
-          />
+        <CardContent className="space-y-4 p-5">
+          <h3 className="text-sm font-semibold">Mensagens do formulário</h3>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Mensagem de boas-vindas</Label>
+            <p className="text-xs text-muted-foreground">
+              Aparece antes das perguntas, junto do aviso sobre uso dos dados.
+            </p>
+            <Textarea
+              rows={3}
+              value={form.mensagem_inicial}
+              onChange={(e) => setForm({ ...form, mensagem_inicial: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Mensagem final</Label>
+            <p className="text-xs text-muted-foreground">
+              Exibida ao cliente depois de enviar as informações.
+            </p>
+            <Textarea
+              rows={3}
+              value={form.mensagem_final}
+              onChange={(e) => setForm({ ...form, mensagem_final: e.target.value })}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl">
+        <CardContent className="space-y-4 p-5">
+          <h3 className="text-sm font-semibold">Prazos e avisos</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Validade do link em dias (0 = sem prazo)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={form.validade_dias}
+                onChange={(e) => setForm({ ...form, validade_dias: Number(e.target.value) })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">
+                Guardar documentos não usados por (dias, 0 = sem limite)
+              </Label>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={form.retencao_dias}
+                onChange={(e) => setForm({ ...form, retencao_dias: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">
+              Avisar por e-mail quando chegar uma resposta (separe por vírgula)
+            </Label>
+            <Input
+              value={form.notificar_emails.join(", ")}
+              placeholder="atendimento@escritorio.com, triagem@escritorio.com"
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  notificar_emails: e.target.value
+                    .split(",")
+                    .map((v) => v.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">
+              Perguntas sempre obrigatórias nos novos formulários (identificadores, separe por vírgula)
+            </Label>
+            <Input
+              value={form.obrigatorios_padrao.join(", ")}
+              placeholder="nome, telefone, cidade"
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  obrigatorios_padrao: e.target.value
+                    .split(",")
+                    .map((v) => v.trim())
+                    .filter(Boolean),
+                })
+              }
+            />
+          </div>
         </CardContent>
       </Card>
 
