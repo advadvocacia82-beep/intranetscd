@@ -17,7 +17,31 @@ export interface Agendamento {
   status: string;
   created_at?: string;
   local?: string | null;
+  titulo?: string | null;
+  descricao?: string | null;
+  participantes?: string[] | null;
+  lembretes_minutos?: number[] | null;
+  gerar_meet?: boolean | null;
+  meet_link?: string | null;
+  google_html_link?: string | null;
 }
+
+export interface AgendamentoInput {
+  cliente_nome: string;
+  cliente_telefone?: string;
+  tipo_atendimento?: string;
+  data_hora: string;
+  data_hora_fim?: string;
+  observacoes?: string;
+  origem?: string;
+  titulo?: string;
+  descricao?: string;
+  local?: string;
+  participantes?: string[];
+  lembretes_minutos?: number[];
+  gerar_meet?: boolean;
+}
+
 
 // ─── Google Calendar Connection Status ───
 export function useGoogleCalendarStatus() {
