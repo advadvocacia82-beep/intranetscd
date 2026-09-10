@@ -16547,6 +16547,23 @@ export type Database = {
         Args: { p_texto: string }
         Returns: string
       }
+      precat_buscar_clientes: {
+        Args: { p_limit?: number; p_termo: string }
+        Returns: {
+          advbox_id: number
+          cnpj: string
+          cpf: string
+          document: string
+          email: string
+          homonimos: number
+          name: string
+          person_type: string
+          phone: string
+          processo: string
+          processos_count: number
+          tribunal: string
+        }[]
+      }
       precat_consolidar_duplicidades_cnj: {
         Args: { p_run_id?: string }
         Returns: number
