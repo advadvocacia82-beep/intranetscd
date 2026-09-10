@@ -444,7 +444,19 @@ export default function FormularioPublico() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </main>
+
+      <footer className="border-t border-border bg-background px-4 py-5 text-center">
+        <div className="mx-auto flex max-w-2xl flex-col items-center gap-1.5">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <ShieldCheck size={14} className="text-primary" />
+            Suas informações são tratadas com segurança e privacidade.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            ScD Advocacia · Sueli Pereira Dias Sociedade Individual de Advocacia
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }
