@@ -232,7 +232,7 @@ export default function FormularioPublico() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error || "Não foi possível enviar.");
-      setConcluido(body.mensagem_final || "Recebemos suas informações.");
+      setConcluido(body.mensagem_final || TEXTO_FINAL_PADRAO);
       try {
         localStorage.removeItem(chaveLocal);
       } catch {
