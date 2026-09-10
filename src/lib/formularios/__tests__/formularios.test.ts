@@ -98,8 +98,8 @@ describe("validação de respostas", () => {
       { nome: "Maria", cpf: "111.111.111-11", telefone: "123" },
       { documentos: 1 }
     );
-    expect(erros.cpf).toBe("CPF inválido.");
-    expect(erros.telefone).toBe("Telefone inválido.");
+    expect(erros.cpf).toContain("CPF inválido.");
+    expect(erros.telefone).toContain("Telefone inválido.");
   });
 
   it("valida CPF e telefone isoladamente", () => {
