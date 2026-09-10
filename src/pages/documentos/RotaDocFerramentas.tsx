@@ -158,6 +158,15 @@ export default function RotaDocFerramentas() {
     setAssinaturaUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [assinatura]);
+  // Prévia da imagem em edição (recorte)
+  useEffect(() => {
+    const alvo = imagemEditada ?? (tool?.id === "recortar-img" ? files[0] ?? null : null);
+    if (!alvo) { setImagemUrl(null); return; }
+    const u = URL.createObjectURL(alvo);
+    setImagemUrl(u);
+    return () => URL.revokeObjectURL(u);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imagemEditada, files, tool?.id]);
 
   const reset = () => {
     setFiles([]);
@@ -712,6 +721,31 @@ export default function RotaDocFerramentas() {
             </div>
             <p className="text-xs text-muted-foreground">
               {assinatura ? "Arraste a assinatura na prévia e use o ponto no canto para redimensionar." : "Envie a imagem para posicionar direto na prévia."}
+            </p>
+          </div>
+        );
+      case "recortar-img":
+        return (
+          <div className="space-y-3">
+            {imagemUrl && (
+              <div className="rounded-xl border bg-muted/20 p-2">
+                <img src={imagemUrl} alt="Imagem selecionada" className="mx-auto max-h-[260px] rounded" />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={() => setAbrirRecorte(true)} disabled={!files[0]}>
+                <Crop className="h-4 w-4 mr-1.5" /> {imagemEditada ? "Ajustar novamente" : "Abrir editor de recorte"}
+              </Button>
+              {imagemEditada && (
+                <>
+                  <Badge variant="secondary" className="rounded-full">recorte aplicado</Badge>
+                  <Button size="sm" variant="ghost" onClick={() => setImagemEditada(null)}>Desfazer recorte</Button>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              No editor você pode recortar, girar, espelhar, dar zoom e escolher a proporção (livre, 1:1, 4:3 ou A4).
+              Depois clique em Processar para gerar o arquivo final.
             </p>
           </div>
         );
