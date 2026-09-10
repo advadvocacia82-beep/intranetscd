@@ -22,10 +22,26 @@ import {
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Plus, Trash2, Loader2, Save } from "lucide-react";
-import { TIPOS_CAMPO, type CampoFormulario, type TipoCampo } from "@/lib/formularios/tipos";
-import { AREAS, CAMPOS_GERAL } from "@/lib/formularios/modelos";
+import {
+  ChevronDown,
+  Copy,
+  GripVertical,
+  Loader2,
+  Plus,
+  Save,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
+import {
+  TIPOS_CAMPO,
+  TIPOS_CONDICAO,
+  normalizarCampo,
+  type CampoFormulario,
+  type TipoCampo,
+} from "@/lib/formularios/tipos";
+import { AREAS, CAMPOS_NOVO } from "@/lib/formularios/modelos";
 import { useFormulario, useSalvarFormulario } from "@/hooks/useFormularios";
+import PreviewCelular from "./PreviewCelular";
 import { toast } from "sonner";
 
 interface Props {
@@ -34,10 +50,10 @@ interface Props {
   onOpenChange: (v: boolean) => void;
 }
 
-function novaChave(existentes: string[]) {
+function novaChave(existentes: string[], base = "pergunta") {
   let i = 1;
-  while (existentes.includes(`pergunta_${i}`)) i++;
-  return `pergunta_${i}`;
+  while (existentes.includes(`${base}_${i}`)) i++;
+  return `${base}_${i}`;
 }
 
 export default function EditorFormularioDialog({ formularioId, open, onOpenChange }: Props) {
@@ -47,7 +63,9 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
   const [nome, setNome] = useState("");
   const [area, setArea] = useState("geral");
   const [descricao, setDescricao] = useState("");
+  const [ativo, setAtivo] = useState(true);
   const [campos, setCampos] = useState<CampoFormulario[]>([]);
+  const [verCelular, setVerCelular] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -55,22 +73,15 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
       setNome(data.formulario.nome);
       setArea(data.formulario.area);
       setDescricao(data.formulario.descricao ?? "");
-      setCampos(data.campos);
+      setAtivo(data.formulario.ativo);
+      setCampos(data.campos.map(normalizarCampo));
     }
     if (!formularioId) {
       setNome("");
       setArea("geral");
       setDescricao("");
-      setCampos(
-        CAMPOS_GERAL.map((c, i) => ({
-          ...c,
-          ordem: i,
-          opcoes: c.opcoes ?? [],
-          condicao_valores: c.condicao_valores ?? [],
-          ajuda: c.ajuda ?? null,
-          condicao_chave: c.condicao_chave ?? null,
-        })) as CampoFormulario[]
-      );
+      setAtivo(true);
+      setCampos(CAMPOS_NOVO.map(normalizarCampo));
     }
   }, [open, formularioId, data]);
 
@@ -78,21 +89,38 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
     setCampos((lista) => lista.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   }
 
-  function adicionar() {
-    setCampos((lista) => [
-      ...lista,
-      {
+  function adicionar(etapa: number, etapaTitulo?: string | null) {
+    setCampos((lista) => {
+      const novo = normalizarCampo({
         chave: novaChave(lista.map((c) => c.chave)),
         rotulo: "Nova pergunta",
         tipo: "texto",
-        obrigatorio: false,
+        etapa,
+        etapa_titulo: etapaTitulo ?? null,
         ordem: lista.length,
-        opcoes: [],
-        condicao_valores: [],
-        ajuda: null,
-        condicao_chave: null,
-      },
-    ]);
+      });
+      return [...lista, novo];
+    });
+  }
+
+  function duplicar(index: number) {
+    setCampos((lista) => {
+      const original = lista[index];
+      const copia = normalizarCampo({
+        ...original,
+        id: undefined,
+        chave: novaChave(lista.map((c) => c.chave), original.chave.replace(/_\d+$/, "")),
+        rotulo: `${original.rotulo} (cópia)`,
+      });
+      const nova = [...lista];
+      nova.splice(index + 1, 0, copia);
+      return nova.map((c, i) => ({ ...c, ordem: i }));
+    });
+  }
+
+  function novaEtapa() {
+    const maior = campos.reduce((m, c) => Math.max(m, c.etapa ?? 1), 0);
+    adicionar(maior + 1, `Etapa ${maior + 1}`);
   }
 
   function onDragEnd(e: DragEndEvent) {
@@ -101,15 +129,21 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
     setCampos((lista) => {
       const de = lista.findIndex((c) => c.chave === active.id);
       const para = lista.findIndex((c) => c.chave === over.id);
-      return arrayMove(lista, de, para).map((c, i) => ({ ...c, ordem: i }));
+      if (de < 0 || para < 0) return lista;
+      const alvo = lista[para];
+      return arrayMove(lista, de, para).map((c, i) =>
+        i === para ? { ...c, ordem: i, etapa: alvo.etapa, etapa_titulo: alvo.etapa_titulo } : { ...c, ordem: i }
+      );
     });
   }
 
-  async function submeter() {
+  const etapasUnicas = [...new Set(campos.map((c) => c.etapa ?? 1))].sort((a, b) => a - b);
+
+  async function submeter(publicar?: boolean) {
     if (!nome.trim()) return toast.error("Informe o nome do formulário.");
     if (!campos.length) return toast.error("Adicione pelo menos uma pergunta.");
     const chaves = campos.map((c) => c.chave.trim());
-    if (chaves.some((c) => !c)) return toast.error("Toda pergunta precisa de um identificador.");
+    if (chaves.some((k) => !k)) return toast.error("Toda pergunta precisa de um identificador.");
     if (new Set(chaves).size !== chaves.length) {
       return toast.error("Existem identificadores repetidos nas perguntas.");
     }
@@ -118,6 +152,7 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
       nome: nome.trim(),
       area,
       descricao: descricao.trim() || null,
+      ativo: publicar === undefined ? ativo : publicar,
       campos: campos.map((c, i) => ({ ...c, ordem: i })),
     });
     onOpenChange(false);
@@ -125,7 +160,7 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{formularioId ? "Editar formulário" : "Novo formulário"}</DialogTitle>
         </DialogHeader>
@@ -138,11 +173,11 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Nome</Label>
+                <Label>Título</Label>
                 <Input value={nome} onChange={(e) => setNome(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <Label>Área</Label>
+                <Label>Assunto principal</Label>
                 <Select value={area} onValueChange={setArea}>
                   <SelectTrigger>
                     <SelectValue />
@@ -162,44 +197,100 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
               <Textarea rows={2} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
             </div>
 
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Perguntas ({campos.length})</h3>
-              <Button size="sm" variant="outline" onClick={adicionar}>
-                <Plus size={15} className="mr-1.5" /> Adicionar pergunta
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">
+                Perguntas ({campos.length}) · {etapasUnicas.length} etapa(s)
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setVerCelular(true)}>
+                  <Smartphone size={15} className="mr-1.5" /> Ver no celular
+                </Button>
+                <Button size="sm" variant="outline" onClick={novaEtapa}>
+                  <Plus size={15} className="mr-1.5" /> Nova etapa
+                </Button>
+              </div>
             </div>
 
             <DndContext collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               <SortableContext items={campos.map((c) => c.chave)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-2">
-                  {campos.map((campo, index) => (
-                    <CampoLinha
-                      key={campo.chave}
-                      campo={campo}
-                      todos={campos}
-                      onChange={(patch) => atualizar(index, patch)}
-                      onRemover={() => setCampos((l) => l.filter((_, i) => i !== index))}
-                    />
-                  ))}
+                <div className="space-y-5">
+                  {etapasUnicas.map((numero) => {
+                    const daEtapa = campos
+                      .map((c, i) => ({ c, i }))
+                      .filter((x) => (x.c.etapa ?? 1) === numero);
+                    const titulo = daEtapa[0]?.c.etapa_titulo ?? `Etapa ${numero}`;
+                    return (
+                      <div key={numero} className="rounded-2xl border border-border/70 bg-muted/20 p-3">
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="shrink-0">
+                            Etapa {numero}
+                          </Badge>
+                          <Input
+                            className="h-9 max-w-xs"
+                            value={titulo}
+                            placeholder="Título da etapa"
+                            onChange={(e) =>
+                              setCampos((lista) =>
+                                lista.map((c) =>
+                                  (c.etapa ?? 1) === numero ? { ...c, etapa_titulo: e.target.value } : c
+                                )
+                              )
+                            }
+                          />
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => adicionar(numero, titulo)}
+                          >
+                            <Plus size={14} className="mr-1" /> Pergunta
+                          </Button>
+                        </div>
+                        <div className="space-y-2">
+                          {daEtapa.map(({ c, i }) => (
+                            <CampoLinha
+                              key={c.chave}
+                              campo={c}
+                              todos={campos}
+                              etapas={etapasUnicas}
+                              onChange={(patch) => atualizar(i, patch)}
+                              onDuplicar={() => duplicar(i)}
+                              onRemover={() => setCampos((l) => l.filter((_, idx) => idx !== i))}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </SortableContext>
             </DndContext>
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="flex-wrap gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={submeter} disabled={salvar.isPending}>
+          <Button variant="outline" onClick={() => submeter(false)} disabled={salvar.isPending}>
+            Salvar e desativar link
+          </Button>
+          <Button onClick={() => submeter(true)} disabled={salvar.isPending}>
             {salvar.isPending ? (
               <Loader2 className="mr-2 animate-spin" size={15} />
             ) : (
               <Save className="mr-2" size={15} />
             )}
-            Salvar
+            Salvar e publicar
           </Button>
         </DialogFooter>
+
+        <PreviewCelular
+          open={verCelular}
+          onOpenChange={setVerCelular}
+          nome={nome || "Formulário"}
+          descricao={descricao}
+          campos={campos}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -208,12 +299,16 @@ export default function EditorFormularioDialog({ formularioId, open, onOpenChang
 function CampoLinha({
   campo,
   todos,
+  etapas,
   onChange,
+  onDuplicar,
   onRemover,
 }: {
   campo: CampoFormulario;
   todos: CampoFormulario[];
+  etapas: number[];
   onChange: (patch: Partial<CampoFormulario>) => void;
+  onDuplicar: () => void;
   onRemover: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -221,16 +316,25 @@ function CampoLinha({
   });
   const [aberto, setAberto] = useState(false);
   const controladores = todos.filter(
-    (c) => c.chave !== campo.chave && ["escolha_unica", "sim_nao"].includes(c.tipo)
+    (c) => c.chave !== campo.chave && TIPOS_CONDICAO.includes(c.tipo)
   );
+  const controlador = controladores.find((c) => c.chave === campo.condicao_chave);
+  const valoresPossiveis =
+    controlador?.tipo === "sim_nao"
+      ? ["Sim", "Não"]
+      : controlador?.tipo === "sim_nao_naosei"
+        ? ["Sim", "Não", "Não sei"]
+        : (controlador?.opcoes ?? []);
 
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`rounded-xl border border-border bg-card p-3 ${isDragging ? "opacity-70 shadow-lg" : ""}`}
+      className={`rounded-xl border border-border bg-card p-3 ${isDragging ? "opacity-70 shadow-lg" : ""} ${
+        campo.ativo === false ? "opacity-60" : ""
+      }`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           className="cursor-grab text-muted-foreground"
@@ -241,7 +345,7 @@ function CampoLinha({
           <GripVertical size={16} />
         </button>
         <Input
-          className="h-9 flex-1"
+          className="h-9 min-w-[180px] flex-1"
           value={campo.rotulo}
           onChange={(e) => onChange({ rotulo: e.target.value })}
         />
@@ -260,14 +364,21 @@ function CampoLinha({
         <label className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
           <Switch
             checked={campo.obrigatorio}
+            aria-label="Resposta obrigatória"
             onCheckedChange={(v) => onChange({ obrigatorio: v })}
           />
-          Obrigatória
+          {campo.obrigatorio ? "Obrigatória" : "Opcional"}
         </label>
-        <Button variant="ghost" size="icon" onClick={() => setAberto((a) => !a)} aria-label="Detalhes">
-          <Badge variant="outline" className="text-[10px]">
-            {aberto ? "−" : "+"}
-          </Badge>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setAberto((a) => !a)}
+          aria-label="Mais opções da pergunta"
+        >
+          <ChevronDown size={16} className={aberto ? "rotate-180 transition-transform" : "transition-transform"} />
+        </Button>
+        <Button variant="ghost" size="icon" onClick={onDuplicar} aria-label="Duplicar pergunta">
+          <Copy size={15} />
         </Button>
         <Button variant="ghost" size="icon" onClick={onRemover} aria-label="Excluir pergunta">
           <Trash2 size={15} className="text-destructive" />
@@ -276,6 +387,18 @@ function CampoLinha({
 
       {aberto && (
         <div className="mt-3 grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <Switch
+              checked={campo.ativo !== false}
+              aria-label="Pergunta ativa"
+              onCheckedChange={(v) => onChange({ ativo: v })}
+            />
+            <span className="text-xs text-muted-foreground">
+              {campo.ativo === false
+                ? "Desativada: fica guardada, mas não aparece para o cliente"
+                : "Ativa: aparece para o cliente"}
+            </span>
+          </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Identificador</Label>
             <Input
@@ -287,7 +410,25 @@ function CampoLinha({
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Texto de ajuda</Label>
+            <Label className="text-xs">Etapa</Label>
+            <Select
+              value={String(campo.etapa ?? 1)}
+              onValueChange={(v) => onChange({ etapa: Number(v) })}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {etapas.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    Etapa {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="text-xs">Explicação ou exemplo (aparece abaixo da pergunta)</Label>
             <Input
               className="h-9"
               value={campo.ajuda ?? ""}
@@ -329,16 +470,41 @@ function CampoLinha({
           </div>
           {campo.condicao_chave && (
             <div className="space-y-1.5">
-              <Label className="text-xs">Valores que exibem (separados por vírgula)</Label>
-              <Input
-                className="h-9"
-                value={campo.condicao_valores.join(", ")}
-                onChange={(e) =>
-                  onChange({
-                    condicao_valores: e.target.value.split(",").map((v) => v.trim()).filter(Boolean),
-                  })
-                }
-              />
+              <Label className="text-xs">Só aparece quando a resposta for</Label>
+              {valoresPossiveis.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {valoresPossiveis.map((v) => {
+                    const marcado = campo.condicao_valores.includes(v);
+                    return (
+                      <Button
+                        key={v}
+                        type="button"
+                        size="sm"
+                        variant={marcado ? "default" : "outline"}
+                        onClick={() =>
+                          onChange({
+                            condicao_valores: marcado
+                              ? campo.condicao_valores.filter((x) => x !== v)
+                              : [...campo.condicao_valores, v],
+                          })
+                        }
+                      >
+                        {v}
+                      </Button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Input
+                  className="h-9"
+                  value={campo.condicao_valores.join(", ")}
+                  onChange={(e) =>
+                    onChange({
+                      condicao_valores: e.target.value.split(",").map((v) => v.trim()).filter(Boolean),
+                    })
+                  }
+                />
+              )}
             </div>
           )}
         </div>

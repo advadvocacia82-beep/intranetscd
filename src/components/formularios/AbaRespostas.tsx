@@ -91,8 +91,15 @@ export default function AbaRespostas() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{r.nome ?? "Sem nome"}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {r.cpf ?? "CPF não informado"} · {rotuloArea(r.area)} ·{" "}
-                  {new Date(r.created_at).toLocaleString("pt-BR")}
+                  {[
+                    r.telefone || "Telefone não informado",
+                    r.cidade || null,
+                    rotuloArea(r.area),
+                    (r as { form_formularios?: { nome?: string } }).form_formularios?.nome,
+                    new Date(r.created_at).toLocaleString("pt-BR"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               {!!r.arquivos && (

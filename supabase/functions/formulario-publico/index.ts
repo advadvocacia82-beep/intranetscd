@@ -46,6 +46,7 @@ async function carregarConfig(sb: ReturnType<typeof admin>) {
     formatos_permitidos: (data?.formatos_permitidos ?? []) as string[],
     tamanho_max_mb: data?.tamanho_max_mb ?? 15,
     max_arquivos: data?.max_arquivos ?? 15,
+    mensagem_inicial: data?.mensagem_inicial ?? "",
     mensagem_final: data?.mensagem_final ?? "Recebemos suas informações.",
   };
 }
@@ -54,10 +55,26 @@ async function carregarFormulario(sb: ReturnType<typeof admin>, token: string) {
   if (!token || token.length < 20) return null;
   const { data } = await sb
     .from("form_formularios")
-    .select("id, nome, area, descricao, ativo")
+    .select("id, nome, area, descricao, ativo, expira_em")
     .eq("token_publico", token)
     .maybeSingle();
   return data ?? null;
+}
+
+function vencido(expiraEm?: string | null) {
+  if (!expiraEm) return false;
+  const t = new Date(expiraEm).getTime();
+  return Number.isFinite(t) && t < Date.now();
+}
+
+/** Confere o formato das respostas que possuem regra própria. */
+function valorInvalido(tipo: string, valor: unknown): string | null {
+  const texto = valor == null ? "" : String(valor).trim();
+  if (!texto) return null;
+  if (tipo === "cpf" && texto.replace(/\D/g, "").length !== 11) return "CPF incompleto";
+  if (tipo === "telefone" && texto.replace(/\D/g, "").length < 10) return "Telefone incompleto";
+  if (tipo === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(texto)) return "E-mail inválido";
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -74,6 +91,9 @@ Deno.serve(async (req) => {
       const formulario = await carregarFormulario(sb, token);
       if (!formulario) return json({ error: "Formulário não encontrado." }, 404);
       if (!formulario.ativo) return json({ error: "Este formulário está desativado." }, 403);
+      if (vencido(formulario.expira_em)) {
+        return json({ error: "O prazo deste link terminou." }, 403);
+      }
 
       if (String(form.get("consentimento")) !== "true") {
         return json({ error: "É necessário aceitar o consentimento." }, 400);
@@ -89,8 +109,9 @@ Deno.serve(async (req) => {
       const cfg = await carregarConfig(sb);
       const { data: campos } = await sb
         .from("form_campos")
-        .select("chave, rotulo, tipo, obrigatorio, condicao_chave, condicao_valores")
+        .select("chave, rotulo, tipo, obrigatorio, condicao_chave, condicao_valores, ativo")
         .eq("formulario_id", formulario.id)
+        .eq("ativo", true)
         .order("ordem");
 
       // Revalidação server-side dos campos obrigatórios visíveis.
@@ -101,11 +122,14 @@ Deno.serve(async (req) => {
           const lista = Array.isArray(atual) ? atual.map(String) : [String(atual ?? "")];
           if (!cond.some((v: string) => lista.includes(v))) continue;
         }
-        if (campo.tipo === "anexo") continue;
-        if (!campo.obrigatorio) continue;
+        if (["anexo", "foto", "arquivo"].includes(campo.tipo)) continue;
         const valor = respostas[campo.chave];
         const vazio = valor == null || (Array.isArray(valor) ? valor.length === 0 : String(valor).trim() === "");
-        if (vazio) return json({ error: `Preencha o campo "${campo.rotulo}".` }, 400);
+        if (campo.obrigatorio && vazio) {
+          return json({ error: `Preencha o campo "${campo.rotulo}".` }, 400);
+        }
+        const problema = valorInvalido(campo.tipo, valor);
+        if (problema) return json({ error: `"${campo.rotulo}": ${problema}.` }, 400);
       }
 
       const arquivos = form.getAll("arquivos").filter((f): f is File => f instanceof File);
@@ -189,12 +213,18 @@ Deno.serve(async (req) => {
     const formulario = await carregarFormulario(sb, token);
     if (!formulario) return json({ error: "Formulário não encontrado." }, 404);
     if (!formulario.ativo) return json({ error: "Este formulário está desativado.", inativo: true }, 403);
+    if (vencido(formulario.expira_em)) {
+      return json({ error: "O prazo deste link terminou.", vencido: true }, 403);
+    }
 
     const cfg = await carregarConfig(sb);
     const { data: campos } = await sb
       .from("form_campos")
-      .select("chave, rotulo, tipo, ajuda, obrigatorio, ordem, opcoes, condicao_chave, condicao_valores")
+      .select(
+        "chave, rotulo, tipo, ajuda, obrigatorio, ordem, opcoes, condicao_chave, condicao_valores, etapa, etapa_titulo, ativo",
+      )
       .eq("formulario_id", formulario.id)
+      .eq("ativo", true)
       .order("ordem");
 
     return json({
@@ -209,6 +239,7 @@ Deno.serve(async (req) => {
         formatos_permitidos: cfg.formatos_permitidos,
         tamanho_max_mb: cfg.tamanho_max_mb,
         max_arquivos: cfg.max_arquivos,
+        mensagem_inicial: cfg.mensagem_inicial,
       },
     });
   } catch (e) {

@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import type { CampoFormulario, StatusResposta, ArquivoResposta } from "@/lib/formularios/tipos";
+import {
+  normalizarCampo,
+  type CampoFormulario,
+  type StatusResposta,
+  type ArquivoResposta,
+} from "@/lib/formularios/tipos";
 import { MODELOS_INICIAIS } from "@/lib/formularios/modelos";
 
 const BUCKET = "formularios-captacao";
@@ -16,6 +21,8 @@ export interface Formulario {
   slug: string;
   token_publico: string;
   ativo: boolean;
+  expira_em: string | null;
+  is_modelo: boolean;
   created_at: string;
   updated_at: string;
   respostas?: number;
@@ -26,7 +33,12 @@ export interface FormConfig {
   formatos_permitidos: string[];
   tamanho_max_mb: number;
   max_arquivos: number;
+  mensagem_inicial: string;
   mensagem_final: string;
+  validade_dias: number;
+  retencao_dias: number;
+  notificar_emails: string[];
+  obrigatorios_padrao: string[];
 }
 
 export interface RespostaFormulario {
@@ -69,7 +81,12 @@ export function useFormConfig() {
         formatos_permitidos: (data?.formatos_permitidos ?? []) as string[],
         tamanho_max_mb: data?.tamanho_max_mb ?? 15,
         max_arquivos: data?.max_arquivos ?? 15,
+        mensagem_inicial: data?.mensagem_inicial ?? "",
         mensagem_final: data?.mensagem_final ?? "",
+        validade_dias: data?.validade_dias ?? 0,
+        retencao_dias: data?.retencao_dias ?? 0,
+        notificar_emails: (data?.notificar_emails ?? []) as string[],
+        obrigatorios_padrao: (data?.obrigatorios_padrao ?? []) as string[],
       };
     },
     staleTime: 5 * 60 * 1000,
@@ -130,11 +147,7 @@ export function useFormulario(id?: string) {
       if (!form) return null;
       return {
         formulario: form as Formulario,
-        campos: (campos ?? []).map((c: any) => ({
-          ...c,
-          opcoes: Array.isArray(c.opcoes) ? c.opcoes : [],
-          condicao_valores: Array.isArray(c.condicao_valores) ? c.condicao_valores : [],
-        })) as CampoFormulario[],
+        campos: (campos ?? []).map((c: any) => normalizarCampo(c)),
       };
     },
     refetchOnWindowFocus: false,
@@ -161,6 +174,7 @@ export function useSalvarFormulario() {
       area: string;
       descricao?: string | null;
       ativo?: boolean;
+      expira_em?: string | null;
       campos: CampoFormulario[];
     }) => {
       let id = payload.id;
@@ -174,6 +188,7 @@ export function useSalvarFormulario() {
             descricao: payload.descricao ?? null,
             slug,
             ativo: payload.ativo ?? true,
+            ...(payload.expira_em === undefined ? {} : { expira_em: payload.expira_em }),
             created_by: user?.id ?? null,
           })
           .select("id")
@@ -188,6 +203,7 @@ export function useSalvarFormulario() {
             area: payload.area,
             descricao: payload.descricao ?? null,
             ...(payload.ativo === undefined ? {} : { ativo: payload.ativo }),
+            ...(payload.expira_em === undefined ? {} : { expira_em: payload.expira_em }),
           })
           .eq("id", id);
         if (error) throw error;
@@ -197,19 +213,9 @@ export function useSalvarFormulario() {
       const { error: delErr } = await sb.from("form_campos").delete().eq("formulario_id", id);
       if (delErr) throw delErr;
       if (payload.campos.length) {
-        const rows = payload.campos.map((c, i) => ({
-          formulario_id: id,
-          chave: c.chave,
-          rotulo: c.rotulo,
-          tipo: c.tipo,
-          ajuda: c.ajuda ?? null,
-          obrigatorio: !!c.obrigatorio,
-          ordem: i,
-          opcoes: c.opcoes ?? [],
-          condicao_chave: c.condicao_chave || null,
-          condicao_valores: c.condicao_valores ?? [],
-        }));
-        const { error: insErr } = await sb.from("form_campos").insert(rows);
+        const { error: insErr } = await sb
+          .from("form_campos")
+          .insert(payload.campos.map((c, i) => linhaCampo(id!, c, i)));
         if (insErr) throw insErr;
       }
       return id!;
@@ -221,6 +227,25 @@ export function useSalvarFormulario() {
     },
     onError: (e: Error) => toast.error(e.message || "Erro ao salvar formulário"),
   });
+}
+
+/** Linha da tabela de perguntas a partir de um campo já normalizado. */
+function linhaCampo(formularioId: string, c: CampoFormulario, i: number) {
+  return {
+    formulario_id: formularioId,
+    chave: c.chave,
+    rotulo: c.rotulo,
+    tipo: c.tipo,
+    ajuda: c.ajuda ?? null,
+    obrigatorio: !!c.obrigatorio,
+    ordem: i,
+    opcoes: c.opcoes ?? [],
+    condicao_chave: c.condicao_chave || null,
+    condicao_valores: c.condicao_valores ?? [],
+    etapa: c.etapa ?? 1,
+    etapa_titulo: c.etapa_titulo ?? null,
+    ativo: c.ativo !== false,
+  };
 }
 
 export function useAlternarAtivo() {
@@ -238,15 +263,64 @@ export function useAlternarAtivo() {
   });
 }
 
-/** Cria os modelos iniciais que ainda não existem (Geral, Previdenciário, ...). */
+/** Duplica um formulário com todas as perguntas; a cópia começa desativada. */
+export function useDuplicarFormulario() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const [{ data: form, error }, { data: campos, error: e2 }] = await Promise.all([
+        sb.from("form_formularios").select("*").eq("id", id).maybeSingle(),
+        sb.from("form_campos").select("*").eq("formulario_id", id).order("ordem"),
+      ]);
+      if (error) throw error;
+      if (e2) throw e2;
+      if (!form) throw new Error("Formulário não encontrado.");
+
+      const nome = `${form.nome} (cópia)`;
+      const { data: novo, error: e3 } = await sb
+        .from("form_formularios")
+        .insert({
+          nome,
+          area: form.area,
+          descricao: form.descricao,
+          slug: `${slugify(nome)}-${Math.random().toString(36).slice(2, 7)}`,
+          ativo: false,
+          created_by: user?.id ?? null,
+        })
+        .select("id")
+        .single();
+      if (e3) throw e3;
+
+      if ((campos ?? []).length) {
+        const rows = (campos ?? []).map((c: any, i: number) =>
+          linhaCampo(novo.id, normalizarCampo(c), i)
+        );
+        const { error: e4 } = await sb.from("form_campos").insert(rows);
+        if (e4) throw e4;
+      }
+      return novo.id as string;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["formularios"] });
+      toast.success("Cópia criada. Ela começa desativada, revise antes de publicar.");
+    },
+    onError: (e: Error) => toast.error(e.message || "Erro ao duplicar"),
+  });
+}
+
+/** Cria os modelos iniciais que ainda não existem, comparando pelo título. */
 export function useCriarModelosIniciais() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
     mutationFn: async () => {
-      const { data: existentes } = await sb.from("form_formularios").select("area");
+      const { data: existentes } = await sb.from("form_formularios").select("nome, area");
+      const nomes = new Set((existentes ?? []).map((f: any) => String(f.nome).toLowerCase()));
       const areas = new Set((existentes ?? []).map((f: any) => f.area));
-      const criar = MODELOS_INICIAIS.filter((m) => !areas.has(m.area));
+      const criar = MODELOS_INICIAIS.filter(
+        (m) => !nomes.has(m.nome.toLowerCase()) && !areas.has(m.area)
+      );
       for (const modelo of criar) {
         const { data, error } = await sb
           .from("form_formularios")
@@ -260,18 +334,7 @@ export function useCriarModelosIniciais() {
           .select("id")
           .single();
         if (error) throw error;
-        const rows = modelo.campos.map((c, i) => ({
-          formulario_id: data.id,
-          chave: c.chave,
-          rotulo: c.rotulo,
-          tipo: c.tipo,
-          ajuda: c.ajuda ?? null,
-          obrigatorio: c.obrigatorio,
-          ordem: i,
-          opcoes: c.opcoes,
-          condicao_chave: c.condicao_chave ?? null,
-          condicao_valores: c.condicao_valores,
-        }));
+        const rows = modelo.campos.map((c, i) => linhaCampo(data.id, c, i));
         const { error: e2 } = await sb.from("form_campos").insert(rows);
         if (e2) throw e2;
       }
@@ -321,7 +384,9 @@ export function useRespostas(filtros: { status: string; area: string; busca: str
       return rows.filter(
         (r) =>
           (r.nome ?? "").toLowerCase().includes(termo) ||
-          (digitos && (r.cpf ?? "").replace(/\D/g, "").includes(digitos))
+          (r.cidade ?? "").toLowerCase().includes(termo) ||
+          (digitos && (r.cpf ?? "").replace(/\D/g, "").includes(digitos)) ||
+          (digitos && (r.telefone ?? "").replace(/\D/g, "").includes(digitos))
       );
     },
   });
@@ -356,7 +421,7 @@ export function useRespostaDetalhe(id?: string) {
       ]);
       return {
         resposta: resposta as RespostaFormulario,
-        campos: (campos ?? []) as CampoFormulario[],
+        campos: (campos ?? []).map((c: any) => normalizarCampo(c)),
         arquivos: (arquivos ?? []) as ArquivoResposta[],
         eventos: (eventos ?? []) as EventoResposta[],
       };
@@ -374,10 +439,16 @@ export function useAtualizarResposta() {
       status?: StatusResposta;
       statusAnterior?: string;
       observacoes?: string | null;
+      /** Registro livre na linha do tempo (ex.: pedido de documentos). */
+      evento?: { tipo: string; detalhe: string };
     }) => {
       const patch: Record<string, unknown> = {};
       if (p.status) patch.status = p.status;
       if (p.observacoes !== undefined) patch.observacoes = p.observacoes;
+      if (p.status || p.observacoes !== undefined) {
+        patch.analisado_por = user?.id ?? null;
+        patch.analisado_em = new Date().toISOString();
+      }
       const { error } = await sb.from("form_respostas").update(patch).eq("id", p.id);
       if (error) throw error;
 
@@ -390,6 +461,14 @@ export function useAtualizarResposta() {
           user_id: user?.id ?? null,
         });
       }
+      if (p.evento) {
+        await sb.from("form_resposta_eventos").insert({
+          resposta_id: p.id,
+          tipo: p.evento.tipo,
+          detalhe: p.evento.detalhe,
+          user_id: user?.id ?? null,
+        });
+      }
     },
     onSuccess: (_d, vars) => {
       qc.invalidateQueries({ queryKey: ["form-resposta", vars.id] });
@@ -397,6 +476,76 @@ export function useAtualizarResposta() {
       toast.success("Atendimento atualizado");
     },
     onError: (e: Error) => toast.error(e.message || "Erro ao atualizar"),
+  });
+}
+
+export interface PossivelCliente {
+  advbox_id: number | null;
+  nome: string;
+  cpf: string | null;
+  telefone: string | null;
+  motivo: string;
+}
+
+/**
+ * Procura pessoas já cadastradas parecidas com a resposta (CPF, telefone ou nome).
+ * Nunca vincula nada: serve apenas para a equipe confirmar manualmente.
+ */
+export function usePossiveisClientes(p: {
+  respostaId?: string;
+  nome?: string | null;
+  cpf?: string | null;
+  telefone?: string | null;
+}) {
+  return useQuery<PossivelCliente[]>({
+    queryKey: ["form-possiveis-clientes", p.respostaId],
+    enabled: !!p.respostaId,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const achados = new Map<string, PossivelCliente>();
+      const cpf = (p.cpf ?? "").replace(/\D/g, "");
+      const fone = (p.telefone ?? "").replace(/\D/g, "").slice(-8);
+      const nome = (p.nome ?? "").trim();
+
+      function guardar(row: any, motivo: string) {
+        const chave = String(row.advbox_id ?? row.id ?? row.name ?? Math.random());
+        if (!achados.has(chave)) {
+          achados.set(chave, {
+            advbox_id: row.advbox_id ?? null,
+            nome: row.name ?? row.nome ?? "Sem nome",
+            cpf: row.cpf ?? row.document ?? null,
+            telefone: row.phone ?? row.telefone ?? null,
+            motivo,
+          });
+        }
+      }
+
+      if (cpf.length >= 11) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .or(`cpf.eq.${cpf},document.eq.${cpf}`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "CPF igual"));
+      }
+      if (fone.length >= 8) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .ilike("phone", `%${fone}%`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "Telefone parecido"));
+      }
+      if (nome.length >= 5) {
+        const { data } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, cpf, document, phone")
+          .ilike("name", `%${nome}%`)
+          .limit(5);
+        (data ?? []).forEach((r: any) => guardar(r, "Nome parecido"));
+      }
+      return [...achados.values()];
+    },
   });
 }
 

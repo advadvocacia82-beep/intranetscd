@@ -8279,10 +8279,13 @@ export type Database = {
       form_campos: {
         Row: {
           ajuda: string | null
+          ativo: boolean
           chave: string
           condicao_chave: string | null
           condicao_valores: Json
           created_at: string
+          etapa: number
+          etapa_titulo: string | null
           formulario_id: string
           id: string
           obrigatorio: boolean
@@ -8294,10 +8297,13 @@ export type Database = {
         }
         Insert: {
           ajuda?: string | null
+          ativo?: boolean
           chave: string
           condicao_chave?: string | null
           condicao_valores?: Json
           created_at?: string
+          etapa?: number
+          etapa_titulo?: string | null
           formulario_id: string
           id?: string
           obrigatorio?: boolean
@@ -8309,10 +8315,13 @@ export type Database = {
         }
         Update: {
           ajuda?: string | null
+          ativo?: boolean
           chave?: string
           condicao_chave?: string | null
           condicao_valores?: Json
           created_at?: string
+          etapa?: number
+          etapa_titulo?: string | null
           formulario_id?: string
           id?: string
           obrigatorio?: boolean
@@ -8339,9 +8348,14 @@ export type Database = {
           id: boolean
           max_arquivos: number
           mensagem_final: string
+          mensagem_inicial: string
+          notificar_emails: Json
+          obrigatorios_padrao: Json
+          retencao_dias: number
           tamanho_max_mb: number
           updated_at: string
           updated_by: string | null
+          validade_dias: number
         }
         Insert: {
           consentimento_texto?: string
@@ -8349,9 +8363,14 @@ export type Database = {
           id?: boolean
           max_arquivos?: number
           mensagem_final?: string
+          mensagem_inicial?: string
+          notificar_emails?: Json
+          obrigatorios_padrao?: Json
+          retencao_dias?: number
           tamanho_max_mb?: number
           updated_at?: string
           updated_by?: string | null
+          validade_dias?: number
         }
         Update: {
           consentimento_texto?: string
@@ -8359,9 +8378,14 @@ export type Database = {
           id?: boolean
           max_arquivos?: number
           mensagem_final?: string
+          mensagem_inicial?: string
+          notificar_emails?: Json
+          obrigatorios_padrao?: Json
+          retencao_dias?: number
           tamanho_max_mb?: number
           updated_at?: string
           updated_by?: string | null
+          validade_dias?: number
         }
         Relationships: []
       }
@@ -8422,7 +8446,9 @@ export type Database = {
           created_at: string
           created_by: string | null
           descricao: string | null
+          expira_em: string | null
           id: string
+          is_modelo: boolean
           nome: string
           slug: string
           token_publico: string
@@ -8434,7 +8460,9 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           descricao?: string | null
+          expira_em?: string | null
           id?: string
+          is_modelo?: boolean
           nome: string
           slug: string
           token_publico?: string
@@ -8446,7 +8474,9 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           descricao?: string | null
+          expira_em?: string | null
           id?: string
+          is_modelo?: boolean
           nome?: string
           slug?: string
           token_publico?: string
@@ -8550,6 +8580,8 @@ export type Database = {
       }
       form_respostas: {
         Row: {
+          analisado_em: string | null
+          analisado_por: string | null
           area: string | null
           assunto: string | null
           cidade: string | null
@@ -8569,6 +8601,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          analisado_em?: string | null
+          analisado_por?: string | null
           area?: string | null
           assunto?: string | null
           cidade?: string | null
@@ -8588,6 +8622,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          analisado_em?: string | null
+          analisado_por?: string | null
           area?: string | null
           assunto?: string | null
           cidade?: string | null

@@ -4,9 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Copy, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
-import { useAlternarAtivo, useCriarModelosIniciais, useFormularios } from "@/hooks/useFormularios";
-import { linkPublico } from "@/lib/formularios/tipos";
+import { Copy, CopyPlus, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
+import {
+  useAlternarAtivo,
+  useCriarModelosIniciais,
+  useDuplicarFormulario,
+  useFormularios,
+} from "@/hooks/useFormularios";
+import { linkPublico, linkVencido } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
 import EditorFormularioDialog from "./EditorFormularioDialog";
 import PreviewFormularioDialog from "./PreviewFormularioDialog";
@@ -17,6 +22,7 @@ export default function AbaFormularios() {
   const { data, isLoading } = useFormularios();
   const alternar = useAlternarAtivo();
   const criarModelos = useCriarModelosIniciais();
+  const duplicar = useDuplicarFormulario();
 
   const [editando, setEditando] = useState<string | null>(null);
   const [editorAberto, setEditorAberto] = useState(false);
@@ -61,8 +67,8 @@ export default function AbaFormularios() {
           <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
             <ClipboardList size={30} className="text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Nenhum formulário ainda. Use “Criar modelos prontos” para começar com Geral,
-              Previdenciário, Bancário, Família e Trabalhista.
+              Nenhum formulário ainda. Use “Criar modelos prontos” para começar com Geral, INSS e
+              benefícios, Banco, Família, Trabalho e Outros assuntos.
             </p>
           </CardContent>
         </Card>
@@ -82,12 +88,14 @@ export default function AbaFormularios() {
                     <Badge
                       variant="outline"
                       className={
-                        f.ativo
-                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                          : "bg-muted text-muted-foreground"
+                        linkVencido(f.expira_em)
+                          ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                          : f.ativo
+                            ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                            : "bg-muted text-muted-foreground"
                       }
                     >
-                      {f.ativo ? "Ativo" : "Inativo"}
+                      {linkVencido(f.expira_em) ? "Prazo terminado" : f.ativo ? "Ativo" : "Inativo"}
                     </Badge>
                     <Switch
                       checked={f.ativo}
@@ -131,6 +139,14 @@ export default function AbaFormularios() {
                     onClick={() => setQr({ nome: f.nome, link: linkPublico(f.token_publico) })}
                   >
                     <QrCode size={14} className="mr-1.5" /> QR Code
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={duplicar.isPending}
+                    onClick={() => duplicar.mutate(f.id)}
+                  >
+                    <CopyPlus size={14} className="mr-1.5" /> Duplicar
                   </Button>
                 </div>
               </CardContent>

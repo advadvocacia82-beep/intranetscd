@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   campoVisivel,
   camposVisiveis,
+  etapasVisiveis,
+  linkVencido,
+  cpfParcial,
+  rotuloStatus,
   validarRespostas,
   validarArquivo,
   cpfValido,
@@ -94,8 +98,8 @@ describe("validação de respostas", () => {
       { nome: "Maria", cpf: "111.111.111-11", telefone: "123" },
       { documentos: 1 }
     );
-    expect(erros.cpf).toBe("CPF inválido.");
-    expect(erros.telefone).toBe("Telefone inválido.");
+    expect(erros.cpf).toContain("CPF inválido.");
+    expect(erros.telefone).toContain("Telefone inválido.");
   });
 
   it("valida CPF e telefone isoladamente", () => {
@@ -177,44 +181,64 @@ describe("anti-duplicação no envio ao Drive", () => {
 });
 
 describe("modelos iniciais", () => {
-  it("cria os cinco modelos", () => {
+  it("cria os seis modelos pedidos", () => {
     expect(MODELOS_INICIAIS.map((m) => m.area)).toEqual([
       "geral",
-      "previdenciario",
-      "bancario",
+      "inss",
+      "banco",
       "familia",
-      "trabalhista",
+      "trabalho",
+      "outros",
     ]);
   });
 
-  it("o Geral pede todos os dados básicos e anexos", () => {
+  it("o Geral pergunta contato, assunto, processo, dados, documentos e confirmação", () => {
     const chaves = CAMPOS_GERAL.map((c) => c.chave);
     for (const c of [
       "nome",
-      "cpf",
-      "nascimento",
       "telefone",
       "cidade",
       "assunto",
-      "resumo",
-      "parte_contraria",
-      "tem_processo",
-      "prazo_audiencia",
+      "descricao",
+      "foi_justica",
+      "tem_data",
+      "cpf",
+      "nascimento",
       "documentos",
+      "confirma_verdade",
     ]) {
       expect(chaves).toContain(c);
     }
   });
 
-  it("as áreas herdam o Geral e acrescentam perguntas próprias", () => {
-    const prev = MODELOS_INICIAIS.find((m) => m.area === "previdenciario")!;
-    const chaves = prev.campos.map((c) => c.chave);
+  it("o Geral tem seis etapas em ordem", () => {
+    const etapas = [...new Set(CAMPOS_GERAL.map((c) => c.etapa))];
+    expect(etapas).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(CAMPOS_GERAL.map((c) => c.ordem)).toEqual(CAMPOS_GERAL.map((_, i) => i));
+  });
+
+  it("mostra perguntas do INSS somente quando o assunto é INSS", () => {
+    const inss = CAMPOS_GERAL.find((c) => c.chave === "inss_situacao")!;
+    expect(campoVisivel(inss, { assunto: "Trabalho ou emprego" })).toBe(false);
+    expect(campoVisivel(inss, { assunto: "INSS ou benefício" })).toBe(true);
+  });
+
+  it("os formulários por assunto reaproveitam o contato e já perguntam da área", () => {
+    const banco = MODELOS_INICIAIS.find((m) => m.area === "banco")!;
+    const chaves = banco.campos.map((c) => c.chave);
     expect(chaves).toContain("nome");
-    expect(chaves).toContain("prev_beneficio");
-    expect(prev.campos.length).toBeGreaterThan(CAMPOS_GERAL.length);
-    // ordem sem buracos e anexo geral por último
-    expect(prev.campos.map((c) => c.ordem)).toEqual(prev.campos.map((_, i) => i));
-    expect(prev.campos[prev.campos.length - 1].chave).toBe("documentos");
+    expect(chaves).toContain("banco_nome");
+    expect(chaves).not.toContain("assunto");
+    expect(banco.campos.map((c) => c.ordem)).toEqual(banco.campos.map((_, i) => i));
+  });
+
+  it("todo campo nasce ativo e com etapa definida", () => {
+    for (const m of MODELOS_INICIAIS) {
+      for (const c of m.campos) {
+        expect(c.ativo).toBe(true);
+        expect(c.etapa).toBeGreaterThanOrEqual(1);
+      }
+    }
   });
 
   it("todo modelo tem chaves únicas", () => {
@@ -222,5 +246,45 @@ describe("modelos iniciais", () => {
       const chaves = m.campos.map((c) => c.chave);
       expect(new Set(chaves).size).toBe(chaves.length);
     }
+  });
+});
+
+describe("etapas, perguntas desativadas e prazo do link", () => {
+  it("agrupa por etapa e ignora perguntas desativadas", () => {
+    const lista = [
+      campo({ chave: "nome", etapa: 1, etapa_titulo: "Contato" }),
+      campo({ chave: "antiga", etapa: 1, etapa_titulo: "Contato", ativo: false }),
+      campo({ chave: "assunto", etapa: 2, etapa_titulo: "Assunto", ordem: 1 }),
+    ];
+    const etapas = etapasVisiveis(lista, {});
+    expect(etapas.map((e) => e.titulo)).toEqual(["Contato", "Assunto"]);
+    expect(etapas[0].campos.map((c) => c.chave)).toEqual(["nome"]);
+  });
+
+  it("valida somente as perguntas da etapa atual", () => {
+    const lista = [
+      campo({ chave: "nome", obrigatorio: true, etapa: 1 }),
+      campo({ chave: "cidade", obrigatorio: true, etapa: 2 }),
+    ];
+    const erros = validarRespostas(lista, {}, {}, ["nome"]);
+    expect(erros.nome).toBeTruthy();
+    expect(erros.cidade).toBeUndefined();
+  });
+
+  it("reconhece link com prazo terminado", () => {
+    expect(linkVencido(null)).toBe(false);
+    expect(linkVencido(new Date(Date.now() + 86400000).toISOString())).toBe(false);
+    expect(linkVencido(new Date(Date.now() - 86400000).toISOString())).toBe(true);
+  });
+
+  it("mostra o CPF apenas parcialmente", () => {
+    expect(cpfParcial("529.982.247-25")).toContain("25");
+    expect(cpfParcial("529.982.247-25")).not.toContain("982");
+  });
+
+  it("aceita os novos status de atendimento", () => {
+    expect(podeMudarStatus("novo", "aguardando_documentos")).toBe(true);
+    expect(podeMudarStatus("em_analise", "nao_atendido")).toBe(true);
+    expect(rotuloStatus("documentacao_incompleta")).toBe("Aguardando documentos");
   });
 });

@@ -11,10 +11,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, CloudUpload, Eye, Save, FileText, History } from "lucide-react";
+import {
+  Loader2,
+  CloudUpload,
+  Eye,
+  Save,
+  FileText,
+  History,
+  MailQuestion,
+  UserSearch,
+} from "lucide-react";
 import {
   useRespostaDetalhe,
   useAtualizarResposta,
+  usePossiveisClientes,
   urlAssinada,
 } from "@/hooks/useFormularios";
 import {
@@ -24,6 +34,7 @@ import {
   podeMudarStatus,
   formatarTamanho,
   camposVisiveis,
+  ehCampoArquivo,
   type StatusResposta,
 } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
@@ -45,6 +56,12 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
   const resposta = data?.resposta;
   const statusAtual = (resposta?.status ?? "novo") as StatusResposta;
   const proximos = STATUS_RESPOSTA.filter((s) => podeMudarStatus(statusAtual, s.valor));
+  const possiveis = usePossiveisClientes({
+    respostaId: respostaId ?? undefined,
+    nome: resposta?.nome,
+    cpf: resposta?.cpf,
+    telefone: resposta?.telefone,
+  });
 
   async function abrirArquivo(path: string) {
     try {
@@ -86,7 +103,7 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
               </h3>
               <dl className="grid gap-x-6 gap-y-2 rounded-xl border border-border bg-muted/30 p-4 sm:grid-cols-2">
                 {camposVisiveis(data.campos, resposta.dados)
-                  .filter((c) => c.tipo !== "anexo")
+                  .filter((c) => !ehCampoArquivo(c.tipo))
                   .map((campo) => {
                     const valor = resposta.dados?.[campo.chave];
                     const texto = Array.isArray(valor) ? valor.join(", ") : String(valor ?? "");
@@ -104,6 +121,37 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                   ? new Date(resposta.consentimento_em).toLocaleString("pt-BR")
                   : "—"}
                 .
+              </p>
+            </section>
+
+            {/* Possíveis cadastros parecidos — confirmação sempre humana */}
+            <section className="space-y-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <UserSearch size={15} /> Pode ser alguém já cadastrado?
+              </h3>
+              {possiveis.isLoading ? (
+                <p className="text-sm text-muted-foreground">Procurando cadastros parecidos…</p>
+              ) : !possiveis.data?.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum cadastro parecido encontrado. Trate como pessoa nova.
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {possiveis.data.map((p, i) => (
+                    <li
+                      key={`${p.advbox_id ?? p.nome}-${i}`}
+                      className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{p.nome}</span>
+                      <Badge variant="outline" className="text-[10px]">
+                        {p.motivo}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-xs text-muted-foreground">
+                A conferência é sempre manual: nada é vinculado automaticamente a um cliente.
               </p>
             </section>
 
@@ -177,6 +225,27 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                   </SelectContent>
                 </Select>
 
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={statusAtual === "aguardando_documentos" || atualizar.isPending}
+                  onClick={() =>
+                    atualizar.mutate({
+                      id: resposta.id,
+                      status: "aguardando_documentos",
+                      statusAnterior: statusAtual,
+                      evento: {
+                        tipo: "solicitacao",
+                        detalhe: "Equipe registrou pedido de documentos ou informações que faltam.",
+                      },
+                    })
+                  }
+                >
+                  <MailQuestion size={15} className="mr-1.5" /> Registrar pedido de documentos
+                </Button>
+
+
+
                 <Label className="text-sm font-semibold">Observações internas</Label>
                 <Textarea
                   rows={4}
@@ -205,7 +274,9 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                           ? `Situação: ${rotuloStatus(ev.para_status ?? "")}`
                           : ev.tipo === "drive"
                             ? "Envio ao Drive"
-                            : "Recebido"}
+                            : ev.tipo === "solicitacao"
+                              ? "Pedido de documentos"
+                              : "Recebido"}
                       </p>
                       {ev.detalhe && <p className="text-muted-foreground">{ev.detalhe}</p>}
                       <p className="text-muted-foreground">
