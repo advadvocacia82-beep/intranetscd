@@ -46,6 +46,7 @@ async function carregarConfig(sb: ReturnType<typeof admin>) {
     formatos_permitidos: (data?.formatos_permitidos ?? []) as string[],
     tamanho_max_mb: data?.tamanho_max_mb ?? 15,
     max_arquivos: data?.max_arquivos ?? 15,
+    mensagem_inicial: data?.mensagem_inicial ?? "",
     mensagem_final: data?.mensagem_final ?? "Recebemos suas informações.",
   };
 }
@@ -54,10 +55,26 @@ async function carregarFormulario(sb: ReturnType<typeof admin>, token: string) {
   if (!token || token.length < 20) return null;
   const { data } = await sb
     .from("form_formularios")
-    .select("id, nome, area, descricao, ativo")
+    .select("id, nome, area, descricao, ativo, expira_em")
     .eq("token_publico", token)
     .maybeSingle();
   return data ?? null;
+}
+
+function vencido(expiraEm?: string | null) {
+  if (!expiraEm) return false;
+  const t = new Date(expiraEm).getTime();
+  return Number.isFinite(t) && t < Date.now();
+}
+
+/** Confere o formato das respostas que possuem regra própria. */
+function valorInvalido(tipo: string, valor: unknown): string | null {
+  const texto = valor == null ? "" : String(valor).trim();
+  if (!texto) return null;
+  if (tipo === "cpf" && texto.replace(/\D/g, "").length !== 11) return "CPF incompleto";
+  if (tipo === "telefone" && texto.replace(/\D/g, "").length < 10) return "Telefone incompleto";
+  if (tipo === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(texto)) return "E-mail inválido";
+  return null;
 }
 
 Deno.serve(async (req) => {
