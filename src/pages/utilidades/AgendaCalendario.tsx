@@ -353,7 +353,22 @@ export default function AgendaCalendario() {
               <div><Label>Data Fim</Label><Input type="date" value={form.data_fim} onChange={(e) => setForm({ ...form, data_fim: e.target.value })} /></div>
               <div><Label>Hora Fim</Label><Input type="time" value={form.hora_fim} onChange={(e) => setForm({ ...form, hora_fim: e.target.value })} /></div>
             </div>
+            <div><Label>Local</Label><Input value={form.local} onChange={(e) => setForm({ ...form, local: e.target.value })} placeholder="Escritório, fórum, endereço…" /></div>
+            <div>
+              <Label>Participantes (e-mails separados por vírgula)</Label>
+              <Input value={form.participantes} onChange={(e) => setForm({ ...form, participantes: e.target.value })} placeholder="ana@escritorio.com, cliente@email.com" />
+            </div>
+            <label className="flex items-start gap-2 rounded-lg border border-border p-3 cursor-pointer">
+              <Checkbox checked={form.gerar_meet} onCheckedChange={(v) => setForm({ ...form, gerar_meet: v === true })} />
+              <span className="text-sm leading-snug">
+                Gerar reunião online pelo Google Meet
+                <span className="block text-xs text-muted-foreground">
+                  O link é criado no Google Calendar e enviado nos convites.
+                </span>
+              </span>
+            </label>
             <div><Label>Observações</Label><Textarea value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} rows={2} /></div>
+
             <Button onClick={handleCreate} disabled={createAgendamento.isPending} className="w-full">
               {createAgendamento.isPending ? "Agendando..." : "Agendar"}
             </Button>
