@@ -225,6 +225,27 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                   </SelectContent>
                 </Select>
 
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={statusAtual === "aguardando_documentos" || atualizar.isPending}
+                  onClick={() =>
+                    atualizar.mutate({
+                      id: resposta.id,
+                      status: "aguardando_documentos",
+                      statusAnterior: statusAtual,
+                      evento: {
+                        tipo: "solicitacao",
+                        detalhe: "Equipe registrou pedido de documentos ou informações que faltam.",
+                      },
+                    })
+                  }
+                >
+                  <MailQuestion size={15} className="mr-1.5" /> Registrar pedido de documentos
+                </Button>
+
+
+
                 <Label className="text-sm font-semibold">Observações internas</Label>
                 <Textarea
                   rows={4}
