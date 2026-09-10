@@ -8276,6 +8276,346 @@ export type Database = {
           },
         ]
       }
+      form_campos: {
+        Row: {
+          ajuda: string | null
+          chave: string
+          condicao_chave: string | null
+          condicao_valores: Json
+          created_at: string
+          formulario_id: string
+          id: string
+          obrigatorio: boolean
+          opcoes: Json
+          ordem: number
+          rotulo: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          ajuda?: string | null
+          chave: string
+          condicao_chave?: string | null
+          condicao_valores?: Json
+          created_at?: string
+          formulario_id: string
+          id?: string
+          obrigatorio?: boolean
+          opcoes?: Json
+          ordem?: number
+          rotulo: string
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          ajuda?: string | null
+          chave?: string
+          condicao_chave?: string | null
+          condicao_valores?: Json
+          created_at?: string
+          formulario_id?: string
+          id?: string
+          obrigatorio?: boolean
+          opcoes?: Json
+          ordem?: number
+          rotulo?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_campos_formulario_id_fkey"
+            columns: ["formulario_id"]
+            isOneToOne: false
+            referencedRelation: "form_formularios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      form_config: {
+        Row: {
+          consentimento_texto: string
+          formatos_permitidos: Json
+          id: boolean
+          max_arquivos: number
+          mensagem_final: string
+          tamanho_max_mb: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          consentimento_texto?: string
+          formatos_permitidos?: Json
+          id?: boolean
+          max_arquivos?: number
+          mensagem_final?: string
+          tamanho_max_mb?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          consentimento_texto?: string
+          formatos_permitidos?: Json
+          id?: boolean
+          max_arquivos?: number
+          mensagem_final?: string
+          tamanho_max_mb?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      form_drive_envios: {
+        Row: {
+          arquivos: Json
+          cliente_advbox_id: number | null
+          cliente_documento: string | null
+          cliente_nome: string | null
+          created_at: string
+          id: string
+          pasta_id: string | null
+          pasta_nome: string | null
+          resposta_id: string
+          user_email: string | null
+          user_id: string | null
+        }
+        Insert: {
+          arquivos?: Json
+          cliente_advbox_id?: number | null
+          cliente_documento?: string | null
+          cliente_nome?: string | null
+          created_at?: string
+          id?: string
+          pasta_id?: string | null
+          pasta_nome?: string | null
+          resposta_id: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          arquivos?: Json
+          cliente_advbox_id?: number | null
+          cliente_documento?: string | null
+          cliente_nome?: string | null
+          created_at?: string
+          id?: string
+          pasta_id?: string | null
+          pasta_nome?: string | null
+          resposta_id?: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_drive_envios_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "form_respostas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      form_formularios: {
+        Row: {
+          area: string
+          ativo: boolean
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          id: string
+          nome: string
+          slug: string
+          token_publico: string
+          updated_at: string
+        }
+        Insert: {
+          area?: string
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          nome: string
+          slug: string
+          token_publico?: string
+          updated_at?: string
+        }
+        Update: {
+          area?: string
+          ativo?: boolean
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          nome?: string
+          slug?: string
+          token_publico?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      form_resposta_arquivos: {
+        Row: {
+          campo_chave: string | null
+          created_at: string
+          drive_file_id: string | null
+          drive_folder_id: string | null
+          enviado_drive_em: string | null
+          enviado_drive_por: string | null
+          id: string
+          mime: string | null
+          nome: string
+          resposta_id: string
+          storage_path: string
+          tamanho: number | null
+        }
+        Insert: {
+          campo_chave?: string | null
+          created_at?: string
+          drive_file_id?: string | null
+          drive_folder_id?: string | null
+          enviado_drive_em?: string | null
+          enviado_drive_por?: string | null
+          id?: string
+          mime?: string | null
+          nome: string
+          resposta_id: string
+          storage_path: string
+          tamanho?: number | null
+        }
+        Update: {
+          campo_chave?: string | null
+          created_at?: string
+          drive_file_id?: string | null
+          drive_folder_id?: string | null
+          enviado_drive_em?: string | null
+          enviado_drive_por?: string | null
+          id?: string
+          mime?: string | null
+          nome?: string
+          resposta_id?: string
+          storage_path?: string
+          tamanho?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_resposta_arquivos_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "form_respostas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      form_resposta_eventos: {
+        Row: {
+          created_at: string
+          de_status: string | null
+          detalhe: string | null
+          id: string
+          para_status: string | null
+          resposta_id: string
+          tipo: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          de_status?: string | null
+          detalhe?: string | null
+          id?: string
+          para_status?: string | null
+          resposta_id: string
+          tipo: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          de_status?: string | null
+          detalhe?: string | null
+          id?: string
+          para_status?: string | null
+          resposta_id?: string
+          tipo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_resposta_eventos_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "form_respostas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      form_respostas: {
+        Row: {
+          area: string | null
+          assunto: string | null
+          cidade: string | null
+          consentimento_aceito: boolean
+          consentimento_em: string | null
+          consentimento_texto: string | null
+          cpf: string | null
+          created_at: string
+          dados: Json
+          formulario_id: string
+          id: string
+          nome: string | null
+          observacoes: string | null
+          origem_user_agent: string | null
+          status: string
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          area?: string | null
+          assunto?: string | null
+          cidade?: string | null
+          consentimento_aceito?: boolean
+          consentimento_em?: string | null
+          consentimento_texto?: string | null
+          cpf?: string | null
+          created_at?: string
+          dados?: Json
+          formulario_id: string
+          id?: string
+          nome?: string | null
+          observacoes?: string | null
+          origem_user_agent?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          area?: string | null
+          assunto?: string | null
+          cidade?: string | null
+          consentimento_aceito?: boolean
+          consentimento_em?: string | null
+          consentimento_texto?: string | null
+          cpf?: string | null
+          created_at?: string
+          dados?: Json
+          formulario_id?: string
+          id?: string
+          nome?: string | null
+          observacoes?: string | null
+          origem_user_agent?: string | null
+          status?: string
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_respostas_formulario_id_fkey"
+            columns: ["formulario_id"]
+            isOneToOne: false
+            referencedRelation: "form_formularios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       google_calendar_tokens: {
         Row: {
           access_token: string
