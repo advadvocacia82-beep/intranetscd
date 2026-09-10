@@ -147,11 +147,7 @@ export function useFormulario(id?: string) {
       if (!form) return null;
       return {
         formulario: form as Formulario,
-        campos: (campos ?? []).map((c: any) => ({
-          ...c,
-          opcoes: Array.isArray(c.opcoes) ? c.opcoes : [],
-          condicao_valores: Array.isArray(c.condicao_valores) ? c.condicao_valores : [],
-        })) as CampoFormulario[],
+        campos: (campos ?? []).map((c: any) => normalizarCampo(c)),
       };
     },
     refetchOnWindowFocus: false,
