@@ -16,8 +16,9 @@ import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
   PenLine, Upload, ArrowLeft, Download, Loader2, X, CheckCircle2, ShieldCheck, Eye,
-  FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick,
+  FileArchive, AlertTriangle, PencilRuler, Plus, Search, MousePointerClick, Crop,
 } from "lucide-react";
+import { ImageCropEditor } from "@/components/rotadoc/ImageCropEditor";
 import { ResultadoPreviewDialog, type PreviewAlvo } from "@/components/rotadoc/ResultadoPreviewDialog";
 import { PdfPreview, type ContextoOverlay } from "@/components/rotadoc/PdfPreview";
 import { ComparativoResultado } from "@/components/rotadoc/ComparativoResultado";
@@ -32,9 +33,9 @@ import { comTimeout, criarTrava, mensagemErro, validarLote } from "@/lib/rotadoc
 type ToolId =
   | "juntar" | "dividir" | "comprimir" | "word-pdf" | "pdf-word" | "img-pdf"
   | "pdf-img" | "girar" | "remover" | "reordenar" | "numerar" | "marca-dagua"
-  | "senha" | "ocr" | "assinar";
+  | "senha" | "ocr" | "assinar" | "recortar-img";
 
-type Grupo = "organizar" | "converter" | "marcar" | "seguranca";
+type Grupo = "organizar" | "converter" | "marcar" | "seguranca" | "imagens";
 
 interface Tool {
   id: ToolId;
@@ -66,6 +67,8 @@ const TOOLS: Tool[] = [
   { id: "assinar", nome: "Assinar PDF", descricao: "Posicione e redimensione sua assinatura na página.", icon: PenLine, accept: "application/pdf,.pdf", cor: "text-rose-500", grupo: "marcar" },
 
   { id: "senha", nome: "Proteger / remover senha", descricao: "Coloca senha no PDF ou retira a senha existente.", icon: Lock, accept: "application/pdf,.pdf", cor: "text-yellow-600", grupo: "seguranca" },
+
+  { id: "recortar-img", nome: "Recortar imagem", descricao: "Recorte, gire, espelhe e ajuste a proporção de fotos JPG/PNG antes de virar PDF.", icon: Crop, accept: "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp", cor: "text-purple-500", grupo: "imagens" },
 ];
 
 const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
@@ -73,6 +76,7 @@ const GRUPOS: { id: Grupo; titulo: string; descricao: string }[] = [
   { id: "converter", titulo: "Converter formatos", descricao: "Word, PDF, imagens e OCR." },
   { id: "marcar", titulo: "Marcar e assinar", descricao: "Numeração, marca d'água e assinatura." },
   { id: "seguranca", titulo: "Segurança", descricao: "Senha e proteção do documento." },
+  { id: "imagens", titulo: "Imagens", descricao: "Recorte, rotação e ajustes de fotos e digitalizações." },
 ];
 
 /** Ferramentas que exibem grade de miniaturas para seleção/ordenação. */
