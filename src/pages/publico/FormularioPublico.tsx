@@ -28,6 +28,12 @@ import {
   type RegrasArquivo,
 } from "@/lib/formularios/tipos";
 import { toast } from "sonner";
+import logoScd from "@/assets/logo-scd.jpeg";
+
+const TEXTO_INICIAL_PADRAO =
+  "Olá! Seja bem-vindo à ScD Advocacia. Responda às perguntas abaixo com suas próprias palavras. Essas informações ajudarão nossa equipe a entender melhor como podemos ajudar.";
+const TEXTO_FINAL_PADRAO =
+  "Informações enviadas com sucesso. Nossa equipe analisará seu atendimento e entrará em contato.";
 
 const FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/formulario-publico`;
 const ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
