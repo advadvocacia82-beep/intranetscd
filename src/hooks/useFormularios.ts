@@ -384,7 +384,9 @@ export function useRespostas(filtros: { status: string; area: string; busca: str
       return rows.filter(
         (r) =>
           (r.nome ?? "").toLowerCase().includes(termo) ||
-          (digitos && (r.cpf ?? "").replace(/\D/g, "").includes(digitos))
+          (r.cidade ?? "").toLowerCase().includes(termo) ||
+          (digitos && (r.cpf ?? "").replace(/\D/g, "").includes(digitos)) ||
+          (digitos && (r.telefone ?? "").replace(/\D/g, "").includes(digitos))
       );
     },
   });
