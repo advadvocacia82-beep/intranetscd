@@ -81,7 +81,12 @@ export function useFormConfig() {
         formatos_permitidos: (data?.formatos_permitidos ?? []) as string[],
         tamanho_max_mb: data?.tamanho_max_mb ?? 15,
         max_arquivos: data?.max_arquivos ?? 15,
+        mensagem_inicial: data?.mensagem_inicial ?? "",
         mensagem_final: data?.mensagem_final ?? "",
+        validade_dias: data?.validade_dias ?? 0,
+        retencao_dias: data?.retencao_dias ?? 0,
+        notificar_emails: (data?.notificar_emails ?? []) as string[],
+        obrigatorios_padrao: (data?.obrigatorios_padrao ?? []) as string[],
       };
     },
     staleTime: 5 * 60 * 1000,
