@@ -1193,6 +1193,7 @@ export default function RotaDocFerramentas() {
       />
 
       {tool.id === "recortar-img" && files[0] && (
+        <ErrorBoundary>
         <ImageCropEditor
           file={imagemEditada ?? files[0]}
           isOpen={abrirRecorte}
