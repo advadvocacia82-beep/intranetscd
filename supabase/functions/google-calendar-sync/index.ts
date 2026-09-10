@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { AGENDA_TZ, normalizarInstante, paredeFortaleza, isoBanco } from "../_shared/agendaTz.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +11,7 @@ const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
 const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
 
 /** Fuso oficial do escritório. */
-const TZ = "America/Fortaleza";
+const TZ = AGENDA_TZ;
 const OFFSET = "-03:00";
 
 const json = (body: unknown, status = 200) =>
@@ -95,8 +96,19 @@ async function gcalFetch(accessToken: string, path: string, options: any = {}) {
   return { ok: true, status: res.status, data };
 }
 
-const fimPadrao = (inicio: string, fim?: string | null) =>
-  fim || new Date(new Date(inicio).getTime() + 60 * 60 * 1000).toISOString();
+/**
+ * Fim válido do evento: usa o fim informado quando ele for posterior ao início
+ * (respeitando exatamente a duração escolhida, inclusive 2h ou virada de dia).
+ * Caso contrário, aplica 1h de duração padrão.
+ */
+const fimPadrao = (inicio: string, fim?: string | null) => {
+  const ini = normalizarInstante(inicio);
+  if (fim) {
+    const f = normalizarInstante(fim);
+    if (f.getTime() > ini.getTime()) return f.toISOString();
+  }
+  return new Date(ini.getTime() + 60 * 60 * 1000).toISOString();
+};
 
 const tituloEvento = (a: { titulo?: string | null; tipo_atendimento?: string | null; cliente_nome?: string | null }) =>
   a.titulo?.trim() ||
@@ -126,12 +138,19 @@ function corpoEvento(a: any, criarMeet: boolean) {
   const convidados = emails(a.participantes);
   const lembretes = Array.isArray(a.lembretes_minutos) ? a.lembretes_minutos.filter((m: any) => Number.isFinite(m)) : [];
 
+  const inicioEnviado = paredeFortaleza(inicio);
+  const fimEnviado = paredeFortaleza(fim);
+  console.log("[agenda] horario original:", inicio, "| fim original:", a.data_hora_fim ?? "(vazio)",
+    "| enviado ao Google:", inicioEnviado, "->", fimEnviado,
+    "| fuso:", TZ,
+    "| duracao(min):", Math.round((normalizarInstante(fim).getTime() - normalizarInstante(inicio).getTime()) / 60000));
+
   const body: any = {
     summary: tituloEvento(a),
     description: descricaoEvento(a),
     location: a.local || undefined,
-    start: { dateTime: inicio, timeZone: TZ },
-    end: { dateTime: fim, timeZone: TZ },
+    start: { dateTime: inicioEnviado, timeZone: TZ },
+    end: { dateTime: fimEnviado, timeZone: TZ },
   };
   if (convidados.length) body.attendees = convidados.map((email) => ({ email }));
   if (lembretes.length) {
