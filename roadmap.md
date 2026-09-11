@@ -1,4 +1,10 @@
-- [x] Recadastrar webhooks Z-API do Escritório
-- [x] Corrigir identificação do remetente em mensagens de grupo
-- [ ] Medir webhook → gravação → tela em mensagem real controlada
-- [x] Validar grupos reais sem enviar mensagens
+- [ ] Criar backup dos fluxos WhatsApp e Comunicação antes das alterações
+- [ ] Unificar chave oficial de conversa Z-API por instância, chat e setor
+- [ ] Reparar vínculos antigos sem apagar mensagens ou conversas
+- [ ] Implementar histórico completo e rápido com paginação progressiva
+- [ ] Completar metadados de contatos, grupos e participantes
+- [ ] Exibir autor, foto e identificação consistente nas mensagens de grupo
+- [ ] Reforçar Realtime, reconexão, deduplicação e métricas de latência
+- [ ] Melhorar Comunicação > Mensagens com perfis, cargo/setor e não lidas
+- [ ] Validar separação Escritório/Comercial, integridade e telas desktop/celular
+- [ ] Não publicar sem autorização explícita
