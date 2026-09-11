@@ -21,6 +21,14 @@ function timingSafeEqual(
   return diff === 0;
 }
 
+function normalizeProviderTimestamp(value: unknown): string | null {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  const milliseconds = numeric > 1e12 ? numeric : numeric * 1000;
+  const parsed = new Date(milliseconds);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 // ─── Resolve sector a partir do instance_id do webhook ───────────────────────
 function resolveSectorFromInstance(
   instanceId: string | null,
@@ -572,7 +580,7 @@ serve(async (req) => {
       }
 
       // Save message
-      const { data: insertedMsg } = await supabase
+      const { data: insertedMsg, error: insertMessageError } = await supabase
         .from("whatsapp_messages")
         .insert({
           conversation_id: conv.id,
@@ -590,13 +598,20 @@ serve(async (req) => {
           sector,
           zapi_instance_id: instanceId,
           webhook_received_at: webhookReceivedAt,
-          provider_timestamp: payload.momment || payload.timestamp || null,
+          provider_timestamp: normalizeProviderTimestamp(payload.momment || payload.timestamp),
           persisted_at: new Date().toISOString(),
           group_sender_name: groupSenderName,
           group_sender_phone: groupSenderPhone,
         } as any)
         .select("id")
         .maybeSingle();
+
+      if (insertMessageError) {
+        console.error(
+          `[zapi-multi-webhook] message insert failed id=${messageId || "none"} sector=${sector}`,
+          insertMessageError,
+        );
+      }
 
       if (!isGroup && (senderName || profilePicUrl)) {
         const { data: existingContact } = await supabase
