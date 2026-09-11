@@ -11,7 +11,11 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  try { await requireApprovedUser(req); }
+  let authUserId = "";
+  try {
+    const auth = await requireApprovedUser(req);
+    authUserId = auth.userId;
+  }
   catch (resp) { if (resp instanceof Response) return resp; throw resp; }
 
   try {
@@ -101,6 +105,7 @@ serve(async (req) => {
     }));
 
     let repaired = 0;
+    let imported = 0;
     let pending = 0;
     const errors: Array<{ group_id: string; error: string }> = [];
     if (body?.repair === true && unique.length > 0) {
@@ -130,23 +135,40 @@ serve(async (req) => {
           const target = byGroup?.id
             ? byGroup
             : (await supabase.from("whatsapp_conversations").select("id").eq("sector", sector).eq("contact_phone", digits).limit(1).maybeSingle()).data;
-          if (!target?.id) {
-            pending++;
+          if (target?.id) {
+            const { error } = await supabase
+              .from("whatsapp_conversations")
+              .update(patch)
+              .eq("id", target.id)
+              .eq("sector", sector);
+            if (!error) repaired++;
+            else errors.push({ group_id: group.group_id, error: error.message });
             continue;
           }
-          const { error } = await supabase
-            .from("whatsapp_conversations")
-            .update(patch)
-            .eq("id", target.id)
-            .eq("sector", sector);
-          if (!error) repaired++;
+
+          if (!authUserId || authUserId === "service-role") {
+            pending++;
+            errors.push({ group_id: group.group_id, error: "Grupo novo sem responsável identificado" });
+            continue;
+          }
+
+          const { error } = await supabase.from("whatsapp_conversations").insert({
+            ...patch,
+            user_id: authUserId,
+            contact_phone: digits,
+            channel: "whatsapp",
+            sector,
+            unread_count: 0,
+            last_message: null,
+          });
+          if (!error) imported++;
           else errors.push({ group_id: group.group_id, error: error.message });
         }
       }
     }
 
     return new Response(
-      JSON.stringify({ connected, sector, instanceId: INSTANCE_ID, groups: unique, total: unique.length, repaired, pending, errors }),
+      JSON.stringify({ connected, sector, instanceId: INSTANCE_ID, groups: unique, total: unique.length, repaired, imported, pending, errors }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {
