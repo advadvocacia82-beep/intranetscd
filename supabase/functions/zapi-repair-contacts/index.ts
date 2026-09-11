@@ -99,7 +99,8 @@ serve(async (req) => {
         response = await fetch(`${baseUrl}/contacts`, { headers });
       }
       if (!response.ok) {
-        report.erros.push({ etapa: "contatos", erro: `HTTP ${response.status}` });
+        const detalhe = (await response.text().catch(() => "")).slice(0, 200);
+        report.erros.push({ etapa: "contatos", erro: `HTTP ${response.status} ${detalhe}` });
         break;
       }
       const payload = await response.json().catch(() => []);
