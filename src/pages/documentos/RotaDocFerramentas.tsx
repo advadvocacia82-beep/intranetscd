@@ -27,7 +27,7 @@ import { Link } from "react-router-dom";
 import * as ops from "@/lib/rotadoc-ops";
 import { MAX_FILE_BYTES, formatarBytes, type InfoArquivo, type ResultFile } from "@/lib/rotadoc-ops";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { comTimeout, criarTrava, mensagemErro, validarLote } from "@/lib/rotadoc-guard";
+import { comTimeout, criarTrava, foiCancelado, mensagemErro, validarLote } from "@/lib/rotadoc-guard";
 
 
 type ToolId =
@@ -100,6 +100,7 @@ export default function RotaDocFerramentas() {
   const [previa, setPrevia] = useState<PreviewAlvo | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const trava = useRef(criarTrava());
+  const abortRef = useRef<AbortController | null>(null);
 
 
   // opções
@@ -257,7 +258,7 @@ export default function RotaDocFerramentas() {
     ? [...selecionadas].sort((a, b) => a - b).map((i) => i + 1).join(", ")
     : ranges;
 
-  const rodar = async (arquivo: File): Promise<ResultFile[]> => {
+  const rodar = async (arquivo: File, sinal?: AbortSignal): Promise<ResultFile[]> => {
     if (!tool) return [];
     switch (tool.id) {
       case "juntar":
@@ -281,15 +282,15 @@ export default function RotaDocFerramentas() {
         return await ops.splitPdf(arquivo, rangesEfetivo, dividirModo, onProgress);
       }
       case "comprimir":
-        return [await ops.compressPdf(arquivo, quality, onProgress)];
+        return [await ops.compressPdf(arquivo, quality, onProgress, sinal)];
       case "word-pdf":
-        return [await ops.wordToPdf(arquivo, onProgress)];
+        return [await ops.wordToPdf(arquivo, onProgress, sinal)];
       case "pdf-word":
-        return [await ops.pdfToWord(arquivo, modoWord, onProgress)];
+        return [await ops.pdfToWord(arquivo, modoWord, onProgress, sinal)];
       case "img-pdf":
         return [await ops.imagesToPdf(files, onProgress)];
       case "pdf-img":
-        return await ops.pdfToImages(arquivo, imgFormat, ranges, onProgress);
+        return await ops.pdfToImages(arquivo, imgFormat, ranges, onProgress, sinal);
       case "girar":
         return [await ops.rotatePdf(arquivo, parseInt(angle, 10), rangesEfetivo)];
       case "remover":
@@ -319,7 +320,7 @@ export default function RotaDocFerramentas() {
       case "senha":
         return [senhaModo === "proteger" ? await ops.protectPdf(arquivo, senha) : await ops.unlockPdf(arquivo, senha)];
       case "ocr":
-        return [await ops.ocrPdf(arquivo, onProgress)];
+        return [await ops.ocrPdf(arquivo, onProgress, sinal)];
       case "assinar":
         if (!assinatura) throw new Error("Envie a imagem da assinatura");
         return [await ops.signPdf(arquivo, assinatura, assPagina, { x: assX, y: assY }, assLargura)];
@@ -348,8 +349,10 @@ export default function RotaDocFerramentas() {
     const inicio = Date.now();
     setInicioMs(inicio);
     setDuracaoMs(0);
+    const controle = new AbortController();
+    abortRef.current = controle;
     try {
-      const out = await trava.current.executar(() => comTimeout(rodar(files[0]), tool.nome));
+      const out = await trava.current.executar(() => comTimeout(rodar(files[0], controle.signal), tool.nome));
       if (!out.length || out.some((r) => !r.blob || r.blob.size === 0)) {
         throw new Error("O arquivo final não foi gerado. Nenhum download foi liberado.");
       }
@@ -357,13 +360,25 @@ export default function RotaDocFerramentas() {
       setPct(100);
       toast.success("Pronto! Confira o resultado antes de baixar.");
     } catch (e) {
-      console.error("[RotaDoc]", tool.id, e);
-      toast.error(mensagemErro(e));
+      if (foiCancelado(e)) {
+        setPct(0);
+        toast.info("Processamento cancelado. O arquivo original continua intacto.");
+      } else {
+        console.error("[RotaDoc]", tool.id, e);
+        toast.error(mensagemErro(e));
+      }
     } finally {
+      abortRef.current = null;
       setDuracaoMs(Date.now() - inicio);
       setBusy(false);
       setEtapa("");
     }
+  };
+
+  /** Cancela o processamento em andamento sem tocar no arquivo original. */
+  const cancelar = () => {
+    abortRef.current?.abort();
+    setEtapa("Cancelando…");
   };
 
 
@@ -971,6 +986,9 @@ export default function RotaDocFerramentas() {
           </div>
         </div>
 
+        {/* Isolamento por ferramenta: uma falha aqui nunca derruba o menu do RotaDoc.
+            A key reinicia a barreira ao trocar de ferramenta. */}
+        <ErrorBoundary key={tool.id}>
         <div className="grid gap-5 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] items-start">
           {/* Coluna de trabalho */}
           <div className="space-y-4">
@@ -1072,6 +1090,12 @@ export default function RotaDocFerramentas() {
                       {textoTempoRestante(inicioMs > 0 ? agora - inicioMs : 0, Math.min(pct / 100, 1))}
                     </span>
                   </div>
+                  <Button variant="outline" size="sm" className="w-full" onClick={cancelar}>
+                    <X className="h-4 w-4 mr-1.5" /> Cancelar processamento
+                  </Button>
+                  <p className="text-[11px] text-muted-foreground">
+                    Pode cancelar sem medo: o arquivo original nunca é alterado.
+                  </p>
                 </CardContent>
               </Card>
             )}
@@ -1184,6 +1208,7 @@ export default function RotaDocFerramentas() {
             )}
           </div>
         </div>
+        </ErrorBoundary>
       </div>
 
       <ResultadoPreviewDialog
