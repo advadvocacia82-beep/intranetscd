@@ -15878,6 +15878,39 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_lid_map: {
+        Row: {
+          created_at: string
+          id: string
+          lid: string
+          name: string | null
+          phone: string | null
+          sector: string
+          source: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lid: string
+          name?: string | null
+          phone?: string | null
+          sector: string
+          source?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lid?: string
+          name?: string | null
+          phone?: string | null
+          sector?: string
+          source?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       whatsapp_message_send_log: {
         Row: {
           attempted_at: string
@@ -17099,6 +17132,10 @@ export type Database = {
         Returns: {
           conversation_id: string
         }[]
+      }
+      whatsapp_merge_conversations_by_id: {
+        Args: { p_reason?: string; p_source: string; p_target: string }
+        Returns: Json
       }
     }
     Enums: {

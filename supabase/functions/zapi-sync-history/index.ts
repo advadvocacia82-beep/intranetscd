@@ -1,6 +1,14 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import {
+  digits,
+  isNumericIdentity,
+  rememberLid,
+  resolveKnownContactName,
+  resolveSectorOwner,
+  trustedName,
+} from "../_shared/wa-identity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,13 +17,8 @@ const corsHeaders = {
 
 type Sector = "atendimento" | "comercial";
 
-const digits = (value: unknown) => String(value || "").replace(/[^0-9]/g, "");
-const isNumericIdentity = (value: unknown) => /^\+?[\d\s()-]{5,}$/.test(String(value || "").trim());
-const trustedName = (...values: unknown[]) => {
-  const value = values.map((item) => String(item || "").trim()).find((item) => item && !isNumericIdentity(item));
-  return value || null;
-};
 const timestamp = (value: unknown) => {
+
   const numeric = Number(value);
   if (!Number.isFinite(numeric) || numeric <= 0) return new Date().toISOString();
   return new Date(numeric > 1e12 ? numeric : numeric * 1000).toISOString();
@@ -71,14 +74,15 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-    const { data: agent } = await cloud.from("whatsapp_agents")
-      .select("user_id").eq("zapi_instance_id", instanceId).eq("is_active", true).maybeSingle();
-    if (!agent?.user_id) {
-      return new Response(JSON.stringify({ error: "Instância sem responsável ativo" }), {
+    const ownerId = await resolveSectorOwner(cloud, sector, instanceId);
+    if (!ownerId) {
+      return new Response(JSON.stringify({ error: "Setor sem responsável ativo" }), {
         status: 409,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    const agent = { user_id: ownerId };
+
 
     const baseUrl = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
     const headers = { "Client-Token": clientToken, "Content-Type": "application/json" };
@@ -93,17 +97,49 @@ serve(async (req) => {
     }
 
     let conversationsImported = 0;
+    let lidsPendentes = 0;
+
     let conversationsUpdated = 0;
     let messagesImported = 0;
     const errors: Array<{ chat_id: string; error: string }> = [];
 
     for (const chat of chats) {
       const rawChatId = String(chat.phone || chat.id || chat.chatId || "");
-      const isGroup = chat.isGroup === true || /@g\.us$|-group$/i.test(rawChatId);
+      const isGroup = chat.isGroup === true || /@g\.us$|-group$/i.test(rawChatId) ||
+        /^120363[0-9]+$/.test(digits(rawChatId));
       const isLid = /@lid$/i.test(rawChatId);
       const chatDigits = digits(rawChatId);
       if (!rawChatId || (!chatDigits && !isGroup)) continue;
-      const canonicalChatId = isGroup ? `group:${rawChatId}` : isLid ? `lid:${chatDigits}` : `phone:${chatDigits}`;
+
+      // LID nunca cria conversa: resolvemos para o telefone real (mapa/agenda).
+      let phoneDigits = isGroup || isLid ? "" : chatDigits;
+      let lidDigits = isLid ? chatDigits : digits(chat.lid);
+      if (isLid) {
+        const { data: link } = await cloud.from("whatsapp_lid_map")
+          .select("phone").eq("sector", sector).eq("lid", chatDigits).maybeSingle();
+        phoneDigits = digits(link?.phone);
+        if (phoneDigits === chatDigits || phoneDigits.length >= 14) phoneDigits = "";
+        if (!phoneDigits) {
+          const { data: contact } = await cloud.from("whatsapp_contacts")
+            .select("phone").eq("lid", chatDigits).limit(1).maybeSingle();
+          phoneDigits = digits(contact?.phone);
+          if (phoneDigits === chatDigits || phoneDigits.length >= 14) phoneDigits = "";
+        }
+        if (!phoneDigits) {
+          lidsPendentes++;
+          continue;
+        }
+      }
+      if (lidDigits) {
+        await rememberLid(cloud, sector, {
+          lid: lidDigits,
+          phone: phoneDigits,
+          name: chat.name || chat.title || chat.pushName,
+          source: "sync_history",
+        });
+      }
+
+      const canonicalChatId = isGroup ? `group:${rawChatId}` : `phone:${phoneDigits}`;
 
       let { data: conversation } = await cloud.from("whatsapp_conversations")
         .select("id, contact_name, contact_phone")
@@ -112,24 +148,28 @@ serve(async (req) => {
         .eq("canonical_chat_id", canonicalChatId)
         .maybeSingle();
 
-      if (!conversation && !isLid) {
+      if (!conversation) {
         const exact = await cloud.from("whatsapp_conversations")
           .select("id, contact_name, contact_phone")
-          .eq("zapi_instance_id", instanceId)
           .eq("sector", sector)
-          .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawChatId : chatDigits)
+          .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawChatId : phoneDigits)
           .limit(1)
           .maybeSingle();
         conversation = exact.data;
       }
 
-      const resolvedName = trustedName(chat.name, chat.title, chat.pushName);
+      const zapiName = trustedName(chat.name, chat.title, chat.pushName);
+      const known = zapiName || isGroup
+        ? { name: zapiName, picture: null as string | null }
+        : await resolveKnownContactName(cloud, phoneDigits);
+      const resolvedName = zapiName || known.name;
       const patch = {
         user_id: agent.user_id,
-        contact_phone: isGroup ? null : (isLid ? null : chatDigits),
-        contact_lid: isLid ? chatDigits : (chat.lid ? digits(chat.lid) : null),
+        contact_phone: isGroup ? chatDigits : phoneDigits,
+        contact_lid: lidDigits || null,
         contact_name: resolvedName,
-        profile_picture_url: chat.photo || chat.profilePicture || chat.profilePictureUrl || null,
+        profile_picture_url:
+          chat.photo || chat.profilePicture || chat.profilePictureUrl || known.picture || null,
         channel: "whatsapp",
         sector,
         zapi_instance_id: instanceId,
@@ -144,7 +184,7 @@ serve(async (req) => {
         const safePatch = {
           ...patch,
           contact_name: resolvedName && (!existingName || isNumericIdentity(existingName)) ? resolvedName : existingName || null,
-          contact_phone: isLid ? null : (conversation.contact_phone || patch.contact_phone),
+          contact_phone: patch.contact_phone || conversation.contact_phone,
         };
         const { error } = await cloud.from("whatsapp_conversations").update(safePatch).eq("id", conversation.id);
         if (error) {
@@ -161,6 +201,7 @@ serve(async (req) => {
         conversation = data;
         conversationsImported++;
       }
+
 
       if (!conversation?.id) continue;
       try {
@@ -216,6 +257,8 @@ serve(async (req) => {
       conversationsImported,
       conversationsUpdated,
       conversationsTouched: conversationsImported + conversationsUpdated,
+      lidsPendentes,
+
       messagesImported,
       errors,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

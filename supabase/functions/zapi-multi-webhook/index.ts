@@ -1,5 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  digits as waDigits,
+  rememberLid,
+  resolveKnownContactName,
+} from "../_shared/wa-identity.ts";
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -420,36 +426,80 @@ serve(async (req) => {
         );
       }
 
-      // ─── LID resolver: NUNCA criar conversa a partir de @lid ───────────────
-      // Resolve a conversa real por contact_lid; depois por chatName+sector.
-      // Se não achar, descarta a mensagem (evita conversa fantasma).
+      // ─── LID resolver ──────────────────────────────────────────────────────
+      // O LID é um identificador interno do WhatsApp: nunca vira nome nem
+      // telefone. Resolvemos na origem: conversa com o mesmo LID -> mapa
+      // LID/telefone -> agenda de contatos. Sem vínculo, guardamos o LID no
+      // mapa e devolvemos "pendente" (sem criar conversa fantasma).
       let lidResolvedConv: any = null;
-      if (isLid) {
-        if (lidDigits) {
-          const { data } = await supabase
-            .from("whatsapp_conversations")
-            .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
-            .eq("user_id", userId)
-            .eq("sector", sector)
-            .eq("contact_lid", lidDigits)
-            .maybeSingle();
-          if (data) lidResolvedConv = data;
-        }
+      if (isLid && lidDigits) {
+        const { data } = await supabase
+          .from("whatsapp_conversations")
+          .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
+          .eq("user_id", userId)
+          .eq("sector", sector)
+          .eq("contact_lid", lidDigits)
+          .maybeSingle();
+        if (data) lidResolvedConv = data;
+
         if (!lidResolvedConv) {
-          console.warn(
-            `[zapi-multi-webhook] LID sem vínculo técnico confirmado: lid=${lidDigits} sector=${sector}`,
-          );
-          await finishLog("pending_lid_resolution");
-          return new Response(JSON.stringify({ ok: true, pending: "lid_resolution" }), {
-            status: 202,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+          const { data: link } = await supabase
+            .from("whatsapp_lid_map")
+            .select("phone")
+            .eq("sector", sector)
+            .eq("lid", lidDigits)
+            .maybeSingle();
+          let resolvedPhone = waDigits(link?.phone);
+          if (!resolvedPhone) {
+            const { data: contact } = await supabase
+              .from("whatsapp_contacts")
+              .select("phone")
+              .eq("lid", lidDigits)
+              .limit(1)
+              .maybeSingle();
+            resolvedPhone = waDigits(contact?.phone);
+          }
+          if (resolvedPhone) {
+            phone = resolvedPhone;
+            const { data: byPhone } = await supabase
+              .from("whatsapp_conversations")
+              .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
+              .eq("user_id", userId)
+              .eq("sector", sector)
+              .eq("contact_phone", resolvedPhone)
+              .maybeSingle();
+            if (byPhone) {
+              lidResolvedConv = byPhone;
+              await supabase
+                .from("whatsapp_conversations")
+                .update({ contact_lid: lidDigits })
+                .eq("id", byPhone.id);
+            }
+          }
         }
       }
 
+      if (isLid && lidDigits) {
+        await rememberLid(supabase, sector as "atendimento" | "comercial", {
+          lid: lidDigits,
+          phone: phone || lidResolvedConv?.contact_phone,
+          name: chatName,
+          source: "webhook",
+        });
+      }
+
+      if (isLid && !lidResolvedConv && !phone) {
+        console.warn(
+          `[zapi-multi-webhook] LID sem vínculo confirmado: lid=${lidDigits} sector=${sector}`,
+        );
+        await finishLog("pending_lid_resolution");
+        return new Response(JSON.stringify({ ok: true, pending: "lid_resolution" }), {
+          status: 202,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
       // Find or create conversation
-      // Quando a mensagem chegou via @lid (fromMe do celular), usa a conversa
-      // já resolvida acima e PULA a criação por phone (que seria fantasma).
       let conv: any = lidResolvedConv;
       if (!conv) {
         const { data: existingConv } = await supabase
@@ -464,11 +514,18 @@ serve(async (req) => {
         conv = existingConv;
       }
 
+
       if (!conv) {
+        // Nome: o que a Z-API informou ou o cadastro já existente (ADVBox, CRM,
+        // agenda). Nunca gravamos telefone/LID como nome.
+        const knownName = isGroup || senderName
+          ? null
+          : (await resolveKnownContactName(supabase, phone)).name;
         const newConversationPayload: any = {
           user_id: userId,
-          contact_phone: isGroup ? null : (isLid ? null : phone),
-          contact_name: senderName || (isGroup ? "Carregando identificação do grupo…" : null),
+          contact_phone: isGroup ? waDigits(rawPhone) : phone,
+          contact_name:
+            senderName || knownName || (isGroup ? "Carregando identificação do grupo…" : null),
           profile_picture_url: profilePicUrl,
           channel: "whatsapp",
           sector,
@@ -477,8 +534,8 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
-          canonical_chat_id: isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`),
-          contact_lid: isLid ? lidDigits : null,
+          canonical_chat_id: isGroup ? `group:${rawPhone}` : `phone:${phone}`,
+          contact_lid: lidDigits || null,
           zapi_instance_id: instanceId,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
@@ -502,11 +559,20 @@ serve(async (req) => {
         if (isGroup) updates.is_group = true;
         if (isGroup) updates.group_id = rawPhone;
         updates.zapi_instance_id = instanceId;
-        updates.canonical_chat_id = isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`);
+        if (isGroup) updates.canonical_chat_id = `group:${rawPhone}`;
+        else if (phone) updates.canonical_chat_id = `phone:${phone}`;
+        if (lidDigits) updates.contact_lid = lidDigits;
         if (isGroup && (groupName || groupPic)) updates.group_metadata_updated_at = new Date().toISOString();
         const currentName = String((conv as any).contact_name || "").trim();
-        if (senderName && (!currentName || isNumericIdentity(currentName)))
-          updates.contact_name = senderName;
+        const needsName = !currentName || isNumericIdentity(currentName);
+        if (senderName && needsName) updates.contact_name = senderName;
+        else if (needsName && !isGroup && phone) {
+          const known = await resolveKnownContactName(supabase, phone);
+          if (known.name) updates.contact_name = known.name;
+          if (known.picture && !(conv as any).profile_picture_url)
+            updates.profile_picture_url = known.picture;
+        }
+
         if (
           profilePicUrl &&
           profilePicUrl !== (conv as any).profile_picture_url

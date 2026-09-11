@@ -1821,6 +1821,44 @@ function Workspace({ extras }: { extras?: ReactNode }) {
     }
   };
 
+  const [repairingContacts, setRepairingContacts] = useState(false);
+  const repairContacts = async () => {
+    setRepairingContacts(true);
+    const total = { nomes: 0, unidas: 0, lids: 0, pendentes: 0 };
+    try {
+      for (const etapa of ["agenda", "lids", "nomes"] as const) {
+        let desde: number | null = 0;
+        for (let volta = 0; volta < 30 && desde !== null; volta++) {
+          const { data, error } = await supabase.functions.invoke("zapi-repair-contacts", {
+            method: "POST",
+            body: { sector: cfg.sector, etapa, desde, lote: 120 },
+          });
+          if (error) throw error;
+          total.nomes += data?.nomesPreenchidos || 0;
+          total.unidas += data?.conversasUnidas || 0;
+          total.lids += data?.conversasLidResolvidas || 0;
+          total.pendentes += data?.conversasLidPendentes || 0;
+          desde = data?.proximoDesde ?? null;
+        }
+      }
+      await qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+      toast({
+        title: "Contatos revisados",
+        description: `${total.nomes} nome(s) corrigido(s), ${total.lids} identificado(s), ${total.unidas} conversa(s) unida(s), ${total.pendentes} sem identificação ainda.`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Não foi possível revisar os contatos",
+        description: error?.message || String(error),
+        variant: "destructive",
+      });
+    } finally {
+      setRepairingContacts(false);
+    }
+  };
+
+
+
   // scroll to bottom on new messages / conv switch
   useEffect(() => {
     if (scrollRef.current)
@@ -2004,6 +2042,17 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   {repairingGroups ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   <span className="text-xs">Reparar identificação dos grupos</span>
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-2"
+                  onClick={repairContacts}
+                  disabled={repairingContacts}
+                >
+                  {repairingContacts ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  <span className="text-xs">Reparar nomes e conversas duplicadas</span>
+                </Button>
+
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
